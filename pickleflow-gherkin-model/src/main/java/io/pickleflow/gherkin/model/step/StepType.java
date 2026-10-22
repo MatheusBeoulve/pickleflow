@@ -1,0 +1,177 @@
+package io.pickleflow.gherkin.model.step;
+
+import io.pickleflow.gherkin.model.StepKeyword;
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * A step definition schema, as plain data: its unique identifier, keyword kind, pattern (Cucumber Expression or regular
+ * expression), parameter metadata, trailing table/DocString expectation, description, and optional deprecation notice.
+ *
+ * @param id               unique identifier within a vocabulary (such as {@code class#method}), non-blank
+ * @param kind             which Gherkin step keyword kind this step matches
+ * @param pattern          step pattern text (Cucumber Expression or regular expression), non-empty
+ * @param patternKind      whether {@code pattern} is a Cucumber Expression or a regular expression
+ * @param parameters       declared parameter metadata in pattern order; may be empty
+ * @param argument         expected trailing DataTable or DocString argument
+ * @param description      human-readable explanation for completions and hovers; may be empty
+ * @param deprecatedReason non-empty deprecation notice when deprecated; empty otherwise
+ * @since 1.0.0
+ */
+public record StepType(String id, Kind kind, String pattern, PatternKind patternKind, List<Parameter> parameters,
+                       Argument argument, String description, String deprecatedReason) {
+
+    /** Which Gherkin step keyword kind a step definition accepts. */
+    public enum Kind {
+        /** Matches {@code Given} (and continuation keywords {@code And}, {@code But}, {@code *}). */
+        GIVEN,
+        /** Matches {@code When} (and continuation keywords {@code And}, {@code But}, {@code *}). */
+        WHEN,
+        /** Matches {@code Then} (and continuation keywords {@code And}, {@code But}, {@code *}). */
+        THEN,
+        /** Matches any step keyword. */
+        ANY;
+
+        /**
+         * Returns whether this kind accepts the given effective step keyword.
+         *
+         * @param keyword the step keyword, or {@code null} when unrestricted (e.g. bullet {@code *})
+         * @return {@code true} if compatible
+         */
+        public boolean matches(@Nullable StepKeyword keyword) {
+            if (this == ANY || keyword == null) {
+                return true;
+            }
+            return switch (keyword) {
+                case GIVEN -> this == GIVEN;
+                case WHEN -> this == WHEN;
+                case THEN -> this == THEN;
+                case AND, BUT, STAR -> true;
+            };
+        }
+    }
+
+    /** How {@link StepType#pattern()} is interpreted. */
+    public enum PatternKind {
+        /** A Cucumber Expression (for example {@code "I have {int} item(s)"}). */
+        EXPRESSION,
+        /** A Java regular expression (for example {@code "^I have (\\d+) items?$"}). */
+        REGEX
+    }
+
+    /** What block argument (DataTable or DocString) a step expects after its step line. */
+    public enum Argument {
+        /** No table or DocString expected. */
+        NONE,
+        /** Expects a trailing DataTable. */
+        DATA_TABLE,
+        /** Expects a trailing DocString. */
+        DOC_STRING,
+        /** Accepts any or no block argument. */
+        ANY
+    }
+
+    /**
+     * Metadata for one captured parameter of a step definition.
+     *
+     * @param name     parameter name; may be empty if unnamed
+     * @param typeName parameter type name for editor display; may be empty
+     */
+    public record Parameter(String name, String typeName) {
+
+        /**
+         * Validates parameter components.
+         *
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Parameter {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(typeName, "typeName");
+        }
+
+        /**
+         * Creates a parameter metadata record.
+         *
+         * @param name     parameter name
+         * @param typeName parameter type name
+         * @return the parameter record
+         */
+        public static Parameter of(String name, String typeName) {
+            return new Parameter(name, typeName);
+        }
+    }
+
+    /**
+     * Validates and defensively copies the step definition components.
+     *
+     * @throws NullPointerException     if any component is {@code null}
+     * @throws IllegalArgumentException if {@code id} is blank or {@code pattern} is empty
+     */
+    public StepType {
+        Objects.requireNonNull(id, "id");
+        if (id.isBlank()) {
+            throw new IllegalArgumentException("a step type needs an id");
+        }
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(pattern, "pattern");
+        if (pattern.isEmpty()) {
+            throw new IllegalArgumentException("step type '" + id + "' needs a pattern");
+        }
+        Objects.requireNonNull(patternKind, "patternKind");
+        parameters = List.copyOf(Objects.requireNonNull(parameters, "parameters"));
+        Objects.requireNonNull(argument, "argument");
+        Objects.requireNonNull(description, "description");
+        Objects.requireNonNull(deprecatedReason, "deprecatedReason");
+    }
+
+    /**
+     * Returns whether this step definition is deprecated.
+     *
+     * @return {@code true} when {@link #deprecatedReason()} is non-empty
+     */
+    public boolean deprecated() {
+        return !deprecatedReason.isEmpty();
+    }
+
+    /**
+     * Creates a Cucumber Expression step type with no parameters, {@link Argument#NONE}, and empty documentation.
+     *
+     * @param id      unique step id
+     * @param kind    accepted keyword kind
+     * @param pattern Cucumber Expression pattern
+     * @return the step type
+     */
+    public static StepType of(String id, Kind kind, String pattern) {
+        return new StepType(id, kind, pattern, PatternKind.EXPRESSION, List.of(), Argument.NONE, "", "");
+    }
+
+    /**
+     * Creates a Cucumber Expression step type with parameter metadata, argument expectation, and description.
+     *
+     * @param id          unique step id
+     * @param kind        accepted keyword kind
+     * @param pattern     Cucumber Expression pattern
+     * @param parameters  parameter metadata in capture order
+     * @param argument    trailing block argument expectation
+     * @param description human-readable description
+     * @return the step type
+     */
+    public static StepType of(String id, Kind kind, String pattern, List<Parameter> parameters, Argument argument,
+                              String description) {
+        return new StepType(id, kind, pattern, PatternKind.EXPRESSION, parameters, argument, description, "");
+    }
+
+    /**
+     * Creates a regular-expression step type with no parameters, {@link Argument#NONE}, and empty documentation.
+     *
+     * @param id      unique step id
+     * @param kind    accepted keyword kind
+     * @param pattern regular expression pattern
+     * @return the step type
+     */
+    public static StepType regex(String id, Kind kind, String pattern) {
+        return new StepType(id, kind, pattern, PatternKind.REGEX, List.of(), Argument.NONE, "", "");
+    }
+}

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.pickleflow</groupId>
+        <artifactId>pickleflow-parent</artifactId>
+        <version>${revision}${changelist}</version>
+    </parent>
+
+    <artifactId>pickleflow-gherkin-jvm</artifactId>
+    <packaging>jar</packaging>
+
+    <name>PickleFlow Gherkin JVM</name>
+    <description>What the Gherkin libraries need only on a JVM: tag types read from annotation classes or class files, tags bound to annotation instances, typed tag queries, and the vocabulary found on a class path.</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-gherkin-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-reflect</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.classgraph</groupId>
+            <artifactId>classgraph</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-gherkin-api</artifactId>
+            <version>${project.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

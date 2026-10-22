@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.pickleflow</groupId>
+        <artifactId>pickleflow-starters</artifactId>
+        <version>${revision}${changelist}</version>
+    </parent>
+
+    <artifactId>pickleflow-starter</artifactId>
+    <packaging>jar</packaging>
+
+    <name>PickleFlow Starter</name>
+    <description>Batteries-included PickleFlow starter dependency bundle exposing public APIs at compile time and runtime engines/DI at runtime. Configure pickleflow-processor in annotationProcessorPaths or testAnnotationProcessor.</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-platform-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-processor-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-en</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-platform</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-junit-jupiter</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-picocontainer</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+    </dependencies>
+</project>

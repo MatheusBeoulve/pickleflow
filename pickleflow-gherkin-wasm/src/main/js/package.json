@@ -1,0 +1,21 @@
+{
+  "name": "@pickleflow/gherkin-wasm",
+  "version": "0.1.0",
+  "description": "WebAssembly GC build of PickleFlow Gherkin syntax, validation, formatting, querying, and surgical document edits.",
+  "type": "module",
+  "main": "./pickleflow-gherkin.mjs",
+  "types": "./pickleflow-gherkin.d.ts",
+  "exports": {
+    ".": {
+      "types": "./pickleflow-gherkin.d.ts",
+      "import": "./pickleflow-gherkin.mjs"
+    }
+  },
+  "files": [
+    "pickleflow-gherkin.mjs",
+    "pickleflow-gherkin.d.ts",
+    "pickleflow-gherkin.wasm",
+    "wasm-gc-module-runtime.min.js",
+    "sample.html"
+  ]
+}

@@ -1,0 +1,13 @@
+target/
+*.class
+.idea/
+*.iml
+.project
+.classpath
+.settings/
+*.log
+.DS_Store
+*.jar
+
+# Written by flatten-maven-plugin
+.flattened-pom.xml

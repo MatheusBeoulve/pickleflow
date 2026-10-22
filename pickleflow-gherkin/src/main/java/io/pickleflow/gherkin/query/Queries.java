@@ -1,0 +1,133 @@
+package io.pickleflow.gherkin.query;
+
+import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.Rule;
+import io.pickleflow.gherkin.model.Scenario;
+import io.pickleflow.gherkin.api.query.QueryExpression;
+import io.pickleflow.gherkin.api.query.QuerySyntaxException;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Evaluates {@link QueryExpression}s over Gherkin features.
+ *
+ * <p>A scenario matches when its {@link ModelQueryTarget} does. A feature matches when one of its scenarios
+ * does, or, for a feature without scenarios, when its feature-level target does.</p>
+ *
+ * @since 1.0.0
+ */
+public final class Queries {
+
+    private Queries() {}
+
+    /**
+     * Parses PickleFlow Query Language text.
+     *
+     * @param query query text
+     * @return the expression; {@link QueryExpression#all()} for null or blank text
+     * @throws QuerySyntaxException if the text is malformed
+     */
+    public static QueryExpression parse(String query) {
+        return QueryLanguageParser.parse(query);
+    }
+
+    /**
+     * Scenarios matching {@code query}, in document order.
+     *
+     * @param features features to search
+     * @param query    query
+     * @return matching scenarios
+     */
+    public static List<Scenario> filterScenarios(List<Feature> features, QueryExpression query) {
+        Objects.requireNonNull(query, "query must not be null");
+        List<Scenario> result = new ArrayList<>();
+        for (Feature feature : features) {
+            for (ModelQueryTarget target : ModelQueryTarget.scenariosOf(feature)) {
+                if (query.matches(target)) {
+                    result.add(target.scenario().orElseThrow());
+                }
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    /**
+     * Scenarios matching the Query Language text {@code query}.
+     *
+     * @throws QuerySyntaxException if the text is malformed
+     */
+    public static List<Scenario> filterScenarios(List<Feature> features, String query) {
+        return filterScenarios(features, parse(query));
+    }
+
+    /**
+     * Features matching {@code query}, each reduced to its matching scenarios; rules left without scenarios are
+     * dropped.
+     *
+     * @param features features to search
+     * @param query    query
+     * @return matching, pruned features
+     */
+    public static List<Feature> filterFeatures(List<Feature> features, QueryExpression query) {
+        Objects.requireNonNull(query, "query must not be null");
+        List<Feature> result = new ArrayList<>();
+        for (Feature feature : features) {
+            if (feature.allScenarios().isEmpty()) {
+                if (query.matches(ModelQueryTarget.of(feature))) {
+                    result.add(feature);
+                }
+                continue;
+            }
+            List<Scenario> scenarios = new ArrayList<>();
+            for (Scenario scenario : feature.scenarios()) {
+                if (query.matches(ModelQueryTarget.of(feature, null, scenario))) {
+                    scenarios.add(scenario);
+                }
+            }
+            List<Rule> rules = new ArrayList<>();
+            for (Rule rule : feature.rules()) {
+                List<Scenario> kept = new ArrayList<>();
+                for (Scenario scenario : rule.scenarios()) {
+                    if (query.matches(ModelQueryTarget.of(feature, rule, scenario))) {
+                        kept.add(scenario);
+                    }
+                }
+                if (!kept.isEmpty()) {
+                    rules.add(rule.toBuilder().scenarios(kept).build());
+                }
+            }
+            if (!scenarios.isEmpty() || !rules.isEmpty()) {
+                result.add(feature.toBuilder().scenarios(scenarios).rules(rules).build());
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    /**
+     * Features matching the Query Language text {@code query}, pruned like
+     * {@link #filterFeatures(List, QueryExpression)}.
+     *
+     * @throws QuerySyntaxException if the text is malformed
+     */
+    public static List<Feature> filterFeatures(List<Feature> features, String query) {
+        return filterFeatures(features, parse(query));
+    }
+
+    /**
+     * Whether {@code feature} matches {@code query}.
+     *
+     * @param feature feature to test
+     * @param query   query
+     * @return {@code true} if a scenario matches, or the feature has none and its feature-level target matches
+     */
+    public static boolean matches(Feature feature, QueryExpression query) {
+        Objects.requireNonNull(query, "query must not be null");
+        List<ModelQueryTarget> targets = ModelQueryTarget.scenariosOf(feature);
+        if (targets.isEmpty()) {
+            return query.matches(ModelQueryTarget.of(feature));
+        }
+        return targets.stream().anyMatch(query::matches);
+    }
+}

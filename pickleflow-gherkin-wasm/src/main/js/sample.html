@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PickleFlow Gherkin WebAssembly Demo</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --error: #f87171;
+      --warn: #fbbf24;
+      --ok: #34d399;
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f8fafc;
+        --panel: #ffffff;
+        --border: #cbd5e1;
+        --text: #0f172a;
+        --muted: #475569;
+        --accent: #0284c7;
+        --error: #dc2626;
+        --warn: #d97706;
+        --ok: #059669;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+    h1 { font-size: 1.15rem; margin: 0; }
+    .status { font-size: 0.85rem; color: var(--muted); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+    button, input, select {
+      font: inherit; padding: 6px 10px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    }
+    button { cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    label { font-size: 0.85rem; display: inline-flex; align-items: center; gap: 4px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .card h2 { font-size: 0.9rem; margin: 0; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    textarea, pre {
+      width: 100%; min-height: 220px; margin: 0; padding: 10px;
+      font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      border: 1px solid var(--border); border-radius: 6px;
+      background: rgba(0, 0, 0, 0.15); color: var(--text); overflow: auto;
+    }
+    .highlight-view { white-space: pre; min-height: 220px; }
+    .tok-KEYWORD { color: #38bdf8; font-weight: 600; }
+    .tok-NAME { color: #f8fafc; font-weight: 600; }
+    .tok-TAG { color: #c084fc; }
+    .tok-TAG_ATTRIBUTE { color: #93c5fd; }
+    .tok-STRING { color: #86efac; }
+    .tok-NUMBER { color: #fda4af; }
+    .tok-WORD { color: #fde047; }
+    .tok-COMMENT { color: var(--muted); font-style: italic; }
+    .tok-DIRECTIVE { color: #2dd4bf; }
+    .tok-CELL { color: #fed7aa; }
+    .tok-PLACEHOLDER, .tok-EXPRESSION { color: #fb7185; font-weight: 600; }
+    .tok-OUTLINE_PARAMETER { color: #facc15; text-decoration: underline dotted; }
+    .tok-DOCSTRING_FENCE, .tok-DOCSTRING_CONTENT_TYPE { color: #60a5fa; }
+    @media (prefers-color-scheme: light) {
+      textarea, pre { background: #f1f5f9; }
+      .tok-KEYWORD { color: #0369a1; }
+      .tok-NAME { color: #0f172a; }
+      .tok-TAG { color: #7e22ce; }
+      .tok-TAG_ATTRIBUTE { color: #1d4ed8; }
+      .tok-STRING { color: #15803d; }
+      .tok-NUMBER { color: #be123c; }
+      .tok-WORD { color: #a16207; }
+      .tok-PLACEHOLDER, .tok-EXPRESSION { color: #be123c; }
+      .tok-OUTLINE_PARAMETER { color: #b45309; }
+    }
+    .diag { padding: 6px 8px; border-radius: 4px; border-left: 3px solid var(--error); font-size: 0.85rem; }
+    .diag.WARNING { border-left-color: var(--warn); }
+    .diag-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PickleFlow Gherkin — WebAssembly GC</h1>
+    <span class="status" id="status">Loading pickleflow-gherkin.wasm…</span>
+  </header>
+
+  <div class="toolbar">
+    <button id="formatBtn" type="button">Format Gherkin</button>
+    <button id="promoteTagBtn" type="button">Add @smoke tag (edit)</button>
+    <label><input type="checkbox" id="strictTags" /> Strict tags</label>
+    <label><input type="checkbox" id="allowFlags" checked /> Allow marker flags</label>
+    <label>Query: <input id="queryInput" value="@smoke and not @wip" /></label>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Feature Source</h2>
+      <textarea id="sourceInput" spellcheck="false"># extended: true
+@Owner("payments-team")
+Feature: Checkout ${flow}
+
+  @smoke @Retry(maxAttempts = 3)
+  @Severity(HIGH)
+  @Legacy("old flow")
+  Scenario Outline: Pay with &lt;method&gt;
+    Given a cart for "${user:guest}" using &lt;method&gt;
+      | sku | qty |
+      | A|1|
+    When submitting payload:
+      ```json
+      {"env": "${env:sandbox}"}
+      ```
+    Then order #{#result} succeeds for &lt;missing&gt;
+
+    Examples:
+      | method |
+      | card |
+</textarea>
+    </section>
+
+    <section class="card">
+      <h2>Highlighted Tokens</h2>
+      <pre id="highlightOutput" class="highlight-view"></pre>
+    </section>
+
+    <section class="card">
+      <h2>Diagnostics &amp; Tag Validation</h2>
+      <div id="diagList" class="diag-list"></div>
+    </section>
+
+    <section class="card">
+      <h2>Outline, Query Matches &amp; Model</h2>
+      <pre id="modelOutput"></pre>
+    </section>
+
+    <section class="card" style="grid-column: 1 / -1;">
+      <h2>Vocabulary JSON (editable)</h2>
+      <textarea id="vocabInput" spellcheck="false" style="min-height: 180px;"></textarea>
+    </section>
+  </div>
+
+  <script type="module">
+    import { loadPickleFlow } from "./pickleflow-gherkin.mjs";
+
+    const DEFAULT_VOCABULARY = {
+      format: 1,
+      dialects: [
+        {
+          code: "en",
+          name: "English",
+          nativeName: "English",
+          aliases: [],
+          keywords: {
+            feature: ["Feature", "Business Need", "Ability"],
+            rule: ["Rule"],
+            background: ["Background"],
+            scenario: ["Scenario", "Example"],
+            scenarioOutline: ["Scenario Outline", "Scenario Template"],
+            examples: ["Examples", "Scenarios"],
+            given: ["Given"],
+            when: ["When"],
+            then: ["Then"],
+            and: ["And"],
+            but: ["But"]
+          }
+        },
+        {
+          code: "pt",
+          name: "Portuguese",
+          nativeName: "português",
+          aliases: [],
+          keywords: {
+            feature: ["Funcionalidade", "Característica", "Caracteristica"],
+            rule: ["Regra"],
+            background: ["Contexto", "Cenário de Fundo", "Fundo"],
+            scenario: ["Cenário", "Cenario", "Exemplo"],
+            scenarioOutline: ["Esquema do Cenário", "Esquema do Cenario"],
+            examples: ["Exemplos", "Cenários", "Cenarios"],
+            given: ["Dado", "Dada", "Dados", "Dadas"],
+            when: ["Quando"],
+            then: ["Então", "Entao"],
+            and: ["E"],
+            but: ["Mas"]
+          }
+        },
+        {
+          code: "es",
+          name: "Spanish",
+          nativeName: "español",
+          aliases: [],
+          keywords: {
+            feature: ["Característica", "Caracteristica", "Requisito"],
+            rule: ["Regla"],
+            background: ["Antecedentes", "Contexto"],
+            scenario: ["Escenario", "Ejemplo"],
+            scenarioOutline: ["Esquema del escenario"],
+            examples: ["Ejemplos", "Escenarios"],
+            given: ["Dado", "Dada", "Dados", "Dadas"],
+            when: ["Cuando"],
+            then: ["Entonces"],
+            and: ["Y", "E"],
+            but: ["Pero"]
+          }
+        }
+      ],
+      tagTypes: [
+        {
+          name: "Owner",
+          aliases: [],
+          description: "Team or individual owning this specification",
+          targets: ["FEATURE", "RULE", "SCENARIO", "EXAMPLES"],
+          repeatable: false,
+          deprecatedReason: "",
+          attributes: [
+            { name: "value", type: { kind: "STRING", array: false, name: "String", constants: [] }, default: null, aliases: [] }
+          ]
+        },
+        {
+          name: "Retry",
+          aliases: [],
+          description: "Retries a flaky scenario up to maxAttempts times",
+          targets: ["SCENARIO"],
+          repeatable: false,
+          deprecatedReason: "",
+          attributes: [
+            { name: "maxAttempts", type: { kind: "INT", array: false, name: "int", constants: [] }, default: 2, aliases: [] }
+          ]
+        },
+        {
+          name: "Severity",
+          aliases: [],
+          description: "Importance level",
+          targets: ["FEATURE", "RULE", "SCENARIO"],
+          repeatable: false,
+          deprecatedReason: "",
+          attributes: [
+            {
+              name: "value",
+              type: { kind: "ENUM", array: false, name: "SeverityLevel", constants: ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+              default: "MEDIUM",
+              aliases: []
+            }
+          ]
+        },
+        {
+          name: "Legacy",
+          aliases: [],
+          description: "Marks legacy scenarios scheduled for removal",
+          targets: ["FEATURE", "SCENARIO"],
+          repeatable: false,
+          deprecatedReason: "Migrate scenarios before v2.0",
+          attributes: [
+            { name: "value", type: { kind: "STRING", array: false, name: "String", constants: [] }, default: "", aliases: [] }
+          ]
+        }
+      ],
+      docStringTypes: ["json", "sql", "xml"],
+      valueSyntax: {
+        placeholder: { open: "${", close: "}" },
+        placeholderDefault: ":",
+        expression: { open: "#{", close: "}" }
+      },
+      variables: [
+        { name: "flow", description: "Checkout flow variant" },
+        { name: "user", description: "Signed-in user name" },
+        { name: "env", description: "Target environment" }
+      ]
+    };
+
+    const statusEl = document.getElementById("status");
+    const sourceEl = document.getElementById("sourceInput");
+    const vocabEl = document.getElementById("vocabInput");
+    const highlightEl = document.getElementById("highlightOutput");
+    const diagEl = document.getElementById("diagList");
+    const modelEl = document.getElementById("modelOutput");
+    const strictEl = document.getElementById("strictTags");
+    const allowFlagsEl = document.getElementById("allowFlags");
+    const queryEl = document.getElementById("queryInput");
+
+    vocabEl.value = JSON.stringify(DEFAULT_VOCABULARY, null, 2);
+
+    let runtime;
+    let session;
+
+    function rebuildSession() {
+      let vocabJson;
+      try {
+        vocabJson = JSON.parse(vocabEl.value);
+      } catch (err) {
+        statusEl.textContent = "Vocabulary JSON parse error: " + err.message;
+        return;
+      }
+      session = runtime.create(vocabJson, {
+        strictTags: strictEl.checked,
+        allowFlags: allowFlagsEl.checked
+      });
+      const probs = session.vocabularyProblems();
+      statusEl.textContent = probs.length === 0
+        ? "Ready (WebAssembly GC active)"
+        : `Ready with ${probs.length} vocabulary warning(s)`;
+      refresh();
+    }
+
+    function renderHighlights(text, highlights) {
+      const frag = document.createDocumentFragment();
+      let cursor = 0;
+      for (const h of highlights) {
+        if (h.offset > cursor) {
+          frag.append(text.slice(cursor, h.offset));
+        }
+        const span = document.createElement("span");
+        span.className = "tok-" + h.kind;
+        span.textContent = text.slice(h.offset, h.end);
+        frag.append(span);
+        cursor = h.end;
+      }
+      if (cursor < text.length) {
+        frag.append(text.slice(cursor));
+      }
+      highlightEl.replaceChildren(frag);
+    }
+
+    function refresh() {
+      if (!session) return;
+      const text = sourceEl.value;
+      const t0 = performance.now();
+      const analysis = session.analyze(text);
+      const elapsed = (performance.now() - t0).toFixed(2);
+      renderHighlights(text, analysis.highlights);
+
+      diagEl.replaceChildren();
+      if (analysis.diagnostics.length === 0) {
+        const ok = document.createElement("div");
+        ok.className = "diag";
+        ok.style.borderLeftColor = "var(--ok)";
+        ok.textContent = `No issues found (${elapsed} ms)`;
+        diagEl.append(ok);
+      } else {
+        for (const d of analysis.diagnostics) {
+          const item = document.createElement("div");
+          item.className = "diag " + d.severity;
+          item.textContent = `[${d.severity} ${d.group}:${d.code}] ${d.line}:${d.column} — ${d.message}`;
+          diagEl.append(item);
+        }
+      }
+
+      const info = { analyzeMs: Number(elapsed), outline: analysis.outline, docStrings: analysis.docStrings };
+      try {
+        info.queryMatches = session.query(text, queryEl.value).map(s => s.name);
+        info.parsedFeatures = session.parse(text);
+      } catch (err) {
+        info.modelNote = err.message;
+      }
+      modelEl.textContent = JSON.stringify(info, null, 2);
+    }
+
+    document.getElementById("formatBtn").addEventListener("click", () => {
+      if (!session) return;
+      sourceEl.value = session.format(sourceEl.value, { preserveLineSeparator: true });
+      refresh();
+    });
+
+    document.getElementById("promoteTagBtn").addEventListener("click", () => {
+      if (!session) return;
+      try {
+        sourceEl.value = session.document(sourceEl.value)
+          .editFeature(0, f => f.editScenario(0, s => s.putTag("@Retry(maxAttempts = 5)")))
+          .text();
+        refresh();
+      } catch (err) {
+        statusEl.textContent = "Edit error: " + err.message;
+      }
+    });
+
+    for (const el of [sourceEl, queryEl]) {
+      el.addEventListener("input", refresh);
+    }
+    for (const el of [vocabEl, strictEl, allowFlagsEl]) {
+      el.addEventListener("change", rebuildSession);
+    }
+
+    try {
+      runtime = await loadPickleFlow();
+      rebuildSession();
+    } catch (err) {
+      statusEl.textContent = "Failed to load Wasm module (serve over HTTP, not file://): " + err.message;
+    }
+  </script>
+</body>
+</html>

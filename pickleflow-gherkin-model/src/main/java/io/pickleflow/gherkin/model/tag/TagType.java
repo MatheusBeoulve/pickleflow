@@ -1,0 +1,74 @@
+package io.pickleflow.gherkin.model.tag;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * A tag type, as data: what a {@link Meta @Meta} annotation declares about the tags it describes. Tag types are always
+ * read from annotations (by reflection, from class files, from an IDE's index, or from vocabulary data generated from
+ * them), never written by hand; checking tags needs only this view, so it runs where no class can be loaded.
+ *
+ * @param id               canonical identifier within a vocabulary (such as the annotation's fully qualified name)
+ * @param name             the tag's name as feature files write it, without {@code @}
+ * @param aliases          further names the tag may be written with, such as translations
+ * @param description      what the tag means, for hovers; may be empty
+ * @param targets          the elements the tag may annotate, in declaration order
+ * @param repeatable       whether an element may carry the tag more than once
+ * @param deprecatedReason why the tag is deprecated; empty when it is not
+ * @param attributes       the attributes, sorted by name (Java reflection knows no declaration order)
+ * @since 1.0.0
+ */
+public record TagType(String id, String name, List<String> aliases, String description, List<MetaTarget> targets,
+                      boolean repeatable, String deprecatedReason, List<TagAttribute> attributes) {
+
+    /**
+     * @throws NullPointerException     if a component is {@code null}
+     * @throws IllegalArgumentException if {@code id} or {@code name} is blank, or two attributes share a name
+     */
+    public TagType {
+        Objects.requireNonNull(id, "id");
+        if (id.isBlank()) {
+            throw new IllegalArgumentException("a tag type needs an id");
+        }
+        Objects.requireNonNull(name, "name");
+        if (name.isBlank()) {
+            throw new IllegalArgumentException("a tag type needs a name");
+        }
+        aliases = List.copyOf(aliases);
+        Objects.requireNonNull(description, "description");
+        targets = List.copyOf(targets);
+        Objects.requireNonNull(deprecatedReason, "deprecatedReason");
+        attributes = List.copyOf(attributes);
+        if (attributes.stream().map(TagAttribute::name).distinct().count() != attributes.size()) {
+            throw new IllegalArgumentException("@" + name + " declares an attribute twice");
+        }
+    }
+
+    /**
+     * @return the names the tag may be written with: {@link #name()}, then its {@link #aliases()}
+     */
+    public List<String> names() {
+        List<String> names = new ArrayList<>(aliases.size() + 1);
+        names.add(name);
+        names.addAll(aliases);
+        return List.copyOf(names);
+    }
+
+    /**
+     * @param attribute an attribute name
+     * @return the attribute of that name, or empty
+     */
+    public Optional<TagAttribute> attribute(String attribute) {
+        Objects.requireNonNull(attribute, "attribute");
+        return attributes.stream().filter(candidate -> candidate.name().equals(attribute)).findFirst();
+    }
+
+    /**
+     * @return whether the tag is deprecated
+     */
+    public boolean deprecated() {
+        return !deprecatedReason.isEmpty();
+    }
+}

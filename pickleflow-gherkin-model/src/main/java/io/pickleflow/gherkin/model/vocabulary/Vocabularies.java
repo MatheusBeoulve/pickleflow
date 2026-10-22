@@ -1,0 +1,676 @@
+package io.pickleflow.gherkin.model.vocabulary;
+
+import io.pickleflow.gherkin.model.ValueSyntax;
+import io.pickleflow.gherkin.model.dialect.GherkinDialect;
+import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.pickleflow.gherkin.model.step.ParameterType;
+import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.tag.AttributeType;
+import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagAttribute;
+import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.tag.TagValues;
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Supplier;
+
+/**
+ * {@link GherkinVocabulary} to and from plain data: maps with text keys, lists, text, numbers, booleans and
+ * {@code null}, as JSON parsers produce and print them. The core reads no JSON text itself: a host parses it with a
+ * maintained parser (Jakarta JSON Processing on the JVM, {@code JSON.parse} in a browser) and hands the result here.
+ *
+ * <p>The data carries a format version ({@value #FORMAT}): a reader refuses a version it does not know. Vocabulary
+ * data may come from a network, so {@link #read(Object)} trusts nothing: it checks every field, ignores unknown ones,
+ * leaves out an entry with a problem (reporting it) and refuses data nested deeper than {@value #MAX_DEPTH} levels, a
+ * list longer than {@value #MAX_ENTRIES} entries or text longer than {@value #MAX_TEXT} characters. It never throws.
+ * Limits on the text itself (its size, its numbers) are the parser's to set.</p>
+ *
+ * @since 1.0.0
+ */
+public final class Vocabularies {
+
+    /** The format version written, and the newest one read. */
+    public static final int FORMAT = 1;
+
+    /** How deeply vocabulary data may nest. */
+    public static final int MAX_DEPTH = 32;
+
+    /** How many entries a list or map of vocabulary data may hold. */
+    public static final int MAX_ENTRIES = 10_000;
+
+    /** How long a text of vocabulary data may be. */
+    public static final int MAX_TEXT = 10_000;
+
+    private static final List<String> KEYWORDS = List.of("feature", "rule", "background", "scenario", "scenarioOutline",
+            "examples", "given", "when", "then", "and", "but");
+
+    private Vocabularies() {}
+
+    /**
+     * What {@link #read(Object)} made of some data.
+     *
+     * @param vocabulary the vocabulary read, without the parts that have problems ({@link GherkinVocabulary#standard()}
+     *                   when nothing could be read)
+     * @param problems   what is wrong, in data order; empty when everything was read
+     */
+    public record Reading(GherkinVocabulary vocabulary, List<VocabularyProblem> problems) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Reading {
+            Objects.requireNonNull(vocabulary, "vocabulary");
+            problems = List.copyOf(problems);
+        }
+    }
+
+    /**
+     * @param vocabulary a vocabulary
+     * @return it as plain data, with the current {@value #FORMAT} format version
+     */
+    public static Map<String, Object> write(GherkinVocabulary vocabulary) {
+        Objects.requireNonNull(vocabulary, "vocabulary");
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("format", FORMAT);
+        GherkinVocabulary.Origin origin = vocabulary.origin();
+        if (origin != null) {
+            Map<String, Object> from = new LinkedHashMap<>();
+            from.put("producer", origin.producer());
+            from.put("exportedAt", origin.exportedAt());
+            from.put("fingerprint", origin.fingerprint());
+            data.put("origin", from);
+        }
+        List<Object> dialects = new ArrayList<>();
+        for (GherkinDialect dialect : vocabulary.dialects().dialects()) {
+            dialects.add(write(dialect, vocabulary.dialects().aliases(dialect)));
+        }
+        data.put("dialects", dialects);
+        data.put("tagTypes", vocabulary.tagTypes().stream().map(Vocabularies::write).toList());
+        data.put("stepTypes", vocabulary.stepTypes().stream().map(Vocabularies::write).toList());
+        data.put("parameterTypes", vocabulary.parameterTypes().stream().map(Vocabularies::write).toList());
+        data.put("docStringTypes", vocabulary.docStringTypes());
+        data.put("valueSyntax", write(vocabulary.valueSyntax()));
+        data.put("variables", vocabulary.variables().stream().map(variable -> {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("name", variable.name());
+            entry.put("description", variable.description());
+            return entry;
+        }).toList());
+        return data;
+    }
+
+    private static Map<String, Object> write(GherkinDialect dialect, List<String> aliases) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("code", dialect.languageCode());
+        data.put("name", dialect.name());
+        data.put("nativeName", dialect.nativeName());
+        data.put("aliases", aliases);
+        List<List<String>> keywords = List.of(dialect.featureKeywords(), dialect.ruleKeywords(),
+                dialect.backgroundKeywords(), dialect.scenarioKeywords(), dialect.scenarioOutlineKeywords(),
+                dialect.examplesKeywords(), dialect.givenKeywords(), dialect.whenKeywords(), dialect.thenKeywords(),
+                dialect.andKeywords(), dialect.butKeywords());
+        Map<String, Object> byKind = new LinkedHashMap<>();
+        for (int i = 0; i < KEYWORDS.size(); i++) {
+            byKind.put(KEYWORDS.get(i), keywords.get(i));
+        }
+        data.put("keywords", byKind);
+        return data;
+    }
+
+    private static Map<String, Object> write(TagType type) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", type.id());
+        data.put("name", type.name());
+        data.put("aliases", type.aliases());
+        data.put("description", type.description());
+        data.put("targets", type.targets().stream().map(MetaTarget::name).toList());
+        data.put("repeatable", type.repeatable());
+        data.put("deprecatedReason", type.deprecatedReason());
+        data.put("attributes", type.attributes().stream().map(attribute -> {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("name", attribute.name());
+            entry.put("type", write(attribute.type()));
+            entry.put("default", printable(attribute.defaultValue()));
+            entry.put("aliases", attribute.aliases());
+            return entry;
+        }).toList());
+        return data;
+    }
+
+    private static Map<String, Object> write(StepType step) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", step.id());
+        data.put("kind", step.kind().name());
+        data.put("pattern", step.pattern());
+        data.put("patternKind", step.patternKind().name());
+        data.put("parameters", step.parameters().stream().map(parameter -> {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("name", parameter.name());
+            entry.put("type", parameter.typeName());
+            return entry;
+        }).toList());
+        data.put("argument", step.argument().name());
+        data.put("description", step.description());
+        data.put("deprecatedReason", step.deprecatedReason());
+        return data;
+    }
+
+    private static Map<String, Object> write(ParameterType parameter) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("name", parameter.name());
+        data.put("regexps", parameter.regexps());
+        data.put("type", parameter.typeName());
+        data.put("description", parameter.description());
+        return data;
+    }
+
+    private static Map<String, Object> write(AttributeType type) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("kind", type.kind().name());
+        data.put("array", type.array());
+        data.put("name", type.name());
+        data.put("constants", type.constants());
+        TagType nested = type.nested();
+        if (nested != null) {
+            data.put("tag", write(nested));
+        }
+        return data;
+    }
+
+    /** A plain value as data: characters become one-character text, everything else stays. */
+    private static @Nullable Object printable(@Nullable Object value) {
+        return switch (value) {
+            case null -> null;
+            case Character character -> String.valueOf(character);
+            case List<?> items -> items.stream().map(Vocabularies::printable).toList();
+            case Map<?, ?> entries -> {
+                Map<Object, @Nullable Object> copy = new LinkedHashMap<>();
+                entries.forEach((key, item) -> copy.put(key, printable(item)));
+                yield copy;
+            }
+            default -> value;
+        };
+    }
+
+    private static Map<String, Object> write(ValueSyntax syntax) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("placeholder", delimiters(syntax.placeholder()));
+        data.put("placeholderDefault", syntax.placeholderDefault());
+        data.put("expression", delimiters(syntax.expression()));
+        return data;
+    }
+
+    private static @Nullable Map<String, Object> delimiters(ValueSyntax.@Nullable Delimiters delimiters) {
+        if (delimiters == null) {
+            return null;
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("open", delimiters.open());
+        data.put("close", delimiters.close());
+        return data;
+    }
+
+    /**
+     * @param data vocabulary data, as {@link #write(GherkinVocabulary)} gives it or a JSON parser reads it; anything
+     * @return what could be read, and what is wrong
+     */
+    public static Reading read(@Nullable Object data) {
+        return new Reader().read(data);
+    }
+
+    /** Leaves out the entry being read; its problem is already reported. */
+    private static final class Skip extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        Skip() {
+            super(null, null, false, false);
+        }
+    }
+
+    private static final class Reader {
+
+        private final List<VocabularyProblem> problems = new ArrayList<>();
+
+        Reading read(@Nullable Object data) {
+            GherkinVocabulary vocabulary = GherkinVocabulary.standard();
+            try {
+                tooDeep(data);
+                Map<String, Object> root = object(data, "");
+                Object format = root.get("format");
+                if (!(format instanceof Number number) || !isWhole(number) || number.longValue() < 1
+                        || number.longValue() > FORMAT) {
+                    throw problem(VocabularyProblem.Code.UNSUPPORTED_FORMAT, "format",
+                            "this version reads vocabulary format 1 to " + FORMAT + ", not " + format);
+                }
+                vocabulary = vocabulary(root);
+            } catch (Skip e) {
+                // reported
+            }
+            return new Reading(vocabulary, problems);
+        }
+
+        private GherkinVocabulary vocabulary(Map<String, Object> root) {
+            GherkinVocabulary.Builder builder = GherkinVocabulary.builder();
+            if (root.containsKey("origin")) {
+                attempt(() -> builder.origin(origin(object(root.get("origin"), "origin"))));
+            }
+            if (root.containsKey("dialects")) {
+                attempt(() -> builder.dialects(dialects(list(root, "dialects", ""))));
+            }
+            if (root.containsKey("tagTypes")) {
+                attempt(() -> builder.tagTypes(tagTypes(list(root, "tagTypes", ""))));
+            }
+            if (root.containsKey("stepTypes")) {
+                attempt(() -> builder.stepTypes(stepTypes(list(root, "stepTypes", ""))));
+            }
+            if (root.containsKey("parameterTypes")) {
+                attempt(() -> builder.parameterTypes(parameterTypes(list(root, "parameterTypes", ""))));
+            }
+            if (root.containsKey("docStringTypes")) {
+                attempt(() -> builder.docStringTypes(each(list(root, "docStringTypes", ""), "docStringTypes",
+                        (item, path) -> text(item, path))));
+            }
+            if (root.containsKey("valueSyntax")) {
+                attempt(() -> builder.valueSyntax(valueSyntax(object(root.get("valueSyntax"), "valueSyntax"))));
+            }
+            if (root.containsKey("variables")) {
+                attempt(() -> builder.variables(each(list(root, "variables", ""), "variables", (item, path) -> {
+                    Map<String, Object> variable = object(item, path);
+                    return new GherkinVocabulary.Variable(text(variable, "name", path),
+                            optionalText(variable, "description", path, ""));
+                })));
+            }
+            return builder.build();
+        }
+
+        private GherkinVocabulary.Origin origin(Map<String, Object> data) {
+            return new GherkinVocabulary.Origin(text(data, "producer", "origin"), text(data, "exportedAt", "origin"),
+                    text(data, "fingerprint", "origin"));
+        }
+
+        private GherkinDialects dialects(List<?> items) {
+            GherkinDialects dialects = GherkinDialects.standard();
+            for (int i = 0; i < items.size(); i++) {
+                String path = "dialects[" + i + "]";
+                try {
+                    Map<String, Object> data = object(items.get(i), path);
+                    GherkinDialect.Builder builder = GherkinDialect.builder(text(data, "code", path),
+                            text(data, "name", path), optionalText(data, "nativeName", path, ""));
+                    Map<String, Object> keywords = object(data.get("keywords"), path + ".keywords");
+                    List<List<String>> words = new ArrayList<>();
+                    for (String kind : KEYWORDS) {
+                        String at = path + ".keywords";
+                        words.add(keywords.containsKey(kind)
+                                ? each(list(keywords, kind, at), at + "." + kind, (item, where) -> text(item, where))
+                                : List.of());
+                    }
+                    GherkinDialect dialect = build(path, () -> builder
+                            .featureKeywords(words.get(0).toArray(String[]::new))
+                            .ruleKeywords(words.get(1).toArray(String[]::new))
+                            .backgroundKeywords(words.get(2).toArray(String[]::new))
+                            .scenarioKeywords(words.get(3).toArray(String[]::new))
+                            .scenarioOutlineKeywords(words.get(4).toArray(String[]::new))
+                            .examplesKeywords(words.get(5).toArray(String[]::new))
+                            .givenKeywords(words.get(6).toArray(String[]::new))
+                            .whenKeywords(words.get(7).toArray(String[]::new))
+                            .thenKeywords(words.get(8).toArray(String[]::new))
+                            .andKeywords(words.get(9).toArray(String[]::new))
+                            .butKeywords(words.get(10).toArray(String[]::new)).build());
+                    List<String> aliases = data.containsKey("aliases")
+                            ? each(list(data, "aliases", path), path + ".aliases", (item, where) -> text(item, where))
+                            : List.of();
+                    dialects = dialects.with(dialect, aliases.toArray(String[]::new));
+                } catch (Skip e) {
+                    // reported; the dialect is left out
+                }
+            }
+            return dialects;
+        }
+
+        private List<TagType> tagTypes(List<?> items) {
+            List<TagType> types = new ArrayList<>();
+            Set<String> ids = new HashSet<>();
+            Set<String> names = new HashSet<>();
+            for (int i = 0; i < items.size(); i++) {
+                String path = "tagTypes[" + i + "]";
+                try {
+                    TagType type = tagType(items.get(i), path);
+                    if (!ids.add(type.id())) {
+                        problems.add(new VocabularyProblem(VocabularyProblem.Code.DUPLICATE, path,
+                                "@" + type.name() + " uses an id an earlier tag type uses"));
+                        continue;
+                    }
+                    List<String> keys = type.names().stream().map(GherkinVocabulary::key).toList();
+                    if (keys.stream().anyMatch(names::contains)) {
+                        problems.add(new VocabularyProblem(VocabularyProblem.Code.DUPLICATE, path,
+                                "@" + type.name() + " uses a name an earlier tag type uses"));
+                        continue;
+                    }
+                    names.addAll(keys);
+                    types.add(type);
+                } catch (Skip e) {
+                    // reported; the tag type is left out
+                }
+            }
+            return types;
+        }
+
+        private TagType tagType(@Nullable Object item, String path) {
+            Map<String, Object> data = object(item, path);
+            String name = text(data, "name", path);
+            String id = optionalText(data, "id", path, name);
+            List<String> aliases = data.containsKey("aliases")
+                    ? each(list(data, "aliases", path), path + ".aliases", (alias, where) -> text(alias, where))
+                    : List.of();
+            List<MetaTarget> targets = data.containsKey("targets")
+                    ? each(list(data, "targets", path), path + ".targets", (target, where) -> {
+                        String text = text(target, where);
+                        for (MetaTarget known : MetaTarget.values()) {
+                            if (known.name().equals(text)) {
+                                return known;
+                            }
+                        }
+                        throw problem(VocabularyProblem.Code.INVALID, where, "unknown target " + text);
+                    })
+                    : List.of(MetaTarget.values());
+            List<TagAttribute> attributes = data.containsKey("attributes")
+                    ? each(list(data, "attributes", path), path + ".attributes", this::attribute) : List.of();
+            return build(path, () -> new TagType(id, name, aliases, optionalText(data, "description", path, ""), targets,
+                    bool(data, "repeatable", path), optionalText(data, "deprecatedReason", path, ""), attributes));
+        }
+
+        private List<StepType> stepTypes(List<?> items) {
+            List<StepType> steps = new ArrayList<>();
+            Set<String> ids = new HashSet<>();
+            for (int i = 0; i < items.size(); i++) {
+                String path = "stepTypes[" + i + "]";
+                try {
+                    StepType step = stepType(items.get(i), path);
+                    if (!ids.add(step.id())) {
+                        problems.add(new VocabularyProblem(VocabularyProblem.Code.DUPLICATE, path,
+                                "step '" + step.id() + "' uses an id an earlier step type uses"));
+                        continue;
+                    }
+                    steps.add(step);
+                } catch (Skip e) {
+                    // reported; the step type is left out
+                }
+            }
+            return steps;
+        }
+
+        private StepType stepType(@Nullable Object item, String path) {
+            Map<String, Object> data = object(item, path);
+            String id = text(data, "id", path);
+            StepType.Kind kind = data.get("kind") == null ? StepType.Kind.ANY
+                    : enumValue(StepType.Kind.values(), text(data, "kind", path), path + ".kind", "step kind");
+            String pattern = text(data, "pattern", path);
+            StepType.PatternKind patternKind = data.get("patternKind") == null ? StepType.PatternKind.EXPRESSION
+                    : enumValue(StepType.PatternKind.values(), text(data, "patternKind", path), path + ".patternKind",
+                    "pattern kind");
+            List<StepType.Parameter> parameters = data.containsKey("parameters")
+                    ? each(list(data, "parameters", path), path + ".parameters", this::stepParameter)
+                    : List.of();
+            StepType.Argument argument = data.get("argument") == null ? StepType.Argument.NONE
+                    : enumValue(StepType.Argument.values(), text(data, "argument", path), path + ".argument",
+                    "step argument");
+            String description = optionalText(data, "description", path, "");
+            String deprecatedReason = optionalText(data, "deprecatedReason", path, "");
+            return build(path, () -> new StepType(id, kind, pattern, patternKind, parameters, argument, description,
+                    deprecatedReason));
+        }
+
+        private StepType.Parameter stepParameter(@Nullable Object item, String path) {
+            Map<String, Object> data = object(item, path);
+            String name = text(data, "name", path);
+            String typeName = data.containsKey("type")
+                    ? optionalText(data, "type", path, "")
+                    : optionalText(data, "typeName", path, "");
+            return build(path, () -> new StepType.Parameter(name, typeName));
+        }
+
+        private List<ParameterType> parameterTypes(List<?> items) {
+            List<ParameterType> params = new ArrayList<>();
+            Set<String> names = new HashSet<>();
+            for (int i = 0; i < items.size(); i++) {
+                String path = "parameterTypes[" + i + "]";
+                try {
+                    ParameterType param = parameterType(items.get(i), path);
+                    if (!names.add(param.name())) {
+                        problems.add(new VocabularyProblem(VocabularyProblem.Code.DUPLICATE, path,
+                                "parameter type {" + param.name() + "} uses a name an earlier parameter type uses"));
+                        continue;
+                    }
+                    params.add(param);
+                } catch (Skip e) {
+                    // reported; the parameter type is left out
+                }
+            }
+            return params;
+        }
+
+        private ParameterType parameterType(@Nullable Object item, String path) {
+            Map<String, Object> data = object(item, path);
+            String name = text(data, "name", path);
+            List<String> regexps = each(list(data, "regexps", path), path + ".regexps", (r, where) -> text(r, where));
+            String typeName = data.containsKey("type")
+                    ? optionalText(data, "type", path, "")
+                    : optionalText(data, "typeName", path, "");
+            String description = optionalText(data, "description", path, "");
+            return build(path, () -> new ParameterType(name, regexps, typeName, description));
+        }
+
+        private <E extends Enum<E>> E enumValue(E[] values, String name, String path, String label) {
+            for (E value : values) {
+                if (value.name().equals(name)) {
+                    return value;
+                }
+            }
+            throw problem(VocabularyProblem.Code.INVALID, path, "unknown " + label + " " + name);
+        }
+
+        private TagAttribute attribute(@Nullable Object item, String path) {
+            Map<String, Object> data = object(item, path);
+            String name = text(data, "name", path);
+            AttributeType type = attributeType(object(data.get("type"), path + ".type"), path + ".type");
+            Object raw = data.get("default");
+            Object defaultValue = raw == null ? null : build(path + ".default", () -> TagValues.plain(raw, type));
+            List<String> aliases = data.containsKey("aliases")
+                    ? each(list(data, "aliases", path), path + ".aliases", (alias, where) -> text(alias, where))
+                    : List.of();
+            return build(path, () -> new TagAttribute(name, type, defaultValue, aliases));
+        }
+
+        private AttributeType attributeType(Map<String, Object> data, String path) {
+            String kindName = text(data, "kind", path);
+            AttributeType.Kind kind = null;
+            for (AttributeType.Kind known : AttributeType.Kind.values()) {
+                if (known.name().equals(kindName)) {
+                    kind = known;
+                }
+            }
+            if (kind == null) {
+                throw problem(VocabularyProblem.Code.INVALID, path + ".kind", "unknown attribute kind " + kindName);
+            }
+            AttributeType.Kind found = kind;
+            AttributeType type = switch (found) {
+                case ENUM -> build(path, () -> AttributeType.enumOf(text(data, "name", path),
+                        each(list(data, "constants", path), path + ".constants", (item, where) -> text(item, where))));
+                case TAG -> AttributeType.tagOf(text(data, "name", path), tagType(data.get("tag"), path + ".tag"));
+                default -> data.containsKey("name")
+                        ? build(path, () -> new AttributeType(found, false, text(data, "name", path), List.of(), null))
+                        : AttributeType.of(found);
+            };
+            return bool(data, "array", path) ? type.arrayOf() : type;
+        }
+
+        private ValueSyntax valueSyntax(Map<String, Object> data) {
+            ValueSyntax.Delimiters placeholder = data.containsKey("placeholder")
+                    ? delimiters(data.get("placeholder"), "valueSyntax.placeholder")
+                    : ValueSyntax.DEFAULT.placeholder();
+            ValueSyntax.Delimiters expression = data.containsKey("expression")
+                    ? delimiters(data.get("expression"), "valueSyntax.expression")
+                    : ValueSyntax.DEFAULT.expression();
+            String separator = optionalText(data, "placeholderDefault", "valueSyntax",
+                    ValueSyntax.DEFAULT.placeholderDefault());
+            return build("valueSyntax", () -> new ValueSyntax(placeholder, separator, expression));
+        }
+
+        private ValueSyntax.@Nullable Delimiters delimiters(@Nullable Object item, String path) {
+            if (item == null) {
+                return null;
+            }
+            Map<String, Object> data = object(item, path);
+            return build(path, () -> new ValueSyntax.Delimiters(text(data, "open", path), text(data, "close", path)));
+        }
+
+        /** Refuses data nested deeper than {@link #MAX_DEPTH}, without recursing. */
+        private void tooDeep(@Nullable Object data) {
+            Deque<Object[]> pending = new ArrayDeque<>();
+            pending.push(new Object[]{data, 1});
+            int seen = 0;
+            while (!pending.isEmpty()) {
+                Object[] next = pending.pop();
+                int depth = (Integer) next[1];
+                if (depth > MAX_DEPTH) {
+                    throw problem(VocabularyProblem.Code.TOO_LARGE, "", "the data nests deeper than " + MAX_DEPTH
+                            + " levels");
+                }
+                if (++seen > MAX_ENTRIES * 100) {
+                    throw problem(VocabularyProblem.Code.TOO_LARGE, "", "the data holds too many values");
+                }
+                Iterable<?> children = switch (next[0]) {
+                    case Map<?, ?> map -> map.values();
+                    case List<?> list -> list;
+                    case null, default -> List.of();
+                };
+                for (Object child : children) {
+                    pending.push(new Object[]{child, depth + 1});
+                }
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        private Map<String, Object> object(@Nullable Object item, String path) {
+            if (!(item instanceof Map<?, ?> map)) {
+                throw problem(item == null ? VocabularyProblem.Code.MISSING : VocabularyProblem.Code.WRONG_TYPE, path,
+                        "expected an object, found " + kind(item));
+            }
+            if (map.size() > MAX_ENTRIES) {
+                throw problem(VocabularyProblem.Code.TOO_LARGE, path, "more than " + MAX_ENTRIES + " fields");
+            }
+            for (Object key : map.keySet()) {
+                if (!(key instanceof String)) {
+                    throw problem(VocabularyProblem.Code.WRONG_TYPE, path, "a field name is not text");
+                }
+            }
+            return (Map<String, Object>) map;
+        }
+
+        private List<?> list(Map<String, Object> data, String field, String path) {
+            String at = path.isEmpty() ? field : path + "." + field;
+            Object item = data.get(field);
+            if (!(item instanceof List<?> list)) {
+                throw problem(item == null ? VocabularyProblem.Code.MISSING : VocabularyProblem.Code.WRONG_TYPE, at,
+                        "expected a list, found " + kind(item));
+            }
+            if (list.size() > MAX_ENTRIES) {
+                throw problem(VocabularyProblem.Code.TOO_LARGE, at, "more than " + MAX_ENTRIES + " entries");
+            }
+            return list;
+        }
+
+        private String text(Map<String, Object> data, String field, String path) {
+            return text(data.get(field), path.isEmpty() ? field : path + "." + field);
+        }
+
+        private String optionalText(Map<String, Object> data, String field, String path, String otherwise) {
+            return data.get(field) == null ? otherwise : text(data, field, path);
+        }
+
+        private String text(@Nullable Object item, String path) {
+            if (!(item instanceof String text)) {
+                throw problem(item == null ? VocabularyProblem.Code.MISSING : VocabularyProblem.Code.WRONG_TYPE, path,
+                        "expected text, found " + kind(item));
+            }
+            if (text.length() > MAX_TEXT) {
+                throw problem(VocabularyProblem.Code.TOO_LARGE, path, "text longer than " + MAX_TEXT + " characters");
+            }
+            return text;
+        }
+
+        private boolean bool(Map<String, Object> data, String field, String path) {
+            Object item = data.get(field);
+            if (item == null) {
+                return false;
+            }
+            if (!(item instanceof Boolean value)) {
+                throw problem(VocabularyProblem.Code.WRONG_TYPE, path + "." + field, "expected true or false, found "
+                        + kind(item));
+            }
+            return value;
+        }
+
+        private interface Item<T> {
+            T read(@Nullable Object item, String path);
+        }
+
+        private <T> List<T> each(List<?> items, String path, Item<T> reader) {
+            List<T> read = new ArrayList<>(items.size());
+            for (int i = 0; i < items.size(); i++) {
+                read.add(reader.read(items.get(i), path + "[" + i + "]"));
+            }
+            return read;
+        }
+
+        /** Builds a value whose constructor checks it, reporting a refusal as {@link VocabularyProblem.Code#INVALID}. */
+        private <T> T build(String path, Supplier<T> constructor) {
+            try {
+                return constructor.get();
+            } catch (Skip e) {
+                throw e;
+            } catch (RuntimeException e) {
+                throw problem(VocabularyProblem.Code.INVALID, path, Objects.requireNonNullElse(e.getMessage(),
+                        e.getClass().getSimpleName()));
+            }
+        }
+
+        private void attempt(Runnable part) {
+            try {
+                part.run();
+            } catch (Skip e) {
+                // reported; the part keeps its default
+            }
+        }
+
+        private Skip problem(VocabularyProblem.Code code, String path, String message) {
+            problems.add(new VocabularyProblem(code, path, message));
+            return new Skip();
+        }
+
+        private static boolean isWhole(Number number) {
+            return number.doubleValue() == Math.rint(number.doubleValue());
+        }
+
+        private static String kind(@Nullable Object item) {
+            return switch (item) {
+                case null -> "nothing";
+                case String text -> "text";
+                case Boolean value -> "a boolean";
+                case Number number -> "a number";
+                case List<?> list -> "a list";
+                case Map<?, ?> map -> "an object";
+                default -> item.getClass().getSimpleName();
+            };
+        }
+    }
+}

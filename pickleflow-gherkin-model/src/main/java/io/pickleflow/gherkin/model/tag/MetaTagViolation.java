@@ -1,0 +1,43 @@
+package io.pickleflow.gherkin.model.tag;
+
+import org.jspecify.annotations.Nullable;
+
+import java.net.URI;
+
+/**
+ * A tag that does not satisfy its {@link Meta @Meta} schema, found by {@code MetaTagValidator}.
+ *
+ * @param kind    what is wrong
+ * @param tag     the tag's name, without {@code @}
+ * @param target  the kind of element carrying it
+ * @param source  the file of that element, or {@code null} if unknown
+ * @param line    the 1-based line of the tag's {@code @}, or of its element for a tag built in code
+ * @param column  the 1-based column of the tag's {@code @}, or {@code 0} if unknown
+ * @param message a description of the problem
+ * @since 1.0.0
+ */
+public record MetaTagViolation(Kind kind, String tag, MetaTarget target, @Nullable URI source, int line, int column,
+                               String message) {
+
+    /** What is wrong with a tag. */
+    public enum Kind {
+        /** A tag that no known {@code @Meta} type declares; strict mode only. */
+        UNKNOWN,
+        /** A tag attribute its {@code @Meta} type does not declare, such as a misspelled name. */
+        UNKNOWN_ATTRIBUTE,
+        /** A tag on an element its {@link Meta#targets()} do not allow. */
+        NOT_ALLOWED_HERE,
+        /** A tag that is not {@link Meta#repeatable()} given twice on one element. */
+        REPEATED,
+        /** A tag whose attributes do not bind: a required attribute is missing or a value has the wrong type. */
+        INVALID,
+        /** A tag whose {@code @Meta} type is {@linkplain Meta#deprecatedReason() deprecated}. */
+        DEPRECATED
+    }
+
+    @Override
+    public String toString() {
+        return (source != null ? source + ":" : "line ") + line + (column > 0 ? ":" + column : "") + ": @" + tag
+                + " (" + kind + "): " + message;
+    }
+}

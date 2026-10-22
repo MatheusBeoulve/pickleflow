@@ -1,0 +1,143 @@
+package io.pickleflow.gherkin.syntax;
+
+import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Every syntax problem a tool can act on: its code, the text its range marks, its arguments and related range. */
+class ProblemsTest {
+
+    private static final GherkinSyntaxParser PARSER = new GherkinSyntaxParser(GherkinDialects.builtIn());
+
+    /**
+     * A text with one problem.
+     *
+     * @param tags      whether the text is only tags
+     * @param marked    the text the problem's range marks
+     * @param related   the text its related range marks, or {@code null} for none
+     * @param arguments its arguments, as keys and values
+     */
+    record Case(Problem problem, boolean tags, String text, String marked, String related, List<String> arguments) {
+
+        static Case of(Problem problem, boolean tags, String text, String marked, String related, String... arguments) {
+            return new Case(problem, tags, text, marked, related, List.of(arguments));
+        }
+
+        @Override
+        public String toString() {
+            return problem + ": " + text.replace("\n", "\\n");
+        }
+    }
+
+    static Stream<Case> cases() {
+        String scenario = "Feature: F\n  Scenario: S\n    Given a\n";
+        String extended = "# extended: true\n";
+        return Stream.of(
+                Case.of(Problem.UNEXPECTED_TEXT, false, scenario + "    loose words\n", "loose words", null, "text", "loose words"),
+                Case.of(Problem.UNEXPECTED_STEP, false, "    Given orphan\n", "Given orphan", null, "text", "orphan"),
+                Case.of(Problem.UNEXPECTED_HEADER, false, "Scenario Outline: early\n", "Scenario Outline: early", null,
+                        "keyword", "outline"),
+                Case.of(Problem.UNEXPECTED_TABLE, false, "Feature: F\n  | a |\n  | b |\n", "| a |\n  | b |", null),
+                Case.of(Problem.UNEXPECTED_DOCSTRING, false, "Feature: F\n  \"\"\"\n  x\n  \"\"\"\n", "\"\"\"\n  x\n  \"\"\"", null),
+                Case.of(Problem.BACKGROUND_MISPLACED, false, "Feature: F\n  Background:\n  Scenario: S\n  Background: again\n",
+                        "Background: again", "Background:", "scope", "feature"),
+                Case.of(Problem.STEP_AFTER_EXAMPLES, false,
+                        "Feature: F\n  Scenario Outline: S\n    Examples:\n      | a |\n    Given late\n", "Given late",
+                        "Examples:"),
+                Case.of(Problem.ARGUMENT_REPEATED, false, scenario + "      | a |\n      \"\"\"\n      x\n      \"\"\"\n",
+                        "\"\"\"\n      x\n      \"\"\"", "| a |"),
+                Case.of(Problem.ARGUMENT_WITHOUT_STEP, false, "Feature: F\n  Background:\n    | a |\n", "| a |", null),
+                Case.of(Problem.ROW_NOT_CLOSED, false, scenario + "      | a | b\n", "| a | b", null),
+                Case.of(Problem.ROW_WIDTH, false, scenario + "      | a | b |\n      | c |\n", "| c |", "| a | b |",
+                        "cells", "1", "width", "2"),
+                Case.of(Problem.DOCSTRING_NOT_CLOSED, false, scenario + "      ```json\n      open\n", "```json", null,
+                        "fence", "```"),
+                Case.of(Problem.TAGS_WITHOUT_ELEMENT, false, "Feature: F\n  @dangling\n", "@dangling", null),
+                Case.of(Problem.TAGS_WITHOUT_ELEMENT, false, "Feature: F\n  @t\n  Given a\n", "@t", "Given a"),
+                Case.of(Problem.TAGS_ON_BACKGROUND, false, "Feature: F\n  @t\n  Background:\n", "Background:", "@t"),
+                Case.of(Problem.UNKNOWN_LANGUAGE, false, "# language: xx\nFeature: F\n", "# language: xx", null,
+                        "language", "xx", "known", "en,es,pt"),
+                Case.of(Problem.EXTENDED_FLAG_INVALID, false, "# extended: maybe\nFeature: F\n", "# extended: maybe", null,
+                        "value", "maybe"),
+                Case.of(Problem.TAG_NOT_CLOSED, false, extended + "@Owner(\n  team = \"x\"\nFeature: F\n",
+                        "@Owner(\n  team = \"x\"", null),
+                Case.of(Problem.TAGS_NOT_SEPARATED, true, "@A(1)@B", "@B", null),
+                Case.of(Problem.NOT_A_TAG, false, "@a Smoke\nFeature: F\n", "Smoke", null, "text", "Smoke"),
+                Case.of(Problem.NOT_A_TAG, true, "@A(1) 2)", "2)", null, "text", "2"),
+                Case.of(Problem.TAG_WITHOUT_NAME, true, "@ @B", "@", null),
+                Case.of(Problem.ATTRIBUTE_REPEATED, true, "@A(x = 1, x = 2)", "x", "x", "name", "x"),
+                Case.of(Problem.TAG_INCOMPLETE, true, "@A(", "@A(", null, "expected", "VALUE"),
+                Case.of(Problem.TAG_INCOMPLETE, true, "@A(x = 1", "@A(x = 1", null, "expected", "COMMA,RPAREN"),
+                Case.of(Problem.UNEXPECTED_TOKEN, true, "@A(x = 1 y = 2)", "y", null, "expected", "COMMA,RPAREN", "found", "y"),
+                Case.of(Problem.UNEXPECTED_TOKEN, true, "@A([1, 2})", "}", null, "expected", "COMMA,RBRACKET", "found", "}"),
+                Case.of(Problem.NULL_VALUE, true, "@A(null)", "null", null),
+                Case.of(Problem.STRING_NOT_CLOSED, true, "@A(\"open)", "\"open)", null),
+                Case.of(Problem.ESCAPE_INVALID, true, "@A(\"\\q\")", "\\q", null, "escape", "\\q"),
+                Case.of(Problem.ESCAPE_INVALID, true, "@A(\"\\u12\")", "\\u12", null, "escape", "\\u12"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("cases")
+    void reportsWhatAndWhere(Case problem) {
+        SyntaxTree tree = problem.tags() ? PARSER.parseTags(problem.text()) : PARSER.parse(problem.text());
+        assertThat(tree.errors()).as("problems").hasSize(1);
+        Diagnostic diagnostic = tree.errors().get(0);
+        String text = problem.text();
+        assertThat(diagnostic.problem()).isEqualTo(problem.problem());
+        assertThat(diagnostic.end()).as("a range that marks something").isGreaterThan(diagnostic.offset());
+        assertThat(text.substring(diagnostic.offset(), diagnostic.end())).isEqualTo(problem.marked());
+        assertThat(diagnostic.arguments()).isEqualTo(Diagnostic.argumentMap(problem.arguments().toArray(String[]::new)));
+        assertThat(diagnostic.related()).hasSize(problem.related() == null ? 0 : 1);
+        if (problem.related() != null) {
+            Diagnostic.Range related = diagnostic.related().get(0);
+            assertThat(text.substring(related.offset(), related.end())).isEqualTo(problem.related());
+        }
+        assertThat(diagnostic.message()).as("no argument missing").isNotBlank().doesNotContain("'null'", " null ");
+    }
+
+    @Test
+    void hasACaseForEverySyntaxProblem() {
+        Set<Problem> syntax = EnumSet.allOf(Problem.class);
+        syntax.removeIf(problem -> problem.group() != Problem.Group.SYNTAX);
+        assertThat(cases().map(Case::problem).collect(Collectors.toSet())).isEqualTo(syntax);
+    }
+
+    @Test
+    void wordsProblemsFromTheirArguments() {
+        assertThat(Problem.ROW_WIDTH.message(Map.of("cells", "1", "width", "2"))).isEqualTo("This row has 1 cell, the table has 2");
+        assertThat(Problem.ROW_WIDTH.message(Map.of("cells", "3", "width", "2"))).isEqualTo("This row has 3 cells, the table has 2");
+        assertThat(Problem.UNEXPECTED_TOKEN.message(Map.of("expected", "COMMA,RPAREN", "found", "y")))
+                .isEqualTo("Expected ',' or ')' but found 'y'");
+        assertThat(Problem.UNKNOWN_LANGUAGE.message(Map.of("language", "xx", "known", "en,es")))
+                .isEqualTo("No dialect for language 'xx'; known: en, es");
+        assertThat(Arrays.stream(Problem.values()).filter(p -> p.severity() == Diagnostic.Severity.WARNING).toList())
+                .containsExactlyInAnyOrder(Problem.META_TAG_DEPRECATED, Problem.OUTLINE_UNKNOWN_PARAMETER,
+                        Problem.STEP_UNIMPLEMENTED, Problem.STEP_DEPRECATED,
+                        Problem.EXTENDED_SYNTAX_WITHOUT_HEADER, Problem.NO_FEATURE, Problem.NAME_MISSING,
+                        Problem.FEATURE_NAME_REPEATED, Problem.SCENARIO_WITHOUT_STEPS);
+        assertThat(Problem.STEP_UNIMPLEMENTED.message(Map.of("text", "an unknown step")))
+                .isEqualTo("No step definition matches 'an unknown step'");
+        assertThat(Problem.STEP_AMBIGUOUS.message(Map.of("text", "x", "patterns", "a,b")))
+                .isEqualTo("Step 'x' matches more than one step definition: a, b");
+        assertThat(Problem.STEP_ARGUMENT_MISMATCH.message(
+                Map.of("pattern", "x", "expected", "table", "found", "none")))
+                .isEqualTo("Step 'x' requires a table, but none was given");
+        assertThat(Problem.STEP_ARGUMENT_MISMATCH.message(
+                Map.of("pattern", "x", "expected", "none", "found", "docString")))
+                .isEqualTo("Step 'x' takes no table or DocString, but a DocString was given");
+        assertThat(Problem.STEP_DEPRECATED.message(Map.of("pattern", "x", "reason", "use y")))
+                .isEqualTo("Step 'x' is deprecated: use y");
+        assertThat(List.of(Problem.values())).doesNotHaveDuplicates();
+    }
+}

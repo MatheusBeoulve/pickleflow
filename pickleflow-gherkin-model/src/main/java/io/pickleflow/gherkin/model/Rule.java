@@ -1,0 +1,180 @@
+package io.pickleflow.gherkin.model;
+
+import org.jspecify.annotations.Nullable;
+
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Immutable representation of a business Rule block in a Gherkin feature file.
+ *
+ * @param name        rule title (defaults to empty string)
+ * @param description description text (defaults to empty string)
+ * @param tags        unmodifiable list of rule-level tags
+ * @param background  optional rule-specific {@link Background}, or {@code null}
+ * @param scenarios   unmodifiable list of scenarios illustrating this rule
+ * @param sourceUri   the file it was read from, or {@code null}
+ * @param line        1-based line number in the source document (defaults to {@code 1})
+ * @param column      1-based column of its keyword, or {@code 0} if unknown
+ * @since 1.0.0
+ */
+public record Rule(
+        String name,
+        String description,
+        List<Tag> tags,
+        @Nullable Background background,
+        List<Scenario> scenarios,
+        @Nullable URI sourceUri,
+        int line,
+        int column
+) implements Located {
+
+    public Rule {
+        name = name != null ? name : "";
+        description = description != null ? description : "";
+        tags = tags != null ? List.copyOf(tags) : List.of();
+        scenarios = scenarios != null ? List.copyOf(scenarios) : List.of();
+        line = line > 0 ? line : 1;
+        column = Math.max(column, 0);
+    }
+
+    /**
+     * Constructs a rule with line number defaulted to {@code 1}.
+     *
+     * @param name        rule title
+     * @param description description text
+     * @param tags        rule-level tags
+     * @param background  optional rule background, or {@code null}
+     * @param scenarios   scenarios within this rule
+     */
+    public Rule(String name, String description, List<Tag> tags, @Nullable Background background,
+                List<Scenario> scenarios) {
+        this(name, description, tags, background, scenarios, null, 1, 0);
+    }
+
+    /**
+     * Returns a slug identifier derived from {@link #name()}: lower case, diacritics removed, whitespace as
+     * {@code -}, letters and digits of any script kept. Names that differ only in punctuation, case or accents
+     * share a slug, so it is not unique; use source URI and line to identify a node.
+     *
+     * @return slug identifier
+     */
+    public String id() {
+        return SlugHelper.toSlug(name);
+    }
+
+    /**
+     * Returns a new {@link Builder} for constructing {@link Rule} instances.
+     *
+     * @return a new builder
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /**
+     * Returns a new {@link Builder} pre-populated with this rule's values.
+     *
+     * @return a pre-populated builder
+     */
+    public Builder toBuilder() {
+        return new Builder()
+                .name(name)
+                .description(description)
+                .tags(tags)
+                .background(background)
+                .scenarios(scenarios)
+                .sourceUri(sourceUri)
+                .line(line)
+                .column(column);
+    }
+
+    /**
+     * Fluent builder for constructing {@link Rule} instances.
+     */
+    public static final class Builder {
+
+        private String name = "";
+        private String description = "";
+        private final List<Tag> tags = new ArrayList<>();
+        private @Nullable Background background;
+        private final List<Scenario> scenarios = new ArrayList<>();
+        private @Nullable URI sourceUri;
+        private int line = 1;
+        private int column;
+
+        public Builder name(String name) {
+            this.name = name;
+            return this;
+        }
+
+        public Builder description(String description) {
+            this.description = description;
+            return this;
+        }
+
+        public Builder tags(List<Tag> tags) {
+            this.tags.clear();
+            if (tags != null) {
+                tags.stream().filter(Objects::nonNull).forEach(this.tags::add);
+            }
+            return this;
+        }
+
+        public Builder addTag(Tag tag) {
+            if (tag != null) {
+                this.tags.add(tag);
+            }
+            return this;
+        }
+
+        public Builder background(@Nullable Background background) {
+            this.background = background;
+            return this;
+        }
+
+        public Builder scenarios(List<Scenario> scenarios) {
+            this.scenarios.clear();
+            if (scenarios != null) {
+                scenarios.stream().filter(Objects::nonNull).forEach(this.scenarios::add);
+            }
+            return this;
+        }
+
+        public Builder addScenario(Scenario scenario) {
+            if (scenario != null) {
+                this.scenarios.add(scenario);
+            }
+            return this;
+        }
+
+        /**
+         * @param sourceUri the file the rule was read from, or {@code null}
+         * @return this builder
+         */
+        public Builder sourceUri(@Nullable URI sourceUri) {
+            this.sourceUri = sourceUri;
+            return this;
+        }
+
+        public Builder line(int line) {
+            this.line = line;
+            return this;
+        }
+
+        /**
+         * @param column the 1-based column of the keyword, or {@code 0} if unknown
+         * @return this builder
+         */
+        public Builder column(int column) {
+            this.column = column;
+            return this;
+        }
+
+        public Rule build() {
+            return new Rule(name, description, tags, background, scenarios, sourceUri, line, column);
+        }
+    }
+}
