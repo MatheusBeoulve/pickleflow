@@ -9,8 +9,6 @@ module io.pickleflow.junit.jupiter {
 
     exports io.pickleflow.junit.jupiter;
 
-    uses io.pickleflow.processor.api.GlueProvider;
-
     provides org.junit.platform.engine.TestEngine
             with io.pickleflow.junit.jupiter.PickleFlowTestEngine;
 }

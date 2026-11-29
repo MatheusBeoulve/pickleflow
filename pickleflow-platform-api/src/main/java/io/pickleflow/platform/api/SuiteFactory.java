@@ -10,7 +10,7 @@ public interface SuiteFactory {
      * Creates a new chained {@link Suite} whose children execute sequentially in declaration order.
      *
      * @param name suite display name
-     * @return fresh serial suite ready for {@link Suite#add(TestNode)} or {@link Suite#add(String, Invocation)} chaining
+     * @return fresh serial suite ready for {@link Suite#add(Node)} or {@link Suite#add(String, Invocation)} chaining
      */
     Suite serial(String name);
 
@@ -18,7 +18,7 @@ public interface SuiteFactory {
      * Creates a new chained {@link Suite} whose direct children may execute concurrently.
      *
      * @param name suite display name
-     * @return fresh parallel suite ready for {@link Suite#add(TestNode)} or {@link Suite#add(String, Invocation)} chaining
+     * @return fresh parallel suite ready for {@link Suite#add(Node)} or {@link Suite#add(String, Invocation)} chaining
      */
     Suite parallel(String name);
 
@@ -29,7 +29,7 @@ public interface SuiteFactory {
      *
      * @param name           suite display name
      * @param maxConcurrency maximum concurrent worker lanes (must be positive)
-     * @return fresh pooled suite ready for {@link Suite#add(TestNode)} or {@link Suite#add(String, Invocation)} chaining
+     * @return fresh pooled suite ready for {@link Suite#add(Node)} or {@link Suite#add(String, Invocation)} chaining
      */
     Suite pool(String name, int maxConcurrency);
 }

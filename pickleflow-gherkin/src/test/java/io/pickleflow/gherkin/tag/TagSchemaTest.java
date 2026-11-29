@@ -1,18 +1,18 @@
 package io.pickleflow.gherkin.tag;
 
 import io.pickleflow.gherkin.DefaultGherkin;
-import io.pickleflow.gherkin.model.tag.TagValues;
+import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.jvm.TagBinder;
 import io.pickleflow.gherkin.jvm.TagTypes;
-import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
+import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTagException;
+import io.pickleflow.gherkin.model.tag.MetaTagViolation.Kind;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
-import io.pickleflow.gherkin.model.Feature;
-import io.pickleflow.gherkin.api.Gherkin;
-import io.pickleflow.gherkin.query.ModelQueryTarget;
-import io.pickleflow.gherkin.model.tag.MetaTagViolation.Kind;
+import io.pickleflow.gherkin.model.tag.TagValues;
+import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.Retention;

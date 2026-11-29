@@ -1,11 +1,12 @@
 package io.pickleflow.gherkin.jvm;
 
-import io.pickleflow.gherkin.api.query.QueryExpression;
-import io.pickleflow.gherkin.api.query.QueryTarget;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.query.QueryExpression;
+import io.pickleflow.gherkin.model.query.QueryExpressions;
+import io.pickleflow.gherkin.model.query.QueryTarget;
 import io.pickleflow.gherkin.model.tag.EffectiveTags;
 import io.pickleflow.gherkin.model.tag.Meta;
 import org.junit.jupiter.api.Test;
@@ -64,15 +65,16 @@ class MetaQueriesTest {
 
         assertThat(high.matches(target(Tag.of("Priority", Map.of("value", 3))))).isTrue();
         assertThat(high.matches(target(Tag.of("Priority", Map.of("value", 1))))).isFalse();
-        assertThat(high.and(QueryExpression.not(QueryExpression.tag("slow")))
+        QueryExpression slow = target -> target.tags().stream().anyMatch(tag -> tag.matchesName("slow"));
+        assertThat(QueryExpressions.and(high, QueryExpressions.not(slow))
                 .matches(target(Tag.of("Priority", Map.of("value", 3)), Tag.of("slow")))).isFalse();
     }
 
     @Test
     void rendersTagsByTheirNames() {
-        assertThat(MetaQueries.has(Smoke.class).asString()).isEqualTo("@Smoke");
-        assertThat(MetaQueries.has(Slow.class).asString()).isEqualTo("@Lento");
-        assertThat(MetaQueries.has(ComposedSlow.class).asString()).isEqualTo("@Lento");
-        assertThat(MetaQueries.has(Priority.class, priority -> true).asString()).isEqualTo("@Priority(predicate)");
+        assertThat(MetaQueries.has(Smoke.class)).hasToString("@Smoke");
+        assertThat(MetaQueries.has(Slow.class)).hasToString("@Lento");
+        assertThat(MetaQueries.has(ComposedSlow.class)).hasToString("@Lento");
+        assertThat(MetaQueries.has(Priority.class, priority -> true)).hasToString("@Priority(predicate)");
     }
 }

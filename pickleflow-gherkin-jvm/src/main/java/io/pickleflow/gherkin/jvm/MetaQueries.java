@@ -1,7 +1,7 @@
 package io.pickleflow.gherkin.jvm;
 
-import io.pickleflow.gherkin.api.query.QueryExpression;
-import io.pickleflow.gherkin.api.query.QueryTarget;
+import io.pickleflow.gherkin.model.query.QueryExpression;
+import io.pickleflow.gherkin.model.query.QueryTarget;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.Annotation;
@@ -49,14 +49,9 @@ public final class MetaQueries {
         }
 
         @Override
-        public String asString() {
+        public String toString() {
             String name = TagTypes.isMeta(type) ? TagTypes.of(type).name() : type.getSimpleName();
             return "@" + name + (predicate == null ? "" : "(predicate)");
-        }
-
-        @Override
-        public String toString() {
-            return asString();
         }
     }
 }

@@ -1,20 +1,26 @@
 package io.pickleflow.junit.jupiter;
 
 import io.pickleflow.gherkin.DefaultGherkin;
-import io.pickleflow.gherkin.api.query.QueryExpression;
 import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.query.Queries;
+import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.injection.api.ObjectFactory;
 import io.pickleflow.platform.DefaultSpecificationBuilder;
 import io.pickleflow.platform.DefaultSuite;
 import io.pickleflow.platform.DefaultSuiteFactory;
-import io.pickleflow.platform.api.ExecutableSpecification;
-import io.pickleflow.platform.api.Specification;
+import io.pickleflow.platform.api.EventSource;
+import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.Suite;
 import io.pickleflow.platform.api.SuiteFactory;
-import io.pickleflow.platform.api.TestNode;
+import io.pickleflow.platform.api.Node;
+import io.pickleflow.processor.api.Around;
 import io.pickleflow.processor.api.GlueDefinition;
+import io.pickleflow.processor.api.GlueProvider;
 import io.pickleflow.processor.api.Group;
-import io.pickleflow.processor.api.Middleware;
+import io.pickleflow.processor.api.ScopeTarget;
+import io.pickleflow.processor.api.Specification;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -54,7 +60,7 @@ class PickleFlowTestEngineTest {
         private static final List<String> LOG = new CopyOnWriteArrayList<>();
 
         @ExecutableSpecification
-        Stream<TestNode> composedSuites() {
+        Stream<Node> composedSuites() {
             SuiteFactory factory = new DefaultSuiteFactory();
             Suite guarded = factory.serial("Guarded scenario")
                     .around(0, (ctx, next) -> {
@@ -73,10 +79,12 @@ class PickleFlowTestEngineTest {
         }
 
         @ExecutableSpecification
-        static Stream<TestNode> directNodes() {
+        static Stream<Node> directNodes() {
             return Stream.of(
-                    TestNode.of("first-leaf", ctx -> LOG.add("leaf-1:" + ctx.name())),
-                    TestNode.of("second-leaf", ctx -> LOG.add("leaf-2:" + ctx.name())));
+                    new DefaultSuiteFactory().serial("first-leaf")
+                            .add("first-leaf", ctx -> LOG.add("leaf-1:" + ctx.name())),
+                    new DefaultSuiteFactory().serial("second-leaf")
+                            .add("second-leaf", ctx -> LOG.add("leaf-2:" + ctx.name())));
         }
     }
 
@@ -94,18 +102,18 @@ class PickleFlowTestEngineTest {
         static volatile Path featureFile;
 
         @ExecutableSpecification
-        Stream<TestNode> featureSuite() {
-            GlueDefinition glue = GlueDefinition.builder()
+        Stream<Node> featureSuite() {
+            GlueDefinition definition = GlueDefinition.builder()
                     .groupTag(Group.class, "Pool", "PoolBucket", Group.Strategy.POOL, 2)
-                    .middleware(Middleware.Scope.WORKER, 0, (ctx, target, next) -> {
-                        EVENTS.add("worker:" + ctx.name());
-                        next.proceed(ctx);
-                    })
                     .step(StepType.of("rich#pass", StepType.Kind.GIVEN, "step {word} runs with {string}"),
                             (ctx, call) -> EVENTS.add("run:" + call.capture(0) + ":" + call.unquotedCapture(1)))
                     .step(StepType.of("rich#abort", StepType.Kind.GIVEN, "step aborts"),
                             (ctx, call) -> Assumptions.assumeTrue(false, "aborted by assumption"))
                     .build();
+            GlueProvider glue = glue(definition, Around.Scope.WORKER, null, (ctx, next) -> {
+                EVENTS.add("worker:" + ctx.name());
+                next.proceed(ctx);
+            });
 
             return new DefaultSpecificationBuilder("RichJUnitSuite")
                     .features(featureFile.toUri().toString())
@@ -120,7 +128,7 @@ class PickleFlowTestEngineTest {
         static final AtomicInteger FLAKY = new AtomicInteger();
 
         @ExecutableSpecification
-        Stream<TestNode> features() {
+        Stream<Node> features() {
             List<Feature> features = DefaultGherkin.standard().parse("""
                     Feature: Isolation
                       Scenario: fails
@@ -138,17 +146,8 @@ class PickleFlowTestEngineTest {
                       Scenario: still runs
                         When it passes
                     """, null);
-            GlueDefinition glue = GlueDefinition.builder()
+            GlueDefinition definition = GlueDefinition.builder()
                     .groupTag(Group.class, "Pool", "PoolBucket", Group.Strategy.POOL, 2)
-                    .middleware(Middleware.Scope.SCENARIO, 0,
-                            QueryExpression.tag("Retry"),
-                            (ctx, target, next) -> {
-                                try {
-                                    next.proceed(ctx);
-                                } catch (AssertionError firstAttempt) {
-                                    next.proceed(ctx);
-                                }
-                            })
                     .step(StepType.of("iso#fail", StepType.Kind.WHEN, "it fails"), (ctx, call) -> {
                         RAN.add("fail");
                         throw new AssertionError("boom");
@@ -161,6 +160,13 @@ class PickleFlowTestEngineTest {
                     })
                     .step(StepType.of("iso#pass", StepType.Kind.WHEN, "it passes"), (ctx, call) -> RAN.add("pass"))
                     .build();
+            GlueProvider glue = glue(definition, Around.Scope.SCENARIO, Queries.parse("@Retry"), (ctx, next) -> {
+                try {
+                    next.proceed(ctx);
+                } catch (AssertionError firstAttempt) {
+                    next.proceed(ctx);
+                }
+            });
             return new DefaultSpecificationBuilder("IsolationSuite").features(features).glue(glue).build();
         }
     }
@@ -190,7 +196,7 @@ class PickleFlowTestEngineTest {
     }
 
     @Test
-    void discoversAndExecutesClassAndMethodFactoriesReturningTestNodes() {
+    void discoversAndExecutesClassAndMethodFactoriesReturningNodes() {
         SampleSpec.LOG.clear();
         LauncherDiscoveryRequest request = LauncherDiscoveryRequestBuilder.request()
                 .selectors(DiscoverySelectors.selectClass(SampleSpec.class))
@@ -231,7 +237,7 @@ class PickleFlowTestEngineTest {
                 .hasCauseInstanceOf(IllegalStateException.class)
                 .hasRootCauseMessage(
                         "@ExecutableSpecification method " + InvalidSpec.class.getName()
-                                + "#invalidReturnType must take no parameters and return Stream<? extends TestNode>");
+                                + "#invalidReturnType must take no parameters and return Stream<? extends Node>");
     }
 
     @Test
@@ -346,5 +352,28 @@ class PickleFlowTestEngineTest {
         for (TestIdentifier child : plan.getChildren(current)) {
             collectRec(plan, child, out);
         }
+    }
+
+    /** Glue with {@code definition}'s data and one around method on the nodes of {@code scope} that {@code where} selects. */
+    private static GlueProvider glue(
+            GlueDefinition definition, Around.Scope scope, @Nullable QueryExpression where, Middleware around) {
+        return new GlueProvider() {
+            @Override
+            public GlueDefinition definition() {
+                return definition;
+            }
+
+            @Override
+            public Suite wire(Around.Scope nodeScope, Suite suite, ScopeTarget target) {
+                if (nodeScope != scope || (where != null && !target.matches(where))) {
+                    return suite;
+                }
+                return nodeScope == Around.Scope.WORKER ? suite.aroundWorker(0, around) : suite.around(0, around);
+            }
+
+            @Override
+            public void subscribe(EventSource events, ObjectFactory objects) {
+            }
+        };
     }
 }

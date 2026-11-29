@@ -6,8 +6,6 @@ import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.injection.api.ObjectFactory;
 import org.junit.jupiter.api.Test;
 
-import java.lang.annotation.ElementType;
-import java.lang.annotation.Target;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -136,7 +135,7 @@ class PlatformApiTest {
                 .hasMessage("boom");
 
         AtomicBoolean leafScopeClosed = new AtomicBoolean();
-        TestNode leaf = TestNode.of("LeafCheck", ctx -> trace.add("leaf:" + ctx.name()));
+        Node leaf = factory.serial("LeafCheck").add("LeafCheck", ctx -> trace.add("leaf:" + ctx.name()));
         assertThat(leaf.name()).isEqualTo("LeafCheck");
         assertThat(leaf.run(newContext(events, leafScopeClosed))).isEqualTo(Status.PASSED);
         assertThat(leafScopeClosed.get()).isTrue();
@@ -232,9 +231,6 @@ class PlatformApiTest {
 
         assertThat(recorded).singleElement().isInstanceOf(StepOutcome.class);
         assertThat(orderTrace).containsExactly("first:Given cart", "second:Given cart");
-        assertThat(ExecutableSpecification.class.getAnnotation(Target.class).value())
-                .containsExactly(ElementType.METHOD);
-        assertThat(ExecutableSpecification.class.getDeclaredMethods()).isEmpty();
     }
 
     private static ExpressionContext expressionContext(int qty) {
@@ -332,7 +328,7 @@ class PlatformApiTest {
         }
 
         @Override
-        public Suite add(TestNode child) {
+        public Suite add(Node child) {
             List<Entry> next = new ArrayList<>(entries);
             next.add(new Entry(child.name(), child));
             return new InMemorySuite(name, maxConcurrency, suiteMiddlewares, workerMiddlewares, childMiddlewares, next);
@@ -583,6 +579,11 @@ class PlatformApiTest {
 
         @Override
         public <T> void register(Class<T> type, String name, T instance) {
+        }
+
+        @Override
+        public <T> void registerFactory(Class<T> type, Function<? super ObjectFactory, ? extends T> factory) {
+            register(type, factory.apply(this));
         }
 
         @Override

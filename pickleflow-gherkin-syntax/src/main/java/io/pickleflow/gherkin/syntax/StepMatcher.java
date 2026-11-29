@@ -72,8 +72,14 @@ public final class StepMatcher {
         }
     }
 
+    /** A compiled step definition; {@code pattern} is {@code null} when it cannot compile, for {@code problem}. */
     private record CompiledStep(StepType stepType, @Nullable Pattern pattern, List<String> paramNames,
-                                List<String> paramTypes) {}
+                                List<String> paramTypes, List<String> captures, @Nullable String problem) {
+
+        static CompiledStep invalid(StepType stepType, String problem) {
+            return new CompiledStep(stepType, null, List.of(), List.of(), List.of(), problem);
+        }
+    }
 
     private static final Map<String, ParameterType> BUILT_IN_PARAMETERS = builtInParameters();
     private static final StepMatcher EMPTY = new StepMatcher(List.of());
@@ -106,16 +112,33 @@ public final class StepMatcher {
         if (stepTypes.isEmpty()) {
             return EMPTY;
         }
-        Map<String, ParameterType> parameters = new HashMap<>(BUILT_IN_PARAMETERS);
-        for (ParameterType custom : parameterTypes) {
-            Objects.requireNonNull(custom, "parameterType");
-            parameters.put(custom.name(), custom);
-        }
+        Map<String, ParameterType> parameters = parameters(parameterTypes);
         List<CompiledStep> compiled = new ArrayList<>(stepTypes.size());
         for (StepType stepType : stepTypes) {
             compiled.add(compile(Objects.requireNonNull(stepType, "stepType"), parameters));
         }
         return new StepMatcher(List.copyOf(compiled));
+    }
+
+    /**
+     * Returns the parameter type each capture of {@code stepType}'s pattern takes, in order: the name between the
+     * braces of a Cucumber Expression parameter ({@code ""} for {@code {}}), or {@code ""} for each group of a regular
+     * expression. Unlike {@link #of}, which quietly never matches a pattern it cannot compile, this reports it, so
+     * build tools can reject the step definition.
+     *
+     * @param stepType       step definition to compile
+     * @param parameterTypes custom parameter types overriding or extending built-in Cucumber Expression types
+     * @return capture parameter type names in order
+     * @throws IllegalArgumentException with the reason when the pattern cannot be compiled
+     */
+    public static List<String> captures(StepType stepType, List<ParameterType> parameterTypes) {
+        Objects.requireNonNull(stepType, "stepType");
+        Objects.requireNonNull(parameterTypes, "parameterTypes");
+        CompiledStep step = compile(stepType, parameters(parameterTypes));
+        if (step.problem() != null) {
+            throw new IllegalArgumentException(step.problem());
+        }
+        return step.captures();
     }
 
     /**
@@ -192,13 +215,27 @@ public final class StepMatcher {
         return args;
     }
 
+    private static Map<String, ParameterType> parameters(List<ParameterType> parameterTypes) {
+        Map<String, ParameterType> parameters = new HashMap<>(BUILT_IN_PARAMETERS);
+        for (ParameterType custom : parameterTypes) {
+            Objects.requireNonNull(custom, "parameterType");
+            parameters.put(custom.name(), custom);
+        }
+        return parameters;
+    }
+
     private static CompiledStep compile(StepType stepType, Map<String, ParameterType> parameters) {
         if (stepType.patternKind() == StepType.PatternKind.REGEX) {
             try {
                 Pattern pattern = Pattern.compile(stepType.pattern());
-                return new CompiledStep(stepType, pattern, List.of(), List.of());
+                List<String> captures = new ArrayList<>();
+                for (int g = pattern.matcher("").groupCount(); g > 0; g--) {
+                    captures.add("");
+                }
+                return new CompiledStep(stepType, pattern, List.of(), List.of(), List.copyOf(captures), null);
             } catch (PatternSyntaxException e) {
-                return new CompiledStep(stepType, null, List.of(), List.of());
+                return CompiledStep.invalid(stepType, "Invalid regular expression '" + stepType.pattern() + "': "
+                        + e.getDescription());
             }
         }
         return compileExpression(stepType, parameters);
@@ -210,6 +247,7 @@ public final class StepMatcher {
         StringBuilder regex = new StringBuilder(len * 2);
         List<String> paramNames = new ArrayList<>();
         List<String> paramTypes = new ArrayList<>();
+        List<String> captures = new ArrayList<>();
         int paramIndex = 0;
 
         int i = 0;
@@ -222,7 +260,7 @@ public final class StepMatcher {
             }
             if (c == '\\') {
                 if (i + 1 >= len) {
-                    return new CompiledStep(stepType, null, List.of(), List.of());
+                    return CompiledStep.invalid(stepType, "Dangling '\\' in step expression '" + expr + "'");
                 }
                 appendRegexEscaped(regex, expr.charAt(i + 1));
                 i += 2;
@@ -231,33 +269,37 @@ public final class StepMatcher {
             if (c == '{') {
                 int close = findClosingBrace(expr, i + 1);
                 if (close < 0) {
-                    return new CompiledStep(stepType, null, List.of(), List.of());
+                    return CompiledStep.invalid(stepType, "Unclosed '{' in step expression '" + expr + "'");
                 }
                 String paramName = expr.substring(i + 1, close);
                 ParameterType paramType = parameters.get(paramName);
                 if (paramType == null) {
-                    return new CompiledStep(stepType, null, List.of(), List.of());
+                    return CompiledStep.invalid(stepType,
+                            "Unknown parameter type '{" + paramName + "}' in step expression '" + expr + "'");
                 }
                 appendParameterPattern(regex, paramType);
                 paramNames.add(resolveParamName(stepType, paramIndex, paramName));
                 paramTypes.add(resolveParamTypeName(stepType, paramIndex, paramType.typeName()));
+                captures.add(paramName);
                 paramIndex++;
                 i = close + 1;
                 continue;
             }
             // Contiguous non-whitespace run: supports (optional) and word1/word2 alternations
             int runEnd = findWordRunEnd(expr, i);
-            if (!appendWordRun(regex, expr, i, runEnd)) {
-                return new CompiledStep(stepType, null, List.of(), List.of());
+            @Nullable String runProblem = appendWordRun(regex, expr, i, runEnd);
+            if (runProblem != null) {
+                return CompiledStep.invalid(stepType, runProblem + " in step expression '" + expr + "'");
             }
             i = runEnd;
         }
 
         try {
             Pattern compiled = Pattern.compile(regex.toString());
-            return new CompiledStep(stepType, compiled, List.copyOf(paramNames), List.copyOf(paramTypes));
+            return new CompiledStep(stepType, compiled, List.copyOf(paramNames), List.copyOf(paramTypes),
+                    List.copyOf(captures), null);
         } catch (PatternSyntaxException e) {
-            return new CompiledStep(stepType, null, List.of(), List.of());
+            return CompiledStep.invalid(stepType, "Invalid step expression '" + expr + "': " + e.getDescription());
         }
     }
 
@@ -296,7 +338,8 @@ public final class StepMatcher {
         return i;
     }
 
-    private static boolean appendWordRun(StringBuilder out, String expr, int from, int to) {
+    /** Appends one word run; returns why it cannot, or {@code null}. */
+    private static @Nullable String appendWordRun(StringBuilder out, String expr, int from, int to) {
         List<String> alternatives = new ArrayList<>();
         StringBuilder current = new StringBuilder();
         boolean hasSlash = false;
@@ -305,7 +348,7 @@ public final class StepMatcher {
             char c = expr.charAt(i);
             if (c == '\\') {
                 if (i + 1 >= to) {
-                    return false;
+                    return "Dangling '\\'";
                 }
                 appendRegexEscaped(current, expr.charAt(i + 1));
                 i += 2;
@@ -321,18 +364,18 @@ public final class StepMatcher {
             if (c == '(') {
                 int close = findClosingParen(expr, i + 1, to);
                 if (close < 0) {
-                    return false;
+                    return "Unclosed '('";
                 }
                 current.append("(?:");
                 if (!appendOptionalBody(current, expr, i + 1, close)) {
-                    return false;
+                    return "Dangling '\\' in an optional";
                 }
                 current.append(")?");
                 i = close + 1;
                 continue;
             }
             if (c == ')') {
-                return false;
+                return "Unmatched ')'";
             }
             appendRegexEscaped(current, c);
             i++;
@@ -359,7 +402,7 @@ public final class StepMatcher {
         } else {
             out.append(alternatives.get(0));
         }
-        return true;
+        return null;
     }
 
     private static int findClosingParen(String expr, int from, int limit) {

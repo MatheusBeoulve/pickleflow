@@ -1,6 +1,6 @@
 /**
  * Minimal composable {@link io.pickleflow.platform.api.Suite} / {@link io.pickleflow.platform.api.SuiteFactory} /
- * {@link io.pickleflow.platform.api.TestNode} / {@link io.pickleflow.platform.api.Invocation} and separated
+ * {@link io.pickleflow.platform.api.Node} / {@link io.pickleflow.platform.api.Invocation} and separated
  * {@link io.pickleflow.platform.api.EventPublisher} / {@link io.pickleflow.platform.api.EventSource} contracts.
  */
 @NullMarked

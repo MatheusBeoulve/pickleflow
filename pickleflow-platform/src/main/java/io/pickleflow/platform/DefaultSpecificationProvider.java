@@ -1,8 +1,8 @@
 package io.pickleflow.platform;
 
 import io.avaje.spi.ServiceProvider;
-import io.pickleflow.platform.api.Specification;
-import io.pickleflow.platform.api.SpecificationProvider;
+import io.pickleflow.processor.api.Specification;
+import io.pickleflow.processor.api.SpecificationProvider;
 
 import java.util.Objects;
 

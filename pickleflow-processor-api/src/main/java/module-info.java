@@ -9,4 +9,6 @@ module io.pickleflow.processor.api {
     requires transitive org.jspecify;
 
     exports io.pickleflow.processor.api;
+
+    uses io.pickleflow.processor.api.SpecificationProvider;
 }

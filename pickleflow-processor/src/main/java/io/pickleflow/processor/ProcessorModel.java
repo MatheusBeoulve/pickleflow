@@ -1,11 +1,11 @@
 package io.pickleflow.processor;
 
 import com.palantir.javapoet.ClassName;
-import com.palantir.javapoet.CodeBlock;
 import com.palantir.javapoet.TypeName;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.processor.api.Group;
-import io.pickleflow.processor.api.Middleware;
+import io.pickleflow.processor.api.Around;
 import org.jspecify.annotations.Nullable;
 
 import javax.lang.model.element.Element;
@@ -50,20 +50,27 @@ final class ProcessorModel {
             TypeName type,
             TypeName componentType,
             AttrKind kind,
-            @Nullable CodeBlock defaultValue,
             @Nullable String nestedMetaQualifiedName
     ) {}
 
     record MetaTagDecl(
             ClassName annotationClass,
             ClassName converterClass,
-            String tagName,
-            List<String> aliases,
+            TagType tagType,
+            boolean isTag,
             List<MetaAttrDecl> attributes,
             @Nullable GroupConfig groupConfig,
             boolean fromCurrentCompilation,
             @Nullable Element originatingElement
     ) {
+        String tagName() {
+            return tagType.name();
+        }
+
+        List<String> aliases() {
+            return tagType.aliases();
+        }
+
         String qualifiedName() {
             return annotationClass.canonicalName();
         }
@@ -117,10 +124,10 @@ final class ProcessorModel {
             List<String> requiredMetaTagQualifiedNames
     ) {}
 
-    record MiddlewareDecl(
+    record AroundDecl(
             ClassName ownerClass,
             String methodName,
-            Middleware.Scope scope,
+            Around.Scope scope,
             int order,
             @Nullable String whereQuery,
             List<String> requiredMetaTagQualifiedNames,

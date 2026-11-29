@@ -1,5 +1,6 @@
 package io.pickleflow.gherkin.edit;
 
+import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.model.Background;
 import io.pickleflow.gherkin.model.DataTable;
 import io.pickleflow.gherkin.model.DocString;
@@ -11,9 +12,8 @@ import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
-import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
-import io.pickleflow.gherkin.api.query.QueryExpression;
-import io.pickleflow.gherkin.query.ModelQueryTarget;
+import io.pickleflow.gherkin.model.query.ModelQueryTarget;
+import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.syntax.DocStringInjection;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.SyntaxNode;

@@ -1,0 +1,38 @@
+package io.pickleflow.gherkin.model.query;
+
+import io.pickleflow.gherkin.model.GherkinException;
+/**
+ * Thrown when PickleFlow Query Language text cannot be parsed.
+ *
+ * @since 1.0.0
+ */
+public class QuerySyntaxException extends GherkinException {
+
+    private final String query;
+    private final int position;
+
+    /**
+     * @param message  what is wrong
+     * @param query    the query text
+     * @param position 0-based index into {@code query} where the problem starts
+     */
+    public QuerySyntaxException(String message, String query, int position) {
+        super(message + " at position " + position + " in query '" + query + "'");
+        this.query = query;
+        this.position = position;
+    }
+
+    /**
+     * @return the query text
+     */
+    public String query() {
+        return query;
+    }
+
+    /**
+     * @return 0-based index into {@link #query()} where the problem starts
+     */
+    public int position() {
+        return position;
+    }
+}

@@ -11,9 +11,7 @@ import io.pickleflow.platform.ObjectFactories;
 import io.pickleflow.platform.PickleFlowRunner;
 import io.pickleflow.platform.PlatformConfigurationContext;
 import io.pickleflow.platform.api.Context;
-import io.pickleflow.platform.api.ExecutableSpecification;
-import io.pickleflow.platform.api.TestNode;
-import io.pickleflow.processor.api.GlueProvider;
+import io.pickleflow.platform.api.Node;
 import org.jspecify.annotations.Nullable;
 import org.junit.platform.commons.support.HierarchyTraversalMode;
 import org.junit.platform.commons.support.ReflectionSupport;
@@ -61,7 +59,7 @@ import java.util.stream.Stream;
 
 /**
  * Native JUnit Platform {@link TestEngine} discovering {@link ExecutableSpecification}-annotated factory methods that
- * return {@code Stream<? extends TestNode>} (such as {@link DefaultSuite} trees or leaf {@link TestNode}s).
+ * return {@code Stream<? extends Node>} (such as {@link DefaultSuite} trees or leaf {@link Node}s).
  */
 @ServiceProvider(TestEngine.class)
 public final class PickleFlowTestEngine implements TestEngine {
@@ -252,7 +250,7 @@ public final class PickleFlowTestEngine implements TestEngine {
             if (method.getParameterCount() != 0 || !Stream.class.isAssignableFrom(method.getReturnType())) {
                 throw new IllegalStateException(
                         "@ExecutableSpecification method " + specClass.getName() + "#" + method.getName()
-                                + " must take no parameters and return Stream<? extends TestNode>");
+                                + " must take no parameters and return Stream<? extends Node>");
             }
             if (!Modifier.isStatic(method.getModifiers()) && instance == null) {
                 instance = ReflectionSupport.newInstance(specClass);
@@ -273,10 +271,10 @@ public final class PickleFlowTestEngine implements TestEngine {
             try (Stream<?> stream = (Stream<?>) returned) {
                 stream.forEach(item -> {
                     int index = idx[0]++;
-                    if (!(item instanceof TestNode node)) {
+                    if (!(item instanceof Node node)) {
                         throw new IllegalStateException(
                                 "@ExecutableSpecification method " + specClass.getName() + "#" + method.getName()
-                                        + " emitted non-TestNode item: " + item);
+                                        + " emitted non-Node item: " + item);
                     }
                     if (node instanceof DefaultSuite defaultSuite) {
                         String segment = segmentTypeFor(defaultSuite);
@@ -359,7 +357,7 @@ public final class PickleFlowTestEngine implements TestEngine {
                 SuiteNodeDescriptor childDesc = new SuiteNodeDescriptor(childId, childSuite, source);
                 buildChildDescriptors(childDesc, childSuite);
                 parentDesc.addChild(childDesc);
-            } else if (entry.invocation() instanceof TestNode childNode) {
+            } else if (entry.invocation() instanceof Node childNode) {
                 UniqueId leafId = parentDesc.getUniqueId().append("test", childNode.name() + "#" + idx);
                 parentDesc.addChild(new TestLeafDescriptor(leafId, childNode.name(), childNode, null));
             }
@@ -420,15 +418,13 @@ public final class PickleFlowTestEngine implements TestEngine {
         ClassLoader cl = resolveClassLoader(methodDesc.specClass().getClassLoader());
         DefaultEventBus events = new DefaultEventBus();
         try (ObjectFactory rootObjects = ObjectFactories.createRoot(cl)) {
-            for (GlueProvider provider : ServiceLoader.load(GlueProvider.class, cl)) {
-                provider.definition().registerEvents(events, rootObjects);
-            }
+            PickleFlowRunner.subscribeListeners(cl, events, rootObjects);
             Context rootContext = PickleFlowRunner.defaultContext(
                     methodDesc.specClass().getSimpleName() + "." + methodDesc.method().getName(),
                     methodDesc.junitConfig(),
                     rootObjects,
                     events);
-            IdentityHashMap<TestNode, NodeDescriptor> descriptors = new IdentityHashMap<>();
+            IdentityHashMap<Node, NodeDescriptor> descriptors = new IdentityHashMap<>();
             DefaultSuite root = new DefaultSuite(rootContext.name(), 1);
             for (TestDescriptor child : methodDesc.getChildren()) {
                 if (child instanceof NodeDescriptor node) {
@@ -446,7 +442,7 @@ public final class PickleFlowTestEngine implements TestEngine {
                 : toTestExecutionResult(failure));
     }
 
-    private static void collectDescriptors(NodeDescriptor node, IdentityHashMap<TestNode, NodeDescriptor> descriptors) {
+    private static void collectDescriptors(NodeDescriptor node, IdentityHashMap<Node, NodeDescriptor> descriptors) {
         descriptors.put(node.node(), node);
         for (TestDescriptor child : node.getChildren()) {
             if (child instanceof NodeDescriptor childNode) {
@@ -457,7 +453,7 @@ public final class PickleFlowTestEngine implements TestEngine {
 
     private static void report(
             NodeEvent event,
-            IdentityHashMap<TestNode, NodeDescriptor> descriptors,
+            IdentityHashMap<Node, NodeDescriptor> descriptors,
             EngineExecutionListener listener) {
         NodeDescriptor descriptor = descriptors.get(event.node());
         if (descriptor == null) {
@@ -573,7 +569,7 @@ public final class PickleFlowTestEngine implements TestEngine {
         }
 
         /** @return the node this descriptor reports */
-        abstract TestNode node();
+        abstract Node node();
     }
 
     private static final class SuiteNodeDescriptor extends NodeDescriptor {
@@ -599,7 +595,7 @@ public final class PickleFlowTestEngine implements TestEngine {
         }
 
         @Override
-        TestNode node() {
+        Node node() {
             return suite;
         }
 
@@ -616,19 +612,19 @@ public final class PickleFlowTestEngine implements TestEngine {
 
     private static final class TestLeafDescriptor extends NodeDescriptor {
 
-        private final TestNode node;
+        private final Node node;
 
         private TestLeafDescriptor(
                 UniqueId uniqueId,
                 String displayName,
-                TestNode node,
+                Node node,
                 @Nullable TestSource source) {
             super(uniqueId, displayName, source);
             this.node = node;
         }
 
         @Override
-        TestNode node() {
+        Node node() {
             return node;
         }
 

@@ -26,6 +26,10 @@
             <artifactId>pickleflow-gherkin</artifactId>
         </dependency>
         <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-reflect-api</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.palantir.javapoet</groupId>
             <artifactId>javapoet</artifactId>
         </dependency>
@@ -34,6 +38,13 @@
             <artifactId>avaje-prisms</artifactId>
             <scope>provided</scope>
             <optional>true</optional>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-gherkin-api</artifactId>
+            <version>${project.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>

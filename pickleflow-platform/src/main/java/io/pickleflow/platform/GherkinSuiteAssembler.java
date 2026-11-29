@@ -1,7 +1,6 @@
 package io.pickleflow.platform;
 
 import io.pickleflow.expression.api.ExpressionContext;
-import io.pickleflow.gherkin.api.query.QueryExpression;
 import io.pickleflow.gherkin.api.value.Interpolator;
 import io.pickleflow.gherkin.model.DataTable;
 import io.pickleflow.gherkin.model.DocString;
@@ -13,23 +12,25 @@ import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.ValueSyntax;
+import io.pickleflow.gherkin.model.query.ModelQueryTarget;
+import io.pickleflow.gherkin.model.query.Queries;
+import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.EffectiveTags;
-import io.pickleflow.gherkin.query.ModelQueryTarget;
-import io.pickleflow.gherkin.query.Queries;
 import io.pickleflow.gherkin.syntax.StepMatcher;
 import io.pickleflow.gherkin.value.DefaultInterpolator;
 import io.pickleflow.platform.api.Context;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.Suite;
 import io.pickleflow.platform.api.SuiteFactory;
-import io.pickleflow.platform.api.UndefinedStepException;
+import io.pickleflow.processor.api.Around;
 import io.pickleflow.processor.api.GlueDefinition;
+import io.pickleflow.processor.api.GlueProvider;
 import io.pickleflow.processor.api.Group;
-import io.pickleflow.processor.api.Middleware;
 import io.pickleflow.processor.api.ScopeTarget;
 import io.pickleflow.processor.api.SpecificationEvent;
 import io.pickleflow.processor.api.StepCall;
+import io.pickleflow.processor.api.UndefinedStepException;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.Annotation;
@@ -37,7 +38,6 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -49,21 +49,19 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
- * Assembles executable {@link Suite} trees from parsed {@link Feature}s and a merged {@link GlueDefinition},
- * dispatching literal steps via an O(1) index, parameterized/regex steps via kind-partitioned {@link StepMatcher}s
- * backed by a thread-safe match cache, bucketing {@code @Group} tags, pre-compiling {@code @Where} filters and
- * scoped middlewares, and publishing {@link SpecificationEvent}s.
+ * Builds executable {@link Suite} trees from parsed {@link Feature}s: feature, rule, group bucket and scenario nodes,
+ * step leaves dispatched through an O(1) literal index and kind-partitioned {@link StepMatcher}s (with a thread-safe
+ * match cache), and {@link SpecificationEvent}s. Each {@link GlueProvider} wires its own {@code @Around} methods and
+ * glue scopes onto the nodes ({@link GlueProvider#wire}); the assembler only reads the providers' data.
  */
 public final class GherkinSuiteAssembler {
 
     private record ScenarioEntry(@Nullable Rule rule, Scenario scenario) {}
 
     private record EffectiveStep(StepKeyword effectiveKeyword, StepNode node) {}
-
-    private record CompiledMiddleware(GlueDefinition.MiddlewareBinding binding, @Nullable QueryExpression whereQuery) {}
 
     private record CompiledStep(GlueDefinition.StepBinding binding, @Nullable QueryExpression whereQuery) {}
 
@@ -90,8 +88,8 @@ public final class GherkinSuiteAssembler {
     /** Interpolated steps can produce any number of distinct texts; past this many, matches are not cached. */
     private static final int MAX_CACHED_STEP_TEXTS = 8_192;
 
+    private final List<GlueProvider> providers;
     private final GlueDefinition glue;
-    private final Map<Middleware.Scope, List<CompiledMiddleware>> middlewaresByScope;
     private final Map<String, CompiledStep> stepsById;
     private final Map<String, List<CompiledStep>> literalStepsByText;
     private final StepMatcher givenMatcher;
@@ -101,25 +99,18 @@ public final class GherkinSuiteAssembler {
     private final ConcurrentHashMap<StepLookupKey, List<CachedCandidate>> matchCache = new ConcurrentHashMap<>();
 
     /**
-     * Creates an assembler pre-grouping middlewares by scope, pre-parsing {@code @Where} queries,
-     * indexing literal steps, and compiling kind-partitioned {@link StepMatcher}s.
+     * Creates an assembler over {@code providers}, merging their data, indexing literal steps, and compiling
+     * kind-partitioned {@link StepMatcher}s.
      *
-     * @param glue merged glue definition
+     * @param providers glue providers, in wiring order
      */
-    public GherkinSuiteAssembler(GlueDefinition glue) {
-        this.glue = Objects.requireNonNull(glue, "glue");
-
-        Map<Middleware.Scope, List<CompiledMiddleware>> groupedMw = new EnumMap<>(Middleware.Scope.class);
-        for (GlueDefinition.MiddlewareBinding mw : glue.middlewares()) {
-            @Nullable QueryExpression parsedWhere = compileWhere(mw.where());
-            groupedMw.computeIfAbsent(mw.scope(), k -> new ArrayList<>())
-                    .add(new CompiledMiddleware(mw, parsedWhere));
+    public GherkinSuiteAssembler(List<GlueProvider> providers) {
+        this.providers = List.copyOf(Objects.requireNonNull(providers, "providers"));
+        GlueDefinition.Builder merged = GlueDefinition.builder();
+        for (GlueProvider provider : this.providers) {
+            merged.include(provider.definition());
         }
-        Map<Middleware.Scope, List<CompiledMiddleware>> frozenMw = new EnumMap<>(Middleware.Scope.class);
-        for (var entry : groupedMw.entrySet()) {
-            frozenMw.put(entry.getKey(), List.copyOf(entry.getValue()));
-        }
-        this.middlewaresByScope = frozenMw;
+        this.glue = merged.build();
 
         Map<String, CompiledStep> byId = new LinkedHashMap<>();
         Map<String, List<CompiledStep>> mutableLiterals = new HashMap<>();
@@ -130,8 +121,7 @@ public final class GherkinSuiteAssembler {
 
         for (GlueDefinition.StepBinding binding : glue.steps()) {
             StepType type = binding.stepType();
-            @Nullable QueryExpression parsedWhere = compileWhere(binding.where());
-            CompiledStep compiledStep = new CompiledStep(binding, parsedWhere);
+            CompiledStep compiledStep = new CompiledStep(binding, binding.where());
             if (byId.putIfAbsent(type.id(), compiledStep) != null) {
                 throw new IllegalStateException("Duplicate StepType id: " + type.id());
             }
@@ -166,31 +156,23 @@ public final class GherkinSuiteAssembler {
     }
 
     /**
-     * Attaches {@link Middleware.Scope#SUITE} middlewares matching {@code features} onto {@code suite}.
+     * Lets the providers wire {@link Around.Scope#SUITE} onto {@code suite}, the node running {@code features}.
      *
      * @param suite    root suite
      * @param features selected features
-     * @return wrapped suite
+     * @return wired suite
      */
     public Suite wrapSuite(Suite suite, List<Feature> features) {
         Objects.requireNonNull(suite, "suite");
-        Objects.requireNonNull(features, "features");
-        Suite wrapped = suite;
-        ScopeTarget target = new DefaultScopeTarget(null, null, null, null);
-        for (CompiledMiddleware compiled : middlewaresFor(Middleware.Scope.SUITE)) {
-            QueryExpression where = compiled.whereQuery();
-            if (where != null && features.stream().noneMatch(f -> Queries.matches(f, where))) {
-                continue;
-            }
-            GlueDefinition.MiddlewareBinding mw = compiled.binding();
-            wrapped = wrapped.around(mw.order(), (ctx, next) -> mw.middleware().execute(ctx, target, next));
-        }
-        return wrapped;
+        List<Feature> selected = List.copyOf(Objects.requireNonNull(features, "features"));
+        ScopeTarget target = new DefaultScopeTarget(null, null, null, null, null,
+                where -> selected.stream().anyMatch(feature -> Queries.matches(feature, where)));
+        return wire(Around.Scope.SUITE, suite, target);
     }
 
     /**
      * Builds one {@link Suite} per {@link Feature}, complete with feature events, {@code @Meta @Group} bucketing,
-     * scenario {@link io.pickleflow.injection.api.ObjectFactory} glue registrations, middlewares, and step dispatch.
+     * scenario {@link io.pickleflow.injection.api.ObjectFactory} glue registrations, {@code @Around} bindings, and step dispatch.
      *
      * @param features    selected features
      * @param factory     suite factory
@@ -248,16 +230,9 @@ public final class GherkinSuiteAssembler {
             }
         });
 
-        ScopeTarget featureTarget = new DefaultScopeTarget(feature, null, null, null);
-        for (CompiledMiddleware compiled : middlewaresFor(Middleware.Scope.FEATURE)) {
-            QueryExpression where = compiled.whereQuery();
-            if (where != null && !Queries.matches(feature, where)) {
-                continue;
-            }
-            GlueDefinition.MiddlewareBinding mw = compiled.binding();
-            featureSuite = featureSuite.around(mw.order(),
-                    (ctx, next) -> mw.middleware().execute(ctx, featureTarget, next));
-        }
+        ScopeTarget featureTarget = new DefaultScopeTarget(feature, null, null, null, null,
+                where -> Queries.matches(feature, where));
+        featureSuite = wire(Around.Scope.FEATURE, featureSuite, featureTarget);
 
         List<ScenarioEntry> entries = collectScenarios(feature);
         List<GlueDefinition.GroupTagBinding> groupTags = glue.groupTags();
@@ -315,8 +290,6 @@ public final class GherkinSuiteAssembler {
         }
 
         if (!buckets.isEmpty()) {
-            List<CompiledMiddleware> groupMws = middlewaresFor(Middleware.Scope.GROUP);
-            List<CompiledMiddleware> workerMws = middlewaresFor(Middleware.Scope.WORKER);
             List<DefaultSuite> execGroups = new ArrayList<>(buckets.size() + 1);
 
             for (var bucket : buckets.entrySet()) {
@@ -331,21 +304,12 @@ public final class GherkinSuiteAssembler {
                         feature.sourceUri(),
                         feature.line(),
                         Set.of()));
-                ScopeTarget bucketTarget = new DefaultScopeTarget(feature, null, null, key.tag());
-                for (CompiledMiddleware compiled : groupMws) {
-                    if (matchesBucketMiddleware(compiled, cfg.annotationType(), feature, bucket.getValue())) {
-                        GlueDefinition.MiddlewareBinding mw = compiled.binding();
-                        bucketSuite = bucketSuite.around(mw.order(),
-                                (ctx, next) -> mw.middleware().execute(ctx, bucketTarget, next));
-                    }
-                }
-                for (CompiledMiddleware compiled : workerMws) {
-                    if (matchesBucketMiddleware(compiled, cfg.annotationType(), feature, bucket.getValue())) {
-                        GlueDefinition.MiddlewareBinding mw = compiled.binding();
-                        bucketSuite = bucketSuite.aroundWorker(mw.order(),
-                                (ctx, next) -> mw.middleware().execute(ctx, bucketTarget, next));
-                    }
-                }
+                List<LeafEntry> leaves = bucket.getValue();
+                ScopeTarget bucketTarget = new DefaultScopeTarget(feature, null, null, key.tag(), cfg.annotationType(),
+                        where -> leaves.stream().anyMatch(leaf -> where.matches(ModelQueryTarget.of(
+                                feature, leaf.scenarioEntry().rule(), leaf.scenarioEntry().scenario()))));
+                bucketSuite = wire(Around.Scope.GROUP, bucketSuite, bucketTarget);
+                bucketSuite = wire(Around.Scope.WORKER, bucketSuite, bucketTarget);
                 for (LeafEntry leaf : bucket.getValue()) {
                     bucketSuite = bucketSuite.add(leaf.leafSuite());
                 }
@@ -393,22 +357,6 @@ public final class GherkinSuiteAssembler {
                 line,
                 effectiveTagNames));
 
-        List<Class<?>> glueClasses = glue.glueClasses();
-        if (!glueClasses.isEmpty()) {
-            var glueFactories = glue.glueFactories();
-            scenarioSuite = scenarioSuite.around(Integer.MIN_VALUE + 1, (ctx, next) -> {
-                for (Class<?> glueClass : glueClasses) {
-                    Function<io.pickleflow.injection.api.ObjectFactory, ?> glueFactory = glueFactories.get(glueClass);
-                    if (glueFactory != null && ctx.objects() instanceof ObjectFactories.FactoryCapable fc) {
-                        fc.registerFactory(glueClass, glueFactory);
-                    } else {
-                        ctx.objects().register(glueClass);
-                    }
-                }
-                next.proceed(ctx);
-            });
-        }
-
         List<EffectiveStep> effectiveSteps = collectEffectiveSteps(feature, rule, scenario);
         AtomicInteger executedUpTo = new AtomicInteger();
         scenarioSuite = scenarioSuite.around(Integer.MIN_VALUE, (ctx, next) -> {
@@ -437,28 +385,11 @@ public final class GherkinSuiteAssembler {
             }
         });
 
-        List<CompiledMiddleware> scenarioMws = middlewaresFor(Middleware.Scope.SCENARIO);
-        List<CompiledMiddleware> stepMws = middlewaresFor(Middleware.Scope.STEP);
-        if (!scenarioMws.isEmpty() || !stepMws.isEmpty()) {
-            ModelQueryTarget queryTarget = ModelQueryTarget.of(feature, rule, scenario);
-            ScopeTarget scopeTarget = new DefaultScopeTarget(feature, rule, scenario, null);
-            for (CompiledMiddleware compiled : scenarioMws) {
-                QueryExpression where = compiled.whereQuery();
-                if (where == null || where.matches(queryTarget)) {
-                    GlueDefinition.MiddlewareBinding mw = compiled.binding();
-                    scenarioSuite = scenarioSuite.around(mw.order(),
-                            (ctx, next) -> mw.middleware().execute(ctx, scopeTarget, next));
-                }
-            }
-            for (CompiledMiddleware compiled : stepMws) {
-                QueryExpression where = compiled.whereQuery();
-                if (where == null || where.matches(queryTarget)) {
-                    GlueDefinition.MiddlewareBinding mw = compiled.binding();
-                    scenarioSuite = scenarioSuite.aroundEach(mw.order(),
-                            (ctx, next) -> mw.middleware().execute(ctx, scopeTarget, next));
-                }
-            }
-        }
+        ModelQueryTarget queryTarget = ModelQueryTarget.of(feature, rule, scenario);
+        ScopeTarget scopeTarget = new DefaultScopeTarget(feature, rule, scenario, null, null,
+                where -> where.matches(queryTarget));
+        scenarioSuite = wire(Around.Scope.SCENARIO, scenarioSuite, scopeTarget);
+        scenarioSuite = wire(Around.Scope.STEP, scenarioSuite, scopeTarget);
 
         for (int i = 0; i < effectiveSteps.size(); i++) {
             final int stepIndex = i;
@@ -734,13 +665,13 @@ public final class GherkinSuiteAssembler {
         return true;
     }
 
-    private static @Nullable QueryExpression compileWhere(QueryExpression where) {
-        QueryExpression resolved = where.resolve(Queries::parse);
-        return resolved.isAll() ? null : resolved;
-    }
-
-    private List<CompiledMiddleware> middlewaresFor(Middleware.Scope scope) {
-        return middlewaresByScope.getOrDefault(scope, List.of());
+    /** Lets every provider, in order, wire {@code scope} onto {@code suite}. */
+    private Suite wire(Around.Scope scope, Suite suite, ScopeTarget target) {
+        Suite wired = suite;
+        for (GlueProvider provider : providers) {
+            wired = Objects.requireNonNull(provider.wire(scope, wired, target), "GlueProvider.wire returned null");
+        }
+        return wired;
     }
 
     private static boolean matchesArgument(StepType.Argument expected, StepType.Argument actual) {
@@ -759,29 +690,6 @@ public final class GherkinSuiteAssembler {
             }
         }
         return null;
-    }
-
-    private static boolean matchesBucketMiddleware(
-            CompiledMiddleware compiled,
-            Class<? extends Annotation> bucketAnnotation,
-            Feature feature,
-            List<LeafEntry> bucketLeaves) {
-        Class<? extends Annotation> required = compiled.binding().groupTagType();
-        if (required != null && !required.equals(bucketAnnotation)) {
-            return false;
-        }
-        QueryExpression where = compiled.whereQuery();
-        if (where == null) {
-            return true;
-        }
-        for (LeafEntry leaf : bucketLeaves) {
-            ModelQueryTarget target = ModelQueryTarget.of(
-                    feature, leaf.scenarioEntry().rule(), leaf.scenarioEntry().scenario());
-            if (where.matches(target)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static Suite createSuite(
@@ -903,22 +811,42 @@ public final class GherkinSuiteAssembler {
         return sb.toString();
     }
 
+    /**
+     * A node of the tree as {@link GlueProvider#wire} sees it: what it runs, its group, and how a {@code @Where} query
+     * selects it ({@code selects}, which differs per scope).
+     */
     private static final class DefaultScopeTarget implements ScopeTarget {
 
         private final @Nullable Feature feature;
         private final @Nullable Rule rule;
         private final @Nullable Scenario scenario;
         private final @Nullable Tag groupTag;
+        private final @Nullable Class<? extends Annotation> groupTagType;
+        private final Predicate<QueryExpression> selects;
 
         private DefaultScopeTarget(
                 @Nullable Feature feature,
                 @Nullable Rule rule,
                 @Nullable Scenario scenario,
-                @Nullable Tag groupTag) {
+                @Nullable Tag groupTag,
+                @Nullable Class<? extends Annotation> groupTagType,
+                Predicate<QueryExpression> selects) {
             this.feature = feature;
             this.rule = rule;
             this.scenario = scenario;
             this.groupTag = groupTag;
+            this.groupTagType = groupTagType;
+            this.selects = selects;
+        }
+
+        @Override
+        public boolean matches(QueryExpression where) {
+            return selects.test(Objects.requireNonNull(where, "where"));
+        }
+
+        @Override
+        public boolean inGroup(Class<? extends Annotation> type) {
+            return Objects.requireNonNull(type, "type").equals(groupTagType);
         }
 
         @Override
@@ -939,7 +867,7 @@ public final class GherkinSuiteAssembler {
         @Override
         public Tag groupTag() {
             if (groupTag == null) {
-                throw new IllegalStateException("No group tag is associated with this middleware scope");
+                throw new IllegalStateException("No group tag is associated with this @Around scope");
             }
             return groupTag;
         }

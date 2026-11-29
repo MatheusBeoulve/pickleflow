@@ -8,12 +8,16 @@ import org.picocontainer.ComponentAdapter;
 import org.picocontainer.DefaultPicoContainer;
 import org.picocontainer.MutablePicoContainer;
 import org.picocontainer.PicoCompositionException;
+import org.picocontainer.PicoContainer;
+import org.picocontainer.adapters.AbstractAdapter;
 import org.picocontainer.behaviors.Caching;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Type;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Thread-safe PicoContainer-backed {@link ObjectFactory} supporting per-scope caching and hierarchical
@@ -96,6 +100,21 @@ public final class PicoObjectFactory implements ObjectFactory {
     }
 
     @Override
+    public synchronized <T> void registerFactory(Class<T> type, Function<? super ObjectFactory, ? extends T> factory)
+            throws InjectionException {
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(factory, "factory");
+        if (disposed || container.getComponentAdapter(type) != null) {
+            return;
+        }
+        try {
+            container.addAdapter(new FactoryAdapter<>(type, factory, this));
+        } catch (PicoCompositionException e) {
+            throw new InjectionException("Failed to register factory for " + type.getName(), e);
+        }
+    }
+
+    @Override
     public synchronized <T> void register(Class<T> type, T instance) throws InjectionException {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(instance, "instance");
@@ -145,6 +164,46 @@ public final class PicoObjectFactory implements ObjectFactory {
             container.dispose();
         } catch (RuntimeException e) {
             throw new InjectionException("Failed to dispose PicoContainer scope", e);
+        }
+    }
+
+    /** Creates its type with a factory, from the scope it was registered in; Pico caches the instance per scope. */
+    private static final class FactoryAdapter<T> extends AbstractAdapter<T> {
+
+        private final Function<? super ObjectFactory, ? extends T> factory;
+        private final ObjectFactory scope;
+        private boolean creating;
+
+        FactoryAdapter(Class<T> type, Function<? super ObjectFactory, ? extends T> factory, ObjectFactory scope) {
+            super(type, type);
+            this.factory = factory;
+            this.scope = scope;
+        }
+
+        @Override
+        public synchronized T getComponentInstance(PicoContainer container, Type into) {
+            Class<? extends T> type = getComponentImplementation();
+            if (creating) {
+                throw new InjectionException("Circular dependency while creating " + type.getName());
+            }
+            creating = true;
+            try {
+                T instance = factory.apply(scope);
+                if (instance == null) {
+                    throw new InjectionException("Factory returned null for " + type.getName());
+                }
+                return instance;
+            } finally {
+                creating = false;
+            }
+        }
+
+        @Override
+        public void verify(PicoContainer container) {}
+
+        @Override
+        public String getDescriptor() {
+            return "Factory";
         }
     }
 

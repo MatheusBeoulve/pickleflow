@@ -1,14 +1,14 @@
 package io.pickleflow.platform;
 
 import io.pickleflow.platform.api.Event;
-import io.pickleflow.platform.api.TestNode;
+import io.pickleflow.platform.api.Node;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.Objects;
 
 /**
- * Lifecycle of the {@link TestNode}s inside a {@link DefaultSuite} run, published by
+ * Lifecycle of the {@link Node}s inside a {@link DefaultSuite} run, published by
  * {@link DefaultSuite#run(io.pickleflow.platform.api.Context, java.util.function.Predicate)}.
  *
  * <p>Each node gets either {@link Skipped} or {@link Started} followed by {@link Finished}.</p>
@@ -19,7 +19,7 @@ public sealed interface NodeEvent extends Event
     /**
      * @return the node this event is about
      */
-    TestNode node();
+    Node node();
 
     /**
      * Emitted when a node starts running.
@@ -27,7 +27,7 @@ public sealed interface NodeEvent extends Event
      * @param timestamp event instant
      * @param node      started node
      */
-    record Started(Instant timestamp, TestNode node) implements NodeEvent {
+    record Started(Instant timestamp, Node node) implements NodeEvent {
 
         public Started {
             Objects.requireNonNull(timestamp, "timestamp");
@@ -42,7 +42,7 @@ public sealed interface NodeEvent extends Event
      * @param node      finished node
      * @param failure   failure of the node itself, or {@code null}; failures of child nodes are reported on them
      */
-    record Finished(Instant timestamp, TestNode node, @Nullable Throwable failure) implements NodeEvent {
+    record Finished(Instant timestamp, Node node, @Nullable Throwable failure) implements NodeEvent {
 
         public Finished {
             Objects.requireNonNull(timestamp, "timestamp");
@@ -56,7 +56,7 @@ public sealed interface NodeEvent extends Event
      * @param timestamp event instant
      * @param node      skipped node
      */
-    record Skipped(Instant timestamp, TestNode node) implements NodeEvent {
+    record Skipped(Instant timestamp, Node node) implements NodeEvent {
 
         public Skipped {
             Objects.requireNonNull(timestamp, "timestamp");

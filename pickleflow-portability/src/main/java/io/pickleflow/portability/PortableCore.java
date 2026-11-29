@@ -7,7 +7,6 @@ import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.expression.api.ExpressionException;
 import io.pickleflow.gherkin.DefaultGherkin;
 import io.pickleflow.gherkin.api.Gherkin;
-import io.pickleflow.gherkin.api.query.QueryExpression;
 import io.pickleflow.gherkin.api.value.Interpolator;
 import io.pickleflow.gherkin.edit.GherkinDocument;
 import io.pickleflow.gherkin.model.DataTable;
@@ -18,10 +17,10 @@ import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.ValueSyntax;
-import io.pickleflow.gherkin.syntax.Diagnostic;
-import io.pickleflow.gherkin.syntax.GherkinLanguage;
-import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.pickleflow.gherkin.model.query.ModelQueryTarget;
+import io.pickleflow.gherkin.model.query.Queries;
+import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.step.ParameterType;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
@@ -33,6 +32,9 @@ import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagValues;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
+import io.pickleflow.gherkin.syntax.Diagnostic;
+import io.pickleflow.gherkin.syntax.GherkinLanguage;
+import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.injection.api.ObjectFactory;
 import io.pickleflow.platform.api.Context;
 import io.pickleflow.platform.api.Event;
@@ -43,7 +45,8 @@ import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.Suite;
 import io.pickleflow.platform.api.SuiteFactory;
-import io.pickleflow.platform.api.TestNode;
+import io.pickleflow.platform.api.Node;
+import io.pickleflow.processor.api.Around;
 import io.pickleflow.processor.api.Converter;
 import io.pickleflow.processor.api.DataTableConverter;
 import io.pickleflow.processor.api.DocStringConverter;
@@ -70,6 +73,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Compile and runtime portability check for PickleFlow's redesigned APIs. TeaVM compiles everything reachable from
@@ -239,10 +243,11 @@ public final class PortableCore {
         Converter<DocString, String> genericDoc = docConverter;
         Converter<Tag, Retry> genericTag = tagConverter;
 
-        GlueProvider glueProvider = () -> GlueDefinition.builder()
+        QueryExpression smoke = Queries.parse("@smoke");
+        GlueDefinition glueDefinition = GlueDefinition.builder()
                 .parameterType(paramType)
                 .groupTag(Retry.class, "Retry", "", Group.Strategy.SERIAL, 1)
-                .step(stepType, QueryExpression.tag("smoke"), (ctx, call) -> {
+                .step(stepType, smoke, (ctx, call) -> {
                     int amount = genericCents.convert("250", ctx);
                     String sku = genericTable.convert(call.dataTable(), ctx);
                     String lang = genericDoc.convert(call.docString(), ctx);
@@ -250,12 +255,32 @@ public final class PortableCore {
                     ctx.objects().register(String.class, amount + ":" + sku + ":" + lang + ":" + boundRetry.maxAttempts());
                     execTrace.add("run:" + ctx.objects().get(String.class).orElse(""));
                 })
-                .onEvent(StepOutcome.class, 5, (outcome, objects) -> {
+                .build();
+        GlueProvider glueProvider = new GlueProvider() {
+            @Override
+            public GlueDefinition definition() {
+                return glueDefinition;
+            }
+
+            @Override
+            public Suite wire(Around.Scope scope, Suite suite, ScopeTarget target) {
+                if (scope != Around.Scope.SCENARIO || !target.matches(smoke)) {
+                    return suite;
+                }
+                return suite.around(-5, (ctx, next) -> {
+                    execTrace.add("glue:" + ctx.name());
+                    next.proceed(ctx);
+                });
+            }
+
+            @Override
+            public void subscribe(EventSource source, ObjectFactory objects) {
+                source.subscribe(StepOutcome.class, 5, outcome -> {
                     @SuppressWarnings("unchecked")
                     List<String> log = objects.get(List.class).orElseThrow();
                     log.add(outcome.step() + ":" + outcome.status());
-                })
-                .onEvent(SpecificationEvent.class, 10, (specEvent, objects) -> {
+                });
+                source.subscribe(SpecificationEvent.class, 10, specEvent -> {
                     @SuppressWarnings("unchecked")
                     List<String> log = objects.get(List.class).orElseThrow();
                     switch (specEvent) {
@@ -268,11 +293,25 @@ public final class PortableCore {
                         case SpecificationEvent.StepStarted st -> log.add("T+:" + st.step().text());
                         case SpecificationEvent.StepFinished stf -> log.add("T-:" + stf.status());
                     }
-                })
-                .build();
+                });
+            }
+        };
 
-        GlueDefinition mergedGlue = GlueDefinition.merge(List.of(glueProvider.definition(), GlueDefinition.empty()));
-        mergedGlue.registerEvents(events, rootObjects);
+        GlueDefinition mergedGlue = GlueDefinition.builder()
+                .include(glueProvider.definition())
+                .include(GlueDefinition.builder().build())
+                .build();
+        glueProvider.subscribe(events, rootObjects);
+        ModelQueryTarget scenarioQueryTarget = ModelQueryTarget.of(feature, rule, scenario);
+        ScopeTarget scenarioTarget = new ScopeTarget() {
+            @Override public Feature feature() { return feature; }
+            @Override public Rule rule() { return rule; }
+            @Override public Scenario scenario() { return scenario; }
+            @Override public Tag groupTag() { throw new IllegalStateException("not a group"); }
+            @Override public Tag requireTag(String name, String... aliases) { return retryTag; }
+            @Override public boolean matches(QueryExpression where) { return where.matches(scenarioQueryTarget); }
+            @Override public boolean inGroup(Class<? extends Annotation> groupTagType) { return false; }
+        };
 
         SuiteFactory suiteFactory = new PortableSuiteFactory();
         StepCall portableStepCall = new StepCall() {
@@ -286,7 +325,7 @@ public final class PortableCore {
             @Override public DocString docString() { return Objects.requireNonNull(stepNode.docString()); }
             @Override public Tag requireTag(String name, String... aliases) { return retryTag; }
         };
-        Suite scenarioSuite = suiteFactory.serial(scenario.name())
+        Suite scenarioSuite = glueProvider.wire(Around.Scope.SCENARIO, suiteFactory.serial(scenario.name())
                 .around(-10, (ctx, next) -> {
                     execTrace.add("scenario:" + ctx.name());
                     next.proceed(ctx);
@@ -297,7 +336,8 @@ public final class PortableCore {
                     ctx.events().publish(new StepOutcome(Instant.ofEpochMilli(1_700_000_000_000L),
                             ctx.name(), Status.PASSED));
                 })
-                .add(stepNode.text(), ctx -> mergedGlue.steps().get(0).invoker().invoke(ctx, portableStepCall));
+                .add(stepNode.text(), ctx -> mergedGlue.steps().get(0).invoker().invoke(ctx, portableStepCall)),
+                scenarioTarget);
         Suite poolSuite = suiteFactory.pool("chrome", 2)
                 .aroundWorker(-15, (ctx, next) -> {
                     execTrace.add("worker:" + ctx.name());
@@ -333,7 +373,8 @@ public final class PortableCore {
                 passed, Duration.ofMillis(20), null));
 
         boolean[] leafScopeClosed = {false};
-        Status leafPassed = TestNode.of("leaf-check", ctx -> execTrace.add("leaf:" + ctx.name()))
+        Status leafPassed = suiteFactory.serial("leaf-check")
+                .add("leaf-check", ctx -> execTrace.add("leaf:" + ctx.name()))
                 .run(newContext("root", config, new PortableObjectFactory(null, leafScopeClosed), expressions, events));
 
         boolean[] skippedScopeClosed = {false};
@@ -375,6 +416,7 @@ public final class PortableCore {
                         "feature:Storefront",
                         "worker:chrome#1",
                         "scenario:Checkout order",
+                        "glue:Checkout order",
                         "step:a cart worth 250",
                         "run:25000:BOOK-1:json:3",
                         "leaf:leaf-check")),
@@ -550,6 +592,11 @@ public final class PortableCore {
         }
 
         @Override
+        public <T> void registerFactory(Class<T> type, Function<? super ObjectFactory, ? extends T> factory) {
+            register(type, factory.apply(this));
+        }
+
+        @Override
         public ObjectFactory openScope() {
             return new PortableObjectFactory(this, closedFlag);
         }
@@ -665,7 +712,7 @@ public final class PortableCore {
         }
 
         @Override
-        public Suite add(TestNode child) {
+        public Suite add(Node child) {
             List<Entry> next = new ArrayList<>(entries);
             next.add(new Entry(child.name(), child));
             return new PortableSuite(name, suiteMiddlewares, workerMiddlewares, childMiddlewares, next);

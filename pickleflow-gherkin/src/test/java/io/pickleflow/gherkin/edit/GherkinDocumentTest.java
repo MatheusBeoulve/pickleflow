@@ -1,11 +1,11 @@
 package io.pickleflow.gherkin.edit;
 
 import io.pickleflow.gherkin.DefaultGherkin;
+import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.model.Background;
 import io.pickleflow.gherkin.model.DataTable;
 import io.pickleflow.gherkin.model.DocString;
 import io.pickleflow.gherkin.model.Feature;
-import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.model.GherkinException;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
@@ -13,7 +13,7 @@ import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
-import io.pickleflow.gherkin.api.query.QueryExpression;
+import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
@@ -633,7 +633,7 @@ class GherkinDocumentTest {
                 .editScenarios("@billing and @smoke and not @wip", s -> s
                         .addTag("@Jira(\"PAY-402\")")
                         .addStep(StepNode.then("audited")))
-                .editScenarios(QueryExpression.tag("missing"), s -> s.rename("ShouldNotHappen"));
+                .editScenarios(Queries.parse("@missing"), s -> s.rename("ShouldNotHappen"));
 
         assertThat(updated.text()).contains("@smoke\n  @Jira(\"PAY-402\")\n  Scenario: Card payment");
         assertThat(updated.text()).contains("@smoke @wip\n  Scenario: Work in progress");

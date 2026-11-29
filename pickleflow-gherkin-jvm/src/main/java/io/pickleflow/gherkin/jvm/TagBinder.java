@@ -1,7 +1,7 @@
 package io.pickleflow.gherkin.jvm;
 
-import io.pickleflow.gherkin.api.query.QueryTarget;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.query.QueryTarget;
 import io.pickleflow.gherkin.model.tag.EffectiveTags;
 import io.pickleflow.gherkin.model.tag.MetaTagException;
 import io.pickleflow.gherkin.model.tag.TagType;

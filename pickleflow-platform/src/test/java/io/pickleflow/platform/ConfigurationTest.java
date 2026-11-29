@@ -20,22 +20,22 @@ class ConfigurationTest {
     Path tempDir;
 
     @Test
-    void composesConfigurationLayersWithFallbackAndDefaults() {
-        Configuration empty = Configuration.empty();
+    void compositeReadsLayersInPriorityOrder() {
+        Configuration empty = new CompositeConfiguration(List.of());
         assertThat(empty.get("missing", String.class)).isEmpty();
         assertThat(empty.getList("missing", String.class)).isEmpty();
-        assertThat(empty.getOrDefault("retries", Integer.class, 3)).isEqualTo(3);
 
         Configuration top = PropertiesConfiguration.of(Map.of("env", "prod", "tags", "smoke,fast"));
         Configuration mid = PropertiesConfiguration.of(Map.of("env", "staging", "timeout", "15"));
         Configuration base = PropertiesConfiguration.of(Map.of("timeout", "5", "retries", "2"));
 
-        Configuration composite = Configuration.composite(empty, top.withFallback(mid), base);
+        Configuration composite = new CompositeConfiguration(
+                List.of(empty, new CompositeConfiguration(List.of(top, mid)), base));
         assertThat(composite.get("env", String.class)).contains("prod");
         assertThat(composite.get("timeout", Integer.class)).contains(15);
         assertThat(composite.get("retries", Integer.class)).contains(2);
         assertThat(composite.getList("tags", String.class)).containsExactly("smoke", "fast");
-        assertThat(composite.getOrDefault("missing", Boolean.class, true)).isTrue();
+        assertThat(composite.get("missing", Boolean.class)).isEmpty();
     }
 
     @Test

@@ -132,12 +132,8 @@ public final class TagValues {
         Map<String, Object> values = new LinkedHashMap<>();
         for (TagAttribute attribute : type.attributes()) {
             Object raw = tag.attributes().get(attribute.name());
-            if (raw == null) {
-                if ("value".equals(attribute.name())) {
-                    raw = tag.value().orElse(null);
-                } else if (type.attributes().size() == 1 && tag.attributes().containsKey("value")) {
-                    raw = tag.attributes().get("value");
-                }
+            if (raw == null && type.attributes().size() == 1 && tag.attributes().containsKey("value")) {
+                raw = tag.attributes().get("value");
             }
             if (raw != null) {
                 try {

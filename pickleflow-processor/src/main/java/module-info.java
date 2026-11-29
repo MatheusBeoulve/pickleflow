@@ -7,6 +7,7 @@ module io.pickleflow.processor {
     requires java.compiler;
     requires transitive io.pickleflow.processor.api;
     requires io.pickleflow.gherkin;
+    requires io.pickleflow.reflect.api;
     requires com.palantir.javapoet;
     requires transitive org.jspecify;
 

@@ -5,7 +5,7 @@ import io.pickleflow.lang.en.When;
 import io.pickleflow.platform.api.Context;
 import io.pickleflow.platform.api.Invocation;
 import io.pickleflow.processor.api.Glue;
-import io.pickleflow.processor.api.Middleware;
+import io.pickleflow.processor.api.Around;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,7 +19,7 @@ public class InventorySteps {
     }
 
     @ResourceLock
-    @Middleware(scope = Middleware.Scope.SCENARIO, order = 0)
+    @Around(scope = Around.Scope.SCENARIO, order = 0)
     void trackSerialLock(Context ctx, Invocation next) throws Throwable {
         int current = recorder.activeLockWorkers.incrementAndGet();
         recorder.maxConcurrentLocks.accumulateAndGet(current, Math::max);

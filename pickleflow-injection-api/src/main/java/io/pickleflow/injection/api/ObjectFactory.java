@@ -2,6 +2,7 @@ package io.pickleflow.injection.api;
 
 import java.io.Closeable;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Minimal dependency-injection container supporting typed/named lookup, binding registration, and nested
@@ -37,6 +38,21 @@ public interface ObjectFactory extends Closeable {
      * @throws InjectionException if the type cannot be registered or conflicts with existing bindings
      */
     void register(Class<?> type) throws InjectionException;
+
+    /**
+     * Registers {@code factory} as the way to create {@code type} in the current scope: the first lookup of
+     * {@code type} in this scope or its child scopes calls {@code factory} once with this scope, so it can resolve its
+     * own dependencies, and the instance is then reused within this scope. Like {@link #register(Class)}, nothing
+     * changes when {@code type} is already bound here or in a parent scope.
+     *
+     * @param type    binding type
+     * @param factory creates the instance from this scope
+     * @param <T>     binding type
+     * @throws InjectionException if registration fails, or later if {@code factory} fails or needs {@code type}
+     *                            itself while creating it
+     */
+    <T> void registerFactory(Class<T> type, Function<? super ObjectFactory, ? extends T> factory)
+            throws InjectionException;
 
     /**
      * Registers an existing instance for {@code type} in the current scope.

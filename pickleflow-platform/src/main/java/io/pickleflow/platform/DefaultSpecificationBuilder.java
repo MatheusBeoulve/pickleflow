@@ -6,20 +6,19 @@ import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.gherkin.api.value.Interpolator;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.ValueSyntax;
-import io.pickleflow.gherkin.query.Queries;
+import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.value.DefaultInterpolator;
 import io.pickleflow.injection.api.ObjectFactory;
 import io.pickleflow.platform.api.Context;
 import io.pickleflow.platform.api.EventPublisher;
 import io.pickleflow.platform.api.Middleware;
-import io.pickleflow.platform.api.Specification;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.Suite;
 import io.pickleflow.platform.api.SuiteFactory;
-import io.pickleflow.platform.api.TestNode;
-import io.pickleflow.processor.api.GlueDefinition;
+import io.pickleflow.platform.api.Node;
 import io.pickleflow.processor.api.GlueProvider;
 import io.pickleflow.processor.api.Group;
+import io.pickleflow.processor.api.Specification;
 import io.pickleflow.processor.api.SpecificationEvent;
 import org.jspecify.annotations.Nullable;
 
@@ -63,7 +62,7 @@ public final class DefaultSpecificationBuilder implements Specification.Builder 
     private final List<OrderedMiddleware> childMiddlewares = new ArrayList<>();
     private @Nullable ObjectFactory objects;
     private @Nullable EventPublisher events;
-    private final List<GlueDefinition> glueDefinitions = new ArrayList<>();
+    private final List<GlueProvider> glueProviders = new ArrayList<>();
     private @Nullable ClassLoader classLoader;
 
     /**
@@ -180,24 +179,13 @@ public final class DefaultSpecificationBuilder implements Specification.Builder 
     }
 
     /**
-     * Adds an explicit {@link GlueDefinition} instead of discovering {@link GlueProvider} services.
-     *
-     * @param definition compiled or programmatic glue definition
-     * @return this builder
-     */
-    public DefaultSpecificationBuilder glue(GlueDefinition definition) {
-        glueDefinitions.add(Objects.requireNonNull(definition, "definition"));
-        return this;
-    }
-
-    /**
      * Adds an explicit {@link GlueProvider} instead of discovering providers via {@link ServiceLoader}.
      *
      * @param provider compiled or custom glue provider
      * @return this builder
      */
     public DefaultSpecificationBuilder glue(GlueProvider provider) {
-        glueDefinitions.add(Objects.requireNonNull(provider, "provider").definition());
+        glueProviders.add(Objects.requireNonNull(provider, "provider"));
         return this;
     }
 
@@ -269,8 +257,7 @@ public final class DefaultSpecificationBuilder implements Specification.Builder 
             }
         }
 
-        GlueDefinition mergedGlue = resolveGlue(resolvedCl);
-        GherkinSuiteAssembler assembler = new GherkinSuiteAssembler(mergedGlue);
+        GherkinSuiteAssembler assembler = new GherkinSuiteAssembler(resolveGlue(resolvedCl));
 
         SuiteFactory factory = new DefaultSuiteFactory();
         Suite suite = switch (effectiveStrategy) {
@@ -351,9 +338,11 @@ public final class DefaultSpecificationBuilder implements Specification.Builder 
                 case ConfigUriEntry uriEntry -> layers.add(loadFromUri(resolvedCl, sources, uriEntry.uri()));
             }
         }
-        Configuration specConfig = Configuration.composite(layers);
         @Nullable Configuration override = PlatformConfigurationContext.currentOverride();
-        return override != null ? override.withFallback(specConfig) : specConfig;
+        if (override != null) {
+            layers.add(0, override);
+        }
+        return new CompositeConfiguration(layers);
     }
 
     private static Configuration loadFromUri(
@@ -413,23 +402,23 @@ public final class DefaultSpecificationBuilder implements Specification.Builder 
     }
 
     @Override
-    public Stream<TestNode> build() {
+    public Stream<Node> build() {
         return Stream.of(buildSuite());
     }
 
-    private GlueDefinition resolveGlue(ClassLoader cl) {
-        if (!glueDefinitions.isEmpty()) {
-            return GlueDefinition.merge(glueDefinitions);
+    private List<GlueProvider> resolveGlue(ClassLoader cl) {
+        if (!glueProviders.isEmpty()) {
+            return List.copyOf(glueProviders);
         }
-        List<GlueDefinition> loaded = new ArrayList<>();
+        List<GlueProvider> found = new ArrayList<>();
         for (GlueProvider provider : ServiceLoader.load(GlueProvider.class, cl)) {
-            loaded.add(provider.definition());
+            found.add(provider);
         }
-        if (loaded.isEmpty()) {
+        if (found.isEmpty()) {
             throw new IllegalStateException(
                     "No GlueProvider found via ServiceLoader; ensure pickleflow-processor compiled glue classes or pass glue(...) explicitly");
         }
-        return GlueDefinition.merge(loaded);
+        return List.copyOf(found);
     }
 
     private static ClassLoader resolveClassLoader(@Nullable ClassLoader explicit) {

@@ -4,10 +4,13 @@ import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.query.QueryExpression;
 import org.jspecify.annotations.Nullable;
 
+import java.lang.annotation.Annotation;
+
 /**
- * Runtime metadata about the active Gherkin scope wrapped by a {@link GlueDefinition.ScopedMiddleware}.
+ * The tree node a {@link GlueProvider#wire} call wires, and later the scope its {@link Around} methods run in.
  */
 public interface ScopeTarget {
 
@@ -43,4 +46,19 @@ public interface ScopeTarget {
      * @return matched tag
      */
     Tag requireTag(String name, String... aliases);
+
+    /**
+     * Tells whether {@code where} selects this node: a scenario (and its steps) when the query matches the scenario;
+     * a suite, feature or group when it matches any scenario they run (a feature without scenarios: the feature).
+     *
+     * @param where {@code @Where} query
+     * @return {@code true} if the node is selected
+     */
+    boolean matches(QueryExpression where);
+
+    /**
+     * @param groupTagType {@link io.pickleflow.gherkin.model.tag.Meta @Meta} {@link Group @Group} annotation type
+     * @return {@code true} if this node is a group bucket formed by {@code groupTagType}
+     */
+    boolean inGroup(Class<? extends Annotation> groupTagType);
 }

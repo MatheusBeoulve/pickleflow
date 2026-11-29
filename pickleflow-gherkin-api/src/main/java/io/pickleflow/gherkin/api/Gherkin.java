@@ -1,13 +1,13 @@
 package io.pickleflow.gherkin.api;
 
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
-import io.pickleflow.gherkin.api.query.QueryExpression;
-import io.pickleflow.gherkin.api.query.QuerySyntaxException;
 import io.pickleflow.gherkin.api.value.Interpolator;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.docstring.DocStringViolation;
+import io.pickleflow.gherkin.model.query.QueryExpression;
+import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;

@@ -9,7 +9,7 @@
 @GeneratePrism(value = Group.class, publicAccess = true)
 @GeneratePrism(value = Where.class, publicAccess = true)
 @GeneratePrism(value = Step.class, publicAccess = true)
-@GeneratePrism(value = Middleware.class, publicAccess = true)
+@GeneratePrism(value = Around.class, publicAccess = true)
 @GeneratePrism(value = OnEvent.class, publicAccess = true)
 @GeneratePrism(value = ParameterType.class, publicAccess = true)
 @GeneratePrism(value = DataTableType.class, publicAccess = true)
@@ -23,7 +23,7 @@ import io.pickleflow.processor.api.DocStringType;
 import io.pickleflow.processor.api.Glue;
 import io.pickleflow.processor.api.GlueScanPackage;
 import io.pickleflow.processor.api.Group;
-import io.pickleflow.processor.api.Middleware;
+import io.pickleflow.processor.api.Around;
 import io.pickleflow.processor.api.OnEvent;
 import io.pickleflow.processor.api.ParameterType;
 import io.pickleflow.processor.api.Step;

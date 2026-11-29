@@ -9,6 +9,5 @@ module io.pickleflow.gherkin.api {
 
     exports io.pickleflow.gherkin.api;
     exports io.pickleflow.gherkin.api.docstring;
-    exports io.pickleflow.gherkin.api.query;
     exports io.pickleflow.gherkin.api.value;
 }

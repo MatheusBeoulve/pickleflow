@@ -4,6 +4,8 @@ import io.pickleflow.injection.api.InjectionException;
 import io.pickleflow.injection.api.ObjectFactory;
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -63,6 +65,51 @@ class PicoObjectFactoryTest {
             assertThatThrownBy(() -> root.register(PackagePrivateService.class))
                     .isInstanceOf(InjectionException.class)
                     .hasMessageContaining("requires a public class with a public constructor");
+        }
+    }
+
+    @Test
+    void createsFactoryBindingsLazilyOncePerScopeWithoutReflection() {
+        AtomicInteger created = new AtomicInteger();
+        try (ObjectFactory root = new PicoObjectFactory()) {
+            root.register(ParentService.class, new ParentService());
+            try (ObjectFactory scenario = root.openScope()) {
+                scenario.registerFactory(PackagePrivateService.class, objects -> {
+                    created.incrementAndGet();
+                    return new PackagePrivateService();
+                });
+                assertThat(created).hasValue(0);
+
+                PackagePrivateService first = scenario.get(PackagePrivateService.class).orElseThrow();
+                assertThat(scenario.get(PackagePrivateService.class)).containsSame(first);
+                try (ObjectFactory child = scenario.openScope()) {
+                    assertThat(child.get(PackagePrivateService.class)).containsSame(first);
+                }
+                assertThat(created).hasValue(1);
+
+                scenario.registerFactory(PackagePrivateService.class, objects -> new PackagePrivateService());
+                assertThat(scenario.get(PackagePrivateService.class)).containsSame(first);
+            }
+            assertThat(root.get(PackagePrivateService.class)).isEmpty();
+        }
+    }
+
+    @Test
+    void factoriesResolveDependenciesAndRejectCycles() {
+        try (ObjectFactory root = new PicoObjectFactory()) {
+            ParentService parent = new ParentService();
+            root.register(ParentService.class, parent);
+            root.registerFactory(ScopedState.class,
+                    objects -> new ScopedState(objects.get(ParentService.class).orElseThrow()));
+            assertThat(root.get(ScopedState.class).orElseThrow().service()).isSameAs(parent);
+
+            root.registerFactory(PackagePrivateService.class, objects -> {
+                objects.get(PackagePrivateService.class);
+                return new PackagePrivateService();
+            });
+            assertThatThrownBy(() -> root.get(PackagePrivateService.class))
+                    .isInstanceOf(InjectionException.class)
+                    .hasStackTraceContaining("Circular dependency while creating");
         }
     }
 }

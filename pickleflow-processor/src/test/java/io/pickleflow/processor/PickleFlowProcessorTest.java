@@ -10,6 +10,7 @@ import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.injection.api.ObjectFactory;
 import io.pickleflow.platform.api.Context;
@@ -17,7 +18,12 @@ import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.EventPublisher;
 import io.pickleflow.platform.api.EventSource;
 import io.pickleflow.platform.api.Invocation;
+import io.pickleflow.platform.api.Middleware;
+import io.pickleflow.platform.api.Status;
+import io.pickleflow.platform.api.Suite;
+import io.pickleflow.platform.api.Node;
 import io.pickleflow.processor.CompilationHarness.SourceFile;
+import io.pickleflow.processor.api.Around;
 import io.pickleflow.processor.api.GlueDefinition;
 import io.pickleflow.processor.api.GlueProvider;
 import io.pickleflow.processor.api.ScopeTarget;
@@ -38,6 +44,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -117,40 +124,40 @@ class PickleFlowProcessorTest {
                         this.workerBrowser = workerBrowser;
                     }
 
-                    @Middleware(scope = Middleware.Scope.SUITE, order = 0)
+                    @Around(scope = Around.Scope.SUITE, order = 0)
                     void suiteMw(Context ctx, Invocation next) throws Throwable {
                         trace.add("suite+");
                         next.proceed(ctx);
                     }
 
-                    @Middleware(scope = Middleware.Scope.FEATURE, order = 0)
+                    @Around(scope = Around.Scope.FEATURE, order = 0)
                     void featureMw(Context ctx, Invocation next) throws Throwable {
                         trace.add("feature+");
                         next.proceed(ctx);
                     }
 
                     @Browser("")
-                    @Middleware(scope = Middleware.Scope.GROUP, order = 0)
+                    @Around(scope = Around.Scope.GROUP, order = 0)
                     void groupMw(Browser browser, Context ctx, Invocation next) throws Throwable {
                         trace.add("group:" + browser.value());
                         next.proceed(ctx);
                     }
 
                     @Browser("")
-                    @Middleware(scope = Middleware.Scope.WORKER, order = 0)
+                    @Around(scope = Around.Scope.WORKER, order = 0)
                     void workerMw(Browser browser, Context ctx, Invocation next) throws Throwable {
                         trace.add("worker:" + browser.value());
                         next.proceed(ctx);
                     }
 
-                    @Middleware(scope = Middleware.Scope.SCENARIO, order = 0)
+                    @Around(scope = Around.Scope.SCENARIO, order = 0)
                     @Where("@Retry")
                     void retryMw(Retry retry, Context ctx, Invocation next) throws Throwable {
                         trace.add("retry:" + retry.maxAttempts());
                         next.proceed(ctx);
                     }
 
-                    @Middleware(scope = Middleware.Scope.STEP, order = 0)
+                    @Around(scope = Around.Scope.STEP, order = 0)
                     void stepMw(Context ctx, Invocation next) throws Throwable {
                         next.proceed(ctx);
                         ctx.events().publish(new StepNote(Instant.now(), ctx.name()));
@@ -216,18 +223,25 @@ class PickleFlowProcessorTest {
                     .contains("value = \"io.pickleflow.processor.PickleFlowProcessor\"")
                     .doesNotContain("date =")
                     .contains("comments = \"Generated from com.example.CheckoutGlue\"")
+                    .contains("private static final QueryExpression WHERE_1 = Queries.parse(\"@Retry\");")
                     .contains("private static final GlueDefinition DEFINITION = GlueDefinition.builder()")
-                    .contains("return DEFINITION;")
-                    .contains("QueryExpression.tag(\"Retry\")")
-                    .contains(".groupMiddleware(")
+                    .contains("public GlueDefinition definition() {")
+                    .contains("public Suite wire(Around.Scope scope, Suite suite, ScopeTarget target) {")
+                    .contains("if (scope == Around.Scope.SCENARIO && target.matches(WHERE_1)) {")
+                    .contains("if (scope == Around.Scope.GROUP && target.inGroup(Browser.class)) {")
+                    .contains("wired = wired.aroundWorker(0, (ctx, next) ->")
+                    .contains("wired = wired.aroundEach(0, (ctx, next) ->")
+                    .contains("ctx.objects().register(CheckoutGlue.class);")
+                    .contains("public void subscribe(EventSource events, ObjectFactory objects) {")
+                    .contains("events.subscribe(StepNote.class, 10, event -> owner.onNote(event, objects));")
                     .contains("StepType.Argument.DATA_TABLE")
                     .contains("StepType.Argument.DOC_STRING")
                     .contains("StepType.Parameter.of(\"amount\", \"cents\")")
                     .contains("CheckoutGlue.class")
                     .contains("RETRY_TAG")
                     .contains("$Retry_TagConverter$")
-                    .contains("GlueDefinition.resolve(ctx.objects(), CheckoutGlue.class)")
-                    .contains("GlueDefinition.resolve(objects, CheckoutGlue.class)");
+                    .contains("instance(ctx.objects(), CheckoutGlue.class)")
+                    .contains("CheckoutGlue owner = instance(objects, CheckoutGlue.class);");
 
             String browserSource = result.readGeneratedSource("com.example.$Browser_Glue$");
             assertThat(browserSource)
@@ -237,8 +251,8 @@ class PickleFlowProcessorTest {
                     .contains("comments = \"Generated from com.example.Browser\"")
                     .contains("private static final GlueDefinition DEFINITION = GlueDefinition.builder()")
                     .contains("Browser.class")
-                    .doesNotContain("import io.pickleflow.gherkin.model.step.StepType;")
-                    .doesNotContain("import io.pickleflow.processor.api.Middleware;");
+                    .contains("return suite;")
+                    .doesNotContain("import io.pickleflow.gherkin.model.step.StepType;");
 
             String retryConverterSource = result.readGeneratedSource("com.example.$Retry_TagConverter$");
             assertThat(retryConverterSource)
@@ -246,30 +260,25 @@ class PickleFlowProcessorTest {
                     .contains("value = \"io.pickleflow.processor.PickleFlowProcessor\"")
                     .doesNotContain("date =")
                     .contains("comments = \"Generated from com.example.Retry\"")
-                    .contains("tag.attribute(\"maxAttempts\")")
-                    .contains("int maxAttempts =")
+                    .contains("public static final TagType TYPE = new TagType(\"com.example.Retry\", \"Retry\"")
+                    .contains("return of(TagValues.values(TYPE, tag));")
+                    .contains("(Integer) value(values, \"maxAttempts\")")
                     .doesNotContain("tag.value()")
                     .doesNotContain("raw_maxAttempts")
                     .doesNotContain("attr_maxAttempts");
 
             try (URLClassLoader loader = result.newClassLoader()) {
-                List<GlueDefinition> definitions = new java.util.ArrayList<>();
+                GlueDefinition.Builder merging = GlueDefinition.builder();
                 for (String line : serviceFile.lines().map(String::trim).filter(s -> !s.isEmpty()).toList()) {
-                    GlueProvider provider = (GlueProvider) loader
-                            .loadClass(line)
-                            .getDeclaredConstructor()
-                            .newInstance();
-                    definitions.add(provider.definition());
+                    merging.include(provider(loader, line).definition());
                 }
-                GlueDefinition def = GlueDefinition.merge(definitions);
+                GlueDefinition def = merging.build();
+                GlueProvider checkout = provider(loader, "com.example.$CheckoutGlue_Glue$");
 
-                assertThat(def.glueClasses()).hasSize(1);
                 assertThat(def.parameterTypes()).singleElement().extracting(p -> p.name()).isEqualTo("cents");
                 assertThat(def.groupTags()).singleElement().extracting(GlueDefinition.GroupTagBinding::tagName)
                         .isEqualTo("Browser");
-                assertThat(def.middlewares()).hasSize(6);
                 assertThat(def.steps()).hasSize(3);
-                assertThat(def.eventListeners()).hasSize(1);
 
                 TagConverter<?> retryConverter = (TagConverter<?>) loader
                         .loadClass("com.example.$Retry_TagConverter$")
@@ -290,14 +299,21 @@ class PickleFlowProcessorTest {
                 Annotation boundRetry = retryConverter.convert(Tag.of("Retry", Map.of("maxAttempts", 5)), root);
                 assertThat(boundRetry.toString()).contains("5");
 
-                def.registerEvents(events, objects);
+                checkout.subscribe(events, objects);
 
                 Tag browserTag = Tag.of("Browser", "chrome");
                 Tag retryTag = Tag.of("Retry", Map.of("maxAttempts", 3));
-                ScopeTarget target = stubTarget(browserTag, retryTag);
-
-                for (GlueDefinition.MiddlewareBinding mw : def.middlewares()) {
-                    mw.middleware().execute(root, target, ctx -> {});
+                List<Wired> wired = wireAll(checkout, stubTarget(browserTag, retryTag));
+                assertThat(wired).extracting(Wired::label).containsExactly(
+                        "SUITE:around:0",
+                        "FEATURE:around:0",
+                        "GROUP:around:0",
+                        "WORKER:aroundWorker:0",
+                        "SCENARIO:around:" + (Integer.MIN_VALUE + 1),
+                        "SCENARIO:around:0",
+                        "STEP:aroundEach:0");
+                for (Wired around : wired) {
+                    around.middleware().execute(root, ctx -> {});
                 }
 
                 def.steps().get(0).invoker().invoke(root, stubCall(
@@ -371,8 +387,8 @@ class PickleFlowProcessorTest {
             assertThat(result.readGeneratedSource("com.scan.steps.$ScannedSteps_Glue$"))
                     .contains("value = \"io.pickleflow.processor.PickleFlowProcessor\"")
                     .contains("comments = \"Generated from com.scan.steps.ScannedSteps\"")
-                    .contains("QueryExpression.tag(\"smoke\").and(QueryExpression.not(QueryExpression.tag(\"wip\")))")
-                    .contains("QueryExpression.text(\"@Retry(maxAttempts >= 2)\")")
+                    .contains("Queries.parse(\"@smoke AND NOT @wip\")")
+                    .contains("Queries.parse(\"@Retry(maxAttempts >= 2)\")")
                     .contains("\"Runs named action\"")
                     .doesNotContain("date =");
 
@@ -382,7 +398,9 @@ class PickleFlowProcessorTest {
                         .getDeclaredConstructor()
                         .newInstance();
                 GlueDefinition def = provider.definition();
-                assertThat(def.glueClasses()).hasSize(1);
+                assertThat(wireAll(provider, stubTarget(Tag.of("Browser"), Tag.of("Retry"))))
+                        .extracting(Wired::label)
+                        .containsExactly("SCENARIO:around:" + (Integer.MIN_VALUE + 1));
                 assertThat(def.steps()).hasSize(2);
                 assertThat(def.steps().get(0).stepType().pattern()).isEqualTo("action {word}");
 
@@ -486,15 +504,11 @@ class PickleFlowProcessorTest {
                     .contains("Outer.NestedSteps.class");
 
             try (URLClassLoader loader = result.newClassLoader()) {
-                List<GlueDefinition> definitions = new java.util.ArrayList<>();
+                GlueDefinition.Builder merging = GlueDefinition.builder();
                 for (String line : serviceFile.lines().map(String::trim).filter(s -> !s.isEmpty()).toList()) {
-                    GlueProvider provider = (GlueProvider) loader
-                            .loadClass(line)
-                            .getDeclaredConstructor()
-                            .newInstance();
-                    definitions.add(provider.definition());
+                    merging.include(provider(loader, line).definition());
                 }
-                GlueDefinition merged = GlueDefinition.merge(definitions);
+                GlueDefinition merged = merging.build();
                 assertThat(merged.steps()).hasSize(3);
 
                 List<String> log = new CopyOnWriteArrayList<>();
@@ -538,16 +552,16 @@ class PickleFlowProcessorTest {
                     @Step("bad query")
                     void badQueryStep() {}
 
-                    @Middleware
+                    @Around
                     void missingInvocation(Context ctx) {}
 
-                    @Middleware
+                    @Around
                     static void staticMw(io.pickleflow.platform.api.Invocation next) {}
 
-                    @Middleware
+                    @Around
                     void unsupportedMwParam(String bad, io.pickleflow.platform.api.Invocation next) {}
 
-                    @Middleware(scope = Middleware.Scope.SUITE)
+                    @Around(scope = Around.Scope.SUITE)
                     void suiteWithFeature(io.pickleflow.gherkin.model.Feature f, io.pickleflow.platform.api.Invocation next) {}
 
                     @OnEvent
@@ -623,10 +637,10 @@ class PickleFlowProcessorTest {
             assertThat(errors).anyMatch(msg -> msg.contains("Unknown parameter type '{unknown}'"));
             assertThat(errors).anyMatch(msg -> msg.contains("@Step method must not be private"));
             assertThat(errors).anyMatch(msg -> msg.contains("Invalid @Where query"));
-            assertThat(errors).anyMatch(msg -> msg.contains("@Middleware method must accept a parameter of type io.pickleflow.platform.api.Invocation"));
-            assertThat(errors).anyMatch(msg -> msg.contains("@Middleware method must not be static"));
-            assertThat(errors).anyMatch(msg -> msg.contains("Unsupported @Middleware parameter 'bad'"));
-            assertThat(errors).anyMatch(msg -> msg.contains("@Middleware(scope = SUITE) cannot inject"));
+            assertThat(errors).anyMatch(msg -> msg.contains("@Around method must accept a parameter of type io.pickleflow.platform.api.Invocation"));
+            assertThat(errors).anyMatch(msg -> msg.contains("@Around method must not be static"));
+            assertThat(errors).anyMatch(msg -> msg.contains("Unsupported @Around parameter 'bad'"));
+            assertThat(errors).anyMatch(msg -> msg.contains("@Around(scope = SUITE) cannot inject"));
             assertThat(errors).anyMatch(msg -> msg.contains("@OnEvent method must accept exactly one parameter"));
             assertThat(errors).anyMatch(msg -> msg.contains("@Where is not supported on @OnEvent methods"));
             assertThat(errors).anyMatch(msg -> msg.contains("Unsupported @OnEvent parameter 'bad'"));
@@ -770,7 +784,7 @@ class PickleFlowProcessorTest {
                     import io.pickleflow.platform.api.Context;
                     import io.pickleflow.platform.api.Invocation;
                     import io.pickleflow.processor.api.Glue;
-                    import io.pickleflow.processor.api.Middleware;
+                    import io.pickleflow.processor.api.Around;
                     import java.util.List;
 
                     @Glue
@@ -782,7 +796,7 @@ class PickleFlowProcessorTest {
                         }
 
                         @SharedTag
-                        @Middleware(scope = Middleware.Scope.GROUP)
+                        @Around(scope = Around.Scope.GROUP)
                         void onSharedGroup(SharedTag tag, Context ctx, Invocation next) throws Throwable {
                             log.add(tag.value());
                             next.proceed(ctx);
@@ -816,16 +830,13 @@ class PickleFlowProcessorTest {
                             .loadClass("com.consumer.$ConsumerSteps_Glue$")
                             .getDeclaredConstructor()
                             .newInstance();
-                    GlueDefinition def = provider.definition();
                     List<String> log = new CopyOnWriteArrayList<>();
                     TestObjects objects = new TestObjects(null);
                     Class<?> cls = combinedLoader.loadClass("com.consumer.ConsumerSteps");
                     objects.registerRaw(cls, cls.getDeclaredConstructor(List.class).newInstance(log));
 
-                    def.middlewares().get(0).middleware().execute(
-                            newContext("root", objects, new TestEvents()),
-                            stubTarget(Tag.of("SharedTag", "dep-val"), Tag.of("Retry")),
-                            ctx -> log.add("next"));
+                    wired(provider, stubTarget(Tag.of("SharedTag", "dep-val"), Tag.of("Retry")), "GROUP:around:0")
+                            .execute(newContext("root", objects, new TestEvents()), ctx -> log.add("next"));
                     assertThat(log).containsExactly("dep-val", "next");
                 }
             }
@@ -1114,7 +1125,7 @@ class PickleFlowProcessorTest {
                     }
 
                     @ResourceLock
-                    @Middleware(scope = Middleware.Scope.GROUP, order = 0)
+                    @Around(scope = Around.Scope.GROUP, order = 0)
                     void groupWithSecondTag(
                             ResourceLock lock,
                             RetryMeta retry,
@@ -1125,7 +1136,7 @@ class PickleFlowProcessorTest {
                         next.proceed(ctx);
                     }
 
-                    @Middleware(scope = Middleware.Scope.SCENARIO, order = 0)
+                    @Around(scope = Around.Scope.SCENARIO, order = 0)
                     void impliedMetaWhere(
                             RetryMeta retry,
                             io.pickleflow.platform.api.Context ctx,
@@ -1142,7 +1153,8 @@ class PickleFlowProcessorTest {
             assertThat(result.success()).isTrue();
             assertThat(result.readGeneratedSource("com.tags.$RichMeta_TagConverter$"))
                     .doesNotContain("java.lang.reflect.Array")
-                    .contains("Double.NaN");
+                    .contains("return of(TagValues.values(TYPE, tag));")
+                    .contains("Double.longBitsToDouble(" + Double.doubleToLongBits(Double.NaN) + "L)");
 
             try (URLClassLoader loader = result.newClassLoader()) {
                 @SuppressWarnings("unchecked")
@@ -1168,9 +1180,11 @@ class PickleFlowProcessorTest {
                 assertThat(lockNamedMode.annotationType().getMethod("value").invoke(lockNamedMode)).isEqualTo("global");
                 assertThat(lockNamedMode.annotationType().getMethod("mode").invoke(lockNamedMode).toString()).isEqualTo("READ");
 
-                // Single-attribute @RetryMeta(typo = 99): must NOT steal 99 for maxAttempts
-                Annotation retryMisspelled = retryConv.convert(Tag.of("RetryMeta", Map.of("typo", 99)), ctx);
-                assertThat(retryMisspelled.annotationType().getMethod("maxAttempts").invoke(retryMisspelled)).isEqualTo(2);
+                // Single-attribute @RetryMeta(typo = 99): never steals 99 for maxAttempts; TagValues rejects the typo
+                org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        retryConv.convert(Tag.of("RetryMeta", Map.of("typo", 99)), ctx))
+                        .isInstanceOf(io.pickleflow.gherkin.model.tag.MetaTagException.class)
+                        .hasMessageContaining("has no attribute typo");
 
                 // Qualified/case-insensitive enum array, char, NaN, nested annotation, and equals/hashCode
                 Annotation richA = richConv.convert(Tag.of("RichMeta", Map.of(
@@ -1192,10 +1206,12 @@ class PickleFlowProcessorTest {
                 // Strict validation rejects invalid booleans and fractional integers
                 org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                         richConv.convert(Tag.of("RichMeta", Map.of("strict", "maybe")), ctx))
-                        .isInstanceOf(IllegalArgumentException.class);
+                        .isInstanceOf(io.pickleflow.gherkin.model.tag.MetaTagException.class)
+                        .hasMessageContaining("'strict'");
                 org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                         retryConv.convert(Tag.of("RetryMeta", Map.of("maxAttempts", "2.5")), ctx))
-                        .isInstanceOf(IllegalArgumentException.class);
+                        .isInstanceOf(io.pickleflow.gherkin.model.tag.MetaTagException.class)
+                        .hasMessageContaining("'maxAttempts'");
 
                 // Glue check: aliases, implied @Meta where, and distinct bucket vs secondary tag resolution
                 GlueProvider lockProvider = (GlueProvider) loader
@@ -1208,20 +1224,22 @@ class PickleFlowProcessorTest {
                         .loadClass("com.tags.$TagSemantics_Glue$")
                         .getDeclaredConstructor()
                         .newInstance();
-                GlueDefinition def = provider.definition();
-                assertThat(def.middlewares().get(1).where().toString())
+                assertThat(result.readGeneratedSource("com.tags.$TagSemantics_Glue$").lines()
+                        .filter(line -> line.contains("WHERE_2 = Queries.parse(")))
+                        .singleElement(org.assertj.core.api.InstanceOfAssertFactories.STRING)
                         .contains("RetryMeta")
                         .contains("Reintento");
+                assertThat(result.readGeneratedSource("com.tags.$TagSemantics_Glue$"))
+                        .contains("if (scope == Around.Scope.SCENARIO && target.matches(WHERE_2)) {");
 
                 List<Object> log = new CopyOnWriteArrayList<>();
                 TestObjects objects = new TestObjects(null);
                 Class<?> glueCls = loader.loadClass("com.tags.TagSemantics");
                 objects.registerRaw(glueCls, glueCls.getDeclaredConstructor(List.class).newInstance(log));
 
-                def.middlewares().get(0).middleware().execute(
-                        newContext("group", objects, new TestEvents()),
-                        stubTarget(Tag.of("ResourceLock", "inventory"), Tag.of("RetryMeta", Map.of("value", 5))),
-                        c -> log.add("done"));
+                wired(provider, stubTarget(Tag.of("ResourceLock", "inventory"), Tag.of("RetryMeta", Map.of("value", 5))),
+                        "GROUP:around:0")
+                        .execute(newContext("group", objects, new TestEvents()), c -> log.add("done"));
                 assertThat(log).containsExactly("lock=inventory:READ_WRITE", "retry=5", "done");
             }
         }
@@ -1253,7 +1271,7 @@ class PickleFlowProcessorTest {
             assertThat(pkgResult.errorMessages()).isEmpty();
             assertThat(pkgResult.success()).isTrue();
             assertThat(pkgResult.readGeneratedSource("com.pkgwhere.$PkgSteps_Glue$"))
-                    .contains("QueryExpression.tag(\"pkgTag\")");
+                    .contains("Queries.parse(\"@pkgTag\")");
         }
 
         SourceFile pkgPrivateConv = new SourceFile(
@@ -1400,46 +1418,91 @@ class PickleFlowProcessorTest {
                     .isTrue();
 
             String simpleGenerated = result.readGeneratedSource("com.factory.$SimpleGlue_Glue$");
-            assertThat(simpleGenerated).contains(".glue(SimpleGlue.class, objects -> new SimpleGlue())");
+            assertThat(simpleGenerated)
+                    .contains("ctx.objects().registerFactory(SimpleGlue.class, $SimpleGlue_Glue$::create);")
+                    .contains("public static SimpleGlue create(ObjectFactory objects)")
+                    .contains("return new SimpleGlue();");
 
             String depGenerated = result.readGeneratedSource("com.factory.$ConcreteDepGlue_Glue$");
             assertThat(depGenerated)
-                    .contains(".glue(ConcreteDepGlue.class, objects -> new ConcreteDepGlue(GlueDefinition.resolve(objects, CartState.class)))");
+                    .contains("ctx.objects().registerFactory(ConcreteDepGlue.class, $ConcreteDepGlue_Glue$::create);")
+                    .contains("return new ConcreteDepGlue(instance(objects, CartState.class));");
 
             String genericGenerated = result.readGeneratedSource("com.factory.$GenericGlue_Glue$");
-            assertThat(genericGenerated).contains(".glue(GenericGlue.class)");
+            assertThat(genericGenerated).contains("ctx.objects().register(GenericGlue.class);");
             assertThat(genericGenerated).doesNotContain("new GenericGlue");
 
             try (URLClassLoader loader = result.newClassLoader()) {
-                @SuppressWarnings("unchecked")
-                Class<Object> depClass = (Class<Object>) loader.loadClass("com.factory.ConcreteDepGlue");
                 Class<?> stateClass = loader.loadClass("com.factory.CartState");
-                Class<?> genericClass = loader.loadClass("com.factory.GenericGlue");
 
                 GlueProvider depProvider = (GlueProvider) loader
                         .loadClass("com.factory.$ConcreteDepGlue_Glue$")
                         .getDeclaredConstructor()
                         .newInstance();
-                GlueProvider genericProvider = (GlueProvider) loader
-                        .loadClass("com.factory.$GenericGlue_Glue$")
-                        .getDeclaredConstructor()
-                        .newInstance();
-
-                assertThat(depProvider.definition().glueFactories()).containsKey(depClass);
-                assertThat(genericProvider.definition().glueFactories()).doesNotContainKey(genericClass);
 
                 Object stateInstance = stateClass.getDeclaredConstructor().newInstance();
                 TestObjects objects = new TestObjects(null);
                 objects.registerRaw(stateClass, stateInstance);
 
-                GlueDefinition.resolve(objects, depClass,
-                        o -> depProvider.definition().glueFactories().get(depClass).apply(o));
                 depProvider.definition().steps().get(0).invoker().invoke(
                         newContext("dep", objects, new TestEvents()),
                         stubCall(List.of(), null, null, null));
                 assertThat(stateClass.getField("label").get(stateInstance)).isEqualTo("wired");
             }
         }
+    }
+
+    private static GlueProvider provider(ClassLoader loader, String className) throws ReflectiveOperationException {
+        return (GlueProvider) loader.loadClass(className).getDeclaredConstructor().newInstance();
+    }
+
+    /** A middleware a provider wired, labelled {@code SCOPE:suiteMethod:order}. */
+    private record Wired(String label, Middleware middleware) {}
+
+    /** Every middleware {@code provider} wires onto a node of each scope, in wiring order. */
+    private static List<Wired> wireAll(GlueProvider provider, ScopeTarget target) {
+        List<Wired> wired = new java.util.ArrayList<>();
+        for (Around.Scope scope : Around.Scope.values()) {
+            RecordingSuite node = new RecordingSuite(scope, wired);
+            assertThat(provider.wire(scope, node, target)).isSameAs(node);
+        }
+        return wired;
+    }
+
+    /** The one middleware {@code provider} wires as {@code label}. */
+    private static Middleware wired(GlueProvider provider, ScopeTarget target, String label) {
+        return wireAll(provider, target).stream()
+                .filter(around -> around.label().equals(label))
+                .map(Wired::middleware)
+                .reduce((first, second) -> {
+                    throw new AssertionError("Wired twice: " + label);
+                })
+                .orElseThrow(() -> new AssertionError("Not wired: " + label));
+    }
+
+    /** A tree node that only records what is wired onto it. */
+    private static final class RecordingSuite implements Suite {
+        private final Around.Scope scope;
+        private final List<Wired> wired;
+
+        private RecordingSuite(Around.Scope scope, List<Wired> wired) {
+            this.scope = scope;
+            this.wired = wired;
+        }
+
+        private Suite record(String method, int order, Middleware middleware) {
+            wired.add(new Wired(scope + ":" + method + ":" + order, middleware));
+            return this;
+        }
+
+        @Override public Suite around(int order, Middleware middleware) { return record("around", order, middleware); }
+        @Override public Suite aroundWorker(int order, Middleware middleware) { return record("aroundWorker", order, middleware); }
+        @Override public Suite aroundEach(int order, Middleware middleware) { return record("aroundEach", order, middleware); }
+        @Override public Suite add(Node child) { throw new UnsupportedOperationException(); }
+        @Override public Suite add(String name, Invocation action) { throw new UnsupportedOperationException(); }
+        @Override public String name() { return scope.name(); }
+        @Override public Status run(Context context) { throw new UnsupportedOperationException(); }
+        @Override public void proceed(Context context) { throw new UnsupportedOperationException(); }
     }
 
     private static ScopeTarget stubTarget(Tag groupTag, Tag retryTag) {
@@ -1451,6 +1514,8 @@ class PickleFlowProcessorTest {
             @Override public Tag requireTag(String name, String... aliases) {
                 return name.equals(retryTag.nameWithoutPrefix()) ? retryTag : groupTag;
             }
+            @Override public boolean matches(QueryExpression where) { return true; }
+            @Override public boolean inGroup(Class<? extends Annotation> groupTagType) { return true; }
         };
     }
 
@@ -1564,6 +1629,11 @@ class PickleFlowProcessorTest {
 
         @Override
         public <T> void register(Class<T> type, String name, T instance) {}
+
+        @Override
+        public <T> void registerFactory(Class<T> type, Function<? super ObjectFactory, ? extends T> factory) {
+            register(type, factory.apply(this));
+        }
 
         @Override
         public ObjectFactory openScope() {

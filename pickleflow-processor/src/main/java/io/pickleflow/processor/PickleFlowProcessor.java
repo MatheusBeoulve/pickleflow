@@ -3,6 +3,7 @@ package io.pickleflow.processor;
 import com.palantir.javapoet.AnnotationSpec;
 import com.palantir.javapoet.JavaFile;
 import io.pickleflow.processor.ProcessorModel.MetaTagDecl;
+import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.processor.api.GlueProvider;
 import org.jspecify.annotations.Nullable;
 
@@ -11,6 +12,7 @@ import javax.annotation.processing.Generated;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.annotation.processing.RoundEnvironment;
 import javax.annotation.processing.SupportedAnnotationTypes;
+import javax.annotation.processing.SupportedOptions;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.TypeElement;
 import javax.tools.Diagnostic;
@@ -18,6 +20,7 @@ import javax.tools.FileObject;
 import javax.tools.StandardLocation;
 import java.io.IOException;
 import java.io.Writer;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -30,6 +33,7 @@ import java.util.Set;
  * via Palantir JavaPoet.
  */
 @SupportedAnnotationTypes("*")
+@SupportedOptions(FeatureChecks.OPTION)
 public final class PickleFlowProcessor extends AbstractProcessor {
 
     private @Nullable ModelExtractor extractor;
@@ -58,6 +62,17 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             if (!serviceWritten && !writtenGlues.isEmpty() && !roundEnv.errorRaised() && !model.hasErrors()) {
                 serviceWritten = true;
                 writeServiceFile(GlueProvider.class.getName(), List.copyOf(writtenGlues));
+            }
+            @Nullable String features = processingEnv.getOptions().get(FeatureChecks.OPTION);
+            if (features != null && !roundEnv.errorRaised() && !model.hasErrors()) {
+                List<TagType> tagTypes = new ArrayList<>();
+                for (MetaTagDecl meta : model.metaTags().values()) {
+                    if (meta.isTag()) {
+                        tagTypes.add(meta.tagType());
+                    }
+                }
+                FeatureChecks.run(features, GlueGenerator.stepTypes(model), model.parameterTypes(), tagTypes,
+                        processingEnv.getMessager());
             }
             return false;
         }

@@ -5,12 +5,12 @@ import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.injection.api.ObjectFactory;
 
 /**
- * Execution context passed to {@link Invocation}s during a {@link Suite} or {@link TestNode} run.
+ * Execution context passed to {@link Invocation}s during a {@link Suite} or {@link Node} run.
  */
 public interface Context {
 
     /**
-     * @return active suite, test node, or action name
+     * @return active suite, node, or action name
      */
     String name();
 

@@ -10,6 +10,7 @@ import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.EffectiveTags;
@@ -27,7 +28,7 @@ import io.pickleflow.platform.api.Invocation;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.Suite;
 import io.pickleflow.platform.api.SuiteFactory;
-import io.pickleflow.platform.api.TestNode;
+import io.pickleflow.platform.api.Node;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.Annotation;
@@ -46,6 +47,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -146,12 +148,12 @@ class ProcessorApiTest {
 
         @FastSmoke
         @Where("@Retry(maxAttempts >= 2)")
-        @Middleware(scope = Middleware.Scope.SUITE, order = -200)
-        @Middleware(scope = Middleware.Scope.FEATURE, order = -150)
-        @Middleware(scope = Middleware.Scope.GROUP, order = -125)
-        @Middleware(scope = Middleware.Scope.WORKER, order = -110)
-        @Middleware(scope = Middleware.Scope.SCENARIO, order = -100)
-        @Middleware(scope = Middleware.Scope.STEP, order = 10)
+        @Around(scope = Around.Scope.SUITE, order = -200)
+        @Around(scope = Around.Scope.FEATURE, order = -150)
+        @Around(scope = Around.Scope.GROUP, order = -125)
+        @Around(scope = Around.Scope.WORKER, order = -110)
+        @Around(scope = Around.Scope.SCENARIO, order = -100)
+        @Around(scope = Around.Scope.STEP, order = 10)
         void aroundExecution(Context context, Invocation next) throws Throwable {
             next.proceed(context);
         }
@@ -224,20 +226,20 @@ class ProcessorApiTest {
         assertThat(metaStep.value()).isEmpty();
 
         Method aroundMethod = SampleSteps.class.getDeclaredMethod("aroundExecution", Context.class, Invocation.class);
-        Middleware[] middlewares = aroundMethod.getAnnotationsByType(Middleware.class);
-        assertThat(middlewares).hasSize(6);
-        assertThat(middlewares[0].scope()).isEqualTo(Middleware.Scope.SUITE);
-        assertThat(middlewares[0].order()).isEqualTo(-200);
-        assertThat(middlewares[1].scope()).isEqualTo(Middleware.Scope.FEATURE);
-        assertThat(middlewares[1].order()).isEqualTo(-150);
-        assertThat(middlewares[2].scope()).isEqualTo(Middleware.Scope.GROUP);
-        assertThat(middlewares[2].order()).isEqualTo(-125);
-        assertThat(middlewares[3].scope()).isEqualTo(Middleware.Scope.WORKER);
-        assertThat(middlewares[3].order()).isEqualTo(-110);
-        assertThat(middlewares[4].scope()).isEqualTo(Middleware.Scope.SCENARIO);
-        assertThat(middlewares[4].order()).isEqualTo(-100);
-        assertThat(middlewares[5].scope()).isEqualTo(Middleware.Scope.STEP);
-        assertThat(middlewares[5].order()).isEqualTo(10);
+        Around[] arounds = aroundMethod.getAnnotationsByType(Around.class);
+        assertThat(arounds).hasSize(6);
+        assertThat(arounds[0].scope()).isEqualTo(Around.Scope.SUITE);
+        assertThat(arounds[0].order()).isEqualTo(-200);
+        assertThat(arounds[1].scope()).isEqualTo(Around.Scope.FEATURE);
+        assertThat(arounds[1].order()).isEqualTo(-150);
+        assertThat(arounds[2].scope()).isEqualTo(Around.Scope.GROUP);
+        assertThat(arounds[2].order()).isEqualTo(-125);
+        assertThat(arounds[3].scope()).isEqualTo(Around.Scope.WORKER);
+        assertThat(arounds[3].order()).isEqualTo(-110);
+        assertThat(arounds[4].scope()).isEqualTo(Around.Scope.SCENARIO);
+        assertThat(arounds[4].order()).isEqualTo(-100);
+        assertThat(arounds[5].scope()).isEqualTo(Around.Scope.STEP);
+        assertThat(arounds[5].order()).isEqualTo(10);
         assertThat(aroundMethod.getAnnotation(Where.class).value()).isEqualTo("@Retry(maxAttempts >= 2)");
         assertThat(aroundMethod.isAnnotationPresent(FastSmoke.class)).isTrue();
         assertThat(FastSmoke.class.getAnnotation(Where.class).value()).isEqualTo("@smoke AND NOT @wip");
@@ -271,37 +273,50 @@ class ProcessorApiTest {
         Feature feature = Feature.builder().name("Checkout").addRule(rule).build();
         List<String> mwTrace = new ArrayList<>();
 
-        GlueProvider provider = () -> GlueDefinition.builder()
-                .glue(SampleSteps.class)
+        GlueDefinition definition = GlueDefinition.builder()
                 .parameterType(io.pickleflow.gherkin.model.step.ParameterType.of("cents", "\\d+", "int"))
                 .groupTag(Browser.class, "Browser", "", Group.Strategy.POOL, 4)
-                .middleware(Middleware.Scope.SCENARIO, -100, (c, target, next) -> {
-                    mwTrace.add("scenario-before:" + c.name());
-                    next.proceed(c);
-                })
                 .step(StepType.of("sample#seed", StepType.Kind.GIVEN, "scenario metadata"),
                         (c, call) -> c.objects().register(Scenario.class, call.scenario()))
-                .onEvent(ScenarioOutcome.class, 20, (outcome, objects) ->
-                        objects.get(OutcomeListener.class).orElseThrow().onOutcome(outcome, 20))
-                .onEvent(ScenarioOutcome.class, 10, (outcome, objects) ->
-                        objects.get(OutcomeListener.class).orElseThrow().onOutcome(outcome, 10))
                 .build();
+        GlueProvider provider = new GlueProvider() {
+            @Override
+            public GlueDefinition definition() {
+                return definition;
+            }
 
-        GlueDefinition merged = GlueDefinition.merge(List.of(provider.definition(), GlueDefinition.empty()));
-        assertThat(merged.glueClasses()).containsExactly(SampleSteps.class);
+            @Override
+            public Suite wire(Around.Scope scope, Suite suite, ScopeTarget target) {
+                return scope != Around.Scope.SCENARIO ? suite : suite.around(-100, (c, next) -> {
+                    mwTrace.add("scenario-before:" + c.name());
+                    next.proceed(c);
+                });
+            }
+
+            @Override
+            public void subscribe(EventSource source, ObjectFactory objects) {
+                source.subscribe(ScenarioOutcome.class, 20, outcome ->
+                        objects.get(OutcomeListener.class).orElseThrow().onOutcome(outcome, 20));
+                source.subscribe(ScenarioOutcome.class, 10, outcome ->
+                        objects.get(OutcomeListener.class).orElseThrow().onOutcome(outcome, 10));
+            }
+        };
+
+        GlueDefinition merged = GlueDefinition.builder()
+                .include(provider.definition())
+                .include(GlueDefinition.builder().build())
+                .build();
         assertThat(merged.parameterTypes()).hasSize(1);
         assertThat(merged.groupTags()).hasSize(1);
-        assertThat(merged.middlewares()).hasSize(1);
         assertThat(merged.steps()).hasSize(1);
 
         List<SpecificationEvent> specEvents = new ArrayList<>();
         events.subscribe(SpecificationEvent.class, 0, specEvents::add);
-        merged.registerEvents(events, ctx.objects());
+        provider.subscribe(events, ctx.objects());
 
         SuiteFactory factory = new StubSuiteFactory();
-        Suite scenarioSuite = factory.serial(scenario.name())
-                .around(-100, (c, next) -> merged.middlewares().get(0).middleware()
-                        .execute(c, new StubScopeTarget(feature, rule, scenario, null), next))
+        Suite scenarioSuite = provider.wire(Around.Scope.SCENARIO, factory.serial(scenario.name()),
+                        new StubScopeTarget(feature, rule, scenario, null))
                 .aroundEach(0, (c, next) -> {
                     mwTrace.add("step:" + c.name());
                     next.proceed(c);
@@ -387,46 +402,6 @@ class ProcessorApiTest {
         assertThat(dataTables.convert(
                 DataTable.builder().addRow("a", "b").addRow("1", "2").build(), ctx))
                 .containsEntry("a", "b");
-
-        List<Class<?>> autoRegistered = new ArrayList<>();
-        ObjectFactory registeringFactory = new ObjectFactory() {
-            private final Map<Class<?>, Object> instances = new HashMap<>();
-
-            @Override public <T> Optional<T> get(Class<T> type) { return Optional.ofNullable(type.cast(instances.get(type))); }
-            @Override public <T> Optional<T> get(Class<T> type, String name) { return Optional.empty(); }
-            @Override public void register(Class<?> type) {
-                autoRegistered.add(type);
-                instances.putIfAbsent(type, new OutcomeListener());
-            }
-            @Override public <T> void register(Class<T> type, T instance) { instances.put(type, instance); }
-            @Override public <T> void register(Class<T> type, String name, T instance) {}
-            @Override public ObjectFactory openScope() { return this; }
-            @Override public void close() {}
-        };
-        OutcomeListener resolved = GlueDefinition.resolve(registeringFactory, OutcomeListener.class);
-        assertThat(autoRegistered).containsExactly(OutcomeListener.class);
-        assertThat(GlueDefinition.resolve(registeringFactory, OutcomeListener.class)).isSameAs(resolved);
-
-        StubEvents ownerEvents = new StubEvents();
-        ObjectFactory ownerFactory = new ObjectFactory() {
-            private final Map<Class<?>, Object> instances = new HashMap<>();
-
-            @Override public <T> Optional<T> get(Class<T> type) { return Optional.ofNullable(type.cast(instances.get(type))); }
-            @Override public <T> Optional<T> get(Class<T> type, String name) { return Optional.empty(); }
-            @Override public void register(Class<?> type) { instances.putIfAbsent(type, new OutcomeListener()); }
-            @Override public <T> void register(Class<T> type, T instance) { instances.put(type, instance); }
-            @Override public <T> void register(Class<T> type, String name, T instance) {}
-            @Override public ObjectFactory openScope() { return this; }
-            @Override public void close() {}
-        };
-        GlueDefinition ownerEventDef = GlueDefinition.builder()
-                .onEvent(ScenarioOutcome.class, 0, OutcomeListener.class, (outcome, objects) ->
-                        GlueDefinition.resolve(objects, OutcomeListener.class).onOutcome(outcome, 0))
-                .build();
-        ownerEventDef.registerEvents(ownerEvents, ownerFactory);
-        assertThat(ownerFactory.get(OutcomeListener.class)).isPresent();
-        ownerEvents.publish(new ScenarioOutcome(now, scenario, Status.PASSED));
-        assertThat(ownerFactory.get(OutcomeListener.class).orElseThrow().trace()).containsExactly("0:PASSED");
     }
 
     private record StubScopeTarget(Feature feature, Rule rule, Scenario scenario, Tag groupTag)
@@ -437,6 +412,16 @@ class ProcessorApiTest {
                     .filter(t -> t.matchesName(name))
                     .findFirst()
                     .orElseThrow();
+        }
+
+        @Override
+        public boolean matches(QueryExpression where) {
+            return true;
+        }
+
+        @Override
+        public boolean inGroup(Class<? extends Annotation> groupTagType) {
+            return false;
         }
     }
 
@@ -559,7 +544,7 @@ class ProcessorApiTest {
         }
 
         @Override
-        public Suite add(TestNode child) {
+        public Suite add(Node child) {
             entries.add(new Entry(child.name(), child));
             return this;
         }
@@ -712,6 +697,11 @@ class ProcessorApiTest {
 
             @Override
             public <T> void register(Class<T> type, String name, T instance) {
+            }
+
+            @Override
+            public <T> void registerFactory(Class<T> type, Function<? super ObjectFactory, ? extends T> factory) {
+                register(type, factory.apply(this));
             }
 
             @Override

@@ -6,26 +6,35 @@ import com.palantir.javapoet.CodeBlock;
 import com.palantir.javapoet.FieldSpec;
 import com.palantir.javapoet.JavaFile;
 import com.palantir.javapoet.MethodSpec;
+import com.palantir.javapoet.ParameterizedTypeName;
 import com.palantir.javapoet.TypeSpec;
+import com.palantir.javapoet.TypeVariableName;
+import com.palantir.javapoet.WildcardTypeName;
 import io.pickleflow.gherkin.model.DataTable;
 import io.pickleflow.gherkin.model.DocString;
+import io.pickleflow.gherkin.model.query.Queries;
+import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.step.ParameterType;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.injection.api.ObjectFactory;
+import io.pickleflow.platform.api.EventSource;
+import io.pickleflow.platform.api.Suite;
+import io.pickleflow.processor.ProcessorModel.AroundDecl;
 import io.pickleflow.processor.ProcessorModel.DataTableConverterDecl;
 import io.pickleflow.processor.ProcessorModel.DocStringConverterDecl;
 import io.pickleflow.processor.ProcessorModel.GlueClassDecl;
 import io.pickleflow.processor.ProcessorModel.GroupConfig;
 import io.pickleflow.processor.ProcessorModel.MetaTagDecl;
-import io.pickleflow.processor.ProcessorModel.MiddlewareDecl;
 import io.pickleflow.processor.ProcessorModel.OnEventDecl;
 import io.pickleflow.processor.ProcessorModel.ParamDecl;
 import io.pickleflow.processor.ProcessorModel.ParamKind;
 import io.pickleflow.processor.ProcessorModel.ParameterConverterDecl;
 import io.pickleflow.processor.ProcessorModel.StepDecl;
+import io.pickleflow.processor.api.Around;
 import io.pickleflow.processor.api.GlueDefinition;
 import io.pickleflow.processor.api.GlueProvider;
 import io.pickleflow.processor.api.Group;
-import io.pickleflow.processor.api.Middleware;
+import io.pickleflow.processor.api.ScopeTarget;
 import org.jspecify.annotations.Nullable;
 
 import javax.lang.model.element.Element;
@@ -33,6 +42,7 @@ import javax.lang.model.element.Modifier;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -41,7 +51,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Generates one thin zero-reflection {@code $<Owner>_Glue$} {@link GlueProvider} per owning glue class,
@@ -58,7 +70,7 @@ final class GlueGenerator {
         final Set<Element> originatingElements = new LinkedHashSet<>();
         final List<ParameterConverterDecl> paramConverters = new ArrayList<>();
         final List<MetaTagDecl> groupTags = new ArrayList<>();
-        final List<MiddlewareDecl> middlewares = new ArrayList<>();
+        final List<AroundDecl> arounds = new ArrayList<>();
         final List<StepDecl> steps = new ArrayList<>();
         final List<OnEventDecl> onEvents = new ArrayList<>();
 
@@ -73,7 +85,7 @@ final class GlueGenerator {
         }
 
         String simpleGeneratedName() {
-            return "$" + String.join("_", ownerClass.simpleNames()) + "_Glue$";
+            return generatedGlueClass(ownerClass).simpleName();
         }
 
         String qualifiedGeneratedName() {
@@ -87,7 +99,18 @@ final class GlueGenerator {
             Map<String, String> tagConstants,
             Map<String, String> paramConverterConstants,
             Map<String, String> tableConverterConstants,
-            Map<String, String> docConverterConstants) {}
+            Map<String, String> docConverterConstants,
+            Set<String> createdGlue,
+            Set<Helper> usedHelpers,
+            Map<String, String> whereConstants) {}
+
+    /** The private {@code instance} helpers a generated class emits, only once its code calls them. */
+    private enum Helper {
+        /** {@code instance(objects, type)}: gets {@code type}, registering the class itself when absent. */
+        REGISTER_CLASS,
+        /** {@code instance(objects, type, factory)}: gets {@code type}, registering {@code factory} when absent. */
+        REGISTER_FACTORY
+    }
 
     private GlueGenerator() {}
 
@@ -101,7 +124,7 @@ final class GlueGenerator {
             if (!needsDi
                     && unit.paramConverters.isEmpty()
                     && unit.groupTags.isEmpty()
-                    && unit.middlewares.isEmpty()
+                    && unit.arounds.isEmpty()
                     && unit.steps.isEmpty()
                     && unit.onEvents.isEmpty()) {
                 continue;
@@ -144,11 +167,11 @@ final class GlueGenerator {
             unit.addOrigin(conv.originatingElement());
         }
 
-        for (MiddlewareDecl mw : model.middlewares()) {
+        for (AroundDecl mw : model.arounds()) {
             OwnerUnit unit = units.computeIfAbsent(
                     mw.ownerClass().canonicalName(),
                     k -> new OwnerUnit(mw.ownerClass()));
-            unit.middlewares.add(mw);
+            unit.arounds.add(mw);
             unit.addOrigin(model.originatingElement(mw.ownerClass()));
         }
 
@@ -175,7 +198,7 @@ final class GlueGenerator {
         if (!unit.isGlueClass) {
             return false;
         }
-        boolean hasMembers = !unit.middlewares.isEmpty()
+        boolean hasMembers = !unit.arounds.isEmpty()
                 || !unit.steps.isEmpty()
                 || !unit.onEvents.isEmpty()
                 || !unit.paramConverters.isEmpty()
@@ -183,7 +206,7 @@ final class GlueGenerator {
         if (!hasMembers) {
             return true;
         }
-        return !unit.middlewares.isEmpty()
+        return !unit.arounds.isEmpty()
                 || unit.steps.stream().anyMatch(s -> !s.isStatic())
                 || unit.onEvents.stream().anyMatch(e -> !e.isStatic())
                 || unit.paramConverters.stream().anyMatch(c -> !c.isStatic())
@@ -227,12 +250,30 @@ final class GlueGenerator {
         }
 
         emitConstants(typeBuilder, model, constants);
-
+        CodeBlock definition = buildDefinitionInitializer(unit, model, constants);
+        MethodSpec wire = buildWireMethod(unit, model, constants, needsDi);
+        MethodSpec subscribe = buildSubscribeMethod(unit, constants);
+        for (var entry : constants.whereConstants().entrySet()) {
+            typeBuilder.addField(FieldSpec.builder(QueryExpression.class, entry.getValue(),
+                            Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
+                    .initializer("$T.parse($S)", Queries.class, entry.getKey())
+                    .build());
+        }
         typeBuilder.addField(FieldSpec.builder(GlueDefinition.class, "DEFINITION",
                         Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
-                .initializer(buildDefinitionInitializer(unit, model, constants, needsDi))
+                .initializer(definition)
                 .build());
+
         typeBuilder.addMethod(buildDefinitionMethod());
+        typeBuilder.addMethod(wire);
+        typeBuilder.addMethod(subscribe);
+        @Nullable List<ClassName> factoryParams = unit.glueDecl != null ? unit.glueDecl.factoryParamTypes() : null;
+        if (unit.isGlueClass && factoryParams != null) {
+            typeBuilder.addMethod(buildCreateMethod(unit.ownerClass, factoryParams, constants));
+        }
+        for (Helper helper : constants.usedHelpers()) {
+            typeBuilder.addMethod(buildInstanceHelper(helper));
+        }
 
         return JavaFile.builder(unit.ownerClass.packageName(), typeBuilder.build())
                 .indent("    ")
@@ -246,7 +287,6 @@ final class GlueGenerator {
         Map<String, String> tableConverterConstants = new LinkedHashMap<>();
         Map<String, String> docConverterConstants = new LinkedHashMap<>();
         Set<String> usedConstNames = new HashSet<>();
-        usedConstNames.add("DEFINITION");
 
         for (StepDecl step : unit.steps) {
             for (ParamDecl param : step.params()) {
@@ -291,8 +331,8 @@ final class GlueGenerator {
             }
         }
 
-        for (MiddlewareDecl mw : unit.middlewares) {
-            if (mw.scope() == Middleware.Scope.SUITE) {
+        for (AroundDecl mw : unit.arounds) {
+            if (mw.scope() == Around.Scope.SUITE) {
                 continue;
             }
             for (ParamDecl param : mw.params()) {
@@ -302,11 +342,20 @@ final class GlueGenerator {
             }
         }
 
+        Set<String> createdGlue = new HashSet<>();
+        for (GlueClassDecl glue : model.glueClasses().values()) {
+            if (glue.factoryParamTypes() != null) {
+                createdGlue.add(glue.className().canonicalName());
+            }
+        }
         return new Constants(
                 Map.copyOf(tagConstants),
                 Map.copyOf(paramConverterConstants),
                 Map.copyOf(tableConverterConstants),
-                Map.copyOf(docConverterConstants));
+                Map.copyOf(docConverterConstants),
+                createdGlue.isEmpty() ? Set.of() : Set.copyOf(createdGlue),
+                EnumSet.noneOf(Helper.class),
+                new LinkedHashMap<>());
     }
 
     private static void registerTagConstant(
@@ -399,39 +448,72 @@ final class GlueGenerator {
         }
     }
 
-    private static CodeBlock buildDefinitionInitializer(
-            OwnerUnit unit,
-            ModelExtractor model,
-            Constants constants,
-            boolean needsDi) {
+    /** {@code public static Owner create(ObjectFactory objects)}: the owner's constructor with resolved arguments. */
+    private static MethodSpec buildCreateMethod(ClassName owner, List<ClassName> params, Constants constants) {
+        List<CodeBlock> args = new ArrayList<>(params.size());
+        for (ClassName param : params) {
+            args.add(glueInstance(param, "objects", constants));
+        }
+        return MethodSpec.methodBuilder("create")
+                .addJavadoc("Creates {@link $T}, resolving its constructor arguments from {@code objects}.\n", owner)
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+                .returns(owner)
+                .addParameter(ObjectFactory.class, "objects")
+                .addStatement("return new $T($L)", owner, CodeBlock.join(args, ", "))
+                .build();
+    }
+
+    /** Resolves {@code type} from {@code objects}, through its generated factory when it has one. */
+    private static CodeBlock glueInstance(ClassName type, String objects, Constants constants) {
+        if (constants.createdGlue().contains(type.canonicalName())) {
+            constants.usedHelpers().add(Helper.REGISTER_FACTORY);
+            return CodeBlock.of("instance($L, $T.class, $T::create)", objects, type, generatedGlueClass(type));
+        }
+        constants.usedHelpers().add(Helper.REGISTER_CLASS);
+        return CodeBlock.of("instance($L, $T.class)", objects, type);
+    }
+
+    /**
+     * {@code private static <T> T instance(ObjectFactory objects, Class<T> type[, factory])}: the instance of
+     * {@code type} visible from {@code objects}, registering the class (or its factory) in that scope when absent.
+     */
+    private static MethodSpec buildInstanceHelper(Helper helper) {
+        TypeVariableName t = TypeVariableName.get("T");
+        MethodSpec.Builder method = MethodSpec.methodBuilder("instance")
+                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                .addTypeVariable(t)
+                .returns(t)
+                .addParameter(ObjectFactory.class, "objects")
+                .addParameter(ParameterizedTypeName.get(ClassName.get(Class.class), t), "type");
+        if (helper == Helper.REGISTER_FACTORY) {
+            method.addParameter(ParameterizedTypeName.get(ClassName.get(Function.class),
+                    WildcardTypeName.supertypeOf(ObjectFactory.class), WildcardTypeName.subtypeOf(t)), "factory");
+        }
+        method.addStatement("$T<$T> existing = objects.get(type)", Optional.class, t)
+                .beginControlFlow("if (existing.isPresent())")
+                .addStatement("return existing.get()")
+                .endControlFlow();
+        if (helper == Helper.REGISTER_FACTORY) {
+            method.addStatement("objects.registerFactory(type, factory)");
+        } else {
+            method.addStatement("objects.register(type)");
+        }
+        return method.addStatement("return objects.get(type).orElseThrow(() -> new $T($S + type.getName() + $S))",
+                        IllegalStateException.class, "ObjectFactory has no ", " after registering it")
+                .build();
+    }
+
+    private static ClassName generatedGlueClass(ClassName owner) {
+        return ClassName.get(owner.packageName(), "$" + String.join("_", owner.simpleNames()) + "_Glue$");
+    }
+
+    /** The {@link GlueDefinition} data: parameter types, group tags, and steps. */
+    private static CodeBlock buildDefinitionInitializer(OwnerUnit unit, ModelExtractor model, Constants constants) {
         CodeBlock.Builder body = CodeBlock.builder();
         body.add("$T.builder()\n$>$>", GlueDefinition.class);
-
-        if (needsDi) {
-            List<ClassName> factoryParams = unit.glueDecl != null ? unit.glueDecl.factoryParamTypes() : null;
-            if (factoryParams != null) {
-                if (factoryParams.isEmpty()) {
-                    body.add(".glue($T.class, objects -> new $T())\n", unit.ownerClass, unit.ownerClass);
-                } else {
-                    List<CodeBlock> resolvedArgs = new ArrayList<>(factoryParams.size());
-                    for (ClassName paramType : factoryParams) {
-                        resolvedArgs.add(CodeBlock.of("$T.resolve(objects, $T.class)",
-                                GlueDefinition.class, paramType));
-                    }
-                    body.add(".glue($T.class, objects -> new $T($L))\n",
-                            unit.ownerClass,
-                            unit.ownerClass,
-                            CodeBlock.join(resolvedArgs, ", "));
-                }
-            } else {
-                body.add(".glue($T.class)\n", unit.ownerClass);
-            }
-        }
         emitParameterTypes(body, unit.paramConverters);
         emitGroupTags(body, unit.groupTags);
-        emitMiddlewares(body, unit.middlewares, model, constants);
         emitSteps(body, unit.steps, model, constants);
-        emitEvents(body, unit.onEvents);
 
         body.add(".build()$<$<");
         return body.build();
@@ -444,6 +526,102 @@ final class GlueGenerator {
                 .returns(GlueDefinition.class)
                 .addStatement("return DEFINITION")
                 .build();
+    }
+
+    /**
+     * {@code wire(scope, suite, target)}: registers the glue class in each scenario scope, then applies every
+     * {@code @Around} method of {@code scope} that the node's group and {@code @Where} select, through the {@code Suite}
+     * method of that scope.
+     */
+    private static MethodSpec buildWireMethod(
+            OwnerUnit unit,
+            ModelExtractor model,
+            Constants constants,
+            boolean needsDi) {
+        MethodSpec.Builder method = MethodSpec.methodBuilder("wire")
+                .addAnnotation(Override.class)
+                .addModifiers(Modifier.PUBLIC)
+                .returns(Suite.class)
+                .addParameter(Around.Scope.class, "scope")
+                .addParameter(Suite.class, "suite")
+                .addParameter(ScopeTarget.class, "target");
+        if (!needsDi && unit.arounds.isEmpty()) {
+            return method.addStatement("return suite").build();
+        }
+        method.addStatement("$T wired = suite", Suite.class);
+        if (needsDi) {
+            method.beginControlFlow("if (scope == $T.SCENARIO)", Around.Scope.class)
+                    .addCode("wired = wired.around($T.MIN_VALUE + 1, (ctx, next) -> {\n$>", Integer.class);
+            @Nullable List<ClassName> factoryParams = unit.glueDecl != null ? unit.glueDecl.factoryParamTypes() : null;
+            if (factoryParams != null) {
+                method.addStatement("ctx.objects().registerFactory($T.class, $T::create)",
+                        unit.ownerClass, generatedGlueClass(unit.ownerClass));
+            } else {
+                method.addStatement("ctx.objects().register($T.class)", unit.ownerClass);
+            }
+            method.addStatement("next.proceed(ctx)")
+                    .addCode("$<});\n")
+                    .endControlFlow();
+        }
+        for (AroundDecl around : unit.arounds) {
+            @Nullable MetaTagDecl bucketTag = resolveBucketMetaTag(around, model);
+            @Nullable CodeBlock where = resolveAroundWhereCode(around, bucketTag, constants);
+            CodeBlock.Builder condition = CodeBlock.builder()
+                    .add("scope == $T.$L", Around.Scope.class, around.scope().name());
+            if (bucketTag != null) {
+                condition.add(" && target.inGroup($T.class)", bucketTag.annotationClass());
+            }
+            if (where != null) {
+                condition.add(" && target.matches($L)", where);
+            }
+            method.beginControlFlow("if ($L)", condition.build())
+                    .addStatement("wired = wired.$L($L, (ctx, next) -> $L)",
+                            suiteMethod(around.scope()),
+                            around.order(),
+                            aroundCallExpr(around, model, constants, bucketTag))
+                    .endControlFlow();
+        }
+        return method.addStatement("return wired").build();
+    }
+
+    /** The {@code Suite} method wrapping a node of {@code scope}. */
+    private static String suiteMethod(Around.Scope scope) {
+        return switch (scope) {
+            case WORKER -> "aroundWorker";
+            case STEP -> "aroundEach";
+            case SUITE, FEATURE, GROUP, SCENARIO -> "around";
+        };
+    }
+
+    /** {@code subscribe(events, objects)}: subscribes every {@code @OnEvent} method, its owner resolved once. */
+    private static MethodSpec buildSubscribeMethod(OwnerUnit unit, Constants constants) {
+        MethodSpec.Builder method = MethodSpec.methodBuilder("subscribe")
+                .addAnnotation(Override.class)
+                .addModifiers(Modifier.PUBLIC)
+                .addParameter(EventSource.class, "events")
+                .addParameter(ObjectFactory.class, "objects");
+        if (unit.onEvents.stream().anyMatch(listener -> !listener.isStatic())) {
+            method.addStatement("$T owner = $L", unit.ownerClass, glueInstance(unit.ownerClass, "objects", constants));
+        }
+        for (OnEventDecl listener : unit.onEvents) {
+            List<CodeBlock> args = new ArrayList<>(listener.params().size());
+            for (ParamDecl param : listener.params()) {
+                switch (param.kind()) {
+                    case EVENT -> args.add(CodeBlock.of("event"));
+                    case OBJECT_FACTORY -> args.add(CodeBlock.of("objects"));
+                    default -> throw new IllegalStateException(
+                            "Unsupported @OnEvent parameter: " + param.typeQualifiedName());
+                }
+            }
+            CodeBlock receiver = listener.isStatic() ? CodeBlock.of("$T", listener.ownerClass()) : CodeBlock.of("owner");
+            method.addStatement("events.subscribe($T.class, $L, event -> $L.$L($L))",
+                    listener.eventTypeClass(),
+                    listener.order(),
+                    receiver,
+                    listener.methodName(),
+                    CodeBlock.join(args, ", "));
+        }
+        return method.build();
     }
 
     private static void emitParameterTypes(CodeBlock.Builder body, List<ParameterConverterDecl> converters) {
@@ -493,48 +671,10 @@ final class GlueGenerator {
         }
     }
 
-    private static void emitMiddlewares(
-            CodeBlock.Builder body,
-            List<MiddlewareDecl> middlewares,
-            ModelExtractor model,
+    private static @Nullable CodeBlock resolveAroundWhereCode(
+            AroundDecl mw,
+            @Nullable MetaTagDecl bucketTag,
             Constants constants) {
-        for (MiddlewareDecl mw : middlewares) {
-            @Nullable MetaTagDecl bucketTag = resolveBucketMetaTag(mw, model);
-            @Nullable CodeBlock whereCode = resolveMiddlewareWhereCode(mw, bucketTag);
-            CodeBlock lambda = CodeBlock.of("(ctx, target, next) -> $L",
-                    middlewareCallExpr(mw, model, constants, bucketTag));
-
-            if (bucketTag != null && whereCode == null) {
-                body.add(".groupMiddleware(\n$>");
-                body.add("$T.$L,\n", Middleware.Scope.class, mw.scope().name());
-                body.add("$L,\n", mw.order());
-                body.add("$T.class,\n", bucketTag.annotationClass());
-                body.add("$L)\n$<", lambda);
-            } else if (bucketTag != null) {
-                body.add(".middleware(\n$>");
-                body.add("$T.$L,\n", Middleware.Scope.class, mw.scope().name());
-                body.add("$L,\n", mw.order());
-                body.add("$L,\n", whereCode);
-                body.add("$T.class,\n", bucketTag.annotationClass());
-                body.add("$L)\n$<", lambda);
-            } else if (whereCode != null) {
-                body.add(".middleware(\n$>");
-                body.add("$T.$L,\n", Middleware.Scope.class, mw.scope().name());
-                body.add("$L,\n", mw.order());
-                body.add("$L,\n", whereCode);
-                body.add("$L)\n$<", lambda);
-            } else {
-                body.add(".middleware(\n$>");
-                body.add("$T.$L,\n", Middleware.Scope.class, mw.scope().name());
-                body.add("$L,\n", mw.order());
-                body.add("$L)\n$<", lambda);
-            }
-        }
-    }
-
-    private static @Nullable CodeBlock resolveMiddlewareWhereCode(
-            MiddlewareDecl mw,
-            @Nullable MetaTagDecl bucketTag) {
         String rawWhere = mw.whereQuery();
         if (rawWhere == null) {
             return null;
@@ -545,11 +685,24 @@ final class GlueGenerator {
                         || ModelExtractor.metaTagQuery(bucketTag).equals(trimmed))) {
             return null;
         }
-        return WhereCompiler.compile(rawWhere);
+        return whereExpr(rawWhere, constants);
     }
 
-    private static @Nullable MetaTagDecl resolveBucketMetaTag(MiddlewareDecl mw, ModelExtractor model) {
-        if (mw.scope() != Middleware.Scope.GROUP && mw.scope() != Middleware.Scope.WORKER) {
+    /**
+     * The {@code @Where} query as a {@code WHERE_n} constant parsed once with {@code Queries.parse} (the processor
+     * already checked the text with it while extracting the model); {@code null} when the query selects everything.
+     */
+    private static @Nullable CodeBlock whereExpr(@Nullable String query, Constants constants) {
+        if (query == null || query.isBlank() || "*".equals(query.trim())) {
+            return null;
+        }
+        Map<String, String> wheres = constants.whereConstants();
+        String name = wheres.computeIfAbsent(query.trim(), text -> "WHERE_" + (wheres.size() + 1));
+        return CodeBlock.of("$N", name);
+    }
+
+    private static @Nullable MetaTagDecl resolveBucketMetaTag(AroundDecl mw, ModelExtractor model) {
+        if (mw.scope() != Around.Scope.GROUP && mw.scope() != Around.Scope.WORKER) {
             return null;
         }
         for (String reqMeta : mw.requiredMetaTagQualifiedNames()) {
@@ -566,21 +719,11 @@ final class GlueGenerator {
             List<StepDecl> steps,
             ModelExtractor model,
             Constants constants) {
-        Map<String, Integer> methodCounts = new HashMap<>();
-        for (StepDecl step : steps) {
-            methodCounts.merge(step.methodName(), 1, Integer::sum);
-        }
-        Map<String, Integer> methodCursors = new HashMap<>();
-
-        for (StepDecl step : steps) {
-            int count = methodCounts.getOrDefault(step.methodName(), 1);
-            int idx = methodCursors.merge(step.methodName(), 1, Integer::sum) - 1;
-            String stepId = count == 1
-                    ? step.ownerClass().canonicalName() + "#" + step.methodName()
-                    : step.ownerClass().canonicalName() + "#" + step.methodName() + "[" + idx + "]";
-
-            CodeBlock stepTypeCode = buildStepTypeExpr(step, stepId);
-            @Nullable CodeBlock whereCode = WhereCompiler.compile(step.whereQuery());
+        List<StepType> stepTypes = stepTypes(steps);
+        for (int i = 0; i < steps.size(); i++) {
+            StepDecl step = steps.get(i);
+            CodeBlock stepTypeCode = stepTypeLiteral(stepTypes.get(i));
+            @Nullable CodeBlock whereCode = whereExpr(step.whereQuery(), constants);
             CodeBlock lambda = CodeBlock.of("(ctx, call) -> $L", stepCallExpr(step, model, constants));
 
             body.add(".step(\n$>$L,\n", stepTypeCode);
@@ -591,75 +734,79 @@ final class GlueGenerator {
         }
     }
 
-    private static CodeBlock buildStepTypeExpr(StepDecl step, String stepId) {
-        List<CodeBlock> parameterExprs = new ArrayList<>();
-        boolean hasTable = false;
-        boolean hasDoc = false;
+    /** The step types of every glue owner in {@code model}, as the generated glue declares them. */
+    static List<StepType> stepTypes(ModelExtractor model) {
+        List<StepType> stepTypes = new ArrayList<>();
+        for (OwnerUnit unit : partitionByOwner(model).values()) {
+            stepTypes.addAll(stepTypes(unit.steps));
+        }
+        return stepTypes;
+    }
+
+    /** One owner's step types; a method declaring several patterns gets an indexed id per pattern. */
+    private static List<StepType> stepTypes(List<StepDecl> steps) {
+        Map<String, Integer> methodCounts = new HashMap<>();
+        for (StepDecl step : steps) {
+            methodCounts.merge(step.methodName(), 1, Integer::sum);
+        }
+        Map<String, Integer> methodCursors = new HashMap<>();
+        List<StepType> stepTypes = new ArrayList<>(steps.size());
+        for (StepDecl step : steps) {
+            int idx = methodCursors.merge(step.methodName(), 1, Integer::sum) - 1;
+            String id = methodCounts.getOrDefault(step.methodName(), 1) == 1
+                    ? step.ownerClass().canonicalName() + "#" + step.methodName()
+                    : step.ownerClass().canonicalName() + "#" + step.methodName() + "[" + idx + "]";
+            stepTypes.add(stepType(step, id));
+        }
+        return stepTypes;
+    }
+
+    private static StepType stepType(StepDecl step, String id) {
+        List<StepType.Parameter> parameters = new ArrayList<>();
+        StepType.Argument argument = StepType.Argument.NONE;
         for (ParamDecl param : step.params()) {
             switch (param.kind()) {
                 case CAPTURE -> {
                     String pType = param.captureParamType();
-                    String typeDisplay = (pType != null && !pType.isEmpty())
+                    parameters.add(StepType.Parameter.of(param.name(), pType != null && !pType.isEmpty()
                             ? pType
-                            : simpleTypeName(param.typeQualifiedName());
-                    parameterExprs.add(CodeBlock.of("$T.of($S, $S)",
-                            StepType.Parameter.class, param.name(), typeDisplay));
+                            : simpleTypeName(param.typeQualifiedName())));
                 }
-                case DATA_TABLE -> hasTable = true;
-                case DOC_STRING -> hasDoc = true;
+                case DATA_TABLE -> argument = StepType.Argument.DATA_TABLE;
+                case DOC_STRING -> {
+                    if (argument == StepType.Argument.NONE) {
+                        argument = StepType.Argument.DOC_STRING;
+                    }
+                }
                 default -> {}
             }
         }
-        StepType.Argument argument;
-        if (hasTable) {
-            argument = StepType.Argument.DATA_TABLE;
-        } else if (hasDoc) {
-            argument = StepType.Argument.DOC_STRING;
-        } else {
-            argument = StepType.Argument.NONE;
-        }
+        return new StepType(id, step.kind(), step.pattern(),
+                step.regexMode() ? StepType.PatternKind.REGEX : StepType.PatternKind.EXPRESSION,
+                parameters, argument, step.description(), "");
+    }
 
-        boolean hasMetadata = !parameterExprs.isEmpty()
-                || argument != StepType.Argument.NONE
-                || !step.description().isEmpty();
-        if (!hasMetadata) {
-            return CodeBlock.of("$T.$L($S, $T.$L, $S)",
-                    StepType.class,
-                    step.regexMode() ? "regex" : "of",
-                    stepId,
-                    StepType.Kind.class,
-                    step.kind().name(),
-                    step.pattern());
+    private static CodeBlock stepTypeLiteral(StepType type) {
+        boolean regex = type.patternKind() == StepType.PatternKind.REGEX;
+        if (type.parameters().isEmpty() && type.argument() == StepType.Argument.NONE && type.description().isEmpty()) {
+            return CodeBlock.of("$T.$L($S, $T.$L, $S)", StepType.class, regex ? "regex" : "of", type.id(),
+                    StepType.Kind.class, type.kind().name(), type.pattern());
         }
-
-        CodeBlock paramsListExpr = parameterExprs.isEmpty()
-                ? CodeBlock.of("$T.of()", List.class)
-                : CodeBlock.of("$T.of($L)", List.class, CodeBlock.join(parameterExprs, ", "));
-        if (!step.regexMode()) {
-            return CodeBlock.of("$T.of($S, $T.$L, $S, $L, $T.$L, $S)",
-                    StepType.class,
-                    stepId,
-                    StepType.Kind.class,
-                    step.kind().name(),
-                    step.pattern(),
-                    paramsListExpr,
-                    StepType.Argument.class,
-                    argument.name(),
-                    step.description());
+        List<CodeBlock> parameters = new ArrayList<>(type.parameters().size());
+        for (StepType.Parameter parameter : type.parameters()) {
+            parameters.add(CodeBlock.of("$T.of($S, $S)", StepType.Parameter.class, parameter.name(),
+                    parameter.typeName()));
         }
-        return CodeBlock.of("new $T($S, $T.$L, $S, $T.$L, $L, $T.$L, $S, $S)",
-                StepType.class,
-                stepId,
-                StepType.Kind.class,
-                step.kind().name(),
-                step.pattern(),
-                StepType.PatternKind.class,
-                StepType.PatternKind.REGEX.name(),
-                paramsListExpr,
-                StepType.Argument.class,
-                argument.name(),
-                step.description(),
-                "");
+        CodeBlock parameterList = CodeBlock.of("$T.of($L)", List.class, CodeBlock.join(parameters, ", "));
+        if (!regex) {
+            return CodeBlock.of("$T.of($S, $T.$L, $S, $L, $T.$L, $S)", StepType.class, type.id(),
+                    StepType.Kind.class, type.kind().name(), type.pattern(), parameterList,
+                    StepType.Argument.class, type.argument().name(), type.description());
+        }
+        return CodeBlock.of("new $T($S, $T.$L, $S, $T.$L, $L, $T.$L, $S, $S)", StepType.class, type.id(),
+                StepType.Kind.class, type.kind().name(), type.pattern(), StepType.PatternKind.class,
+                StepType.PatternKind.REGEX.name(), parameterList, StepType.Argument.class, type.argument().name(),
+                type.description(), "");
     }
 
     private static String simpleTypeName(String qualifiedName) {
@@ -667,37 +814,8 @@ final class GlueGenerator {
         return lastDot >= 0 ? qualifiedName.substring(lastDot + 1) : qualifiedName;
     }
 
-    private static void emitEvents(CodeBlock.Builder body, List<OnEventDecl> listeners) {
-        for (OnEventDecl listener : listeners) {
-            List<CodeBlock> args = new ArrayList<>(listener.params().size());
-            for (ParamDecl param : listener.params()) {
-                switch (param.kind()) {
-                    case EVENT -> args.add(CodeBlock.of("event"));
-                    case OBJECT_FACTORY -> args.add(CodeBlock.of("objects"));
-                    default -> throw new IllegalStateException("Unsupported @OnEvent parameter: " + param.typeQualifiedName());
-                }
-            }
-            body.add(".onEvent(\n$>");
-            body.add("$T.class,\n", listener.eventTypeClass());
-            body.add("$L,\n", listener.order());
-            if (listener.isStatic()) {
-                body.add("(event, objects) -> $T.$L($L))\n$<",
-                        listener.ownerClass(),
-                        listener.methodName(),
-                        CodeBlock.join(args, ", "));
-            } else {
-                body.add("$T.class,\n", listener.ownerClass());
-                body.add("(event, objects) -> $T.resolve(objects, $T.class).$L($L))\n$<",
-                        GlueDefinition.class,
-                        listener.ownerClass(),
-                        listener.methodName(),
-                        CodeBlock.join(args, ", "));
-            }
-        }
-    }
-
-    private static CodeBlock middlewareCallExpr(
-            MiddlewareDecl mw,
+    private static CodeBlock aroundCallExpr(
+            AroundDecl mw,
             ModelExtractor model,
             Constants constants,
             @Nullable MetaTagDecl bucketTag) {
@@ -715,19 +833,18 @@ final class GlueGenerator {
                     String constName = Objects.requireNonNull(constants.tagConstants().get(metaQName));
                     if (bucketTag != null
                             && bucketTag.qualifiedName().equals(metaQName)
-                            && (mw.scope() == Middleware.Scope.GROUP || mw.scope() == Middleware.Scope.WORKER)) {
+                            && (mw.scope() == Around.Scope.GROUP || mw.scope() == Around.Scope.WORKER)) {
                         args.add(CodeBlock.of("$N.convert(target.groupTag(), ctx)", constName));
                     } else {
                         args.add(CodeBlock.of("$N.convert(target.requireTag($L), ctx)",
                                 constName, tagLookupArgs(meta)));
                     }
                 }
-                default -> throw new IllegalStateException("Unsupported @Middleware parameter: " + param.typeQualifiedName());
+                default -> throw new IllegalStateException("Unsupported @Around parameter: " + param.typeQualifiedName());
             }
         }
-        return CodeBlock.of("$T.resolve(ctx.objects(), $T.class).$L($L)",
-                GlueDefinition.class,
-                mw.ownerClass(),
+        return CodeBlock.of("$L.$L($L)",
+                glueInstance(mw.ownerClass(), "ctx.objects()", constants),
                 mw.methodName(),
                 CodeBlock.join(args, ", "));
     }
@@ -783,7 +900,7 @@ final class GlueGenerator {
         }
         CodeBlock target = step.isStatic()
                 ? CodeBlock.of("$T", step.ownerClass())
-                : CodeBlock.of("$T.resolve(ctx.objects(), $T.class)", GlueDefinition.class, step.ownerClass());
+                : glueInstance(step.ownerClass(), "ctx.objects()", constants);
         return CodeBlock.of("$L.$L($L)", target, step.methodName(), CodeBlock.join(args, ", "));
     }
 
@@ -834,7 +951,7 @@ final class GlueGenerator {
         }
         CodeBlock target = conv.isStatic()
                 ? CodeBlock.of("$T", conv.ownerClass())
-                : CodeBlock.of("$T.resolve(ctx.objects(), $T.class)", GlueDefinition.class, conv.ownerClass());
+                : glueInstance(conv.ownerClass(), "ctx.objects()", constants);
         return CodeBlock.of("$L.$L($L$L)", target, conv.methodName(), rawExpr, ctxArg);
     }
 
@@ -893,7 +1010,7 @@ final class GlueGenerator {
         }
         CodeBlock target = conv.isStatic()
                 ? CodeBlock.of("$T", conv.ownerClass())
-                : CodeBlock.of("$T.resolve(ctx.objects(), $T.class)", GlueDefinition.class, conv.ownerClass());
+                : glueInstance(conv.ownerClass(), "ctx.objects()", constants);
         return CodeBlock.of("$L.$L(call.dataTable()$L)", target, conv.methodName(), ctxArg);
     }
 
@@ -908,7 +1025,7 @@ final class GlueGenerator {
         }
         CodeBlock target = conv.isStatic()
                 ? CodeBlock.of("$T", conv.ownerClass())
-                : CodeBlock.of("$T.resolve(ctx.objects(), $T.class)", GlueDefinition.class, conv.ownerClass());
+                : glueInstance(conv.ownerClass(), "ctx.objects()", constants);
         return CodeBlock.of("$L.$L($L$L)", target, conv.methodName(), arg, ctxArg);
     }
 

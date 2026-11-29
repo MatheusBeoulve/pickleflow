@@ -8,7 +8,7 @@ import java.lang.annotation.Target;
 
 /**
  * Marks a package (on {@code package-info.java}) as a candidate package for discovering {@link Step} (including
- * meta-annotated step annotations), {@link Middleware}, {@link OnEvent}, and converter classes without requiring
+ * meta-annotated step annotations), {@link Around}, {@link OnEvent}, and converter classes without requiring
  * {@link Glue} on every class.
  */
 @Documented

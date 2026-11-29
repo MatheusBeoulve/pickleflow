@@ -13,8 +13,13 @@ import com.palantir.javapoet.TypeName;
 import com.palantir.javapoet.TypeSpec;
 import com.palantir.javapoet.WildcardTypeName;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.tag.AttributeType;
+import io.pickleflow.gherkin.model.tag.MetaTagException;
+import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagAttribute;
+import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.tag.TagValues;
 import io.pickleflow.platform.api.Context;
-import io.pickleflow.processor.ProcessorModel.AttrKind;
 import io.pickleflow.processor.ProcessorModel.MetaAttrDecl;
 import io.pickleflow.processor.ProcessorModel.MetaTagDecl;
 import io.pickleflow.processor.api.TagConverter;
@@ -22,27 +27,26 @@ import org.jspecify.annotations.Nullable;
 
 import javax.lang.model.element.Modifier;
 import java.lang.annotation.Annotation;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.EnumSet;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 /**
- * Generates zero-reflection JavaPoet {@code TagConverter} record implementations for {@code @Meta} and nested
- * annotation schemas, matching {@code TagValues} semantics and Java {@link Annotation} equality contracts.
+ * Generates zero-reflection {@code TagConverter}s for {@code @Meta} and nested annotation types. Each embeds its
+ * {@link TagType} as {@code TYPE}, reads tags with {@link TagValues} (the rules editors and validation use), and binds
+ * the plain values to an annotation instance honouring {@code @AliasFor} and defaults from {@code TYPE}.
  */
 final class TagConverterGenerator {
 
     private static final TypeName ANNOTATION_CLASS_RETURN = ParameterizedTypeName.get(
             ClassName.get(Class.class),
             WildcardTypeName.subtypeOf(Annotation.class));
+    private static final TypeName PLAIN_VALUES = ParameterizedTypeName.get(Map.class, String.class, Object.class);
 
     private TagConverterGenerator() {}
 
@@ -50,191 +54,150 @@ final class TagConverterGenerator {
             MetaTagDecl meta,
             Map<String, MetaTagDecl> allMetaTags,
             @Nullable AnnotationSpec generatedAnnotation) {
+        Map<String, ClassName> convertersById = new HashMap<>();
+        for (MetaTagDecl decl : allMetaTags.values()) {
+            convertersById.put(decl.tagType().id(), decl.converterClass());
+        }
         TypeSpec.Builder typeBuilder = TypeSpec.classBuilder(meta.converterClass().simpleName())
                 .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addSuperinterface(ParameterizedTypeName.get(
-                        ClassName.get(TagConverter.class),
-                        meta.annotationClass()));
+                .addSuperinterface(ParameterizedTypeName.get(ClassName.get(TagConverter.class), meta.annotationClass()))
+                .addField(FieldSpec.builder(TagType.class, "TYPE", Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
+                        .addJavadoc("The tag type of {@link $T}, read from its declaration at compile time.\n",
+                                meta.annotationClass())
+                        .initializer(tagTypeLiteral(meta.tagType(), convertersById, false))
+                        .build())
+                .addMethod(buildConvertMethod(meta))
+                .addMethod(buildOfMethod(meta, allMetaTags))
+                .addMethod(buildValueMethod())
+                .addType(buildBoundRecord(meta));
+        Set<TypeName> arrays = new LinkedHashSet<>();
+        for (MetaAttrDecl attr : meta.attributes()) {
+            if (attr.componentType().isPrimitive() && attr.type() instanceof ArrayTypeName) {
+                arrays.add(attr.componentType());
+            }
+        }
+        for (TypeName component : arrays) {
+            typeBuilder.addMethod(buildPrimitiveArrayMethod(component));
+        }
         if (generatedAnnotation != null) {
             typeBuilder.addAnnotation(generatedAnnotation);
         }
         if (meta.originatingElement() != null) {
             typeBuilder.addOriginatingElement(meta.originatingElement());
         }
-
-        Set<AttrKind> usedScalarKinds = EnumSet.noneOf(AttrKind.class);
-        Set<AttrKind> usedArrayKinds = EnumSet.noneOf(AttrKind.class);
-        Map<String, TypeName> enumHelpers = new LinkedHashMap<>();
-        Map<String, TypeName> enumArrayHelpers = new LinkedHashMap<>();
-        Map<String, MetaTagDecl> nestedConverterFields = new LinkedHashMap<>();
-        Map<String, String> nestedFieldNames = new LinkedHashMap<>();
-        Map<String, String> nestedHelperSuffixes = new LinkedHashMap<>();
-        Set<String> usedFieldNames = new HashSet<>();
-        Set<String> usedNestedSuffixes = new HashSet<>();
-        boolean needsMapToTag = false;
-
-        for (MetaAttrDecl attr : meta.attributes()) {
-            switch (attr.kind()) {
-                case BOOLEAN, CHAR, INT, LONG, DOUBLE, FLOAT, SHORT, BYTE -> usedScalarKinds.add(attr.kind());
-                case STRING -> {}
-                case ENUM -> enumHelpers.put(typeIdentifier(attr.componentType()), attr.componentType());
-                case ENUM_ARRAY -> {
-                    String id = typeIdentifier(attr.componentType());
-                    enumHelpers.put(id, attr.componentType());
-                    enumArrayHelpers.put(id, attr.componentType());
-                }
-                case STRING_ARRAY -> usedArrayKinds.add(AttrKind.STRING_ARRAY);
-                case BOOLEAN_ARRAY -> {
-                    usedScalarKinds.add(AttrKind.BOOLEAN);
-                    usedArrayKinds.add(AttrKind.BOOLEAN_ARRAY);
-                }
-                case CHAR_ARRAY -> {
-                    usedScalarKinds.add(AttrKind.CHAR);
-                    usedArrayKinds.add(AttrKind.CHAR_ARRAY);
-                }
-                case INT_ARRAY -> {
-                    usedScalarKinds.add(AttrKind.INT);
-                    usedArrayKinds.add(AttrKind.INT_ARRAY);
-                }
-                case LONG_ARRAY -> {
-                    usedScalarKinds.add(AttrKind.LONG);
-                    usedArrayKinds.add(AttrKind.LONG_ARRAY);
-                }
-                case DOUBLE_ARRAY -> {
-                    usedScalarKinds.add(AttrKind.DOUBLE);
-                    usedArrayKinds.add(AttrKind.DOUBLE_ARRAY);
-                }
-                case FLOAT_ARRAY -> {
-                    usedScalarKinds.add(AttrKind.FLOAT);
-                    usedArrayKinds.add(AttrKind.FLOAT_ARRAY);
-                }
-                case SHORT_ARRAY -> {
-                    usedScalarKinds.add(AttrKind.SHORT);
-                    usedArrayKinds.add(AttrKind.SHORT_ARRAY);
-                }
-                case BYTE_ARRAY -> {
-                    usedScalarKinds.add(AttrKind.BYTE);
-                    usedArrayKinds.add(AttrKind.BYTE_ARRAY);
-                }
-                case NESTED_ANNOTATION, NESTED_ANNOTATION_ARRAY -> {
-                    needsMapToTag = true;
-                    String nestedQName = Objects.requireNonNull(attr.nestedMetaQualifiedName());
-                    MetaTagDecl nestedDecl = Objects.requireNonNull(allMetaTags.get(nestedQName));
-                    nestedConverterFields.putIfAbsent(nestedQName, nestedDecl);
-                    if (!nestedFieldNames.containsKey(nestedQName)) {
-                        String sanitizedSimple = sanitize(nestedDecl.simpleName());
-                        nestedFieldNames.put(nestedQName,
-                                allocateUnique(usedFieldNames, sanitizedSimple.toUpperCase(Locale.ROOT) + "_CONVERTER"));
-                        nestedHelperSuffixes.put(nestedQName,
-                                allocateUnique(usedNestedSuffixes, sanitizedSimple));
-                    }
-                    if (attr.kind() == AttrKind.NESTED_ANNOTATION_ARRAY) {
-                        usedArrayKinds.add(AttrKind.NESTED_ANNOTATION_ARRAY);
-                    }
-                }
-            }
-        }
-
-        for (var entry : nestedConverterFields.entrySet()) {
-            String fieldName = Objects.requireNonNull(nestedFieldNames.get(entry.getKey()));
-            ClassName converterClass = entry.getValue().converterClass();
-            typeBuilder.addField(FieldSpec.builder(converterClass, fieldName,
-                            Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
-                    .initializer("new $T()", converterClass)
-                    .build());
-        }
-
-        typeBuilder.addType(buildBoundRecord(meta))
-                .addMethod(buildConvertMethod(meta, nestedFieldNames, nestedHelperSuffixes));
-
-        if (usedScalarKinds.contains(AttrKind.BOOLEAN)) {
-            typeBuilder.addMethod(buildToBooleanMethod());
-        }
-        if (usedScalarKinds.contains(AttrKind.CHAR)) {
-            typeBuilder.addMethod(buildToCharMethod());
-        }
-        if (usedScalarKinds.contains(AttrKind.INT)) {
-            typeBuilder.addMethod(buildExactIntMethod("toInt", TypeName.INT, "int", "intValueExact"));
-        }
-        if (usedScalarKinds.contains(AttrKind.LONG)) {
-            typeBuilder.addMethod(buildExactIntMethod("toLong", TypeName.LONG, "long", "longValueExact"));
-        }
-        if (usedScalarKinds.contains(AttrKind.SHORT)) {
-            typeBuilder.addMethod(buildExactIntMethod("toShort", TypeName.SHORT, "short", "shortValueExact"));
-        }
-        if (usedScalarKinds.contains(AttrKind.BYTE)) {
-            typeBuilder.addMethod(buildExactIntMethod("toByte", TypeName.BYTE, "byte", "byteValueExact"));
-        }
-        if (usedScalarKinds.contains(AttrKind.DOUBLE)) {
-            typeBuilder.addMethod(buildFloatingMethod("toDouble", TypeName.DOUBLE, Double.class, "double", "doubleValue"));
-        }
-        if (usedScalarKinds.contains(AttrKind.FLOAT)) {
-            typeBuilder.addMethod(buildFloatingMethod("toFloat", TypeName.FLOAT, Float.class, "float", "floatValue"));
-        }
-        if (usedScalarKinds.contains(AttrKind.INT)
-                || usedScalarKinds.contains(AttrKind.LONG)
-                || usedScalarKinds.contains(AttrKind.SHORT)
-                || usedScalarKinds.contains(AttrKind.BYTE)
-                || usedScalarKinds.contains(AttrKind.DOUBLE)
-                || usedScalarKinds.contains(AttrKind.FLOAT)) {
-            typeBuilder.addMethod(buildParseDecimalMethod());
-        }
-        for (var entry : enumHelpers.entrySet()) {
-            typeBuilder.addMethod(buildParseEnumMethod(entry.getKey(), entry.getValue()));
-        }
-        if (usedArrayKinds.contains(AttrKind.STRING_ARRAY)) {
-            typeBuilder.addMethod(buildToStringArrayMethod());
-        }
-        if (usedArrayKinds.contains(AttrKind.BOOLEAN_ARRAY)) {
-            typeBuilder.addMethod(buildPrimitiveArrayMethod("toBooleanArray", TypeName.BOOLEAN, "toBoolean"));
-        }
-        if (usedArrayKinds.contains(AttrKind.CHAR_ARRAY)) {
-            typeBuilder.addMethod(buildPrimitiveArrayMethod("toCharArray", TypeName.CHAR, "toChar"));
-        }
-        if (usedArrayKinds.contains(AttrKind.INT_ARRAY)) {
-            typeBuilder.addMethod(buildPrimitiveArrayMethod("toIntArray", TypeName.INT, "toInt"));
-        }
-        if (usedArrayKinds.contains(AttrKind.LONG_ARRAY)) {
-            typeBuilder.addMethod(buildPrimitiveArrayMethod("toLongArray", TypeName.LONG, "toLong"));
-        }
-        if (usedArrayKinds.contains(AttrKind.DOUBLE_ARRAY)) {
-            typeBuilder.addMethod(buildPrimitiveArrayMethod("toDoubleArray", TypeName.DOUBLE, "toDouble"));
-        }
-        if (usedArrayKinds.contains(AttrKind.FLOAT_ARRAY)) {
-            typeBuilder.addMethod(buildPrimitiveArrayMethod("toFloatArray", TypeName.FLOAT, "toFloat"));
-        }
-        if (usedArrayKinds.contains(AttrKind.SHORT_ARRAY)) {
-            typeBuilder.addMethod(buildPrimitiveArrayMethod("toShortArray", TypeName.SHORT, "toShort"));
-        }
-        if (usedArrayKinds.contains(AttrKind.BYTE_ARRAY)) {
-            typeBuilder.addMethod(buildPrimitiveArrayMethod("toByteArray", TypeName.BYTE, "toByte"));
-        }
-        for (var entry : enumArrayHelpers.entrySet()) {
-            typeBuilder.addMethod(buildToEnumArrayMethod(entry.getKey(), entry.getValue()));
-        }
-        if (needsMapToTag) {
-            typeBuilder.addMethod(buildMapToTagMethod());
-            Set<String> emittedNested = new HashSet<>();
-            for (MetaAttrDecl attr : meta.attributes()) {
-                if (attr.kind() == AttrKind.NESTED_ANNOTATION || attr.kind() == AttrKind.NESTED_ANNOTATION_ARRAY) {
-                    String nestedQName = Objects.requireNonNull(attr.nestedMetaQualifiedName());
-                    if (emittedNested.add(nestedQName)) {
-                        MetaTagDecl nestedDecl = Objects.requireNonNull(nestedConverterFields.get(nestedQName));
-                        String fieldName = Objects.requireNonNull(nestedFieldNames.get(nestedQName));
-                        String suffix = Objects.requireNonNull(nestedHelperSuffixes.get(nestedQName));
-                        typeBuilder.addMethod(buildNestedHelperMethod(nestedDecl, fieldName, suffix));
-                        if (attr.kind() == AttrKind.NESTED_ANNOTATION_ARRAY) {
-                            typeBuilder.addMethod(buildNestedArrayHelperMethod(nestedDecl, suffix));
-                        }
-                    }
-                }
-            }
-        }
-
         return JavaFile.builder(meta.converterClass().packageName(), typeBuilder.build())
                 .indent("    ")
                 .skipJavaLangImports(true)
                 .build();
+    }
+
+    private static MethodSpec buildConvertMethod(MetaTagDecl meta) {
+        return MethodSpec.methodBuilder("convert")
+                .addAnnotation(Override.class)
+                .addModifiers(Modifier.PUBLIC)
+                .returns(meta.annotationClass())
+                .addParameter(Tag.class, "tag")
+                .addParameter(Context.class, "context")
+                .addStatement("$T.requireNonNull(tag, $S)", Objects.class, "tag")
+                .addStatement("$T.requireNonNull(context, $S)", Objects.class, "context")
+                .addStatement("return of($T.values(TYPE, tag))", TagValues.class)
+                .build();
+    }
+
+    /** {@code of(Map)}: binds the plain values {@link TagValues} reads (nested tags included) to the annotation. */
+    private static MethodSpec buildOfMethod(MetaTagDecl meta, Map<String, MetaTagDecl> allMetaTags) {
+        MethodSpec.Builder method = MethodSpec.methodBuilder("of")
+                .addJavadoc("Binds {@link $T} from plain tag values (see {@link $T}); omitted ones take defaults.\n",
+                        meta.annotationClass(), TagValues.class)
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+                .returns(meta.annotationClass())
+                .addParameter(PLAIN_VALUES, "values")
+                .addStatement("$T.requireNonNull(values, $S)", Objects.class, "values");
+        List<CodeBlock> args = new ArrayList<>(meta.attributes().size());
+        for (MetaAttrDecl attr : meta.attributes()) {
+            args.add(bindExpr(attr, CodeBlock.of("value(values, $S)", attr.name()), allMetaTags));
+        }
+        return method.addStatement("return new Bound($L)", CodeBlock.join(args, ",\n")).build();
+    }
+
+    /** {@code value(values, name)}: the value given for an attribute or one of its aliases, else its default. */
+    private static MethodSpec buildValueMethod() {
+        return MethodSpec.methodBuilder("value")
+                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                .returns(Object.class)
+                .addParameter(PLAIN_VALUES, "values")
+                .addParameter(String.class, "name")
+                .beginControlFlow("for ($T attribute : TYPE.attributes())", TagAttribute.class)
+                .beginControlFlow("if (attribute.name().equals(name))")
+                .addStatement("$T value = values.get(name)", Object.class)
+                .beginControlFlow("for (int i = 0; value == null && i < attribute.aliases().size(); i++)")
+                .addStatement("value = values.get(attribute.aliases().get(i))")
+                .endControlFlow()
+                .beginControlFlow("if (value == null)")
+                .addStatement("value = attribute.defaultValue()")
+                .endControlFlow()
+                .beginControlFlow("if (value == null)")
+                .addStatement("throw new $T($S + TYPE.name() + $S + name + $S)", MetaTagException.class,
+                        "Meta tag @", " is missing required attribute '", "'")
+                .endControlFlow()
+                .addStatement("return value")
+                .endControlFlow()
+                .endControlFlow()
+                .addStatement("throw new $T($S + TYPE.name() + $S + name)", IllegalStateException.class,
+                        "@", " declares no attribute ")
+                .build();
+    }
+
+    /** Casts one plain value ({@code raw}) to the attribute's Java type. */
+    private static CodeBlock bindExpr(MetaAttrDecl attr, CodeBlock raw, Map<String, MetaTagDecl> allMetaTags) {
+        TypeName component = attr.componentType();
+        return switch (attr.kind()) {
+            case STRING -> CodeBlock.of("($T) $L", String.class, raw);
+            case BOOLEAN -> CodeBlock.of("($T) $L", Boolean.class, raw);
+            case CHAR -> CodeBlock.of("($T) $L", Character.class, raw);
+            case BYTE -> CodeBlock.of("($T) $L", Byte.class, raw);
+            case SHORT -> CodeBlock.of("($T) $L", Short.class, raw);
+            case INT -> CodeBlock.of("($T) $L", Integer.class, raw);
+            case LONG -> CodeBlock.of("($T) $L", Long.class, raw);
+            case FLOAT -> CodeBlock.of("($T) $L", Float.class, raw);
+            case DOUBLE -> CodeBlock.of("($T) $L", Double.class, raw);
+            case ENUM -> CodeBlock.of("$T.valueOf(($T) $L)", component, String.class, raw);
+            case NESTED_ANNOTATION -> CodeBlock.of("$T.of(($T) $L)", nestedConverter(attr, allMetaTags),
+                    PLAIN_VALUES, raw);
+            case STRING_ARRAY -> CodeBlock.of("(($T<?>) $L).toArray($T[]::new)", List.class, raw, String.class);
+            case ENUM_ARRAY -> CodeBlock.of("(($T<?>) $L).stream().map(item -> $T.valueOf(($T) item)).toArray($T[]::new)",
+                    List.class, raw, component, String.class, component);
+            case NESTED_ANNOTATION_ARRAY -> CodeBlock.of(
+                    "(($T<?>) $L).stream().map(item -> $T.of(($T) item)).toArray($T[]::new)",
+                    List.class, raw, nestedConverter(attr, allMetaTags), PLAIN_VALUES, component);
+            case BOOLEAN_ARRAY, CHAR_ARRAY, BYTE_ARRAY, SHORT_ARRAY, INT_ARRAY, LONG_ARRAY, FLOAT_ARRAY, DOUBLE_ARRAY ->
+                    CodeBlock.of("$N($L)", primitiveArrayMethodName(component), raw);
+        };
+    }
+
+    /** {@code ints(raw)} and the like: a primitive array from a list of boxed plain values. */
+    private static MethodSpec buildPrimitiveArrayMethod(TypeName component) {
+        TypeName array = ArrayTypeName.of(component);
+        return MethodSpec.methodBuilder(primitiveArrayMethodName(component))
+                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                .returns(array)
+                .addParameter(Object.class, "raw")
+                .addStatement("$T<?> items = ($T<?>) raw", List.class, List.class)
+                .addStatement("$T out = new $T[items.size()]", array, component)
+                .beginControlFlow("for (int i = 0; i < out.length; i++)")
+                .addStatement("out[i] = ($T) items.get(i)", component.box())
+                .endControlFlow()
+                .addStatement("return out")
+                .build();
+    }
+
+    private static String primitiveArrayMethodName(TypeName component) {
+        return component + "s";
+    }
+
+    private static ClassName nestedConverter(MetaAttrDecl attr, Map<String, MetaTagDecl> allMetaTags) {
+        String nested = Objects.requireNonNull(attr.nestedMetaQualifiedName(), "a nested attribute names its type");
+        return Objects.requireNonNull(allMetaTags.get(nested), nested).converterClass();
     }
 
     private static TypeSpec buildBoundRecord(MetaTagDecl meta) {
@@ -324,366 +287,78 @@ final class TagConverterGenerator {
         return method.build();
     }
 
-    private static MethodSpec buildConvertMethod(
-            MetaTagDecl meta,
-            Map<String, String> nestedFieldNames,
-            Map<String, String> nestedHelperSuffixes) {
-        MethodSpec.Builder method = MethodSpec.methodBuilder("convert")
-                .addAnnotation(Override.class)
-                .addModifiers(Modifier.PUBLIC)
-                .returns(meta.annotationClass())
-                .addParameter(Tag.class, "tag")
-                .addParameter(Context.class, "context")
-                .addStatement("$T.requireNonNull(tag, $S)", Objects.class, "tag")
-                .addStatement("$T.requireNonNull(context, $S)", Objects.class, "context");
-
-        List<MetaAttrDecl> attrs = meta.attributes();
-        List<CodeBlock> argRefs = new ArrayList<>(attrs.size());
-        Set<String> usedLocals = new HashSet<>();
-        usedLocals.add("tag");
-        usedLocals.add("context");
-
-        for (MetaAttrDecl attr : attrs) {
-            String valVar = allocateUnique(usedLocals, attr.name(), "bound" + capitalize(attr.name()));
-            argRefs.add(CodeBlock.of("$N", valVar));
-
-            boolean singleNonValueFallback = attrs.size() == 1 && !"value".equals(attr.name());
-            CodeBlock optionalRaw = singleNonValueFallback
-                    ? CodeBlock.of("tag.attribute($S).or(() -> tag.attribute($S))", attr.name(), "value")
-                    : CodeBlock.of("tag.attribute($S)", attr.name());
-            CodeBlock mapped = CodeBlock.of("$L.map(raw -> $L)",
-                    optionalRaw,
-                    presentConversionExpr(attr, CodeBlock.of("raw"), nestedHelperSuffixes));
-
-            CodeBlock defaultValue = attr.defaultValue();
-            if (defaultValue == null) {
-                method.addStatement("$T $N = $L.orElseThrow(() -> new $T($S))",
-                        attr.type(),
-                        valVar,
-                        mapped,
-                        IllegalStateException.class,
-                        "Missing required attribute '" + attr.name() + "' on @" + meta.tagName());
-            } else {
-                CodeBlock defaultExpr;
-                if (attr.kind() == AttrKind.NESTED_ANNOTATION) {
-                    String nestedQName = Objects.requireNonNull(attr.nestedMetaQualifiedName());
-                    String fieldName = Objects.requireNonNull(nestedFieldNames.get(nestedQName));
-                    defaultExpr = CodeBlock.of("$N.convert($L, context)", fieldName, defaultValue);
-                } else if (attr.kind() == AttrKind.NESTED_ANNOTATION_ARRAY) {
-                    String nestedQName = Objects.requireNonNull(attr.nestedMetaQualifiedName());
-                    String suffix = Objects.requireNonNull(nestedHelperSuffixes.get(nestedQName));
-                    defaultExpr = CodeBlock.of("to$LArray($L, context)", suffix, defaultValue);
-                } else {
-                    defaultExpr = defaultValue;
-                }
-                if (attr.kind() == AttrKind.NESTED_ANNOTATION || attr.kind() == AttrKind.NESTED_ANNOTATION_ARRAY) {
-                    method.addStatement("$T $N = $L.orElseGet(() -> $L)",
-                            attr.type(), valVar, mapped, defaultExpr);
-                } else {
-                    method.addStatement("$T $N = $L.orElse($L)",
-                            attr.type(), valVar, mapped, defaultExpr);
-                }
-            }
+    /** A Java expression rebuilding {@code type}; nested tag types refer to their own converter's {@code TYPE}. */
+    private static CodeBlock tagTypeLiteral(TagType type, Map<String, ClassName> convertersById, boolean nested) {
+        ClassName converter = convertersById.get(type.id());
+        if (nested && converter != null) {
+            return CodeBlock.of("$T.TYPE", converter);
         }
-
-        method.addStatement("return new Bound($L)", CodeBlock.join(argRefs, ", "));
-        return method.build();
+        List<CodeBlock> targets = new ArrayList<>(type.targets().size());
+        for (MetaTarget target : type.targets()) {
+            targets.add(CodeBlock.of("$T.$L", MetaTarget.class, target.name()));
+        }
+        List<CodeBlock> attributes = new ArrayList<>(type.attributes().size());
+        for (TagAttribute attribute : type.attributes()) {
+            attributes.add(CodeBlock.of("new $T($S, $L, $L, $L)", TagAttribute.class, attribute.name(),
+                    attributeTypeLiteral(attribute.type(), convertersById),
+                    attribute.defaultValue() == null ? CodeBlock.of("null") : plainLiteral(attribute.defaultValue()),
+                    stringList(attribute.aliases())));
+        }
+        return CodeBlock.of("new $T($S, $S, $L, $S, $L, $L, $S,\n$L)", TagType.class, type.id(), type.name(),
+                stringList(type.aliases()), type.description(), list(targets), type.repeatable(),
+                type.deprecatedReason(), attributes.isEmpty()
+                        ? CodeBlock.of("$T.of()", List.class)
+                        : CodeBlock.of("$T.of(\n$L)", List.class, CodeBlock.join(attributes, ",\n")));
     }
 
-    private static CodeBlock presentConversionExpr(
-            MetaAttrDecl attr,
-            CodeBlock rawExpr,
-            Map<String, String> nestedHelperSuffixes) {
-        return switch (attr.kind()) {
-            case STRING -> CodeBlock.of("$T.valueOf($L)", String.class, rawExpr);
-            case BOOLEAN -> CodeBlock.of("toBoolean($L)", rawExpr);
-            case CHAR -> CodeBlock.of("toChar($L)", rawExpr);
-            case INT -> CodeBlock.of("toInt($L)", rawExpr);
-            case LONG -> CodeBlock.of("toLong($L)", rawExpr);
-            case DOUBLE -> CodeBlock.of("toDouble($L)", rawExpr);
-            case FLOAT -> CodeBlock.of("toFloat($L)", rawExpr);
-            case SHORT -> CodeBlock.of("toShort($L)", rawExpr);
-            case BYTE -> CodeBlock.of("toByte($L)", rawExpr);
-            case ENUM -> CodeBlock.of("parse$L($L)", typeIdentifier(attr.componentType()), rawExpr);
-            case NESTED_ANNOTATION -> {
-                String nestedQName = Objects.requireNonNull(attr.nestedMetaQualifiedName());
-                String suffix = Objects.requireNonNull(nestedHelperSuffixes.get(nestedQName));
-                yield CodeBlock.of("to$L($L, context)", suffix, rawExpr);
+    private static CodeBlock attributeTypeLiteral(AttributeType type, Map<String, ClassName> convertersById) {
+        TagType nested = type.nested();
+        return CodeBlock.of("new $T($T.$L, $L, $S, $L, $L)", AttributeType.class, AttributeType.Kind.class,
+                type.kind().name(), type.array(), type.name(), stringList(type.constants()),
+                nested == null ? CodeBlock.of("null") : tagTypeLiteral(nested, convertersById, true));
+    }
+
+    /** A Java expression for a plain value: text, a boxed primitive, a list, or a map. */
+    private static CodeBlock plainLiteral(Object value) {
+        return switch (value) {
+            case String text -> CodeBlock.of("$S", text);
+            case Boolean bool -> CodeBlock.of("$L", bool);
+            case Character ch -> CodeBlock.of("$T.valueOf((char) $L)", Character.class, (int) ch);
+            case Byte n -> CodeBlock.of("$T.valueOf((byte) $L)", Byte.class, n);
+            case Short n -> CodeBlock.of("$T.valueOf((short) $L)", Short.class, n);
+            case Integer n -> CodeBlock.of("$L", n);
+            case Long n -> CodeBlock.of("$LL", n);
+            case Float n -> CodeBlock.of("$T.intBitsToFloat($L)", Float.class, Float.floatToIntBits(n));
+            case Double n -> CodeBlock.of("$T.longBitsToDouble($LL)", Double.class, Double.doubleToLongBits(n));
+            case List<?> items -> {
+                List<CodeBlock> literals = new ArrayList<>(items.size());
+                for (Object item : items) {
+                    literals.add(plainLiteral(item));
+                }
+                yield list(literals);
             }
-            case STRING_ARRAY -> CodeBlock.of("toStringArray($L)", rawExpr);
-            case BOOLEAN_ARRAY -> CodeBlock.of("toBooleanArray($L)", rawExpr);
-            case CHAR_ARRAY -> CodeBlock.of("toCharArray($L)", rawExpr);
-            case INT_ARRAY -> CodeBlock.of("toIntArray($L)", rawExpr);
-            case LONG_ARRAY -> CodeBlock.of("toLongArray($L)", rawExpr);
-            case DOUBLE_ARRAY -> CodeBlock.of("toDoubleArray($L)", rawExpr);
-            case FLOAT_ARRAY -> CodeBlock.of("toFloatArray($L)", rawExpr);
-            case SHORT_ARRAY -> CodeBlock.of("toShortArray($L)", rawExpr);
-            case BYTE_ARRAY -> CodeBlock.of("toByteArray($L)", rawExpr);
-            case ENUM_ARRAY -> CodeBlock.of("to$LArray($L)", typeIdentifier(attr.componentType()), rawExpr);
-            case NESTED_ANNOTATION_ARRAY -> {
-                String nestedQName = Objects.requireNonNull(attr.nestedMetaQualifiedName());
-                String suffix = Objects.requireNonNull(nestedHelperSuffixes.get(nestedQName));
-                yield CodeBlock.of("to$LArray($L, context)", suffix, rawExpr);
+            case Map<?, ?> map -> {
+                List<CodeBlock> entries = new ArrayList<>(map.size());
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    entries.add(CodeBlock.of("$T.entry($S, $L)", Map.class, entry.getKey(),
+                            plainLiteral(entry.getValue())));
+                }
+                yield entries.isEmpty() ? CodeBlock.of("$T.of()", Map.class)
+                        : CodeBlock.of("$T.ofEntries($L)", Map.class, CodeBlock.join(entries, ", "));
             }
+            default -> throw new IllegalStateException("not a plain tag value: " + value.getClass().getName());
         };
     }
 
-    private static MethodSpec buildToBooleanMethod() {
-        return MethodSpec.methodBuilder("toBoolean")
-                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-                .returns(boolean.class)
-                .addParameter(Object.class, "raw")
-                .beginControlFlow("if (raw instanceof $T b)", Boolean.class)
-                .addStatement("return b")
-                .endControlFlow()
-                .addStatement("$T text = $T.valueOf(raw).trim()", String.class, String.class)
-                .beginControlFlow("if ($S.equalsIgnoreCase(text))", "true")
-                .addStatement("return true")
-                .endControlFlow()
-                .beginControlFlow("if ($S.equalsIgnoreCase(text))", "false")
-                .addStatement("return false")
-                .endControlFlow()
-                .addStatement("throw new $T($S + text + $S)", IllegalArgumentException.class, "Invalid boolean '", "'")
-                .build();
-    }
-
-    private static MethodSpec buildToCharMethod() {
-        return MethodSpec.methodBuilder("toChar")
-                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-                .returns(char.class)
-                .addParameter(Object.class, "raw")
-                .beginControlFlow("if (raw instanceof $T c)", Character.class)
-                .addStatement("return c")
-                .endControlFlow()
-                .addStatement("$T text = $T.valueOf(raw)", String.class, String.class)
-                .beginControlFlow("if (text.length() == 1)")
-                .addStatement("return text.charAt(0)")
-                .endControlFlow()
-                .addStatement("$T trimmed = text.trim()", String.class)
-                .beginControlFlow("if (trimmed.length() == 1)")
-                .addStatement("return trimmed.charAt(0)")
-                .endControlFlow()
-                .addStatement("throw new $T($S + text + $S)", IllegalArgumentException.class, "Expected single character, got '", "'")
-                .build();
-    }
-
-    private static MethodSpec buildParseDecimalMethod() {
-        return MethodSpec.methodBuilder("parseDecimal")
-                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-                .returns(BigDecimal.class)
-                .addParameter(Object.class, "raw")
-                .beginControlFlow("if (raw instanceof $T bd)", BigDecimal.class)
-                .addStatement("return bd")
-                .endControlFlow()
-                .addStatement("$T text = raw instanceof $T n ? n.toString() : $T.valueOf(raw).trim()",
-                        String.class, Number.class, String.class)
-                .beginControlFlow("try")
-                .addStatement("return new $T(text)", BigDecimal.class)
-                .nextControlFlow("catch ($T e)", NumberFormatException.class)
-                .addStatement("throw new $T($S + text + $S, e)", IllegalArgumentException.class, "'", "' is not a number")
-                .endControlFlow()
-                .build();
-    }
-
-    private static MethodSpec buildExactIntMethod(
-            String methodName,
-            TypeName returnType,
-            String kindLabel,
-            String exactMethod) {
-        return MethodSpec.methodBuilder(methodName)
-                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-                .returns(returnType)
-                .addParameter(Object.class, "raw")
-                .beginControlFlow("try")
-                .addStatement("return parseDecimal(raw).$L()", exactMethod)
-                .nextControlFlow("catch ($T e)", ArithmeticException.class)
-                .addStatement("throw new $T($S + raw + $S + $S, e)",
-                        IllegalArgumentException.class, "'", "' is not a valid ", kindLabel)
-                .endControlFlow()
-                .build();
-    }
-
-    private static MethodSpec buildFloatingMethod(
-            String methodName,
-            TypeName returnType,
-            Class<?> boxedType,
-            String kindLabel,
-            String valueMethod) {
-        return MethodSpec.methodBuilder(methodName)
-                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-                .returns(returnType)
-                .addParameter(Object.class, "raw")
-                .addStatement("$T val = parseDecimal(raw).$L()", returnType, valueMethod)
-                .beginControlFlow("if (!$T.isFinite(val))", boxedType)
-                .addStatement("throw new $T($S + raw + $S + $S)",
-                        IllegalArgumentException.class, "'", "' is out of range for ", kindLabel)
-                .endControlFlow()
-                .addStatement("return val")
-                .build();
-    }
-
-    private static MethodSpec buildParseEnumMethod(String enumId, TypeName enumType) {
-        return MethodSpec.methodBuilder("parse" + enumId)
-                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-                .returns(enumType)
-                .addParameter(Object.class, "raw")
-                .addStatement("$T text = $T.valueOf(raw).trim()", String.class, String.class)
-                .addStatement("int dot = text.lastIndexOf('.')")
-                .addStatement("$T name = dot >= 0 ? text.substring(dot + 1) : text", String.class)
-                .beginControlFlow("for ($T constant : $T.values())", enumType, enumType)
-                .beginControlFlow("if (constant.name().equalsIgnoreCase(name))")
-                .addStatement("return constant")
-                .endControlFlow()
-                .endControlFlow()
-                .addStatement("throw new $T($S + name + $S)",
-                        IllegalArgumentException.class, "No enum constant '", "' for " + enumType)
-                .build();
-    }
-
-    private static MethodSpec buildToEnumArrayMethod(String enumId, TypeName enumType) {
-        TypeName arrayType = ArrayTypeName.of(enumType);
-        return MethodSpec.methodBuilder("to" + enumId + "Array")
-                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-                .returns(arrayType)
-                .addParameter(Object.class, "raw")
-                .beginControlFlow("if (raw instanceof $T<?> list)", List.class)
-                .addStatement("$T[] out = new $T[list.size()]", enumType, enumType)
-                .beginControlFlow("for (int i = 0; i < list.size(); i++)")
-                .addStatement("out[i] = parse$L(list.get(i))", enumId)
-                .endControlFlow()
-                .addStatement("return out")
-                .endControlFlow()
-                .addStatement("return new $T[] {parse$L(raw)}", enumType, enumId)
-                .build();
-    }
-
-    private static MethodSpec buildToStringArrayMethod() {
-        return MethodSpec.methodBuilder("toStringArray")
-                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-                .returns(String[].class)
-                .addParameter(Object.class, "raw")
-                .beginControlFlow("if (raw instanceof $T<?> list)", List.class)
-                .addStatement("$T[] out = new $T[list.size()]", String.class, String.class)
-                .beginControlFlow("for (int i = 0; i < list.size(); i++)")
-                .addStatement("out[i] = $T.valueOf(list.get(i))", String.class)
-                .endControlFlow()
-                .addStatement("return out")
-                .endControlFlow()
-                .addStatement("return new $T[] {$T.valueOf(raw)}", String.class, String.class)
-                .build();
-    }
-
-    private static MethodSpec buildPrimitiveArrayMethod(
-            String methodName,
-            TypeName elementType,
-            String elementConverter) {
-        TypeName arrayType = ArrayTypeName.of(elementType);
-        return MethodSpec.methodBuilder(methodName)
-                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-                .returns(arrayType)
-                .addParameter(Object.class, "raw")
-                .beginControlFlow("if (raw instanceof $T<?> list)", List.class)
-                .addStatement("$T[] out = new $T[list.size()]", elementType, elementType)
-                .beginControlFlow("for (int i = 0; i < list.size(); i++)")
-                .addStatement("out[i] = $L(list.get(i))", elementConverter)
-                .endControlFlow()
-                .addStatement("return out")
-                .endControlFlow()
-                .addStatement("return new $T[] {$L(raw)}", elementType, elementConverter)
-                .build();
-    }
-
-    private static MethodSpec buildMapToTagMethod() {
-        return MethodSpec.methodBuilder("mapToTag")
-                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-                .returns(Tag.class)
-                .addParameter(String.class, "name")
-                .addParameter(ParameterizedTypeName.get(
-                        ClassName.get(Map.class),
-                        WildcardTypeName.subtypeOf(Object.class),
-                        WildcardTypeName.subtypeOf(Object.class)), "rawMap")
-                .addStatement("$T<$T, $T> attrs = new $T<>(rawMap.size())",
-                        Map.class, String.class, Object.class, LinkedHashMap.class)
-                .beginControlFlow("for ($T.Entry<?, ?> entry : rawMap.entrySet())", Map.class)
-                .beginControlFlow("if (!(entry.getKey() instanceof $T key))", String.class)
-                .addStatement("throw new $T($S + name)", IllegalArgumentException.class, "Expected String attribute name in @")
-                .endControlFlow()
-                .beginControlFlow("if (entry.getValue() != null)")
-                .addStatement("attrs.put(key, entry.getValue())")
-                .endControlFlow()
-                .endControlFlow()
-                .addStatement("return $T.of(name, attrs)", Tag.class)
-                .build();
-    }
-
-    private static MethodSpec buildNestedHelperMethod(MetaTagDecl nestedDecl, String converterField, String suffix) {
-        return MethodSpec.methodBuilder("to" + suffix)
-                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-                .returns(nestedDecl.annotationClass())
-                .addParameter(Object.class, "raw")
-                .addParameter(Context.class, "context")
-                .beginControlFlow("if (raw instanceof $T tag)", Tag.class)
-                .addStatement("return $N.convert(tag, context)", converterField)
-                .endControlFlow()
-                .beginControlFlow("if (raw instanceof $T<?, ?> map)", Map.class)
-                .addStatement("return $N.convert(mapToTag($S, map), context)", converterField, nestedDecl.tagName())
-                .endControlFlow()
-                .addStatement("throw new $T($S + $T.valueOf(raw))",
-                        IllegalArgumentException.class,
-                        "Expected { ... } object for @" + nestedDecl.tagName() + ", got ",
-                        String.class)
-                .build();
-    }
-
-    private static MethodSpec buildNestedArrayHelperMethod(MetaTagDecl nestedDecl, String suffix) {
-        TypeName arrayType = ArrayTypeName.of(nestedDecl.annotationClass());
-        return MethodSpec.methodBuilder("to" + suffix + "Array")
-                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-                .returns(arrayType)
-                .addParameter(Object.class, "raw")
-                .addParameter(Context.class, "context")
-                .beginControlFlow("if (raw instanceof $T<?> list)", List.class)
-                .addStatement("$T[] out = new $T[list.size()]",
-                        nestedDecl.annotationClass(), nestedDecl.annotationClass())
-                .beginControlFlow("for (int i = 0; i < list.size(); i++)")
-                .addStatement("out[i] = to$L(list.get(i), context)", suffix)
-                .endControlFlow()
-                .addStatement("return out")
-                .endControlFlow()
-                .addStatement("return new $T[] {to$L(raw, context)}", nestedDecl.annotationClass(), suffix)
-                .build();
-    }
-
-    private static String typeIdentifier(TypeName type) {
-        return sanitize(type.toString());
-    }
-
-    private static String sanitize(String raw) {
-        StringBuilder sb = new StringBuilder(raw.length());
-        for (int i = 0; i < raw.length(); i++) {
-            char c = raw.charAt(i);
-            sb.append(Character.isJavaIdentifierPart(c) ? c : '_');
+    private static CodeBlock stringList(List<String> values) {
+        List<CodeBlock> literals = new ArrayList<>(values.size());
+        for (String value : values) {
+            literals.add(CodeBlock.of("$S", value));
         }
-        return sb.toString();
+        return list(literals);
     }
 
-    private static String allocateUnique(Set<String> used, String preferred) {
-        return allocateUnique(used, preferred, preferred + "Val");
-    }
-
-    private static String allocateUnique(Set<String> used, String preferred, String fallback) {
-        String candidate = used.contains(preferred) ? fallback : preferred;
-        int suffix = 2;
-        while (!used.add(candidate)) {
-            candidate = fallback + suffix++;
-        }
-        return candidate;
-    }
-
-    private static String capitalize(String name) {
-        if (name.isEmpty()) {
-            return "";
-        }
-        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    private static CodeBlock list(List<CodeBlock> items) {
+        return CodeBlock.of("$T.of($L)", List.class, CodeBlock.join(items, ", "));
     }
 }

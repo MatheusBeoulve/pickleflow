@@ -18,6 +18,6 @@ module io.pickleflow.platform {
 
     provides io.pickleflow.config.api.ConfigurationSource
             with io.pickleflow.platform.PropertiesConfigurationSource;
-    provides io.pickleflow.platform.api.SpecificationProvider
+    provides io.pickleflow.processor.api.SpecificationProvider
             with io.pickleflow.platform.DefaultSpecificationProvider;
 }

@@ -4,24 +4,24 @@ import io.pickleflow.config.api.Configuration;
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.gherkin.DefaultGherkin;
-import io.pickleflow.gherkin.api.query.QueryExpression;
 import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.step.ParameterType;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.injection.api.InjectionException;
 import io.pickleflow.injection.api.ObjectFactory;
 import io.pickleflow.platform.api.Context;
 import io.pickleflow.platform.api.PendingException;
-import io.pickleflow.platform.api.Specification;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.Suite;
 import io.pickleflow.platform.api.SuiteFactory;
-import io.pickleflow.platform.api.TestNode;
-import io.pickleflow.platform.api.UndefinedStepException;
-import io.pickleflow.processor.api.GlueDefinition;
+import io.pickleflow.platform.api.Node;
+import io.pickleflow.processor.api.Around;
+import io.pickleflow.processor.api.GlueProvider;
 import io.pickleflow.processor.api.Group;
-import io.pickleflow.processor.api.Middleware;
+import io.pickleflow.processor.api.Specification;
 import io.pickleflow.processor.api.SpecificationEvent;
+import io.pickleflow.processor.api.UndefinedStepException;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -82,9 +82,9 @@ class DefaultSuiteTest {
                 """, null);
 
         List<String> ran = new CopyOnWriteArrayList<>();
-        GlueDefinition glue = GlueDefinition.builder()
+        GlueProvider glue = TestGlue.builder()
                 .parameterType(ParameterType.of("cents", "\\d+", "int"))
-                .middleware(Middleware.Scope.SCENARIO, 0, QueryExpression.tag("smoke"), (ctx, target, next) -> {
+                .around(Around.Scope.SCENARIO, 0, Queries.parse("@smoke"), (ctx, target, next) -> {
                     ran.add("mw:" + target.scenario().name());
                     next.proceed(ctx);
                 })
@@ -98,7 +98,7 @@ class DefaultSuiteTest {
         List<String> lifecycle = new CopyOnWriteArrayList<>();
         events.subscribe(SpecificationEvent.class, 0, e -> lifecycle.add(e.getClass().getSimpleName()));
 
-        Stream<TestNode> spec = new DefaultSpecificationBuilder("StorefrontSuite")
+        Stream<Node> spec = new DefaultSpecificationBuilder("StorefrontSuite")
                 .features(parsed)
                 .config(PropertiesConfiguration.of(Map.of("env", "staging")))
                 .where("@smoke AND NOT @wip")
@@ -144,20 +144,20 @@ class DefaultSuiteTest {
                 """, null);
 
         List<String> log = new CopyOnWriteArrayList<>();
-        GlueDefinition glue = GlueDefinition.builder()
+        GlueProvider glue = TestGlue.builder()
                 .step(StepType.of("session#empty", StepType.Kind.GIVEN, "an empty session"),
                         (ctx, call) -> log.add("bg:" + call.scenario().name()))
                 .step(StepType.of("cart#add", StepType.Kind.WHEN, "a customer adds {string}"),
                         (ctx, call) -> log.add("add:" + call.unquotedCapture(0)))
                 .step(StepType.of("checkout#fast", StepType.Kind.THEN, "the checkout completes"),
-                        QueryExpression.text("@fast"),
+                        Queries.parse("@fast"),
                         (ctx, call) -> log.add("done:fast"))
                 .step(StepType.of("checkout#slow", StepType.Kind.THEN, "the checkout completes"),
-                        QueryExpression.tag("slow"),
+                        Queries.parse("@slow"),
                         (ctx, call) -> log.add("done:slow"))
                 .build();
 
-        Stream<TestNode> spec = new DefaultSpecificationBuilder("IndexedSuite")
+        Stream<Node> spec = new DefaultSpecificationBuilder("IndexedSuite")
                 .features(parsed)
                 .serial()
                 .glue(glue)
@@ -187,7 +187,7 @@ class DefaultSuiteTest {
                     When the service starts
                 """, null);
 
-        GlueDefinition ambiguous = GlueDefinition.builder()
+        GlueProvider ambiguous = TestGlue.builder()
                 .step(StepType.of("svc#literal", StepType.Kind.WHEN, "the service starts"),
                         (ctx, call) -> {})
                 .step(StepType.of("svc#param", StepType.Kind.WHEN, "the service {word}"),
@@ -202,7 +202,7 @@ class DefaultSuiteTest {
             }
         });
 
-        Stream<TestNode> spec = new DefaultSpecificationBuilder("AmbiguousSuite")
+        Stream<Node> spec = new DefaultSpecificationBuilder("AmbiguousSuite")
                 .features(parsed)
                 .glue(ambiguous)
                 .build();
@@ -258,32 +258,32 @@ class DefaultSuiteTest {
         List<String> outerIds = new CopyOnWriteArrayList<>();
         List<Integer> scenarioCounts = new CopyOnWriteArrayList<>();
 
-        GlueDefinition glue = GlueDefinition.builder()
+        GlueProvider glue = TestGlue.builder()
                 .glue(OuterScopeGlue.class, ScenarioScopeGlue.class)
-                .middleware(Middleware.Scope.SUITE, 0, (ctx, target, next) -> {
-                    outerIds.add("suite:" + GlueDefinition.resolve(ctx.objects(), OuterScopeGlue.class).nextCount());
+                .around(Around.Scope.SUITE, 0, (ctx, target, next) -> {
+                    outerIds.add("suite:" + resolve(ctx.objects(), OuterScopeGlue.class).nextCount());
                     next.proceed(ctx);
                 })
-                .middleware(Middleware.Scope.FEATURE, 0, (ctx, target, next) -> {
-                    outerIds.add("feature:" + GlueDefinition.resolve(ctx.objects(), OuterScopeGlue.class).nextCount());
+                .around(Around.Scope.FEATURE, 0, (ctx, target, next) -> {
+                    outerIds.add("feature:" + resolve(ctx.objects(), OuterScopeGlue.class).nextCount());
                     next.proceed(ctx);
                 })
-                .middleware(Middleware.Scope.WORKER, 0, (ctx, target, next) -> {
-                    outerIds.add("worker:" + GlueDefinition.resolve(ctx.objects(), OuterScopeGlue.class).nextCount());
+                .around(Around.Scope.WORKER, 0, (ctx, target, next) -> {
+                    outerIds.add("worker:" + resolve(ctx.objects(), OuterScopeGlue.class).nextCount());
                     next.proceed(ctx);
                 })
-                .middleware(Middleware.Scope.SCENARIO, 0, (ctx, target, next) -> {
-                    GlueDefinition.resolve(ctx.objects(), ScenarioScopeGlue.class).record("mw");
+                .around(Around.Scope.SCENARIO, 0, (ctx, target, next) -> {
+                    resolve(ctx.objects(), ScenarioScopeGlue.class).record("mw");
                     next.proceed(ctx);
                 })
                 .step(StepType.of("scope#step", StepType.Kind.GIVEN, "a step"),
-                        (ctx, call) -> GlueDefinition.resolve(ctx.objects(), ScenarioScopeGlue.class).record("step"))
+                        (ctx, call) -> resolve(ctx.objects(), ScenarioScopeGlue.class).record("step"))
                 .step(StepType.of("scope#verify", StepType.Kind.THEN, "verify isolated scenario glue"),
                         (ctx, call) -> scenarioCounts.add(
-                                GlueDefinition.resolve(ctx.objects(), ScenarioScopeGlue.class).seen().size()))
+                                resolve(ctx.objects(), ScenarioScopeGlue.class).seen().size()))
                 .build();
 
-        Stream<TestNode> spec = new DefaultSpecificationBuilder("ScopedInstancesSuite")
+        Stream<Node> spec = new DefaultSpecificationBuilder("ScopedInstancesSuite")
                 .features(parsed)
                 .serial()
                 .glue(glue)
@@ -317,12 +317,12 @@ class DefaultSuiteTest {
                 """, tempDir.resolve("config.feature").toUri());
 
         List<String> seen = new CopyOnWriteArrayList<>();
-        GlueDefinition glue = GlueDefinition.builder()
+        GlueProvider glue = TestGlue.builder()
                 .step(StepType.of("cfg#step", StepType.Kind.GIVEN, "env {string} fallback {string} expr {string}"),
                         (ctx, call) -> seen.add(call.unquotedCapture(0) + "|"
                                 + call.unquotedCapture(1) + "|"
                                 + call.unquotedCapture(2) + "|"
-                                + ctx.configuration().getOrDefault("pickleflow.concurrency", Integer.class, 1)))
+                                + ctx.configuration().get("pickleflow.concurrency", Integer.class).orElse(1)))
                 .build();
 
         DefaultSuite suite = PlatformConfigurationContext.withOverride(
@@ -385,7 +385,7 @@ class DefaultSuiteTest {
                 """, null);
 
         List<String> calls = new CopyOnWriteArrayList<>();
-        GlueDefinition glue = GlueDefinition.builder()
+        GlueProvider glue = TestGlue.builder()
                 .step(StepType.of("arg#none", StepType.Kind.GIVEN, "payload is captured"),
                         (ctx, call) -> calls.add("none"))
                 .step(StepType.of("arg#table", StepType.Kind.GIVEN, "payload is captured",
@@ -474,9 +474,9 @@ class DefaultSuiteTest {
                 """, null).stream().map(f -> DefaultGherkin.standard().expand(f)).toList();
 
         List<String> log = new CopyOnWriteArrayList<>();
-        GlueDefinition glue = GlueDefinition.builder()
+        GlueProvider glue = TestGlue.builder()
                 .groupTag(java.lang.annotation.Annotation.class, "Browser", "", Group.Strategy.POOL, 2)
-                .middleware(Middleware.Scope.WORKER, 0, (ctx, target, next) -> {
+                .around(Around.Scope.WORKER, 0, (ctx, target, next) -> {
                     log.add("worker:" + target.groupTag().value().orElse(""));
                     next.proceed(ctx);
                 })
@@ -532,9 +532,9 @@ class DefaultSuiteTest {
                 """, null);
 
         List<String> log = new CopyOnWriteArrayList<>();
-        GlueDefinition glue = GlueDefinition.builder()
+        GlueProvider glue = TestGlue.builder()
                 .groupTag(java.lang.annotation.Annotation.class, "Browser", List.of("Navegador"), "", Group.Strategy.SERIAL, 1)
-                .middleware(Middleware.Scope.GROUP, 0, QueryExpression.tag("ci"), (ctx, target, next) -> {
+                .around(Around.Scope.GROUP, 0, Queries.parse("@ci"), (ctx, target, next) -> {
                     log.add("ci-group:" + target.groupTag().value().orElse(""));
                     next.proceed(ctx);
                 })
@@ -584,10 +584,10 @@ class DefaultSuiteTest {
                 """, null);
 
         List<Integer> observed = new CopyOnWriteArrayList<>();
-        GlueDefinition glue = GlueDefinition.builder()
-                .glue(OrderGlue.class, objects -> new OrderGlue(GlueDefinition.resolve(objects, CartState.class)))
+        GlueProvider glue = TestGlue.builder()
+                .glue(OrderGlue.class, objects -> new OrderGlue(resolve(objects, CartState.class)))
                 .step(StepType.of("factory#step", StepType.Kind.GIVEN, "cart has 3 items"), (ctx, call) -> {
-                    OrderGlue orderGlue = GlueDefinition.resolve(ctx.objects(), OrderGlue.class);
+                    OrderGlue orderGlue = resolve(ctx.objects(), OrderGlue.class);
                     orderGlue.cart.items += 3;
                     observed.add(orderGlue.cart.items);
                 })
@@ -603,9 +603,8 @@ class DefaultSuiteTest {
         assertThat(observed).containsExactly(3);
 
         try (ObjectFactory root = ObjectFactories.createRoot(DefaultSuiteTest.class.getClassLoader())) {
-            ObjectFactories.FactoryCapable fc = (ObjectFactories.FactoryCapable) root;
-            fc.registerFactory(CircularA.class, objects -> new CircularA(GlueDefinition.resolve(objects, CircularB.class)));
-            fc.registerFactory(CircularB.class, objects -> new CircularB(GlueDefinition.resolve(objects, CircularA.class)));
+            root.registerFactory(CircularA.class, objects -> new CircularA(resolve(objects, CircularB.class)));
+            root.registerFactory(CircularB.class, objects -> new CircularB(resolve(objects, CircularA.class)));
             assertThatThrownBy(() -> root.get(CircularA.class))
                     .isInstanceOf(InjectionException.class)
                     .hasMessageContaining("Circular dependency");
@@ -629,7 +628,7 @@ class DefaultSuiteTest {
                   Scenario: pooled passes
                     When it passes
                 """, null);
-        GlueDefinition glue = GlueDefinition.builder()
+        GlueProvider glue = TestGlue.builder()
                 .groupTag(Group.class, "Pool", "PoolBucket", Group.Strategy.POOL, 2)
                 .step(StepType.of("x#fail", StepType.Kind.WHEN, "it fails"), (ctx, call) -> {
                     throw new AssertionError("boom");
@@ -650,14 +649,50 @@ class DefaultSuiteTest {
     }
 
     @Test
+    void skipsTheActionsAfterAFailureButStillRunTheirMiddlewares() throws Exception {
+        List<String> ran = new CopyOnWriteArrayList<>();
+        Suite suite = new DefaultSuiteFactory().serial("steps")
+                .around(0, (ctx, next) -> {
+                    try {
+                        next.proceed(ctx);
+                    } catch (IllegalStateException failure) {
+                        ran.add("around saw:" + failure.getMessage());
+                        throw failure;
+                    }
+                })
+                .aroundEach(0, (ctx, next) -> {
+                    ran.add("each:" + ctx.name());
+                    next.proceed(ctx);
+                })
+                .add("a", ctx -> ran.add("a"))
+                .add("b", ctx -> {
+                    ran.add("b");
+                    throw new IllegalStateException("b failed");
+                })
+                .add("c", ctx -> ran.add("c"));
+
+        try (ObjectFactory objects = ObjectFactories.createRoot(DefaultSuiteTest.class.getClassLoader())) {
+            Context context = PickleFlowRunner.defaultContext(
+                    "root", PropertiesConfiguration.of(Map.of()), objects, new DefaultEventBus());
+
+            assertThat(suite.run(context)).isEqualTo(Status.FAILED);
+            assertThat(ran).containsExactly("each:a", "a", "each:b", "b", "each:c", "around saw:b failed");
+
+            ran.clear();
+            assertThatThrownBy(() -> suite.proceed(context)).hasMessage("b failed");
+            assertThat(ran).containsExactly("each:a", "a", "each:b", "b", "each:c", "around saw:b failed");
+        }
+    }
+
+    @Test
     void runIsolatesChildNodesWhileProceedStopsAtFirstFailure() throws Exception {
         List<String> ran = new CopyOnWriteArrayList<>();
         Suite suite = new DefaultSuiteFactory().serial("children")
-                .add(TestNode.of("a", ctx -> {
+                .add(new DefaultSuiteFactory().serial("a").add("a", ctx -> {
                     ran.add("a");
                     throw new IllegalStateException("a failed");
                 }))
-                .add(TestNode.of("b", ctx -> ran.add("b")));
+                .add(new DefaultSuiteFactory().serial("b").add("b", ctx -> ran.add("b")));
 
         try (ObjectFactory objects = ObjectFactories.createRoot(DefaultSuiteTest.class.getClassLoader())) {
             Context context = PickleFlowRunner.defaultContext(
@@ -675,7 +710,7 @@ class DefaultSuiteTest {
     @Test
     void publishesEachNodeOnceWhenAMiddlewareRetries() throws Exception {
         AtomicInteger attempts = new AtomicInteger();
-        TestNode flaky = new DefaultSuiteFactory().serial("flaky")
+        Node flaky = new DefaultSuiteFactory().serial("flaky")
                 .around(0, (ctx, next) -> {
                     try {
                         next.proceed(ctx);
@@ -710,5 +745,13 @@ class DefaultSuiteTest {
         assertThat(DefaultSuite.statusOf(new PendingException())).isEqualTo(Status.PENDING);
         assertThat(DefaultSuite.statusOf(new TestAbortedException("assumption"))).isEqualTo(Status.SKIPPED);
         assertThat(DefaultSuite.statusOf(new AssertionError("boom"))).isEqualTo(Status.FAILED);
+    }
+
+    /** The instance of {@code type} in {@code objects}, registering the class when absent (as generated glue does). */
+    private static <T> T resolve(ObjectFactory objects, Class<T> type) {
+        if (objects.get(type).isEmpty()) {
+            objects.register(type);
+        }
+        return objects.get(type).orElseThrow();
     }
 }

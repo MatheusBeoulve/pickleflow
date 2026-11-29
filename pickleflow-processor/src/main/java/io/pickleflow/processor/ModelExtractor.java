@@ -3,20 +3,23 @@ package io.pickleflow.processor;
 import com.palantir.javapoet.ClassName;
 import com.palantir.javapoet.CodeBlock;
 import com.palantir.javapoet.TypeName;
-import io.pickleflow.gherkin.api.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.DataTable;
 import io.pickleflow.gherkin.model.DocString;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.query.Queries;
+import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.Meta;
-import io.pickleflow.gherkin.query.Queries;
+import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.syntax.StepMatcher;
 import io.pickleflow.injection.api.ObjectFactory;
 import io.pickleflow.platform.api.Context;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.Invocation;
+import io.pickleflow.processor.ProcessorModel.AroundDecl;
 import io.pickleflow.processor.ProcessorModel.AttrKind;
 import io.pickleflow.processor.ProcessorModel.DataTableConverterDecl;
 import io.pickleflow.processor.ProcessorModel.DocStringConverterDecl;
@@ -24,12 +27,12 @@ import io.pickleflow.processor.ProcessorModel.GlueClassDecl;
 import io.pickleflow.processor.ProcessorModel.GroupConfig;
 import io.pickleflow.processor.ProcessorModel.MetaAttrDecl;
 import io.pickleflow.processor.ProcessorModel.MetaTagDecl;
-import io.pickleflow.processor.ProcessorModel.MiddlewareDecl;
 import io.pickleflow.processor.ProcessorModel.OnEventDecl;
 import io.pickleflow.processor.ProcessorModel.ParamDecl;
 import io.pickleflow.processor.ProcessorModel.ParamKind;
 import io.pickleflow.processor.ProcessorModel.ParameterConverterDecl;
 import io.pickleflow.processor.ProcessorModel.StepDecl;
+import io.pickleflow.processor.api.Around;
 import io.pickleflow.processor.api.DataTableConverter;
 import io.pickleflow.processor.api.DataTableType;
 import io.pickleflow.processor.api.DocStringConverter;
@@ -37,18 +40,17 @@ import io.pickleflow.processor.api.DocStringType;
 import io.pickleflow.processor.api.Glue;
 import io.pickleflow.processor.api.GlueScanPackage;
 import io.pickleflow.processor.api.Group;
-import io.pickleflow.processor.api.Middleware;
 import io.pickleflow.processor.api.OnEvent;
 import io.pickleflow.processor.api.ParameterConverter;
 import io.pickleflow.processor.api.ParameterType;
 import io.pickleflow.processor.api.Step;
 import io.pickleflow.processor.api.Where;
+import io.pickleflow.processor.prism.AroundPrism;
 import io.pickleflow.processor.prism.DataTableTypePrism;
 import io.pickleflow.processor.prism.DocStringTypePrism;
 import io.pickleflow.processor.prism.GlueScanPackagePrism;
 import io.pickleflow.processor.prism.GroupPrism;
 import io.pickleflow.processor.prism.MetaPrism;
-import io.pickleflow.processor.prism.MiddlewarePrism;
 import io.pickleflow.processor.prism.OnEventPrism;
 import io.pickleflow.processor.prism.ParameterTypePrism;
 import io.pickleflow.processor.prism.StepPrism;
@@ -121,6 +123,7 @@ final class ModelExtractor {
             "java.math.BigDecimal");
 
     private final Elements elements;
+    private final TagTypeElements tagTypes;
     private final Types types;
     private final Messager messager;
 
@@ -130,7 +133,7 @@ final class ModelExtractor {
     private final Map<String, ParameterConverterDecl> paramConverters = new LinkedHashMap<>();
     private final List<DataTableConverterDecl> dataTableConverters = new ArrayList<>();
     private final List<DocStringConverterDecl> docStringConverters = new ArrayList<>();
-    private final List<MiddlewareDecl> middlewares = new ArrayList<>();
+    private final List<AroundDecl> arounds = new ArrayList<>();
     private final List<OnEventDecl> onEvents = new ArrayList<>();
     private final List<PendingStep> pendingSteps = new ArrayList<>();
     private final List<StepDecl> steps = new ArrayList<>();
@@ -140,7 +143,7 @@ final class ModelExtractor {
     private final Set<String> generatedTypeNames = new HashSet<>();
     private final Set<String> seenGlue = new HashSet<>();
     private final Set<String> seenSteps = new HashSet<>();
-    private final Set<String> seenMiddlewares = new HashSet<>();
+    private final Set<String> seenArounds = new HashSet<>();
     private final Set<String> seenOnEvents = new HashSet<>();
     private final Set<String> seenParamConverters = new HashSet<>();
     private final Set<String> seenDataTableConverters = new HashSet<>();
@@ -152,6 +155,7 @@ final class ModelExtractor {
 
     ModelExtractor(Elements elements, Types types, Messager messager) {
         this.elements = elements;
+        this.tagTypes = new TagTypeElements(elements);
         this.types = types;
         this.messager = messager;
     }
@@ -235,14 +239,14 @@ final class ModelExtractor {
                 extractStepMethod(method);
             }
         }
-        for (Element el : roundEnv.getElementsAnnotatedWith(Middleware.class)) {
+        for (Element el : roundEnv.getElementsAnnotatedWith(Around.class)) {
             if (el instanceof ExecutableElement method && !isEnclosingSelfGenerated(method)) {
-                extractMiddlewareMethod(method);
+                extractAroundMethod(method);
             }
         }
-        for (Element el : roundEnv.getElementsAnnotatedWith(Middleware.List.class)) {
+        for (Element el : roundEnv.getElementsAnnotatedWith(Around.List.class)) {
             if (el instanceof ExecutableElement method && !isEnclosingSelfGenerated(method)) {
-                extractMiddlewareMethod(method);
+                extractAroundMethod(method);
             }
         }
         for (Element el : roundEnv.getElementsAnnotatedWith(OnEvent.class)) {
@@ -310,19 +314,21 @@ final class ModelExtractor {
             List<PendingStep> toResolve = new ArrayList<>(pendingSteps);
             pendingSteps.clear();
 
-            Map<String, List<String>> customParamRegexps = new HashMap<>();
-            for (ParameterConverterDecl conv : paramConverters.values()) {
-                customParamRegexps.put(conv.name(), conv.regexps());
-            }
+            List<io.pickleflow.gherkin.model.step.ParameterType> customParameterTypes = parameterTypes();
 
             for (PendingStep pending : toResolve) {
-                ExpressionCompiler.Result compiled = ExpressionCompiler.compile(pending.pattern(), customParamRegexps);
-                if (!compiled.isSuccess() || compiled.compiled() == null) {
-                    error(Objects.requireNonNullElse(compiled.error(), "Invalid step pattern"), pending.element());
+                boolean regexMode = pending.pattern().startsWith("^") || pending.pattern().endsWith("$");
+                List<String> captures;
+                try {
+                    StepType stepType = regexMode
+                            ? StepType.regex(pending.methodName(), pending.kind(), pending.pattern())
+                            : StepType.of(pending.methodName(), pending.kind(), pending.pattern());
+                    captures = StepMatcher.captures(stepType, customParameterTypes);
+                } catch (IllegalArgumentException e) {
+                    error(Objects.requireNonNullElse(e.getMessage(), "Invalid step pattern"), pending.element());
                     continue;
                 }
-                ExpressionCompiler.Compiled expr = compiled.compiled();
-                List<ParamDecl> boundParams = resolvePendingStepParams(pending, expr);
+                List<ParamDecl> boundParams = resolvePendingStepParams(pending, captures);
                 if (boundParams == null) {
                     continue;
                 }
@@ -332,7 +338,7 @@ final class ModelExtractor {
                         pending.isStatic(),
                         pending.kind(),
                         pending.pattern(),
-                        expr.regexMode(),
+                        regexMode,
                         pending.description(),
                         boundParams,
                         pending.whereQuery(),
@@ -342,8 +348,8 @@ final class ModelExtractor {
         validateGlueVisibility();
     }
 
-    private @Nullable List<ParamDecl> resolvePendingStepParams(PendingStep pending, ExpressionCompiler.Compiled expr) {
-        int captureCount = expr.paramNames().size();
+    private @Nullable List<ParamDecl> resolvePendingStepParams(PendingStep pending, List<String> captures) {
+        int captureCount = captures.size();
         int captureCursor = 0;
         int bodyArgCount = 0;
         String stepPkg = pending.ownerClass().packageName();
@@ -368,7 +374,7 @@ final class ModelExtractor {
                 continue;
             }
             if (captureCursor < captureCount) {
-                String paramName = expr.paramNames().get(captureCursor);
+                String paramName = captures.get(captureCursor);
                 ParameterConverterDecl conv = findParameterConverter(paramName);
                 if (conv != null) {
                     if (!typesCompatible(conv.targetTypeKey(), raw.typeKey())) {
@@ -514,7 +520,7 @@ final class ModelExtractor {
     boolean hasDeclarations() {
         return !metaTags.isEmpty()
                 || !glueClasses.isEmpty()
-                || !middlewares.isEmpty()
+                || !arounds.isEmpty()
                 || !onEvents.isEmpty()
                 || !pendingSteps.isEmpty()
                 || !steps.isEmpty()
@@ -526,7 +532,7 @@ final class ModelExtractor {
     boolean hasGlueDeclarations() {
         return !glueClasses.isEmpty()
                 || !steps.isEmpty()
-                || !middlewares.isEmpty()
+                || !arounds.isEmpty()
                 || !onEvents.isEmpty()
                 || !paramConverters.isEmpty()
                 || metaTags.values().stream().anyMatch(m -> m.fromCurrentCompilation() && m.groupConfig() != null);
@@ -538,6 +544,16 @@ final class ModelExtractor {
 
     @Nullable Element originatingElement(ClassName ownerClass) {
         return originatingElements.get(ownerClass.canonicalName());
+    }
+
+    /** The {@code @ParameterType}s declared so far, as the generated glue registers them. */
+    List<io.pickleflow.gherkin.model.step.ParameterType> parameterTypes() {
+        List<io.pickleflow.gherkin.model.step.ParameterType> types = new ArrayList<>(paramConverters.size());
+        for (ParameterConverterDecl conv : paramConverters.values()) {
+            types.add(io.pickleflow.gherkin.model.step.ParameterType.of(
+                    conv.name(), conv.regexps(), conv.targetTypeQualifiedName()));
+        }
+        return types;
     }
 
     Map<String, ParameterConverterDecl> paramConverters() {
@@ -552,8 +568,8 @@ final class ModelExtractor {
         return docStringConverters;
     }
 
-    List<MiddlewareDecl> middlewares() {
-        return middlewares;
+    List<AroundDecl> arounds() {
+        return arounds;
     }
 
     List<OnEventDecl> onEvents() {
@@ -616,7 +632,7 @@ final class ModelExtractor {
         for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
             if (!StepPrism.getAllInstancesOn(method).isEmpty()
                     || hasMetaStepAnnotation(method)
-                    || !MiddlewarePrism.getAllInstancesOn(method).isEmpty()
+                    || !AroundPrism.getAllInstancesOn(method).isEmpty()
                     || !OnEventPrism.getAllInstancesOn(method).isEmpty()
                     || ParameterTypePrism.isPresent(method)
                     || DataTableTypePrism.isPresent(method)
@@ -643,8 +659,8 @@ final class ModelExtractor {
                 metaTags.put(qName, new MetaTagDecl(
                         existing.annotationClass(),
                         existing.converterClass(),
-                        existing.tagName(),
-                        existing.aliases(),
+                        existing.tagType(),
+                        existing.isTag(),
                         existing.attributes(),
                         existing.groupConfig(),
                         true,
@@ -657,8 +673,13 @@ final class ModelExtractor {
             return;
         }
         ClassName annotationClass = ClassName.get(type);
-        String tagName = (meta == null || meta.value().isEmpty()) ? annotationClass.simpleName() : meta.value();
-        List<String> aliases = meta == null ? List.of() : List.copyOf(meta.aliases());
+        TagType tagType;
+        try {
+            tagType = tagTypes.read(type);
+        } catch (IllegalArgumentException e) {
+            error("Invalid @Meta type " + qName + ": " + e.getMessage(), type);
+            return;
+        }
         List<MetaAttrDecl> attrs = new ArrayList<>();
         for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
             MetaAttrDecl attr = extractMetaAttribute(method);
@@ -677,8 +698,8 @@ final class ModelExtractor {
         metaTags.put(qName, new MetaTagDecl(
                 annotationClass,
                 converterClass,
-                tagName,
-                aliases,
+                tagType,
+                meta != null,
                 List.copyOf(attrs),
                 groupConfig,
                 isLocal,
@@ -688,7 +709,6 @@ final class ModelExtractor {
     private @Nullable MetaAttrDecl extractMetaAttribute(ExecutableElement method) {
         TypeMirror returnType = method.getReturnType();
         String name = method.getSimpleName().toString();
-        AnnotationValue defaultVal = method.getDefaultValue();
         AttrKind kind = classifyAttrKind(returnType);
         if (kind == null) {
             error("Unsupported @Meta attribute type '" + returnType + "' on " + name, method);
@@ -705,10 +725,7 @@ final class ModelExtractor {
                 && dt.asElement() instanceof TypeElement te) {
             nestedMetaQName = te.getQualifiedName().toString();
         }
-        CodeBlock defaultExpr = defaultVal == null
-                ? null
-                : toDefaultCodeBlock(defaultVal, kind, componentType, nestedMetaQName);
-        return new MetaAttrDecl(name, attrType, componentType, kind, defaultExpr, nestedMetaQName);
+        return new MetaAttrDecl(name, attrType, componentType, kind, nestedMetaQName);
     }
 
     private @Nullable AttrKind classifyAttrKind(TypeMirror type) {
@@ -768,188 +785,6 @@ final class ModelExtractor {
             }
             default -> null;
         };
-    }
-
-    private @Nullable CodeBlock toDefaultCodeBlock(
-            AnnotationValue value,
-            AttrKind kind,
-            TypeName componentType,
-            @Nullable String nestedMetaQName) {
-        Object raw = value.getValue();
-        return switch (kind) {
-            case STRING -> CodeBlock.of("$S", String.valueOf(raw));
-            case BOOLEAN, INT -> CodeBlock.of("$L", raw);
-            case CHAR -> raw instanceof Character ch ? charLiteralCodeBlock(ch) : CodeBlock.of("(char) $L", raw);
-            case LONG -> CodeBlock.of("$LL", raw);
-            case DOUBLE -> doubleLiteralCodeBlock(((Number) raw).doubleValue());
-            case FLOAT -> floatLiteralCodeBlock(((Number) raw).floatValue());
-            case SHORT -> CodeBlock.of("(short) $L", raw);
-            case BYTE -> CodeBlock.of("(byte) $L", raw);
-            case ENUM -> raw instanceof VariableElement ve
-                    ? CodeBlock.of("$T.$L", componentType, ve.getSimpleName().toString())
-                    : null;
-            case NESTED_ANNOTATION -> raw instanceof javax.lang.model.element.AnnotationMirror am
-                    ? annotationMirrorToTagExpr(am, nestedMetaQName)
-                    : null;
-            case STRING_ARRAY, BOOLEAN_ARRAY, CHAR_ARRAY, INT_ARRAY, LONG_ARRAY,
-                    DOUBLE_ARRAY, FLOAT_ARRAY, SHORT_ARRAY, BYTE_ARRAY, ENUM_ARRAY -> {
-                if (!(raw instanceof List<?> list)) {
-                    yield null;
-                }
-                List<CodeBlock> items = new ArrayList<>(list.size());
-                for (Object item : list) {
-                    Object itemVal = item instanceof AnnotationValue av ? av.getValue() : item;
-                    switch (kind) {
-                        case STRING_ARRAY -> items.add(CodeBlock.of("$S", String.valueOf(itemVal)));
-                        case BOOLEAN_ARRAY, INT_ARRAY -> items.add(CodeBlock.of("$L", itemVal));
-                        case CHAR_ARRAY -> items.add(itemVal instanceof Character ch
-                                ? charLiteralCodeBlock(ch)
-                                : CodeBlock.of("(char) $L", itemVal));
-                        case LONG_ARRAY -> items.add(CodeBlock.of("$LL", itemVal));
-                        case DOUBLE_ARRAY -> items.add(doubleLiteralCodeBlock(((Number) itemVal).doubleValue()));
-                        case FLOAT_ARRAY -> items.add(floatLiteralCodeBlock(((Number) itemVal).floatValue()));
-                        case SHORT_ARRAY -> items.add(CodeBlock.of("(short) $L", itemVal));
-                        case BYTE_ARRAY -> items.add(CodeBlock.of("(byte) $L", itemVal));
-                        case ENUM_ARRAY -> {
-                            if (itemVal instanceof VariableElement ve) {
-                                items.add(CodeBlock.of("$T.$L", componentType, ve.getSimpleName().toString()));
-                            }
-                        }
-                        default -> {}
-                    }
-                }
-                CodeBlock joined = CodeBlock.join(items, ", ");
-                yield switch (kind) {
-                    case STRING_ARRAY -> CodeBlock.of("new String[] {$L}", joined);
-                    case BOOLEAN_ARRAY -> CodeBlock.of("new boolean[] {$L}", joined);
-                    case CHAR_ARRAY -> CodeBlock.of("new char[] {$L}", joined);
-                    case INT_ARRAY -> CodeBlock.of("new int[] {$L}", joined);
-                    case LONG_ARRAY -> CodeBlock.of("new long[] {$L}", joined);
-                    case DOUBLE_ARRAY -> CodeBlock.of("new double[] {$L}", joined);
-                    case FLOAT_ARRAY -> CodeBlock.of("new float[] {$L}", joined);
-                    case SHORT_ARRAY -> CodeBlock.of("new short[] {$L}", joined);
-                    case BYTE_ARRAY -> CodeBlock.of("new byte[] {$L}", joined);
-                    case ENUM_ARRAY -> CodeBlock.of("new $T[] {$L}", componentType, joined);
-                    default -> throw new IllegalStateException();
-                };
-            }
-            case NESTED_ANNOTATION_ARRAY -> {
-                if (!(raw instanceof List<?> list)) {
-                    yield null;
-                }
-                List<CodeBlock> items = new ArrayList<>(list.size());
-                for (Object item : list) {
-                    Object itemVal = item instanceof AnnotationValue av ? av.getValue() : item;
-                    if (itemVal instanceof javax.lang.model.element.AnnotationMirror am) {
-                        items.add(annotationMirrorToTagExpr(am, nestedMetaQName));
-                    }
-                }
-                yield CodeBlock.of("$T.of($L)", List.class, CodeBlock.join(items, ", "));
-            }
-        };
-    }
-
-    private CodeBlock annotationMirrorToTagExpr(
-            javax.lang.model.element.AnnotationMirror mirror,
-            @Nullable String nestedMetaQName) {
-        MetaTagDecl decl = nestedMetaQName != null ? metaTags.get(nestedMetaQName) : null;
-        String tagName = decl != null
-                ? decl.tagName()
-                : mirror.getAnnotationType().asElement().getSimpleName().toString();
-        var entries = mirror.getElementValues();
-        if (entries.isEmpty()) {
-            return CodeBlock.of("$T.of($S)", Tag.class, tagName);
-        }
-        List<CodeBlock> mapEntries = new ArrayList<>(entries.size());
-        for (var entry : entries.entrySet()) {
-            String key = entry.getKey().getSimpleName().toString();
-            CodeBlock valExpr = annotationValueToPlainExpr(entry.getValue());
-            mapEntries.add(CodeBlock.of("$T.entry($S, $L)", Map.class, key, valExpr));
-        }
-        return CodeBlock.of("$T.of($S, $T.ofEntries($L))",
-                Tag.class, tagName, Map.class, CodeBlock.join(mapEntries, ", "));
-    }
-
-    private CodeBlock annotationValueToPlainExpr(AnnotationValue value) {
-        Object raw = value.getValue();
-        return switch (raw) {
-            case String s -> CodeBlock.of("$S", s);
-            case Boolean b -> CodeBlock.of("$L", b);
-            case Character ch -> charLiteralCodeBlock(ch);
-            case Integer n -> CodeBlock.of("$L", n);
-            case Long n -> CodeBlock.of("$LL", n);
-            case Short n -> CodeBlock.of("(short) $L", n);
-            case Byte n -> CodeBlock.of("(byte) $L", n);
-            case Double n -> doubleLiteralCodeBlock(n);
-            case Float n -> floatLiteralCodeBlock(n);
-            case VariableElement ve -> CodeBlock.of("$S", ve.getSimpleName().toString());
-            case javax.lang.model.element.AnnotationMirror am -> {
-                var entries = am.getElementValues();
-                if (entries.isEmpty()) {
-                    yield CodeBlock.of("$T.of()", Map.class);
-                }
-                List<CodeBlock> mapEntries = new ArrayList<>(entries.size());
-                for (var e : entries.entrySet()) {
-                    mapEntries.add(CodeBlock.of("$T.entry($S, $L)",
-                            Map.class,
-                            e.getKey().getSimpleName().toString(),
-                            annotationValueToPlainExpr(e.getValue())));
-                }
-                yield CodeBlock.of("$T.ofEntries($L)", Map.class, CodeBlock.join(mapEntries, ", "));
-            }
-            case List<?> list -> {
-                List<CodeBlock> items = new ArrayList<>(list.size());
-                for (Object item : list) {
-                    if (item instanceof AnnotationValue av) {
-                        items.add(annotationValueToPlainExpr(av));
-                    }
-                }
-                yield CodeBlock.of("$T.of($L)", List.class, CodeBlock.join(items, ", "));
-            }
-            default -> CodeBlock.of("$S", String.valueOf(raw));
-        };
-    }
-
-    private static CodeBlock charLiteralCodeBlock(char ch) {
-        String escaped = switch (ch) {
-            case '\n' -> "\\n";
-            case '\r' -> "\\r";
-            case '\t' -> "\\t";
-            case '\b' -> "\\b";
-            case '\f' -> "\\f";
-            case '\\' -> "\\\\";
-            case '\'' -> "\\'";
-            default -> (ch >= 32 && ch <= 126)
-                    ? String.valueOf(ch)
-                    : String.format(Locale.ROOT, "\\u%04x", (int) ch);
-        };
-        return CodeBlock.of("'$L'", escaped);
-    }
-
-    private static CodeBlock doubleLiteralCodeBlock(double d) {
-        if (Double.isNaN(d)) {
-            return CodeBlock.of("$T.NaN", Double.class);
-        }
-        if (d == Double.POSITIVE_INFINITY) {
-            return CodeBlock.of("$T.POSITIVE_INFINITY", Double.class);
-        }
-        if (d == Double.NEGATIVE_INFINITY) {
-            return CodeBlock.of("$T.NEGATIVE_INFINITY", Double.class);
-        }
-        return CodeBlock.of("$L", d);
-    }
-
-    private static CodeBlock floatLiteralCodeBlock(float f) {
-        if (Float.isNaN(f)) {
-            return CodeBlock.of("$T.NaN", Float.class);
-        }
-        if (f == Float.POSITIVE_INFINITY) {
-            return CodeBlock.of("$T.POSITIVE_INFINITY", Float.class);
-        }
-        if (f == Float.NEGATIVE_INFINITY) {
-            return CodeBlock.of("$T.NEGATIVE_INFINITY", Float.class);
-        }
-        return CodeBlock.of("$LF", f);
     }
 
     private @Nullable GlueClassDecl extractGlueClass(TypeElement type) {
@@ -1376,23 +1211,23 @@ final class ModelExtractor {
         }
     }
 
-    private void extractMiddlewareMethod(ExecutableElement method) {
+    private void extractAroundMethod(ExecutableElement method) {
         TypeElement owner = enclosingType(method);
         if (owner == null) {
             return;
         }
-        if (!seenMiddlewares.add(methodSignatureKey(owner, method))) {
+        if (!seenArounds.add(methodSignatureKey(owner, method))) {
             return;
         }
         if (method.getModifiers().contains(Modifier.PRIVATE)) {
-            error("@Middleware method must not be private", method);
+            error("@Around method must not be private", method);
             return;
         }
         if (method.getModifiers().contains(Modifier.STATIC)) {
-            error("@Middleware method must not be static", method);
+            error("@Around method must not be static", method);
             return;
         }
-        List<MiddlewarePrism> bindings = MiddlewarePrism.getAllInstancesOn(method);
+        List<AroundPrism> bindings = AroundPrism.getAllInstancesOn(method);
         if (bindings.isEmpty()) {
             return;
         }
@@ -1403,31 +1238,31 @@ final class ModelExtractor {
                 case INVOCATION -> hasInvocation = true;
                 case CONTEXT, OBJECT_FACTORY, FEATURE, SCENARIO, META_TAG -> {}
                 default -> {
-                    error("Unsupported @Middleware parameter '" + param.name()
+                    error("Unsupported @Around parameter '" + param.name()
                             + "' of type " + param.typeKey(), method);
                     return;
                 }
             }
         }
         if (!hasInvocation) {
-            error("@Middleware method must accept a parameter of type io.pickleflow.platform.api.Invocation", method);
+            error("@Around method must accept a parameter of type io.pickleflow.platform.api.Invocation", method);
             return;
         }
-        for (MiddlewarePrism binding : bindings) {
-            Middleware.Scope scope = Middleware.Scope.valueOf(binding.scope());
+        for (AroundPrism binding : bindings) {
+            Around.Scope scope = Around.Scope.valueOf(binding.scope());
             for (ParamDecl param : params) {
-                if (scope == Middleware.Scope.SUITE
+                if (scope == Around.Scope.SUITE
                         && (param.kind() == ParamKind.FEATURE
                                 || param.kind() == ParamKind.SCENARIO
                                 || param.kind() == ParamKind.META_TAG)) {
-                    error("@Middleware(scope = SUITE) cannot inject " + param.typeQualifiedName(), method);
+                    error("@Around(scope = SUITE) cannot inject " + param.typeQualifiedName(), method);
                     return;
                 }
-                if ((scope == Middleware.Scope.FEATURE
-                                || scope == Middleware.Scope.GROUP
-                                || scope == Middleware.Scope.WORKER)
+                if ((scope == Around.Scope.FEATURE
+                                || scope == Around.Scope.GROUP
+                                || scope == Around.Scope.WORKER)
                         && param.kind() == ParamKind.SCENARIO) {
-                    error("@Middleware(scope = " + scope + ") cannot inject Scenario", method);
+                    error("@Around(scope = " + scope + ") cannot inject Scenario", method);
                     return;
                 }
             }
@@ -1437,11 +1272,11 @@ final class ModelExtractor {
                 combine(extractInheritedWhereAndMetaTags(owner), extractWhereAndMetaTags(method)),
                 params);
         ClassName ownerClass = ClassName.get(owner);
-        for (MiddlewarePrism binding : bindings) {
-            middlewares.add(new MiddlewareDecl(
+        for (AroundPrism binding : bindings) {
+            arounds.add(new AroundDecl(
                     ownerClass,
                     method.getSimpleName().toString(),
-                    Middleware.Scope.valueOf(binding.scope()),
+                    Around.Scope.valueOf(binding.scope()),
                     binding.order(),
                     queryAndTags.whereQuery(),
                     queryAndTags.metaTags(),
@@ -1690,7 +1525,7 @@ final class ModelExtractor {
 
     private boolean requiresDiInstantiation(ClassName ownerClass) {
         boolean hasAnyMember = false;
-        for (MiddlewareDecl mw : middlewares) {
+        for (AroundDecl mw : arounds) {
             if (mw.ownerClass().equals(ownerClass)) {
                 return true;
             }

@@ -6,7 +6,7 @@ import io.pickleflow.lang.en.When;
 import io.pickleflow.platform.api.Context;
 import io.pickleflow.platform.api.Invocation;
 import io.pickleflow.processor.api.Glue;
-import io.pickleflow.processor.api.Middleware;
+import io.pickleflow.processor.api.Around;
 import io.pickleflow.processor.api.Where;
 
 import java.util.Map;
@@ -18,7 +18,7 @@ public class CartSteps {
 
     private int currentTotalCents;
 
-    @Middleware(scope = Middleware.Scope.SCENARIO, order = 0)
+    @Around(scope = Around.Scope.SCENARIO, order = 0)
     @Where("@Retry")
     void verifyRetryTag(Retry retry, Context ctx, Invocation next) throws Throwable {
         assertThat(retry.maxAttempts()).isGreaterThanOrEqualTo(2);

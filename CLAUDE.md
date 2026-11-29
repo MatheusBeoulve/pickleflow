@@ -38,8 +38,10 @@ the reflection utilities (`pickleflow-reflect*`), and the core API contracts (`*
 * **Gherkin layering: `pickleflow-gherkin-model` → `pickleflow-gherkin-api` → `pickleflow-gherkin-syntax` → `pickleflow-gherkin`.**
   `pickleflow-gherkin` is the standalone library to read, write, query, interpolate, expand, and surgically edit feature
   files. `pickleflow-gherkin-syntax` is for editors and static analysis on valid or broken text without building the
-  `Feature` model. `pickleflow-gherkin-model` holds pure data records, schemas, dialects, and vocabulary serialization;
-  `pickleflow-gherkin-api` holds the `Gherkin` facade, `DocStringLanguage` SPI, `QueryExpression`, and `Interpolator`.
+  `Feature` model. `pickleflow-gherkin-model` holds pure data records, schemas, dialects, vocabulary serialization, and
+  the rules over the model that any source of it shares (`TagValues`, the query language); `pickleflow-gherkin-api`
+  holds the `Gherkin` facade, `DocStringLanguage` SPI, and `Interpolator`. Queries match the model as given and never
+  evaluate values: interpolation (`Interpolator`) happens before, so the model needs no `expression-api`.
 * **Everything users contribute is a Java type.** Dialects, `@Meta` tag types, and step bindings are defined by users as
   Java types. Never invent a parallel, hand-written schema format. `@Meta` types are found by scanning (ClassGraph in
   `pickleflow-gherkin-jvm`), not registration; `@Meta` lives in `pickleflow-gherkin-model`. Derived data (`TagType` and
@@ -73,11 +75,15 @@ the reflection utilities (`pickleflow-reflect*`), and the core API contracts (`*
 * **Tag types are data.** Checks, completion, and hovers read `TagType` records, never `Class`; the rules for tag values
   are `TagValues` (`pickleflow-gherkin-model`), shared by editors, validation, and `TagBinder`. Readers of tag types
   must pass `TagTypeReaderContract`.
-* **Isolated nodes, fail-fast steps.** `DefaultSuite.run` isolates each child `TestNode` (a failure is reported on it
-  and its siblings still run) while a suite's plain actions (steps) stop at their first failure; `proceed` keeps
-  invocation semantics and rethrows the first failure. Integrations observe a run through `NodeEvent`s published to
-  the events of the context passed to `run(Context, Predicate<TestNode>)` and filter it with that predicate; they
-  never re-implement scheduling (the JUnit engine only maps nodes to descriptors).
+* **Isolated nodes, fail-fast steps.** `DefaultSuite.run` isolates each child `Node` (a failure is reported on it and
+  its siblings still run) while a suite's plain actions (steps) stop at their first failure. Middlewares always run and
+  only actions are cut short: later actions still pass through `aroundEach` but are not run, and the failure reaches
+  `aroundWorker` and `around`; `proceed` keeps invocation semantics and rethrows the first failure. Integrations observe
+  a run through `NodeEvent`s published to the events of the context passed to `run(Context, Predicate<Node>)` and filter
+  it with that predicate; they never re-implement scheduling (the JUnit engine only maps nodes to descriptors).
+* **One copy of each rule.** Build tools (the processor, future LSP/CLI) call the Gherkin modules' rules
+  (`StepMatcher`, `Queries`, `TagValues`, `GherkinLanguage`) and never re-implement them; when a rule is missing, add
+  it to the owning module.
 * **Tests live with the code they test.** Tests that only touch `pickleflow-gherkin-model` types belong in
   `pickleflow-gherkin-model`, not in downstream modules.
 * **Reproducible generated code.** Processor output carries no timestamps (`@Generated` has `value` and `comments`
@@ -98,40 +104,58 @@ the reflection utilities (`pickleflow-reflect*`), and the core API contracts (`*
 * `pickleflow-expression-api` (`io.pickleflow.expression.api`): `ExpressionEngine`, `ExpressionContext` (`variable`,
   `bean`, `restricted`), and `ExpressionException`. Portable, zero non-JSpecify dependencies.
 * `pickleflow-injection-api` (`io.pickleflow.injection.api`): minimal scoped `ObjectFactory` (`get`, `register`,
-  `openScope`, `close`) and `InjectionException`. Portable, zero non-JSpecify dependencies.
+  `registerFactory` for zero-reflection construction, `openScope`, `close`) and `InjectionException`. Portable, zero
+  non-JSpecify dependencies.
 * `pickleflow-platform-api` (`io.pickleflow.platform.api`): minimal composable execution and pub/sub contracts:
-  `Invocation`, `TestNode`, `@ExecutableSpecification`, `Specification` (`SpecificationProvider` SPI), `Suite`
-  (`around`, `aroundWorker`, `aroundEach`, `add`, `run`), `SuiteFactory` (`serial`, `parallel`, `pool`), `Middleware`,
-  `Context` (`name`, `configuration`, `objects`, `expressions`, `events`), `Status` (`PASSED`, `FAILED`, `SKIPPED`,
-  `PENDING`), `Event`, `EventPublisher`, and `EventSource`. Portable (outside JVM `ServiceLoader` entry point
-  `Specification.builder`), depends only on `config-api`, `expression-api`, and `injection-api`.
-* `pickleflow-processor-api` (`io.pickleflow.processor.api`): compile-time APT bridge annotations (`@Group`,
-  `@Glue`, `@GlueScanPackage`, `@Where`, `@Step`, `@Middleware`, `@OnEvent`, `@ParameterType`, `@DataTableType`,
-  `@DocStringType`), `SpecificationEvent`, `Converter`s (`ParameterConverter`, `DataTableConverter`,
-  `DocStringConverter`, `TagConverter`), `GlueProvider`, `GlueDefinition`, `StepCall`, and `ScopeTarget`. Portable,
-  depends on `gherkin-model`, `gherkin-api`, and `platform-api`.
+  `Invocation`, `Node`, `Suite` (`around`, `aroundWorker`, `aroundEach`, `add`,
+  `run`), `SuiteFactory` (`serial`, `parallel`, `pool`), `Middleware`, `Context` (`name`, `configuration`, `objects`,
+  `expressions`, `events`), `Status` (`PASSED`, `FAILED`, `SKIPPED`, `PENDING`), `PendingException`, `Event`,
+  `EventPublisher`, and `EventSource`. Knows nothing of Gherkin: a leaf node is a one-step suite. Portable, depends
+  only on `config-api`, `expression-api`, and `injection-api`.
+* `pickleflow-processor-api` (`io.pickleflow.processor.api`): compile-time APT bridge annotations (`@Group`, `@Glue`,
+  `@GlueScanPackage`, `@Where`, `@Step`, `@Around`, `@OnEvent`, `@ParameterType`, `@DataTableType`, `@DocStringType`),
+  `SpecificationEvent`, `UndefinedStepException`, `Specification` (`SpecificationProvider` SPI), `Converter`s
+  (`ParameterConverter`, `DataTableConverter`, `DocStringConverter`, `TagConverter`), `GlueProvider` (`definition()`
+  data, `wire(scope, suite, target)` applying its `@Around` methods and glue scopes to each tree node,
+  `subscribe(events, objects)` subscribing its `@OnEvent` methods), `GlueDefinition` (data only: parameter types,
+  `GroupTagBinding`s, `StepBinding`s with `StepInvoker`; `Builder.include` merges), `StepCall`, and `ScopeTarget` (the
+  node being wired: `matches(where)`, `inGroup(type)`, `groupTag`, `requireTag`). Portable (outside JVM `ServiceLoader`
+  entry point `Specification.builder`), depends on `gherkin-model`, `gherkin-api`, and `platform-api`.
 * `pickleflow-platform` (`io.pickleflow.platform`): default execution runtime (`DefaultSpecificationBuilder`,
   `DefaultSpecificationProvider`, indexed `GherkinSuiteAssembler` with O(1) literal dispatch, kind-partitioned
   `StepMatcher`s and a bounded match cache, `DefaultSuite` (`statusOf`), `NodeEvent`, `DefaultSuiteFactory`,
-  `DefaultEventBus`, `PropertiesConfiguration`, recursive file/folder `FeatureLoader`, `ObjectFactories`,
-  `PickleFlowRunner`). Depends only on `processor-api`, `gherkin`, and `org.opentest4j` (failed assumptions map to
-  `SKIPPED` by type, never by class-name strings).
+  `DefaultEventBus`, `PropertiesConfiguration` and layered `CompositeConfiguration`, recursive file/folder
+  `FeatureLoader`, `ObjectFactories`, `PickleFlowRunner` (`subscribeListeners` lets every provider subscribe). The
+  runtime builds the tree (features, rules, group buckets, scenarios, steps, `SpecificationEvent`s, step matching) and
+  calls each provider's `wire` per node; it never interprets `@Around` or `@OnEvent`. Depends only on `processor-api`,
+  `gherkin`, and `org.opentest4j` (failed assumptions map to `SKIPPED` by type, never by class-name strings).
 * `pickleflow-processor` (`io.pickleflow.processor`): Java 21 JPMS compile-time annotation processor
-  (`PickleFlowProcessor`, `ModelExtractor`, `ExpressionCompiler`, `WhereCompiler`, `GlueGenerator`,
-  `TagConverterGenerator`), generating thin zero-reflection per-class glue wiring (`$<Owner>_Glue$`,
-  `$<Meta>_TagConverter$`) and `META-INF/services` registrations via Palantir JavaPoet. Depends on `processor-api`,
-  `gherkin`, and `com.palantir.javapoet`.
+  (`PickleFlowProcessor`, `ModelExtractor`, `TagTypeElements`, `GlueGenerator`, `TagConverterGenerator`,
+  `FeatureChecks`), generating per-class glue that orchestrates itself through `platform-api` (`$<Owner>_Glue$`: a
+  static `DEFINITION`, `wire` mapping each `@Around` to `around`/`aroundWorker`/`aroundEach` and registering the glue
+  class in each scenario scope, `subscribe`, a `create(ObjectFactory)` per glue class, and private `instance` lookups)
+  and tag converters
+  (`$<Meta>_TagConverter$` embedding its `TagType` as `TYPE` and binding through `TagValues`) plus
+  `META-INF/services` registrations via Palantir JavaPoet. It reuses the Gherkin rules instead of copying them: step
+  patterns through `StepMatcher.captures`, `@Where` through `Queries.parse` (emitted as `WHERE_n = Queries.parse(...)`
+  constants), and tag
+  types through `TagTypeElements` (passes `TagTypeReaderContract`). With `-Apickleflow.features=<dirs>`,
+  `FeatureChecks` runs `GherkinLanguage.diagnostics` over those `.feature` files against the compilation's glue and
+  reports each problem as a warning (pass it to the `default-testCompile` execution, whose `compilerArgs` the parent
+  POM overrides). Depends on `processor-api`, `gherkin`, `reflect-api`, and `com.palantir.javapoet`.
 * `pickleflow-junit-jupiter` (`io.pickleflow.junit.jupiter`): JUnit Platform `TestEngine` (`PickleFlowTestEngine`)
-  discovering `@ExecutableSpecification` factory methods returning `Stream<TestNode>`, mapping `DefaultSuite` trees to
-  descriptors, and reporting `DefaultSuite.run` through its `NodeEvent`s. Depends on `platform` and
-  `junit-platform-engine`.
+  discovering methods annotated with its own `@ExecutableSpecification` (no-arg factories returning `Stream<Node>`),
+  mapping `DefaultSuite` trees to descriptors, and reporting `DefaultSuite.run` through its `NodeEvent`s; glue listeners
+  come from `PickleFlowRunner.subscribeListeners`. Depends on `platform` and `junit-platform-engine` (never on glue
+  types).
 * `pickleflow-lang` / `pickleflow-en` (`io.pickleflow.lang.en`): English `@Given`, `@When`, `@Then`, `@And`, `@But`
   annotations over `@Step`.
 * `pickleflow-extensions` / `pickleflow-picocontainer` (`io.pickleflow.picocontainer`): PicoContainer-backed scoped
   `ObjectFactory` registered via `ServiceLoader`.
 * `pickleflow-starters` / `pickleflow-starter`: zero-code dependency bundle exposing only `platform-api`,
-  `processor-api`, and `en` at compile scope while keeping `platform`, `junit-jupiter`, and `picocontainer` at
-  `runtime` scope (`pickleflow-processor` is configured in `annotationProcessorPaths` / `testAnnotationProcessor`).
+  `processor-api`, `en`, and `junit-jupiter` (for `@ExecutableSpecification`) at compile scope while keeping
+  `platform` and `picocontainer` at `runtime` scope (`pickleflow-processor` is configured in
+  `annotationProcessorPaths` / `testAnnotationProcessor`).
 * `pickleflow-tests` / `pickleflow-starter-test`: end-to-end verification suite running specs against
   `pickleflow-starter` via both JUnit Platform `PickleFlowTestEngine` and `PickleFlowRunner`.
 * `pickleflow-gherkin-model` (`io.pickleflow.gherkin.model` and subpackages): pure Extended Gherkin data model and
@@ -144,9 +168,12 @@ the reflection utilities (`pickleflow-reflect*`), and the core API contracts (`*
   * `tag`: `@Meta`, `MetaTarget`, `MetaTagException`, `MetaTagViolation`, `EffectiveTags`, `TagType`, `TagAttribute`,
     `AttributeType`, `TagValues`.
   * `vocabulary`: `GherkinVocabulary`, `Vocabularies` (bounded plain-data codec, `FORMAT = 1`), `VocabularyProblem`.
+  * `query`: `QueryExpression` (`matches` alone), `QueryExpressions` (`and`, `or`, `not`), `QueryTarget`,
+    `ModelQueryTarget`, `QuerySyntaxException`, the Query Language (`Queries`, `QueryLanguageParser`, `QueryText`, tag,
+    name, kind and file expressions), and fluent `FeatureQuery`/`ScenarioQuery`/`TagQuery`.
 * `pickleflow-gherkin-api` (`io.pickleflow.gherkin.api`; depends on `gherkin-model` and `expression-api`):
-  `Gherkin` facade, `GherkinSyntaxException`, `DocStringLanguage`, `DocStringLanguages`, `QueryExpression` (and
-  combinators), `QueryTarget`, `QuerySyntaxException`, and `Interpolator`. Test jar publishes `TagTypeReaderContract`.
+  `Gherkin` facade, `GherkinSyntaxException`, `DocStringLanguage`, `DocStringLanguages`, and `Interpolator`. Test jar
+  publishes `TagTypeReaderContract`.
 * `pickleflow-gherkin-syntax` (`io.pickleflow.gherkin.syntax` and `.tag`; depends on `pickleflow-gherkin-api` alone):
   lossless, error-tolerant Extended Gherkin for editors and static analysis:
   * `GherkinLexer` (restartable `int`-state lexer), `GherkinSyntaxParser` (`SyntaxTree` and `TreeSink` streaming),
@@ -158,8 +185,8 @@ the reflection utilities (`pickleflow-reflect*`), and the core API contracts (`*
 * `pickleflow-gherkin` (`io.pickleflow.gherkin` and subpackages; depends on `pickleflow-gherkin-api` and
   `pickleflow-gherkin-syntax`): standalone Gherkin library:
   * `DefaultGherkin`, `GherkinParser` (`GherkinAssembler`), `GherkinWriter`, `GherkinDocument` (surgical text-preserving
-    edits returning cumulative `List<TextEdit>`), `Outlines`, `DocStrings`, `TagSyntax`, `DefaultInterpolator`, and
-    `query` (`Queries`, `QueryLanguageParser`, `QueryText`, `ModelQueryTarget`, fluent `FeatureQuery`/`ScenarioQuery`/`TagQuery`).
+    edits returning cumulative `List<TextEdit>`), `Outlines`, `DocStrings`, `TagSyntax`, and
+    `DefaultInterpolator` (`Gherkin.query` and `scenarios` delegate to `gherkin-model`'s `Queries`).
 * `pickleflow-gherkin-jvm` (`io.pickleflow.gherkin.jvm`; depends on `pickleflow-gherkin-api`, `pickleflow-reflect`, and
   ClassGraph): `TagTypes`, `ClassFileTagTypes`, `ClasspathFingerprint`, `ClasspathVocabulary` (`scan`, `scanIfChanged`,
   `cached`), `TagBinder`, and `MetaQueries`.
@@ -190,7 +217,8 @@ in step.
 * **Annotation reflection** goes through `pickleflow-reflect` (`Annotations`, `AnnotationAttributes`), never raw
   `isAnnotationPresent` or uncached reflection; no `spring-core`.
 * **API modules stay implementation-free**: core contracts do not depend on concrete runtime frameworks, loggers, or
-  extensions.
+  extensions, and API interfaces declare abstract methods only (no `static` or `default` methods); behavior lives in
+  the implementing module.
 
 ---
 

@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -124,6 +125,11 @@ class ObjectFactoryTest {
         public <T> void register(Class<T> type, String name, T instance) {
             ensureOpen();
             byName.put(new NamedKey(type, name), type.cast(instance));
+        }
+
+        @Override
+        public <T> void registerFactory(Class<T> type, Function<? super ObjectFactory, ? extends T> factory) {
+            register(type, factory.apply(this));
         }
 
         @Override

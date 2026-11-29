@@ -4,14 +4,14 @@ import io.pickleflow.config.api.Configuration;
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.injection.api.ObjectFactory;
+import io.pickleflow.platform.PickleFlowRunner;
 import io.pickleflow.platform.api.Context;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.EventPublisher;
 import io.pickleflow.platform.api.EventSource;
-import io.pickleflow.platform.api.Specification;
+import io.pickleflow.processor.api.Specification;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.Suite;
-import io.pickleflow.processor.api.GlueProvider;
 import io.pickleflow.processor.api.SpecificationEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.platform.engine.TestEngine;
@@ -96,9 +96,7 @@ class StarterVerificationTest {
 
         try (ObjectFactory objects = ServiceLoader.load(ObjectFactory.class).findFirst().orElseThrow()) {
             objects.register(RunRecorder.class, recorder);
-            for (GlueProvider provider : ServiceLoader.load(GlueProvider.class)) {
-                provider.definition().registerEvents(events, objects);
-            }
+            PickleFlowRunner.subscribeListeners(StarterVerificationTest.class.getClassLoader(), events, objects);
 
             Suite suite = Specification.builder("CheckoutStarterSuite")
                     .features("classpath:features/checkout.feature")

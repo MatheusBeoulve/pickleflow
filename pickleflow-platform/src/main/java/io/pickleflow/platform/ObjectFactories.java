@@ -23,10 +23,6 @@ public final class ObjectFactories {
 
     private ObjectFactories() {}
 
-    interface FactoryCapable {
-        void registerFactory(Class<?> type, Function<ObjectFactory, ?> factory);
-    }
-
     /**
      * Creates a fresh root {@link ObjectFactory} from {@link ServiceLoader} (for example {@code PicoObjectFactory}),
      * falling back to an in-memory scoped map factory when no provider is registered.
@@ -43,12 +39,12 @@ public final class ObjectFactories {
                 .orElseGet(() -> new MapObjectFactory(null));
     }
 
-    private static final class MapObjectFactory implements ObjectFactory, FactoryCapable {
+    private static final class MapObjectFactory implements ObjectFactory {
 
         private final @Nullable MapObjectFactory parent;
         private final Map<Class<?>, Object> byType = new ConcurrentHashMap<>();
         private final Map<String, Object> byName = new ConcurrentHashMap<>();
-        private final Map<Class<?>, Function<ObjectFactory, ?>> factories = new ConcurrentHashMap<>();
+        private final Map<Class<?>, Function<? super ObjectFactory, ?>> factories = new ConcurrentHashMap<>();
         private final Set<Class<?>> registeredTypes = ConcurrentHashMap.newKeySet();
         private final ThreadLocal<Set<Class<?>>> instantiating = ThreadLocal.withInitial(LinkedHashSet::new);
 
@@ -63,7 +59,7 @@ public final class ObjectFactories {
             if (found != null) {
                 return Optional.of(type.cast(found));
             }
-            Function<ObjectFactory, ?> factory = factories.get(type);
+            Function<? super ObjectFactory, ?> factory = factories.get(type);
             if (factory != null) {
                 return Optional.of(instantiateWithFactory(type, factory));
             }
@@ -73,7 +69,7 @@ public final class ObjectFactories {
             return parent != null ? parent.get(type) : Optional.empty();
         }
 
-        private <T> T instantiateWithFactory(Class<T> type, Function<ObjectFactory, ?> factory) {
+        private <T> T instantiateWithFactory(Class<T> type, Function<? super ObjectFactory, ?> factory) {
             Set<Class<?>> active = instantiating.get();
             if (!active.add(type)) {
                 throw new InjectionException("Circular dependency while instantiating " + type.getName());
@@ -143,7 +139,7 @@ public final class ObjectFactories {
         }
 
         @Override
-        public void registerFactory(Class<?> type, Function<ObjectFactory, ?> factory) {
+        public <T> void registerFactory(Class<T> type, Function<? super ObjectFactory, ? extends T> factory) {
             Objects.requireNonNull(type, "type");
             Objects.requireNonNull(factory, "factory");
             if (!hasBinding(type)) {

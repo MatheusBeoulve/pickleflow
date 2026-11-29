@@ -7,7 +7,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Marks a class as an Extended Gherkin glue container supplying {@link Step}, {@link Middleware}, {@link OnEvent}, or
+ * Marks a class as an Extended Gherkin glue container supplying {@link Step}, {@link Around}, {@link OnEvent}, or
  * converter declarations for compile-time wiring.
  */
 @Documented
