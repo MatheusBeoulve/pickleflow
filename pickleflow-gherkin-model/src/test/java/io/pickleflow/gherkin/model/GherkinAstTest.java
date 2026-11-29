@@ -1,17 +1,5 @@
-package io.pickleflow.gherkin.api;
+package io.pickleflow.gherkin.model;
 
-import io.pickleflow.gherkin.model.Background;
-import io.pickleflow.gherkin.model.Comment;
-import io.pickleflow.gherkin.model.DataTable;
-import io.pickleflow.gherkin.model.DocString;
-import io.pickleflow.gherkin.model.Examples;
-import io.pickleflow.gherkin.model.Feature;
-import io.pickleflow.gherkin.model.Rule;
-import io.pickleflow.gherkin.model.Scenario;
-import io.pickleflow.gherkin.model.StepKeyword;
-import io.pickleflow.gherkin.model.StepNode;
-import io.pickleflow.gherkin.model.Tag;
-import io.pickleflow.gherkin.model.Word;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

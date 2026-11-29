@@ -309,7 +309,7 @@ public final class DefaultSpecificationBuilder implements Specification.Builder 
             } finally {
                 try {
                     Instant ended = Instant.now();
-                    Status status = ExecutionOutcomes.classifyFailure(failure);
+                    Status status = DefaultSuite.statusOf(failure);
                     effectiveCtx.events().publish(new SpecificationEvent.SuiteFinished(
                             ended, suiteName, finalFeatures, status, Duration.between(started, ended), failure));
                 } finally {

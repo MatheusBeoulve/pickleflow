@@ -47,12 +47,13 @@ public sealed interface SpecificationEvent extends Event
     }
 
     /**
-     * Emitted after a specification suite finishes executing.
+     * Emitted after a specification suite finishes executing. Its status covers the suite's own middlewares only;
+     * scenario outcomes are reported by {@link ScenarioFinished}.
      *
      * @param timestamp event instant
      * @param suite     suite name
      * @param features  features included in the suite
-     * @param status    terminal suite outcome
+     * @param status    outcome of the suite's own middlewares
      * @param duration  elapsed execution duration
      * @param failure   failure cause, or {@code null} when not failed
      */
@@ -89,11 +90,12 @@ public sealed interface SpecificationEvent extends Event
     }
 
     /**
-     * Emitted after a {@link Feature} finishes executing.
+     * Emitted after a {@link Feature} finishes executing. Its status covers the feature's own middlewares only;
+     * scenario outcomes are reported by {@link ScenarioFinished}.
      *
      * @param timestamp event instant
      * @param feature   target feature
-     * @param status    terminal feature outcome
+     * @param status    outcome of the feature's own middlewares
      * @param duration  elapsed execution duration
      * @param failure   failure cause, or {@code null} when not failed
      */

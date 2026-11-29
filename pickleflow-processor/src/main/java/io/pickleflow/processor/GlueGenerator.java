@@ -93,8 +93,7 @@ final class GlueGenerator {
 
     static List<GeneratedGlue> generateAll(
             ModelExtractor model,
-            boolean emitGenerated,
-            @Nullable String generatedDate) {
+            boolean emitGenerated) {
         Map<String, OwnerUnit> units = partitionByOwner(model);
         List<GeneratedGlue> generated = new ArrayList<>(units.size());
         for (OwnerUnit unit : units.values()) {
@@ -109,7 +108,7 @@ final class GlueGenerator {
             }
             generated.add(new GeneratedGlue(
                     unit.qualifiedGeneratedName(),
-                    generateUnit(unit, model, needsDi, emitGenerated, generatedDate)));
+                    generateUnit(unit, model, needsDi, emitGenerated)));
         }
         return List.copyOf(generated);
     }
@@ -212,15 +211,14 @@ final class GlueGenerator {
             OwnerUnit unit,
             ModelExtractor model,
             boolean needsDi,
-            boolean emitGenerated,
-            @Nullable String generatedDate) {
+            boolean emitGenerated) {
         Constants constants = analyzeConstants(unit, model);
 
         TypeSpec.Builder typeBuilder = TypeSpec.classBuilder(unit.simpleGeneratedName())
                 .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
                 .addSuperinterface(GlueProvider.class);
         AnnotationSpec generatedAnnotation = PickleFlowProcessor.generatedAnnotation(
-                emitGenerated, generatedDate, unit.ownerClass.canonicalName());
+                emitGenerated, unit.ownerClass.canonicalName());
         if (generatedAnnotation != null) {
             typeBuilder.addAnnotation(generatedAnnotation);
         }

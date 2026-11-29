@@ -214,7 +214,7 @@ class PickleFlowProcessorTest {
                     .doesNotContain("null,")
                     .contains("import javax.annotation.processing.Generated;")
                     .contains("value = \"io.pickleflow.processor.PickleFlowProcessor\"")
-                    .containsPattern("date = \"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z\"")
+                    .doesNotContain("date =")
                     .contains("comments = \"Generated from com.example.CheckoutGlue\"")
                     .contains("private static final GlueDefinition DEFINITION = GlueDefinition.builder()")
                     .contains("return DEFINITION;")
@@ -233,7 +233,7 @@ class PickleFlowProcessorTest {
             assertThat(browserSource)
                     .contains("import javax.annotation.processing.Generated;")
                     .contains("value = \"io.pickleflow.processor.PickleFlowProcessor\"")
-                    .containsPattern("date = \"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z\"")
+                    .doesNotContain("date =")
                     .contains("comments = \"Generated from com.example.Browser\"")
                     .contains("private static final GlueDefinition DEFINITION = GlueDefinition.builder()")
                     .contains("Browser.class")
@@ -244,7 +244,7 @@ class PickleFlowProcessorTest {
             assertThat(retryConverterSource)
                     .contains("import javax.annotation.processing.Generated;")
                     .contains("value = \"io.pickleflow.processor.PickleFlowProcessor\"")
-                    .containsPattern("date = \"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z\"")
+                    .doesNotContain("date =")
                     .contains("comments = \"Generated from com.example.Retry\"")
                     .contains("tag.attribute(\"maxAttempts\")")
                     .contains("int maxAttempts =")
@@ -361,7 +361,7 @@ class PickleFlowProcessorTest {
 
         try (CompilationHarness.Result result = CompilationHarness.compile(
                 tempDir,
-                List.of("-A" + PickleFlowProcessor.OPT_SUPPRESS_GENERATED_TIMESTAMP + "=true"),
+                List.of(),
                 pkgInfo,
                 scannedSteps)) {
             assertThat(result.errorMessages()).isEmpty();

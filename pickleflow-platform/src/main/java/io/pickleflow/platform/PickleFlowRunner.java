@@ -133,7 +133,7 @@ public final class PickleFlowRunner {
             Status aggregate = Status.PASSED;
             for (TestNode node : collected) {
                 Status outcome = node.run(rootContext);
-                aggregate = combineStatus(aggregate, outcome);
+                aggregate = DefaultSuite.combine(aggregate, outcome);
             }
             return aggregate;
         }
@@ -191,19 +191,6 @@ public final class PickleFlowRunner {
             }
         };
         return new DefaultContext(name, config, objects, expressions, events);
-    }
-
-    private static Status combineStatus(Status current, Status next) {
-        if (next == Status.FAILED || current == Status.FAILED) {
-            return Status.FAILED;
-        }
-        if (next == Status.PENDING || current == Status.PENDING) {
-            return Status.PENDING;
-        }
-        if (next == Status.SKIPPED && current == Status.PASSED) {
-            return Status.SKIPPED;
-        }
-        return current;
     }
 
     private static List<Method> findSpecMethods(Class<?> specClass) {

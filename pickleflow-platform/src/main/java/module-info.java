@@ -8,6 +8,7 @@ module io.pickleflow.platform {
     requires transitive io.pickleflow.processor.api;
     requires transitive io.pickleflow.gherkin;
     requires transitive org.jspecify;
+    requires org.opentest4j;
 
     exports io.pickleflow.platform;
 

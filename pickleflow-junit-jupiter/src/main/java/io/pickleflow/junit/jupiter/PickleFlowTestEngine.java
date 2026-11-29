@@ -5,14 +5,13 @@ import io.pickleflow.config.api.Configuration;
 import io.pickleflow.injection.api.ObjectFactory;
 import io.pickleflow.platform.DefaultEventBus;
 import io.pickleflow.platform.DefaultSuite;
-import io.pickleflow.platform.ExecutionOutcomes;
+import io.pickleflow.platform.NodeEvent;
 import io.pickleflow.platform.NodeMetadata;
 import io.pickleflow.platform.ObjectFactories;
 import io.pickleflow.platform.PickleFlowRunner;
 import io.pickleflow.platform.PlatformConfigurationContext;
 import io.pickleflow.platform.api.Context;
 import io.pickleflow.platform.api.ExecutableSpecification;
-import io.pickleflow.platform.api.Invocation;
 import io.pickleflow.platform.api.TestNode;
 import io.pickleflow.processor.api.GlueProvider;
 import org.jspecify.annotations.Nullable;
@@ -42,6 +41,7 @@ import org.junit.platform.engine.support.descriptor.FilePosition;
 import org.junit.platform.engine.support.descriptor.FileSource;
 import org.junit.platform.engine.support.descriptor.MethodSource;
 import org.junit.platform.engine.support.descriptor.UriSource;
+import org.opentest4j.TestAbortedException;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -57,12 +57,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.Set;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 /**
@@ -368,9 +362,6 @@ public final class PickleFlowTestEngine implements TestEngine {
             } else if (entry.invocation() instanceof TestNode childNode) {
                 UniqueId leafId = parentDesc.getUniqueId().append("test", childNode.name() + "#" + idx);
                 parentDesc.addChild(new TestLeafDescriptor(leafId, childNode.name(), childNode, null));
-            } else {
-                UniqueId leafId = parentDesc.getUniqueId().append("test", entry.name() + "#" + idx);
-                parentDesc.addChild(new TestLeafDescriptor(leafId, entry.name(), entry.invocation(), null));
             }
         }
     }
@@ -437,11 +428,16 @@ public final class PickleFlowTestEngine implements TestEngine {
                     methodDesc.junitConfig(),
                     rootObjects,
                     events);
+            IdentityHashMap<TestNode, NodeDescriptor> descriptors = new IdentityHashMap<>();
+            DefaultSuite root = new DefaultSuite(rootContext.name(), 1);
             for (TestDescriptor child : methodDesc.getChildren()) {
                 if (child instanceof NodeDescriptor node) {
-                    executeNodeDescriptor(node, rootContext, listener);
+                    collectDescriptors(node, descriptors);
+                    root = (DefaultSuite) root.add(node.node());
                 }
             }
+            events.subscribe(NodeEvent.class, Integer.MIN_VALUE, event -> report(event, descriptors, listener));
+            root.run(rootContext, descriptors::containsKey);
         } catch (Throwable err) {
             failure = err;
         }
@@ -450,440 +446,35 @@ public final class PickleFlowTestEngine implements TestEngine {
                 : toTestExecutionResult(failure));
     }
 
-    private static void executeNodeDescriptor(
-            NodeDescriptor node,
-            Context parentContext,
+    private static void collectDescriptors(NodeDescriptor node, IdentityHashMap<TestNode, NodeDescriptor> descriptors) {
+        descriptors.put(node.node(), node);
+        for (TestDescriptor child : node.getChildren()) {
+            if (child instanceof NodeDescriptor childNode) {
+                collectDescriptors(childNode, descriptors);
+            }
+        }
+    }
+
+    private static void report(
+            NodeEvent event,
+            IdentityHashMap<TestNode, NodeDescriptor> descriptors,
             EngineExecutionListener listener) {
-        switch (node) {
-            case SuiteNodeDescriptor suiteDesc -> executeSuiteDescriptor(suiteDesc, parentContext, listener);
-            case TestLeafDescriptor leafDesc -> executeLeafDescriptor(leafDesc, parentContext, listener);
-        }
-    }
-
-    private static void executeLeafDescriptor(
-            TestLeafDescriptor leafDesc,
-            Context parentContext,
-            EngineExecutionListener listener) {
-        listener.executionStarted(leafDesc);
-        try (ObjectFactory leafScope = parentContext.objects().openScope()) {
-            Context leafCtx = DefaultSuite.namedContext(parentContext, leafDesc.getDisplayName(), leafScope);
-            leafDesc.invocation().proceed(leafCtx);
-            listener.executionFinished(leafDesc, TestExecutionResult.successful());
-        } catch (Throwable err) {
-            listener.executionFinished(leafDesc, toTestExecutionResult(err));
-        }
-    }
-
-    private static void executeSuiteDescriptor(
-            SuiteNodeDescriptor descriptor,
-            Context parentContext,
-            EngineExecutionListener listener) {
-        DefaultSuite suite = descriptor.suite();
-        if (descriptor.getType() == TestDescriptor.Type.TEST) {
-            executeScenarioLeafSuite(descriptor, suite, parentContext, listener);
+        NodeDescriptor descriptor = descriptors.get(event.node());
+        if (descriptor == null) {
             return;
         }
-
-        boolean[] started = {false};
-        Throwable containerFailure = null;
-        try (ObjectFactory containerScope = parentContext.objects().openScope()) {
-            Context containerCtx = DefaultSuite.namedContext(parentContext, suite.name(), containerScope);
-            DefaultSuite.chain(suite.suiteMiddlewares(), ctx -> {
-                started[0] = true;
-                listener.executionStarted(descriptor);
-                if (suite.executionGroups().isEmpty()) {
-                    runChildDescriptors(descriptor, suite, ctx, listener);
-                } else {
-                    runExecutionGroups(descriptor, suite, ctx, listener);
-                }
-            }).proceed(containerCtx);
-        } catch (Throwable err) {
-            containerFailure = err;
+        switch (event) {
+            case NodeEvent.Started started -> listener.executionStarted(descriptor);
+            case NodeEvent.Skipped skipped -> listener.executionSkipped(descriptor, "Skipped by middleware");
+            case NodeEvent.Finished finished -> listener.executionFinished(descriptor,
+                    finished.failure() == null
+                            ? TestExecutionResult.successful()
+                            : toTestExecutionResult(finished.failure()));
         }
-        if (!started[0]) {
-            if (containerFailure == null) {
-                listener.executionSkipped(descriptor, "Skipped by suite middleware");
-            } else {
-                listener.executionStarted(descriptor);
-                listener.executionFinished(descriptor, toTestExecutionResult(containerFailure));
-            }
-        } else {
-            listener.executionFinished(descriptor, containerFailure == null
-                    ? TestExecutionResult.successful()
-                    : toTestExecutionResult(containerFailure));
-        }
-    }
-
-    private static void executeScenarioLeafSuite(
-            SuiteNodeDescriptor descriptor,
-            DefaultSuite suite,
-            Context parentContext,
-            EngineExecutionListener listener) {
-        boolean[] started = {false};
-        Throwable failure = null;
-        try (ObjectFactory scenarioScope = parentContext.objects().openScope()) {
-            Context scenarioCtx = DefaultSuite.namedContext(parentContext, suite.name(), scenarioScope);
-            DefaultSuite.chain(suite.suiteMiddlewares(), ctx -> {
-                started[0] = true;
-                listener.executionStarted(descriptor);
-                copyForSteps(suite).proceed(ctx);
-            }).proceed(scenarioCtx);
-        } catch (Throwable err) {
-            failure = err;
-        }
-        if (!started[0]) {
-            if (failure == null) {
-                listener.executionSkipped(descriptor, "Skipped by scenario middleware");
-            } else {
-                listener.executionStarted(descriptor);
-                listener.executionFinished(descriptor, toTestExecutionResult(failure));
-            }
-        } else {
-            listener.executionFinished(descriptor, failure == null
-                    ? TestExecutionResult.successful()
-                    : toTestExecutionResult(failure));
-        }
-    }
-
-    private static void runExecutionGroups(
-            SuiteNodeDescriptor featureDescriptor,
-            DefaultSuite featureSuite,
-            Context containerCtx,
-            EngineExecutionListener listener) throws Throwable {
-        LogicalContainerTracker tracker = LogicalContainerTracker.create(featureDescriptor);
-        tracker.finishEmptyContainers(listener);
-        if (tracker.activeLeaves().isEmpty()) {
-            return;
-        }
-
-        List<GroupRunTask> groupTasks = new ArrayList<>();
-        for (DefaultSuite group : featureSuite.executionGroups()) {
-            List<LeafPath> groupLeaves = new ArrayList<>();
-            for (DefaultSuite.Entry entry : group.entries()) {
-                if (entry.invocation() instanceof DefaultSuite leafSuite) {
-                    LeafPath path = tracker.activeLeaves().get(leafSuite);
-                    if (path != null) {
-                        groupLeaves.add(path);
-                    }
-                }
-            }
-            if (!groupLeaves.isEmpty()) {
-                groupTasks.add(new GroupRunTask(group, List.copyOf(groupLeaves)));
-            }
-        }
-        if (groupTasks.isEmpty()) {
-            return;
-        }
-
-        int workerCount = Math.min(featureSuite.maxConcurrency(), groupTasks.size());
-        if (workerCount == 1) {
-            if (featureSuite.workerMiddlewares().isEmpty()) {
-                for (GroupRunTask task : groupTasks) {
-                    executeGroupTask(featureSuite, task, containerCtx, tracker, listener);
-                }
-            } else {
-                try (ObjectFactory workerScope = containerCtx.objects().openScope()) {
-                    Context workerCtx = DefaultSuite.namedContext(containerCtx, featureSuite.name() + "#1", workerScope);
-                    DefaultSuite.chain(featureSuite.workerMiddlewares(), ctx -> {
-                        for (GroupRunTask task : groupTasks) {
-                            executeGroupTask(featureSuite, task, ctx, tracker, listener);
-                        }
-                    }).proceed(workerCtx);
-                }
-            }
-            return;
-        }
-
-        ConcurrentLinkedQueue<GroupRunTask> queue = new ConcurrentLinkedQueue<>(groupTasks);
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<?>> futures = new ArrayList<>(workerCount);
-            for (int i = 1; i <= workerCount; i++) {
-                String workerName = featureSuite.name() + "#" + i;
-                futures.add(executor.submit(() -> {
-                    try (ObjectFactory workerScope = containerCtx.objects().openScope()) {
-                        Context workerCtx = DefaultSuite.namedContext(containerCtx, workerName, workerScope);
-                        DefaultSuite.chain(featureSuite.workerMiddlewares(), ctx -> {
-                            GroupRunTask task;
-                            while ((task = queue.poll()) != null) {
-                                executeGroupTask(featureSuite, task, ctx, tracker, listener);
-                            }
-                        }).proceed(workerCtx);
-                    } catch (RuntimeException | Error ex) {
-                        throw ex;
-                    } catch (Throwable ex) {
-                        throw new RuntimeException(ex);
-                    }
-                    return null;
-                }));
-            }
-            for (Future<?> future : futures) {
-                try {
-                    future.get();
-                } catch (ExecutionException ex) {
-                    Throwable cause = ex.getCause();
-                    throw cause != null ? cause : ex;
-                }
-            }
-        }
-    }
-
-    private static void executeGroupTask(
-            DefaultSuite featureSuite,
-            GroupRunTask task,
-            Context parentCtx,
-            LogicalContainerTracker tracker,
-            EngineExecutionListener listener) throws Throwable {
-        DefaultSuite sourceGroup = task.group();
-        List<AtomicBoolean> executedFlags = new ArrayList<>(task.leaves().size());
-        DefaultSuite filteredGroup = new DefaultSuite(sourceGroup.name(), sourceGroup.maxConcurrency())
-                .withMetadata(sourceGroup.metadata());
-        for (DefaultSuite.OrderedMiddleware mw : sourceGroup.suiteMiddlewares()) {
-            filteredGroup = (DefaultSuite) filteredGroup.around(mw.order(), mw.middleware());
-        }
-        for (DefaultSuite.OrderedMiddleware mw : sourceGroup.workerMiddlewares()) {
-            filteredGroup = (DefaultSuite) filteredGroup.aroundWorker(mw.order(), mw.middleware());
-        }
-        for (DefaultSuite.OrderedMiddleware mw : sourceGroup.childMiddlewares()) {
-            filteredGroup = (DefaultSuite) filteredGroup.aroundEach(mw.order(), mw.middleware());
-        }
-        for (LeafPath leafPath : task.leaves()) {
-            AtomicBoolean flag = new AtomicBoolean();
-            executedFlags.add(flag);
-            filteredGroup = (DefaultSuite) filteredGroup.add(leafPath.descriptor().getDisplayName(), ctx -> {
-                flag.set(true);
-                tracker.openAncestors(leafPath, listener);
-                try {
-                    executeScenarioLeafSuite(
-                            leafPath.descriptor(), leafPath.descriptor().suite(), ctx, listener);
-                } finally {
-                    tracker.closeAncestors(leafPath, listener);
-                }
-            });
-        }
-
-        final DefaultSuite runnableGroup = filteredGroup;
-        @Nullable Throwable groupFailure = null;
-        try (ObjectFactory groupScope = parentCtx.objects().openScope()) {
-            Context groupCtx = DefaultSuite.namedContext(parentCtx, runnableGroup.name(), groupScope);
-            DefaultSuite.chain(featureSuite.childMiddlewares(), runnableGroup::proceed).proceed(groupCtx);
-        } catch (Throwable err) {
-            groupFailure = err;
-        }
-
-        boolean hadUnexecuted = false;
-        for (int i = 0; i < task.leaves().size(); i++) {
-            if (!executedFlags.get(i).get()) {
-                hadUnexecuted = true;
-                LeafPath missed = task.leaves().get(i);
-                tracker.openAncestors(missed, listener);
-                try {
-                    if (groupFailure == null) {
-                        listener.executionSkipped(missed.descriptor(), "Skipped by group middleware");
-                    } else {
-                        listener.executionStarted(missed.descriptor());
-                        listener.executionFinished(missed.descriptor(), toTestExecutionResult(groupFailure));
-                    }
-                } finally {
-                    tracker.closeAncestors(missed, listener);
-                }
-            }
-        }
-        if (groupFailure != null && !hadUnexecuted) {
-            throw groupFailure;
-        }
-    }
-
-    private record GroupRunTask(DefaultSuite group, List<LeafPath> leaves) {}
-
-    private record LeafPath(SuiteNodeDescriptor descriptor, List<ContainerState> ancestors) {}
-
-    private static final class ContainerState {
-        final SuiteNodeDescriptor descriptor;
-        int remaining;
-        boolean started;
-
-        ContainerState(SuiteNodeDescriptor descriptor, int remaining) {
-            this.descriptor = descriptor;
-            this.remaining = remaining;
-        }
-    }
-
-    private static final class LogicalContainerTracker {
-
-        private final Map<DefaultSuite, LeafPath> activeLeaves;
-        private final List<SuiteNodeDescriptor> emptyContainers;
-        private final Object lock = new Object();
-
-        private LogicalContainerTracker(
-                Map<DefaultSuite, LeafPath> activeLeaves,
-                List<SuiteNodeDescriptor> emptyContainers) {
-            this.activeLeaves = activeLeaves;
-            this.emptyContainers = emptyContainers;
-        }
-
-        static LogicalContainerTracker create(SuiteNodeDescriptor rootFeature) {
-            Map<DefaultSuite, LeafPath> leaves = new IdentityHashMap<>();
-            List<SuiteNodeDescriptor> empties = new ArrayList<>();
-            Map<SuiteNodeDescriptor, ContainerState> states = new IdentityHashMap<>();
-            collect(rootFeature, List.of(), states, leaves, empties);
-            return new LogicalContainerTracker(leaves, List.copyOf(empties));
-        }
-
-        private static int collect(
-                SuiteNodeDescriptor current,
-                List<ContainerState> ancestorStates,
-                Map<SuiteNodeDescriptor, ContainerState> states,
-                Map<DefaultSuite, LeafPath> leaves,
-                List<SuiteNodeDescriptor> empties) {
-            int count = 0;
-            for (TestDescriptor child : current.getChildren()) {
-                if (!(child instanceof SuiteNodeDescriptor childSuiteDesc)) {
-                    continue;
-                }
-                if (childSuiteDesc.getType() == TestDescriptor.Type.TEST) {
-                    leaves.put(childSuiteDesc.suite(), new LeafPath(childSuiteDesc, ancestorStates));
-                    count++;
-                } else {
-                    ContainerState state = new ContainerState(childSuiteDesc, 0);
-                    states.put(childSuiteDesc, state);
-                    List<ContainerState> nextAncestors = new ArrayList<>(ancestorStates.size() + 1);
-                    nextAncestors.addAll(ancestorStates);
-                    nextAncestors.add(state);
-                    int subCount = collect(childSuiteDesc, List.copyOf(nextAncestors), states, leaves, empties);
-                    state.remaining = subCount;
-                    if (subCount == 0) {
-                        empties.add(childSuiteDesc);
-                    }
-                    count += subCount;
-                }
-            }
-            return count;
-        }
-
-        Map<DefaultSuite, LeafPath> activeLeaves() {
-            return activeLeaves;
-        }
-
-        void finishEmptyContainers(EngineExecutionListener listener) {
-            for (SuiteNodeDescriptor empty : emptyContainers) {
-                listener.executionStarted(empty);
-                listener.executionFinished(empty, TestExecutionResult.successful());
-            }
-        }
-
-        void openAncestors(LeafPath path, EngineExecutionListener listener) {
-            synchronized (lock) {
-                for (ContainerState state : path.ancestors()) {
-                    if (!state.started) {
-                        state.started = true;
-                        listener.executionStarted(state.descriptor);
-                    }
-                }
-            }
-        }
-
-        void closeAncestors(LeafPath path, EngineExecutionListener listener) {
-            synchronized (lock) {
-                List<ContainerState> ancestors = path.ancestors();
-                for (int i = ancestors.size() - 1; i >= 0; i--) {
-                    ContainerState state = ancestors.get(i);
-                    state.remaining--;
-                    if (state.remaining == 0 && state.started) {
-                        listener.executionFinished(state.descriptor, TestExecutionResult.successful());
-                    }
-                }
-            }
-        }
-    }
-
-    private static DefaultSuite copyForSteps(DefaultSuite scenarioSuite) {
-        DefaultSuite copy = new DefaultSuite(scenarioSuite.name(), 1);
-        for (DefaultSuite.OrderedMiddleware mw : scenarioSuite.childMiddlewares()) {
-            copy = (DefaultSuite) copy.aroundEach(mw.order(), mw.middleware());
-        }
-        for (DefaultSuite.Entry entry : scenarioSuite.entries()) {
-            copy = (DefaultSuite) copy.add(entry.name(), entry.invocation());
-        }
-        return copy;
-    }
-
-    private static void runChildDescriptors(
-            SuiteNodeDescriptor descriptor,
-            DefaultSuite suite,
-            Context containerCtx,
-            EngineExecutionListener listener) throws Throwable {
-        List<NodeDescriptor> children = descriptor.getChildren().stream()
-                .filter(NodeDescriptor.class::isInstance)
-                .map(NodeDescriptor.class::cast)
-                .toList();
-        if (children.isEmpty()) {
-            return;
-        }
-
-        int workerCount = Math.min(suite.maxConcurrency(), children.size());
-        if (workerCount == 1) {
-            if (suite.workerMiddlewares().isEmpty()) {
-                for (NodeDescriptor child : children) {
-                    executeChildWithMiddleware(suite, child, containerCtx, listener);
-                }
-            } else {
-                try (ObjectFactory workerScope = containerCtx.objects().openScope()) {
-                    Context workerCtx = DefaultSuite.namedContext(containerCtx, suite.name() + "#1", workerScope);
-                    DefaultSuite.chain(suite.workerMiddlewares(), ctx -> {
-                        for (NodeDescriptor child : children) {
-                            executeChildWithMiddleware(suite, child, ctx, listener);
-                        }
-                    }).proceed(workerCtx);
-                }
-            }
-            return;
-        }
-
-        ConcurrentLinkedQueue<NodeDescriptor> queue = new ConcurrentLinkedQueue<>(children);
-        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<?>> futures = new ArrayList<>(workerCount);
-            for (int i = 1; i <= workerCount; i++) {
-                String workerName = suite.name() + "#" + i;
-                futures.add(executor.submit(() -> {
-                    try (ObjectFactory workerScope = containerCtx.objects().openScope()) {
-                        Context workerCtx = DefaultSuite.namedContext(containerCtx, workerName, workerScope);
-                        DefaultSuite.chain(suite.workerMiddlewares(), ctx -> {
-                            NodeDescriptor child;
-                            while ((child = queue.poll()) != null) {
-                                executeChildWithMiddleware(suite, child, ctx, listener);
-                            }
-                        }).proceed(workerCtx);
-                    } catch (RuntimeException | Error ex) {
-                        throw ex;
-                    } catch (Throwable ex) {
-                        throw new RuntimeException(ex);
-                    }
-                    return null;
-                }));
-            }
-            for (Future<?> future : futures) {
-                try {
-                    future.get();
-                } catch (ExecutionException ex) {
-                    Throwable cause = ex.getCause();
-                    throw cause != null ? cause : ex;
-                }
-            }
-        }
-    }
-
-    private static void executeChildWithMiddleware(
-            DefaultSuite parentSuite,
-            NodeDescriptor child,
-            Context workerCtx,
-            EngineExecutionListener listener) throws Throwable {
-        Invocation childAction = ctx -> executeNodeDescriptor(child, ctx, listener);
-        Context childCtx = DefaultSuite.namedContext(workerCtx, child.getDisplayName(), workerCtx.objects());
-        DefaultSuite.chain(parentSuite.childMiddlewares(), childAction).proceed(childCtx);
     }
 
     private static TestExecutionResult toTestExecutionResult(Throwable error) {
-        return ExecutionOutcomes.isAborted(error)
+        return error instanceof TestAbortedException
                 ? TestExecutionResult.aborted(error)
                 : TestExecutionResult.failed(error);
     }
@@ -980,6 +571,9 @@ public final class PickleFlowTestEngine implements TestEngine {
         private NodeDescriptor(UniqueId uniqueId, String displayName, @Nullable TestSource source) {
             super(uniqueId, displayName, source);
         }
+
+        /** @return the node this descriptor reports */
+        abstract TestNode node();
     }
 
     private static final class SuiteNodeDescriptor extends NodeDescriptor {
@@ -1004,7 +598,8 @@ public final class PickleFlowTestEngine implements TestEngine {
             }
         }
 
-        DefaultSuite suite() {
+        @Override
+        TestNode node() {
             return suite;
         }
 
@@ -1021,19 +616,20 @@ public final class PickleFlowTestEngine implements TestEngine {
 
     private static final class TestLeafDescriptor extends NodeDescriptor {
 
-        private final Invocation invocation;
+        private final TestNode node;
 
         private TestLeafDescriptor(
                 UniqueId uniqueId,
                 String displayName,
-                Invocation invocation,
+                TestNode node,
                 @Nullable TestSource source) {
             super(uniqueId, displayName, source);
-            this.invocation = invocation;
+            this.node = node;
         }
 
-        Invocation invocation() {
-            return invocation;
+        @Override
+        TestNode node() {
+            return node;
         }
 
         @Override

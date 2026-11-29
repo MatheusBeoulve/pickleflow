@@ -1,6 +1,7 @@
 package io.pickleflow.junit.jupiter;
 
 import io.pickleflow.gherkin.DefaultGherkin;
+import io.pickleflow.gherkin.api.query.QueryExpression;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.platform.DefaultSpecificationBuilder;
@@ -37,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -110,6 +112,76 @@ class PickleFlowTestEngineTest {
                     .glue(glue)
                     .build();
         }
+    }
+
+    static class FailureIsolationSpec {
+
+        static final List<String> RAN = new CopyOnWriteArrayList<>();
+        static final AtomicInteger FLAKY = new AtomicInteger();
+
+        @ExecutableSpecification
+        Stream<TestNode> features() {
+            List<Feature> features = DefaultGherkin.standard().parse("""
+                    Feature: Isolation
+                      Scenario: fails
+                        When it fails
+                      @Retry
+                      Scenario: flaky then passes
+                        When it is flaky
+                      @Pool
+                      Scenario: pooled fails
+                        When it fails
+                      @Pool
+                      Scenario: pooled passes
+                        When it passes
+                    Feature: Later
+                      Scenario: still runs
+                        When it passes
+                    """, null);
+            GlueDefinition glue = GlueDefinition.builder()
+                    .groupTag(Group.class, "Pool", "PoolBucket", Group.Strategy.POOL, 2)
+                    .middleware(Middleware.Scope.SCENARIO, 0,
+                            QueryExpression.tag("Retry"),
+                            (ctx, target, next) -> {
+                                try {
+                                    next.proceed(ctx);
+                                } catch (AssertionError firstAttempt) {
+                                    next.proceed(ctx);
+                                }
+                            })
+                    .step(StepType.of("iso#fail", StepType.Kind.WHEN, "it fails"), (ctx, call) -> {
+                        RAN.add("fail");
+                        throw new AssertionError("boom");
+                    })
+                    .step(StepType.of("iso#flaky", StepType.Kind.WHEN, "it is flaky"), (ctx, call) -> {
+                        RAN.add("flaky");
+                        if (FLAKY.incrementAndGet() == 1) {
+                            throw new AssertionError("first attempt");
+                        }
+                    })
+                    .step(StepType.of("iso#pass", StepType.Kind.WHEN, "it passes"), (ctx, call) -> RAN.add("pass"))
+                    .build();
+            return new DefaultSpecificationBuilder("IsolationSuite").features(features).glue(glue).build();
+        }
+    }
+
+    @Test
+    void failingScenariosDoNotStopSiblingsAndRetriedScenariosReportOnce() {
+        FailureIsolationSpec.RAN.clear();
+        FailureIsolationSpec.FLAKY.set(0);
+        LauncherDiscoveryRequest request = LauncherDiscoveryRequestBuilder.request()
+                .selectors(DiscoverySelectors.selectClass(FailureIsolationSpec.class))
+                .build();
+        SummaryGeneratingListener summaryListener = new SummaryGeneratingListener();
+        LauncherFactory.create().execute(request, summaryListener);
+
+        TestExecutionSummary summary = summaryListener.getSummary();
+        assertThat(summary.getTestsStartedCount()).isEqualTo(5);
+        assertThat(summary.getTestsFailedCount()).isEqualTo(2);
+        assertThat(summary.getTestsSucceededCount()).isEqualTo(3);
+        assertThat(summary.getContainersFailedCount()).isZero();
+        assertThat(FailureIsolationSpec.RAN)
+                .containsExactlyInAnyOrder("fail", "flaky", "flaky", "fail", "pass", "pass");
     }
 
     @Test

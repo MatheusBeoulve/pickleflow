@@ -25,6 +25,7 @@ import io.pickleflow.processor.api.SpecificationEvent;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.opentest4j.TestAbortedException;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -609,5 +610,105 @@ class DefaultSuiteTest {
                     .isInstanceOf(InjectionException.class)
                     .hasMessageContaining("Circular dependency");
         }
+    }
+
+    @Test
+    void failingScenarioDoesNotStopLaterScenariosOrFeatures() {
+        List<Feature> features = DefaultGherkin.standard().parse("""
+                Feature: A
+                  Scenario: first
+                    When it fails
+                    And it passes
+                  Scenario: second
+                    When it passes
+                Feature: B
+                  @Pool
+                  Scenario: pooled fails
+                    When it fails
+                  @Pool
+                  Scenario: pooled passes
+                    When it passes
+                """, null);
+        GlueDefinition glue = GlueDefinition.builder()
+                .groupTag(Group.class, "Pool", "PoolBucket", Group.Strategy.POOL, 2)
+                .step(StepType.of("x#fail", StepType.Kind.WHEN, "it fails"), (ctx, call) -> {
+                    throw new AssertionError("boom");
+                })
+                .step(StepType.of("x#pass", StepType.Kind.ANY, "it passes"), (ctx, call) -> {})
+                .build();
+        DefaultEventBus events = new DefaultEventBus();
+        List<String> scenarios = new CopyOnWriteArrayList<>();
+        events.subscribe(SpecificationEvent.ScenarioFinished.class, 0,
+                e -> scenarios.add(e.scenario().name() + ":" + e.status()));
+
+        Status status = PickleFlowRunner.run(glue, features, PropertiesConfiguration.of(Map.of()),
+                ObjectFactories.createRoot(DefaultSuiteTest.class.getClassLoader()), events);
+
+        assertThat(status).isEqualTo(Status.FAILED);
+        assertThat(scenarios).containsExactlyInAnyOrder(
+                "first:FAILED", "second:PASSED", "pooled fails:FAILED", "pooled passes:PASSED");
+    }
+
+    @Test
+    void runIsolatesChildNodesWhileProceedStopsAtFirstFailure() throws Exception {
+        List<String> ran = new CopyOnWriteArrayList<>();
+        Suite suite = new DefaultSuiteFactory().serial("children")
+                .add(TestNode.of("a", ctx -> {
+                    ran.add("a");
+                    throw new IllegalStateException("a failed");
+                }))
+                .add(TestNode.of("b", ctx -> ran.add("b")));
+
+        try (ObjectFactory objects = ObjectFactories.createRoot(DefaultSuiteTest.class.getClassLoader())) {
+            Context context = PickleFlowRunner.defaultContext(
+                    "root", PropertiesConfiguration.of(Map.of()), objects, new DefaultEventBus());
+
+            assertThat(suite.run(context)).isEqualTo(Status.FAILED);
+            assertThat(ran).containsExactly("a", "b");
+
+            ran.clear();
+            assertThatThrownBy(() -> suite.proceed(context)).hasMessage("a failed");
+            assertThat(ran).containsExactly("a");
+        }
+    }
+
+    @Test
+    void publishesEachNodeOnceWhenAMiddlewareRetries() throws Exception {
+        AtomicInteger attempts = new AtomicInteger();
+        TestNode flaky = new DefaultSuiteFactory().serial("flaky")
+                .around(0, (ctx, next) -> {
+                    try {
+                        next.proceed(ctx);
+                    } catch (AssertionError firstAttempt) {
+                        next.proceed(ctx);
+                    }
+                })
+                .add("step", ctx -> {
+                    if (attempts.incrementAndGet() == 1) {
+                        throw new AssertionError("first attempt");
+                    }
+                });
+        DefaultSuite root = (DefaultSuite) new DefaultSuiteFactory().serial("root").add(flaky);
+        DefaultEventBus events = new DefaultEventBus();
+        List<String> published = new CopyOnWriteArrayList<>();
+        events.subscribe(NodeEvent.class, 0, e -> published.add(
+                e.getClass().getSimpleName() + ":" + e.node().name()));
+
+        try (ObjectFactory objects = ObjectFactories.createRoot(DefaultSuiteTest.class.getClassLoader())) {
+            Status status = root.run(PickleFlowRunner.defaultContext(
+                    "root", PropertiesConfiguration.of(Map.of()), objects, events), node -> true);
+
+            assertThat(status).isEqualTo(Status.PASSED);
+            assertThat(published).containsExactly(
+                    "Started:root", "Started:flaky", "Finished:flaky", "Finished:root");
+        }
+    }
+
+    @Test
+    void mapsFailuresToStatusByType() {
+        assertThat(DefaultSuite.statusOf(null)).isEqualTo(Status.PASSED);
+        assertThat(DefaultSuite.statusOf(new PendingException())).isEqualTo(Status.PENDING);
+        assertThat(DefaultSuite.statusOf(new TestAbortedException("assumption"))).isEqualTo(Status.SKIPPED);
+        assertThat(DefaultSuite.statusOf(new AssertionError("boom"))).isEqualTo(Status.FAILED);
     }
 }

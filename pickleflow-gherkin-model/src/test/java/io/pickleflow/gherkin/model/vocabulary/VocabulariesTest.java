@@ -1,4 +1,4 @@
-package io.pickleflow.gherkin.api.vocabulary;
+package io.pickleflow.gherkin.model.vocabulary;
 
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
@@ -9,9 +9,6 @@ import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
-import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
-import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
-import io.pickleflow.gherkin.model.vocabulary.VocabularyProblem;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

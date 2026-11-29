@@ -87,6 +87,9 @@ public final class GherkinSuiteAssembler {
         }
     }
 
+    /** Interpolated steps can produce any number of distinct texts; past this many, matches are not cached. */
+    private static final int MAX_CACHED_STEP_TEXTS = 8_192;
+
     private final GlueDefinition glue;
     private final Map<Middleware.Scope, List<CompiledMiddleware>> middlewaresByScope;
     private final Map<String, CompiledStep> stepsById;
@@ -239,7 +242,7 @@ public final class GherkinSuiteAssembler {
                 throw err;
             } finally {
                 Instant ended = Instant.now();
-                Status status = ExecutionOutcomes.classifyFailure(failure);
+                Status status = DefaultSuite.statusOf(failure);
                 ctx.events().publish(new SpecificationEvent.FeatureFinished(
                         ended, feature, status, Duration.between(started, ended), failure));
             }
@@ -428,7 +431,7 @@ public final class GherkinSuiteAssembler {
                                 Status.SKIPPED, Duration.ZERO, null));
                     }
                 }
-                Status status = ExecutionOutcomes.classifyFailure(failure);
+                Status status = DefaultSuite.statusOf(failure);
                 ctx.events().publish(new SpecificationEvent.ScenarioFinished(
                         ended, feature, rule, scenario, status, Duration.between(started, ended), failure));
             }
@@ -472,7 +475,7 @@ public final class GherkinSuiteAssembler {
                 } finally {
                     executedUpTo.set(stepIndex + 1);
                     Instant ended = Instant.now();
-                    Status status = ExecutionOutcomes.classifyFailure(failure);
+                    Status status = DefaultSuite.statusOf(failure);
                     ctx.events().publish(new SpecificationEvent.StepFinished(
                             ended, feature, rule, scenario, step.node(), status,
                             Duration.between(started, ended), failure));
@@ -496,9 +499,14 @@ public final class GherkinSuiteAssembler {
         }
 
         StepType.Argument argument = actualArgument(effectiveStep);
-        List<CachedCandidate> candidates = matchCache.computeIfAbsent(
-                new StepLookupKey(keyword, effectiveStep.text(), argument),
-                key -> computeCandidates(key.keyword(), key.text(), key.argument()));
+        StepLookupKey key = new StepLookupKey(keyword, effectiveStep.text(), argument);
+        @Nullable List<CachedCandidate> candidates = matchCache.get(key);
+        if (candidates == null) {
+            candidates = computeCandidates(keyword, effectiveStep.text(), argument);
+            if (matchCache.size() < MAX_CACHED_STEP_TEXTS) {
+                matchCache.putIfAbsent(key, candidates);
+            }
+        }
 
         if (candidates.size() == 1 && candidates.get(0).step().whereQuery() == null) {
             CachedCandidate winner = candidates.get(0);

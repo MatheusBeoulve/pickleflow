@@ -2,12 +2,17 @@ package io.pickleflow.platform;
 
 import io.pickleflow.injection.api.ObjectFactory;
 import io.pickleflow.platform.api.Context;
+import io.pickleflow.platform.api.EventPublisher;
 import io.pickleflow.platform.api.Invocation;
 import io.pickleflow.platform.api.Middleware;
+import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.Suite;
 import io.pickleflow.platform.api.TestNode;
+import org.jspecify.annotations.Nullable;
+import org.opentest4j.TestAbortedException;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -17,6 +22,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 
 /**
  * Default {@link Suite} implementation supporting serial, parallel, and worker-pooled execution alongside ordered
@@ -158,28 +165,37 @@ public final class DefaultSuite implements Suite {
                 next, executionGroups);
     }
 
+    /**
+     * Runs this suite as an invocation: a child failure is rethrown instead of being isolated.
+     */
     @Override
     public void proceed(Context context) throws Throwable {
         Objects.requireNonNull(context, "context");
         Context suiteContext = namedContext(context, name, context.objects());
-        chain(suiteMiddlewares, this::runWorkers).proceed(suiteContext);
+        chain(suiteMiddlewares, ctx -> runWorkers(ctx, executionEntries())).proceed(suiteContext);
     }
 
+    /**
+     * Runs this suite as a terminal run: a failing child node is isolated and its siblings still run, while the plain
+     * actions of a suite (its steps) stop at their first failure.
+     */
     @Override
     public Status run(Context context) {
+        return run(context, node -> true);
+    }
+
+    /**
+     * Runs this suite like {@link #run(Context)}, running only the nodes {@code include} accepts and publishing a
+     * {@link NodeEvent} for this suite and each node below it to {@code context.events()}.
+     *
+     * @param context active execution context
+     * @param include filter for the nodes below this suite
+     * @return combined status of this suite and its nodes
+     */
+    public Status run(Context context, Predicate<? super TestNode> include) {
         Objects.requireNonNull(context, "context");
-        boolean[] proceeded = {false};
-        Invocation body = ctx -> {
-            proceeded[0] = true;
-            runWorkers(ctx);
-        };
-        try (ObjectFactory scope = context.objects().openScope()) {
-            Context suiteContext = namedContext(context, name, scope);
-            chain(suiteMiddlewares, body).proceed(suiteContext);
-            return proceeded[0] ? Status.PASSED : Status.SKIPPED;
-        } catch (Throwable failure) {
-            return ExecutionOutcomes.classifyFailure(failure);
-        }
+        Objects.requireNonNull(include, "include");
+        return runNode(this, context, new Run(include, context.events()));
     }
 
     /** @return configured worker concurrency cap */
@@ -229,6 +245,41 @@ public final class DefaultSuite implements Suite {
     }
 
     /**
+     * Maps the outcome of an execution to its {@link Status}: no failure is {@link Status#PASSED}, a
+     * {@link PendingException} is {@link Status#PENDING}, an opentest4j {@link TestAbortedException} (a failed
+     * assumption) is {@link Status#SKIPPED}, and anything else is {@link Status#FAILED}.
+     *
+     * @param failure thrown failure, or {@code null} when execution succeeded
+     * @return corresponding status
+     */
+    static Status statusOf(@Nullable Throwable failure) {
+        if (failure == null) {
+            return Status.PASSED;
+        }
+        if (failure instanceof PendingException) {
+            return Status.PENDING;
+        }
+        if (failure instanceof TestAbortedException) {
+            return Status.SKIPPED;
+        }
+        return Status.FAILED;
+    }
+
+    /** Returns the more severe status: failed over pending over skipped over passed. */
+    static Status combine(Status current, Status next) {
+        if (next == Status.FAILED || current == Status.FAILED) {
+            return Status.FAILED;
+        }
+        if (next == Status.PENDING || current == Status.PENDING) {
+            return Status.PENDING;
+        }
+        if (next == Status.SKIPPED || current == Status.SKIPPED) {
+            return Status.SKIPPED;
+        }
+        return Status.PASSED;
+    }
+
+    /**
      * Chains {@code middlewares} outermost-to-innermost (ascending order) around {@code terminal}.
      *
      * @param middlewares ordered middlewares
@@ -269,8 +320,142 @@ public final class DefaultSuite implements Suite {
         return new DefaultContext(name, delegate.configuration(), scope, delegate.expressions(), delegate.events());
     }
 
-    private void runWorkers(Context context) throws Throwable {
-        List<Entry> activeEntries = executionEntries();
+    /** Filter and event publisher of one {@link #run(Context, Predicate)} call. */
+    private record Run(Predicate<? super TestNode> include, EventPublisher events) {}
+
+    private static Status runNode(TestNode node, Context parent, Run run) {
+        boolean[] started = {false};
+        Status[] status = {Status.PASSED};
+        @Nullable Throwable failure = null;
+        try (ObjectFactory scope = parent.objects().openScope()) {
+            Invocation body = ctx -> {
+                if (!started[0]) {
+                    started[0] = true;
+                    run.events().publish(new NodeEvent.Started(Instant.now(), node));
+                }
+                if (node instanceof DefaultSuite suite) {
+                    status[0] = suite.runChildren(ctx, run);
+                } else {
+                    node.proceed(ctx);
+                }
+            };
+            Context nodeContext = namedContext(parent, node.name(), scope);
+            if (node instanceof DefaultSuite suite) {
+                chain(suite.suiteMiddlewares, body).proceed(nodeContext);
+            } else {
+                body.proceed(nodeContext);
+            }
+        } catch (Throwable err) {
+            failure = err;
+        }
+        if (!started[0]) {
+            if (failure == null) {
+                run.events().publish(new NodeEvent.Skipped(Instant.now(), node));
+                return Status.SKIPPED;
+            }
+            run.events().publish(new NodeEvent.Started(Instant.now(), node));
+        }
+        run.events().publish(new NodeEvent.Finished(Instant.now(), node, failure));
+        return failure == null ? status[0] : statusOf(failure);
+    }
+
+    private Status runChildren(Context context, Run run) throws Throwable {
+        AtomicReference<Status> status = new AtomicReference<>(Status.PASSED);
+        if (executionGroups.isEmpty()) {
+            runWorkers(context, work(run, status));
+            return status.get();
+        }
+        // groups schedule the scenarios; the logical containers (rules, outlines) bracket the whole run
+        List<DefaultSuite> containers = new ArrayList<>();
+        collectContainers(run, containers);
+        for (DefaultSuite container : containers) {
+            run.events().publish(new NodeEvent.Started(Instant.now(), container));
+        }
+        try {
+            runWorkers(context, work(run, status));
+        } finally {
+            for (int i = containers.size() - 1; i >= 0; i--) {
+                run.events().publish(new NodeEvent.Finished(Instant.now(), containers.get(i), null));
+            }
+        }
+        return status.get();
+    }
+
+    /** Lists what the workers run: plain actions as they are, child nodes (or groups) isolated into {@code status}. */
+    private List<Entry> work(Run run, AtomicReference<Status> status) {
+        List<Entry> scheduled = executionEntries();
+        List<Entry> work = new ArrayList<>(scheduled.size());
+        for (Entry entry : scheduled) {
+            if (!(entry.invocation() instanceof TestNode node)) {
+                work.add(entry);
+            } else if (!executionGroups.isEmpty()) {
+                DefaultSuite group = (DefaultSuite) node;
+                if (!group.childNodes(run).isEmpty()) {
+                    work.add(new Entry(entry.name(), ctx ->
+                            status.accumulateAndGet(group.runGroup(ctx, run), DefaultSuite::combine)));
+                }
+            } else if (run.include().test(node)) {
+                work.add(new Entry(entry.name(), ctx ->
+                        status.accumulateAndGet(runNode(node, ctx, run), DefaultSuite::combine)));
+            }
+        }
+        return work;
+    }
+
+    /**
+     * Runs this execution group, which is not a node of its own: when its middlewares do not run its scenarios, the
+     * scenarios are reported skipped (or failed); a failure after they ran fails the enclosing suite.
+     */
+    private Status runGroup(Context parent, Run run) throws Throwable {
+        boolean[] started = {false};
+        Status[] status = {Status.PASSED};
+        @Nullable Throwable failure = null;
+        try (ObjectFactory scope = parent.objects().openScope()) {
+            chain(suiteMiddlewares, ctx -> {
+                started[0] = true;
+                status[0] = runChildren(ctx, run);
+            }).proceed(namedContext(parent, name, scope));
+        } catch (Throwable err) {
+            failure = err;
+        }
+        if (started[0]) {
+            if (failure != null) {
+                throw failure;
+            }
+            return status[0];
+        }
+        for (TestNode scenario : childNodes(run)) {
+            if (failure == null) {
+                run.events().publish(new NodeEvent.Skipped(Instant.now(), scenario));
+            } else {
+                run.events().publish(new NodeEvent.Started(Instant.now(), scenario));
+                run.events().publish(new NodeEvent.Finished(Instant.now(), scenario, failure));
+            }
+        }
+        return failure == null ? Status.SKIPPED : statusOf(failure);
+    }
+
+    private List<TestNode> childNodes(Run run) {
+        List<TestNode> nodes = new ArrayList<>(entries.size());
+        for (Entry entry : entries) {
+            if (entry.invocation() instanceof TestNode node && run.include().test(node)) {
+                nodes.add(node);
+            }
+        }
+        return nodes;
+    }
+
+    private void collectContainers(Run run, List<DefaultSuite> containers) {
+        for (Entry entry : entries) {
+            if (entry.invocation() instanceof DefaultSuite child && !child.isLeafScenario()
+                    && run.include().test(child)) {
+                containers.add(child);
+                child.collectContainers(run, containers);
+            }
+        }
+    }
+
+    private void runWorkers(Context context, List<Entry> activeEntries) throws Throwable {
         if (activeEntries.isEmpty()) {
             return;
         }

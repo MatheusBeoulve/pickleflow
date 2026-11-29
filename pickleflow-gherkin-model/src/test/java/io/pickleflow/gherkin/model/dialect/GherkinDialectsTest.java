@@ -1,8 +1,6 @@
-package io.pickleflow.gherkin.api.dialect;
+package io.pickleflow.gherkin.model.dialect;
 
 import io.pickleflow.gherkin.model.StepKeyword;
-import io.pickleflow.gherkin.model.dialect.GherkinDialect;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

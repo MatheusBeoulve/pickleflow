@@ -32,7 +32,7 @@ the reflection utilities (`pickleflow-reflect*`), and the core API contracts (`*
 ## Working agreements (from the project owner)
 
 * **Only enabled modules count.** Never design new work around legacy modules or queued placeholders; build against the
-  14 enabled modules and their active contracts.
+  enabled modules listed above and their active contracts.
 * **Meaningful separation.** Keep portable syntax, semantic model, JVM classpath/reflection bridges, and platform/APT
   contracts strictly separated so editors, LSPs, CLIs, WebAssembly hosts, and future runtimes share the same core.
 * **Gherkin layering: `pickleflow-gherkin-model` → `pickleflow-gherkin-api` → `pickleflow-gherkin-syntax` → `pickleflow-gherkin`.**
@@ -73,6 +73,15 @@ the reflection utilities (`pickleflow-reflect*`), and the core API contracts (`*
 * **Tag types are data.** Checks, completion, and hovers read `TagType` records, never `Class`; the rules for tag values
   are `TagValues` (`pickleflow-gherkin-model`), shared by editors, validation, and `TagBinder`. Readers of tag types
   must pass `TagTypeReaderContract`.
+* **Isolated nodes, fail-fast steps.** `DefaultSuite.run` isolates each child `TestNode` (a failure is reported on it
+  and its siblings still run) while a suite's plain actions (steps) stop at their first failure; `proceed` keeps
+  invocation semantics and rethrows the first failure. Integrations observe a run through `NodeEvent`s published to
+  the events of the context passed to `run(Context, Predicate<TestNode>)` and filter it with that predicate; they
+  never re-implement scheduling (the JUnit engine only maps nodes to descriptors).
+* **Tests live with the code they test.** Tests that only touch `pickleflow-gherkin-model` types belong in
+  `pickleflow-gherkin-model`, not in downstream modules.
+* **Reproducible generated code.** Processor output carries no timestamps (`@Generated` has `value` and `comments`
+  only).
 * Give a recommendation, not a survey; ask before large redesigns, and explain trade-offs simply when asked.
 
 ---
@@ -102,17 +111,20 @@ the reflection utilities (`pickleflow-reflect*`), and the core API contracts (`*
   `DocStringConverter`, `TagConverter`), `GlueProvider`, `GlueDefinition`, `StepCall`, and `ScopeTarget`. Portable,
   depends on `gherkin-model`, `gherkin-api`, and `platform-api`.
 * `pickleflow-platform` (`io.pickleflow.platform`): default execution runtime (`DefaultSpecificationBuilder`,
-  `DefaultSpecificationProvider`, indexed/cached `GherkinSuiteAssembler` with O(1) literal dispatch and kind-partitioned
-  `StepMatcher`s, `DefaultSuite`, `DefaultSuiteFactory`, `DefaultEventBus`, `PropertiesConfiguration`, recursive
-  file/folder `FeatureLoader`, `ObjectFactories`, `PickleFlowRunner`). Depends only on `processor-api` and `gherkin`.
+  `DefaultSpecificationProvider`, indexed `GherkinSuiteAssembler` with O(1) literal dispatch, kind-partitioned
+  `StepMatcher`s and a bounded match cache, `DefaultSuite` (`statusOf`), `NodeEvent`, `DefaultSuiteFactory`,
+  `DefaultEventBus`, `PropertiesConfiguration`, recursive file/folder `FeatureLoader`, `ObjectFactories`,
+  `PickleFlowRunner`). Depends only on `processor-api`, `gherkin`, and `org.opentest4j` (failed assumptions map to
+  `SKIPPED` by type, never by class-name strings).
 * `pickleflow-processor` (`io.pickleflow.processor`): Java 21 JPMS compile-time annotation processor
   (`PickleFlowProcessor`, `ModelExtractor`, `ExpressionCompiler`, `WhereCompiler`, `GlueGenerator`,
   `TagConverterGenerator`), generating thin zero-reflection per-class glue wiring (`$<Owner>_Glue$`,
   `$<Meta>_TagConverter$`) and `META-INF/services` registrations via Palantir JavaPoet. Depends on `processor-api`,
   `gherkin`, and `com.palantir.javapoet`.
 * `pickleflow-junit-jupiter` (`io.pickleflow.junit.jupiter`): JUnit Platform `TestEngine` (`PickleFlowTestEngine`)
-  discovering `@ExecutableSpecification` factory methods returning `Stream<TestNode>` and executing `DefaultSuite`
-  trees. Depends on `platform` and `junit-platform-engine`.
+  discovering `@ExecutableSpecification` factory methods returning `Stream<TestNode>`, mapping `DefaultSuite` trees to
+  descriptors, and reporting `DefaultSuite.run` through its `NodeEvent`s. Depends on `platform` and
+  `junit-platform-engine`.
 * `pickleflow-lang` / `pickleflow-en` (`io.pickleflow.lang.en`): English `@Given`, `@When`, `@Then`, `@And`, `@But`
   annotations over `@Step`.
 * `pickleflow-extensions` / `pickleflow-picocontainer` (`io.pickleflow.picocontainer`): PicoContainer-backed scoped
@@ -184,7 +196,7 @@ in step.
 
 ## Common commands
 
-* Full build and tests, offline (all 14 enabled modules): `./mvnw -o clean test`. Runs `pickleflow-portability` and
+* Full build and tests, offline (every enabled module): `./mvnw -o clean test`. Runs `pickleflow-portability` and
   `pickleflow-gherkin-wasm` in Node (`node` on `PATH`); `-Dportability.run.skip=true` and `-Dwasm.test.skip=true`
   compile the Wasm bundles without running Node.
 * One module with upstream dependencies: `./mvnw -o -q test -pl pickleflow-gherkin-syntax -am`.
