@@ -10,10 +10,8 @@ import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
-import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
-import io.pickleflow.gherkin.model.tag.EffectiveTags;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
@@ -273,22 +271,17 @@ class ProcessorApiTest {
         Feature feature = Feature.builder().name("Checkout").addRule(rule).build();
         List<String> mwTrace = new ArrayList<>();
 
-        GlueDefinition definition = GlueDefinition.builder()
-                .parameterType(io.pickleflow.gherkin.model.step.ParameterType.of("cents", "\\d+", "int"))
-                .groupTag(Browser.class, "Browser", "", Group.Strategy.POOL, 4)
-                .step(StepType.of("sample#seed", StepType.Kind.GIVEN, "scenario metadata"),
-                        (c, call) -> c.objects().register(Scenario.class, call.scenario()))
-                .build();
-        GlueProvider provider = new GlueProvider() {
+        GherkinNode node = new StubNode(feature, rule, scenario, stepNode);
+        StepAction seed = (c, at) -> c.objects().register(Scenario.class, java.util.Objects.requireNonNull(at.scenario()));
+        Hook scenarioHook = (c, at, next) -> {
+            mwTrace.add("scenario-before:" + c.name() + ":" + java.util.Objects.requireNonNull(at.scenario()).name());
+            next.proceed(c);
+        };
+        SuiteGlue suiteGlue = new SuiteGlue() {
             @Override
-            public GlueDefinition definition() {
-                return definition;
-            }
-
-            @Override
-            public Suite wire(Around.Scope scope, Suite suite, ScopeTarget target) {
-                return scope != Around.Scope.SCENARIO ? suite : suite.around(-100, (c, next) -> {
-                    mwTrace.add("scenario-before:" + c.name());
+            public Suite wire(Suite suite, List<Feature> features) {
+                return suite.around(-200, (c, next) -> {
+                    mwTrace.add("suite-before:" + c.name());
                     next.proceed(c);
                 });
             }
@@ -302,27 +295,18 @@ class ProcessorApiTest {
             }
         };
 
-        GlueDefinition merged = GlueDefinition.builder()
-                .include(provider.definition())
-                .include(GlueDefinition.builder().build())
-                .build();
-        assertThat(merged.parameterTypes()).hasSize(1);
-        assertThat(merged.groupTags()).hasSize(1);
-        assertThat(merged.steps()).hasSize(1);
-
         List<SpecificationEvent> specEvents = new ArrayList<>();
         events.subscribe(SpecificationEvent.class, 0, specEvents::add);
-        provider.subscribe(events, ctx.objects());
+        suiteGlue.subscribe(events, ctx.objects());
 
         SuiteFactory factory = new StubSuiteFactory();
-        Suite scenarioSuite = provider.wire(Around.Scope.SCENARIO, factory.serial(scenario.name()),
-                        new StubScopeTarget(feature, rule, scenario, null))
+        Suite scenarioSuite = factory.serial(scenario.name())
+                .around(-100, (c, next) -> scenarioHook.run(c, node, next))
                 .aroundEach(0, (c, next) -> {
                     mwTrace.add("step:" + c.name());
                     next.proceed(c);
                 })
-                .add("Given scenario metadata", c -> merged.steps().get(0).invoker()
-                        .invoke(c, new StubStepCall(feature, rule, scenario, stepNode)));
+                .add("Given scenario metadata", c -> seed.run(c, node));
         Suite browserPool = factory.pool("chrome", 2)
                 .aroundWorker(-110, (c, next) -> {
                     mwTrace.add("worker-before:" + c.name());
@@ -335,12 +319,7 @@ class ProcessorApiTest {
                     next.proceed(c);
                 })
                 .add(browserPool);
-        Suite rootSuite = factory.serial("CheckoutSuite")
-                .around(-200, (c, next) -> {
-                    mwTrace.add("suite-before:" + c.name());
-                    next.proceed(c);
-                })
-                .add(featureSuite);
+        Suite rootSuite = suiteGlue.wire(factory.serial("CheckoutSuite"), List.of(feature)).add(featureSuite);
 
         assertThat(rootSuite.run(ctx)).isEqualTo(Status.PASSED);
         assertThat(ctx.objects().get(Scenario.class)).contains(scenario);
@@ -348,7 +327,7 @@ class ProcessorApiTest {
                 "suite-before:CheckoutSuite",
                 "feature-before:Checkout",
                 "worker-before:chrome#1",
-                "scenario-before:Pay order",
+                "scenario-before:Pay order:Pay order",
                 "step:Given scenario metadata");
 
         events.publish(new ScenarioOutcome(Instant.now(), scenario, Status.PASSED));
@@ -404,40 +383,7 @@ class ProcessorApiTest {
                 .containsEntry("a", "b");
     }
 
-    private record StubScopeTarget(Feature feature, Rule rule, Scenario scenario, Tag groupTag)
-            implements ScopeTarget {
-        @Override
-        public Tag requireTag(String name, String... aliases) {
-            return EffectiveTags.of(feature, rule, scenario).stream()
-                    .filter(t -> t.matchesName(name))
-                    .findFirst()
-                    .orElseThrow();
-        }
-
-        @Override
-        public boolean matches(QueryExpression where) {
-            return true;
-        }
-
-        @Override
-        public boolean inGroup(Class<? extends Annotation> groupTagType) {
-            return false;
-        }
-    }
-
-    private record StubStepCall(Feature feature, Rule rule, Scenario scenario, StepNode step)
-            implements StepCall {
-        @Override public String capture(int index) { return ""; }
-        @Override public String unquotedCapture(int index) { return ""; }
-        @Override public DataTable dataTable() { return step.dataTable(); }
-        @Override public DocString docString() { return step.docString(); }
-        @Override public Tag requireTag(String name, String... aliases) {
-            return EffectiveTags.of(feature, rule, scenario).stream()
-                    .filter(t -> t.matchesName(name))
-                    .findFirst()
-                    .orElseThrow();
-        }
-    }
+    private record StubNode(Feature feature, Rule rule, Scenario scenario, StepNode step) implements GherkinNode {}
 
     private static Context stubContext(EventPublisher events) {
         Configuration config = new Configuration() {

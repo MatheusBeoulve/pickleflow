@@ -7,7 +7,7 @@ import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.reflect.AnnotationAttributes;
 import io.pickleflow.reflect.Annotations;
-import io.pickleflow.reflect.api.AliasFor;
+import io.pickleflow.annotation.api.AliasFor;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.Annotation;

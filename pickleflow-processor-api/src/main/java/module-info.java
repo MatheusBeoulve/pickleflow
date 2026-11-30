@@ -6,9 +6,8 @@ module io.pickleflow.processor.api {
     requires transitive io.pickleflow.gherkin.model;
     requires transitive io.pickleflow.gherkin.api;
     requires transitive io.pickleflow.platform.api;
+    requires transitive io.pickleflow.annotation.api;
     requires transitive org.jspecify;
 
     exports io.pickleflow.processor.api;
-
-    uses io.pickleflow.processor.api.SpecificationProvider;
 }

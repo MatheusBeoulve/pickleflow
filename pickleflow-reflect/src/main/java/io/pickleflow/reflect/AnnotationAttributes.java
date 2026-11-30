@@ -1,6 +1,6 @@
 package io.pickleflow.reflect;
 
-import io.pickleflow.reflect.api.AliasFor;
+import io.pickleflow.annotation.api.AliasFor;
 import org.jspecify.annotations.Nullable;
 import java.lang.annotation.Annotation;
 import java.lang.invoke.MethodHandle;

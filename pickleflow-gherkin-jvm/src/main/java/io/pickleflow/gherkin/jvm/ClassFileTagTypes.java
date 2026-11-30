@@ -18,7 +18,7 @@ import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
-import io.pickleflow.reflect.api.AliasFor;
+import io.pickleflow.annotation.api.AliasFor;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Array;

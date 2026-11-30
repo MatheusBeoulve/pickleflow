@@ -7,7 +7,7 @@ import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
-import io.pickleflow.reflect.api.AliasFor;
+import io.pickleflow.annotation.api.AliasFor;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.Annotation;

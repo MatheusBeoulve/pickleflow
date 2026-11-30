@@ -14,6 +14,7 @@ import io.pickleflow.gherkin.model.DocString;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
+import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.ValueSyntax;
@@ -46,17 +47,18 @@ import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.Suite;
 import io.pickleflow.platform.api.SuiteFactory;
 import io.pickleflow.platform.api.Node;
-import io.pickleflow.processor.api.Around;
+import io.pickleflow.processor.api.CompiledFeature;
 import io.pickleflow.processor.api.Converter;
 import io.pickleflow.processor.api.DataTableConverter;
 import io.pickleflow.processor.api.DocStringConverter;
-import io.pickleflow.processor.api.GlueDefinition;
-import io.pickleflow.processor.api.GlueProvider;
+import io.pickleflow.processor.api.FeatureBuilder;
+import io.pickleflow.processor.api.GherkinNode;
 import io.pickleflow.processor.api.Group;
+import io.pickleflow.processor.api.Hook;
 import io.pickleflow.processor.api.ParameterConverter;
-import io.pickleflow.processor.api.ScopeTarget;
 import io.pickleflow.processor.api.SpecificationEvent;
-import io.pickleflow.processor.api.StepCall;
+import io.pickleflow.processor.api.StepAction;
+import io.pickleflow.processor.api.SuiteGlue;
 import io.pickleflow.processor.api.TagConverter;
 
 import java.lang.annotation.Annotation;
@@ -74,6 +76,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * Compile and runtime portability check for PickleFlow's redesigned APIs. TeaVM compiles everything reachable from
@@ -244,33 +248,52 @@ public final class PortableCore {
         Converter<Tag, Retry> genericTag = tagConverter;
 
         QueryExpression smoke = Queries.parse("@smoke");
-        GlueDefinition glueDefinition = GlueDefinition.builder()
-                .parameterType(paramType)
-                .groupTag(Retry.class, "Retry", "", Group.Strategy.SERIAL, 1)
-                .step(stepType, smoke, (ctx, call) -> {
-                    int amount = genericCents.convert("250", ctx);
-                    String sku = genericTable.convert(call.dataTable(), ctx);
-                    String lang = genericDoc.convert(call.docString(), ctx);
-                    Retry boundRetry = genericTag.convert(call.requireTag("Retry"), ctx);
-                    ctx.objects().register(String.class, amount + ":" + sku + ":" + lang + ":" + boundRetry.maxAttempts());
-                    execTrace.add("run:" + ctx.objects().get(String.class).orElse(""));
-                })
-                .build();
-        GlueProvider glueProvider = new GlueProvider() {
+        GherkinNode scenarioNode = new PortableNode(feature, rule, scenario, null);
+        GherkinNode stepAt = new PortableNode(feature, rule, scenario, stepNode);
+        StepAction seed = (ctx, at) -> {
+            StepNode current = Objects.requireNonNull(at.step());
+            int amount = genericCents.convert("250", ctx);
+            String sku = genericTable.convert(Objects.requireNonNull(current.dataTable()), ctx);
+            String lang = genericDoc.convert(Objects.requireNonNull(current.docString()), ctx);
+            Retry boundRetry = genericTag.convert(retryTag, ctx);
+            ctx.objects().register(String.class, amount + ":" + sku + ":" + lang + ":" + boundRetry.maxAttempts());
+            execTrace.add("run:" + ctx.objects().get(String.class).orElse(""));
+        };
+        Hook glueHook = (ctx, at, next) -> {
+            execTrace.add("glue:" + Objects.requireNonNull(at.scenario()).name());
+            next.proceed(ctx);
+        };
+        boolean hooked = smoke.matches(ModelQueryTarget.of(feature, rule, scenario));
+        CompiledFeature compiled = new CompiledFeature() {
             @Override
-            public GlueDefinition definition() {
-                return glueDefinition;
+            public URI source() {
+                return URI.create("classpath:features/storefront.feature");
             }
 
             @Override
-            public Suite wire(Around.Scope scope, Suite suite, ScopeTarget target) {
-                if (scope != Around.Scope.SCENARIO || !target.matches(smoke)) {
-                    return suite;
+            public void build(FeatureBuilder b) {
+                b.glue(String.class, objects -> "glue").feature(feature.name(), feature.line(), feature.tags());
+                b.group("chrome", Group.Strategy.POOL, 2).end();
+                b.scenario(scenario.name(), scenario.line(), "chrome", scenario.tags());
+                if (hooked) {
+                    b.around(-5, glueHook);
                 }
-                return suite.around(-5, (ctx, next) -> {
-                    execTrace.add("glue:" + ctx.name());
-                    next.proceed(ctx);
-                });
+                b.step(StepKeyword.GIVEN, stepNode.text(), stepNode.line(),
+                        Objects.requireNonNull(stepNode.dataTable()), seed).end();
+                b.end();
+            }
+        };
+        PortableFeatureBuilder recorded = new PortableFeatureBuilder();
+        compiled.build(recorded);
+        SuiteGlue suiteGlue = new SuiteGlue() {
+            @Override
+            public Suite wire(Suite suite, List<Feature> features) {
+                return features.stream().anyMatch(f -> Queries.matches(f, smoke))
+                        ? suite.around(-30, (ctx, next) -> {
+                            execTrace.add("suite:" + ctx.name());
+                            next.proceed(ctx);
+                        })
+                        : suite;
             }
 
             @Override
@@ -296,48 +319,24 @@ public final class PortableCore {
                 });
             }
         };
-
-        GlueDefinition mergedGlue = GlueDefinition.builder()
-                .include(glueProvider.definition())
-                .include(GlueDefinition.builder().build())
-                .build();
-        glueProvider.subscribe(events, rootObjects);
-        ModelQueryTarget scenarioQueryTarget = ModelQueryTarget.of(feature, rule, scenario);
-        ScopeTarget scenarioTarget = new ScopeTarget() {
-            @Override public Feature feature() { return feature; }
-            @Override public Rule rule() { return rule; }
-            @Override public Scenario scenario() { return scenario; }
-            @Override public Tag groupTag() { throw new IllegalStateException("not a group"); }
-            @Override public Tag requireTag(String name, String... aliases) { return retryTag; }
-            @Override public boolean matches(QueryExpression where) { return where.matches(scenarioQueryTarget); }
-            @Override public boolean inGroup(Class<? extends Annotation> groupTagType) { return false; }
-        };
+        suiteGlue.subscribe(events, rootObjects);
 
         SuiteFactory suiteFactory = new PortableSuiteFactory();
-        StepCall portableStepCall = new StepCall() {
-            @Override public Feature feature() { return feature; }
-            @Override public Rule rule() { return rule; }
-            @Override public Scenario scenario() { return scenario; }
-            @Override public StepNode step() { return stepNode; }
-            @Override public String capture(int index) { return "250"; }
-            @Override public String unquotedCapture(int index) { return "250"; }
-            @Override public DataTable dataTable() { return Objects.requireNonNull(stepNode.dataTable()); }
-            @Override public DocString docString() { return Objects.requireNonNull(stepNode.docString()); }
-            @Override public Tag requireTag(String name, String... aliases) { return retryTag; }
-        };
-        Suite scenarioSuite = glueProvider.wire(Around.Scope.SCENARIO, suiteFactory.serial(scenario.name())
+        Hook recordedHook = Objects.requireNonNull(recorded.hook);
+        StepAction recordedStep = Objects.requireNonNull(recorded.action);
+        Suite scenarioSuite = suiteFactory.serial(scenario.name())
                 .around(-10, (ctx, next) -> {
                     execTrace.add("scenario:" + ctx.name());
                     next.proceed(ctx);
                 })
+                .around(recorded.hookOrder, (ctx, next) -> recordedHook.run(ctx, scenarioNode, next))
                 .aroundEach(0, (ctx, next) -> {
                     execTrace.add("step:" + ctx.name());
                     next.proceed(ctx);
                     ctx.events().publish(new StepOutcome(Instant.ofEpochMilli(1_700_000_000_000L),
                             ctx.name(), Status.PASSED));
                 })
-                .add(stepNode.text(), ctx -> mergedGlue.steps().get(0).invoker().invoke(ctx, portableStepCall)),
-                scenarioTarget);
+                .add(stepNode.text(), ctx -> recordedStep.run(ctx, stepAt));
         Suite poolSuite = suiteFactory.pool("chrome", 2)
                 .aroundWorker(-15, (ctx, next) -> {
                     execTrace.add("worker:" + ctx.name());
@@ -350,12 +349,7 @@ public final class PortableCore {
                     next.proceed(ctx);
                 })
                 .add(poolSuite);
-        Suite rootSuite = suiteFactory.serial("CheckoutSuite")
-                .around(-30, (ctx, next) -> {
-                    execTrace.add("suite:" + ctx.name());
-                    next.proceed(ctx);
-                })
-                .add(featureSuite);
+        Suite rootSuite = suiteGlue.wire(suiteFactory.serial("CheckoutSuite"), List.of(feature)).add(featureSuite);
 
         Instant now = Instant.ofEpochMilli(1_700_000_000_000L);
         events.publish(new SpecificationEvent.SuiteStarted(now, "CheckoutSuite", List.of(feature)));
@@ -401,6 +395,10 @@ public final class PortableCore {
                 && failed == Status.FAILED
                 && failedScopeClosed[0]
                 && rootObjects.get(String.class).isEmpty()
+                && compiled.source().toString().equals("classpath:features/storefront.feature")
+                && recorded.calls.equals(List.of("glue:java.lang.String", "feature:Storefront",
+                        "group:chrome:POOL:2", "end", "scenario:Checkout order:chrome", "around:-5",
+                        "step:GIVEN:a cart worth 250", "end", "end"))
                 && eventTrace.equals(List.of(
                         "U+:CheckoutSuite",
                         "F+:Storefront",
@@ -604,6 +602,113 @@ public final class PortableCore {
         @Override
         public void close() {
             closedFlag[0] = true;
+        }
+    }
+
+    /** Where a portable step or hook runs. */
+    private record PortableNode(Feature feature, @Nullable Rule rule, @Nullable Scenario scenario,
+            @Nullable StepNode step) implements GherkinNode {}
+
+    /** Records what a compiled feature describes, keeping its first hook and step. */
+    private static final class PortableFeatureBuilder implements FeatureBuilder {
+        final List<String> calls = new ArrayList<>();
+        @Nullable Hook hook;
+        int hookOrder;
+        @Nullable StepAction action;
+
+        @Override
+        public <T> FeatureBuilder glue(Class<T> type, Function<? super ObjectFactory, ? extends T> factory) {
+            calls.add("glue:" + type.getName());
+            return this;
+        }
+
+        @Override
+        public FeatureBuilder glue(Class<?> type) {
+            calls.add("glue:" + type.getName());
+            return this;
+        }
+
+        @Override
+        public FeatureBuilder feature(String name, int line, List<Tag> tags) {
+            calls.add("feature:" + name);
+            return this;
+        }
+
+        @Override
+        public FeatureBuilder rule(String name, int line, List<Tag> tags) {
+            calls.add("rule:" + name);
+            return this;
+        }
+
+        @Override
+        public FeatureBuilder outline(String name, int line, List<Tag> tags) {
+            calls.add("outline:" + name);
+            return this;
+        }
+
+        @Override
+        public FeatureBuilder group(String name, Group.Strategy strategy, int concurrency) {
+            calls.add("group:" + name + ":" + strategy.name() + ":" + concurrency);
+            return this;
+        }
+
+        @Override
+        public FeatureBuilder scenario(String name, int line, @Nullable String group, List<Tag> tags) {
+            calls.add("scenario:" + name + ":" + group);
+            return this;
+        }
+
+        @Override
+        public FeatureBuilder step(StepKeyword keyword, String text, int line, StepAction stepAction) {
+            return record(keyword, text, stepAction);
+        }
+
+        @Override
+        public FeatureBuilder step(StepKeyword keyword, String text, int line, DataTable table,
+                StepAction stepAction) {
+            return record(keyword, text, stepAction);
+        }
+
+        @Override
+        public FeatureBuilder step(StepKeyword keyword, String text, int line, DocString docString,
+                StepAction stepAction) {
+            return record(keyword, text, stepAction);
+        }
+
+        private FeatureBuilder record(StepKeyword keyword, String text, StepAction stepAction) {
+            calls.add("step:" + keyword.name() + ":" + text);
+            if (action == null) {
+                action = stepAction;
+            }
+            return this;
+        }
+
+        @Override
+        public FeatureBuilder around(int order, Hook around) {
+            calls.add("around:" + order);
+            if (hook == null) {
+                hook = around;
+                hookOrder = order;
+            }
+            return this;
+        }
+
+        @Override
+        public FeatureBuilder aroundWorker(int order, Hook around) {
+            calls.add("aroundWorker:" + order);
+            return this;
+        }
+
+        @Override
+        public FeatureBuilder aroundEach(int order, Hook around) {
+            calls.add("aroundEach:" + order);
+            return this;
+        }
+
+        @Override
+        public FeatureBuilder end() {
+            calls.add("end");
+            return this;
         }
     }
 

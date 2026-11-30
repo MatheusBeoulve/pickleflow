@@ -27,7 +27,7 @@
         </dependency>
         <dependency>
             <groupId>io.pickleflow</groupId>
-            <artifactId>pickleflow-reflect-api</artifactId>
+            <artifactId>pickleflow-annotation-api</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

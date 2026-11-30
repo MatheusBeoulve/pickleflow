@@ -19,7 +19,7 @@
     <dependencies>
         <dependency>
             <groupId>io.pickleflow</groupId>
-            <artifactId>pickleflow-reflect-api</artifactId>
+            <artifactId>pickleflow-annotation-api</artifactId>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>

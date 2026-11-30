@@ -22,7 +22,7 @@
     </licenses>
 
     <modules>
-        <module>pickleflow-reflect-api</module>
+        <module>pickleflow-annotation-api</module>
         <module>pickleflow-reflect</module>
         <module>pickleflow-injection-api</module>
         <module>pickleflow-expression-api</module>
@@ -33,22 +33,9 @@
         <module>pickleflow-gherkin-api</module>
         <module>pickleflow-gherkin-syntax</module>
         <module>pickleflow-gherkin</module>
-        <module>pickleflow-platform</module>
-        <module>pickleflow-processor</module>
-        <module>pickleflow-junit-jupiter</module>
         <module>pickleflow-gherkin-jvm</module>
         <module>pickleflow-gherkin-wasm</module>
         <module>pickleflow-portability</module>
-        <module>pickleflow-lang</module>
-        <module>pickleflow-extensions</module>
-        <module>pickleflow-starters</module>
-        <module>pickleflow-tests</module>
-
-        <!-- Refactor / Reimplementation Queue (reference READMEs on disk)
-        <module>pickleflow-bom</module>
-        <module>pickleflow-lsp</module>
-        <module>pickleflow-intellij-plugin</module>
-        -->
     </modules>
 
     <properties>
@@ -57,7 +44,7 @@
              resolved version into installed and deployed POMs. -->
         <projectVersion>0.1.0</projectVersion>
         <revision>dev</revision>
-        <changelist></changelist>
+        <changelist/>
         <flatten-maven-plugin.version>1.6.0</flatten-maven-plugin.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
@@ -114,17 +101,6 @@
                 <version>${slf4j.version}</version>
                 <scope>test</scope>
             </dependency>
-            <!-- Standard injection annotations, which the default ObjectFactory reads by name: tests only -->
-            <dependency>
-                <groupId>jakarta.inject</groupId>
-                <artifactId>jakarta.inject-api</artifactId>
-                <version>${jakarta-inject.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>javax.inject</groupId>
-                <artifactId>javax.inject</artifactId>
-                <version>${javax-inject.version}</version>
-            </dependency>
             <dependency>
                 <groupId>io.pickleflow</groupId>
                 <artifactId>pickleflow-injection-api</artifactId>
@@ -137,7 +113,7 @@
             </dependency>
             <dependency>
                 <groupId>io.pickleflow</groupId>
-                <artifactId>pickleflow-reflect-api</artifactId>
+                <artifactId>pickleflow-annotation-api</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -191,46 +167,6 @@
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.pickleflow</groupId>
-                <artifactId>pickleflow-processor</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.pickleflow</groupId>
-                <artifactId>pickleflow-platform</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.pickleflow</groupId>
-                <artifactId>pickleflow-junit-jupiter</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.pickleflow</groupId>
-                <artifactId>pickleflow-en</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.pickleflow</groupId>
-                <artifactId>pickleflow-picocontainer</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.pickleflow</groupId>
-                <artifactId>pickleflow-starter</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.pickleflow</groupId>
-                <artifactId>pickleflow-bom</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.picocontainer</groupId>
-                <artifactId>picocontainer</artifactId>
-                <version>${picocontainer.version}</version>
-            </dependency>
-            <dependency>
                 <groupId>org.springframework</groupId>
                 <artifactId>spring-context</artifactId>
                 <version>${spring.version}</version>
@@ -252,19 +188,6 @@
                 <version>${classgraph.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.cucumber</groupId>
-                <artifactId>cucumber-bom</artifactId>
-                <version>${cucumber.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <!-- JBehave publishes no BOM -->
-            <dependency>
-                <groupId>org.jbehave</groupId>
-                <artifactId>jbehave-core</artifactId>
-                <version>${jbehave.version}</version>
-            </dependency>
-            <dependency>
                 <groupId>org.apache.commons</groupId>
                 <artifactId>commons-lang3</artifactId>
                 <version>${commons-lang3.version}</version>
@@ -278,11 +201,6 @@
                 <groupId>commons-io</groupId>
                 <artifactId>commons-io</artifactId>
                 <version>${commons-io.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.fasterxml.jackson.core</groupId>
-                <artifactId>jackson-databind</artifactId>
-                <version>${jackson.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.avaje</groupId>

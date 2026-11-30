@@ -8,7 +8,7 @@ import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.syntax.tag.TagContext;
-import io.pickleflow.reflect.api.AliasFor;
+import io.pickleflow.annotation.api.AliasFor;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 

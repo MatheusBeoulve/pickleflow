@@ -1,6 +1,6 @@
 package io.pickleflow.reflect;
 
-import io.pickleflow.reflect.api.AliasFor;
+import io.pickleflow.annotation.api.AliasFor;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.ElementType;

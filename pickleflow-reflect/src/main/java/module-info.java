@@ -3,7 +3,7 @@
  * generic types.
  */
 module io.pickleflow.reflect {
-    requires transitive io.pickleflow.reflect.api;
+    requires transitive io.pickleflow.annotation.api;
 
     exports io.pickleflow.reflect;
 }
