@@ -9,7 +9,6 @@ import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.syntax.OutlineParameter;
-import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

@@ -22,7 +22,9 @@ class TypesTest {
     @SuppressWarnings("unused")
     private List<? extends Number> wildcardField;
 
-    static class StringList extends ArrayList<String> {}
+    static class StringList extends ArrayList<String> {
+        private static final long serialVersionUID = 1L;
+    }
 
     static class BoxList<T> implements Supplier<List<T>> {
         @Override

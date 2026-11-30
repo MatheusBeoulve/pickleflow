@@ -73,6 +73,8 @@ public record Comment(String text, int line) {
         private String text = "";
         private int line = -1;
 
+        private Builder() {}
+
         public Builder text(String text) {
             this.text = text;
             return this;

@@ -5,7 +5,6 @@ import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.model.Examples;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Location;
-import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.Tag;
 import org.junit.jupiter.api.Test;
@@ -71,8 +70,8 @@ class OutlinesTest {
         assertThat(member.origin().outline()).isSameAs(outline);
         assertThat(member.origin().examples()).isSameAs(members);
         assertThat(member.origin().number()).isEqualTo(1);
-        assertThat(member.origin().values()).containsExactly(java.util.Map.entry("kind", "member"),
-                java.util.Map.entry("env", "staging"), java.util.Map.entry("item", "book"), java.util.Map.entry("price", "90"));
+        assertThat(member.origin().values()).containsExactly(Map.entry("kind", "member"),
+                Map.entry("env", "staging"), Map.entry("item", "book"), Map.entry("price", "90"));
         assertThat(scenarios.get(1).origin().index()).isEqualTo(1);
         assertThat(outline.origin()).isNull();
         assertThat(Outlines.expand(FEATURE.scenarios().get(0))).containsExactly(FEATURE.scenarios().get(0));

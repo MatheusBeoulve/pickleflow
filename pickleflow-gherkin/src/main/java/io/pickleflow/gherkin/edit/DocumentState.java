@@ -7,7 +7,6 @@ import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
 import io.pickleflow.gherkin.syntax.NodeKind;
-import io.pickleflow.gherkin.syntax.SyntaxElement;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxToken;
 import io.pickleflow.gherkin.syntax.SyntaxTree;

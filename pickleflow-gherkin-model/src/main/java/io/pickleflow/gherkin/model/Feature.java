@@ -156,6 +156,8 @@ public record Feature(
         private int line = 1;
         private int column;
 
+        private Builder() {}
+
         public Builder language(String language) {
             this.language = language;
             return this;

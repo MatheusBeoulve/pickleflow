@@ -23,7 +23,7 @@ class ReflectionsTest {
     static class BaseClass implements BaseInterface {
         @Property("base.url")
         @SuppressWarnings("UnusedVariable") // inspected reflectively
-        private String baseUrl = "https://example.org";
+        private final String baseUrl = "https://example.org";
 
         @Override
         public void handle() {}
@@ -99,7 +99,8 @@ class ReflectionsTest {
         ConcreteComponent instance = Reflections.newInstance(injectCtor, "hello");
         assertThat(instance.secret()).isEqualTo("ok:hello");
 
-        Constructor<SingleArgNoAnnotation> singleCtor = Reflections.findInjectableConstructor(SingleArgNoAnnotation.class, Inject.class);
+        Constructor<SingleArgNoAnnotation> singleCtor =
+                Reflections.findInjectableConstructor(SingleArgNoAnnotation.class, Inject.class);
         assertThat(singleCtor.getParameterTypes()).containsExactly(int.class);
         assertThat(Reflections.newInstance(singleCtor, 7).count).isEqualTo(7);
 

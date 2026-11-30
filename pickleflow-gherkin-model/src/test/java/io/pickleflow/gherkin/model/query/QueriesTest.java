@@ -25,7 +25,8 @@ class QueriesTest {
         assertThat(scenarioNames("@smoke and not @slow")).containsExactly("Complete card payment", "Token validation");
         assertThat(scenarioNames("@Priority >= 2 and feature:Checkout*")).containsExactly("Complete card payment");
         assertThat(scenarioNames("rule:Discount* and is:outline and step:*items*")).containsExactly("Volume pricing");
-        assertThat(scenarioNames("file:**/checkout/** and scenario:\"Complete card payment\"")).containsExactly("Complete card payment");
+        assertThat(scenarioNames("file:**/checkout/** and scenario:\"Complete card payment\""))
+                .containsExactly("Complete card payment");
         assertThat(scenarioNames("@bulk")).containsExactly("Volume pricing");
         assertThat(scenarioNames("@Environments = prod")).containsExactly("Volume pricing");
         assertThat(scenarioNames("")).hasSize(3);

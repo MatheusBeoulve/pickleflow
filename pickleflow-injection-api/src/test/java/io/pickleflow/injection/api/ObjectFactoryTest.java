@@ -1,5 +1,6 @@
 package io.pickleflow.injection.api;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
@@ -80,7 +81,7 @@ class ObjectFactoryTest {
         private final Map<NamedKey, Object> byName = new HashMap<>();
         private boolean isClosed;
 
-        private InMemoryFactory(InMemoryFactory parent, AtomicBoolean closed) {
+        private InMemoryFactory(@Nullable InMemoryFactory parent, AtomicBoolean closed) {
             this.parent = parent;
             this.closed = closed;
         }

@@ -280,7 +280,8 @@ class AnnotationsTest {
     }
 
     @Test
-    @DisplayName("findAllAnnotations orders meta-annotations nearest-first and MergePlan handles non-default and intermediate aliases")
+    @DisplayName("findAllAnnotations orders meta-annotations nearest-first and MergePlan handles non-default and "
+            + "intermediate aliases")
     void distanceOrderAndMergePlanAliases() {
         List<Retry> allRetries = Annotations.findAllAnnotations(DistanceHolder.class, Retry.class);
         assertThat(allRetries).extracting(Retry::reason).containsExactly("near", "far");

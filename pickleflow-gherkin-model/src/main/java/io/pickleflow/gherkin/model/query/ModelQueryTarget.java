@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin.model.query;
 
-import io.pickleflow.gherkin.model.Examples;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;

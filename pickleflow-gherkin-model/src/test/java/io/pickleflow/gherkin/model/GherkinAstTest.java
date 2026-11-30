@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -81,9 +82,9 @@ class GherkinAstTest {
     @DisplayName("Tag normalizes names, copies nested object maps and lists immutably, and ignores case on equality")
     void tagOperationsAndEquality() {
         Tag leaf = Tag.of("Team", "QA");
-        Map<String, Object> mid = new java.util.LinkedHashMap<>();
+        Map<String, Object> mid = new LinkedHashMap<>();
         mid.put("name", "Alice");
-        mid.put("team", new java.util.LinkedHashMap<>(Map.of("value", "QA")));
+        mid.put("team", new LinkedHashMap<>(Map.of("value", "QA")));
         Tag root = Tag.builder("Audit")
                 .attribute("owners", new ArrayList<>(List.of(mid)))
                 .build();

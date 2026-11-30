@@ -210,8 +210,12 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
 
     @Override
     public boolean equals(@Nullable Object o) {
-        if (this == o) return true;
-        if (!(o instanceof Tag that)) return false;
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof Tag that)) {
+            return false;
+        }
         return name.toLowerCase(Locale.ROOT).equals(that.name.toLowerCase(Locale.ROOT))
                 && Objects.equals(attributes, that.attributes);
     }
@@ -258,6 +262,8 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
         private final Map<String, Object> attributes = new LinkedHashMap<>();
         private int line;
         private int column;
+
+        private Builder() {}
 
         /**
          * @param line the 1-based line of the tag's {@code @}, or {@code 0} if unknown

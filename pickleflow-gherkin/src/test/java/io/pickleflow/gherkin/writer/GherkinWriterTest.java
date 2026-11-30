@@ -1,15 +1,16 @@
 package io.pickleflow.gherkin.writer;
 
 import io.pickleflow.gherkin.model.Comment;
-import io.pickleflow.gherkin.model.GherkinException;
-import io.pickleflow.gherkin.model.StepKeyword;
-import io.pickleflow.gherkin.parser.GherkinParser;
-import io.pickleflow.gherkin.parser.GherkinParserTest;
-
+import io.pickleflow.gherkin.model.Examples;
 import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.GherkinException;
+import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
+import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.parser.GherkinParser;
+import io.pickleflow.gherkin.parser.GherkinParserTest;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -132,8 +133,8 @@ class GherkinWriterTest {
         assertThat(parser.read(rewritten, null).get(0).tags()).containsExactly(Tag.of("Owner", "core"));
 
         Feature plain = Feature.builder().name("Plain").build();
-        Feature nested = Feature.builder().name("Nested").addRule(io.pickleflow.gherkin.model.Rule.builder().name("r")
-                .addScenario(Scenario.builder().name("s").addExamples(io.pickleflow.gherkin.model.Examples.builder()
+        Feature nested = Feature.builder().name("Nested").addRule(Rule.builder().name("r")
+                .addScenario(Scenario.builder().name("s").addExamples(Examples.builder()
                         .tags(List.of(Tag.of("E", 1))).headers("a").addRow("1").build()).build()).build()).build();
         assertThat(writer.write(List.of(plain, nested))).contains("Feature: Plain\n\n# extended: true\nFeature: Nested");
     }
@@ -166,7 +167,8 @@ class GherkinWriterTest {
             assertThatThrownBy(() -> writer.write(Feature.builder().name("x").description("Fine\n" + line).build()))
                     .as(line).isInstanceOf(GherkinException.class).hasMessageContaining("description line");
         }
-        assertThat(writer.write(Feature.builder().name("x").description("Givens are fine\nScenario names too\n\n  indented").build()))
+        assertThat(writer.write(
+                Feature.builder().name("x").description("Givens are fine\nScenario names too\n\n  indented").build()))
                 .contains("  Givens are fine\n  Scenario names too\n\n    indented");
         assertThatThrownBy(() -> writer.write(Feature.builder().name("x").description("Scenarios: an Examples keyword").build()))
                 .isInstanceOf(GherkinException.class);

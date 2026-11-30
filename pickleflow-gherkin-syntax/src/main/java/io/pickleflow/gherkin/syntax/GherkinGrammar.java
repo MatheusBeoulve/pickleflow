@@ -43,7 +43,7 @@ final class GherkinGrammar extends TagGrammar {
         sink.featureHeader(featureDialect(keywordIndex), extended(keywordIndex));
         header();
         description();
-        Diagnostic.@Nullable Range background = null;
+        Diagnostic.Range background = null;
         boolean children = false;
         if (peekKind() == TokenKind.BACKGROUND_KEYWORD) {
             background = line(peek());
@@ -96,7 +96,7 @@ final class GherkinGrammar extends TagGrammar {
         openAt(mark, NodeKind.RULE);
         header();
         description();
-        Diagnostic.@Nullable Range background = null;
+        Diagnostic.Range background = null;
         if (peekKind() == TokenKind.BACKGROUND_KEYWORD) {
             background = line(peek());
             background(mark());
@@ -141,7 +141,7 @@ final class GherkinGrammar extends TagGrammar {
         header();
         description();
         steps();
-        Diagnostic.@Nullable Range examples = null;
+        Diagnostic.Range examples = null;
         while (true) {
             int next = peek();
             if (next < 0) {
@@ -205,7 +205,7 @@ final class GherkinGrammar extends TagGrammar {
             open(NodeKind.STEP, peek());
             bump();
             bumpIf(TokenKind.STEP_TEXT);
-            Diagnostic.@Nullable Range first = null;
+            Diagnostic.Range first = null;
             if (isArgument(peekKind())) {
                 int start = peek();
                 argument();
@@ -240,7 +240,7 @@ final class GherkinGrammar extends TagGrammar {
     private void table() {
         open(NodeKind.DATA_TABLE, peek());
         int width = -1;
-        Diagnostic.@Nullable Range header = null;
+        Diagnostic.Range header = null;
         while (peekKind() == TokenKind.PIPE) {
             int start = peek();
             width = row(width, header);

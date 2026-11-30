@@ -164,7 +164,7 @@ public final class Completions {
         String lowerPrefix = prefix.toLowerCase(Locale.ROOT);
         boolean parenFollows = hasParenAfter(tree.text(), nameToken.end());
 
-        @Nullable MetaTarget target = targetForTag(tree, tagNode);
+        MetaTarget target = targetForTag(tree, tagNode);
         Set<String> existingNonRepeatable = existingTagNamesOnTarget(language, tree, tagNode);
 
         List<Item> items = new ArrayList<>();
@@ -1075,7 +1075,7 @@ public final class Completions {
             return List.of();
         }
         StepKeyword rawKw = kw.kind().stepKeyword();
-        @Nullable StepKeyword effective;
+        StepKeyword effective;
         if (rawKw == StepKeyword.GIVEN || rawKw == StepKeyword.WHEN || rawKw == StepKeyword.THEN) {
             effective = rawKw;
         } else if (rawKw == StepKeyword.AND || rawKw == StepKeyword.BUT) {
@@ -1175,7 +1175,7 @@ public final class Completions {
 
         GherkinDialect dialect = activeDialectAt(language, tree, cursor);
         Scope scope = detectScope(tree, cursor);
-        @Nullable StepKeyword previousStep = scope == Scope.IN_STEPS ? previousStepKeyword(tree, lineStart) : null;
+        StepKeyword previousStep = scope == Scope.IN_STEPS ? previousStepKeyword(tree, lineStart) : null;
         boolean inOutline = scope == Scope.IN_STEPS && isInOutlineBefore(tree, lineStart);
 
         String lowerTyped = typed.toLowerCase(Locale.ROOT);

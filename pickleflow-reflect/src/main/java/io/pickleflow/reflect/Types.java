@@ -412,9 +412,13 @@ public final class Types {
         }
 
         @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof ParameterizedType that)) return false;
+        public boolean equals(@Nullable Object o) {
+            if (this == o) {
+                return true;
+            }
+            if (!(o instanceof ParameterizedType that)) {
+                return false;
+            }
             return Objects.equals(ownerType, that.getOwnerType())
                     && Objects.equals(rawType, that.getRawType())
                     && Arrays.equals(actualTypeArguments, that.getActualTypeArguments());
@@ -457,7 +461,7 @@ public final class Types {
         }
 
         @Override
-        public boolean equals(Object o) {
+        public boolean equals(@Nullable Object o) {
             return this == o || (o instanceof GenericArrayType that
                     && Objects.equals(componentType, that.getGenericComponentType()));
         }
@@ -493,7 +497,7 @@ public final class Types {
         }
 
         @Override
-        public boolean equals(Object o) {
+        public boolean equals(@Nullable Object o) {
             return this == o || (o instanceof WildcardType that
                     && Arrays.equals(lowerBounds, that.getLowerBounds())
                     && Arrays.equals(upperBounds, that.getUpperBounds()));

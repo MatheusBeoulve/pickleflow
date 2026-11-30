@@ -227,6 +227,8 @@ public record DataTable(List<List<String>> rows) {
 
         private final List<List<String>> rows = new ArrayList<>();
 
+        private Builder() {}
+
         public Builder rows(List<List<String>> rows) {
             this.rows.clear();
             if (rows != null) {

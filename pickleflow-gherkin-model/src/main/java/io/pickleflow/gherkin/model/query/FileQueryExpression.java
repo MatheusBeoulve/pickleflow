@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin.model.query;
 
-
 import java.net.URI;
 import java.util.Objects;
 

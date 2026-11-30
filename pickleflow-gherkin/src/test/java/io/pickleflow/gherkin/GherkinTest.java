@@ -18,7 +18,9 @@ import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.tag.TagSyntax;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -55,7 +57,7 @@ class GherkinTest {
             """;
 
     @Test
-    void readsQueriesAndWritesBack(@org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
+    void readsQueriesAndWritesBack(@TempDir Path directory) throws Exception {
         List<Feature> features = GHERKIN.parse(TEXT, null);
         assertThat(features).extracting(Feature::name).containsExactly("Checkout", "Search");
         assertThat(features.get(0).name()).isEqualTo("Checkout");
@@ -67,7 +69,7 @@ class GherkinTest {
         String written = GHERKIN.write(features);
         List<Feature> reread = GHERKIN.parse(written, null);
         assertThat(reread).extracting(Feature::name, Feature::tags)
-                .containsExactlyElementsOf(features.stream().map(f -> org.assertj.core.groups.Tuple.tuple(f.name(), f.tags())).toList());
+                .containsExactlyElementsOf(features.stream().map(f -> Tuple.tuple(f.name(), f.tags())).toList());
         assertThat(GHERKIN.write(reread)).isEqualTo(written);
 
         Path file = Files.writeString(directory.resolve("checkout.feature"), TEXT);
@@ -78,7 +80,8 @@ class GherkinTest {
     @Test
     void reportsEveryFailureAsAGherkinException() {
         assertThat(GHERKIN.parse("# nothing", null)).isEmpty();
-        assertThatThrownBy(() -> GHERKIN.parse("Feature: x\n  | a |\n  Scenario", null)).isInstanceOf(GherkinSyntaxException.class)
+        assertThatThrownBy(() -> GHERKIN.parse("Feature: x\n  | a |\n  Scenario", null))
+                .isInstanceOf(GherkinSyntaxException.class)
                 .isInstanceOf(GherkinException.class);
         assertThatThrownBy(() -> GHERKIN.query("@smoke AND")).isInstanceOf(QuerySyntaxException.class)
                 .isInstanceOf(GherkinException.class);

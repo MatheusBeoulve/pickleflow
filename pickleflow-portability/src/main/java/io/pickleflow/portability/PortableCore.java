@@ -60,6 +60,8 @@ import io.pickleflow.processor.api.SpecificationEvent;
 import io.pickleflow.processor.api.StepAction;
 import io.pickleflow.processor.api.SuiteGlue;
 import io.pickleflow.processor.api.TagConverter;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.Annotation;
 import java.lang.annotation.Retention;
@@ -77,14 +79,13 @@ import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-import org.jspecify.annotations.Nullable;
-
 /**
  * Compile and runtime portability check for PickleFlow's redesigned APIs. TeaVM compiles everything reachable from
  * {@link #main(String[])} into WebAssembly GC, which fails if any API type depends on forbidden JVM facilities
  * (reflection, {@code ServiceLoader}, class loaders, threads, files, missing JDK APIs), and Node runs the resulting
  * module to verify runtime semantics.
  */
+@NullMarked
 public final class PortableCore {
 
     @Meta(targets = {MetaTarget.SCENARIO})
@@ -238,7 +239,7 @@ public final class PortableCore {
         ParameterConverter<Integer> centsConverter = (text, ctx) ->
                 Integer.parseInt(text) * ctx.configuration().get("cents.multiplier", Integer.class).orElse(1);
         DataTableConverter<String> tableConverter = (table, ctx) -> table.rows().get(1).get(0);
-        DocStringConverter<String> docConverter = (doc, ctx) -> doc.contentType();
+        DocStringConverter<String> docConverter = (doc, ctx) -> Objects.requireNonNull(doc.contentType());
         TagConverter<Retry> tagConverter = (tag, ctx) ->
                 new RetrySpec(((Number) TagValues.values(retryType, tag).getOrDefault("maxAttempts", 1)).intValue());
 
@@ -308,9 +309,11 @@ public final class PortableCore {
                     List<String> log = objects.get(List.class).orElseThrow();
                     switch (specEvent) {
                         case SpecificationEvent.SuiteStarted su -> log.add("U+:" + su.suite());
-                        case SpecificationEvent.SuiteFinished suf -> log.add("U-:" + suf.status() + ":" + suf.duration().toMillis());
+                        case SpecificationEvent.SuiteFinished suf ->
+                                log.add("U-:" + suf.status() + ":" + suf.duration().toMillis());
                         case SpecificationEvent.FeatureStarted fs -> log.add("F+:" + fs.feature().name());
-                        case SpecificationEvent.FeatureFinished ff -> log.add("F-:" + ff.status() + ":" + ff.duration().toMillis());
+                        case SpecificationEvent.FeatureFinished ff ->
+                                log.add("F-:" + ff.status() + ":" + ff.duration().toMillis());
                         case SpecificationEvent.ScenarioStarted ss -> log.add("S+:" + ss.scenario().name());
                         case SpecificationEvent.ScenarioFinished sf -> log.add("S-:" + sf.status());
                         case SpecificationEvent.StepStarted st -> log.add("T+:" + st.step().text());
@@ -553,11 +556,11 @@ public final class PortableCore {
 
     private static final class PortableObjectFactory implements ObjectFactory {
 
-        private final PortableObjectFactory parent;
+        private final @Nullable PortableObjectFactory parent;
         private final boolean[] closedFlag;
         private final Map<Class<?>, Object> byType = new HashMap<>();
 
-        private PortableObjectFactory(PortableObjectFactory parent, boolean[] closedFlag) {
+        private PortableObjectFactory(@Nullable PortableObjectFactory parent, boolean[] closedFlag) {
             this.parent = parent;
             this.closedFlag = closedFlag;
         }

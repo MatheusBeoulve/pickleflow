@@ -1,6 +1,5 @@
 package io.pickleflow.reflect;
 
-
 import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.Annotation;

@@ -7,7 +7,6 @@ import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.Feature;
-import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation.Kind;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +16,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.groups.Tuple.tuple;
 
 class MetaTagValidatorTest {
 
@@ -38,7 +38,8 @@ class MetaTagValidatorTest {
         String value();
     }
 
-    private static final MetaTagValidator VALIDATOR = MetaTagValidator.of(List.of(TagTypes.of(Retry.class), TagTypes.of(Issue.class), TagTypes.of(Team.class)));
+    private static final MetaTagValidator VALIDATOR =
+            MetaTagValidator.of(List.of(TagTypes.of(Retry.class), TagTypes.of(Issue.class), TagTypes.of(Team.class)));
 
     private static final Feature FEATURE = DefaultGherkin.standard().parse("""
             # extended: true
@@ -60,10 +61,10 @@ class MetaTagValidatorTest {
 
         assertThat(violations).extracting(MetaTagViolation::kind, MetaTagViolation::tag, MetaTagViolation::target)
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(Kind.NOT_ALLOWED_HERE, "Retry", MetaTarget.FEATURE),
-                        org.assertj.core.groups.Tuple.tuple(Kind.DEPRECATED, "Team", MetaTarget.FEATURE),
-                        org.assertj.core.groups.Tuple.tuple(Kind.REPEATED, "Retry", MetaTarget.SCENARIO),
-                        org.assertj.core.groups.Tuple.tuple(Kind.INVALID, "Retry", MetaTarget.SCENARIO));
+                        tuple(Kind.NOT_ALLOWED_HERE, "Retry", MetaTarget.FEATURE),
+                        tuple(Kind.DEPRECATED, "Team", MetaTarget.FEATURE),
+                        tuple(Kind.REPEATED, "Retry", MetaTarget.SCENARIO),
+                        tuple(Kind.INVALID, "Retry", MetaTarget.SCENARIO));
         assertThat(violations.get(2).line()).isEqualTo(5);
         assertThat(violations.get(2).column()).isEqualTo(27);
         assertThat(violations.get(0)).hasToString("line 2:1: @Retry (NOT_ALLOWED_HERE): @Retry is allowed on [SCENARIO], "

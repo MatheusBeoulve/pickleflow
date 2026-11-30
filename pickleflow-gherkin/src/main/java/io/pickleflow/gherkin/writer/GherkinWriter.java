@@ -126,7 +126,7 @@ public final class GherkinWriter {
             return "";
         }
         StringBuilder raw = new StringBuilder();
-        @Nullable Feature previous = null;
+        Feature previous = null;
         for (Feature feature : features) {
             Objects.requireNonNull(feature, "feature");
             if (previous != null) {

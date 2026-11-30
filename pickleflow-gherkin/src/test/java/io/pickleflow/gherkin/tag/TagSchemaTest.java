@@ -1,7 +1,6 @@
 package io.pickleflow.gherkin.tag;
 
 import io.pickleflow.gherkin.DefaultGherkin;
-import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.jvm.TagBinder;
 import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.model.Feature;
@@ -47,10 +46,11 @@ class TagSchemaTest {
                     Given a cart
                 """, null).get(0);
 
-        assertThat(MetaTagValidator.of(List.of(TagTypes.of(Retry.class))).validate(feature)).singleElement().satisfies(violation -> {
-            assertThat(violation.kind()).isEqualTo(Kind.UNKNOWN_ATTRIBUTE);
-            assertThat(violation.message()).isEqualTo("@Retry has no attribute 'maxAtempts'");
-        });
+        assertThat(MetaTagValidator.of(List.of(TagTypes.of(Retry.class))).validate(feature)).singleElement()
+                .satisfies(violation -> {
+                    assertThat(violation.kind()).isEqualTo(Kind.UNKNOWN_ATTRIBUTE);
+                    assertThat(violation.message()).isEqualTo("@Retry has no attribute 'maxAtempts'");
+                });
         assertThat(TagValues.unknownAttributes(TagTypes.of(Retry.class), TagSyntax.parse("@Retry(maxAtempts = 5)")))
                 .containsExactly("maxAtempts");
         assertThat(TagValues.unknownAttributes(TagTypes.of(Owner.class), TagSyntax.parse("@Owner(\"core\")"))).isEmpty();
@@ -70,14 +70,15 @@ class TagSchemaTest {
 
         assertThat(TagTypes.of(Owner.class).names()).containsExactly("Owner", "Dono", "Propietario");
         assertThat(TagBinder.find(ModelQueryTarget.of(feature), Owner.class)).get().extracting(Owner::team).isEqualTo("core");
-        assertThat(MetaTagValidator.of(List.of(TagTypes.of(Owner.class), TagTypes.of(Retry.class))).alias("Reintentar", TagTypes.of(Retry.class))
-                .strict().validate(feature))
+        assertThat(MetaTagValidator.of(List.of(TagTypes.of(Owner.class), TagTypes.of(Retry.class)))
+                .alias("Reintentar", TagTypes.of(Retry.class)).strict().validate(feature))
                 .extracting(MetaTagViolation::kind, MetaTagViolation::tag)
                 .containsExactly(tuple(Kind.NOT_ALLOWED_HERE, "Reintentar"));
         assertThat(MetaTagValidator.of(List.of(TagTypes.of(Owner.class), TagTypes.of(Retry.class))).strict().validate(feature))
                 .extracting(MetaTagViolation::kind, MetaTagViolation::tag)
                 .containsExactly(tuple(Kind.UNKNOWN, "Reintentar"));
-        assertThatThrownBy(() -> MetaTagValidator.of(List.of(TagTypes.of(Owner.class))).alias("Reintentar", TagTypes.of(Retry.class)))
+        assertThatThrownBy(() -> MetaTagValidator.of(List.of(TagTypes.of(Owner.class)))
+                .alias("Reintentar", TagTypes.of(Retry.class)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

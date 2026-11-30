@@ -44,12 +44,14 @@ class ProblemsTest {
         String scenario = "Feature: F\n  Scenario: S\n    Given a\n";
         String extended = "# extended: true\n";
         return Stream.of(
-                Case.of(Problem.UNEXPECTED_TEXT, false, scenario + "    loose words\n", "loose words", null, "text", "loose words"),
+                Case.of(Problem.UNEXPECTED_TEXT, false, scenario + "    loose words\n", "loose words", null,
+                        "text", "loose words"),
                 Case.of(Problem.UNEXPECTED_STEP, false, "    Given orphan\n", "Given orphan", null, "text", "orphan"),
                 Case.of(Problem.UNEXPECTED_HEADER, false, "Scenario Outline: early\n", "Scenario Outline: early", null,
                         "keyword", "outline"),
                 Case.of(Problem.UNEXPECTED_TABLE, false, "Feature: F\n  | a |\n  | b |\n", "| a |\n  | b |", null),
-                Case.of(Problem.UNEXPECTED_DOCSTRING, false, "Feature: F\n  \"\"\"\n  x\n  \"\"\"\n", "\"\"\"\n  x\n  \"\"\"", null),
+                Case.of(Problem.UNEXPECTED_DOCSTRING, false, "Feature: F\n  \"\"\"\n  x\n  \"\"\"\n",
+                        "\"\"\"\n  x\n  \"\"\"", null),
                 Case.of(Problem.BACKGROUND_MISPLACED, false, "Feature: F\n  Background:\n  Scenario: S\n  Background: again\n",
                         "Background: again", "Background:", "scope", "feature"),
                 Case.of(Problem.STEP_AFTER_EXAMPLES, false,
@@ -115,8 +117,10 @@ class ProblemsTest {
 
     @Test
     void wordsProblemsFromTheirArguments() {
-        assertThat(Problem.ROW_WIDTH.message(Map.of("cells", "1", "width", "2"))).isEqualTo("This row has 1 cell, the table has 2");
-        assertThat(Problem.ROW_WIDTH.message(Map.of("cells", "3", "width", "2"))).isEqualTo("This row has 3 cells, the table has 2");
+        assertThat(Problem.ROW_WIDTH.message(Map.of("cells", "1", "width", "2")))
+                .isEqualTo("This row has 1 cell, the table has 2");
+        assertThat(Problem.ROW_WIDTH.message(Map.of("cells", "3", "width", "2")))
+                .isEqualTo("This row has 3 cells, the table has 2");
         assertThat(Problem.UNEXPECTED_TOKEN.message(Map.of("expected", "COMMA,RPAREN", "found", "y")))
                 .isEqualTo("Expected ',' or ')' but found 'y'");
         assertThat(Problem.UNKNOWN_LANGUAGE.message(Map.of("language", "xx", "known", "en,es")))

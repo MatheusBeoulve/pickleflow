@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class RobustnessTest {
 
+    // CHECKSTYLE.OFF: LineLength the sample keeps a long tag line, as real feature files do
     private static final String SAMPLE = """
             # extended: true
             # language: en
@@ -59,6 +60,7 @@ class RobustnessTest {
                 Scenario: Refund
                   * a refund
             """;
+    // CHECKSTYLE.ON: LineLength
 
     /** What edits insert: the characters that open, close or switch Gherkin constructs, and keywords. */
     private static final String ALPHABET = "@#()[]{},=\"'|\\:<>$ \n\tGivenFeature:Scenario\"\"\"```";

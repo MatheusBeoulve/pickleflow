@@ -8,6 +8,8 @@ package io.pickleflow.reflect;
  */
 public class ReflectionException extends RuntimeException {
 
+    private static final long serialVersionUID = 1L;
+
     /**
      * @param message what failed
      */

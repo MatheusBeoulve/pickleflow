@@ -287,7 +287,7 @@ public final class StepMatcher {
             }
             // Contiguous non-whitespace run: supports (optional) and word1/word2 alternations
             int runEnd = findWordRunEnd(expr, i);
-            @Nullable String runProblem = appendWordRun(regex, expr, i, runEnd);
+            String runProblem = appendWordRun(regex, expr, i, runEnd);
             if (runProblem != null) {
                 return CompiledStep.invalid(stepType, runProblem + " in step expression '" + expr + "'");
             }

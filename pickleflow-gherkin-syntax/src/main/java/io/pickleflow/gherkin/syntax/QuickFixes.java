@@ -252,7 +252,7 @@ public final class QuickFixes {
             return List.of();
         }
         String unknownName = resolvedTagName(diagnostic, tagNode);
-        @Nullable MetaTarget target = Completions.targetForTag(tree, tagNode);
+        MetaTarget target = Completions.targetForTag(tree, tagNode);
         Set<String> existingNonRepeatable = Completions.existingTagNamesOnTarget(language, tree, tagNode);
 
         List<CandidateMatch> rawMatches = new ArrayList<>();

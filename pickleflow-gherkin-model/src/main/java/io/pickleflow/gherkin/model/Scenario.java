@@ -130,6 +130,8 @@ public record Scenario(
         private int column;
         private @Nullable ExampleRow origin;
 
+        private Builder() {}
+
         public Builder name(String name) {
             this.name = name;
             return this;

@@ -9,6 +9,7 @@ import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -108,9 +109,9 @@ class VocabulariesTest {
         assertThat(reading.vocabulary().parameterTypes()).containsExactly(COLOR);
         assertThat(reading.problems()).extracting(VocabularyProblem::code, VocabularyProblem::path)
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple(VocabularyProblem.Code.DUPLICATE, "stepTypes[2]"),
-                        org.assertj.core.groups.Tuple.tuple(VocabularyProblem.Code.INVALID, "stepTypes[3].kind"),
-                        org.assertj.core.groups.Tuple.tuple(VocabularyProblem.Code.DUPLICATE, "parameterTypes[1]"));
+                        Tuple.tuple(VocabularyProblem.Code.DUPLICATE, "stepTypes[2]"),
+                        Tuple.tuple(VocabularyProblem.Code.INVALID, "stepTypes[3].kind"),
+                        Tuple.tuple(VocabularyProblem.Code.DUPLICATE, "parameterTypes[1]"));
     }
 
     @Test
@@ -154,8 +155,8 @@ class VocabulariesTest {
         assertThat(reading.vocabulary().docStringTypes()).isEmpty();
         assertThat(reading.vocabulary().variables()).isEqualTo(VOCABULARY.variables());
         assertThat(reading.problems()).extracting(VocabularyProblem::code, VocabularyProblem::path).containsExactly(
-                org.assertj.core.groups.Tuple.tuple(VocabularyProblem.Code.INVALID, "tagTypes[0].attributes[3].default"),
-                org.assertj.core.groups.Tuple.tuple(VocabularyProblem.Code.WRONG_TYPE, "docStringTypes"));
+                Tuple.tuple(VocabularyProblem.Code.INVALID, "tagTypes[0].attributes[3].default"),
+                Tuple.tuple(VocabularyProblem.Code.WRONG_TYPE, "docStringTypes"));
     }
 
     @Test

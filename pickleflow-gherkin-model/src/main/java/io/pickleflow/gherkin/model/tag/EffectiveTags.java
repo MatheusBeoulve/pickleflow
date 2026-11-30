@@ -6,7 +6,6 @@ import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.Tag;
-
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;

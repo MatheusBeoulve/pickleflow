@@ -105,6 +105,8 @@ public record Rule(
         private int line = 1;
         private int column;
 
+        private Builder() {}
+
         public Builder name(String name) {
             this.name = name;
             return this;

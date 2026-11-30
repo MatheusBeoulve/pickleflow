@@ -9,6 +9,8 @@ import java.util.Objects;
  */
 public class InjectionException extends RuntimeException {
 
+    private static final long serialVersionUID = 1L;
+
     /**
      * @param message what went wrong
      */

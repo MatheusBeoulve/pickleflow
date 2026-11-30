@@ -1,12 +1,15 @@
 package io.pickleflow.gherkin.model.query;
 
 import io.pickleflow.gherkin.model.GherkinException;
+
 /**
  * Thrown when PickleFlow Query Language text cannot be parsed.
  *
  * @since 1.0.0
  */
 public class QuerySyntaxException extends GherkinException {
+
+    private static final long serialVersionUID = 1L;
 
     private final String query;
     private final int position;

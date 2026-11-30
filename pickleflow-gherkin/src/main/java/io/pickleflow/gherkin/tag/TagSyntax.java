@@ -55,6 +55,9 @@ public final class TagSyntax {
      * Malformed tag text.
      */
     public static final class Malformed extends GherkinException {
+
+        private static final long serialVersionUID = 1L;
+
         private final int offset;
 
         /**

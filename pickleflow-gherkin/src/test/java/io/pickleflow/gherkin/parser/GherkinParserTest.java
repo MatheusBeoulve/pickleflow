@@ -6,16 +6,18 @@ import io.pickleflow.gherkin.model.Examples;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
+import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
-import io.pickleflow.gherkin.model.StepKeyword;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.net.URI;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,7 +86,8 @@ public class GherkinParserTest {
         assertThat(feature.description()).startsWith("As a shopper\nI want").endsWith("completes reliably");
         assertThat(feature.tags()).containsExactly(Tag.of("Epic", "Payments"),
                 Tag.of("Owner", Map.of("team", "checkout-core", "slack", "#payments-alerts", "tier", 1)));
-        assertThat(feature.background().steps()).extracting(StepNode::keyword).containsExactly(StepKeyword.GIVEN, StepKeyword.AND);
+        assertThat(feature.background().steps()).extracting(StepNode::keyword)
+                .containsExactly(StepKeyword.GIVEN, StepKeyword.AND);
 
         Scenario scenario = feature.scenarios().get(0);
         assertThat(scenario.line()).isEqualTo(24);
@@ -207,8 +210,8 @@ public class GherkinParserTest {
         String text = "Feature: F\n  Scenario: S\n    Given a\n      | a | b |\n      | c |\n    loose words\n";
         assertThatThrownBy(() -> parser.read(text, null)).isInstanceOfSatisfying(GherkinSyntaxException.class, e -> {
             assertThat(e.issues()).extracting(GherkinSyntaxException.Issue::code, GherkinSyntaxException.Issue::line)
-                    .containsExactly(org.assertj.core.groups.Tuple.tuple("ROW_WIDTH", 5),
-                            org.assertj.core.groups.Tuple.tuple("UNEXPECTED_TEXT", 6));
+                    .containsExactly(Tuple.tuple("ROW_WIDTH", 5),
+                            Tuple.tuple("UNEXPECTED_TEXT", 6));
             assertThat(e.line()).isEqualTo(5);
             assertThat(e.getMessage()).isEqualTo("line 5: This row has 1 cell, the table has 2 (and 1 more)");
         });
@@ -225,15 +228,15 @@ public class GherkinParserTest {
         return features.get(0);
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     void writesErrorsTheSameInEveryLocale() {
-        java.util.Locale previous = java.util.Locale.getDefault();
-        java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"));
+        Locale previous = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
         try {
             assertThatThrownBy(() -> new GherkinParser().read("Scenario Outline: first\n"))
                     .isInstanceOf(GherkinSyntaxException.class).hasMessageContaining("an outline header here");
         } finally {
-            java.util.Locale.setDefault(previous);
+            Locale.setDefault(previous);
         }
     }
 }

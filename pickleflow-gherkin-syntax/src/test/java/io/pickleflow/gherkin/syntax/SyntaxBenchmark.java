@@ -8,6 +8,7 @@ import io.pickleflow.gherkin.syntax.tag.TagContext;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -78,7 +79,7 @@ public final class SyntaxBenchmark {
         return sb.toString();
     }
 
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) throws InterruptedException {
         GherkinLanguage language = benchmarkLanguage();
         GherkinSyntaxParser parser = new GherkinSyntaxParser(language.dialects());
         GherkinLexer lexer = new GherkinLexer(language.dialects());
@@ -89,7 +90,7 @@ public final class SyntaxBenchmark {
     }
 
     private static void run(String label, String text, GherkinLanguage language, GherkinSyntaxParser parser,
-                            GherkinLexer lexer, int batch, boolean measureMemory) throws Exception {
+                            GherkinLexer lexer, int batch, boolean measureMemory) throws InterruptedException {
         int tagOffset = text.indexOf("@Retry(") + 8;
         int stepOffset = text.indexOf("cart for");
         SyntaxTree tree = warmup(text, language, parser, lexer, tagOffset, stepOffset);
@@ -214,7 +215,7 @@ public final class SyntaxBenchmark {
     private static void gc() throws InterruptedException {
         for (int i = 0; i < 3; i++) {
             System.gc();
-            Thread.sleep(60);
+            Thread.sleep(Duration.ofMillis(60));
         }
     }
 }

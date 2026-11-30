@@ -18,9 +18,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 class EffectiveTagsTest {
 
     private static final ExpressionContext EMPTY_CONTEXT = new ExpressionContext() {
-        @Override public Optional<Object> variable(String name) { return Optional.empty(); }
-        @Override public Optional<Object> bean(String name) { return Optional.empty(); }
-        @Override public boolean restricted() { return false; }
+        @Override
+        public Optional<Object> variable(String name) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Object> bean(String name) {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean restricted() {
+            return false;
+        }
     };
 
     private static final Feature FEATURE = DefaultGherkin.standard().parse("""

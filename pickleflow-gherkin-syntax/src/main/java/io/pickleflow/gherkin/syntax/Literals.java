@@ -127,7 +127,9 @@ public final class Literals {
                     try {
                         value.append((char) Integer.parseInt(literal.substring(at, at + 4), 16));
                     } catch (NumberFormatException e) {
-                        throw escape(literal, at - 2, 6);
+                        LiteralException invalid = escape(literal, at - 2, 6);
+                        invalid.initCause(e);
+                        throw invalid;
                     }
                     at += 4;
                 }

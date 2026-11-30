@@ -92,6 +92,8 @@ public record DocString(@Nullable String contentType, String content, String del
         private String content = "";
         private String delimiter = QUOTES;
 
+        private Builder() {}
+
         public Builder contentType(@Nullable String contentType) {
             this.contentType = contentType;
             return this;

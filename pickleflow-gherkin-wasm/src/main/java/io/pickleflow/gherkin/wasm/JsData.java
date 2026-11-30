@@ -111,13 +111,13 @@ final class JsData {
     private static Number toJavaNumber(double value) {
         if (Double.isFinite(value) && value == Math.rint(value)) {
             if (value >= Integer.MIN_VALUE && value <= Integer.MAX_VALUE) {
-                return Integer.valueOf((int) value);
+                return (int) value;
             }
             if (value >= -0x1.0p63 && value < 0x1.0p63) {
-                return Long.valueOf((long) value);
+                return (long) value;
             }
         }
-        return Double.valueOf(value);
+        return value;
     }
 
     static @Nullable JSObject toJs(@Nullable Object value) {
@@ -213,7 +213,7 @@ final class JsData {
         if (!Double.isFinite(d) || d != Math.rint(d) || d < Integer.MIN_VALUE || d > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("Expected integer for '" + key + "'");
         }
-        return Integer.valueOf((int) d);
+        return (int) d;
     }
 
     static int requireInt(@Nullable JSObject object, String key) {

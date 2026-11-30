@@ -202,7 +202,7 @@ abstract class TagGrammar extends TokenCursor {
             return;
         }
         int firstKey = -1;
-        @Nullable Map<String, Integer> names = null;
+        Map<String, Integer> names = null;
         for (next = nextTag(pos, false); next < 0 || kind(next) != close; next = nextTag(pos, false)) {
             open(NodeKind.ATTRIBUTE, next);
             int key = expect(TokenKind.WORD, "WORD");

@@ -7,6 +7,8 @@ import org.jspecify.annotations.Nullable;
  */
 public class PendingException extends RuntimeException {
 
+    private static final long serialVersionUID = 1L;
+
     /**
      * Creates a pending exception with a default message.
      */

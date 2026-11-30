@@ -1,5 +1,7 @@
 package io.pickleflow.reflect;
 
+import org.jspecify.annotations.Nullable;
+
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.Objects;
@@ -50,9 +52,13 @@ public abstract class TypeRef<T> {
     }
 
     @Override
-    public final boolean equals(Object o) {
-        if (this == o) return true;
-        if (!(o instanceof TypeRef<?> that)) return false;
+    public final boolean equals(@Nullable Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof TypeRef<?> that)) {
+            return false;
+        }
         return Objects.equals(type, that.type);
     }
 

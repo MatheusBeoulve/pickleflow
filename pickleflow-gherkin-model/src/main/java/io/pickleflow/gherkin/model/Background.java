@@ -2,6 +2,7 @@ package io.pickleflow.gherkin.model;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Immutable representation of a Background section in a Gherkin feature or rule.
@@ -76,6 +77,8 @@ public record Background(
         private int line = 1;
         private int column;
 
+        private Builder() {}
+
         public Builder name(String name) {
             this.name = name;
             return this;
@@ -89,7 +92,7 @@ public record Background(
         public Builder steps(List<StepNode> steps) {
             this.steps.clear();
             if (steps != null) {
-                steps.stream().filter(java.util.Objects::nonNull).forEach(this.steps::add);
+                steps.stream().filter(Objects::nonNull).forEach(this.steps::add);
             }
             return this;
         }

@@ -28,8 +28,8 @@ import java.util.stream.Stream;
  *         .find();
  * }</pre>
  *
- * @since 1.0.0
  * @see ScenarioQuery
+ * @since 1.0.0
  */
 public final class FeatureQuery {
 

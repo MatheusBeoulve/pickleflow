@@ -1,23 +1,23 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.model.tag.TagAttribute;
-import io.pickleflow.gherkin.model.tag.TagType;
-import io.pickleflow.gherkin.jvm.TagBinder;
-import io.pickleflow.gherkin.jvm.TagTypes;
-import io.pickleflow.gherkin.model.ValueSpan;
-import io.pickleflow.gherkin.model.ValueSyntax;
-import io.pickleflow.gherkin.model.Tag;
-import io.pickleflow.gherkin.model.Word;
+import io.pickleflow.annotation.api.AliasFor;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
+import io.pickleflow.gherkin.jvm.TagBinder;
+import io.pickleflow.gherkin.jvm.TagTypes;
+import io.pickleflow.gherkin.model.StepKeyword;
+import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.ValueSpan;
+import io.pickleflow.gherkin.model.ValueSyntax;
+import io.pickleflow.gherkin.model.Word;
+import io.pickleflow.gherkin.model.dialect.GherkinDialect;
+import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
-import io.pickleflow.gherkin.model.dialect.GherkinDialect;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
-import io.pickleflow.gherkin.model.StepKeyword;
+import io.pickleflow.gherkin.model.tag.TagAttribute;
+import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.syntax.tag.TagNodes;
-import io.pickleflow.annotation.api.AliasFor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -25,9 +25,11 @@ import org.junit.jupiter.api.Test;
 import java.lang.annotation.Annotation;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -147,8 +149,8 @@ class ExtendedGherkinSyntaxDocTest {
         }
 
         @Override
-        public java.util.Optional<String> format(String content, int indent) {
-            return java.util.Optional.empty();
+        public Optional<String> format(String content, int indent) {
+            return Optional.empty();
         }
 
         @Override
@@ -178,7 +180,8 @@ class ExtendedGherkinSyntaxDocTest {
     /** The tags of an element node, as the model reads them. */
     private static List<Tag> tags(SyntaxTree tree, SyntaxNode element) {
         List<Tag> tags = new ArrayList<>();
-        element.nodes(NodeKind.TAGS).forEach(block -> block.nodes(NodeKind.TAG).forEach(tag -> tags.add(TagNodes.tag(tree, tag))));
+        element.nodes(NodeKind.TAGS)
+                .forEach(block -> block.nodes(NodeKind.TAG).forEach(tag -> tags.add(TagNodes.tag(tree, tag))));
         return tags;
     }
 
@@ -232,7 +235,7 @@ class ExtendedGherkinSyntaxDocTest {
             assertThat(tag("@ResourceLock(value = \"payments-db\", mode = READ)").attributes())
                     .containsEntry("mode", new Word("READ"));
             assertThat(tag("@Flags(on = true, ratio = 1.5)").attributes())
-                    .containsEntry("on", true).containsEntry("ratio", new java.math.BigDecimal("1.5"));
+                    .containsEntry("on", true).containsEntry("ratio", new BigDecimal("1.5"));
             assertThat(LANGUAGE.parse("# extended: true\n@Audit(by = null)\nFeature: x\n").errors())
                     .extracting(Diagnostic::problem).containsExactly(Problem.NULL_VALUE);
             assertThat(LANGUAGE.parse("# extended: true\n@Issues({ \"1\", \"2\" })\nFeature: x\n").errors())

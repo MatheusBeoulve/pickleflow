@@ -23,10 +23,11 @@ import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.EventPublisher;
 import io.pickleflow.platform.api.EventSource;
 import io.pickleflow.platform.api.Invocation;
+import io.pickleflow.platform.api.Middleware;
+import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.Suite;
 import io.pickleflow.platform.api.SuiteFactory;
-import io.pickleflow.platform.api.Node;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.Annotation;
@@ -42,6 +43,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -272,9 +274,9 @@ class ProcessorApiTest {
         List<String> mwTrace = new ArrayList<>();
 
         GherkinNode node = new StubNode(feature, rule, scenario, stepNode);
-        StepAction seed = (c, at) -> c.objects().register(Scenario.class, java.util.Objects.requireNonNull(at.scenario()));
+        StepAction seed = (c, at) -> c.objects().register(Scenario.class, Objects.requireNonNull(at.scenario()));
         Hook scenarioHook = (c, at, next) -> {
-            mwTrace.add("scenario-before:" + c.name() + ":" + java.util.Objects.requireNonNull(at.scenario()).name());
+            mwTrace.add("scenario-before:" + c.name() + ":" + Objects.requireNonNull(at.scenario()).name());
             next.proceed(c);
         };
         SuiteGlue suiteGlue = new SuiteGlue() {
@@ -452,7 +454,7 @@ class ProcessorApiTest {
 
     private static final class StubSuite implements Suite {
 
-        private record Ordered(int order, io.pickleflow.platform.api.Middleware mw) {}
+        private record Ordered(int order, Middleware mw) {}
 
         private record Entry(String name, Invocation invocation) {}
 
@@ -472,19 +474,19 @@ class ProcessorApiTest {
         }
 
         @Override
-        public Suite around(int order, io.pickleflow.platform.api.Middleware middleware) {
+        public Suite around(int order, Middleware middleware) {
             suiteMiddlewares.add(new Ordered(order, middleware));
             return this;
         }
 
         @Override
-        public Suite aroundWorker(int order, io.pickleflow.platform.api.Middleware middleware) {
+        public Suite aroundWorker(int order, Middleware middleware) {
             workerMiddlewares.add(new Ordered(order, middleware));
             return this;
         }
 
         @Override
-        public Suite aroundEach(int order, io.pickleflow.platform.api.Middleware middleware) {
+        public Suite aroundEach(int order, Middleware middleware) {
             childMiddlewares.add(new Ordered(order, middleware));
             return this;
         }
@@ -549,7 +551,7 @@ class ProcessorApiTest {
             List<Ordered> sorted = list.stream().sorted(Comparator.comparingInt(Ordered::order)).toList();
             Invocation current = terminal;
             for (int i = sorted.size() - 1; i >= 0; i--) {
-                io.pickleflow.platform.api.Middleware mw = sorted.get(i).mw();
+                Middleware mw = sorted.get(i).mw();
                 Invocation next = current;
                 current = ctx -> mw.execute(ctx, next);
             }

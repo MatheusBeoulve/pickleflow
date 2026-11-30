@@ -1,5 +1,6 @@
 package io.pickleflow.gherkin;
 
+import io.pickleflow.annotation.api.AliasFor;
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.gherkin.api.Gherkin;
@@ -20,12 +21,13 @@ import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.tag.EffectiveTags;
 import io.pickleflow.gherkin.model.tag.Meta;
-import io.pickleflow.gherkin.model.tag.MetaTagViolation.Kind;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
+import io.pickleflow.gherkin.model.tag.MetaTagViolation.Kind;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
 import io.pickleflow.reflect.Annotations;
-import io.pickleflow.annotation.api.AliasFor;
+import org.assertj.core.api.Assertions;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,9 @@ import org.junit.jupiter.api.Test;
 import java.lang.annotation.Annotation;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.math.BigDecimal;
+import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -73,9 +78,7 @@ class ExtendedGherkinDocTest {
         };
     }
 
-    private static final ExpressionEngine TEST_ENGINE = new ExpressionEngine() {
-        @Override
-        public <T> Optional<T> evaluate(String expression, ExpressionContext ctx, Class<T> clazz) {
+    private static  <T> Optional<T> testEngine(String expression, ExpressionContext ctx, Class<T> clazz) {
             String expr = expression.strip();
             Object result = switch (expr) {
                 case "'}'" -> "}";
@@ -93,7 +96,6 @@ class ExtendedGherkinDocTest {
             };
             return Optional.ofNullable(result).map(clazz::cast);
         }
-    };
 
     // ------------------------------------------------------------------------------------------------
     // Schemas the examples use
@@ -190,7 +192,8 @@ class ExtendedGherkinDocTest {
     }
 
     private static final List<Class<? extends Annotation>> SCHEMAS = List.of(Epic.class, Owner.class, Retry.class,
-            Timeout.class, Issue.class, Issues.class, Environments.class, Jira.class, User.class, Audit.class, Team.class, ResourceLock.class);
+            Timeout.class, Issue.class, Issues.class, Environments.class, Jira.class, User.class, Audit.class, Team.class,
+            ResourceLock.class);
 
     private static Tag tag(String text) {
         return GHERKIN.parse("# extended: true\n" + text + "\nFeature: x\n", null).get(0).tags().get(0);
@@ -207,7 +210,8 @@ class ExtendedGherkinDocTest {
         assertThat(GHERKIN.parse("Feature: Checkout\n", null).get(0).extended()).isFalse();
         assertThat(GHERKIN.parse("# pickleflow: extended\nFeature: Checkout\n", null).get(0).extended()).isFalse();
 
-        Feature late = GHERKIN.parse("Feature: Checkout\n  # extended: true\n  @Retry(3)\n  Scenario: Pays\n    Given a cart\n", null).get(0);
+        Feature late = GHERKIN.parse(
+                "Feature: Checkout\n  # extended: true\n  @Retry(3)\n  Scenario: Pays\n    Given a cart\n", null).get(0);
         assertThat(late.extended()).isFalse();
         assertThat(late.scenarios().get(0).tags()).extracting(Tag::name).containsExactly("@Retry(3)");
 
@@ -243,7 +247,7 @@ class ExtendedGherkinDocTest {
             assertThat(lock.attributes()).containsEntry("mode", new Word("READ"));
             assertThat(TagBinder.bind(ResourceLock.class, lock).mode()).isEqualTo(ResourceLock.Mode.READ);
             assertThat(tag("@Flags(on = true, ratio = 1.5)").attributes())
-                    .containsEntry("on", true).containsEntry("ratio", new java.math.BigDecimal("1.5"));
+                    .containsEntry("on", true).containsEntry("ratio", new BigDecimal("1.5"));
         }
 
         @Test
@@ -446,7 +450,8 @@ class ExtendedGherkinDocTest {
         assertThat(features).extracting(Feature::name).containsExactly("Account Registration", "Password Recovery");
         assertThat(features).allSatisfy(feature -> {
             assertThat(feature.extended()).isTrue();
-            assertThat(feature.scenarios()).singleElement().extracting(Scenario::steps).asList().hasSize(3);
+            assertThat(feature.scenarios()).singleElement()
+                    .extracting(Scenario::steps, InstanceOfAssertFactories.LIST).hasSize(3);
         });
 
         List<Feature> switched = DefaultGherkin.builder().dialects(GherkinDialects.builtIn()).build().parse("""
@@ -492,12 +497,12 @@ class ExtendedGherkinDocTest {
     @Test
     @DisplayName("DocString languages")
     void docStringLanguages() {
-        List<String> validated = new java.util.ArrayList<>();
+        List<String> validated = new ArrayList<>();
         Gherkin gherkin = DefaultGherkin.builder()
                 .docStringLanguage(new TestLanguage("JSON", Set.of("json", "application/json"), validated))
                 .docStringLanguage(new TestLanguage("XML", Set.of("xml", "html", "application/xml", "text/xml"), validated))
                 .docStringLanguage(new TestLanguage("SQL", Set.of("sql", "application/sql", "text/sql"), validated))
-                .expressions(TEST_ENGINE)
+                .expressions(ExtendedGherkinDocTest::testEngine)
                 .build();
         Feature feature = gherkin.parse("""
                 Feature: Api
@@ -525,7 +530,7 @@ class ExtendedGherkinDocTest {
                 """, null).get(0);
 
         assertThat(gherkin.docStringLanguages().find("JSON")).get().extracting(DocStringLanguage::contentTypes)
-                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.COLLECTION).contains("json");
+                .asInstanceOf(InstanceOfAssertFactories.COLLECTION).contains("json");
         assertThat(gherkin.validateDocStrings(List.of(feature)))
                 .extracting(violation -> violation.line() + " " + violation.contentType() + ": " + violation.message())
                 .containsExactly("9 HTML: XML syntax error");
@@ -545,7 +550,7 @@ class ExtendedGherkinDocTest {
 
         private final ExpressionContext valuesContext = context(Map.of(
                 "status", "PASSED", "cartTotal", 149.99, "staging.url", "https://staging", "isCI", true));
-        private final Gherkin gherkin = DefaultGherkin.builder().expressions(TEST_ENGINE).build();
+        private final Gherkin gherkin = DefaultGherkin.builder().expressions(ExtendedGherkinDocTest::testEngine).build();
 
         @Test
         void placeholders() {
@@ -607,7 +612,7 @@ class ExtendedGherkinDocTest {
             assertThat(gherkin.interpolator().resolve("#{'}'}", vars)).isEqualTo("}");
 
             Gherkin mustache = DefaultGherkin.builder()
-                    .expressions(TEST_ENGINE)
+                    .expressions(ExtendedGherkinDocTest::testEngine)
                     .valueSyntax(ValueSyntax.builder().placeholder("{{", "}}").placeholderDefault("|")
                             .expression("<%=", "%>").build())
                     .build();
@@ -719,7 +724,7 @@ class ExtendedGherkinDocTest {
             assertThat(gherkin.interpolator().steps(feature, feature.scenarios().get(0), valuesContext))
                     .extracting(StepNode::text)
                     .containsExactly("a cart named \"Refunds\" for Refunds", "nothing");
-            org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
+            Assertions.assertThatIllegalArgumentException()
                     .isThrownBy(() -> gherkin.interpolator().steps(
                             feature, Scenario.builder().name("Other").build(), valuesContext));
         }
@@ -744,7 +749,7 @@ class ExtendedGherkinDocTest {
         @Test
         void otherDelimiters() {
             Gherkin mustache = DefaultGherkin.builder()
-                    .expressions(TEST_ENGINE)
+                    .expressions(ExtendedGherkinDocTest::testEngine)
                     .valueSyntax(ValueSyntax.builder().placeholder("{{", "}}").placeholderDefault("|")
                             .expression("<%=", "%>").build())
                     .build();
@@ -775,7 +780,7 @@ class ExtendedGherkinDocTest {
                         Object value = Boolean.TRUE.equals(ctx.variable("isCI").orElse(null)) ? 60 : 15;
                         return Optional.of(clazz.cast(value));
                     }
-                    return TEST_ENGINE.evaluate(expression, ctx, clazz);
+                    return testEngine(expression, ctx, clazz);
                 }
             };
             Gherkin withRicher = DefaultGherkin.builder().expressions(richer).build();
@@ -842,7 +847,7 @@ class ExtendedGherkinDocTest {
                       | method |
                       | voucher |
                 """.stripTrailing() + "\n", null).stream()
-                .map(feature -> feature.toBuilder().sourceUri(java.net.URI.create("file:/repo/billing/checkout.feature")).build())
+                .map(feature -> feature.toBuilder().sourceUri(URI.create("file:/repo/billing/checkout.feature")).build())
                 .toList();
 
         assertThat(names(features, "@Smoke AND @Retry(maxAttempts >= 2 OR critical = true) AND NOT @wip"))
@@ -883,7 +888,7 @@ class ExtendedGherkinDocTest {
                     keyFor.set(scenarioName);
                     return Optional.of(clazz.cast(ctx.bean("idGenerator").orElse("key-1")));
                 }
-                return TEST_ENGINE.evaluate(expression, ctx, clazz);
+                return testEngine(expression, ctx, clazz);
             }
         };
         Gherkin gherkin = DefaultGherkin.builder().expressions(withBeans).build();

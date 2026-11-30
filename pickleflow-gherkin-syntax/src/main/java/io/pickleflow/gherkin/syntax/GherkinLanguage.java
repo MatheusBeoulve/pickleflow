@@ -40,8 +40,8 @@ import java.util.Set;
  * }</pre>
  *
  * <p>Each analysis of a tree ({@link #diagnostics}, {@link #docStrings}, {@link #values}, {@link #parameters},
- * {@link #highlights}, {@link #quickFixes}) is computed once and kept with the tree: an editor parsing once per change asks again for
- * free. Placeholders and expressions are found according to {@link #valueSyntax()} (use
+ * {@link #highlights}, {@link #quickFixes}) is computed once and kept with the tree: an editor parsing once per change
+ * asks again for free. Placeholders and expressions are found according to {@link #valueSyntax()} (use
  * {@link ValueSyntax.Builder#noPlaceholders()} and {@link ValueSyntax.Builder#noExpressions()} to disable). Languages
  * are immutable and thread-safe.</p>
  *
@@ -540,14 +540,14 @@ public final class GherkinLanguage {
     private void analyzeStepsInContainer(SyntaxNode container, List<Diagnostic> diagnostics,
                                          List<StepMatcher.ArgumentSpan> arguments,
                                          IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep) {
-        @Nullable StepKeyword effective = null;
+        StepKeyword effective = null;
         for (SyntaxElement child : container.rawChildren()) {
             if (!(child instanceof SyntaxNode stepNode) || stepNode.kind() != NodeKind.STEP) {
                 continue;
             }
             SyntaxToken kwToken = stepNode.keyword();
             StepKeyword rawKeyword = kwToken != null ? kwToken.kind().stepKeyword() : null;
-            @Nullable StepKeyword passedKeyword;
+            StepKeyword passedKeyword;
             if (rawKeyword == StepKeyword.GIVEN || rawKeyword == StepKeyword.WHEN || rawKeyword == StepKeyword.THEN) {
                 effective = rawKeyword;
                 passedKeyword = rawKeyword;

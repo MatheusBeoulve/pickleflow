@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin.model.query;
 
-
 /** The query {@code *} (and blank query text): matches every target. */
 enum MatchAll implements QueryExpression {
     INSTANCE;

@@ -29,7 +29,10 @@ public @interface Around {
         FEATURE,
         /** Wraps a custom {@link Group} execution. */
         GROUP,
-        /** Wraps each worker lane via {@link io.pickleflow.platform.api.Suite#aroundWorker(int, io.pickleflow.platform.api.Middleware)}. */
+        /**
+         * Wraps each worker lane via
+         * {@link io.pickleflow.platform.api.Suite#aroundWorker(int, io.pickleflow.platform.api.Middleware)}.
+         */
         WORKER,
         /** Wraps each individual scenario suite execution. */
         SCENARIO,

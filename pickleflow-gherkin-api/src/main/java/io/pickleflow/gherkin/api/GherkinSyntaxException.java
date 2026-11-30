@@ -15,6 +15,8 @@ import java.util.Objects;
  */
 public class GherkinSyntaxException extends GherkinException {
 
+    private static final long serialVersionUID = 1L;
+
     /**
      * One problem of the text.
      *

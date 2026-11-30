@@ -117,7 +117,8 @@ class EditorSupportTest {
                 "META_TAG_ATTRIBUTE_MISSING @Owner(tier = 1)");
         assertThat(diagnostics.get(1).arguments()).containsEntry("attribute", "mode").containsEntry("expected", "Mode")
                 .containsEntry("allowed", "READ,WRITE").containsEntry("found", "SOMETIMES");
-        assertThat(diagnostics.get(1).message()).isEqualTo("Attribute 'mode' of @Lock must be one of [READ, WRITE], not 'SOMETIMES'");
+        assertThat(diagnostics.get(1).message())
+                .isEqualTo("Attribute 'mode' of @Lock must be one of [READ, WRITE], not 'SOMETIMES'");
         assertThat(diagnostics.get(3).message()).isEqualTo("Meta tag @Owner is missing required attribute 'team'");
     }
 
@@ -412,7 +413,8 @@ class EditorSupportTest {
         @Test
         void suggestsAttributesConsideringAliasForAndDirectValues() {
             // Assigning @AliasFor("attempts") value satisfies both value and attempts -> only strict left
-            List<Completions.Item> remaining = completeAt("# extended: true\nFeature: F\n  @Retry(attempts = 3, ^)\n  Scenario: S\n");
+            List<Completions.Item> remaining =
+                    completeAt("# extended: true\nFeature: F\n  @Retry(attempts = 3, ^)\n  Scenario: S\n");
             assertThat(remaining).extracting(Completions.Item::label, Completions.Item::insertText)
                     .containsExactly(tuple("strict", "strict = "));
 
@@ -965,7 +967,13 @@ class EditorSupportTest {
             assertThat(fixLanguage.diagnostics(fixLanguage.parse(namedPos))).isEmpty();
 
             // @AliasedAttr already has 'value', so typo 'labl' must NOT suggest 'label' (only 'code' if close)
-            String aliased = "# extended: true\n@AliasedAttr(value = \"x\", labl = \"y\")\nFeature: F\n  Scenario: S\n    Given a\n";
+            String aliased = """
+                    # extended: true
+                    @AliasedAttr(value = "x", labl = "y")
+                    Feature: F
+                      Scenario: S
+                        Given a
+                    """;
             List<QuickFixes.Fix> aliasedFixes = fixLanguage.quickFixes(fixLanguage.parse(aliased));
             assertThat(aliasedFixes).noneMatch(f -> f.kind() == QuickFixes.Kind.RENAME_ATTRIBUTE
                     && "label".equals(f.arguments().get("to")));

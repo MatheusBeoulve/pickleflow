@@ -2,9 +2,11 @@ package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -76,8 +78,8 @@ class GherkinSyntaxParserTest {
     void keepsWhatIsOutOfPlaceInErrorNodes() {
         SyntaxTree tree = parser.parse("Scenario: early\n  Given a\nFeature: F\n  Scenario: S\n    Given b\n    loose\n");
         assertThat(tree.errors()).extracting(Diagnostic::problem, Diagnostic::arguments).containsExactly(
-                org.assertj.core.groups.Tuple.tuple(Problem.UNEXPECTED_HEADER, java.util.Map.of("keyword", "scenario")),
-                org.assertj.core.groups.Tuple.tuple(Problem.UNEXPECTED_TEXT, java.util.Map.of("text", "loose")));
+                Tuple.tuple(Problem.UNEXPECTED_HEADER, Map.of("keyword", "scenario")),
+                Tuple.tuple(Problem.UNEXPECTED_TEXT, Map.of("text", "loose")));
         assertThat(tree.root().nodes(NodeKind.ERROR).get(0).node(NodeKind.SCENARIO)).isNotNull();
         assertThat(tree.root().nodes(NodeKind.FEATURE).get(0).nodes(NodeKind.SCENARIO)).hasSize(1);
     }
@@ -134,9 +136,9 @@ class GherkinSyntaxParserTest {
     void reportsTagGrammarErrorsWhereTheyAre() {
         SyntaxTree tree = parser.parseTags("@Ok @Bad(x = )");
         assertThat(tree.errors()).extracting(Diagnostic::message, Diagnostic::offset)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("Expected a value but found ')'", 13));
-        assertThat(tree.errors().get(0).arguments()).containsExactly(java.util.Map.entry("expected", "VALUE"),
-                java.util.Map.entry("found", ")"));
+                .containsExactly(Tuple.tuple("Expected a value but found ')'", 13));
+        assertThat(tree.errors().get(0).arguments()).containsExactly(Map.entry("expected", "VALUE"),
+                Map.entry("found", ")"));
     }
 
     @Test

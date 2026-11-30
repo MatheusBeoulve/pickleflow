@@ -1,7 +1,5 @@
 package io.pickleflow.gherkin.syntax;
 
-import org.jspecify.annotations.Nullable;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -82,7 +80,7 @@ public record TextEdit(int offset, int end, String replacement) {
         sorted.sort(Comparator.comparingInt(TextEdit::offset).thenComparingInt(TextEdit::end));
         StringBuilder out = new StringBuilder(text.length());
         int cursor = 0;
-        @Nullable TextEdit previous = null;
+        TextEdit previous = null;
         for (TextEdit edit : sorted) {
             if (previous != null && (edit.offset() < previous.end()
                     || (previous.offset() == previous.end() && edit.offset() == edit.end()

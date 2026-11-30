@@ -2,7 +2,6 @@ package io.pickleflow.gherkin.model;
 
 import org.jspecify.annotations.Nullable;
 
-
 /**
  * Immutable representation of a single step AST node within a Gherkin scenario or background.
  *
@@ -152,6 +151,8 @@ public record StepNode(
         private @Nullable DocString docString;
         private int line = 1;
         private int column;
+
+        private Builder() {}
 
         public Builder keyword(StepKeyword keyword) {
             this.keyword = keyword;

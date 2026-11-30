@@ -8,6 +8,7 @@ import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import io.pickleflow.annotation.api.AliasFor;
+import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.Annotation;
@@ -23,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * IDE's index. A reader's test extends this class and implements {@link #read(Class)}; equal records mean the readers
  * agree, so editors, validation and binding see the same tags.
  */
+@NullMarked
 public abstract class TagTypeReaderContract {
 
     /**

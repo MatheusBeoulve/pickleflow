@@ -1,7 +1,6 @@
 package io.pickleflow.gherkin.value;
 
 import io.pickleflow.expression.api.ExpressionContext;
-import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.expression.api.ExpressionException;
 import io.pickleflow.gherkin.DefaultGherkin;
 import io.pickleflow.gherkin.api.Gherkin;
@@ -53,9 +52,7 @@ class InterpolatorTest {
     private static final Map<String, Object> VARIABLES = Map.of(
             "limit", 60, "team", "core", "lead", "ana", "sku", "SUB-1", "price", "9.99", "refund", "5");
 
-    private static final ExpressionEngine ENGINE = new ExpressionEngine() {
-        @Override
-        public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
+    private static  <T> Optional<T> engine(String expression, ExpressionContext context, Class<T> clazz) {
             Object raw = switch (expression.strip()) {
                 case "#scenario.name" -> context.variable("scenario").map(s -> ((Scenario) s).name()).orElse(null);
                 case "#feature.name" -> context.variable("feature").map(f -> ((Feature) f).name()).orElse(null);
@@ -68,7 +65,6 @@ class InterpolatorTest {
             };
             return Optional.ofNullable(raw).map(clazz::cast);
         }
-    };
 
     private static ExpressionContext contextOf(Map<String, Object> vars) {
         return new ExpressionContext() {
@@ -91,7 +87,7 @@ class InterpolatorTest {
 
     @Test
     void resolvesEveryValueOfAFeatureWithItsElementsAsVariables() {
-        Gherkin gherkin = DefaultGherkin.builder().expressions(ENGINE).build();
+        Gherkin gherkin = DefaultGherkin.builder().expressions(InterpolatorTest::engine).build();
         Feature feature = gherkin.interpolator().resolve(gherkin.parse(TEXT, null).get(0), contextOf(VARIABLES));
 
         assertThat(feature.tags()).containsExactly(Tag.of("Environment", "staging"));
@@ -122,7 +118,7 @@ class InterpolatorTest {
 
     @Test
     void resolvesBackgroundNamesAndStatusVariable() {
-        Gherkin gherkin = DefaultGherkin.builder().expressions(ENGINE).build();
+        Gherkin gherkin = DefaultGherkin.builder().expressions(InterpolatorTest::engine).build();
         ExpressionContext context = contextOf(Map.of("env", "staging", "status", "FAILED"));
         Feature parsed = gherkin.parse("""
                 Feature: Orders

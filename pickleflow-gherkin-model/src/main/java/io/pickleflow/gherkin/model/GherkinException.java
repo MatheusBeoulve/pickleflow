@@ -11,6 +11,8 @@ import java.util.Objects;
  */
 public class GherkinException extends RuntimeException {
 
+    private static final long serialVersionUID = 1L;
+
     /**
      * @param message what went wrong
      */

@@ -44,10 +44,25 @@ class MetaQueriesTest {
         Scenario scenario = Scenario.builder().name("S").tags(List.of(tags)).build();
         Feature feature = Feature.builder().name("F").addScenario(scenario).build();
         return new QueryTarget() {
-            @Override public Feature feature() { return feature; }
-            @Override public Optional<Rule> rule() { return Optional.empty(); }
-            @Override public Optional<Scenario> scenario() { return Optional.of(scenario); }
-            @Override public List<Tag> tags() { return EffectiveTags.of(feature, null, scenario); }
+            @Override
+            public Feature feature() {
+                return feature;
+            }
+
+            @Override
+            public Optional<Rule> rule() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<Scenario> scenario() {
+                return Optional.of(scenario);
+            }
+
+            @Override
+            public List<Tag> tags() {
+                return EffectiveTags.of(feature, null, scenario);
+            }
         };
     }
 

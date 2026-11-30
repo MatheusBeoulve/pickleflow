@@ -1,8 +1,9 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
+import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -105,7 +106,7 @@ class GherkinFormatterTest {
             }
 
             @Override
-            public List<io.pickleflow.gherkin.model.docstring.DocStringProblem> validate(String content) {
+            public List<DocStringProblem> validate(String content) {
                 return List.of();
             }
 

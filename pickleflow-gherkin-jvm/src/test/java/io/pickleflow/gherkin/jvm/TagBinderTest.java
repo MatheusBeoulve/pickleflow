@@ -74,6 +74,7 @@ public class TagBinderTest {
     @Meta
     @Target(ElementType.ANNOTATION_TYPE)
     @Retention(RetentionPolicy.RUNTIME)
+    @SuppressWarnings("exports") // test-only annotation; its @AliasFor need not reach the module's readers
     public @interface NamedMeta {
         @AliasFor(annotation = Meta.class, attribute = "value")
         String alias() default "";

@@ -262,7 +262,7 @@ public final class TagValues {
             value = raw instanceof BigDecimal exact ? exact
                     : new BigDecimal(raw instanceof Number number ? number.toString() : text);
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("'" + text + "' is not a number");
+            throw new IllegalArgumentException("'" + text + "' is not a number", e);
         }
         String name = kind.name().toLowerCase(Locale.ROOT);
         try {
@@ -284,7 +284,7 @@ public final class TagValues {
                 }
             }
         } catch (ArithmeticException e) {
-            throw new IllegalArgumentException("'" + text + "' is not a whole number in the range of " + name);
+            throw new IllegalArgumentException("'" + text + "' is not a whole number in the range of " + name, e);
         }
         if (kind == AttributeType.Kind.FLOAT) {
             float converted = value.floatValue();

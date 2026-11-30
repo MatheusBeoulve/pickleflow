@@ -248,7 +248,7 @@ public final class MetaTagValidator {
     }
 
     private void check(SyntaxTree tree, SyntaxNode node, List<Diagnostic> diagnostics) {
-        @Nullable MetaTarget target = switch (node.kind()) {
+        MetaTarget target = switch (node.kind()) {
             case FEATURE -> MetaTarget.FEATURE;
             case RULE -> MetaTarget.RULE;
             case SCENARIO -> MetaTarget.SCENARIO;

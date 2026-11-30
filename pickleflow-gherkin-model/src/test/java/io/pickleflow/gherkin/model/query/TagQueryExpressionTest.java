@@ -102,13 +102,17 @@ class TagQueryExpressionTest {
         assertThat(TagQueryExpression.attribute("Audit", "by.role", TagOperator.EQUALS, "ADMIN").matchesTag(audit)).isTrue();
         assertThat(TagQueryExpression.attribute("Audit", "by.meta.region", TagOperator.EQUALS, "eu").matchesTag(audit)).isTrue();
         assertThat(TagQueryExpression.attribute("Audit", "owners.name", TagOperator.EQUALS, "Julia").matchesTag(audit)).isTrue();
-        assertThat(TagQueryExpression.attribute("Audit", "owners.name", TagOperator.NOT_EQUALS, "Bob").matchesTag(audit)).isTrue();
-        assertThat(TagQueryExpression.attribute("Audit", "owners.name", TagOperator.NOT_EQUALS, "Julia").matchesTag(audit)).isFalse();
-        assertThat(TagQueryExpression.attribute("Config", "env.target", TagOperator.EQUALS, "prod").matchesTag(dottedKey)).isTrue();
+        assertThat(TagQueryExpression.attribute("Audit", "owners.name", TagOperator.NOT_EQUALS, "Bob").matchesTag(audit))
+                .isTrue();
+        assertThat(TagQueryExpression.attribute("Audit", "owners.name", TagOperator.NOT_EQUALS, "Julia").matchesTag(audit))
+                .isFalse();
+        assertThat(TagQueryExpression.attribute("Config", "env.target", TagOperator.EQUALS, "prod").matchesTag(dottedKey))
+                .isTrue();
 
         // Missing path never matches, even with !=, and Map values never match via Map.toString()
         assertThat(TagQueryExpression.attribute("Audit", "by.missing", TagOperator.NOT_EQUALS, "x").matchesTag(audit)).isFalse();
-        assertThat(TagQueryExpression.attribute("Audit", "missing.deep", TagOperator.NOT_EQUALS, "x").matchesTag(audit)).isFalse();
+        assertThat(TagQueryExpression.attribute("Audit", "missing.deep", TagOperator.NOT_EQUALS, "x").matchesTag(audit))
+                .isFalse();
         assertThat(TagQueryExpression.attribute("Audit", "by", TagOperator.MATCHES, "U100").matchesTag(audit)).isFalse();
         assertThat(TagQueryExpression.attribute("Audit", "by", TagOperator.NOT_EQUALS, "x").matchesTag(audit)).isFalse();
         assertThat(TagQueryExpression.attribute("Audit", "owners", TagOperator.NOT_EQUALS, "x").matchesTag(audit)).isFalse();

@@ -43,7 +43,7 @@ class TagQueryTest {
                 .matching(tag -> tag.value().filter(List.class::isInstance).isPresent()).find())
                 .containsExactly(owners);
         assertThat(ScenarioQuery.from(feature).whereTag("Owners")
-                .matching(tag -> tag.value().map(List.class::cast).stream().flatMap(List::stream)
+                .matching(tag -> tag.value().stream().filter(List.class::isInstance).flatMap(value -> ((List<?>) value).stream())
                         .anyMatch(entry -> entry instanceof Map<?, ?> map && "Roberto".equals(map.get("name"))))
                 .count()).isEqualTo(1);
     }

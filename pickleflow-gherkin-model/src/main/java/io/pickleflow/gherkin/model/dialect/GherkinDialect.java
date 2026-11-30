@@ -109,7 +109,9 @@ public record GherkinDialect(
     }
 
     public String defaultStepKeyword(StepKeyword keyword) {
-        if (keyword == null) return defaultStepKeyword(StepKeyword.GIVEN);
+        if (keyword == null) {
+            return defaultStepKeyword(StepKeyword.GIVEN);
+        }
         return switch (keyword) {
             case GIVEN -> firstNonStarOrDefault(givenKeywords, StepKeyword.GIVEN.getValue());
             case WHEN -> firstNonStarOrDefault(whenKeywords, StepKeyword.WHEN.getValue());
@@ -281,8 +283,12 @@ public record GherkinDialect(
 
     @Override
     public boolean equals(@Nullable Object o) {
-        if (this == o) return true;
-        if (!(o instanceof GherkinDialect that)) return false;
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof GherkinDialect that)) {
+            return false;
+        }
         return Objects.equals(languageCode, that.languageCode);
     }
 

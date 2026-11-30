@@ -357,9 +357,9 @@ public final class GherkinFormatter {
 
         private void formatElement(SyntaxNode node, int depth) {
             SyntaxElement[] children = node.rawChildren();
-            @Nullable SyntaxToken keyword = null;
-            @Nullable SyntaxToken colon = null;
-            @Nullable SyntaxToken name = null;
+            SyntaxToken keyword = null;
+            SyntaxToken colon = null;
+            SyntaxToken name = null;
             int lastTagsEnd = -1;
             int index = 0;
             while (index < children.length) {
@@ -458,8 +458,8 @@ public final class GherkinFormatter {
 
         private void formatStep(SyntaxNode node, int depth) {
             SyntaxElement[] children = node.rawChildren();
-            @Nullable SyntaxToken keyword = null;
-            @Nullable SyntaxToken stepText = null;
+            SyntaxToken keyword = null;
+            SyntaxToken stepText = null;
             boolean hadSpace = false;
             int index = 0;
             while (index < children.length) {
@@ -512,7 +512,7 @@ public final class GherkinFormatter {
                 }
             }
             int[] widths = new int[maxColumns];
-            for (@Nullable List<String> row : parsedRows) {
+            for (List<String> row : parsedRows) {
                 if (row != null) {
                     for (int c = 0; c < row.size(); c++) {
                         String cell = row.get(c);
@@ -540,7 +540,7 @@ public final class GherkinFormatter {
 
         private @Nullable List<String> closedRowCells(SyntaxNode row) {
             List<SyntaxToken> pipes = new ArrayList<>();
-            @Nullable SyntaxToken lastSignificant = null;
+            SyntaxToken lastSignificant = null;
             for (SyntaxElement child : row.rawChildren()) {
                 if (child instanceof SyntaxToken token) {
                     if (token.kind() == TokenKind.PIPE) {
@@ -563,9 +563,9 @@ public final class GherkinFormatter {
         }
 
         private void formatDocString(SyntaxNode docString, int depth) {
-            @Nullable SyntaxToken open = null;
-            @Nullable SyntaxToken close = null;
-            @Nullable SyntaxToken contentType = null;
+            SyntaxToken open = null;
+            SyntaxToken close = null;
+            SyntaxToken contentType = null;
             for (SyntaxElement child : docString.rawChildren()) {
                 if (child instanceof SyntaxToken token) {
                     if (token.kind() == TokenKind.DOCSTRING_FENCE) {

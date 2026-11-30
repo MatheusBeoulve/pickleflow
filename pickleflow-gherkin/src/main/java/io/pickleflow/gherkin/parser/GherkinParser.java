@@ -26,15 +26,15 @@ import java.util.function.Predicate;
  * Reads Extended Gherkin text into {@link Feature}s.
  *
  * <p>A file may hold several features, and switch dialect with a {@code # language:} header before any of them;
- * English is the default; Spanish and Portuguese are built in ({@link GherkinDialects#builtIn()}). Tags follow the annotation-like syntax of
- * {@link io.pickleflow.gherkin.tag.TagSyntax}. Comments are kept, so {@link io.pickleflow.gherkin.writer.GherkinWriter}
- * prints a file back as it was read. The text is read into a {@link SyntaxTree} by {@link GherkinSyntaxParser}, which
- * editors use too, and the first of its errors is thrown. Parsers are immutable and thread-safe.</p>
+ * English is the default; Spanish and Portuguese are built in ({@link GherkinDialects#builtIn()}). Tags follow the
+ * annotation-like syntax of {@link io.pickleflow.gherkin.tag.TagSyntax}. Comments are kept, so
+ * {@link io.pickleflow.gherkin.writer.GherkinWriter} prints a file back as it was read. The text is read into a
+ * {@link SyntaxTree} by {@link GherkinSyntaxParser}, which editors use too, and the first of its errors is thrown.
+ * Parsers are immutable and thread-safe.</p>
  *
  * @since 1.0.0
  */
 public final class GherkinParser {
-
 
     private final GherkinSyntaxParser syntax;
 

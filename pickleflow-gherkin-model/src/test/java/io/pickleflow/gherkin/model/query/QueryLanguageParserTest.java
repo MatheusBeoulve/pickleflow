@@ -33,17 +33,21 @@ class QueryLanguageParserTest {
         assertThat(QueryLanguageParser.parse("@Desc(\"a = b\")"))
                 .isEqualTo(TagQueryExpression.value("Desc", TagOperator.EQUALS, "a = b"));
         assertThat(QueryLanguageParser.parse("@wip()")).isEqualTo(TagQueryExpression.present("wip"));
-        assertThat(QueryLanguageParser.parse("FEATURE:Checkout*")).isEqualTo(new FeatureQueryExpression(NamePattern.of("Checkout*")));
-        assertThat(QueryLanguageParser.parse("scenario:'Buy item'")).isEqualTo(new ScenarioQueryExpression(NamePattern.of("Buy item")));
+        assertThat(QueryLanguageParser.parse("FEATURE:Checkout*"))
+                .isEqualTo(new FeatureQueryExpression(NamePattern.of("Checkout*")));
+        assertThat(QueryLanguageParser.parse("scenario:'Buy item'"))
+                .isEqualTo(new ScenarioQueryExpression(NamePattern.of("Buy item")));
         assertThat(QueryLanguageParser.parse("rule:Tiers")).isEqualTo(new RuleQueryExpression(NamePattern.of("Tiers")));
         assertThat(QueryLanguageParser.parse("step:*items*")).isEqualTo(new StepQueryExpression(NamePattern.of("*items*")));
-        assertThat(QueryLanguageParser.parse("file:**/billing/**")).isEqualTo(new FileQueryExpression(NamePattern.of("**/billing/**")));
+        assertThat(QueryLanguageParser.parse("file:**/billing/**"))
+                .isEqualTo(new FileQueryExpression(NamePattern.of("**/billing/**")));
         assertThat(QueryLanguageParser.parse("is:Outline")).isEqualTo(new KindQueryExpression(KindQueryExpression.Kind.OUTLINE));
         assertThat(QueryLanguageParser.parse("checkout")).isEqualTo(new TextQueryExpression(NamePattern.of("checkout")));
         assertThat(QueryLanguageParser.parse("*")).isSameAs(MatchAll.INSTANCE).hasToString("*");
         assertThat(QueryLanguageParser.parse("\"*\"")).isEqualTo(new TextQueryExpression(NamePattern.of("*")));
         assertThat(QueryLanguageParser.parse("feature:and")).isEqualTo(new FeatureQueryExpression(NamePattern.of("and")));
-        assertThat(QueryLanguageParser.parse("@Gate(not = ie)")).isEqualTo(TagQueryExpression.attribute("Gate", "not", TagOperator.EQUALS, "ie"));
+        assertThat(QueryLanguageParser.parse("@Gate(not = ie)"))
+                .isEqualTo(TagQueryExpression.attribute("Gate", "not", TagOperator.EQUALS, "ie"));
         assertThat(QueryLanguageParser.parse("@Audit(by.role = admin)"))
                 .isEqualTo(TagQueryExpression.attribute("Audit", "by.role", TagOperator.EQUALS, "admin"));
         assertThat(QueryLanguageParser.parse("@Owners({ name = Julia })"))
@@ -102,14 +106,17 @@ class QueryLanguageParserTest {
             "@Retry(maxAttempts >= 2 AND NOT critical = true) => (@Retry(maxAttempts >= 2) and not (@Retry(critical = true)))",
             "@Retry(NOT critical = true) => (@Retry and not (@Retry(critical = true)))",
             "@Retry(NOT NOT critical = true) => @Retry(critical = true)",
-            "@Retry(maxAttempts >= 3, (delayMs > 0 OR critical = true)) => (@Retry(maxAttempts >= 3) and (@Retry(delayMs > 0) or @Retry(critical = true)))",
+            "@Retry(maxAttempts >= 3, (delayMs > 0 OR critical = true))"
+                    + " => (@Retry(maxAttempts >= 3) and (@Retry(delayMs > 0) or @Retry(critical = true)))",
             "@Owners({ name = Julia, access = FULL }) => @Owners({ (name = Julia and access = FULL) })",
             "@Owners({ name = Julia AND access = FULL }) => @Owners({ (name = Julia and access = FULL) })",
             "@Owners({ name = Julia OR access = FULL }) => @Owners({ (name = Julia or access = FULL) })",
-            "@Owners({ name = Julia AND (access = FULL OR access = LIMITED) }) => @Owners({ (name = Julia and (access = FULL or access = LIMITED)) })",
+            "@Owners({ name = Julia AND (access = FULL OR access = LIMITED) })"
+                    + " => @Owners({ (name = Julia and (access = FULL or access = LIMITED)) })",
             "@Owners({ NOT access = FULL }) => @Owners({ not (access = FULL) })",
             "@Owners({ NOT NOT access = FULL }) => @Owners({ access = FULL })",
-            "@Audit(by = { id = U100 AND meta = { region = EU OR tier <= 2 } }) => @Audit(by = { (id = U100 and meta = { (region = EU or tier <= 2) }) })",
+            "@Audit(by = { id = U100 AND meta = { region = EU OR tier <= 2 } })"
+                    + " => @Audit(by = { (id = U100 and meta = { (region = EU or tier <= 2) }) })",
     })
     void appliesPrecedenceAndImplicitAnd(String query, String expected) {
         assertThat(parsed(query)).isEqualTo(expected);

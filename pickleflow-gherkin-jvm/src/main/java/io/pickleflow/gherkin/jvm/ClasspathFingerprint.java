@@ -100,7 +100,7 @@ final class ClasspathFingerprint {
     private static void hashLoaderChain(ClassLoader start, MessageDigest digest, Set<ClassLoader> visited) {
         ClassLoader system = ClassLoader.getSystemClassLoader();
         ClassLoader platform = ClassLoader.getPlatformClassLoader();
-        for (@Nullable ClassLoader current = start; current != null && visited.add(current);
+        for (ClassLoader current = start; current != null && visited.add(current);
                 current = current.getParent()) {
             if (current.equals(system)) {
                 feed(digest, "builtin:system\n");

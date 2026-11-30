@@ -18,6 +18,10 @@
 
     <properties>
         <wasm.test.skip>false</wasm.test.skip>
+        <!-- TeaVM 0.16 deprecates JSObject.cast() for a Java cast, which type-checks at run time and would throw on the
+             untrusted JS values this module converts; classfile: TeaVM's classes carry IntelliJ annotations that are
+             not on the class path. -->
+        <javac.lint>all,-processing,-deprecation,-classfile</javac.lint>
     </properties>
 
     <dependencies>

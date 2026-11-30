@@ -6,9 +6,11 @@ import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.tag.EffectiveTags;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,7 +25,7 @@ class QueryExpressionTest {
         private final Rule rule;
         private final Scenario scenario;
 
-        StubQueryTarget(Feature feature, Rule rule, Scenario scenario) {
+        StubQueryTarget(Feature feature, @Nullable Rule rule, Scenario scenario) {
             this.feature = feature;
             this.rule = rule;
             this.scenario = scenario;
@@ -34,15 +36,30 @@ class QueryExpressionTest {
             return new StubQueryTarget(Feature.builder().name("Feature").addScenario(scenario).build(), null, scenario);
         }
 
-        @Override public Feature feature() { return feature; }
-        @Override public Optional<Rule> rule() { return Optional.ofNullable(rule); }
-        @Override public Optional<Scenario> scenario() { return Optional.ofNullable(scenario); }
-        @Override public List<Tag> tags() { return EffectiveTags.of(feature, rule, scenario); }
+        @Override
+        public Feature feature() {
+            return feature;
+        }
+
+        @Override
+        public Optional<Rule> rule() {
+            return Optional.ofNullable(rule);
+        }
+
+        @Override
+        public Optional<Scenario> scenario() {
+            return Optional.ofNullable(scenario);
+        }
+
+        @Override
+        public List<Tag> tags() {
+            return EffectiveTags.of(feature, rule, scenario);
+        }
 
     }
 
     private static List<Tag> tagList(String... names) {
-        return java.util.Arrays.stream(names).map(Tag::of).toList();
+        return Arrays.stream(names).map(Tag::of).toList();
     }
 
     /** Tag presence at any level, rendering as {@code @name}; the real one is {@code pickleflow-gherkin}'s. */

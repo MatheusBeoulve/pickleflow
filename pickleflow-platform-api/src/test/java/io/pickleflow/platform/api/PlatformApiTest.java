@@ -4,6 +4,7 @@ import io.pickleflow.config.api.Configuration;
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.injection.api.ObjectFactory;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -549,7 +550,7 @@ class PlatformApiTest {
         private final AtomicBoolean scopeClosed;
         private final Map<Class<?>, Object> byType = new ConcurrentHashMap<>();
 
-        private ScopedMapFactory(ScopedMapFactory parent, AtomicBoolean scopeClosed) {
+        private ScopedMapFactory(@Nullable ScopedMapFactory parent, AtomicBoolean scopeClosed) {
             this.parent = parent;
             this.scopeClosed = scopeClosed;
         }

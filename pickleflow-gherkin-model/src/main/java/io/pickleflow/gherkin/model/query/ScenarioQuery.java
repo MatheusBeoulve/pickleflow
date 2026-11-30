@@ -32,8 +32,8 @@ import java.util.stream.Stream;
  *         .find();
  * }</pre>
  *
- * @since 1.0.0
  * @see FeatureQuery
+ * @since 1.0.0
  */
 public final class ScenarioQuery {
 

@@ -2,6 +2,7 @@ package io.pickleflow.reflect;
 
 import io.pickleflow.annotation.api.AliasFor;
 import org.jspecify.annotations.Nullable;
+
 import java.lang.annotation.Annotation;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -553,7 +554,7 @@ public final class AnnotationAttributes {
             return read(index, annotation);
         }
         int chosen = -1;
-        @Nullable Object chosenValue = null;
+        Object chosenValue = null;
         for (int i : groups[g]) {
             Object value = read(i, annotation);
             if (!Objects.deepEquals(value, attributes[i].defaultValue())) {

@@ -195,7 +195,7 @@ final class DocumentStructure {
         validateTagForWrite(tag, willExtend);
 
         List<TextEdit> edits = new ArrayList<>();
-        @Nullable TextEdit promoteEdit = (tag.isAnnotation() && !tree.extended(feature))
+        TextEdit promoteEdit = (tag.isAnnotation() && !tree.extended(feature))
                 ? promoteExtendedEdit(state, feature)
                 : null;
         SyntaxToken keyword = Objects.requireNonNull(target.keyword(), "element has keyword");
@@ -468,7 +468,7 @@ final class DocumentStructure {
     }
 
     private static SyntaxElement lastContentBeforeRules(SyntaxNode parent) {
-        @Nullable SyntaxNode found = null;
+        SyntaxNode found = null;
         for (SyntaxElement child : parent.children()) {
             if (child instanceof SyntaxNode inner && inner.kind() != NodeKind.RULE && inner.kind() != NodeKind.TAGS) {
                 found = inner;
