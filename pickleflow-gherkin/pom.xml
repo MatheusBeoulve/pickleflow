@@ -14,7 +14,7 @@
     <packaging>jar</packaging>
 
     <name>PickleFlow Gherkin</name>
-    <description>The Extended Gherkin implementation: the model parser and writer over the syntax tree, tag syntax, outline expansion, placeholders and expressions, and the query language.</description>
+    <description>The Extended Gherkin implementation: the model parser and writer over the syntax tree, tag syntax, outline expansion, placeholders and expressions, and surgical document edits.</description>
 
     <dependencies>
         <dependency>

@@ -14,7 +14,7 @@
     <packaging>jar</packaging>
 
     <name>PickleFlow Gherkin API</name>
-    <description>Extended Gherkin contracts: the model, dialects, the Gherkin facade, and the DocString language and dialect provider SPIs.</description>
+    <description>Extended Gherkin contracts: the Gherkin facade, the value interpolator, and the DocString language contract.</description>
 
     <dependencies>
         <dependency>

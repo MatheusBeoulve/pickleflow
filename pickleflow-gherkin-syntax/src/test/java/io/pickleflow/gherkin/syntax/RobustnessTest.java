@@ -2,7 +2,7 @@ package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
-import io.pickleflow.gherkin.model.step.ParameterType;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
@@ -83,7 +83,7 @@ class RobustnessTest {
         GherkinLanguage language = GherkinLanguage.builder()
                 .dialects(GherkinDialects.builtIn())
                 .tagTypes(List.of(owner, retry))
-                .parameterTypes(List.of(ParameterType.of("item", "[a-z]+", "String")))
+                .parameterTypes(List.of(ParameterTypeSchema.of("item", "[a-z]+", "String")))
                 .stepTypes(List.of(
                         StepType.of("fuzz.gateway", StepType.Kind.GIVEN, "the gateway is {string}"),
                         new StepType("fuzz.cart", StepType.Kind.GIVEN, "a cart for {string} with {word}",

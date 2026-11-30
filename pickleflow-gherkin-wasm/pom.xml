@@ -14,7 +14,7 @@
     <packaging>jar</packaging>
 
     <name>PickleFlow Gherkin WebAssembly</name>
-    <description>Thin TeaVM WebAssembly GC wrapper over the portable Gherkin core (pickleflow-gherkin-syntax, pickleflow-gherkin, pickleflow-expression), plus an ES module facade, TypeScript types, sample page, and Node test suite.</description>
+    <description>Thin TeaVM WebAssembly GC wrapper over the portable Gherkin core (pickleflow-gherkin-syntax, pickleflow-gherkin, pickleflow-expression-api), plus an ES module facade, TypeScript types, sample page, and Node test suite.</description>
 
     <properties>
         <wasm.test.skip>false</wasm.test.skip>

@@ -67,7 +67,7 @@ PickleFlow supports every stage of the behavior-driven development cycle, for en
 |---|---|---|
 | **Specify** | A behavior is written down | Extended Gherkin syntax (typed tags, implicit `{ ... }` objects, arrays, placeholders, expressions, multi-feature files) |
 | **Get feedback** | The specification is refined | Lossless editor checks, lints, completions, hovers, quick fixes, and step matching—on JVM or in WebAssembly |
-| **Implement** | The implementation is written | Glue schemas (`StepType` / `ParameterType`) link steps to code and flag missing or mismatched implementations |
+| **Implement** | The implementation is written | Glue schemas (`StepType` / `ParameterTypeSchema`) link steps to code and flag missing or mismatched implementations |
 | **Verify** | The specifications run | The same specification runs from any client, in the way the team has chosen |
 | **Evolve** | The system changes | Specifications can be queried structurally and rewritten surgically (`TextEdit`s) while preserving surrounding text and formatting |
 
@@ -97,7 +97,7 @@ The platform has a strict, acyclic dependency direction from clients and host br
   │              │                                                      │              │
   │              │   ┌───────────────────────────────────────────────┐  │              │
   │              │   │ Standard Library  (pickleflow-gherkin)        │◄─┘              │
-  │              │   │ Model parser/writer · Query language          │                 │
+  │              │   │ Model parser/writer · DefaultGherkin          │                 │
   │              │   │ Outline expansion · Value interpolation       │                 │
   │              │   │ Surgical text edits (GherkinDocument)         │                 │
   │              │   └───────────────────────┬───────────────────────┘                 │
@@ -110,12 +110,41 @@ The platform has a strict, acyclic dependency direction from clients and host br
   │              │   └───────────────────────┬───────────────────────┘                 │
   │              │                           ▼                                         │
   │              ▼   ┌───────────────────────────────────────────────┐                 │
-  │              └──►│ Contracts & Data  (pickleflow-gherkin-api)    │◄────────────────┼─── Extensions
-  │                  │ Feature/Tag model · TagType · TagValues       │                 │    Sources · Content (DocStringLanguage)
-  │                  │ StepType · ParameterType · GherkinVocabulary  │                 │    Dialects · Expressions · Engines · Reporting
-  │                  │ Plain-data Vocabularies mapper · SPIs         │                 │    (depend only on Core contracts, never siblings)
+  │              └──►│ Contracts  (pickleflow-gherkin-api)           │◄────────────────┼─── Extensions
+  │                  │ Gherkin facade · Interpolator                 │                 │    Sources · Content (DocStringLanguage)
+  │                  │ DocStringLanguage contract                    │                 │    Dialects · Expressions · Engines · Reporting
+  │                  └───────────────────────┬───────────────────────┘                 │    (depend only on Core contracts, never siblings)
+  │                                          ▼                                         │
+  │                  ┌───────────────────────────────────────────────┐                 │
+  │                  │ Model & Vocabulary (pickleflow-gherkin-model) │                 │
+  │                  │ Feature/Tag model · TagType · TagValues       │                 │
+  │                  │ StepType · ParameterTypeSchema · Dialects     │                 │
+  │                  │ GherkinVocabulary · Vocabularies · Queries    │                 │
   └──────────────────┴───────────────────────────────────────────────┴─────────────────┘
 ```
+
+### Modules
+
+Every module enabled in the parent POM, from the bottom up. Each one depends only on the modules listed before it.
+
+| Module | Role | Depends on |
+|---|---|---|
+| `pickleflow-annotation-api` | `@AliasFor` annotation composition contract | — |
+| `pickleflow-reflect` | Cached annotation reflection: meta-annotations, `@AliasFor` merging, hierarchies, generics | annotation-api |
+| `pickleflow-injection-api` | `ObjectFactory` dependency-injection contract | — |
+| `pickleflow-expression-api` | `ExpressionEngine` / `ExpressionContext` contracts for `#{...}` | — |
+| `pickleflow-config-api` | `Configuration` / `ConfigurationSource` contracts | — |
+| `pickleflow-gherkin-model` | Immutable model, tag and step schemas, dialects, query language, `GherkinVocabulary` | — |
+| `pickleflow-platform-api` | Execution contracts: `Suite`, `SuiteFactory`, `Node`, `Invocation`, `Middleware`, events | config-api, expression-api, injection-api |
+| `pickleflow-gherkin-api` | `Gherkin` facade, `Interpolator`, `DocStringLanguage` | gherkin-model, expression-api |
+| `pickleflow-processor-api` | Glue annotations (`@Glue`, `@Step`, `@ParameterType`, …) and `CompiledFeature` / `FeatureBuilder` for generated code | gherkin-model, gherkin-api, platform-api, annotation-api |
+| `pickleflow-gherkin-syntax` | Lossless lexer and parser, editor analysis | gherkin-api |
+| `pickleflow-gherkin` | Standard library: model parser and writer, outlines, interpolation, `GherkinDocument` edits | gherkin-api, gherkin-syntax |
+| `pickleflow-gherkin-jvm` | JVM bridge: classpath vocabulary scanning, fingerprint cache, `TagBinder` | gherkin-api, reflect, ClassGraph |
+| `pickleflow-gherkin-wasm` | WebAssembly bridge (TeaVM) with a JS / TS API | gherkin |
+| `pickleflow-portability` | Build-time check that the APIs compile to WebAssembly and behave the same under Node | the API modules and gherkin |
+
+The annotation processor, the runtime, the JUnit engine, the CLI, the LSP server and the IDE plugin are not modules yet.
 
 ### Why both a lossless syntax tree and a standard library exist
 
@@ -149,13 +178,13 @@ Historically, JVM tools understood a project by loading user classes and running
 
 PickleFlow solves this with **Vocabulary as plain data** (`GherkinVocabulary`):
 
-* All project knowledge required to analyze and author `.feature` files is represented as immutable plain-data records in `pickleflow-gherkin-api` (`Vocabularies` maps them to and from plain maps and lists without bundling a JSON parser in the core):
+* All project knowledge required to analyze and author `.feature` files is represented as immutable plain-data records in `pickleflow-gherkin-model` (`Vocabularies` maps them to and from plain maps and lists without bundling a JSON parser in the core):
   * **Dialects** (`GherkinDialects`): active spoken-language keywords;
   * **Tag schemas** (`TagType`, `TagAttribute`, `AttributeType`, checked by shared `TagValues`): allowed targets, repeatability, deprecation, aliases, defaults, enums, and nested object types;
-  * **Glue schemas** (`StepType`, `ParameterType`): step keywords, Cucumber Expressions or regex patterns, expected DataTable/DocString arguments, parameter metadata, descriptions, and deprecation notices — enabling portable `StepMatcher` validation, argument highlights, step completions, and hovers without running step-discovery reflection in the editor;
+  * **Glue schemas** (`StepType`, `ParameterTypeSchema`): step keywords, Cucumber Expressions or regex patterns, expected DataTable/DocString arguments, parameter metadata, descriptions, and deprecation notices — enabling portable `StepMatcher` validation, argument highlights, step completions, and hovers without running step-discovery reflection in the editor;
   * **Authoring environment**: known DocString content types (`docStringTypes`), `ValueSyntax` delimiters, known placeholder/expression variables, and a source `Origin` fingerprint.
 * **Each host supplies the vocabulary in its native way**:
-  * **JVM tools & build (`pickleflow-gherkin-jvm`)** scan compiled bytecode (`ClassFileTagTypes`, ClassGraph) and `ServiceLoader` providers, stamping a fast `~4–5 ms` directory/jar SHA-256 fingerprint (`ClasspathVocabulary.fingerprint` / `scanIfChanged` / LRU `cached`) so rescans occur only when the classpath changes. Annotation binding (`TagBinder`) happens at runtime using the exact same `TagValues` rules editors check.
+  * **JVM tools & build (`pickleflow-gherkin-jvm`)** scan compiled bytecode (`ClassFileTagTypes`, ClassGraph), stamping a cheap directory/jar SHA-256 fingerprint (about half a millisecond on the test classpath, as measured in `ClasspathVocabularyTest`) (`ClasspathVocabulary.fingerprint` / `scanIfChanged` / LRU `cached`) so rescans occur only when the classpath changes. Annotation binding (`TagBinder`) happens at runtime using the exact same `TagValues` rules editors check.
   * **IDE plugins (e.g. IntelliJ)** build `GherkinVocabulary` directly from the IDE's PSI/class index, even before code compiles, and stream syntax trees via `TreeSink`.
   * **Web hosts, browsers & VS Code (`pickleflow-gherkin-wasm`)** pass the result of standard `JSON.parse(...)` into `pickleflow-gherkin.wasm` (TeaVM WebAssembly GC), validated against untrusted-input bounds.
 
@@ -181,7 +210,7 @@ Running a specification is a pipeline in which every stage is a choice:
 | **Execute** | The chosen execution engine resolves outlines/placeholders/expressions, binds `@Meta` tags (`TagBinder`), invokes matching glue, and enforces policies. |
 | **Observe** | Lifecycle events during a run are published for reporting and live IDE/agent feedback. |
 
-Notice that glue discovery (scanning `@Step` / `@Given` methods) and execution engines live outside the core Gherkin libraries; editors receive only plain `StepType`/`ParameterType` schemas when checking and completing steps.
+Notice that glue discovery (scanning `@Step` / `@Given` methods) and execution engines live outside the core Gherkin libraries; editors receive only plain `StepType`/`ParameterTypeSchema` schemas when checking and completing steps.
 
 ---
 
@@ -224,7 +253,7 @@ Core contracts define clean extension boundaries; extensions implement them with
 |---|---|
 | **Sources** | Where specifications, configuration, and vocabularies are read from |
 | **Content** | `DocStringLanguage` SPI for JVM validation/formatting; host editor language injection (`DocStringInjection` ranges) |
-| **Languages** | `GherkinDialectProvider` SPI for additional spoken-language dialects |
-| **Expressions** | `ExpressionEngine` & `ValueSyntaxProvider` SPIs for custom `#{...}` expression evaluators and delimiters |
-| **Wiring & Glue** | Step discovery / DI integrations producing `StepType` / `ParameterType` schemas and binding `@Meta` tags |
+| **Languages** | Additional spoken-language dialects, supplied as `GherkinDialects` data in the `GherkinVocabulary` |
+| **Expressions** | `ExpressionEngine` (`pickleflow-expression-api`) for custom `#{...}` evaluators; delimiters as `ValueSyntax` data in the `GherkinVocabulary` |
+| **Wiring & Glue** | Step discovery / DI integrations producing `StepType` / `ParameterTypeSchema` schemas and binding `@Meta` tags |
 | **Engines & Reporting** | Test runners and observers consuming `Feature`, `TagBinder`, and execution events |

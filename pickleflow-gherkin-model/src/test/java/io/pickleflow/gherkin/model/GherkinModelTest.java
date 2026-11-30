@@ -1,7 +1,7 @@
 package io.pickleflow.gherkin.model;
 
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
-import io.pickleflow.gherkin.model.step.ParameterType;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.EffectiveTags;
@@ -87,7 +87,7 @@ class GherkinModelTest {
                 StepType.Argument.DATA_TABLE,
                 "Seeds a cart",
                 "");
-        ParameterType paramType = ParameterType.of("sku", "[A-Z]+-\\d+", "String");
+        ParameterTypeSchema paramType = ParameterTypeSchema.of("sku", "[A-Z]+-\\d+", "String");
 
         GherkinVocabulary vocabulary = GherkinVocabulary.standard().toBuilder()
                 .dialects(GherkinDialects.builtIn())

@@ -2,7 +2,7 @@ package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
-import io.pickleflow.gherkin.model.step.ParameterType;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
@@ -1115,7 +1115,7 @@ class EditorSupportTest {
         private final GherkinLanguage stepLanguage = GherkinLanguage.builder()
                 .variable("gateway.url", "Payment gateway URL")
                 .parameterTypes(List.of(
-                        new ParameterType("color", List.of("red", "green|blue"), "Color", "Palette color")))
+                        new ParameterTypeSchema("color", List.of("red", "green|blue"), "Color", "Palette color")))
                 .stepTypes(List.of(
                         new StepType("s.cukes", StepType.Kind.GIVEN,
                                 "I have {int} {color} cucumber(s) in my belly/stomach",

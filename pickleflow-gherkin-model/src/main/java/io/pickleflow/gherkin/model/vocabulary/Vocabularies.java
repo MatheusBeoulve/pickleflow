@@ -3,7 +3,7 @@ package io.pickleflow.gherkin.model.vocabulary;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
-import io.pickleflow.gherkin.model.step.ParameterType;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
@@ -164,7 +164,7 @@ public final class Vocabularies {
         return data;
     }
 
-    private static Map<String, Object> write(ParameterType parameter) {
+    private static Map<String, Object> write(ParameterTypeSchema parameter) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("name", parameter.name());
         data.put("regexps", parameter.regexps());
@@ -438,13 +438,13 @@ public final class Vocabularies {
             return build(path, () -> new StepType.Parameter(name, typeName));
         }
 
-        private List<ParameterType> parameterTypes(List<?> items) {
-            List<ParameterType> params = new ArrayList<>();
+        private List<ParameterTypeSchema> parameterTypes(List<?> items) {
+            List<ParameterTypeSchema> params = new ArrayList<>();
             Set<String> names = new HashSet<>();
             for (int i = 0; i < items.size(); i++) {
                 String path = "parameterTypes[" + i + "]";
                 try {
-                    ParameterType param = parameterType(items.get(i), path);
+                    ParameterTypeSchema param = parameterType(items.get(i), path);
                     if (!names.add(param.name())) {
                         problems.add(new VocabularyProblem(VocabularyProblem.Code.DUPLICATE, path,
                                 "parameter type {" + param.name() + "} uses a name an earlier parameter type uses"));
@@ -458,7 +458,7 @@ public final class Vocabularies {
             return params;
         }
 
-        private ParameterType parameterType(@Nullable Object item, String path) {
+        private ParameterTypeSchema parameterType(@Nullable Object item, String path) {
             Map<String, Object> data = object(item, path);
             String name = text(data, "name", path);
             List<String> regexps = each(list(data, "regexps", path), path + ".regexps", (r, where) -> text(r, where));
@@ -466,7 +466,7 @@ public final class Vocabularies {
                     ? optionalText(data, "type", path, "")
                     : optionalText(data, "typeName", path, "");
             String description = optionalText(data, "description", path, "");
-            return build(path, () -> new ParameterType(name, regexps, typeName, description));
+            return build(path, () -> new ParameterTypeSchema(name, regexps, typeName, description));
         }
 
         private <E extends Enum<E>> E enumValue(E[] values, String name, String path, String label) {

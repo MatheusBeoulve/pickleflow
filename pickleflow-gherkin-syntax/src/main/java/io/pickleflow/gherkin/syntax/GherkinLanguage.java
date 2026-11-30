@@ -7,7 +7,7 @@ import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
-import io.pickleflow.gherkin.model.step.ParameterType;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
@@ -57,7 +57,7 @@ public final class GherkinLanguage {
     private final List<String> docStringTypes;
     private final List<TagType> tagTypes;
     private final List<StepType> stepTypes;
-    private final List<ParameterType> parameterTypes;
+    private final List<ParameterTypeSchema> parameterTypes;
     private final StepMatcher stepMatcher;
     private final MetaTagValidator metaTags;
     private final ValueSyntax valueSyntax;
@@ -173,7 +173,7 @@ public final class GherkinLanguage {
      *
      * @return custom parameter types
      */
-    public List<ParameterType> parameterTypes() {
+    public List<ParameterTypeSchema> parameterTypes() {
         return parameterTypes;
     }
 
@@ -803,7 +803,7 @@ public final class GherkinLanguage {
         private List<String> docStringTypes = List.of();
         private List<TagType> tagTypes = List.of();
         private List<StepType> stepTypes = List.of();
-        private List<ParameterType> parameterTypes = List.of();
+        private List<ParameterTypeSchema> parameterTypes = List.of();
         private ValueSyntax valueSyntax = ValueSyntax.DEFAULT;
         private boolean strictTags;
         private boolean allowFlags;
@@ -878,7 +878,7 @@ public final class GherkinLanguage {
          * @param parameterTypes the custom parameter types
          * @return this builder
          */
-        public Builder parameterTypes(Collection<ParameterType> parameterTypes) {
+        public Builder parameterTypes(Collection<ParameterTypeSchema> parameterTypes) {
             this.parameterTypes = List.copyOf(Objects.requireNonNull(parameterTypes, "parameterTypes"));
             return this;
         }

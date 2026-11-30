@@ -22,7 +22,7 @@ import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
-import io.pickleflow.gherkin.model.step.ParameterType;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.EffectiveTags;
@@ -201,7 +201,7 @@ public final class PortableCore {
                 StepType.Argument.DATA_TABLE,
                 "Seeds cart",
                 "");
-        ParameterType paramType = ParameterType.of("cents", "\\d+", "Integer");
+        ParameterTypeSchema paramType = ParameterTypeSchema.of("cents", "\\d+", "Integer");
         GherkinVocabulary vocab = GherkinVocabulary.standard().toBuilder()
                 .dialects(GherkinDialects.builtIn())
                 .tagType(retryType)

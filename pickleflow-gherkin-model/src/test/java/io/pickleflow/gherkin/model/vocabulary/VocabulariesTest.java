@@ -3,7 +3,7 @@ package io.pickleflow.gherkin.model.vocabulary;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
-import io.pickleflow.gherkin.model.step.ParameterType;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
@@ -36,7 +36,7 @@ class VocabulariesTest {
             new TagAttribute("value", AttributeType.of(AttributeType.Kind.INT), 3, List.of("maxAttempts")),
             TagAttribute.of("weight", AttributeType.of(AttributeType.Kind.FLOAT), 1.5f)));
 
-    private static final ParameterType COLOR = new ParameterType("color", List.of("red", "green|blue"),
+    private static final ParameterTypeSchema COLOR = new ParameterTypeSchema("color", List.of("red", "green|blue"),
             "Color", "Supported palette color");
 
     private static final StepType GIVEN_CART = new StepType("CartSteps#items", StepType.Kind.GIVEN,

@@ -7,7 +7,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Declares a named Extended Gherkin step parameter type matching {@link io.pickleflow.gherkin.model.step.ParameterType},
+ * Declares a named Extended Gherkin step parameter type matching {@link io.pickleflow.gherkin.model.step.ParameterTypeSchema},
  * backed by a converter method or {@link ParameterConverter} implementation.
  */
 @Documented

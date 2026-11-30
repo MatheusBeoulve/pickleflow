@@ -1,7 +1,7 @@
 package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.StepKeyword;
-import io.pickleflow.gherkin.model.step.ParameterType;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import org.jspecify.annotations.Nullable;
 
@@ -81,7 +81,7 @@ public final class StepMatcher {
         }
     }
 
-    private static final Map<String, ParameterType> BUILT_IN_PARAMETERS = builtInParameters();
+    private static final Map<String, ParameterTypeSchema> BUILT_IN_PARAMETERS = builtInParameters();
     private static final StepMatcher EMPTY = new StepMatcher(List.of());
 
     private final List<CompiledStep> compiled;
@@ -106,13 +106,13 @@ public final class StepMatcher {
      * @param parameterTypes custom parameter types overriding or extending built-in Cucumber Expression types
      * @return an immutable matcher
      */
-    public static StepMatcher of(List<StepType> stepTypes, List<ParameterType> parameterTypes) {
+    public static StepMatcher of(List<StepType> stepTypes, List<ParameterTypeSchema> parameterTypes) {
         Objects.requireNonNull(stepTypes, "stepTypes");
         Objects.requireNonNull(parameterTypes, "parameterTypes");
         if (stepTypes.isEmpty()) {
             return EMPTY;
         }
-        Map<String, ParameterType> parameters = parameters(parameterTypes);
+        Map<String, ParameterTypeSchema> parameters = parameters(parameterTypes);
         List<CompiledStep> compiled = new ArrayList<>(stepTypes.size());
         for (StepType stepType : stepTypes) {
             compiled.add(compile(Objects.requireNonNull(stepType, "stepType"), parameters));
@@ -131,7 +131,7 @@ public final class StepMatcher {
      * @return capture parameter type names in order
      * @throws IllegalArgumentException with the reason when the pattern cannot be compiled
      */
-    public static List<String> captures(StepType stepType, List<ParameterType> parameterTypes) {
+    public static List<String> captures(StepType stepType, List<ParameterTypeSchema> parameterTypes) {
         Objects.requireNonNull(stepType, "stepType");
         Objects.requireNonNull(parameterTypes, "parameterTypes");
         CompiledStep step = compile(stepType, parameters(parameterTypes));
@@ -215,16 +215,16 @@ public final class StepMatcher {
         return args;
     }
 
-    private static Map<String, ParameterType> parameters(List<ParameterType> parameterTypes) {
-        Map<String, ParameterType> parameters = new HashMap<>(BUILT_IN_PARAMETERS);
-        for (ParameterType custom : parameterTypes) {
+    private static Map<String, ParameterTypeSchema> parameters(List<ParameterTypeSchema> parameterTypes) {
+        Map<String, ParameterTypeSchema> parameters = new HashMap<>(BUILT_IN_PARAMETERS);
+        for (ParameterTypeSchema custom : parameterTypes) {
             Objects.requireNonNull(custom, "parameterType");
             parameters.put(custom.name(), custom);
         }
         return parameters;
     }
 
-    private static CompiledStep compile(StepType stepType, Map<String, ParameterType> parameters) {
+    private static CompiledStep compile(StepType stepType, Map<String, ParameterTypeSchema> parameters) {
         if (stepType.patternKind() == StepType.PatternKind.REGEX) {
             try {
                 Pattern pattern = Pattern.compile(stepType.pattern());
@@ -241,7 +241,7 @@ public final class StepMatcher {
         return compileExpression(stepType, parameters);
     }
 
-    private static CompiledStep compileExpression(StepType stepType, Map<String, ParameterType> parameters) {
+    private static CompiledStep compileExpression(StepType stepType, Map<String, ParameterTypeSchema> parameters) {
         String expr = stepType.pattern();
         int len = expr.length();
         StringBuilder regex = new StringBuilder(len * 2);
@@ -272,7 +272,7 @@ public final class StepMatcher {
                     return CompiledStep.invalid(stepType, "Unclosed '{' in step expression '" + expr + "'");
                 }
                 String paramName = expr.substring(i + 1, close);
-                ParameterType paramType = parameters.get(paramName);
+                ParameterTypeSchema paramType = parameters.get(paramName);
                 if (paramType == null) {
                     return CompiledStep.invalid(stepType,
                             "Unknown parameter type '{" + paramName + "}' in step expression '" + expr + "'");
@@ -442,7 +442,7 @@ public final class StepMatcher {
         return true;
     }
 
-    private static void appendParameterPattern(StringBuilder out, ParameterType parameterType) {
+    private static void appendParameterPattern(StringBuilder out, ParameterTypeSchema parameterType) {
         out.append("((?:<[^>\r\n]+>|");
         List<String> regexps = parameterType.regexps();
         for (int i = 0; i < regexps.size(); i++) {
@@ -511,8 +511,8 @@ public final class StepMatcher {
         return paramTypeName;
     }
 
-    private static Map<String, ParameterType> builtInParameters() {
-        Map<String, ParameterType> map = new HashMap<>();
+    private static Map<String, ParameterTypeSchema> builtInParameters() {
+        Map<String, ParameterTypeSchema> map = new HashMap<>();
         registerBuiltIn(map, "int", "-?\\d+", "int");
         registerBuiltIn(map, "byte", "-?\\d+", "byte");
         registerBuiltIn(map, "short", "-?\\d+", "short");
@@ -526,16 +526,16 @@ public final class StepMatcher {
         registerBuiltIn(map, "string",
                 List.of("\"(?:[^\"\\\\]*(?:\\\\.[^\"\\\\]*)*)\"", "'(?:[^'\\\\]*(?:\\\\.[^'\\\\]*)*)'"),
                 "String");
-        map.put("", new ParameterType("anonymous", List.of(".+"), "Object", ""));
+        map.put("", new ParameterTypeSchema("anonymous", List.of(".+"), "Object", ""));
         return Map.copyOf(map);
     }
 
-    private static void registerBuiltIn(Map<String, ParameterType> map, String name, String regexp, String typeName) {
-        map.put(name, new ParameterType(name, List.of(regexp), typeName, ""));
+    private static void registerBuiltIn(Map<String, ParameterTypeSchema> map, String name, String regexp, String typeName) {
+        map.put(name, new ParameterTypeSchema(name, List.of(regexp), typeName, ""));
     }
 
-    private static void registerBuiltIn(Map<String, ParameterType> map, String name, List<String> regexps,
+    private static void registerBuiltIn(Map<String, ParameterTypeSchema> map, String name, List<String> regexps,
                                         String typeName) {
-        map.put(name, new ParameterType(name, regexps, typeName, ""));
+        map.put(name, new ParameterTypeSchema(name, regexps, typeName, ""));
     }
 }

@@ -2,7 +2,7 @@ package io.pickleflow.gherkin.model.vocabulary;
 
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
-import io.pickleflow.gherkin.model.step.ParameterType;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
 import org.jspecify.annotations.Nullable;
@@ -36,7 +36,7 @@ import java.util.Set;
  * @since 1.0.0
  */
 public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes, List<StepType> stepTypes,
-                                List<ParameterType> parameterTypes, List<String> docStringTypes,
+                                List<ParameterTypeSchema> parameterTypes, List<String> docStringTypes,
                                 ValueSyntax valueSyntax, List<Variable> variables, @Nullable Origin origin) {
 
     /**
@@ -110,7 +110,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
             }
         }
         Set<String> paramNames = new HashSet<>();
-        for (ParameterType param : parameterTypes) {
+        for (ParameterTypeSchema param : parameterTypes) {
             if (!paramNames.add(param.name())) {
                 throw new IllegalArgumentException("Duplicate parameter type: " + param.name());
             }
@@ -200,9 +200,9 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
      * @param name parameter type name
      * @return matching parameter type, or empty
      */
-    public Optional<ParameterType> parameterType(String name) {
+    public Optional<ParameterTypeSchema> parameterType(String name) {
         String wanted = Objects.requireNonNull(name, "name");
-        for (ParameterType param : parameterTypes) {
+        for (ParameterTypeSchema param : parameterTypes) {
             if (param.name().equals(wanted)) {
                 return Optional.of(param);
             }
@@ -221,7 +221,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
         private GherkinDialects dialects = GherkinDialects.builtIn();
         private final List<TagType> tagTypes = new ArrayList<>();
         private final List<StepType> stepTypes = new ArrayList<>();
-        private final List<ParameterType> parameterTypes = new ArrayList<>();
+        private final List<ParameterTypeSchema> parameterTypes = new ArrayList<>();
         private final List<String> docStringTypes = new ArrayList<>();
         private ValueSyntax valueSyntax = ValueSyntax.DEFAULT;
         private final List<Variable> variables = new ArrayList<>();
@@ -288,9 +288,9 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
          * @param parameterTypes the parameter types
          * @return this builder
          */
-        public Builder parameterTypes(Collection<ParameterType> parameterTypes) {
+        public Builder parameterTypes(Collection<ParameterTypeSchema> parameterTypes) {
             this.parameterTypes.clear();
-            for (ParameterType parameterType : Objects.requireNonNull(parameterTypes, "parameterTypes")) {
+            for (ParameterTypeSchema parameterType : Objects.requireNonNull(parameterTypes, "parameterTypes")) {
                 this.parameterTypes.add(Objects.requireNonNull(parameterType, "parameterType"));
             }
             return this;
@@ -302,7 +302,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
          * @param parameterType a further parameter type
          * @return this builder
          */
-        public Builder parameterType(ParameterType parameterType) {
+        public Builder parameterType(ParameterTypeSchema parameterType) {
             parameterTypes.add(Objects.requireNonNull(parameterType, "parameterType"));
             return this;
         }

@@ -1,7 +1,7 @@
 package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.StepKeyword;
-import io.pickleflow.gherkin.model.step.ParameterType;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import org.junit.jupiter.api.Test;
 
@@ -12,7 +12,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class StepMatcherTest {
 
-    private static final List<ParameterType> CENTS = List.of(ParameterType.of("cents", List.of("(\\d+)", "0"), "int"));
+    private static final List<ParameterTypeSchema> CENTS =
+            List.of(ParameterTypeSchema.of("cents", List.of("(\\d+)", "0"), "int"));
 
     @Test
     void capturesNameEachParameterTypeInOrder() {

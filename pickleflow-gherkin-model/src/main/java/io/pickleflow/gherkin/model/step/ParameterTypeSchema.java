@@ -14,7 +14,7 @@ import java.util.Objects;
  * @param description human-readable explanation for editor hovers and completions; may be empty
  * @since 1.0.0
  */
-public record ParameterType(String name, List<String> regexps, String typeName, String description) {
+public record ParameterTypeSchema(String name, List<String> regexps, String typeName, String description) {
 
     /**
      * Validates and defensively copies the parameter type components.
@@ -22,7 +22,7 @@ public record ParameterType(String name, List<String> regexps, String typeName, 
      * @throws NullPointerException     if any component is {@code null}
      * @throws IllegalArgumentException if {@code name} is blank, {@code regexps} is empty, or any regexp is blank
      */
-    public ParameterType {
+    public ParameterTypeSchema {
         Objects.requireNonNull(name, "name");
         if (name.isBlank()) {
             throw new IllegalArgumentException("a parameter type needs a name");
@@ -48,8 +48,8 @@ public record ParameterType(String name, List<String> regexps, String typeName, 
      * @param typeName display name of the bound type
      * @return the parameter type
      */
-    public static ParameterType of(String name, String regexp, String typeName) {
-        return new ParameterType(name, List.of(Objects.requireNonNull(regexp, "regexp")), typeName, "");
+    public static ParameterTypeSchema of(String name, String regexp, String typeName) {
+        return new ParameterTypeSchema(name, List.of(Objects.requireNonNull(regexp, "regexp")), typeName, "");
     }
 
     /**
@@ -60,7 +60,7 @@ public record ParameterType(String name, List<String> regexps, String typeName, 
      * @param typeName display name of the bound type
      * @return the parameter type
      */
-    public static ParameterType of(String name, List<String> regexps, String typeName) {
-        return new ParameterType(name, regexps, typeName, "");
+    public static ParameterTypeSchema of(String name, List<String> regexps, String typeName) {
+        return new ParameterTypeSchema(name, regexps, typeName, "");
     }
 }
