@@ -33,7 +33,8 @@ import java.util.function.Supplier;
  * <p>The data carries a format version ({@value #FORMAT}): a reader refuses a version it does not know. Vocabulary
  * data may come from a network, so {@link #read(Object)} trusts nothing: it checks every field, ignores unknown ones,
  * leaves out an entry with a problem (reporting it) and refuses data nested deeper than {@value #MAX_DEPTH} levels, a
- * list longer than {@value #MAX_ENTRIES} entries or text longer than {@value #MAX_TEXT} characters. It never throws.
+ * list longer than {@value #MAX_ENTRIES} entries, more than {@value #MAX_VALUES} values in all or text longer than
+ * {@value #MAX_TEXT} characters. It never throws.
  * A step type whose pattern cannot compile with the vocabulary's parameter types, as when it names a parameter type the
  * vocabulary lacks, is such an entry.
  * Limits on the text itself (its size, its numbers) are the parser's to set.</p>
@@ -57,6 +58,9 @@ public final class Vocabularies {
 
     /** How long a text of vocabulary data may be. */
     public static final int MAX_TEXT = 10_000;
+
+    /** How many values, of every kind and depth, vocabulary data may hold in all. */
+    public static final int MAX_VALUES = 1_000_000;
 
     private static final List<String> KEYWORDS = List.of("feature", "rule", "background", "scenario", "scenarioOutline",
             "examples", "given", "when", "then", "and", "but");
@@ -575,7 +579,7 @@ public final class Vocabularies {
                     throw problem(VocabularyProblem.Code.TOO_LARGE, "", "the data nests deeper than " + MAX_DEPTH
                             + " levels");
                 }
-                if (++seen > MAX_ENTRIES * 100) {
+                if (++seen > MAX_VALUES) {
                     throw problem(VocabularyProblem.Code.TOO_LARGE, "", "the data holds too many values");
                 }
                 Iterable<?> children = switch (next[0]) {

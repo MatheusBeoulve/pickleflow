@@ -14,12 +14,14 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 class VocabulariesTest {
 
@@ -248,6 +250,13 @@ class VocabulariesTest {
         longText.put("docStringTypes", List.of("x".repeat(Vocabularies.MAX_TEXT + 1)));
         assertThat(Vocabularies.read(longText).problems()).extracting(VocabularyProblem::code)
                 .containsExactly(VocabularyProblem.Code.TOO_LARGE);
+
+        List<String> full = Collections.nCopies(Vocabularies.MAX_ENTRIES, "x");
+        Map<String, Object> many = Vocabularies.write(VOCABULARY);
+        many.put("unknown", Collections.nCopies(Vocabularies.MAX_VALUES / Vocabularies.MAX_ENTRIES, full));
+        assertThat(Vocabularies.read(many).problems())
+                .extracting(VocabularyProblem::code, VocabularyProblem::message)
+                .containsExactly(tuple(VocabularyProblem.Code.TOO_LARGE, "the data holds too many values"));
     }
 
     /** Vocabulary data comes from networks: whatever it holds, reading reports problems and never fails. */

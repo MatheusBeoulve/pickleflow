@@ -22,7 +22,11 @@ import java.util.Map;
  */
 final class JsData {
 
-    private static final int MAX_TOTAL_NODES = Vocabularies.MAX_ENTRIES * 10;
+    /**
+     * How many values are converted before the rest become empty objects: one more than vocabulary data may hold, so
+     * {@link Vocabularies#read} still counts too many and says so, instead of finding objects where values were.
+     */
+    private static final int MAX_TOTAL_NODES = Vocabularies.MAX_VALUES + 1;
 
     /** Sentinel for unsupported JS types (function, symbol, bigint) so {@link Vocabularies} reports WRONG_TYPE. */
     private static final UnsupportedValue UNSUPPORTED = new UnsupportedValue();

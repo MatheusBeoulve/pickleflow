@@ -50,5 +50,17 @@ export function check(runtime, vocabularyData, featureText) {
   expect(codes(standard).includes("UNKNOWN_LANGUAGE"), "without the vocabulary, French is unknown");
   passed.push("needs the vocabulary for French");
 
+  const full = new Array(10_000).fill("x");
+  const tooMany = runtime.readVocabulary({ format: 1, unknown: new Array(101).fill(full) });
+  expect(tooMany.problems.length === 1 && tooMany.problems[0].code === "TOO_LARGE"
+      && tooMany.problems[0].message === "the data holds too many values",
+      "a vocabulary of too many values is refused as too large: " + JSON.stringify(tooMany.problems));
+  passed.push("refuses a vocabulary of too many values");
+
+  const deep = "# extended: true\n@T(" + "a={".repeat(20_000) + "b=1" + "}".repeat(20_000) + ")\nFeature: F\n";
+  expect(codes(session.diagnostics(deep)).join() === "TAG_TOO_DEEP", "a tag value nested 20,000 deep is refused");
+  expect(session.format(deep).length > 0, "and formats without overflowing");
+  passed.push("refuses tag values nested too deep");
+
   return passed;
 }
