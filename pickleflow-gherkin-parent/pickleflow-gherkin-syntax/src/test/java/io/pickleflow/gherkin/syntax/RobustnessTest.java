@@ -132,6 +132,28 @@ class RobustnessTest {
         }
     }
 
+    @Test
+    void valuesNestedAnyDepthNeitherOverflowNorPassUnreported() {
+        GherkinLanguage language = GherkinLanguage.standard();
+        int depth = 50_000;
+        for (String[] brackets : new String[][] {{"[", "]"}, {"a={", "}"}, {"{", "}"}}) {
+            String text = "# extended: true\n@T(" + brackets[0].repeat(depth) + "1" + brackets[1].repeat(depth)
+                    + ")\nFeature: F\n  Scenario: S\n    Given x\n";
+            SyntaxTree tree = language.parse(text);
+
+            assertThat(tree.errors()).extracting(Diagnostic::problem).containsExactly(Problem.TAG_TOO_DEEP);
+            assertThat(tree.root().text()).isEqualTo(text);
+            language.diagnostics(tree);
+            language.highlights(tree);
+            language.values(tree);
+            language.quickFixes(tree);
+            assertThat(language.parse(language.format(tree)).root().text()).isEqualTo(language.format(tree));
+        }
+        String allowed = "# extended: true\n@T(" + "[".repeat(TagGrammar.MAX_NESTING) + "1"
+                + "]".repeat(TagGrammar.MAX_NESTING) + ")\nFeature: F\n";
+        assertThat(language.parse(allowed).errors()).isEmpty();
+    }
+
     private static String edit(String sample, Random random) {
         StringBuilder text = new StringBuilder(sample);
         for (int edits = 1 + random.nextInt(8); edits > 0; edits--) {

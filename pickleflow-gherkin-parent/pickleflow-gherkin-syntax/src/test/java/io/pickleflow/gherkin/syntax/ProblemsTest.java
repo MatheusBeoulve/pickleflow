@@ -86,7 +86,10 @@ class ProblemsTest {
                 Case.of(Problem.NULL_VALUE, true, "@A(null)", "null", null),
                 Case.of(Problem.STRING_NOT_CLOSED, true, "@A(\"open)", "\"open)", null),
                 Case.of(Problem.ESCAPE_INVALID, true, "@A(\"\\q\")", "\\q", null, "escape", "\\q"),
-                Case.of(Problem.ESCAPE_INVALID, true, "@A(\"\\u12\")", "\\u12", null, "escape", "\\u12"));
+                Case.of(Problem.ESCAPE_INVALID, true, "@A(\"\\u12\")", "\\u12", null, "escape", "\\u12"),
+                Case.of(Problem.TAG_TOO_DEEP, true, "@A(" + "[".repeat(TagGrammar.MAX_NESTING + 1) + "1"
+                        + "]".repeat(TagGrammar.MAX_NESTING + 1) + ")", "[", null, "max",
+                        String.valueOf(TagGrammar.MAX_NESTING)));
     }
 
     @ParameterizedTest

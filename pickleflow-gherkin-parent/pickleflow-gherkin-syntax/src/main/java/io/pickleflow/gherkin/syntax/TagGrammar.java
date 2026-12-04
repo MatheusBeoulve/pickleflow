@@ -29,10 +29,18 @@ abstract class TagGrammar extends TokenCursor {
     static final int TAGGED = 1;
     static final int TAGS_REPORTED = 2;
 
+    /**
+     * How many lists and objects a tag value may nest, so no text can overflow the stack of the parser or of what walks
+     * its tree.
+     */
+    static final int MAX_NESTING = 32;
+
     /** Where the tag group being read ends: the first token after it that is no tag syntax. */
     int groupEnd;
     /** The top-level tag being read, for problems about its end. */
     int currentTag;
+    /** How many lists and objects the value being read is in. */
+    private int nesting;
 
     TagGrammar(String text, GherkinDialects dialects, GherkinDialect defaultDialect,
                @Nullable KeywordTable[] tables, boolean tagText, TreeSink sink) {
@@ -136,6 +144,7 @@ abstract class TagGrammar extends TokenCursor {
     void tag(int name) {
         int depth = depth();
         currentTag = name;
+        nesting = 0;
         open(NodeKind.TAG, name);
         bumpTo(name);
         if (tokenAtIndex(name).length() == 1) {
@@ -252,8 +261,18 @@ abstract class TagGrammar extends TokenCursor {
                 bumpTo(next);
             }
             case NUMBER -> bumpTo(next);
-            case LBRACKET -> list(next);
-            case LBRACE -> object(next);
+            case LBRACKET, LBRACE -> {
+                if (nesting == MAX_NESTING) {
+                    fail(Problem.TAG_TOO_DEEP, token(next), null, "max", String.valueOf(MAX_NESTING));
+                }
+                nesting++;
+                if (kind(next) == TokenKind.LBRACKET) {
+                    list(next);
+                } else {
+                    object(next);
+                }
+                nesting--;
+            }
             case WORD -> {
                 if (tokenAtIndex(next).textEquals("null")) {
                     fail(Problem.NULL_VALUE, token(next), null);

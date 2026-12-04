@@ -85,6 +85,9 @@ public enum Problem {
     /** An escape a string cannot have, such as <code>&#92;q</code> or an incomplete <code>&#92;u</code>. Arguments:
      * {@code escape}. */
     ESCAPE_INVALID,
+    /** A list or object nested deeper in a tag value than a tag value may nest, at its opening bracket. Arguments:
+     * {@code max}, how deep values may nest. */
+    TAG_TOO_DEEP,
 
     // What the class path adds
 
@@ -231,6 +234,7 @@ public enum Problem {
             case UNEXPECTED_TOKEN -> "Expected " + expected(a.get("expected")) + " but found '" + a.get("found") + "'";
             case NULL_VALUE -> "A tag attribute cannot be null";
             case STRING_NOT_CLOSED -> "String is never closed";
+            case TAG_TOO_DEEP -> "Tag values cannot nest more than " + a.get("max") + " lists or objects deep";
             case ESCAPE_INVALID -> String.valueOf(a.get("escape")).startsWith("\\u")
                     ? "Invalid \\u escape '" + a.get("escape") + "'" : "Unknown escape " + a.get("escape");
             case META_TAG_UNKNOWN -> "No @Meta annotation declares @" + a.get("tag");
