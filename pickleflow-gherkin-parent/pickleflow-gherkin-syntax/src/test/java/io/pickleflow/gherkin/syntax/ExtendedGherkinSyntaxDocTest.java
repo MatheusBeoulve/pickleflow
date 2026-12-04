@@ -13,10 +13,16 @@ import io.pickleflow.gherkin.model.Word;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
+import io.pickleflow.gherkin.model.step.StepMatcher;
+import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
+import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
+import io.pickleflow.gherkin.model.vocabulary.VocabularyProblem;
 import io.pickleflow.gherkin.syntax.tag.TagNodes;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -33,6 +39,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
 /**
@@ -667,6 +674,110 @@ class ExtendedGherkinSyntaxDocTest {
         assertThat(LANGUAGE.values(tree)).extracting(span -> COMPLETE_EXAMPLE.substring(span.start(), span.end()))
                 .containsExactly("${gateway.url:https://sandbox.payments.internal}", "#{#scenario.name}",
                         "${checkout.currency:USD}", "#{@idGenerator.nextKey(#scenario.name)}");
+    }
+
+    @Nested
+    @DisplayName("Step patterns and parameter types")
+    class StepPatterns {
+
+        private static final String ADD = "I add 3 items named \"Lamp \\\"XL\\\"\"";
+
+        private static List<String> values(GherkinLanguage language, String stepText) {
+            List<StepMatcher.Match> matches = language.stepMatcher().match(StepKeyword.GIVEN, stepText, 0);
+            assertThat(matches).as("matches '%s'", stepText).hasSize(1);
+            return matches.get(0).arguments().stream().map(arg -> arg.valueIn(stepText)).toList();
+        }
+
+        private static GherkinLanguage steps(String... patterns) {
+            List<StepType> types = new ArrayList<>();
+            for (String pattern : patterns) {
+                types.add(StepType.of(pattern, StepType.Kind.ANY, pattern));
+            }
+            return GherkinLanguage.builder().stepTypes(types).build();
+        }
+
+        @Test
+        void theDefaultsWritePlaceholdersAsCucumberExpressionsDo() {
+            GherkinLanguage language = steps("I add {int} items named {string}");
+
+            assertThat(values(language, ADD)).containsExactly("3", "Lamp \"XL\"");
+            assertThat(language.diagnostics(language.parse("Feature: F\n  Scenario: S\n    Given " + ADD + "\n")))
+                    .isEmpty();
+        }
+
+        @Test
+        void placeholdersAreExplicitAndNothingElseIsSpecial() {
+            GherkinLanguage language = steps("I pay {itn}", "I have cucumber(s)");
+
+            assertThat(language.invalidSteps()).extracting(StepMatcher.InvalidStep::reason)
+                    .containsExactly("Unknown parameter type '{itn}' in step expression 'I pay {itn}'");
+            assertThat(language.stepMatcher().match(null, "I pay {itn}", 0)).isEmpty();
+            assertThat(language.stepMatcher().match(null, "I have cucumbers", 0)).isEmpty();
+            assertThat(language.stepMatcher().match(null, "I have cucumber(s)", 0)).hasSize(1);
+        }
+
+        @Test
+        void aVocabularyMayDeclareItsOwnNotation() {
+            Map<String, Object> json = Map.of("format", 1,
+                    "parameterTypes", List.of(
+                            Map.of("name", "int", "placeholder", "$int", "regexps", List.of("-?\\d+"), "type", "int"),
+                            Map.of("name", "quoted", "placeholder", "$quoted",
+                                    "regexps", List.of("\"((?:[^\"\\\\]|\\\\.)*)\""), "valueGroup", 1, "escape", "\\",
+                                    "type", "any")),
+                    "stepTypes", List.of(Map.of("id", "Cart#add", "kind", "GIVEN",
+                            "pattern", "I add $int items named $quoted")));
+
+            Vocabularies.Reading reading = Vocabularies.read(json);
+            assertThat(reading.problems()).isEmpty();
+            GherkinVocabulary vocabulary = reading.vocabulary();
+            assertThat(vocabulary.parameterTypes()).extracting(ParameterTypeSchema::placeholder)
+                    .containsExactly("$int", "$quoted");
+            assertThat(vocabulary.parameterType("string")).as("the whole set: no defaults").isEmpty();
+            assertThat(values(GherkinLanguage.builder().vocabulary(vocabulary).build(), ADD))
+                    .containsExactly("3", "Lamp \"XL\"");
+            assertThatThrownBy(() -> StepMatcher.captures(StepType.of("x", StepType.Kind.ANY, "I add $intx"),
+                    vocabulary.parameterTypes())).hasMessageStartingWith("Unknown parameter type '$intx'");
+        }
+
+        @Test
+        void aRegularExpressionPassesEachOutermostGroupMatchedOrNot() {
+            GherkinLanguage language = GherkinLanguage.builder()
+                    .stepTypes(List.of(StepType.regex("coins", StepType.Kind.ANY, "^I have (\\d+) coin(s)?$"))).build();
+
+            assertThat(language.stepMatcher().match(null, "I have 1 coin", 0).get(0).arguments())
+                    .extracting(StepMatcher.Argument::matched).containsExactly(true, false);
+        }
+
+        @Test
+        void outlineParametersMatchOnlyInOutlines() {
+            GherkinLanguage language = steps("I add {int} items named {string}");
+            String outline = """
+                    Feature: F
+                      Scenario Outline: O
+                        Given I add <n> items named <name>
+                        Examples:
+                          | n | name |
+                          | 3 | "x"  |
+                    """;
+            String plain = "Feature: F\n  Scenario: S\n    Given I add <n> items named <name>\n";
+
+            assertThat(language.diagnostics(language.parse(outline))).isEmpty();
+            assertThat(language.diagnostics(language.parse(plain))).extracting(Diagnostic::problem)
+                    .containsExactly(Problem.STEP_UNIMPLEMENTED);
+        }
+
+        @Test
+        void problemsAreReportedAtTheirEntryWhenAVocabularyIsRead() {
+            Vocabularies.Reading reading = Vocabularies.read(Map.of("format", 1,
+                    "parameterTypes", List.of(Map.of("name", "bad", "regexps", List.of("[oops")),
+                            Map.of("name", "code", "regexps", List.of("\\w+"), "valueGroup", 1),
+                            Map.of("name", "amount", "regexps", List.of("\\d+"))),
+                    "stepTypes", List.of(Map.of("id", "s", "pattern", "I pay {int}"))));
+
+            assertThat(reading.problems()).extracting(VocabularyProblem::path)
+                    .containsExactly("parameterTypes[0]", "parameterTypes[1]", "stepTypes[0].pattern");
+            assertThat(reading.vocabulary().stepTypes()).isEmpty();
+        }
     }
 
     private static final String COMPLETE_EXAMPLE = """

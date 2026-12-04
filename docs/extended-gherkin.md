@@ -12,6 +12,7 @@ PickleFlow reads standard Gherkin unchanged and adds a typed, expressive layer o
 * [Placeholders `${...}`](#placeholders-)
 * [Expressions `#{...}`](#expressions-)
 * [Localized dialects](#localized-dialects)
+* [Step patterns and parameter types](#step-patterns-and-parameter-types)
 * [Querying specifications](#querying-specifications)
 * [Complete example](#complete-example)
 
@@ -356,6 +357,66 @@ Funcionalidade: Pagamento com cartão
   Cenário: Pagamento aprovado
     Dado um carrinho com total 149,99
 ```
+
+---
+
+## Step patterns and parameter types
+
+A step definition matches steps with a **regular expression** or a **step expression**: plain text in which placeholders stand for values. Placeholders are not built into the language. Each one is a **parameter type** that the project's vocabulary declares: how step patterns write it, what text it matches, which part of that text is its value, and what type the value should become. The default set writes them the way Cucumber Expressions do:
+
+| Placeholder                                             | Matches                                                                       | Value type                            |
+|---------------------------------------------------------|-------------------------------------------------------------------------------|---------------------------------------|
+| `{int}`, `{byte}`, `{short}`, `{long}`, `{biginteger}`  | Whole numbers, such as `-3`                                                   | `int`, `byte`, ..., `BigInteger`      |
+| `{float}`, `{double}`, `{bigdecimal}`                   | Decimal numbers, such as `1.5`, `.5` or `1e3`                                 | `float`, `double`, `BigDecimal`       |
+| `{word}`                                                | Text without whitespace                                                       | `String`                              |
+| `{string}`                                              | Text in `"double"` or `'single'` quotes; the value is the text inside them, in which `\` escapes the next character | `String` |
+| `{}`                                                    | Any text, even none                                                           | `any`, decided later                  |
+
+The step expression `I add {int} items named {string}` matches `Given I add 3 items named "Lamp \"XL\""` and passes `3` and `Lamp "XL"`.
+
+Placeholders are explicit. Text written like a placeholder always is one, so a step expression with `{itn}` doesn't match the text `{itn}`: it is a mistake, and the definition is reported and never matches. Nothing else in a step expression is special. There is no optional text, no alternatives and no escaping, so `I have cucumber(s)` matches only `I have cucumber(s)`. A regular expression covers those cases.
+
+### Your own notation
+
+A project can declare its own parameter types in place of the defaults, written any way it likes. In vocabulary JSON:
+
+```json
+{
+  "format": 1,
+  "parameterTypes": [
+    { "name": "int", "placeholder": "$int", "regexps": ["-?\\d+"], "type": "int" },
+    { "name": "quoted", "placeholder": "$quoted", "regexps": ["\"((?:[^\"\\\\]|\\\\.)*)\""],
+      "valueGroup": 1, "escape": "\\", "type": "any" }
+  ],
+  "stepTypes": [
+    { "id": "Cart#add", "kind": "GIVEN", "pattern": "I add $int items named $quoted" }
+  ]
+}
+```
+
+| Field         | Meaning                                                                                                     | When left out |
+|---------------|-------------------------------------------------------------------------------------------------------------|---------------|
+| `name`        | The parameter type's name, unique in the vocabulary                                                         | Required      |
+| `placeholder` | How step patterns write it, unique in the vocabulary                                                        | `{name}`      |
+| `regexps`     | The regular expressions its text matches, as alternatives                                                   | Required      |
+| `valueGroup`  | Which capturing group of the matching regular expression holds the value; every alternative must have it    | `0`, the whole match |
+| `escape`      | The character that, in the value, stands before a character meant as itself                                 | None          |
+| `type`        | The type the value should become, or `any` to leave it to a later stage, such as the step method's parameter | `any`         |
+| `description` | What it stands for, shown in hovers and completions                                                         | Empty         |
+
+A `parameterTypes` list is the whole set. The defaults apply only when the list is left out, so a vocabulary that lists only `$int` and `$quoted` has no `{int}`. When nothing closes a placeholder, as with `$name`, the name reads whole: `$intx` is a mistake, not `$int` followed by `x`.
+
+### Regular expressions
+
+Each outermost capturing group of a regular expression passes one argument, and a group inside another is part of it. An optional group that takes no part in the match, such as `(s)?` in `^I have (\d+) coin(s)?$` against `I have 1 coin`, still passes its argument, with no value. So a definition always passes as many arguments as it captures.
+
+### In Scenario Outlines
+
+In a Scenario Outline, or a Scenario with Examples, every placeholder also matches an outline parameter such as `<count>`, so its steps match before the examples are filled in. Elsewhere, `<count>` is plain text.
+
+### Problems
+
+A parameter type with a regular expression that does not compile, or that lacks its value group, is reported when the vocabulary is read. So is a step pattern that names a parameter type the vocabulary lacks. Each is reported at its own entry and left out. Because a vocabulary may come from anywhere, a definition that needs more than a million character reads to match one step counts as not matching it, so a runaway regular expression cannot hang an editor or a run.
 
 ---
 
