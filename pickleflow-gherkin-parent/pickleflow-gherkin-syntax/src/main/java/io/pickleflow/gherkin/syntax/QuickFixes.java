@@ -335,18 +335,38 @@ public final class QuickFixes {
             int rparenLine = tree.line(rparen.offset());
             int lastAttrLine = tree.line(lastAttr.offset());
             int lastAttrLineStart = tree.lineStart(lastAttrLine);
+            int lastAttrEndLine = tree.line(Math.max(lastAttr.offset(), lastAttr.end() - 1));
             if (lparenLine != rparenLine && lastAttrLine > lparenLine
                     && onlyHorizontalSpace(text, lastAttrLineStart, lastAttr.offset())) {
                 String indent = text.substring(lastAttrLineStart, lastAttr.offset());
-                edit = TextEdit.insert(lastAttr.end(),
-                        "," + detectEol(text) + indent + attribute.name() + " = " + placeholder);
+                String added = detectEol(text) + indent + attribute.name() + " = " + placeholder;
+                if (rparenLine == lastAttrEndLine) {
+                    edit = TextEdit.insert(lastAttr.end(), "," + added);
+                } else {
+                    // below the last attribute's line, so its comment stays with it; its trailing comma, if any, too
+                    int lineEnd = lineEndOffset(text, tree.lineStart(lastAttrEndLine));
+                    SyntaxToken trailingComma = findCommaBetween(arguments, lastAttr.end(), lineEnd);
+                    List<TextEdit> edits = trailingComma != null ? List.of(TextEdit.insert(lineEnd, added + ","))
+                            : lineEnd == lastAttr.end() ? List.of(TextEdit.insert(lineEnd, "," + added))
+                            : List.of(TextEdit.insert(lastAttr.end(), ","), TextEdit.insert(lineEnd, added));
+                    return List.of(new Fix(Kind.ADD_MISSING_ATTRIBUTE,
+                            Diagnostic.argumentMap("tag", tagName, "attribute", attribute.name()), diagnostic, edits,
+                            true));
+                }
             } else {
                 edit = TextEdit.insert(lastAttr.end(), ", " + attribute.name() + " = " + placeholder);
             }
         } else {
             SyntaxElement posValue = positionalValue(arguments);
             if (posValue == null) {
-                if (hasCommentBetween(arguments, lparen.end(), rparen.offset())) {
+                int rparenLineStart = tree.lineStart(tree.line(rparen.offset()));
+                if (hasCommentBetween(arguments, lparen.end(), rparen.offset())
+                        && onlyHorizontalSpace(text, rparenLineStart, rparen.offset())) {
+                    // a line of its own above the ')', one level in from it
+                    String indent = text.substring(rparenLineStart, rparen.offset());
+                    edit = TextEdit.insert(rparenLineStart, indent + (indent.contains("\t") ? "\t" : "  ")
+                            + attribute.name() + " = " + placeholder + detectEol(text));
+                } else if (hasCommentBetween(arguments, lparen.end(), rparen.offset())) {
                     edit = TextEdit.insert(rparen.offset(), attribute.name() + " = " + placeholder);
                 } else {
                     edit = TextEdit.replace(/* offset= */ lparen.end(), /* end= */ rparen.offset(),
@@ -515,6 +535,12 @@ public final class QuickFixes {
 
     private static List<TextEdit> removeAttributeEdits(SyntaxTree tree, @Nullable SyntaxToken tagToken,
                                                        SyntaxNode arguments, List<SyntaxNode> attrs, int index) {
+        if (hasCommentBetween(arguments, arguments.offset(), arguments.end())) {
+            List<TextEdit> edits = removeCommentedAttributeEdits(tree, tagToken, arguments, attrs, index);
+            if (edits != null) {
+                return edits;
+            }
+        }
         if (attrs.size() == 1) {
             int from = tagToken != null ? tagToken.end() : arguments.offset();
             return List.of(TextEdit.delete(from, arguments.end()));
@@ -542,6 +568,97 @@ public final class QuickFixes {
             return List.of(TextEdit.delete(comma.offset(), comma.end()), cleanAttr);
         }
         return List.of(cleanAttr);
+    }
+
+    /**
+     * The lines an attribute fills on its own: from their start to past their break, holding nothing but the attribute,
+     * a comma before or after it, and a comment after it, its own.
+     *
+     * @param start       where the lines start
+     * @param end         past their last line break
+     * @param commaBefore whether a comma before the attribute is on them
+     * @param commaAfter  whether a comma after the attribute is on them
+     */
+    private record OwnLines(int start, int end, boolean commaBefore, boolean commaAfter) {
+    }
+
+    private static @Nullable OwnLines ownLines(SyntaxTree tree, SyntaxNode attr) {
+        String text = tree.text();
+        int start = tree.lineStart(tree.line(attr.offset()));
+        int at = skipHorizontalSpace(text, start, attr.offset());
+        boolean commaBefore = at < attr.offset() && text.charAt(at) == ',';
+        if (commaBefore) {
+            at = skipHorizontalSpace(text, at + 1, attr.offset());
+        }
+        if (at != attr.offset()) {
+            return null;
+        }
+        int lineEnd = lineEndOffset(text, attr.end());
+        at = skipHorizontalSpace(text, attr.end(), lineEnd);
+        boolean commaAfter = at < lineEnd && text.charAt(at) == ',';
+        if (commaAfter) {
+            at = skipHorizontalSpace(text, at + 1, lineEnd);
+        }
+        if (at < lineEnd) {
+            SyntaxToken comment = tree.tokenAt(at);
+            if (comment == null || comment.kind() != TokenKind.COMMENT || comment.offset() != at) {
+                return null;
+            }
+            at = skipHorizontalSpace(text, comment.end(), lineEnd);
+        }
+        return at == lineEnd ? new OwnLines(start, afterLineBreak(text, lineEnd), commaBefore, commaAfter) : null;
+    }
+
+    /**
+     * Removes an attribute that fills lines of its own, with its own comment, keeping every other comment; {@code null}
+     * when it shares a line, for the edits that work within one.
+     */
+    private static @Nullable List<TextEdit> removeCommentedAttributeEdits(SyntaxTree tree, @Nullable SyntaxToken tagToken,
+                                                                          SyntaxNode arguments, List<SyntaxNode> attrs,
+                                                                          int index) {
+        SyntaxNode attr = attrs.get(index);
+        OwnLines own = ownLines(tree, attr);
+        if (own == null) {
+            return null;
+        }
+        TextEdit lines = TextEdit.delete(own.start(), own.end());
+        SyntaxNode prev = index > 0 ? attrs.get(index - 1) : null;
+        SyntaxNode next = index < attrs.size() - 1 ? attrs.get(index + 1) : null;
+        if (prev == null && next == null) {
+            boolean otherComment = arguments.tokens().stream().anyMatch(token -> token.kind() == TokenKind.COMMENT
+                    && (token.offset() < own.start() || token.offset() >= own.end()));
+            if (otherComment) {
+                return List.of(lines);
+            }
+            int from = tagToken != null ? tagToken.end() : arguments.offset();
+            return List.of(TextEdit.delete(from, arguments.end()));
+        }
+        String text = tree.text();
+        if (prev != null && next != null) {
+            if (own.commaBefore() && own.commaAfter()) {
+                return List.of(TextEdit.insert(prev.end(), ","), lines);
+            }
+            if (own.commaBefore() || own.commaAfter()) {
+                return List.of(lines);
+            }
+            SyntaxToken after = findCommaBetween(arguments, own.end(), next.offset());
+            if (after != null) {
+                return List.of(lines, TextEdit.delete(after.offset(),
+                        skipHorizontalSpace(text, after.end(), next.offset())));
+            }
+            SyntaxToken before = findCommaBetween(arguments, prev.end(), own.start());
+            return before == null ? List.of(lines) : List.of(TextEdit.delete(before.offset(), before.end()), lines);
+        }
+        if (prev != null) {
+            // the last: the comma before it goes too, unless it ended in a comma of its own, as a list may
+            SyntaxToken before = own.commaBefore() || own.commaAfter() ? null
+                    : findCommaBetween(arguments, prev.end(), own.start());
+            return before == null ? List.of(lines) : List.of(TextEdit.delete(before.offset(), before.end()), lines);
+        }
+        // the first: the comma after it goes too
+        SyntaxToken after = own.commaAfter() || next == null ? null : findCommaBetween(arguments, own.end(), next.offset());
+        return after == null || next == null ? List.of(lines)
+                : List.of(lines, TextEdit.delete(after.offset(), skipHorizontalSpace(text, after.end(), next.offset())));
     }
 
     private static @Nullable SyntaxToken findCommaBetween(SyntaxNode parent, int from, int to) {

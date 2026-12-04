@@ -3,6 +3,8 @@ package io.pickleflow.gherkin.syntax;
 import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.model.tag.Meta;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -86,6 +88,82 @@ class TagCommentsTest {
         String fixed = TextEdit.apply(text, LANGUAGE.quickFixes(tree).get(0).edits());
         assertThat(fixed).contains("# only the mode").contains("name = ");
         assertThat(LANGUAGE.diagnostics(LANGUAGE.parse(fixed))).isEmpty();
+    }
+
+    /** Removing an attribute takes its own line comment with it and leaves every other comment where it was. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            in the middle            | (⏎mode = READ,⏎bogus = 1, # bad⏎name = 'x'⏎)  | (⏎mode = READ,⏎name = 'x'⏎)
+            first                    | (⏎bogus = 1, # bad⏎mode = READ, # m⏎name = 'x'⏎) | (⏎mode = READ, # m⏎name = 'x'⏎)
+            last                     | (⏎mode = READ,⏎name = 'x',⏎bogus = 1 # bad⏎)  | (⏎mode = READ,⏎name = 'x'⏎)
+            last after a comment     | (⏎mode = READ,⏎name = 'x', # n⏎bogus = 1⏎)    | (⏎mode = READ,⏎name = 'x' # n⏎)
+            last with trailing comma | (⏎mode = READ,⏎name = 'x', # n⏎bogus = 1, # bad⏎) | (⏎mode = READ,⏎name = 'x', # n⏎)
+            commas leading           | (⏎mode = READ # m⏎, bogus = 1 # bad⏎, name = 'x'⏎) | (⏎mode = READ # m⏎, name = 'x'⏎)
+            no comma on its line     | (⏎mode = READ, # m⏎bogus = 1 # bad⏎, name = 'x'⏎) | (⏎mode = READ, # m⏎name = 'x'⏎)
+            sharing a line           | (mode = READ, bogus = 1, # bad⏎name = 'x')      | (mode = READ, # bad⏎name = 'x')
+            """)
+    void removingAnAttributeTakesOnlyItsOwnComment(String layout, String tag, String expected) {
+        String text = feature(lockLines(tag));
+
+        String fixed = apply(text, QuickFixes.Kind.REMOVE_ATTRIBUTE);
+
+        assertThat(fixed).isEqualTo(feature(lockLines(expected)));
+        assertThat(LANGUAGE.diagnostics(LANGUAGE.parse(fixed))).isEmpty();
+    }
+
+    @Test
+    void removingTheOnlyAttributeKeepsTheParenthesesWhileTheyHoldAnotherComment() {
+        assertThat(apply(feature(lockLines("( # c⏎bogus = 1⏎)")), QuickFixes.Kind.REMOVE_ATTRIBUTE))
+                .isEqualTo(feature(lockLines("( # c⏎)")));
+        assertThat(apply(feature(lockLines("(⏎bogus = 1 # bad⏎)")), QuickFixes.Kind.REMOVE_ATTRIBUTE))
+                .isEqualTo(feature("  @Lock\n"));
+    }
+
+    /** An added attribute goes on a line of its own, below the last one, whose comment stays with it. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            after a comment        | (⏎mode = READ # m⏎)   | (⏎mode = READ, # m⏎name = ""⏎)
+            after a trailing comma | (⏎mode = READ, # m⏎)  | (⏎mode = READ, # m⏎name = "",⏎)
+            before the parenthesis | (⏎mode = READ)        | (⏎mode = READ,⏎name = "")
+            into commented parens  | ( # c⏎)               | ( # c⏎mode = READ⏎)
+            """)
+    void anAddedAttributeLeavesTheCommentsWhereTheyAre(String layout, String tag, String expected) {
+        String fixed = apply(feature(lockLines(tag)), QuickFixes.Kind.ADD_MISSING_ATTRIBUTE);
+
+        assertThat(fixed).isEqualTo(feature(lockLines(expected)));
+        assertThat(LANGUAGE.parse(fixed).errors()).isEmpty();
+    }
+
+    @Test
+    void anAddedAttributeTakesTheLineSeparatorOfTheText() {
+        String text = feature(lockLines("(⏎mode = READ # m⏎)")).replace("\n", "\r\n");
+
+        assertThat(apply(text, QuickFixes.Kind.ADD_MISSING_ATTRIBUTE))
+                .isEqualTo(feature(lockLines("(⏎mode = READ, # m⏎name = \"\"⏎)")).replace("\n", "\r\n"));
+    }
+
+    /**
+     * {@code @Lock} with the given arguments, {@code ⏎} breaking lines: a line holding only {@code )} is indented as
+     * the tag, every other continuation line one level more.
+     */
+    private static String lockLines(String arguments) {
+        StringBuilder out = new StringBuilder("  @Lock");
+        String[] lines = arguments.strip().split("⏎", -1);
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].strip();
+            if (i > 0) {
+                out.append('\n').append(line.equals(")") ? "  " : "    ");
+            }
+            out.append(line);
+        }
+        return out.append('\n').toString();
+    }
+
+    private static String apply(String text, QuickFixes.Kind kind) {
+        List<QuickFixes.Fix> fixes = LANGUAGE.quickFixes(LANGUAGE.parse(text)).stream()
+                .filter(fix -> fix.kind() == kind).toList();
+        assertThat(fixes).as("%s fixes for%n%s", kind, text).isNotEmpty();
+        return TextEdit.apply(text, fixes.get(0).edits());
     }
 
     @Test
