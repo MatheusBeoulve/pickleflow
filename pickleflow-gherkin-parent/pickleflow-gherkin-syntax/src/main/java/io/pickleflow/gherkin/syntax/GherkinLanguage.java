@@ -515,7 +515,7 @@ public final class GherkinLanguage {
      *
      * @param tree   a tree this language parsed
      * @param offset 0-based UTF-16 cursor offset in {@code tree.text()}
-     * @return completion items, in display order
+     * @return completion items, in display order; none for an offset outside the text
      */
     public List<Completions.Item> complete(SyntaxTree tree, int offset) {
         return Completions.at(this, Objects.requireNonNull(tree, "tree"), offset);
@@ -526,7 +526,8 @@ public final class GherkinLanguage {
      *
      * @param tree   a tree this language parsed
      * @param offset 0-based UTF-16 cursor offset in {@code tree.text()}
-     * @return hover information, or empty when nothing at {@code offset} has hover documentation
+     * @return hover information, or empty when nothing at {@code offset} has hover documentation or it is outside the
+     *         text
      */
     public Optional<Hovers.Hover> hover(SyntaxTree tree, int offset) {
         return Hovers.at(this, Objects.requireNonNull(tree, "tree"), offset);

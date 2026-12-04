@@ -80,6 +80,12 @@ export function check(runtime, vocabularyData, featureText) {
       "a number for text, or an offset out of int range, is a TypeError");
   passed.push("refuses indices and texts that are none");
 
+  expect(plain.indentOf(table, 999) === 0 && plain.indentAfter(table, 0) === 0
+      && plain.outlineContext(table, -1) === null && plain.tagContext(table, table.length + 1) === null
+      && plain.complete(table, -1).length === 0 && plain.hover(table, 999) === null,
+      "a line or offset outside the text finds nothing there");
+  passed.push("finds nothing outside the text");
+
   return passed;
 }
 

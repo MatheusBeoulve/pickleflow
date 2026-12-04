@@ -531,6 +531,11 @@ export interface GherkinDocument {
   editScenarios(query: string, fn: (scenario: ScenarioEdit) => ScenarioEdit): GherkinDocument;
 }
 
+/**
+ * The language services for one vocabulary. A `text` that is not a string, and a `line` or `offset` that is not a whole
+ * number in the range of a 32-bit int, throw `TypeError`; a line or offset outside the text finds nothing there: `0`
+ * indentation, `null`, or no items.
+ */
 export interface GherkinSession {
   vocabularyProblems(): VocabularyProblem[];
   vocabulary(): VocabularyData;

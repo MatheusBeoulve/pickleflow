@@ -82,13 +82,16 @@ public final class Completions {
      * @param language configured language rules, tags, dialects, DocString types, value syntax and variables
      * @param tree     parsed syntax tree
      * @param offset   0-based UTF-16 cursor offset
-     * @return completion candidates in display order
+     * @return completion candidates in display order; none for an offset outside the text
      */
     public static List<Item> at(GherkinLanguage language, SyntaxTree tree, int offset) {
         Objects.requireNonNull(language, "language");
         Objects.requireNonNull(tree, "tree");
         String text = tree.text();
-        int cursor = Math.max(0, Math.min(offset, text.length()));
+        if (offset < 0 || offset > text.length()) {
+            return List.of();
+        }
+        int cursor = offset;
         int line = tree.line(cursor);
         int lineStart = tree.lineStart(line);
         int lineEnd = lineEndOffset(text, lineStart);

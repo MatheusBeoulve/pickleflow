@@ -1,6 +1,7 @@
 package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.pickleflow.gherkin.syntax.tag.TagContext;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -63,6 +64,40 @@ class SyntaxTreeTest {
         assertThatThrownBy(() -> children.add(tok)).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> children.set(0, tok)).isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> children.remove(0)).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    /** An editor's request can carry a position from before the text changed: queries find nothing there. */
+    @Test
+    void positionsOutsideTheTextFindNothingButConversionsSayWhy() {
+        GherkinLanguage language = GherkinLanguage.standard();
+        String text = "Feature: F\n  Scenario Outline: S\n    Given <x>\n    Examples:\n      | x |\n";
+        SyntaxTree tree = language.parse(text);
+        int lines = tree.lineCount();
+
+        for (int offset : new int[] {-1, text.length() + 1, Integer.MIN_VALUE, Integer.MAX_VALUE}) {
+            assertThat(tree.tokenAt(offset)).as("tokenAt(%d)", offset).isNull();
+            assertThat(tree.nodesAt(offset)).as("nodesAt(%d)", offset).isEmpty();
+            assertThat(ScenarioOutlines.at(tree, offset)).as("outline at %d", offset).isEmpty();
+            assertThat(TagContext.at(tree, offset)).as("tag at %d", offset).isEmpty();
+            assertThat(language.complete(tree, offset)).as("complete(%d)", offset).isEmpty();
+            assertThat(language.hover(tree, offset)).as("hover(%d)", offset).isEmpty();
+        }
+        for (int line : new int[] {0, -1, lines + 1, Integer.MAX_VALUE}) {
+            assertThat(Indentation.of(tree, line)).as("indentation of line %d", line).isZero();
+            assertThat(Indentation.after(tree, line)).as("indentation after line %d", line).isZero();
+            assertThat(DocumentOutline.runTargetAt(tree, line)).as("run target at line %d", line).isEmpty();
+        }
+        assertThat(ScenarioOutlines.at(tree, text.indexOf("<x>"))).isPresent();
+
+        assertThatThrownBy(() -> tree.lineStart(lines + 1)).isInstanceOf(IndexOutOfBoundsException.class)
+                .hasMessage("Line " + (lines + 1) + " is not in the text, which has lines 1 to " + lines);
+        assertThatThrownBy(() -> tree.lineText(0)).isInstanceOf(IndexOutOfBoundsException.class)
+                .hasMessage("Line 0 is not in the text, which has lines 1 to " + lines);
+        assertThatThrownBy(() -> tree.line(-1)).isInstanceOf(IndexOutOfBoundsException.class)
+                .hasMessage("Offset -1 is not in the text, which runs from 0 to " + text.length());
+        assertThatThrownBy(() -> tree.column(text.length() + 1)).isInstanceOf(IndexOutOfBoundsException.class)
+                .hasMessage("Offset " + (text.length() + 1) + " is not in the text, which runs from 0 to "
+                        + text.length());
     }
 
     @Test

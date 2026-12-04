@@ -16,9 +16,12 @@ public final class Indentation {
     /**
      * @param tree a syntax tree
      * @param line a 1-based line
-     * @return the level the line's content belongs at; {@code 0} for a line holding nothing
+     * @return the level the line's content belongs at; {@code 0} for a line holding nothing, or no line of the text
      */
     public static int of(SyntaxTree tree, int line) {
+        if (line < 1 || line > tree.lineCount()) {
+            return 0;
+        }
         int offset = firstContentOffset(tree, line);
         if (offset < 0) {
             return 0;
@@ -31,9 +34,13 @@ public final class Indentation {
     /**
      * @param tree a syntax tree
      * @param line a 1-based line
-     * @return the level a new line typed after it belongs at: inside what the line opens, else beside it
+     * @return the level a new line typed after it belongs at: inside what the line opens, else beside it; {@code 0}
+     *         for no line of the text
      */
     public static int after(SyntaxTree tree, int line) {
+        if (line < 1 || line > tree.lineCount()) {
+            return 0;
+        }
         int offset = firstContentOffset(tree, line);
         if (offset < 0) {
             return 0;

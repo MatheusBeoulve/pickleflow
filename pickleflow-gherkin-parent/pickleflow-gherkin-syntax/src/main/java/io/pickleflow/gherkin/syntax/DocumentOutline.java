@@ -98,7 +98,8 @@ public final class DocumentOutline {
     /**
      * @param tree a syntax tree
      * @param line a 1-based line
-     * @return what runs from the line: the element or row on it, else the innermost element holding it
+     * @return what runs from the line: the element or row on it, else the innermost element holding it; empty for no
+     *         line of the text
      */
     public static Optional<RunTarget> runTargetAt(SyntaxTree tree, int line) {
         RunTarget holding = null;

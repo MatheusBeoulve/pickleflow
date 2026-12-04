@@ -8,7 +8,6 @@ import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
@@ -104,9 +103,10 @@ public final class SyntaxTree {
     /**
      * @param offset an offset in the text, or its length
      * @return the 1-based line of the character at {@code offset}
+     * @throws IndexOutOfBoundsException if {@code offset} is outside the text
      */
     public int line(int offset) {
-        Objects.checkIndex(offset, text.length() + 1);
+        checkOffset(offset);
         int low = 0;
         int high = lineStarts.length - 1;
         while (low < high) {
@@ -123,6 +123,7 @@ public final class SyntaxTree {
     /**
      * @param offset an offset in the text, or its length
      * @return the 1-based column of the character at {@code offset}
+     * @throws IndexOutOfBoundsException if {@code offset} is outside the text
      */
     public int column(int offset) {
         return offset - lineStart(line(offset)) + 1;
@@ -131,15 +132,20 @@ public final class SyntaxTree {
     /**
      * @param line a 1-based line
      * @return the offset of its first character
+     * @throws IndexOutOfBoundsException if the text has no such line
      */
     public int lineStart(int line) {
-        Objects.checkIndex(line - 1, lineStarts.length);
+        if (line < 1 || line > lineStarts.length) {
+            throw new IndexOutOfBoundsException("Line " + line + " is not in the text, which has lines 1 to "
+                    + lineStarts.length);
+        }
         return lineStarts[line - 1];
     }
 
     /**
      * @param line a 1-based line
      * @return its characters, without the line break
+     * @throws IndexOutOfBoundsException if the text has no such line
      */
     public String lineText(int line) {
         int start = lineStart(line);
@@ -153,10 +159,12 @@ public final class SyntaxTree {
     /**
      * @param offset an offset in the text, or its length
      * @return the token whose range holds {@code offset}, or, at the text's end, its last token; {@code null} for an
-     *         empty text
+     *         empty text or an offset outside the text
      */
     public @Nullable SyntaxToken tokenAt(int offset) {
-        Objects.checkIndex(offset, text.length() + 1);
+        if (offset < 0 || offset > text.length()) {
+            return null;
+        }
         SyntaxNode node = root;
         while (true) {
             SyntaxElement found = childAt(node, offset);
@@ -177,10 +185,12 @@ public final class SyntaxTree {
      *
      * @param offset an offset in the text, or its length
      * @return the nodes whose range holds {@code offset} (at the text's end, those ending there), from the file to
-     *         the innermost
+     *         the innermost; none for an offset outside the text
      */
     public List<SyntaxNode> nodesAt(int offset) {
-        Objects.checkIndex(offset, text.length() + 1);
+        if (offset < 0 || offset > text.length()) {
+            return List.of();
+        }
         List<SyntaxNode> path = new ArrayList<>();
         path.add(root);
         SyntaxNode node = root;
@@ -189,6 +199,13 @@ public final class SyntaxTree {
             node = inner;
         }
         return List.copyOf(path);
+    }
+
+    private void checkOffset(int offset) {
+        if (offset < 0 || offset > text.length()) {
+            throw new IndexOutOfBoundsException("Offset " + offset + " is not in the text, which runs from 0 to "
+                    + text.length());
+        }
     }
 
     private @Nullable SyntaxElement childAt(SyntaxNode node, int offset) {

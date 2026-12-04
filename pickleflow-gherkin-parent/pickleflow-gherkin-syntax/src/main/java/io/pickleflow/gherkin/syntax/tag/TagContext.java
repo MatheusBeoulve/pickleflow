@@ -55,9 +55,12 @@ public record TagContext(SyntaxNode tag, String name, Place place, @Nullable Str
     /**
      * @param tree   a syntax tree
      * @param offset a cursor's offset in its text
-     * @return where the cursor is in a tag or implicit object, or empty when it is in none
+     * @return where the cursor is in a tag or implicit object, or empty when it is in none or outside the text
      */
     public static Optional<TagContext> at(SyntaxTree tree, int offset) {
+        if (offset < 0 || offset > tree.text().length()) {
+            return Optional.empty();
+        }
         SyntaxNode container = innermostTagOrObject(tree, offset);
         if (container == null) {
             return Optional.empty();

@@ -64,9 +64,13 @@ public final class ScenarioOutlines {
     /**
      * @param tree   a syntax tree
      * @param offset an offset in its text, such as a cursor's
-     * @return the outline holding it, or the one a cursor just after its last character is in
+     * @return the outline holding it, or the one a cursor just after its last character is in; empty for an offset
+     *         outside the text
      */
     public static Optional<SyntaxNode> at(SyntaxTree tree, int offset) {
+        if (offset < 0 || offset > tree.text().length()) {
+            return Optional.empty();
+        }
         for (int at : new int[]{offset, Math.max(0, offset - 1)}) {
             List<SyntaxNode> path = tree.nodesAt(at);
             for (int i = path.size() - 1; i >= 0; i--) {

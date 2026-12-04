@@ -92,7 +92,7 @@ public final class Hovers {
      * @param language configured language rules, tag types, value syntax and variables
      * @param tree     parsed syntax tree
      * @param offset   0-based UTF-16 offset
-     * @return hover information, or empty when nothing at {@code offset} has documentation
+     * @return hover information, or empty when nothing at {@code offset} has documentation or it is outside the text
      */
     public static Optional<Hover> at(GherkinLanguage language, SyntaxTree tree, int offset) {
         Objects.requireNonNull(language, "language");
