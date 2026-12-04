@@ -2,6 +2,8 @@ package io.pickleflow.gherkin.model.step;
 
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -68,6 +70,22 @@ class ParameterTypeSchemaTest {
         assertThat(percent.valueGroup()).as("a named group counts in order").isEqualTo(2);
         assertThatThrownBy(() -> new ParameterTypeSchema("{n}", List.of("x"), 0, "\\\\", "int", ""))
                 .hasMessage("the escape of parameter type {n} is more than one character");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"(\\w)\\1", "(a)(b)\\2", "(?<c>\\w)\\k<c>", "(?x) a # note", "(?ix:a b)", "(?s)(?x)a"})
+    void aRegexpThatCannotStandInsideAStepPatternIsRejected(String regexp) {
+        assertThatThrownBy(() -> new ParameterTypeSchema("{p}", List.of(regexp), 0, "", "String", ""))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("parameter type {p} cannot use ")
+                .hasMessageEndingWith(" in its regexp '" + regexp + "'");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\\\\1", "\\Q\\1 (?x)\\E", "[\\\\]1", "(?-x)a b", "(?i)abc", "(?<n>\\d)(?<=a)"})
+    void lookalikesOfThoseAreAllowed(String regexp) {
+        assertThat(new ParameterTypeSchema("{p}", List.of(regexp), 0, "", "String", "").regexps())
+                .containsExactly(regexp);
     }
 
     @Test

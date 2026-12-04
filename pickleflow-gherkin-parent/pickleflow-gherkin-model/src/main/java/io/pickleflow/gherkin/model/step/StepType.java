@@ -80,10 +80,11 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
     /**
      * Metadata for one captured parameter of a step definition.
      *
-     * @param name     parameter name; may be empty if unnamed
-     * @param typeName parameter type name for editor display; may be empty
+     * @param name parameter name; may be empty if unnamed
+     * @param type the type its value is meant to become, such as {@code int}, shown in editors; may be empty for the
+     *             parameter type's own {@link ParameterTypeSchema#type() type}
      */
-    public record Parameter(String name, String typeName) {
+    public record Parameter(String name, String type) {
 
         /**
          * Validates parameter components.
@@ -92,18 +93,18 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
          */
         public Parameter {
             Objects.requireNonNull(name, "name");
-            Objects.requireNonNull(typeName, "typeName");
+            Objects.requireNonNull(type, "type");
         }
 
         /**
          * Creates a parameter metadata record.
          *
-         * @param name     parameter name
-         * @param typeName parameter type name
+         * @param name parameter name
+         * @param type   the type its value is meant to become
          * @return the parameter record
          */
-        public static Parameter of(String name, String typeName) {
-            return new Parameter(name, typeName);
+        public static Parameter of(String name, String type) {
+            return new Parameter(name, type);
         }
     }
 

@@ -159,7 +159,7 @@ public final class Vocabularies {
         data.put("parameters", step.parameters().stream().map(parameter -> {
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("name", parameter.name());
-            entry.put("type", parameter.typeName());
+            entry.put("type", parameter.type());
             return entry;
         }).toList());
         data.put("argument", step.argument().name());
@@ -459,10 +459,8 @@ public final class Vocabularies {
         private StepType.Parameter stepParameter(@Nullable Object item, String path) {
             Map<String, Object> data = object(item, path);
             String name = text(data, "name", path);
-            String typeName = data.containsKey("type")
-                    ? optionalText(data, "type", path, "")
-                    : optionalText(data, "typeName", path, "");
-            return build(path, () -> new StepType.Parameter(name, typeName));
+            String type = optionalText(data, "type", path, "");
+            return build(path, () -> new StepType.Parameter(name, type));
         }
 
         private List<ParameterTypeSchema> parameterTypes(List<?> items) {

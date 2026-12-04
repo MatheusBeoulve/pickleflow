@@ -451,8 +451,8 @@ public final class Hovers {
                 }
                 StepMatcher.Argument arg = args.get(i);
                 out.append(arg.name());
-                if (!arg.typeName().isEmpty()) {
-                    out.append(": ").append(arg.typeName());
+                if (!arg.type().isEmpty()) {
+                    out.append(": ").append(arg.type());
                 }
                 StepMatcher.Span value = arg.value();
                 if (value == null) {

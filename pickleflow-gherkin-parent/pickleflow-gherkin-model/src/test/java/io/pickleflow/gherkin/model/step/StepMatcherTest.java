@@ -142,14 +142,16 @@ class StepMatcherTest {
     @Test
     @Timeout(value = 10, unit = TimeUnit.SECONDS)
     void aRunawayRegularExpressionGivesUpInsteadOfHanging() {
-        String text = "a".repeat(40) + "!";
-        ParameterTypeSchema runaway = new ParameterTypeSchema("{runaway}", List.of("(a|aa)+"), 0, "", "String",
-                "");
-        StepMatcher matcher = StepMatcher.of(List.of(regex("^(a+)+$"), regex("^(a+)+!$"), step("{runaway}")),
-                List.of(runaway));
+        // plain java.util.regex takes about a minute on this text: nested quantifiers backtrack exponentially
+        StepMatcher matcher = StepMatcher.of(List.of(regex("^((a*)*)*b$"), regex("^a+$"), step("{runaway} or not")),
+                List.of(new ParameterTypeSchema("{runaway}", List.of("((a*)*)*b"), 0, "", "String", "")));
 
-        assertThat(matcher.match(null, text, 0)).as("over budget for the runaways, matched for the sane one")
-                .extracting(match -> match.stepType().pattern()).containsExactly("^(a+)+!$");
+        assertThat(matcher.match(null, "a".repeat(30), 0)).as("over budget for the runaway, matched for the sane one")
+                .extracting(match -> match.stepType().pattern()).containsExactly("^a+$");
+        assertThat(matcher.match(null, "a".repeat(30) + " or not", 0)).as("a runaway parameter type gives up too")
+                .isEmpty();
+        assertThat(matcher.match(null, "aab", 0)).extracting(match -> match.stepType().pattern())
+                .as("within budget it still matches").containsExactly("^((a*)*)*b$");
     }
 
     @Test
@@ -254,10 +256,10 @@ class StepMatcherTest {
                 List.of(new StepType.Parameter("count", "Integer")), StepType.Argument.NONE, "", "");
 
         assertThat(StepMatcher.of(List.of(named), DEFAULTS).match(null, "2 of figs for me", 0).get(0).arguments())
-                .extracting(StepMatcher.Argument::name, StepMatcher.Argument::typeName)
+                .extracting(StepMatcher.Argument::name, StepMatcher.Argument::type)
                 .containsExactly(tuple("count", "Integer"), tuple("{word}", "String"), tuple("{}", "any"));
         assertThat(StepMatcher.of(List.of(regex), DEFAULTS).match(null, "2x of figs", 0).get(0).arguments())
-                .extracting(StepMatcher.Argument::name, StepMatcher.Argument::typeName)
+                .extracting(StepMatcher.Argument::name, StepMatcher.Argument::type)
                 .containsExactly(tuple("count", "Integer"), tuple("arg1", ""));
     }
 

@@ -3,7 +3,6 @@ package io.pickleflow.gherkin.model.step;
 import io.pickleflow.gherkin.model.StepKeyword;
 import org.jspecify.annotations.Nullable;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -65,22 +64,22 @@ public final class StepMatcher {
      *
      * @param name     the parameter's declared name, else its parameter type's placeholder, such as {@code {int}}
      *                 ({@code arg0}, {@code arg1}, ... for a regular expression's groups)
-     * @param typeName the parameter's declared type name, else its parameter type's {@link ParameterTypeSchema#type()}
-     *                 ({@code ""} for a regular expression's groups)
+     * @param type     the parameter's declared type, else its parameter type's {@link ParameterTypeSchema#type()}
+     *                 ({@code ""} for a regular expression's undeclared groups)
      * @param escape   its parameter type's {@link ParameterTypeSchema#escape() escape}, {@code ""} for none
      * @param text     what it matched, or {@code null} when it took no part in the match
      * @param value    the part of {@code text} that is its value, escapes and all, or {@code null} with {@code text}
      */
-    public record Argument(String name, String typeName, String escape, @Nullable Span text, @Nullable Span value) {
+    public record Argument(String name, String type, String escape, @Nullable Span text, @Nullable Span value) {
 
         /**
-         * @throws NullPointerException     if {@code name} or {@code typeName} is {@code null}
+         * @throws NullPointerException     if {@code name}, {@code type} or {@code escape} is {@code null}
          * @throws IllegalArgumentException if only one of {@code text} and {@code value} is {@code null}, or
          *                                  {@code value} is not within {@code text}
          */
         public Argument {
             Objects.requireNonNull(name, "name");
-            Objects.requireNonNull(typeName, "typeName");
+            Objects.requireNonNull(type, "type");
             Objects.requireNonNull(escape, "escape");
             if (escape.length() > 1) {
                 throw new IllegalArgumentException("An escape is one character or none");
@@ -174,7 +173,7 @@ public final class StepMatcher {
      * Where an argument's groups are in a compiled pattern: the group of its text, and the groups that may hold its
      * value, one per regular expression alternative; none when the whole text is the value.
      */
-    private record Capture(String name, String typeName, String parameterType, String escape, int group,
+    private record Capture(String name, String type, String parameterType, String escape, int group,
                            List<Integer> valueGroups) {
     }
 
@@ -296,7 +295,7 @@ public final class StepMatcher {
      *
      * @param stepType       step definition to compile
      * @param parameterTypes every parameter type step expressions may use; none are built in
-     * @return capture parameter type names in order
+     * @return the placeholder, or {@code ""}, of each capture, in order
      * @throws IllegalArgumentException with the reason when the pattern cannot be compiled, or if two parameter types
      *                                  share a placeholder
      */
@@ -389,7 +388,7 @@ public final class StepMatcher {
         for (Capture capture : step.captures()) {
             int start = matcher.start(capture.group());
             if (start < 0) {
-                arguments.add(new Argument(capture.name(), capture.typeName(), capture.escape(), null, null));
+                arguments.add(new Argument(capture.name(), capture.type(), capture.escape(), null, null));
                 continue;
             }
             Span text = new Span(stepTextOffset + start, stepTextOffset + matcher.end(capture.group()));
@@ -400,7 +399,7 @@ public final class StepMatcher {
                     break;
                 }
             }
-            arguments.add(new Argument(capture.name(), capture.typeName(), capture.escape(), text, value));
+            arguments.add(new Argument(capture.name(), capture.type(), capture.escape(), text, value));
         }
         return arguments;
     }
@@ -454,14 +453,14 @@ public final class StepMatcher {
         if (stepType.patternKind() == StepType.PatternKind.REGEX) {
             try {
                 Pattern pattern = Pattern.compile(stepType.pattern());
-                List<Integer> groups = outermostGroups(stepType.pattern(), pattern.matcher("").groupCount());
+                List<Integer> groups = Regexps.outermostGroups(stepType.pattern(), pattern.matcher("").groupCount());
                 List<StepType.Parameter> declared = stepType.parameters();
                 List<Capture> captures = new ArrayList<>(groups.size());
                 for (int index = 0; index < groups.size(); index++) {
                     String name = index < declared.size() && !declared.get(index).name().isEmpty()
                             ? declared.get(index).name() : "arg" + index;
-                    String typeName = index < declared.size() ? declared.get(index).typeName() : "";
-                    captures.add(new Capture(name, typeName, "", "", groups.get(index), List.of()));
+                    String type = index < declared.size() ? declared.get(index).type() : "";
+                    captures.add(new Capture(name, type, "", "", groups.get(index), List.of()));
                 }
                 return new CompiledStep(stepType, pattern, pattern, List.copyOf(captures), null);
             } catch (PatternSyntaxException e) {
@@ -504,10 +503,7 @@ public final class StepMatcher {
             for (int a = 0; a < parameter.regexps().size(); a++) {
                 String alternative = parameter.regexps().get(a);
                 StringBuilder converted = new StringBuilder(alternative.length() + 8);
-                if (!appendParameterRegexp(converted, alternative, parameter.valueGroup())) {
-                    return CompiledStep.invalid(stepType, "Parameter type " + parameter.placeholder() + " has no group "
-                            + parameter.valueGroup() + " in its regular expression '" + alternative + "'");
-                }
+                Regexps.appendKeepingOneGroup(converted, alternative, parameter.valueGroup());
                 if (parameter.valueGroup() > 0) {
                     valueGroups.add(++groups);
                 }
@@ -518,7 +514,7 @@ public final class StepMatcher {
             plain.append("))");
             int index = captures.size();
             captures.add(new Capture(resolveParamName(stepType, index, parameter.placeholder()),
-                    resolveParamTypeName(stepType, index, parameter.type()), parameter.placeholder(), parameter.escape(),
+                    resolveParamType(stepType, index, parameter.type()), parameter.placeholder(), parameter.escape(),
                     group, List.copyOf(valueGroups)));
             i += parameter.placeholder().length();
         }
@@ -588,148 +584,6 @@ public final class StepMatcher {
         return Character.isLetterOrDigit(c) || c == '_' || c == '-' || c == '.';
     }
 
-    /**
-     * Appends {@code regexp} with each of its capturing groups made non-capturing, but for the {@code keep}th, which
-     * stays capturing (none when {@code keep} is {@code 0}).
-     *
-     * @return whether it had the {@code keep}th group
-     */
-    private static boolean appendParameterRegexp(StringBuilder out, String regexp, int keep) {
-        boolean kept = keep == 0;
-        int number = 0;
-        int classDepth = 0;
-        int len = regexp.length();
-        for (int i = 0; i < len; i++) {
-            char c = regexp.charAt(i);
-            if (c == '\\' && i + 1 < len) {
-                if (regexp.charAt(i + 1) == 'Q') {
-                    int quoteEnd = regexp.indexOf("\\E", i + 2);
-                    int stop = quoteEnd < 0 ? len : quoteEnd + 2;
-                    out.append(regexp, i, stop);
-                    i = stop - 1;
-                } else {
-                    out.append(c).append(regexp.charAt(i + 1));
-                    i++;
-                }
-                continue;
-            }
-            if (classDepth > 0) {
-                if (c == '[') {
-                    classDepth++;
-                } else if (c == ']') {
-                    classDepth--;
-                }
-                out.append(c);
-                continue;
-            }
-            if (c == '[') {
-                classDepth = 1;
-                int next = i + 1;
-                if (next < len && regexp.charAt(next) == '^') {
-                    next++;
-                }
-                if (next < len && regexp.charAt(next) == ']') {
-                    next++;
-                }
-                out.append(regexp, i, next);
-                i = next - 1;
-                continue;
-            }
-            if (c == '(') {
-                int nameEnd = isNamedGroup(regexp, i) ? regexp.indexOf('>', i + 3) : -1;
-                boolean capturing = nameEnd > 0 || i + 1 >= len || regexp.charAt(i + 1) != '?';
-                if (!capturing) {
-                    out.append(c);
-                    continue;
-                }
-                number++;
-                if (nameEnd > 0) {
-                    i = nameEnd;
-                }
-                if (number == keep) {
-                    out.append('(');
-                    kept = true;
-                } else {
-                    out.append("(?:");
-                }
-                continue;
-            }
-            out.append(c);
-        }
-        return kept;
-    }
-
-    /** Whether the {@code (} at {@code at} opens a named capturing group, {@code (?<name>...)}. */
-    private static boolean isNamedGroup(String regex, int at) {
-        return at + 3 < regex.length() && regex.charAt(at + 1) == '?' && regex.charAt(at + 2) == '<'
-                && regex.charAt(at + 3) != '=' && regex.charAt(at + 3) != '!';
-    }
-
-    /**
-     * The numbers of {@code regex}'s capturing groups that no other capturing group encloses, in order. Should reading
-     * it count other than {@code groupCount} groups, every group counts.
-     */
-    static List<Integer> outermostGroups(String regex, int groupCount) {
-        List<Integer> outermost = new ArrayList<>();
-        ArrayDeque<Boolean> open = new ArrayDeque<>();
-        int capturingDepth = 0;
-        int number = 0;
-        int classDepth = 0;
-        int len = regex.length();
-        for (int i = 0; i < len; i++) {
-            char c = regex.charAt(i);
-            if (c == '\\') {
-                if (i + 1 < len && regex.charAt(i + 1) == 'Q') {
-                    int quoteEnd = regex.indexOf("\\E", i + 2);
-                    i = quoteEnd < 0 ? len : quoteEnd + 1;
-                } else {
-                    i++;
-                }
-                continue;
-            }
-            if (classDepth > 0) {
-                if (c == '[') {
-                    classDepth++;
-                } else if (c == ']') {
-                    classDepth--;
-                }
-                continue;
-            }
-            if (c == '[') {
-                classDepth = 1;
-                int next = i + 1;
-                if (next < len && regex.charAt(next) == '^') {
-                    next++;
-                }
-                if (next < len && regex.charAt(next) == ']') {
-                    next++;
-                }
-                i = next - 1;
-                continue;
-            }
-            if (c == '(') {
-                boolean capturing = i + 1 >= len || regex.charAt(i + 1) != '?' || isNamedGroup(regex, i);
-                if (capturing) {
-                    number++;
-                    if (capturingDepth == 0) {
-                        outermost.add(number);
-                    }
-                    capturingDepth++;
-                }
-                open.push(capturing);
-            } else if (c == ')' && !open.isEmpty() && open.pop()) {
-                capturingDepth--;
-            }
-        }
-        if (number != groupCount) {
-            outermost.clear();
-            for (int group = 1; group <= groupCount; group++) {
-                outermost.add(group);
-            }
-        }
-        return List.copyOf(outermost);
-    }
-
     private static void appendRegexEscaped(StringBuilder out, char c) {
         switch (c) {
             case '.', '*', '+', '?', '^', '$', '|', '(', ')', '[', ']', '{', '}', '\\' -> out.append('\\').append(c);
@@ -745,11 +599,11 @@ public final class StepMatcher {
         return placeholder;
     }
 
-    private static String resolveParamTypeName(StepType stepType, int index, String paramTypeName) {
+    private static String resolveParamType(StepType stepType, int index, String parameterType) {
         List<StepType.Parameter> declared = stepType.parameters();
-        if (index < declared.size() && !declared.get(index).typeName().isEmpty()) {
-            return declared.get(index).typeName();
+        if (index < declared.size() && !declared.get(index).type().isEmpty()) {
+            return declared.get(index).type();
         }
-        return paramTypeName;
+        return parameterType;
     }
 }
