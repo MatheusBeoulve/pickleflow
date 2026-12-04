@@ -5,7 +5,7 @@ import io.pickleflow.gherkin.model.GherkinException;
 /**
  * Thrown when PickleFlow Query Language text cannot be parsed.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public class QuerySyntaxException extends GherkinException {
 

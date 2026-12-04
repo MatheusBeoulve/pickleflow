@@ -6,7 +6,7 @@ import java.util.Locale;
  * The lexical rules of Query Language text: which characters make up tag names and bare words, where operators are,
  * and how values are rendered as literals that a parser reads back.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class QueryText {
 

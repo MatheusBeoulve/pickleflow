@@ -15,7 +15,7 @@ import java.util.Optional;
  * <p>A language is looked up ignoring case, with {@code _} read as {@code -}; a regional code ({@code pt-BR}) falls
  * back to its language ({@code pt}).</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class GherkinDialects {
 

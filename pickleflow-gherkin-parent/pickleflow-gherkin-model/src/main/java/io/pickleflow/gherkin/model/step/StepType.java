@@ -18,7 +18,7 @@ import java.util.Objects;
  * @param argument         expected trailing DataTable or DocString argument
  * @param description      human-readable explanation for completions and hovers; may be empty
  * @param deprecatedReason non-empty deprecation notice when deprecated; empty otherwise
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record StepType(String id, Kind kind, String pattern, PatternKind patternKind, List<Parameter> parameters,
                        Argument argument, String description, String deprecatedReason) {

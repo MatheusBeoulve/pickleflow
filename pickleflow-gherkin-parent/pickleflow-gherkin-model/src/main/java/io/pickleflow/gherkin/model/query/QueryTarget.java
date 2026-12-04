@@ -13,7 +13,7 @@ import java.util.Optional;
  * The unit a {@link QueryExpression} is evaluated against: a scenario together with the rule and feature that
  * enclose it, or a feature alone when no scenario is evaluated.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public interface QueryTarget {
 

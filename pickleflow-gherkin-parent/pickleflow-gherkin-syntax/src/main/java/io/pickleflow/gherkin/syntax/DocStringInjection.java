@@ -18,7 +18,7 @@ import java.util.Objects;
  * the line has), and with escaped fences ({@code \"\"\"}) read as fences. A DocString never closed runs to the end of
  * the text.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class DocStringInjection {
 

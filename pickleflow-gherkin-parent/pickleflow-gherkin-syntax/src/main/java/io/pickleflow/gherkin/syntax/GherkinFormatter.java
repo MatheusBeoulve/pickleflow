@@ -16,7 +16,7 @@ import java.util.Optional;
  * tables, tag grouping/wrapping, and optional {@link DocStringLanguages} formatting. Misplaced text in
  * {@link NodeKind#ERROR} nodes, unclosed tables/DocStrings/tags, and comments are kept without failing.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class GherkinFormatter {
 

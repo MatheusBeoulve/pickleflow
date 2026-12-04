@@ -18,7 +18,7 @@ import java.util.Objects;
  * @param end       the offset where it ends, after {@code offset} unless the text is empty
  * @param related   other ranges it concerns, as each {@link Problem} says
  * @param severity  how bad the problem is
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record Diagnostic(Problem problem, Map<String, String> arguments, int offset, int end, List<Range> related,
                          Severity severity) {

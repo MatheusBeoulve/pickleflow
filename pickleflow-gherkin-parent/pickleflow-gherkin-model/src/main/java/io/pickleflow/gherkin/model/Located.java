@@ -3,7 +3,7 @@ package io.pickleflow.gherkin.model;
 /**
  * An element of a feature that knows where it was read from.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public interface Located {
 

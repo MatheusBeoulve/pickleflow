@@ -24,7 +24,7 @@ import java.util.function.IntFunction;
  * {@code value}; strings and numbers are read by {@link Literals}, {@code true} and {@code false} as booleans, lists as
  * lists, implicit objects ({@link NodeKind#OBJECT}) as maps, and any other word as a {@link Word}.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class TagNodes {
 

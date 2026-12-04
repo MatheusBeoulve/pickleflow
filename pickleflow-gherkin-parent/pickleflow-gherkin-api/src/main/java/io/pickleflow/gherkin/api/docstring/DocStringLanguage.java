@@ -10,7 +10,7 @@ import java.util.Set;
  * Contract for a language DocString content can be written in ({@code ```json}): validates content and optionally
  * formats it when a feature is written.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public interface DocStringLanguage {
 

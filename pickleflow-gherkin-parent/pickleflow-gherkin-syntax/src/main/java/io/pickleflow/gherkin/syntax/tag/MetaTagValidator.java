@@ -49,7 +49,7 @@ import java.util.Set;
  * schema are accepted, or, with {@link #strict(boolean) strict(true)}, also plain flag tags such as {@code @smoke}.
  * Validators are immutable and thread-safe.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class MetaTagValidator {
 

@@ -14,7 +14,7 @@ import java.util.Objects;
  * <p>A scenario matches when its {@link ModelQueryTarget} does. A feature matches when one of its scenarios
  * does, or, for a feature without scenarios, when its feature-level target does.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class Queries {
 

@@ -23,7 +23,7 @@ import java.util.Set;
  * fails), the declared name of an enum constant (matched ignoring case, optionally qualified), a
  * {@code Map<String, Object>} of plain values for a nested {@code { ... }} object, and a {@link List} for an array.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class TagValues {
 

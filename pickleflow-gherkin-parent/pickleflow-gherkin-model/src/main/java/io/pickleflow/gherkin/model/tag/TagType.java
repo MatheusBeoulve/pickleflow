@@ -18,7 +18,7 @@ import java.util.Optional;
  * @param repeatable       whether an element may carry the tag more than once
  * @param deprecatedReason why the tag is deprecated; empty when it is not
  * @param attributes       the attributes, sorted by name (Java reflection knows no declaration order)
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record TagType(String id, String name, List<String> aliases, String description, List<MetaTarget> targets,
                       boolean repeatable, String deprecatedReason, List<TagAttribute> attributes) {

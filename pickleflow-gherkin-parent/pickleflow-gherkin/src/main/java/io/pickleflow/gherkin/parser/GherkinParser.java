@@ -34,7 +34,7 @@ import java.util.function.Predicate;
  * and line those of the first.
  * Parsers are immutable and thread-safe.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class GherkinParser {
 

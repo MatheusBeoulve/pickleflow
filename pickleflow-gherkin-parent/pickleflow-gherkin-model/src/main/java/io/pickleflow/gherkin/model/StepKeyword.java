@@ -7,7 +7,7 @@ package io.pickleflow.gherkin.model;
  * keyword corresponds to the {@code *} bullet-point syntax used in feature files.</p>
  *
  * @author PickleFlow
- * @since 1.0.0
+ * @since 0.1.0
  */
 public enum StepKeyword {
 

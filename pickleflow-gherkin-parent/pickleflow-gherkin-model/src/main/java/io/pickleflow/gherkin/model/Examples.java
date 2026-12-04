@@ -24,7 +24,7 @@ import java.util.Objects;
  * @param sourceUri    the file they were read from, or {@code null}
  * @param line        1-based line number in the source document (defaults to {@code 1})
  * @param column       1-based column of its keyword, or {@code 0} if unknown
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record Examples(
         String name,

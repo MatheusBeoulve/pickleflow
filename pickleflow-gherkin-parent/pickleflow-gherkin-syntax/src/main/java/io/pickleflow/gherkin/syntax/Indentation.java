@@ -7,7 +7,7 @@ import java.util.List;
  * (a rule's at 2), steps one deeper than what holds them, and a step's table or DocString one deeper than the step.
  * Editors multiply a level by their indent size; what follows a line is where a new line typed after it goes.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class Indentation {
 

@@ -19,7 +19,7 @@ import java.util.List;
 /**
  * Entry point to Extended Gherkin: parse, write, format, expand, query, validate, and resolve features.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public interface Gherkin {
 

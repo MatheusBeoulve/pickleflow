@@ -16,7 +16,7 @@ package io.pickleflow.gherkin.model.query;
  *     QueryExpressions.not(MetaQueries.has(Flaky.class)));
  * }</pre>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 @FunctionalInterface
 public interface QueryExpression {

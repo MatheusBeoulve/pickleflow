@@ -7,7 +7,7 @@ import java.util.Objects;
  * never matches a feature-level target.
  *
  * @param pattern name pattern
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record ScenarioQueryExpression(NamePattern pattern) implements QueryExpression {
 

@@ -19,7 +19,7 @@ import java.util.Objects;
  * {@link #levels} groups them by level, nearest first, so a lookup that stops at the first match finds the closest
  * declaration.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class EffectiveTags {
 

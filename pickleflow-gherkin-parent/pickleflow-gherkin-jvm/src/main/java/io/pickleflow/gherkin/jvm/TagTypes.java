@@ -23,7 +23,7 @@ import java.util.Set;
  * Reads {@link TagType}s from loaded annotation classes, by reflection: what a {@link Meta @Meta} annotation (direct,
  * or through a composed annotation with {@link AliasFor @AliasFor} overrides) declares. Results are cached per class.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class TagTypes {
 

@@ -28,7 +28,7 @@ import java.util.Set;
  * file's line separator, with {@link Fix#title()} wording it in English (so an editor or language server can act on,
  * filter, or localize fixes by {@link Kind} and {@code arguments} just as it does for {@link Problem}).</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class QuickFixes {
 

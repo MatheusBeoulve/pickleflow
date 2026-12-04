@@ -24,7 +24,7 @@ import io.pickleflow.gherkin.model.dialect.GherkinDialect;
  *       non-decreasing offset order, immediately before {@link NodeKind#FILE} closes.</li>
  * </ul>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public interface TreeSink {
 

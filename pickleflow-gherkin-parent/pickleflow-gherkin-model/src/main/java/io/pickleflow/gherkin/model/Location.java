@@ -7,7 +7,7 @@ package io.pickleflow.gherkin.model;
  *
  * @param line   the line, or {@code 0} if unknown
  * @param column the column, or {@code 0} if unknown
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record Location(int line, int column) {
 

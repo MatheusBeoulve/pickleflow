@@ -26,7 +26,7 @@ import java.util.Objects;
  * @param placeholder        the delimiters of placeholders, or {@code null} when there are none
  * @param placeholderDefault what separates a placeholder's key from its default, such as {@code :}
  * @param expression         the delimiters of expressions, or {@code null} when there are none
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record ValueSyntax(@Nullable Delimiters placeholder, String placeholderDefault, @Nullable Delimiters expression) {
 

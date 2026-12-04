@@ -22,7 +22,7 @@ import java.util.Optional;
 /**
  * Validates the DocStrings of features with the {@link DocStringLanguage}s that read their content types.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class DocStrings {
 

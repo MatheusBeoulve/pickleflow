@@ -9,7 +9,7 @@ package io.pickleflow.gherkin.model;
  * @param end    offset just past its closing delimiter, or the text's length if it is never closed
  * @param body   the text between the delimiters (to the end of the text if never closed)
  * @param closed whether its closing delimiter was found
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record ValueSpan(Kind kind, int start, int end, String body, boolean closed) {
 

@@ -9,7 +9,7 @@ import java.util.Objects;
  * {@link Rule#id() id}; for a feature-level target, any rule of the feature does.
  *
  * @param pattern name pattern
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record RuleQueryExpression(NamePattern pattern) implements QueryExpression {
 

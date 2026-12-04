@@ -12,7 +12,7 @@ import java.util.Objects;
  * Text that is not valid Gherkin: the first problem, with the line it goes wrong on, and every problem of the text
  * ({@link #issues()}), each with a code tools act on.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public class GherkinSyntaxException extends GherkinException {
 

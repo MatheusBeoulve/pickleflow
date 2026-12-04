@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  * Boolean filter evaluated against a nested object ({@code Map}) inside a tag query such as
  * <code>@Owners({ name = Julia AND (access = FULL OR access = LIMITED) })</code>.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public abstract sealed class TagObjectFilter
         permits TagObjectFilter.Any, TagObjectFilter.Comparison, TagObjectFilter.Nested,

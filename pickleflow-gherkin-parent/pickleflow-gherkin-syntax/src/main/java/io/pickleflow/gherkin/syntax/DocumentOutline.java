@@ -10,7 +10,7 @@ import java.util.Optional;
  * and Examples with their tags ({@link #symbols}), and what can be run from a line ({@link #runTargets}). Elements
  * inside error nodes count too, so a broken text keeps its outline.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class DocumentOutline {
 

@@ -15,7 +15,7 @@ import java.util.Objects;
  * row represents column headers and subsequent rows represent data rows.</p>
  *
  * @param rows deeply unmodifiable list of table rows
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record DataTable(List<List<String>> rows) {
 

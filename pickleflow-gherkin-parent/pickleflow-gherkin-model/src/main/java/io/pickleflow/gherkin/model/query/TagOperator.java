@@ -6,7 +6,7 @@ import java.util.Optional;
  * Comparison of a tag value or attribute in the Query Language ({@code @Priority >= 2},
  * {@code @Retry(maxAttempts > 1)}).
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public enum TagOperator {
 

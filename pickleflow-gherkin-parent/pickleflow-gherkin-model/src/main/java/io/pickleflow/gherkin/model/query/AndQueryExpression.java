@@ -8,7 +8,7 @@ import java.util.Objects;
  *
  * @param left first expression
  * @param right second expression
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record AndQueryExpression(QueryExpression left, QueryExpression right) implements QueryExpression {
 

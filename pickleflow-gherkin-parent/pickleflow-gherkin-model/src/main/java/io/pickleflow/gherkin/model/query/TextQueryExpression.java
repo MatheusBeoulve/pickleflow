@@ -6,7 +6,7 @@ import java.util.Objects;
  * Free text (a bare word or quoted string): the scenario's or the feature's name matches.
  *
  * @param pattern name pattern
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record TextQueryExpression(NamePattern pattern) implements QueryExpression {
 

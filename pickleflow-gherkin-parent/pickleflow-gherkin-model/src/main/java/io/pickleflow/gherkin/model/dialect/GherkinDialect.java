@@ -35,7 +35,7 @@ import java.util.Objects;
  * @param thenKeywords            Then step keywords, in declared order (the first is canonical)
  * @param andKeywords             And step keywords, in declared order (the first is canonical)
  * @param butKeywords             But step keywords, in declared order (the first is canonical)
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record GherkinDialect(
         String languageCode,

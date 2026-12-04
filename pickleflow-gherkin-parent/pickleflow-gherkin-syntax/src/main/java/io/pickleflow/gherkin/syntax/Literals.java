@@ -12,7 +12,7 @@ import java.math.BigInteger;
  * ...). Integers are {@link Integer}, {@link Long} or {@link BigInteger} by size, a {@code L} suffix forcing at least
  * {@code Long}; decimals, and numbers suffixed {@code d} or {@code f}, are {@link BigDecimal}.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class Literals {
 

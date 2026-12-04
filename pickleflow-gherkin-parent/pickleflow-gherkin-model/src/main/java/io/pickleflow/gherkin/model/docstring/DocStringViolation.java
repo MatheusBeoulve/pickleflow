@@ -11,7 +11,7 @@ import java.net.URI;
  * @param line        the 1-based line of the file the problem is on
  * @param contentType the DocString's content type, empty if it has none
  * @param message     a description of the problem
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record DocStringViolation(@Nullable URI source, int line, String contentType, String message) {
 

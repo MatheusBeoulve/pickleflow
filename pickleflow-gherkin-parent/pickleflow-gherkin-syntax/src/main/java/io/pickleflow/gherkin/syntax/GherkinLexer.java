@@ -26,7 +26,7 @@ import java.util.Optional;
  * token it produced, given that token's {@link #state()} and the same text before it; tokens started from
  * {@link #INITIAL_STATE} at the start of a line need nothing before them. A lexer is not thread-safe.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class GherkinLexer {
 

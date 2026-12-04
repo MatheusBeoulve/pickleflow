@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * @param contentType optional content type hint (e.g. {@code "json"}, {@code "xml"}), or {@code null}
  * @param content     the doc string body content
  * @param delimiter   the marker it is written between: {@link #QUOTES} (the default) or {@link #BACKTICKS}
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record DocString(@Nullable String contentType, String content, String delimiter) {
 

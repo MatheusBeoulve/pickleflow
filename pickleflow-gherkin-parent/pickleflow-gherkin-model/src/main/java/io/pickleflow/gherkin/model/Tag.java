@@ -27,7 +27,7 @@ import java.util.Optional;
  * @param line       the 1-based line of its {@code @}, or {@code 0} if unknown; like {@code column}, it is not part of
  *                   {@link #equals(Object) equality}, so a tag read from a file equals the same tag built in code
  * @param column     the 1-based column of its {@code @}, or {@code 0} if unknown
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record Tag(String name, Map<String, Object> attributes, int line, int column) implements Located {
 

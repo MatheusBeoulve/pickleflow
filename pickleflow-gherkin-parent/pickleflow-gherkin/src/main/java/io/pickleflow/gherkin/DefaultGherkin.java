@@ -36,7 +36,7 @@ import java.util.Objects;
  * outlines with {@link Outlines}, parses and evaluates queries with {@link QueryLanguageParser} and {@link Queries},
  * and validates tags and DocStrings with {@link MetaTagValidator} and {@link DocStrings}.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class DefaultGherkin implements Gherkin {
 

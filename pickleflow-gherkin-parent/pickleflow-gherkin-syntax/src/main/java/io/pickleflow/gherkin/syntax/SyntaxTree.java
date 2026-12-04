@@ -19,7 +19,7 @@ import java.util.function.Supplier;
  * <p>Lines and columns are 1-based; a column counts characters, a tab as one, and a byte order mark at the start of
  * the text is not counted.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class SyntaxTree {
 

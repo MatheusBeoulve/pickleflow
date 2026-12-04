@@ -26,7 +26,7 @@ import java.lang.annotation.Target;
  *
  * <p>which is usable in a feature as {@code @Retry(reason = "flaky network")}.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)

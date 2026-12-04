@@ -4,7 +4,7 @@ package io.pickleflow.gherkin.syntax;
  * What a {@link SyntaxNode} is. Whitespace, line breaks and comments before an element belong to its parent, so a
  * node starts at its first significant token.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public enum NodeKind {
 

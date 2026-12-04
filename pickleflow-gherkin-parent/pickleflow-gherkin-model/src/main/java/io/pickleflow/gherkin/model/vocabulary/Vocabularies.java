@@ -34,7 +34,7 @@ import java.util.function.Supplier;
  * list longer than {@value #MAX_ENTRIES} entries or text longer than {@value #MAX_TEXT} characters. It never throws.
  * Limits on the text itself (its size, its numbers) are the parser's to set.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class Vocabularies {
 

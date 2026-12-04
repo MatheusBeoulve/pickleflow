@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
  * (one character), matched against the whole name, otherwise a substring. Both ignore case, and {@code *} or an
  * empty pattern matches every name.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class NamePattern {
 

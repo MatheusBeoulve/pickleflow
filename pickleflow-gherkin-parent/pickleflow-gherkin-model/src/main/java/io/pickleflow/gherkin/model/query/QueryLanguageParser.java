@@ -39,7 +39,7 @@ import java.util.regex.PatternSyntaxException;
  * {@code @Name(value)} compares the value for equality. Malformed text is rejected with a
  * {@link QuerySyntaxException}.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class QueryLanguageParser {
 

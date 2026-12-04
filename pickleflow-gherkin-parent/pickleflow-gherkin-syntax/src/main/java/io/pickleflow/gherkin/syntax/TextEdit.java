@@ -12,7 +12,7 @@ import java.util.Objects;
  * @param offset      start offset in the source text, inclusive
  * @param end         end offset in the source text, exclusive
  * @param replacement text to put in place of {@code [offset, end)}
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record TextEdit(int offset, int end, String replacement) {
 

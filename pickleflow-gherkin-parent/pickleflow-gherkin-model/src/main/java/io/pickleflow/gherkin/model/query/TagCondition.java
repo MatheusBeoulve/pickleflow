@@ -16,7 +16,7 @@ import java.util.function.Predicate;
  * }</pre>
  *
  * @param <Q> the query the condition belongs to
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class TagCondition<Q> {
 

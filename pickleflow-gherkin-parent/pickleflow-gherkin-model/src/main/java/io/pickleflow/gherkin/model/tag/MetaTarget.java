@@ -7,7 +7,7 @@ import java.util.Set;
  * {@link Meta} tag can be placed upon.
  *
  * @author PickleFlow
- * @since 1.0.0
+ * @since 0.1.0
  */
 public enum MetaTarget {
     /** Target applied to a {@code Feature:} block. */

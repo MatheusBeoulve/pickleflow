@@ -16,7 +16,7 @@ import java.util.Objects;
  *                  enum's or a nested annotation's simple name
  * @param constants the constants of an {@link Kind#ENUM}, in declaration order; empty for other kinds
  * @param nested    the tag type of a {@link Kind#TAG}; {@code null} for other kinds
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record AttributeType(Kind kind, boolean array, String name, List<String> constants, @Nullable TagType nested) {
 

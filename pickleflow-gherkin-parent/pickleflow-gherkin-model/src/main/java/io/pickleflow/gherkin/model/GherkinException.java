@@ -7,7 +7,7 @@ import java.util.Objects;
 /**
  * Base unchecked exception for Gherkin model and tag schema/binding errors.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public class GherkinException extends RuntimeException {
 

@@ -33,7 +33,7 @@ import java.util.function.IntFunction;
  * as maps; and any other word (an enum constant such as {@code TimeUnit.SECONDS}, or {@code 250ms}) as a
  * {@link Word}, printed back unquoted.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class TagSyntax {
 

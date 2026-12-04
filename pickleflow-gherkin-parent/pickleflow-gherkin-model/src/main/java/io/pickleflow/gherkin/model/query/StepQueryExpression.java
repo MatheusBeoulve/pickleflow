@@ -7,7 +7,7 @@ import java.util.Objects;
  * a feature-level target.
  *
  * @param pattern text pattern
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record StepQueryExpression(NamePattern pattern) implements QueryExpression {
 

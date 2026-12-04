@@ -5,6 +5,6 @@ package io.pickleflow.gherkin.model.docstring;
  *
  * @param line    the 1-based line of the content it is on, or {@code 0} if it concerns the content as a whole
  * @param message a description of the problem
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record DocStringProblem(int line, String message) {}

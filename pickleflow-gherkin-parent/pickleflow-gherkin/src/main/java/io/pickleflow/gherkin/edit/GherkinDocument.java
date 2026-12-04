@@ -44,7 +44,7 @@ import java.util.function.UnaryOperator;
  *
  * <p>Instances and edit handles are immutable and return new copies on every edit.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class GherkinDocument {
 

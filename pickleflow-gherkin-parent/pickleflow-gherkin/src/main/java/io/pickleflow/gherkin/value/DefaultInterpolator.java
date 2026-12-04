@@ -29,7 +29,7 @@ import java.util.Optional;
  * Stateless {@link Interpolator} resolving placeholders ({@code ${key:default}}) against an {@link ExpressionContext}
  * and delegating expressions ({@code #{...}}) to a pluggable {@link ExpressionEngine}.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class DefaultInterpolator implements Interpolator {
 

@@ -8,7 +8,7 @@ import java.util.Optional;
  * {@code is:kind}: the target is a scenario of the given {@link Kind}.
  *
  * @param kind scenario kind
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record KindQueryExpression(Kind kind) implements QueryExpression {
 

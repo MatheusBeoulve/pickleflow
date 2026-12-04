@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
  * What a {@link SyntaxToken} is. Every character of a text belongs to exactly one token, so the tokens of a text,
  * joined, are the text.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public enum TokenKind {
 

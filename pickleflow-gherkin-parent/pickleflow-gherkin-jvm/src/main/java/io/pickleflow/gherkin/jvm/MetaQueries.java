@@ -13,7 +13,7 @@ import java.util.function.Predicate;
  * targets whose nearest {@code @Retry} tag binds ({@link TagBinder#find(QueryTarget, Class)}) and satisfies the
  * predicate. They combine with every other {@link QueryExpression}.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class MetaQueries {
 

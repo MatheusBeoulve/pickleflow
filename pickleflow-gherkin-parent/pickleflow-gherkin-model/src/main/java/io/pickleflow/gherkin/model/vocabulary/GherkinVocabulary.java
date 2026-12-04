@@ -33,7 +33,7 @@ import java.util.Set;
  * @param valueSyntax    how placeholders and expressions are written
  * @param variables      the variables placeholders and expressions may name, for completion and hovers
  * @param origin         where the vocabulary was exported from, or {@code null} when it was not exported
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes, List<StepType> stepTypes,
                                 List<ParameterTypeSchema> parameterTypes, List<String> docStringTypes,

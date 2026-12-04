@@ -8,7 +8,7 @@ import java.util.List;
  * The values of a table row's cells: the text between its pipes, escapes ({@code \|}, {@code \\}, {@code \n}) read,
  * then trimmed.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class TableCells {
 

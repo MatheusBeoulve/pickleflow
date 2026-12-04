@@ -49,7 +49,7 @@ import java.util.regex.Pattern;
  * keyword, the first it declares ({@code Feature}, {@code Funcionalidade}, ...). Steps keep the keyword they were
  * written with.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class GherkinWriter {
 

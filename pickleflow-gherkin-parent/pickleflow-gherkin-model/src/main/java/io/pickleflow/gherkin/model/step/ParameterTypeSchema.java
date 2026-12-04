@@ -12,7 +12,7 @@ import java.util.Objects;
  * @param regexps     one or more non-blank regular expression alternatives matching this type
  * @param typeName    display name of the bound type (for example {@code Color} or {@code int}); may be empty
  * @param description human-readable explanation for editor hovers and completions; may be empty
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record ParameterTypeSchema(String name, List<String> regexps, String typeName, String description) {
 

@@ -6,7 +6,7 @@ import java.util.Objects;
  * {@code feature:pattern}: the feature's name or {@link io.pickleflow.gherkin.api.Feature#id() id} matches.
  *
  * @param pattern name pattern
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record FeatureQueryExpression(NamePattern pattern) implements QueryExpression {
 

@@ -7,7 +7,7 @@ import java.util.Objects;
  * Built by {@link QueryExpressions} and the Query Language parser.
  *
  * @param operand expression negated
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record NotQueryExpression(QueryExpression operand) implements QueryExpression {
 

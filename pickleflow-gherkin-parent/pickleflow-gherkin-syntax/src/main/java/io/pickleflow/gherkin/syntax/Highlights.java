@@ -13,7 +13,7 @@ import java.util.Objects;
  * colored on top, as non-overlapping runs on one line each (what LSP semantic tokens and editor highlighters take).
  * Line breaks and the whitespace starting a line have no run.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class Highlights {
 

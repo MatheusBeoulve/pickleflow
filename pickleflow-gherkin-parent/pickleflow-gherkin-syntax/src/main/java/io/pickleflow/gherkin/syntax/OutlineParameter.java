@@ -13,7 +13,7 @@ import java.util.Objects;
  * @param name   the column it names
  * @param offset where its {@code <} is
  * @param end    where it ends, after its {@code >}
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record OutlineParameter(String name, int offset, int end) {
 

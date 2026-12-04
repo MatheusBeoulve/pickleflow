@@ -14,7 +14,7 @@ import java.util.Objects;
  * @param index    the 0-based index of the row among the Examples' rows
  * @param values   the row's values by column, in column order
  * @param location where the row was read from, or {@link Location#UNKNOWN}
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record ExampleRow(Scenario outline, Examples examples, int index, Map<String, String> values, Location location) {
 

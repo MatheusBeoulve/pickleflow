@@ -9,7 +9,7 @@ package io.pickleflow.gherkin.model;
  *
  * @param text the comment text without the leading {@code #}
  * @param line the original line number in the source file, or {@code -1} if unknown
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record Comment(String text, int line) {
 

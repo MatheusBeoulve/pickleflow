@@ -13,7 +13,7 @@ import java.util.RandomAccess;
  * A node of a {@link SyntaxTree}: a kind and the tokens and nodes it holds, in text order. Nodes are immutable and
  * compared by identity.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class SyntaxNode implements SyntaxElement {
 

@@ -15,7 +15,7 @@ import java.util.List;
  * Stateless resolver for dynamic values (placeholders and expressions) in Extended Gherkin features against a supplied
  * {@link ExpressionContext}.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public interface Interpolator {
 

@@ -18,7 +18,7 @@ import java.util.Optional;
  * given explicitly wins over a discovered one of the same priority. A DocString with no content type, or one no
  * language reads, is plain text.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class DocStringLanguages {
 

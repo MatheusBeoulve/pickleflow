@@ -25,7 +25,7 @@ import java.util.Set;
  * @param attribute the attribute whose value the cursor is on, for {@link Place#VALUE}; {@code null} otherwise
  * @param prefix    what is typed of the name, attribute name or value before the cursor
  * @param given     the attribute names the tag already gives
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record TagContext(SyntaxNode tag, String name, Place place, @Nullable String attribute, String prefix,
                          Set<String> given) {

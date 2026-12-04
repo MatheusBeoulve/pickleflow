@@ -14,7 +14,7 @@ import java.net.URI;
  * @param line    the 1-based line of the tag's {@code @}, or of its element for a tag built in code
  * @param column  the 1-based column of the tag's {@code @}, or {@code 0} if unknown
  * @param message a description of the problem
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record MetaTagViolation(Kind kind, String tag, MetaTarget target, @Nullable URI source, int line, int column,
                                String message) {

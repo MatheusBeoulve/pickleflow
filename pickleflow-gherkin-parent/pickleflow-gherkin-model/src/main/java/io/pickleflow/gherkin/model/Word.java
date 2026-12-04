@@ -10,7 +10,7 @@ import java.util.Objects;
  * @param text the word, which must read back as one: not blank, without whitespace or the characters
  *             {@code ()[]{},="'#}, not starting with {@code @}, not a number, and not {@code true}, {@code false} or
  *             {@code null}
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record Word(String text) {
 

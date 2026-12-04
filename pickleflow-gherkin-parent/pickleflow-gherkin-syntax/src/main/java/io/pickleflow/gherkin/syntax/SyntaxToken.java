@@ -7,7 +7,7 @@ import java.util.Objects;
 /**
  * A token of a {@link SyntaxTree}: a slice of the source text and what it is.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class SyntaxToken implements SyntaxElement {
 

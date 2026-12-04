@@ -13,7 +13,7 @@ import java.util.Objects;
  * @param defaultValue its default as a plain value (see {@link TagValues}), or {@code null} when it has none and is
  *                     therefore required
  * @param aliases      the other attributes of its tag type that mirror it ({@code @AliasFor}); giving one gives this one
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record TagAttribute(String name, AttributeType type, @Nullable Object defaultValue, List<String> aliases) {
 

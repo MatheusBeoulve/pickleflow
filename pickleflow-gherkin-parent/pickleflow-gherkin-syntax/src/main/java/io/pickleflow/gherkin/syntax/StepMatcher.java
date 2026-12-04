@@ -18,7 +18,7 @@ import java.util.regex.PatternSyntaxException;
  * Portable matcher for {@link StepType} definitions (Cucumber Expressions and regular expressions), shared across
  * JVM and WebAssembly editors without reflection or classpath discovery.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class StepMatcher {
 

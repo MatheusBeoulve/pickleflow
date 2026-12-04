@@ -18,7 +18,7 @@ import java.util.Optional;
  * Scenario Outline {@code <parameter>}s and {@code Examples} columns (previewing row values), and
  * {@code ${...}}/{@code #{...}} variables.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class Hovers {
 

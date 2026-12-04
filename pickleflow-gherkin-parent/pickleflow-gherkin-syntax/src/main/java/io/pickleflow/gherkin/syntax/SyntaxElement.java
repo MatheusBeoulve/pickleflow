@@ -3,7 +3,7 @@ package io.pickleflow.gherkin.syntax;
 /**
  * A token or a node of a {@link SyntaxTree}, spanning a range of the text.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public sealed interface SyntaxElement permits SyntaxNode, SyntaxToken {
 

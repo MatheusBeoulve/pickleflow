@@ -9,7 +9,7 @@ import java.util.Objects;
  * @param code    what is wrong, a stable code tools act on
  * @param path    where, as a path into the data ({@code tagTypes[3].attributes[0].type})
  * @param message what is wrong, in English
- * @since 1.0.0
+ * @since 0.1.0
  */
 public record VocabularyProblem(Code code, String path, String message) {
 

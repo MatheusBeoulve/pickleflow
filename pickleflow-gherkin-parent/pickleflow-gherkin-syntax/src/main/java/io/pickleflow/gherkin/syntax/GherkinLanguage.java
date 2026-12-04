@@ -46,7 +46,7 @@ import java.util.Set;
  * {@link ValueSyntax.Builder#noPlaceholders()} and {@link ValueSyntax.Builder#noExpressions()} to disable). Languages
  * are immutable and thread-safe.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class GherkinLanguage {
 

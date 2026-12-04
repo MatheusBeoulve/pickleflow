@@ -27,7 +27,7 @@ import java.util.Map;
  * for Examples built in code). Its {@link Scenario#origin() origin} says which outline, Examples and row it comes
  * from.</p>
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class Outlines {
 

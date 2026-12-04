@@ -20,7 +20,7 @@ import java.util.Optional;
  * and validation use too; binding only turns those plain values into the annotation (enum constants, classes, nested
  * annotations, arrays), so a tag that checks clean binds.
  *
- * @since 1.0.0
+ * @since 0.1.0
  */
 public final class TagBinder {
 
