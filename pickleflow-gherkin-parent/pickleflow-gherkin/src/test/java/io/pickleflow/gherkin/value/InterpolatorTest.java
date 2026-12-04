@@ -152,4 +152,21 @@ class InterpolatorTest {
                 .isInstanceOf(ExpressionException.class)
                 .hasMessageContaining("ExpressionEngine");
     }
+
+    @Test
+    void refusesPlaceholdersNestedPastTheLimitInsteadOfOverflowing() {
+        DefaultInterpolator interpolator = DefaultInterpolator.standard();
+        ExpressionContext context = contextOf(Map.of("a", "A"));
+        int limit = DefaultInterpolator.MAX_NESTING;
+
+        assertThat(interpolator.resolve("${x:".repeat(limit) + "d" + "}".repeat(limit), context)).isEqualTo("d");
+        assertThat(interpolator.value("${x:".repeat(limit - 1) + "${a}" + "}".repeat(limit - 1), context))
+                .isEqualTo("A");
+        for (String deep : List.of("${x:".repeat(limit + 1) + "d" + "}".repeat(limit + 1),
+                "${".repeat(50_000) + "a" + "}".repeat(50_000), "${x:".repeat(50_000) + "d" + "}".repeat(50_000))) {
+            assertThatThrownBy(() -> interpolator.resolve(deep, context)).isInstanceOf(ExpressionException.class)
+                    .hasMessage("Placeholders and expressions nest more than " + limit + " deep");
+            assertThatThrownBy(() -> interpolator.value(deep, context)).isInstanceOf(ExpressionException.class);
+        }
+    }
 }

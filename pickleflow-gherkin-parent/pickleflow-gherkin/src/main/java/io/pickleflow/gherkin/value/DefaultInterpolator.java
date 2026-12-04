@@ -33,6 +33,12 @@ import java.util.Optional;
  */
 public final class DefaultInterpolator implements Interpolator {
 
+    /**
+     * How deep placeholders may nest, in keys and defaults such as {@code ${a:${b:${c}}}}; deeper is an
+     * {@link ExpressionException}, so no text can overflow the stack.
+     */
+    public static final int MAX_NESTING = 32;
+
     private final ValueSyntax syntax;
     private final @Nullable ExpressionEngine engine;
 
@@ -66,6 +72,10 @@ public final class DefaultInterpolator implements Interpolator {
     public @Nullable Object value(String text, ExpressionContext context) {
         Objects.requireNonNull(text, "text");
         Objects.requireNonNull(context, "context");
+        return value(text, context, 0);
+    }
+
+    private @Nullable Object value(String text, ExpressionContext context, int depth) {
         List<ValueSpan> spans = syntax.find(text);
         if (spans.isEmpty()) {
             return text;
@@ -76,21 +86,25 @@ public final class DefaultInterpolator implements Interpolator {
                 throw new ExpressionException("Unclosed placeholder or expression in '" + text + "'");
             }
             if (span.start() == 0 && span.end() == text.length()) {
-                return evaluateSpan(text, span, context);
+                return evaluateSpan(text, span, context, depth);
             }
         }
-        return interpolateSpans(text, spans, context);
+        return interpolateSpans(text, spans, context, depth);
     }
 
     @Override
     public String resolve(String text, ExpressionContext context) {
         Objects.requireNonNull(text, "text");
         Objects.requireNonNull(context, "context");
+        return resolve(text, context, 0);
+    }
+
+    private String resolve(String text, ExpressionContext context, int depth) {
         List<ValueSpan> spans = syntax.find(text);
         if (spans.isEmpty()) {
             return text;
         }
-        return interpolateSpans(text, spans, context);
+        return interpolateSpans(text, spans, context, depth);
     }
 
     @Override
@@ -164,7 +178,7 @@ public final class DefaultInterpolator implements Interpolator {
         return steps.stream().map(step -> resolve(step, inScenario)).toList();
     }
 
-    private String interpolateSpans(String text, List<ValueSpan> spans, ExpressionContext context) {
+    private String interpolateSpans(String text, List<ValueSpan> spans, ExpressionContext context, int depth) {
         StringBuilder out = new StringBuilder(text.length());
         int cursor = 0;
         for (ValueSpan span : spans) {
@@ -172,7 +186,7 @@ public final class DefaultInterpolator implements Interpolator {
                 throw new ExpressionException("Unclosed placeholder or expression in '" + text + "'");
             }
             out.append(text, cursor, span.start());
-            Object evaluated = evaluateSpan(text, span, context);
+            Object evaluated = evaluateSpan(text, span, context, depth);
             if (evaluated != null) {
                 out.append(evaluated);
             }
@@ -182,29 +196,32 @@ public final class DefaultInterpolator implements Interpolator {
         return out.toString();
     }
 
-    private @Nullable Object evaluateSpan(String text, ValueSpan span, ExpressionContext context) {
-        if (span.kind() == ValueSpan.Kind.PLACEHOLDER) {
-            return evaluatePlaceholder(text, span, context);
+    private @Nullable Object evaluateSpan(String text, ValueSpan span, ExpressionContext context, int depth) {
+        if (depth >= MAX_NESTING) {
+            throw new ExpressionException("Placeholders and expressions nest more than " + MAX_NESTING + " deep");
         }
-        String expression = resolvePlaceholdersInExpression(span.body(), context);
+        if (span.kind() == ValueSpan.Kind.PLACEHOLDER) {
+            return evaluatePlaceholder(text, span, context, depth);
+        }
+        String expression = resolvePlaceholdersInExpression(span.body(), context, depth);
         if (engine == null) {
             throw new ExpressionException("No ExpressionEngine configured to evaluate '" + expression + "'");
         }
         return engine.evaluate(expression, context, Object.class).orElse(null);
     }
 
-    private @Nullable Object evaluatePlaceholder(String text, ValueSpan span, ExpressionContext context) {
+    private @Nullable Object evaluatePlaceholder(String text, ValueSpan span, ExpressionContext context, int depth) {
         String body = span.body();
         int split = splitDefault(body);
         String rawKey = split < 0 ? body : body.substring(0, split);
         String defaultText = split < 0 ? null : body.substring(split + syntax.placeholderDefault().length());
-        String key = resolve(rawKey, context).strip();
+        String key = resolve(rawKey, context, depth + 1).strip();
         Optional<Object> resolved = lookupVariable(key, context);
         if (resolved.isPresent()) {
             return resolved.get();
         }
         if (defaultText != null) {
-            return value(defaultText, context);
+            return value(defaultText, context, depth + 1);
         }
         return text.substring(span.start(), span.end());
     }
@@ -234,7 +251,7 @@ public final class DefaultInterpolator implements Interpolator {
         return -1;
     }
 
-    private String resolvePlaceholdersInExpression(String body, ExpressionContext context) {
+    private String resolvePlaceholdersInExpression(String body, ExpressionContext context, int depth) {
         ValueSyntax.Delimiters placeholder = syntax.placeholder();
         if (placeholder == null || !body.contains(placeholder.open())) {
             return body;
@@ -251,7 +268,7 @@ public final class DefaultInterpolator implements Interpolator {
                 return body;
             }
             out.append(body, cursor, span.start());
-            Object value = evaluatePlaceholder(body, span, context);
+            Object value = evaluateSpan(body, span, context, depth + 1);
             if (value != null) {
                 out.append(value);
             }
