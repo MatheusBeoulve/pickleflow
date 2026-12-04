@@ -70,6 +70,17 @@ public final class GherkinLexer {
 
     private CharSequence buffer = "";
     private int end;
+
+    /*
+     * The last lookahead of precedesFeature: the lines it went on from, with what it read the tags as and in which
+     * state, and its answer. From any of those lines it reads the same lines to the same answer, so a run of tag lines
+     * before a pending "# extended:" is read once, not once per line.
+     */
+    private int[] lookaheadLines = new int[16];
+    private int lookaheadCount;
+    private boolean lookaheadAnnotations;
+    private int lookaheadState;
+    private boolean lookaheadAnswer;
     private int next;
     private int nextState;
     private int skipBefore;
@@ -148,6 +159,7 @@ public final class GherkinLexer {
         Objects.checkFromToIndex(start, end, buffer.length());
         this.buffer = buffer;
         this.end = end;
+        lookaheadCount = 0;
         int lineStart = start;
         while (lineStart > 0 && !isBreak(buffer.charAt(lineStart - 1))) {
             lineStart--;
@@ -595,8 +607,24 @@ public final class GherkinLexer {
      * blank lines, comments and more tags stand between them and a {@code Feature:} line.
      */
     private boolean precedesFeature(int start, boolean annotations, int state) {
+        if (lookaheadCount > 0 && annotations == lookaheadAnnotations && state == lookaheadState
+                && Arrays.binarySearch(lookaheadLines, 0, lookaheadCount, start) >= 0) {
+            return lookaheadAnswer;
+        }
+        lookaheadCount = 0;
+        lookaheadAnnotations = annotations;
+        lookaheadState = state;
+        lookaheadAnswer = readsToFeature(start, annotations, state);
+        return lookaheadAnswer;
+    }
+
+    private boolean readsToFeature(int start, boolean annotations, int state) {
         int at = start;
         while (at < end) {
+            if (lookaheadCount == lookaheadLines.length) {
+                lookaheadLines = Arrays.copyOf(lookaheadLines, lookaheadCount * 2);
+            }
+            lookaheadLines[lookaheadCount++] = at;
             int lineEnd = lineEnd(at);
             int first = at;
             while (first < lineEnd && isSpace(first)) {

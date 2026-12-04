@@ -108,6 +108,24 @@ class SyntaxPerformanceTest {
         assertThat(indentAllMs).as("indentation of all 10k lines under one feature (ms)").isLessThan(15.0);
     }
 
+    @Test
+    void tagLinesBeforeAPendingExtendedFlagAreReadOnce() {
+        GherkinSyntaxParser parser = new GherkinSyntaxParser(SyntaxBenchmark.benchmarkLanguage().dialects());
+        String few = "# extended: true\n" + "@T(1)\n".repeat(2_000) + "Feature: F\n";
+        String many = "# extended: true\n" + "@T(1)\n".repeat(16_000) + "Feature: F\n";
+        for (int i = 0; i < 5; i++) {
+            parser.parse(few);
+            parser.parse(many);
+        }
+        assertThat(parser.parse(many).errors()).isEmpty();
+
+        double fewMs = SyntaxBenchmark.medianMs(5, () -> parser.parse(few).lineCount());
+        double manyMs = SyntaxBenchmark.medianMs(5, () -> parser.parse(many).lineCount());
+
+        assertThat(manyMs).as("8 times the tag lines (%.1f ms) against %.1f ms: linear is 8 times, reading ahead from "
+                + "each line 64 times", manyMs, fewMs).isLessThan(Math.max(24 * fewMs, 50.0));
+    }
+
     private static SyntaxTree warmup(String text, GherkinLanguage language, GherkinSyntaxParser parser,
                                      GherkinLexer lexer, int tagOffset, int stepOffset) {
         SyntaxTree tree = parser.parse(text);
