@@ -446,6 +446,20 @@
                 <artifactId>flatten-maven-plugin</artifactId>
             </plugin>
             <plugin>
+                <!-- The sources of each module, as the -sources jar a release needs, without running the lifecycle
+                     again; -Dmaven.source.skip turns it off. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-source-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>sources</id>
+                        <goals>
+                            <goal>jar-no-fork</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <!-- Forgets the Javadoc plugin's record of its last run: it compares options, not sources, so it
                      took edited Javadoc for up to date and skipped checking it. -->
                 <groupId>org.apache.maven.plugins</groupId>
