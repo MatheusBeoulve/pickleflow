@@ -37,7 +37,7 @@ class VocabulariesTest {
             TagAttribute.of("weight", AttributeType.of(AttributeType.Kind.FLOAT), 1.5f)));
 
     private static final ParameterTypeSchema COLOR = new ParameterTypeSchema("color", "$color",
-            List.of("(red)", "(green|blue)ish"), 1, "Color", "Supported palette color");
+            List.of("(red)", "(green|blue)ish"), 1, "\\", "Color", "Supported palette color");
 
     private static final StepType GIVEN_CART = new StepType("CartSteps#items", StepType.Kind.GIVEN,
             "a cart with {int} $color items", StepType.PatternKind.EXPRESSION,
@@ -123,36 +123,43 @@ class VocabulariesTest {
                 Map.of("name", "coin", "placeholder", "$cash", "regexps", List.of("\\d"), "type", "long"))));
 
         assertThat(reading.vocabulary().parameterTypes()).containsExactly(
-                new ParameterTypeSchema("money", "{money}", List.of("\\d+"), 0, ParameterTypeSchema.ANY, ""),
-                new ParameterTypeSchema("cash", "$cash", List.of("\\d+"), 0, "long", ""));
+                new ParameterTypeSchema("money", "{money}", List.of("\\d+"), 0, "", ParameterTypeSchema.ANY, ""),
+                new ParameterTypeSchema("cash", "$cash", List.of("\\d+"), 0, "", "long", ""));
         assertThat(reading.problems()).extracting(VocabularyProblem::code, VocabularyProblem::path, VocabularyProblem::message)
                 .containsExactly(Tuple.tuple(VocabularyProblem.Code.DUPLICATE, "parameterTypes[2]",
                         "parameter type coin uses the placeholder $cash an earlier parameter type uses"));
         assertThat(Vocabularies.write(reading.vocabulary()).get("parameterTypes")).isEqualTo(List.of(
                 Map.of("name", "money", "placeholder", "{money}", "regexps", List.of("\\d+"), "valueGroup", 0,
-                        "type", "any", "description", ""),
+                        "escape", "", "type", "any", "description", ""),
                 Map.of("name", "cash", "placeholder", "$cash", "regexps", List.of("\\d+"), "valueGroup", 0,
-                        "type", "long", "description", "")));
+                        "escape", "", "type", "long", "description", "")));
     }
 
     @Test
-    void aStepTypeItsParameterTypesCannotCompileIsLeftOut() {
+    void aParameterTypeOrStepTypeThatCannotWorkIsLeftOutAndReportedAtItsOwnPath() {
         Map<String, Object> data = new LinkedHashMap<>(Vocabularies.write(VOCABULARY));
         data.put("parameterTypes", List.of(Map.of("name", "int", "regexps", List.of("\\d+"), "valueGroup", 1),
                 Map.of("name", "word", "regexps", List.of("\\w+"), "valueGroup", -1),
-                Map.of("name", "code", "regexps", List.of("\\w+"), "valueGroup", 1.5)));
+                Map.of("name", "bad", "regexps", List.of("[oops")),
+                Map.of("name", "code", "regexps", List.of("\\w+"), "valueGroup", 1.5, "escape", "\\"),
+                Map.of("name", "amount", "placeholder", "$amount", "regexps", List.of("\\d+"), "escape", "~~")));
 
         Vocabularies.Reading reading = Vocabularies.read(data);
 
         assertThat(reading.problems()).extracting(VocabularyProblem::code, VocabularyProblem::path)
                 .containsExactly(
+                        Tuple.tuple(VocabularyProblem.Code.INVALID, "parameterTypes[0]"),
                         Tuple.tuple(VocabularyProblem.Code.WRONG_TYPE, "parameterTypes[1].valueGroup"),
-                        Tuple.tuple(VocabularyProblem.Code.WRONG_TYPE, "parameterTypes[2].valueGroup"),
-                        Tuple.tuple(VocabularyProblem.Code.INVALID, "stepTypes[0].pattern"));
-        assertThat(reading.problems().get(2).message()).isEqualTo(
-                "Parameter type int has no group 1 in its regular expression '\\d+'");
-        assertThat(reading.vocabulary().stepTypes()).as("the regular expression step needs no parameter type")
-                .containsExactly(WHEN_PAY);
+                        Tuple.tuple(VocabularyProblem.Code.INVALID, "parameterTypes[2]"),
+                        Tuple.tuple(VocabularyProblem.Code.WRONG_TYPE, "parameterTypes[3].valueGroup"),
+                        Tuple.tuple(VocabularyProblem.Code.INVALID, "parameterTypes[4]"));
+        assertThat(reading.problems()).extracting(VocabularyProblem::message).contains(
+                "parameter type int has no group 1 in its regexp '\\d+'",
+                "the escape of parameter type amount is more than one character");
+        assertThat(reading.problems().get(2).message()).startsWith("parameter type bad has an invalid regexp '[oops'");
+        assertThat(reading.vocabulary().parameterTypes()).isEmpty();
+        assertThat(reading.vocabulary().stepTypes()).as("with no parameter types, {int} and $color are plain text")
+                .containsExactly(GIVEN_CART, WHEN_PAY);
 
         data.put("parameterTypes", List.of(Map.of("name", "int", "regexps", List.of("\\d+")),
                 Map.of("name", "amount", "placeholder", "$amount", "regexps", List.of("\\d+"))));

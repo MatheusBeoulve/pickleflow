@@ -174,6 +174,7 @@ public final class Vocabularies {
         data.put("placeholder", parameter.placeholder());
         data.put("regexps", parameter.regexps());
         data.put("valueGroup", parameter.valueGroup());
+        data.put("escape", parameter.escape());
         data.put("type", parameter.type());
         data.put("description", parameter.description());
         return data;
@@ -281,7 +282,7 @@ public final class Vocabularies {
                 attempt(() -> builder.stepTypes(stepTypes(list(root, "stepTypes", ""))));
             }
             if (root.containsKey("parameterTypes")) {
-                attempt(() -> builder.parameterTypes(parameterTypes(list(root, "parameterTypes", ""))));
+                attempt(() -> builder.replaceParameterTypes(parameterTypes(list(root, "parameterTypes", ""))));
             }
             if (root.containsKey("docStringTypes")) {
                 attempt(() -> builder.docStringTypes(each(list(root, "docStringTypes", ""), "docStringTypes",
@@ -499,9 +500,11 @@ public final class Vocabularies {
             String placeholder = optionalText(data, "placeholder", path, "{" + name + "}");
             List<String> regexps = each(list(data, "regexps", path), path + ".regexps", (r, where) -> text(r, where));
             int valueGroup = count(data, "valueGroup", path);
+            String escape = optionalText(data, "escape", path, "");
             String type = optionalText(data, "type", path, ParameterTypeSchema.ANY);
             String description = optionalText(data, "description", path, "");
-            return build(path, () -> new ParameterTypeSchema(name, placeholder, regexps, valueGroup, type, description));
+            return build(path, () -> new ParameterTypeSchema(name, placeholder, regexps, valueGroup, escape, type,
+                    description));
         }
 
         private <E extends Enum<E>> E enumValue(E[] values, String name, String path, String label) {

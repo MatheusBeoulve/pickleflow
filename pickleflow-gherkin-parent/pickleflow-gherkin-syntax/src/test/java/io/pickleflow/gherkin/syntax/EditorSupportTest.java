@@ -3,6 +3,7 @@ package io.pickleflow.gherkin.syntax;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
+import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
@@ -1132,7 +1133,7 @@ class EditorSupportTest {
 
         private final GherkinLanguage stepLanguage = GherkinLanguage.builder()
                 .variable("gateway.url", "Payment gateway URL")
-                .parameterType(new ParameterTypeSchema("color", "$color", List.of("red", "green|blue"), 0, "Color",
+                .parameterType(new ParameterTypeSchema("color", "$color", List.of("red", "green|blue"), 0, "", "Color",
                         "Palette color"))
                 .stepTypes(List.of(
                         new StepType("s.cukes", StepType.Kind.GIVEN,
@@ -1315,6 +1316,37 @@ class EditorSupportTest {
             String coinSrc = "Feature: F\n  Scenario: S\n    Given I have 1 coin\n";
             assertThat(coins.hover(coins.parse(coinSrc), coinSrc.indexOf("have")).orElseThrow().description())
                     .isEqualTo("Parameters: arg0 = 1, arg1 (not given)");
+        }
+
+        @Test
+        void outlinePlaceholdersMatchOnlyInOutlines() {
+            String source = """
+                    Feature: F
+                      Scenario: Plain
+                        Given the gateway is <url>
+
+                      Scenario: With examples
+                        Given the gateway is <url>
+
+                        Examples:
+                          | url |
+                          | "x" |
+                    """;
+
+            assertThat(stepLanguage.diagnostics(stepLanguage.parse(source)))
+                    .extracting(Diagnostic::problem, d -> d.offset() < source.indexOf("With examples"))
+                    .containsExactly(tuple(Problem.STEP_UNIMPLEMENTED, true));
+        }
+
+        @Test
+        void listsTheStepDefinitionsThatCannotCompile() {
+            GherkinLanguage language = GherkinLanguage.builder().stepTypes(List.of(
+                    StepType.of("ok", StepType.Kind.ANY, "I pay {int}"),
+                    StepType.of("typo", StepType.Kind.ANY, "I pay {itn}"))).build();
+
+            assertThat(language.invalidSteps()).extracting(invalid -> invalid.stepType().id(),
+                    StepMatcher.InvalidStep::reason).containsExactly(
+                    tuple("typo", "Unknown parameter type '{itn}' in step expression 'I pay {itn}'"));
         }
 
         @Test

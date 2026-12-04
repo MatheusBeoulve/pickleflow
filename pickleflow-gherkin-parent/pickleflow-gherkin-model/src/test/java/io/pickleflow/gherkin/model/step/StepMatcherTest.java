@@ -2,12 +2,14 @@ package io.pickleflow.gherkin.model.step;
 
 import io.pickleflow.gherkin.model.StepKeyword;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -19,9 +21,9 @@ class StepMatcherTest {
 
     /** A JBehave-like notation: {@code $name}, nothing in the defaults. */
     private static final List<ParameterTypeSchema> DOLLARS = List.of(
-            new ParameterTypeSchema("int", "$int", List.of("-?\\d+"), 0, "int", ""),
-            new ParameterTypeSchema("integer", "$integer", List.of("\\d+"), 0, "java.math.BigInteger", ""),
-            new ParameterTypeSchema("string", "$string", List.of("\"([^\"]*)\"", "<<(\\w*)>>"), 1,
+            new ParameterTypeSchema("int", "$int", List.of("-?\\d+"), 0, "", "int", ""),
+            new ParameterTypeSchema("integer", "$integer", List.of("\\d+"), 0, "", "java.math.BigInteger", ""),
+            new ParameterTypeSchema("string", "$string", List.of("\"([^\"]*)\"", "<<(\\w*)>>"), 1, "",
                     ParameterTypeSchema.ANY, ""));
 
     @Test
@@ -103,28 +105,55 @@ class StepMatcherTest {
                 tuple(new StepMatcher.Span(6, 10), new StepMatcher.Span(7, 9)),
                 tuple(new StepMatcher.Span(15, 21), new StepMatcher.Span(17, 19)),
                 tuple(new StepMatcher.Span(25, 26), new StepMatcher.Span(25, 26)));
-        assertThat(values(step, DOLLARS, "I say <a> and <b> to <c>")).as("an outline placeholder is its own value")
+        String outline = "I say <a> and <b> to <c>";
+        assertThat(StepMatcher.of(List.of(step), DOLLARS).match(null, outline, 0, true).get(0).arguments())
+                .as("an outline placeholder is its own value").extracting(arg -> arg.valueIn(outline))
                 .containsExactly("<a>", "<b>", "<c>");
         List<ParameterTypeSchema> percent = List.of(new ParameterTypeSchema("percent", "{percent}",
-                List.of("(a|b)-(?<n>\\d+)%"), 2, "int", ""));
+                List.of("(a|b)-(?<n>\\d+)%"), 2, "", "int", ""));
         assertThat(values(step("{percent} off"), percent, "b-15% off")).containsExactly("15");
     }
 
     @Test
-    void aValueGroupEveryAlternativeMustHave() {
-        List<ParameterTypeSchema> missing = List.of(new ParameterTypeSchema("code", "{code}",
-                List.of("#(\\w+)", "\\w+"), 1, "String", ""));
+    void aValueTakesItsParameterTypesEscapes() {
+        StepType step = step("I say {string} and {word}");
+        String text = "I say \"a \\\"b\\\" \\\\ c\" and x\\y";
 
-        assertThatThrownBy(() -> StepMatcher.captures(step("code {code}"), missing))
-                .hasMessage("Parameter type code has no group 1 in its regular expression '\\w+'");
-        assertThatThrownBy(() -> StepMatcher.captures(step("x {code}"), List.of(new ParameterTypeSchema("code",
-                "{code}", List.of("[(](\\w)"), 2, "String", "")))).hasMessageContaining("has no group 2");
+        List<StepMatcher.Argument> arguments = StepMatcher.of(List.of(step), DEFAULTS).match(null, text, 0).get(0)
+                .arguments();
+        assertThat(arguments).extracting(StepMatcher.Argument::escape).containsExactly("\\", "");
+        assertThat(arguments).extracting(arg -> arg.valueIn(text)).containsExactly("a \"b\" \\ c", "x\\y");
+        assertThat(slice(text, arguments.get(0).value())).as("the span keeps what was written")
+                .isEqualTo("a \\\"b\\\" \\\\ c");
+    }
+
+    @Test
+    void outlinePlaceholdersMatchOnlyInAnOutline() {
+        StepMatcher matcher = StepMatcher.of(List.of(step("I eat {int} {string}")), DEFAULTS);
+
+        assertThat(matcher.match(null, "I eat <count> <what>", 0)).as("a plain step").isEmpty();
+        assertThat(matcher.match(null, "I eat <count> <what>", 0, false)).isEmpty();
+        assertThat(matcher.match(null, "I eat <count> <what>", 0, true)).hasSize(1);
+        assertThat(matcher.match(null, "I eat 3 'figs'", 0, true)).as("real values in an outline too").hasSize(1);
+        assertThat(StepMatcher.of(List.of(step("I eat {}")), DEFAULTS).match(null, "I eat <b>", 0))
+                .as("unless a parameter type matches it as text").hasSize(1);
+    }
+
+    @Test
+    @Timeout(value = 10, unit = TimeUnit.SECONDS)
+    void aRunawayRegularExpressionGivesUpInsteadOfHanging() {
+        String text = "a".repeat(40) + "!";
+        StepMatcher matcher = StepMatcher.of(List.of(regex("^(a+)+$"), regex("^(a+)+!$"),
+                step("{runaway}")), List.of(ParameterTypeSchema.of("runaway", "(a|aa)+", "String")));
+
+        assertThat(matcher.match(null, text, 0)).as("over budget for the runaways, matched for the sane one")
+                .extracting(match -> match.stepType().pattern()).containsExactly("^(a+)+!$");
     }
 
     @Test
     void parameterTypesMayNotShareAPlaceholder() {
         List<ParameterTypeSchema> clash = List.of(ParameterTypeSchema.of("a", "x", "int"),
-                new ParameterTypeSchema("b", "{a}", List.of("y"), 0, "int", ""));
+                new ParameterTypeSchema("b", "{a}", List.of("y"), 0, "", "int", ""));
 
         assertThatThrownBy(() -> StepMatcher.of(List.of(step("{a}")), clash))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Two parameter types use the placeholder {a}");
@@ -133,14 +162,12 @@ class StepMatcherTest {
 
     @Test
     void capturesReportWhyAPatternCannotCompile() {
-        List<ParameterTypeSchema> bad = List.of(ParameterTypeSchema.of("bad", "[oops", "String"));
+        StepType broken = StepType.regex("s", StepType.Kind.GIVEN, "^broken [regex");
 
-        assertThatThrownBy(() -> StepMatcher.captures(
-                StepType.regex("s", StepType.Kind.GIVEN, "^broken [regex"), List.of()))
+        assertThatThrownBy(() -> StepMatcher.captures(broken, List.of()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Invalid regular expression");
-        assertThatThrownBy(() -> StepMatcher.captures(step("a {bad} step"), bad))
-                .hasMessageContaining("Invalid step expression 'a {bad} step'");
-        assertThat(StepMatcher.of(List.of(step("a {bad} step")), bad).match(null, "a x step", 0)).isEmpty();
+        assertThat(StepMatcher.of(List.of(broken), List.of()).invalidSteps()).singleElement()
+                .satisfies(invalid -> assertThat(invalid.reason()).startsWith("Invalid regular expression"));
     }
 
     @Test
@@ -171,11 +198,14 @@ class StepMatcherTest {
     void anArgumentHasItsTextAndValueTogether() {
         StepMatcher.Span span = new StepMatcher.Span(2, 5);
 
-        assertThatThrownBy(() -> new StepMatcher.Argument("a", "", span, null))
+        assertThatThrownBy(() -> new StepMatcher.Argument("a", "", "", span, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new StepMatcher.Argument("a", "", span, new StepMatcher.Span(1, 3)))
+        assertThatThrownBy(() -> new StepMatcher.Argument("a", "", "", span, new StepMatcher.Span(1, 3)))
                 .hasMessageContaining("is not within its text");
         assertThatThrownBy(() -> new StepMatcher.Span(3, 2)).hasMessage("Not a range: 3..2");
+        assertThatThrownBy(() -> new StepMatcher.Argument("a", "", "\\\\", null, null))
+                .hasMessage("An escape is one character or none");
+        assertThat(new StepMatcher.Argument("a", "", "", null, null).valueIn("anything")).isNull();
     }
 
     @Test
@@ -200,7 +230,7 @@ class StepMatcherTest {
         StepMatcher.Match match = matcher.match(StepKeyword.GIVEN, "3 apples", 10).get(0);
         assertThat(match.offset()).isEqualTo(10);
         assertThat(match.end()).isEqualTo(18);
-        assertThat(match.arguments()).containsExactly(new StepMatcher.Argument("int", "int",
+        assertThat(match.arguments()).containsExactly(new StepMatcher.Argument("int", "int", "",
                 new StepMatcher.Span(10, 11), new StepMatcher.Span(10, 11)));
         assertThat(matcher.match(StepKeyword.GIVEN, "3 apples", -1)).isEmpty();
         assertThat(matcher.invalidSteps()).isEmpty();

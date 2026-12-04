@@ -127,7 +127,7 @@ public final class GherkinLanguage {
     public Builder toBuilder() {
         Builder builder = new Builder().dialects(dialects).docStringLanguages(docStringLanguages)
                 .docStringTypes(declaredDocStringTypes).tagTypes(tagTypes)
-                .stepTypes(stepTypes).parameterTypes(parameterTypes)
+                .stepTypes(stepTypes).replaceParameterTypes(parameterTypes)
                 .valueSyntax(valueSyntax);
         variables.forEach(variable -> builder.variable(variable.name(), variable.description()));
         return strictTags ? builder.strictTags(allowFlags, strictTagsSeverity) : builder;
@@ -188,6 +188,16 @@ public final class GherkinLanguage {
      */
     public StepMatcher stepMatcher() {
         return stepMatcher;
+    }
+
+    /**
+     * Returns the step definitions that cannot compile with this language's parameter types, such as one naming a
+     * parameter type there is none of, and why. They never match, so steps they were meant for read as unimplemented.
+     *
+     * @return the invalid step definitions, in declaration order
+     */
+    public List<StepMatcher.InvalidStep> invalidSteps() {
+        return stepMatcher.invalidSteps();
     }
 
     /**
@@ -547,6 +557,7 @@ public final class GherkinLanguage {
                                          List<StepMatcher.Span> arguments,
                                          IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep) {
         StepKeyword effective = null;
+        boolean outline = ScenarioOutlines.isOutline(container);
         for (SyntaxElement child : container.rawChildren()) {
             if (!(child instanceof SyntaxNode stepNode) || stepNode.kind() != NodeKind.STEP) {
                 continue;
@@ -573,7 +584,8 @@ public final class GherkinLanguage {
                     : (docStringNode != null ? StepType.Argument.DOC_STRING : StepType.Argument.NONE);
             SyntaxNode attachmentNode = tableNode != null ? tableNode : docStringNode;
 
-            List<StepMatcher.Match> matches = stepMatcher.match(passedKeyword, stepText.text(), stepText.offset());
+            List<StepMatcher.Match> matches = stepMatcher.match(passedKeyword, stepText.text(), stepText.offset(),
+                    outline);
             if (matches.size() > 1) {
                 List<StepMatcher.Match> disambiguated = new ArrayList<>();
                 for (StepMatcher.Match candidate : matches) {
@@ -886,7 +898,7 @@ public final class GherkinLanguage {
          * @param parameterTypes the parameter types
          * @return this builder
          */
-        public Builder parameterTypes(Collection<ParameterTypeSchema> parameterTypes) {
+        public Builder replaceParameterTypes(Collection<ParameterTypeSchema> parameterTypes) {
             this.parameterTypes = List.copyOf(Objects.requireNonNull(parameterTypes, "parameterTypes"));
             return this;
         }
@@ -917,7 +929,7 @@ public final class GherkinLanguage {
         public Builder vocabulary(GherkinVocabulary vocabulary) {
             Objects.requireNonNull(vocabulary, "vocabulary");
             dialects(vocabulary.dialects()).tagTypes(vocabulary.tagTypes())
-                    .stepTypes(vocabulary.stepTypes()).parameterTypes(vocabulary.parameterTypes())
+                    .stepTypes(vocabulary.stepTypes()).replaceParameterTypes(vocabulary.parameterTypes())
                     .docStringTypes(vocabulary.docStringTypes()).valueSyntax(vocabulary.valueSyntax());
             variables.clear();
             vocabulary.variables().forEach(variable -> variable(variable.name(), variable.description()));

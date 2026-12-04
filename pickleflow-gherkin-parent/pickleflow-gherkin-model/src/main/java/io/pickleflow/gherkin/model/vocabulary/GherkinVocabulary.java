@@ -161,7 +161,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
      */
     public Builder toBuilder() {
         return new Builder().dialects(dialects).tagTypes(tagTypes).stepTypes(stepTypes)
-                .parameterTypes(parameterTypes).docStringTypes(docStringTypes)
+                .replaceParameterTypes(parameterTypes).docStringTypes(docStringTypes)
                 .valueSyntax(valueSyntax).variables(variables).origin(origin);
     }
 
@@ -298,7 +298,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
          * @param parameterTypes the parameter types
          * @return this builder
          */
-        public Builder parameterTypes(Collection<ParameterTypeSchema> parameterTypes) {
+        public Builder replaceParameterTypes(Collection<ParameterTypeSchema> parameterTypes) {
             this.parameterTypes.clear();
             for (ParameterTypeSchema parameterType : Objects.requireNonNull(parameterTypes, "parameterTypes")) {
                 this.parameterTypes.add(Objects.requireNonNull(parameterType, "parameterType"));

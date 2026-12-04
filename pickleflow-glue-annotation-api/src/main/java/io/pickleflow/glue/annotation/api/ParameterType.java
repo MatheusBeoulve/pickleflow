@@ -39,6 +39,12 @@ public @interface ParameterType {
     int valueGroup() default 0;
 
     /**
+     * @return the character that, in the value, stands before a character meant as itself, such as {@code \}; empty
+     *         when the value has no escapes
+     */
+    String escape() default "";
+
+    /**
      * @return human-readable description exported into vocabulary schemas
      */
     String description() default "";

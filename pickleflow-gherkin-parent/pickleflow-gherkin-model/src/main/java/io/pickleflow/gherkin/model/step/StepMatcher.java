@@ -27,12 +27,16 @@ import java.util.regex.PatternSyntaxException;
  * way the parameter types write theirs but naming none ({@code {missing}} when they are written {@code {name}},
  * {@code $missing} when {@code $name}) is a mistake: the definition {@linkplain #invalidSteps() cannot compile}. Each
  * placeholder passes one argument, whose value is its type's {@linkplain ParameterTypeSchema#valueGroup() value group}.
- * Every parameter also matches an outline placeholder such as {@code <count>}, whole, so steps of a Scenario Outline
- * match before their examples are filled in.</p>
+ * {@linkplain #match(StepKeyword, String, int, boolean) In an outline}, every parameter also matches an outline
+ * placeholder such as {@code <count>}, whole, so its steps match before their examples are filled in.</p>
  *
  * <p>A regular expression passes one argument per outermost capturing group: a group inside another is part of that
  * argument. An optional group that took no part in the match still passes its argument, {@linkplain Argument#matched()
  * unmatched}, so a definition always passes as many arguments as it captures.</p>
+ *
+ * <p>Step definitions may come from untrusted vocabularies, so a definition that takes more than
+ * {@value #MATCH_BUDGET} character reads to match one step counts as not matching it: a pathological regular expression
+ * such as {@code (a+)+$} cannot hang an editor or a run.</p>
  *
  * @since 0.1.0
  */
@@ -63,10 +67,11 @@ public final class StepMatcher {
      *                 a regular expression's groups)
      * @param typeName the parameter's declared type name, else its parameter type's {@link ParameterTypeSchema#type()}
      *                 ({@code ""} for a regular expression's groups)
+     * @param escape   its parameter type's {@link ParameterTypeSchema#escape() escape}, {@code ""} for none
      * @param text     what it matched, or {@code null} when it took no part in the match
-     * @param value    the part of {@code text} that is its value, or {@code null} with {@code text}
+     * @param value    the part of {@code text} that is its value, escapes and all, or {@code null} with {@code text}
      */
-    public record Argument(String name, String typeName, @Nullable Span text, @Nullable Span value) {
+    public record Argument(String name, String typeName, String escape, @Nullable Span text, @Nullable Span value) {
 
         /**
          * @throws NullPointerException     if {@code name} or {@code typeName} is {@code null}
@@ -76,6 +81,10 @@ public final class StepMatcher {
         public Argument {
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(typeName, "typeName");
+            Objects.requireNonNull(escape, "escape");
+            if (escape.length() > 1) {
+                throw new IllegalArgumentException("An escape is one character or none");
+            }
             if ((text == null) != (value == null)) {
                 throw new IllegalArgumentException("An argument has both its text and its value, or neither");
             }
@@ -89,6 +98,20 @@ public final class StepMatcher {
          */
         public boolean matched() {
             return text != null;
+        }
+
+        /**
+         * @param text the text the spans count in: the document, or the step text when matched from {@code 0}
+         * @return the value, its escapes dropped, ready for converting to the parameter's type; {@code null} when it
+         *         took no part in the match
+         */
+        public @Nullable String valueIn(String text) {
+            Objects.requireNonNull(text, "text");
+            Span span = value;
+            if (span == null) {
+                return null;
+            }
+            return ParameterTypeSchema.unescape(text.substring(span.offset(), span.end()), escape);
         }
     }
 
@@ -136,15 +159,64 @@ public final class StepMatcher {
      * Where an argument's groups are in a compiled pattern: the group of its text, and the groups that may hold its
      * value, one per regular expression alternative; none when the whole text is the value.
      */
-    private record Capture(String name, String typeName, String parameterType, int group, List<Integer> valueGroups) {
+    private record Capture(String name, String typeName, String parameterType, String escape, int group,
+                           List<Integer> valueGroups) {
     }
 
-    /** A compiled step definition; {@code pattern} is {@code null} when it cannot compile, for {@code problem}. */
-    private record CompiledStep(StepType stepType, @Nullable Pattern pattern, List<Capture> captures,
-                                @Nullable String problem) {
+    /**
+     * A compiled step definition: {@code outline} also matches outline placeholders, {@code plain} does not. Both are
+     * {@code null} when it cannot compile, for {@code problem}.
+     */
+    private record CompiledStep(StepType stepType, @Nullable Pattern outline, @Nullable Pattern plain,
+                                List<Capture> captures, @Nullable String problem) {
 
         static CompiledStep invalid(StepType stepType, String problem) {
-            return new CompiledStep(stepType, null, List.of(), problem);
+            return new CompiledStep(stepType, null, null, List.of(), problem);
+        }
+    }
+
+    /** The step text, read through a budget of character reads, so a runaway regular expression gives up. */
+    private static final class BudgetedText implements CharSequence {
+
+        private final String text;
+        private int left;
+
+        BudgetedText(String text) {
+            this.text = text;
+            this.left = MATCH_BUDGET;
+        }
+
+        @Override
+        public char charAt(int index) {
+            if (--left < 0) {
+                throw new OverBudget();
+            }
+            return text.charAt(index);
+        }
+
+        @Override
+        public int length() {
+            return text.length();
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return text.subSequence(start, end);
+        }
+
+        @Override
+        public String toString() {
+            return text;
+        }
+    }
+
+    /** Thrown, without a stack trace, when a match runs out of its budget. */
+    private static final class OverBudget extends RuntimeException {
+
+        private static final long serialVersionUID = 1L;
+
+        OverBudget() {
+            super("over budget", null, false, false);
         }
     }
 
@@ -158,6 +230,9 @@ public final class StepMatcher {
     /** What a placeholder writes before and after its parameter type's name. */
     private record Frame(String prefix, String suffix) {
     }
+
+    /** How many characters matching one step against one definition may read. */
+    public static final int MATCH_BUDGET = 1_000_000;
 
     private static final StepMatcher EMPTY = new StepMatcher(List.of());
 
@@ -242,7 +317,8 @@ public final class StepMatcher {
     }
 
     /**
-     * Matches {@code stepText} against compiled step definitions compatible with {@code effectiveKeyword}.
+     * Matches the text of a step that is in no outline, so {@code <count>} is plain text, against compiled step
+     * definitions compatible with {@code effectiveKeyword}.
      *
      * @param effectiveKeyword resolved step keyword ({@code GIVEN}, {@code WHEN}, {@code THEN}), or {@code null} for
      *                         unrestricted bullet steps ({@code *})
@@ -252,6 +328,23 @@ public final class StepMatcher {
      * @return matching step definitions with their arguments, in declaration order
      */
     public List<Match> match(@Nullable StepKeyword effectiveKeyword, String stepText, int stepTextOffset) {
+        return match(effectiveKeyword, stepText, stepTextOffset, false);
+    }
+
+    /**
+     * Matches {@code stepText} against compiled step definitions compatible with {@code effectiveKeyword}.
+     *
+     * @param effectiveKeyword resolved step keyword ({@code GIVEN}, {@code WHEN}, {@code THEN}), or {@code null} for
+     *                         unrestricted bullet steps ({@code *})
+     * @param stepText         step text after the keyword and separating space
+     * @param stepTextOffset   0-based UTF-16 offset where {@code stepText} begins in the document, or {@code 0} to count
+     *                         from the step text
+     * @param inOutline        whether the step is in a Scenario Outline whose examples are not filled in, so each
+     *                         parameter also matches an outline placeholder such as {@code <count>}
+     * @return matching step definitions with their arguments, in declaration order
+     */
+    public List<Match> match(@Nullable StepKeyword effectiveKeyword, String stepText, int stepTextOffset,
+                             boolean inOutline) {
         Objects.requireNonNull(stepText, "stepText");
         if (compiled.isEmpty() || stepTextOffset < 0) {
             return List.of();
@@ -259,12 +352,16 @@ public final class StepMatcher {
         List<Match> matches = new ArrayList<>();
         int stepEnd = stepTextOffset + stepText.length();
         for (CompiledStep step : compiled) {
-            Pattern pattern = step.pattern();
+            Pattern pattern = inOutline ? step.outline() : step.plain();
             if (pattern == null || !step.stepType().kind().matches(effectiveKeyword)) {
                 continue;
             }
-            Matcher matcher = pattern.matcher(stepText);
-            if (!matcher.matches()) {
+            Matcher matcher = pattern.matcher(new BudgetedText(stepText));
+            try {
+                if (!matcher.matches()) {
+                    continue;
+                }
+            } catch (OverBudget e) {
                 continue;
             }
             matches.add(new Match(step.stepType(), arguments(step, matcher, stepTextOffset), stepTextOffset, stepEnd));
@@ -277,7 +374,7 @@ public final class StepMatcher {
         for (Capture capture : step.captures()) {
             int start = matcher.start(capture.group());
             if (start < 0) {
-                arguments.add(new Argument(capture.name(), capture.typeName(), null, null));
+                arguments.add(new Argument(capture.name(), capture.typeName(), capture.escape(), null, null));
                 continue;
             }
             Span text = new Span(stepTextOffset + start, stepTextOffset + matcher.end(capture.group()));
@@ -288,7 +385,7 @@ public final class StepMatcher {
                     break;
                 }
             }
-            arguments.add(new Argument(capture.name(), capture.typeName(), text, value));
+            arguments.add(new Argument(capture.name(), capture.typeName(), capture.escape(), text, value));
         }
         return arguments;
     }
@@ -329,9 +426,9 @@ public final class StepMatcher {
                     String name = index < declared.size() && !declared.get(index).name().isEmpty()
                             ? declared.get(index).name() : "arg" + index;
                     String typeName = index < declared.size() ? declared.get(index).typeName() : "";
-                    captures.add(new Capture(name, typeName, "", groups.get(index), List.of()));
+                    captures.add(new Capture(name, typeName, "", "", groups.get(index), List.of()));
                 }
-                return new CompiledStep(stepType, pattern, List.copyOf(captures), null);
+                return new CompiledStep(stepType, pattern, pattern, List.copyOf(captures), null);
             } catch (PatternSyntaxException e) {
                 return CompiledStep.invalid(stepType, "Invalid regular expression '" + stepType.pattern() + "': "
                         + e.getDescription());
@@ -343,6 +440,7 @@ public final class StepMatcher {
     private static CompiledStep compileExpression(StepType stepType, Notation notation) {
         String expr = stepType.pattern();
         StringBuilder regex = new StringBuilder(expr.length() * 2);
+        StringBuilder plain = new StringBuilder(expr.length() * 2);
         List<Capture> captures = new ArrayList<>();
         int groups = 0;
         int i = 0;
@@ -360,32 +458,38 @@ public final class StepMatcher {
                             "Unknown parameter type '" + unknown + "' in step expression '" + expr + "'");
                 }
                 appendRegexEscaped(regex, expr.charAt(i));
+                appendRegexEscaped(plain, expr.charAt(i));
                 i++;
                 continue;
             }
             int group = ++groups;
             List<Integer> valueGroups = new ArrayList<>();
             regex.append("((?:<[^>\r\n]+>");
-            for (String alternative : parameter.regexps()) {
-                regex.append("|(?:");
-                if (!appendParameterRegexp(regex, alternative, parameter.valueGroup())) {
+            plain.append("((?:");
+            for (int a = 0; a < parameter.regexps().size(); a++) {
+                String alternative = parameter.regexps().get(a);
+                StringBuilder converted = new StringBuilder(alternative.length() + 8);
+                if (!appendParameterRegexp(converted, alternative, parameter.valueGroup())) {
                     return CompiledStep.invalid(stepType, "Parameter type " + parameter.name() + " has no group "
                             + parameter.valueGroup() + " in its regular expression '" + alternative + "'");
                 }
                 if (parameter.valueGroup() > 0) {
                     valueGroups.add(++groups);
                 }
-                regex.append(')');
+                regex.append("|(?:").append(converted).append(')');
+                plain.append(a == 0 ? "(?:" : "|(?:").append(converted).append(')');
             }
             regex.append("))");
+            plain.append("))");
             int index = captures.size();
             captures.add(new Capture(resolveParamName(stepType, index, parameter.name()),
-                    resolveParamTypeName(stepType, index, parameter.type()), parameter.name(), group,
-                    List.copyOf(valueGroups)));
+                    resolveParamTypeName(stepType, index, parameter.type()), parameter.name(), parameter.escape(),
+                    group, List.copyOf(valueGroups)));
             i += parameter.placeholder().length();
         }
         try {
-            return new CompiledStep(stepType, Pattern.compile(regex.toString()), List.copyOf(captures), null);
+            return new CompiledStep(stepType, Pattern.compile(regex.toString()), Pattern.compile(plain.toString()),
+                    List.copyOf(captures), null);
         } catch (PatternSyntaxException e) {
             return CompiledStep.invalid(stepType, "Invalid step expression '" + expr + "': " + e.getDescription());
         }
