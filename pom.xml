@@ -33,6 +33,7 @@
         <module>pickleflow-platform-api</module>
         <module>pickleflow-glue-annotation-api</module>
         <module>pickleflow-processor-api</module>
+        <module>pickleflow-editor-parent</module>
     </modules>
 
     <properties>
@@ -56,6 +57,7 @@
         <nullaway.version>0.14.4</nullaway.version>
         <jspecify.version>1.0.1</jspecify.version>
         <classgraph.version>4.8.179</classgraph.version>
+        <lsp4j.version>1.0.0</lsp4j.version>
         <junit.version>5.10.2</junit.version>
         <junit.platform.version>1.10.2</junit.platform.version>
         <opentest4j.version>1.3.0</opentest4j.version>
@@ -162,6 +164,16 @@
                 <groupId>io.pickleflow</groupId>
                 <artifactId>pickleflow-processor-api</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.pickleflow.editor</groupId>
+                <artifactId>pickleflow-lsp</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.eclipse.lsp4j</groupId>
+                <artifactId>org.eclipse.lsp4j</artifactId>
+                <version>${lsp4j.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.classgraph</groupId>
