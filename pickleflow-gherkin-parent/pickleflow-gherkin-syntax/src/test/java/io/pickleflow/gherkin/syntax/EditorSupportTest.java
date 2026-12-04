@@ -1133,7 +1133,7 @@ class EditorSupportTest {
 
         private final GherkinLanguage stepLanguage = GherkinLanguage.builder()
                 .variable("gateway.url", "Payment gateway URL")
-                .parameterType(new ParameterTypeSchema("color", "$color", List.of("red", "green|blue"), 0, "", "Color",
+                .parameterType(new ParameterTypeSchema("$color", List.of("red", "green|blue"), 0, "", "Color",
                         "Palette color"))
                 .stepTypes(List.of(
                         new StepType("s.cukes", StepType.Kind.GIVEN,

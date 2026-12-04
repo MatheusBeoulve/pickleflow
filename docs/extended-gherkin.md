@@ -384,8 +384,8 @@ A project can declare its own parameter types in place of the defaults, written 
 {
   "format": 1,
   "parameterTypes": [
-    { "name": "int", "placeholder": "$int", "regexps": ["-?\\d+"], "type": "int" },
-    { "name": "quoted", "placeholder": "$quoted", "regexps": ["\"((?:[^\"\\\\]|\\\\.)*)\""],
+    { "placeholder": "$int", "regexps": ["-?\\d+"], "type": "int" },
+    { "placeholder": "$quoted", "regexps": ["\"((?:[^\"\\\\]|\\\\.)*)\""],
       "valueGroup": 1, "escape": "\\", "type": "any" }
   ],
   "stepTypes": [
@@ -396,8 +396,7 @@ A project can declare its own parameter types in place of the defaults, written 
 
 | Field         | Meaning                                                                                                     | When left out |
 |---------------|-------------------------------------------------------------------------------------------------------------|---------------|
-| `name`        | The parameter type's name, unique in the vocabulary                                                         | Required      |
-| `placeholder` | How step patterns write it, unique in the vocabulary                                                        | `{name}`      |
+| `placeholder` | How step patterns write it, and so what the parameter type is known by; unique in the vocabulary           | Required      |
 | `regexps`     | The regular expressions its text matches, as alternatives                                                   | Required      |
 | `valueGroup`  | Which capturing group of the matching regular expression holds the value; every alternative must have it    | `0`, the whole match |
 | `escape`      | The character that, in the value, stands before a character meant as itself                                 | None          |

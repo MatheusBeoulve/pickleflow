@@ -24,8 +24,8 @@ import java.util.regex.PatternSyntaxException;
  * {@linkplain ParameterTypeSchema#placeholder() placeholders} of the given parameter types stand for values. Where
  * placeholders start at the same place, the longest wins ({@code $integer} over {@code $int}), and a name that nothing
  * closes, as in {@code $name}, reads whole: {@code $intx} is no {@code $int} followed by {@code x}. Text written the
- * way the parameter types write theirs but naming none ({@code {missing}} when they are written {@code {name}},
- * {@code $missing} when {@code $name}) is a mistake: the definition {@linkplain #invalidSteps() cannot compile}. Each
+ * way the placeholders are but none of them ({@code {missing}} when they are written {@code {name}}, {@code $missing}
+ * when {@code $name}) is a mistake: the definition {@linkplain #invalidSteps() cannot compile}. Each
  * placeholder passes one argument, whose value is its type's {@linkplain ParameterTypeSchema#valueGroup() value group}.
  * {@linkplain #match(StepKeyword, String, int, boolean) In an outline}, every parameter also matches an outline
  * placeholder such as {@code <count>}, whole, so its steps match before their examples are filled in.</p>
@@ -63,8 +63,8 @@ public final class StepMatcher {
     /**
      * One argument a step passes its definition.
      *
-     * @param name     the parameter's declared name, else its parameter type's name ({@code arg0}, {@code arg1}, ... for
-     *                 a regular expression's groups)
+     * @param name     the parameter's declared name, else its parameter type's placeholder, such as {@code {int}}
+     *                 ({@code arg0}, {@code arg1}, ... for a regular expression's groups)
      * @param typeName the parameter's declared type name, else its parameter type's {@link ParameterTypeSchema#type()}
      *                 ({@code ""} for a regular expression's groups)
      * @param escape   its parameter type's {@link ParameterTypeSchema#escape() escape}, {@code ""} for none
@@ -102,8 +102,9 @@ public final class StepMatcher {
 
         /**
          * @param text the text the spans count in: the document, or the step text when matched from {@code 0}
-         * @return the value, its escapes dropped, ready for converting to the parameter's type; {@code null} when it
-         *         took no part in the match
+         * @return the value, each escape dropped and the character after it kept as itself (a last escape with nothing
+         *         after it stays), ready for converting to the parameter's type; {@code null} when it took no part in
+         *         the match
          */
         public @Nullable String valueIn(String text) {
             Objects.requireNonNull(text, "text");
@@ -111,7 +112,21 @@ public final class StepMatcher {
             if (span == null) {
                 return null;
             }
-            return ParameterTypeSchema.unescape(text.substring(span.offset(), span.end()), escape);
+            String raw = text.substring(span.offset(), span.end());
+            if (escape.isEmpty() || raw.indexOf(escape.charAt(0)) < 0) {
+                return raw;
+            }
+            char mark = escape.charAt(0);
+            StringBuilder out = new StringBuilder(raw.length());
+            for (int i = 0; i < raw.length(); i++) {
+                char c = raw.charAt(i);
+                if (c == mark && i + 1 < raw.length()) {
+                    i++;
+                    c = raw.charAt(i);
+                }
+                out.append(c);
+            }
+            return out.toString();
         }
     }
 
@@ -221,13 +236,13 @@ public final class StepMatcher {
     }
 
     /**
-     * How a set of parameter types writes placeholders: the types, longest placeholder first, and the frames around
-     * their names (braces, or a dollar sign and nothing) that tell a mistyped placeholder from text.
+     * How a set of parameter types writes placeholders: the types, longest placeholder first, and the marks around the
+     * names in their placeholders (braces, or a dollar sign and nothing) that tell a mistyped placeholder from text.
      */
     private record Notation(List<ParameterTypeSchema> types, List<Frame> frames) {
     }
 
-    /** What a placeholder writes before and after its parameter type's name. */
+    /** What a placeholder writes before and after the name in it. */
     private record Frame(String prefix, String suffix) {
     }
 
@@ -274,9 +289,9 @@ public final class StepMatcher {
     }
 
     /**
-     * Returns the parameter type each capture of {@code stepType}'s pattern takes, in order: the
-     * {@linkplain ParameterTypeSchema#name() name} of each placeholder of a step expression, or {@code ""} for each
-     * outermost capturing group of a regular expression. Unlike {@link #of}, which never matches a pattern it cannot
+     * Returns the parameter type each capture of {@code stepType}'s pattern takes, in order: each
+     * {@linkplain ParameterTypeSchema#placeholder() placeholder} of a step expression, or {@code ""} for each outermost
+     * capturing group of a regular expression. Unlike {@link #of}, which never matches a pattern it cannot
      * compile, this throws, so build tools can reject the step definition.
      *
      * @param stepType       step definition to compile
@@ -405,14 +420,34 @@ public final class StepMatcher {
                 throw new IllegalArgumentException("Two parameter types use the placeholder " + placeholder);
             }
             sorted.add(parameterType);
-            int name = placeholder.indexOf(parameterType.name(), 1);
-            if (name > 0) {
-                frames.add(new Frame(placeholder.substring(0, name),
-                        placeholder.substring(name + parameterType.name().length())));
+            Frame frame = frameOf(placeholder);
+            if (frame != null) {
+                frames.add(frame);
             }
         }
         sorted.sort(Comparator.comparingInt((ParameterTypeSchema type) -> type.placeholder().length()).reversed());
         return new Notation(List.copyOf(sorted), List.copyOf(frames));
+    }
+
+    /**
+     * The marks around the name in {@code placeholder}: what comes before its first letter, digit or {@code _}, and
+     * after its last. It is {@code null} when nothing comes before, as in {@code NUM}, or no name is between, as in
+     * {@code {}}.
+     */
+    private static @Nullable Frame frameOf(String placeholder) {
+        int start = 0;
+        while (start < placeholder.length() && !isNameChar(placeholder.charAt(start))) {
+            start++;
+        }
+        int end = placeholder.length();
+        while (end > start && !isNameChar(placeholder.charAt(end - 1))) {
+            end--;
+        }
+        return start == 0 || start == end ? null : new Frame(placeholder.substring(0, start), placeholder.substring(end));
+    }
+
+    private static boolean isNameChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '_';
     }
 
     private static CompiledStep compile(StepType stepType, Notation notation) {
@@ -470,7 +505,7 @@ public final class StepMatcher {
                 String alternative = parameter.regexps().get(a);
                 StringBuilder converted = new StringBuilder(alternative.length() + 8);
                 if (!appendParameterRegexp(converted, alternative, parameter.valueGroup())) {
-                    return CompiledStep.invalid(stepType, "Parameter type " + parameter.name() + " has no group "
+                    return CompiledStep.invalid(stepType, "Parameter type " + parameter.placeholder() + " has no group "
                             + parameter.valueGroup() + " in its regular expression '" + alternative + "'");
                 }
                 if (parameter.valueGroup() > 0) {
@@ -482,8 +517,8 @@ public final class StepMatcher {
             regex.append("))");
             plain.append("))");
             int index = captures.size();
-            captures.add(new Capture(resolveParamName(stepType, index, parameter.name()),
-                    resolveParamTypeName(stepType, index, parameter.type()), parameter.name(), parameter.escape(),
+            captures.add(new Capture(resolveParamName(stepType, index, parameter.placeholder()),
+                    resolveParamTypeName(stepType, index, parameter.type()), parameter.placeholder(), parameter.escape(),
                     group, List.copyOf(valueGroups)));
             i += parameter.placeholder().length();
         }
@@ -702,12 +737,12 @@ public final class StepMatcher {
         }
     }
 
-    private static String resolveParamName(StepType stepType, int index, String parameterTypeName) {
+    private static String resolveParamName(StepType stepType, int index, String placeholder) {
         List<StepType.Parameter> declared = stepType.parameters();
         if (index < declared.size() && !declared.get(index).name().isEmpty()) {
             return declared.get(index).name();
         }
-        return parameterTypeName;
+        return placeholder;
     }
 
     private static String resolveParamTypeName(StepType stepType, int index, String paramTypeName) {

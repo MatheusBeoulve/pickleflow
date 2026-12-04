@@ -60,7 +60,7 @@ class GlueAnnotationApiTest {
         void onScenarioFinished(ScenarioFinished event) {
         }
 
-        @ParameterType(value = "cents", regexps = {"\\d+"}, description = "Monetary amount in cents")
+        @ParameterType(value = "{cents}", regexps = {"\\d+"}, description = "Monetary amount in cents")
         int cents(String text) {
             return Integer.parseInt(text);
         }
@@ -116,9 +116,8 @@ class GlueAnnotationApiTest {
 
         ParameterType cents = SampleSteps.class.getDeclaredMethod("cents", String.class)
                 .getAnnotation(ParameterType.class);
-        assertThat(cents.value()).isEqualTo("cents");
+        assertThat(cents.value()).isEqualTo("{cents}");
         assertThat(cents.regexps()).containsExactly("\\d+");
-        assertThat(cents.placeholder()).as("{name} unless given").isEmpty();
         assertThat(cents.valueGroup()).as("the whole match unless given").isZero();
         assertThat(cents.escape()).as("no escapes unless given").isEmpty();
         assertThat(SampleSteps.class.getDeclaredMethod("onScenarioFinished", ScenarioFinished.class)

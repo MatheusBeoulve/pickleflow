@@ -720,8 +720,8 @@ class ExtendedGherkinSyntaxDocTest {
         void aVocabularyMayDeclareItsOwnNotation() {
             Map<String, Object> json = Map.of("format", 1,
                     "parameterTypes", List.of(
-                            Map.of("name", "int", "placeholder", "$int", "regexps", List.of("-?\\d+"), "type", "int"),
-                            Map.of("name", "quoted", "placeholder", "$quoted",
+                            Map.of("placeholder", "$int", "regexps", List.of("-?\\d+"), "type", "int"),
+                            Map.of("placeholder", "$quoted",
                                     "regexps", List.of("\"((?:[^\"\\\\]|\\\\.)*)\""), "valueGroup", 1, "escape", "\\",
                                     "type", "any")),
                     "stepTypes", List.of(Map.of("id", "Cart#add", "kind", "GIVEN",
@@ -732,7 +732,7 @@ class ExtendedGherkinSyntaxDocTest {
             GherkinVocabulary vocabulary = reading.vocabulary();
             assertThat(vocabulary.parameterTypes()).extracting(ParameterTypeSchema::placeholder)
                     .containsExactly("$int", "$quoted");
-            assertThat(vocabulary.parameterType("string")).as("the whole set: no defaults").isEmpty();
+            assertThat(vocabulary.parameterType("{string}")).as("the whole set: no defaults").isEmpty();
             assertThat(values(GherkinLanguage.builder().vocabulary(vocabulary).build(), ADD))
                     .containsExactly("3", "Lamp \"XL\"");
             assertThatThrownBy(() -> StepMatcher.captures(StepType.of("x", StepType.Kind.ANY, "I add $intx"),
@@ -769,9 +769,9 @@ class ExtendedGherkinSyntaxDocTest {
         @Test
         void problemsAreReportedAtTheirEntryWhenAVocabularyIsRead() {
             Vocabularies.Reading reading = Vocabularies.read(Map.of("format", 1,
-                    "parameterTypes", List.of(Map.of("name", "bad", "regexps", List.of("[oops")),
-                            Map.of("name", "code", "regexps", List.of("\\w+"), "valueGroup", 1),
-                            Map.of("name", "amount", "regexps", List.of("\\d+"))),
+                    "parameterTypes", List.of(Map.of("placeholder", "{bad}", "regexps", List.of("[oops")),
+                            Map.of("placeholder", "{code}", "regexps", List.of("\\w+"), "valueGroup", 1),
+                            Map.of("placeholder", "{amount}", "regexps", List.of("\\d+"))),
                     "stepTypes", List.of(Map.of("id", "s", "pattern", "I pay {int}"))));
 
             assertThat(reading.problems()).extracting(VocabularyProblem::path)

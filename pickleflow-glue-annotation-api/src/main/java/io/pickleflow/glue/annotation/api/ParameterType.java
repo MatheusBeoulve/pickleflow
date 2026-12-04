@@ -7,10 +7,10 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Declares a named Extended Gherkin step parameter type matching
- * {@link io.pickleflow.gherkin.model.step.ParameterTypeSchema}, converted by the annotated glue method: it takes the
- * captured text and returns the parameter's value, whose type is the method's return type, and it is called wherever
- * a step captures the parameter type's {@linkplain #placeholder() placeholder}.
+ * Declares an Extended Gherkin step parameter type matching {@link io.pickleflow.gherkin.model.step.ParameterTypeSchema},
+ * converted by the annotated glue method: it takes the captured text and returns the parameter's value, whose type is
+ * the method's return type, and it is called wherever a step captures the parameter type's
+ * {@linkplain #value() placeholder}.
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
@@ -18,14 +18,10 @@ import java.lang.annotation.Target;
 public @interface ParameterType {
 
     /**
-     * @return parameter type name referenced as {@code {name}} in step expressions; defaults to the method name when empty
+     * @return how step patterns write this parameter type, such as {@code {cents}} or {@code $cents}; it is what the
+     *         parameter type is known by
      */
-    String value() default "";
-
-    /**
-     * @return how step patterns write this parameter type, such as {@code $cents}; {@code {name}} when empty
-     */
-    String placeholder() default "";
+    String value();
 
     /**
      * @return regular expression alternatives matched by this parameter type

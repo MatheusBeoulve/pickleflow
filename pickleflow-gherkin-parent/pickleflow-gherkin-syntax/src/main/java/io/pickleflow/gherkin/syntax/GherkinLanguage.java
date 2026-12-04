@@ -904,7 +904,7 @@ public final class GherkinLanguage {
         }
 
         /**
-         * Adds a parameter type step expressions may use, in place of the one of the same name if there is one.
+         * Adds a parameter type step expressions may use, in place of the one with the same placeholder if there is one.
          *
          * @param parameterType a further parameter type
          * @return this builder
@@ -912,7 +912,7 @@ public final class GherkinLanguage {
         public Builder parameterType(ParameterTypeSchema parameterType) {
             Objects.requireNonNull(parameterType, "parameterType");
             List<ParameterTypeSchema> types = new ArrayList<>(parameterTypes);
-            types.removeIf(type -> type.name().equals(parameterType.name()));
+            types.removeIf(type -> type.placeholder().equals(parameterType.placeholder()));
             types.add(parameterType);
             this.parameterTypes = List.copyOf(types);
             return this;

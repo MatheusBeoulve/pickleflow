@@ -80,8 +80,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
 
     /**
      * @throws NullPointerException     if a component but {@code origin} is {@code null}
-     * @throws IllegalArgumentException if two tag types, step types, or parameter types share a name or id, or two
-     *                                  parameter types a placeholder
+     * @throws IllegalArgumentException if two tag types or step types share a name or id, or two parameter types a
+     *                                  placeholder
      */
     public GherkinVocabulary {
         Objects.requireNonNull(dialects, "dialects");
@@ -111,12 +111,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
                 throw new IllegalArgumentException("Duplicate step type id: " + step.id());
             }
         }
-        Set<String> paramNames = new HashSet<>();
         Set<String> placeholders = new HashSet<>();
         for (ParameterTypeSchema param : parameterTypes) {
-            if (!paramNames.add(param.name())) {
-                throw new IllegalArgumentException("Duplicate parameter type: " + param.name());
-            }
             if (!placeholders.add(param.placeholder())) {
                 throw new IllegalArgumentException("Duplicate parameter type placeholder: " + param.placeholder());
             }
@@ -204,15 +200,15 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
     }
 
     /**
-     * Returns the custom parameter type declaring {@code name}, if present.
+     * Returns the parameter type written {@code placeholder}, if there is one.
      *
-     * @param name parameter type name
+     * @param placeholder how step patterns write it, such as {@code {int}}
      * @return matching parameter type, or empty
      */
-    public Optional<ParameterTypeSchema> parameterType(String name) {
-        String wanted = Objects.requireNonNull(name, "name");
+    public Optional<ParameterTypeSchema> parameterType(String placeholder) {
+        String wanted = Objects.requireNonNull(placeholder, "placeholder");
         for (ParameterTypeSchema param : parameterTypes) {
-            if (param.name().equals(wanted)) {
+            if (param.placeholder().equals(wanted)) {
                 return Optional.of(param);
             }
         }
@@ -307,7 +303,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
         }
 
         /**
-         * Adds a parameter type, in place of the one of the same name if there is one.
+         * Adds a parameter type, in place of the one with the same placeholder if there is one.
          *
          * @param parameterType a further parameter type
          * @return this builder
@@ -315,7 +311,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
         public Builder parameterType(ParameterTypeSchema parameterType) {
             Objects.requireNonNull(parameterType, "parameterType");
             for (int i = 0; i < parameterTypes.size(); i++) {
-                if (parameterTypes.get(i).name().equals(parameterType.name())) {
+                if (parameterTypes.get(i).placeholder().equals(parameterType.placeholder())) {
                     parameterTypes.set(i, parameterType);
                     return this;
                 }

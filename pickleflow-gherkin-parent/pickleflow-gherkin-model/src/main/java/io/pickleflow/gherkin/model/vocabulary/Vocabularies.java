@@ -170,7 +170,6 @@ public final class Vocabularies {
 
     private static Map<String, Object> write(ParameterTypeSchema parameter) {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("name", parameter.name());
         data.put("placeholder", parameter.placeholder());
         data.put("regexps", parameter.regexps());
         data.put("valueGroup", parameter.valueGroup());
@@ -468,22 +467,14 @@ public final class Vocabularies {
 
         private List<ParameterTypeSchema> parameterTypes(List<?> items) {
             List<ParameterTypeSchema> params = new ArrayList<>();
-            Set<String> names = new HashSet<>();
             Set<String> placeholders = new HashSet<>();
             for (int i = 0; i < items.size(); i++) {
                 String path = "parameterTypes[" + i + "]";
                 try {
                     ParameterTypeSchema param = parameterType(items.get(i), path);
-                    if (!names.add(param.name())) {
-                        problems.add(new VocabularyProblem(VocabularyProblem.Code.DUPLICATE, path,
-                                "parameter type " + param.name() + " uses a name an earlier parameter type uses"));
-                        continue;
-                    }
                     if (!placeholders.add(param.placeholder())) {
                         problems.add(new VocabularyProblem(VocabularyProblem.Code.DUPLICATE, path,
-                                "parameter type " + param.name() + " uses the placeholder " + param.placeholder()
-                                        + " an earlier parameter type uses"));
-                        names.remove(param.name());
+                                "parameter type " + param.placeholder() + " repeats an earlier parameter type"));
                         continue;
                     }
                     params.add(param);
@@ -496,14 +487,13 @@ public final class Vocabularies {
 
         private ParameterTypeSchema parameterType(@Nullable Object item, String path) {
             Map<String, Object> data = object(item, path);
-            String name = text(data, "name", path);
-            String placeholder = optionalText(data, "placeholder", path, "{" + name + "}");
+            String placeholder = text(data, "placeholder", path);
             List<String> regexps = each(list(data, "regexps", path), path + ".regexps", (r, where) -> text(r, where));
             int valueGroup = count(data, "valueGroup", path);
             String escape = optionalText(data, "escape", path, "");
             String type = optionalText(data, "type", path, ParameterTypeSchema.ANY);
             String description = optionalText(data, "description", path, "");
-            return build(path, () -> new ParameterTypeSchema(name, placeholder, regexps, valueGroup, escape, type,
+            return build(path, () -> new ParameterTypeSchema(placeholder, regexps, valueGroup, escape, type,
                     description));
         }
 

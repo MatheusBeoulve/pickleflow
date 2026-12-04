@@ -21,9 +21,9 @@ class StepMatcherTest {
 
     /** A JBehave-like notation: {@code $name}, nothing in the defaults. */
     private static final List<ParameterTypeSchema> DOLLARS = List.of(
-            new ParameterTypeSchema("int", "$int", List.of("-?\\d+"), 0, "", "int", ""),
-            new ParameterTypeSchema("integer", "$integer", List.of("\\d+"), 0, "", "java.math.BigInteger", ""),
-            new ParameterTypeSchema("string", "$string", List.of("\"([^\"]*)\"", "<<(\\w*)>>"), 1, "",
+            new ParameterTypeSchema("$int", List.of("-?\\d+"), 0, "", "int", ""),
+            new ParameterTypeSchema("$integer", List.of("\\d+"), 0, "", "java.math.BigInteger", ""),
+            new ParameterTypeSchema("$string", List.of("\"([^\"]*)\"", "<<(\\w*)>>"), 1, "",
                     ParameterTypeSchema.ANY, ""));
 
     @Test
@@ -32,7 +32,7 @@ class StepMatcherTest {
         String text = "ana has -3 items worth .5/1e3 in 'the \\'shop\\'' or 7, at last";
 
         assertThat(StepMatcher.captures(step, DEFAULTS))
-                .containsExactly("word", "int", "float", "double", "string", "biginteger", "anonymous");
+                .containsExactly("{word}", "{int}", "{float}", "{double}", "{string}", "{biginteger}", "{}");
         assertThat(texts(step, DEFAULTS, text))
                 .containsExactly("ana", "-3", ".5", "1e3", "'the \\'shop\\''", "7", "at last");
         assertThat(values(step, DEFAULTS, text))
@@ -44,7 +44,7 @@ class StepMatcherTest {
     void aVocabularyMayWriteParametersItsOwnWay() {
         StepType step = step("I pay $int and $string");
 
-        assertThat(StepMatcher.captures(step, DOLLARS)).containsExactly("int", "string");
+        assertThat(StepMatcher.captures(step, DOLLARS)).containsExactly("$int", "$string");
         assertThat(texts(step, DOLLARS, "I pay -4 and \"cash\"")).containsExactly("-4", "\"cash\"");
         assertThat(StepMatcher.of(List.of(step), DEFAULTS).match(null, "I pay -4 and \"cash\"", 0))
                 .as("without its parameter types, $int is plain text").isEmpty();
@@ -53,10 +53,10 @@ class StepMatcherTest {
 
     @Test
     void theLongestPlaceholderWins() {
-        assertThat(StepMatcher.captures(step("$integer then $int"), DOLLARS)).containsExactly("integer", "int");
+        assertThat(StepMatcher.captures(step("$integer then $int"), DOLLARS)).containsExactly("$integer", "$int");
         List<ParameterTypeSchema> reversed = new ArrayList<>(DOLLARS);
         Collections.reverse(reversed);
-        assertThat(StepMatcher.captures(step("$integer then $int"), reversed)).containsExactly("integer", "int");
+        assertThat(StepMatcher.captures(step("$integer then $int"), reversed)).containsExactly("$integer", "$int");
         assertThat(texts(step("$int's"), DOLLARS, "7's")).as("a name ends where its letters do").containsExactly("7");
         assertThatThrownBy(() -> StepMatcher.captures(step("$intx"), DOLLARS))
                 .as("a name nothing closes reads whole").hasMessageStartingWith("Unknown parameter type '$intx'");
@@ -109,7 +109,7 @@ class StepMatcherTest {
         assertThat(StepMatcher.of(List.of(step), DOLLARS).match(null, outline, 0, true).get(0).arguments())
                 .as("an outline placeholder is its own value").extracting(arg -> arg.valueIn(outline))
                 .containsExactly("<a>", "<b>", "<c>");
-        List<ParameterTypeSchema> percent = List.of(new ParameterTypeSchema("percent", "{percent}",
+        List<ParameterTypeSchema> percent = List.of(new ParameterTypeSchema("{percent}",
                 List.of("(a|b)-(?<n>\\d+)%"), 2, "", "int", ""));
         assertThat(values(step("{percent} off"), percent, "b-15% off")).containsExactly("15");
     }
@@ -143,8 +143,10 @@ class StepMatcherTest {
     @Timeout(value = 10, unit = TimeUnit.SECONDS)
     void aRunawayRegularExpressionGivesUpInsteadOfHanging() {
         String text = "a".repeat(40) + "!";
-        StepMatcher matcher = StepMatcher.of(List.of(regex("^(a+)+$"), regex("^(a+)+!$"),
-                step("{runaway}")), List.of(ParameterTypeSchema.of("runaway", "(a|aa)+", "String")));
+        ParameterTypeSchema runaway = new ParameterTypeSchema("{runaway}", List.of("(a|aa)+"), 0, "", "String",
+                "");
+        StepMatcher matcher = StepMatcher.of(List.of(regex("^(a+)+$"), regex("^(a+)+!$"), step("{runaway}")),
+                List.of(runaway));
 
         assertThat(matcher.match(null, text, 0)).as("over budget for the runaways, matched for the sane one")
                 .extracting(match -> match.stepType().pattern()).containsExactly("^(a+)+!$");
@@ -152,8 +154,8 @@ class StepMatcherTest {
 
     @Test
     void parameterTypesMayNotShareAPlaceholder() {
-        List<ParameterTypeSchema> clash = List.of(ParameterTypeSchema.of("a", "x", "int"),
-                new ParameterTypeSchema("b", "{a}", List.of("y"), 0, "", "int", ""));
+        List<ParameterTypeSchema> clash = List.of(new ParameterTypeSchema("{a}", List.of("x"), 0, "", "int", ""),
+                new ParameterTypeSchema("{a}", List.of("y"), 0, "", "int", ""));
 
         assertThatThrownBy(() -> StepMatcher.of(List.of(step("{a}")), clash))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Two parameter types use the placeholder {a}");
@@ -206,13 +208,19 @@ class StepMatcherTest {
         assertThatThrownBy(() -> new StepMatcher.Argument("a", "", "\\\\", null, null))
                 .hasMessage("An escape is one character or none");
         assertThat(new StepMatcher.Argument("a", "", "", null, null).valueIn("anything")).isNull();
+        StepMatcher.Span all = new StepMatcher.Span(0, 9);
+        assertThat(new StepMatcher.Argument("a", "", "\\", all, all).valueIn("trailing\\"))
+                .as("a last escape stays").isEqualTo("trailing\\");
+        StepMatcher.Span seven = new StepMatcher.Span(0, 7);
+        assertThat(new StepMatcher.Argument("a", "", "", seven, seven).valueIn("a\\b\\c\\d")).as("no escape")
+                .isEqualTo("a\\b\\c\\d");
     }
 
     @Test
     void groupsInAParameterTypeDoNotShiftTheArgumentsAfterIt() {
         List<ParameterTypeSchema> types = new ArrayList<>(DEFAULTS);
-        types.add(ParameterTypeSchema.of("color", "(?<c>red|blue)(?:ish)?", "Color"));
-        types.add(ParameterTypeSchema.of("paren", "\\Q(\\E(\\w+)\\)", "String"));
+        types.add(new ParameterTypeSchema("{color}", List.of("(?<c>red|blue)(?:ish)?"), 0, "", "Color", ""));
+        types.add(new ParameterTypeSchema("{paren}", List.of("\\Q(\\E(\\w+)\\)"), 0, "", "String", ""));
 
         assertThat(texts(step("I have {color} {int}"), types, "I have redish 3")).containsExactly("redish", "3");
         assertThat(texts(step("{paren} and {int}"), types, "(x) and 4")).containsExactly("(x)", "4");
@@ -230,7 +238,7 @@ class StepMatcherTest {
         StepMatcher.Match match = matcher.match(StepKeyword.GIVEN, "3 apples", 10).get(0);
         assertThat(match.offset()).isEqualTo(10);
         assertThat(match.end()).isEqualTo(18);
-        assertThat(match.arguments()).containsExactly(new StepMatcher.Argument("int", "int", "",
+        assertThat(match.arguments()).containsExactly(new StepMatcher.Argument("{int}", "int", "",
                 new StepMatcher.Span(10, 11), new StepMatcher.Span(10, 11)));
         assertThat(matcher.match(StepKeyword.GIVEN, "3 apples", -1)).isEmpty();
         assertThat(matcher.invalidSteps()).isEmpty();
@@ -247,7 +255,7 @@ class StepMatcherTest {
 
         assertThat(StepMatcher.of(List.of(named), DEFAULTS).match(null, "2 of figs for me", 0).get(0).arguments())
                 .extracting(StepMatcher.Argument::name, StepMatcher.Argument::typeName)
-                .containsExactly(tuple("count", "Integer"), tuple("word", "String"), tuple("anonymous", "any"));
+                .containsExactly(tuple("count", "Integer"), tuple("{word}", "String"), tuple("{}", "any"));
         assertThat(StepMatcher.of(List.of(regex), DEFAULTS).match(null, "2x of figs", 0).get(0).arguments())
                 .extracting(StepMatcher.Argument::name, StepMatcher.Argument::typeName)
                 .containsExactly(tuple("count", "Integer"), tuple("arg1", ""));

@@ -661,13 +661,11 @@ test("supports stepTypes and parameterTypes as plain data for diagnostics, highl
   // the whole set step patterns may use, written its own way: no {int} unless listed
   vocab.parameterTypes = [
     {
-      name: "int",
       placeholder: "$int",
       regexps: ["-?\\d+"],
       type: "int"
     },
     {
-      name: "color",
       placeholder: "$color",
       regexps: ["red", "green|blue"],
       type: "Color",
