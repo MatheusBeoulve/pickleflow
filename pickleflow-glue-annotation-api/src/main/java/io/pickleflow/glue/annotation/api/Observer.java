@@ -11,6 +11,11 @@ import java.lang.annotation.Target;
  * type. Listeners observe the whole run; {@link Where} does not apply, and a listener interested in some scenarios
  * reads them from the event. The glue object it runs on is the run's own, of the outermost scope.
  *
+ * <pre>{@code
+ * @Observer
+ * void onFinished(... event) { ... }
+ * }</pre>
+ *
  * @since 0.1.0
  */
 @Documented

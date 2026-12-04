@@ -11,6 +11,8 @@ import java.lang.annotation.Target;
  * converting it into the annotated parameter, for tables written with their headers down the first column.
  *
  * <pre>{@code
+ * record Customer(String name, String email) {}
+ *
  * @Step("a customer")
  * void customer(@Transpose Customer customer) { ... }
  * }</pre>

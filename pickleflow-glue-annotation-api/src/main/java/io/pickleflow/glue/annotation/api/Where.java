@@ -18,6 +18,29 @@ import java.lang.annotation.Target;
  * <p>Combines via logical {@code AND} with any {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag annotations
  * declared alongside it, and with the expressions of the method's class and package.</p>
  *
+ * <pre>{@code
+ * @Where("@payments")
+ * class PaymentSteps {
+ *
+ *     @When("the shopper pays by card")
+ *     void payByCard() { ... }
+ *
+ *     @Where("NOT @offline")
+ *     @Around(scope = "scenario")
+ *     void withGateway(... scenario) throws Throwable { ... }
+ * }
+ * }</pre>
+ *
+ * <p>Can be meta-annotated, to name a filter used often:</p>
+ *
+ * <pre>{@code
+ * @Where("@smoke AND NOT @wip")
+ * @Retention(RetentionPolicy.RUNTIME)
+ * @Target({ElementType.TYPE, ElementType.METHOD})
+ * public @interface Smoke {
+ * }
+ * }</pre>
+ *
  * @since 0.1.0
  */
 @Documented

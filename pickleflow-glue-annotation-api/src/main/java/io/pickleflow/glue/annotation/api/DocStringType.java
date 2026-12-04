@@ -11,7 +11,20 @@ import java.lang.annotation.Target;
  * types (for example {@code "json"}, {@code "application/json"}, {@code "xml"}) into its return type: it takes the
  * DocString's body as a {@link String} and is called for every step whose bound method takes that type as its trailing
  * argument. Without content types it converts the DocStrings written without one. Two methods converting one content
- * type into one type are an error.
+ * type into one type are an error. An instance method runs on the glue object of the scenario's lifetime, as the steps
+ * do; a static method needs none.
+ *
+ * <pre>{@code
+ * record Order(String sku, int quantity) {}
+ *
+ * @DocStringType({"json", "application/json"})
+ * Order order(String body) {
+ *     return mapper.readValue(body, Order.class);
+ * }
+ *
+ * @When("the shopper submits the order:")
+ * void submit(Order order) { ... }
+ * }</pre>
  *
  * @since 0.1.0
  */

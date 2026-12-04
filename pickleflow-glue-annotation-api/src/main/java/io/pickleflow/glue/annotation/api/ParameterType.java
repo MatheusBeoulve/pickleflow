@@ -13,13 +13,24 @@ import java.lang.annotation.Target;
  * {@linkplain #valueGroup() value group} with its {@linkplain #escape() escapes} dropped, and returns the parameter's
  * value, whose type is the method's return type. A placeholder a
  * {@linkplain io.pickleflow.gherkin.model.step.ParameterTypeSchema#defaults() built-in parameter type} has, such as
- * {@code {int}}, replaces that type; two methods declaring one placeholder are an error.
+ * {@code {int}}, replaces that type; two methods declaring one placeholder are an error. An instance method runs on the
+ * glue object of the scenario's lifetime, as the steps do; a static method needs none.
  *
  * <pre>{@code
  * @ParameterType(value = "{cents}", regexps = "\\d+")
  * long cents(String value) {
  *     return Long.parseLong(value);
  * }
+ *
+ * record Product(String code) {}
+ *
+ * @ParameterType(value = "{sku}", regexps = "SKU-(\\w+)", valueGroup = 1, description = "A product, as SKU-code")
+ * Product sku(String code) {
+ *     return new Product(code);
+ * }
+ *
+ * @Given("{sku} costs {cents}")
+ * void price(Product product, long cents) { ... }
  * }</pre>
  *
  * @since 0.1.0

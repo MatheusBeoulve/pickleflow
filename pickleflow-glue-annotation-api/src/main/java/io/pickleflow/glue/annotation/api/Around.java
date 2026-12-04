@@ -27,7 +27,7 @@ import java.lang.annotation.Target;
  *
  * @AroundScenario
  * @Where("@db")
- * void inTransaction(Execution scenario) throws Throwable {
+ * void inTransaction(... scenario) throws Throwable {
  *     try (var tx = database.begin()) {
  *         scenario.proceed();
  *     }

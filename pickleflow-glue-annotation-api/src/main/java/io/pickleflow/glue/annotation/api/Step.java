@@ -13,10 +13,22 @@ import java.lang.annotation.Target;
 /**
  * Binds a Java method to a step definition ({@link StepType}): the steps its pattern matches run the method.
  *
+ * <pre>{@code
+ * @Step("I have {int} items in my cart")
+ * void itemsInCart(int count) { ... }
+ *
+ * @Step(value = "^the total is (\\d+)\\.(\\d{2})$", patternKind = StepType.PatternKind.REGEX)
+ * void total(int units, int cents) { ... }
+ *
+ * @Step("the shopper registers:")
+ * void register(DataTable details) { ... }
+ * }</pre>
+ *
  * <p>The method takes one parameter per capture of the pattern, in order (a placeholder of a step expression, or an
  * outermost capturing group of a regular expression), and may take one more, last, for the step's
  * {@link io.pickleflow.gherkin.model.DataTable DataTable} or {@link io.pickleflow.gherkin.model.DocString DocString},
- * which a parameter of that very type takes as it is.</p>
+ * which a parameter of that very type takes as it is. What it returns is ignored. An instance method runs on the glue
+ * object of the scenario's lifetime, so the steps of one scenario share its fields; a static method needs none.</p>
  *
  * <p>A capture of a parameter type a {@link ParameterType} method declares is converted by that method; a capture of a
  * {@linkplain ParameterTypeSchema#defaults() built-in parameter type}, such as {@code {int}} or {@code {string}},
@@ -26,25 +38,22 @@ import java.lang.annotation.Target;
  * ({@linkplain ParameterTypeSchema#ANY any}, as {@code {}} does). A {@link String} parameter takes a captured value as
  * it is.</p>
  *
- * <p>Can be meta-annotated, to compose an annotation for a kind of step, whose attributes override this one's by
- * {@link io.pickleflow.annotation.api.AliasFor @AliasFor}:</p>
+ * <p>{@link Given}, {@link When} and {@link Then} compose it for one keyword each. Other annotations compose it the
+ * same way, their attributes overriding its by {@link io.pickleflow.annotation.api.AliasFor @AliasFor}:</p>
  *
  * <pre>{@code
- * @Step(kind = StepType.Kind.GIVEN)
+ * @Step(kind = StepType.Kind.GIVEN, description = "Sets the world up")
  * @Retention(RetentionPolicy.RUNTIME)
  * @Target(ElementType.METHOD)
- * public @interface Given {
+ * public @interface Arrange {
  *     @AliasFor(annotation = Step.class)
  *     String value();
  * }
- *
- * @Given("a cart worth {cents}")
- * void seedCart(long cents) { ... }
  * }</pre>
  *
  * <p>With {@link Where} or {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag annotations on the method, its class
- * or its package, the step binds only in the scenarios they match. {@link Deprecated @Deprecated} on the method
- * deprecates the step.</p>
+ * or its package, the step binds only in the scenarios they match. A non-empty {@link #deprecated()} deprecates the
+ * step, as {@link Deprecated @Deprecated} on the method does without a reason.</p>
  *
  * @since 0.1.0
  */
@@ -76,6 +85,11 @@ public @interface Step {
      * @return a human-readable description of the step
      */
     String description() default "";
+
+    /**
+     * @return why the step is deprecated and what to use instead; empty, the default, when it is not
+     */
+    String deprecated() default "";
 
     /** Container annotation for repeated {@link Step} bindings on the same method or annotation type. */
     @Documented
