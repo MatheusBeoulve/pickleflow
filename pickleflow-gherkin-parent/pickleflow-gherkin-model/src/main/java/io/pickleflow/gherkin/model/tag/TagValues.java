@@ -19,8 +19,9 @@ import java.util.Set;
  *
  * <p>A tag's single or {@code value} entry ({@code @Priority(2)}) feeds the {@code value} attribute, or the only
  * attribute of a type that declares just one. Values become <em>plain values</em>: {@link String} for text and class
- * names, {@link Character}, {@link Boolean}, the boxed number of the attribute's kind (exact: a value that does not fit
- * fails), the declared name of an enum constant (matched ignoring case, optionally qualified), a
+ * names, {@link Character} for exactly one character, {@link Boolean}, the boxed number of the attribute's kind (exact: a
+ * value that does not fit fails), the declared name of an enum constant (matched ignoring case, optionally qualified by
+ * the enum's name, as {@code Mode.READ} or {@code com.example.Mode.READ}), a
  * {@code Map<String, Object>} of plain values for a nested {@code { ... }} object, and a {@link List} for an array.</p>
  *
  * @since 0.1.0
@@ -223,15 +224,19 @@ public final class TagValues {
         if (text.length() == 1) {
             return text.charAt(0);
         }
-        String trimmed = text.trim();
-        if (trimmed.length() == 1) {
-            return trimmed.charAt(0);
-        }
         throw new IllegalArgumentException("expected single character, got '" + text + "'");
     }
 
     private static String constant(String text, AttributeType type) {
-        String constant = text.contains(".") ? text.substring(text.lastIndexOf('.') + 1) : text;
+        int dot = text.lastIndexOf('.');
+        String constant = text.substring(dot + 1);
+        if (dot >= 0) {
+            String qualifier = text.substring(0, dot);
+            if (!qualifier.equals(type.name()) && !qualifier.endsWith("." + type.name())) {
+                throw new IllegalArgumentException(
+                        "No enum constant " + type.name() + "." + constant + " in " + qualifier);
+            }
+        }
         for (String declared : type.constants()) {
             if (declared.equalsIgnoreCase(constant)) {
                 return declared;
