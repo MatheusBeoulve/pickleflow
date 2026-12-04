@@ -27,6 +27,10 @@ public record StepNode(
         int column
 ) implements Located {
 
+    /**
+     * Fills what is missing: a {@code null} keyword becomes {@link StepKeyword#GIVEN}, a {@code null} text empty, a
+     * line below 1 becomes 1 and a negative column 0.
+     */
     public StepNode {
         keyword = keyword != null ? keyword : StepKeyword.GIVEN;
         text = text != null ? text : "";
@@ -154,31 +158,55 @@ public record StepNode(
 
         private Builder() {}
 
+        /**
+         * @param keyword the canonical keyword
+         * @return this builder
+         */
         public Builder keyword(StepKeyword keyword) {
             this.keyword = keyword;
             return this;
         }
 
+        /**
+         * @param rawKeyword the keyword as written, such as {@code Dado} or {@code *}, or {@code null}
+         * @return this builder
+         */
         public Builder rawKeyword(@Nullable String rawKeyword) {
             this.rawKeyword = rawKeyword;
             return this;
         }
 
+        /**
+         * @param text the step text without the keyword
+         * @return this builder
+         */
         public Builder text(String text) {
             this.text = text;
             return this;
         }
 
+        /**
+         * @param dataTable the step's table, or {@code null} for none
+         * @return this builder
+         */
         public Builder dataTable(@Nullable DataTable dataTable) {
             this.dataTable = dataTable;
             return this;
         }
 
+        /**
+         * @param docString the step's DocString, or {@code null} for none
+         * @return this builder
+         */
         public Builder docString(@Nullable DocString docString) {
             this.docString = docString;
             return this;
         }
 
+        /**
+         * @param line the 1-based line of the step
+         * @return this builder
+         */
         public Builder line(int line) {
             this.line = line;
             return this;
@@ -193,6 +221,7 @@ public record StepNode(
             return this;
         }
 
+        /** @return the step */
         public StepNode build() {
             return new StepNode(keyword, rawKeyword, text, dataTable, docString, line, column);
         }

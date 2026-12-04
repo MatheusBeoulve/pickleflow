@@ -42,6 +42,7 @@ public record KindQueryExpression(Kind kind) implements QueryExpression {
         }
     }
 
+    /** @throws NullPointerException if {@code kind} is {@code null} */
     public KindQueryExpression {
         Objects.requireNonNull(kind, "kind must not be null");
     }

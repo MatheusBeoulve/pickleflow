@@ -28,32 +28,66 @@ public final class TagCondition<Q> {
         this.filter = filter;
     }
 
-    /** The tag's value equals {@code value}. */
+    /**
+     * The tag's value equals {@code value}.
+     *
+     * @param value the value it must have, compared as the Query Language compares
+     * @return the query, now also keeping only what carries such a tag
+     */
     public Q hasValue(Object value) {
         return add(TagQueryExpression.value(tagName, TagOperator.EQUALS, text(value))::matchesTag);
     }
 
-    /** The tag's {@code attribute} equals {@code value}. */
+    /**
+     * The tag's {@code attribute} equals {@code value}.
+     *
+     * @param attribute the attribute's name, or a dotted path into nested tags
+     * @param value     the value it must have, compared as the Query Language compares
+     * @return the query, now also keeping only what carries such a tag
+     */
     public Q hasAttribute(String attribute, Object value) {
         return add(TagQueryExpression.attribute(tagName, attribute, TagOperator.EQUALS, text(value))::matchesTag);
     }
 
-    /** The tag's {@code attribute} contains a match of {@code regex}. */
+    /**
+     * The tag's {@code attribute} contains a match of {@code regex}.
+     *
+     * @param attribute the attribute's name, or a dotted path into nested tags
+     * @param regex     a regular expression the attribute's value must contain a match of
+     * @return the query, now also keeping only what carries such a tag
+     */
     public Q attributeMatches(String attribute, String regex) {
         return add(TagQueryExpression.attribute(tagName, attribute, TagOperator.MATCHES, regex)::matchesTag);
     }
 
-    /** The tag's {@code attribute} is a number greater than {@code min}. */
+    /**
+     * The tag's {@code attribute} is a number greater than {@code min}.
+     *
+     * @param attribute the attribute's name, or a dotted path into nested tags
+     * @param min       the number the attribute must exceed
+     * @return the query, now also keeping only what carries such a tag
+     */
     public Q attributeGreaterThan(String attribute, double min) {
         return add(TagQueryExpression.attribute(tagName, attribute, TagOperator.GREATER, number(min))::matchesTag);
     }
 
-    /** The tag's {@code attribute} is a number less than {@code max}. */
+    /**
+     * The tag's {@code attribute} is a number less than {@code max}.
+     *
+     * @param attribute the attribute's name, or a dotted path into nested tags
+     * @param max       the number the attribute must stay below
+     * @return the query, now also keeping only what carries such a tag
+     */
     public Q attributeLessThan(String attribute, double max) {
         return add(TagQueryExpression.attribute(tagName, attribute, TagOperator.LESS, number(max))::matchesTag);
     }
 
-    /** The tag satisfies {@code predicate}. */
+    /**
+     * The tag satisfies {@code predicate}.
+     *
+     * @param predicate a test of the tag
+     * @return the query, now also keeping only what carries such a tag
+     */
     public Q matching(Predicate<Tag> predicate) {
         Objects.requireNonNull(predicate, "predicate must not be null");
         return add(tag -> tag.matchesName(tagName) && predicate.test(tag));

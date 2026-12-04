@@ -24,6 +24,10 @@ public record Background(
         int column
 ) implements Located {
 
+    /**
+     * Fills what is missing: a {@code null} name, description or step list becomes empty, a line below 1 becomes 1 and
+     * a negative column 0.
+     */
     public Background {
         name = name != null ? name : "";
         description = description != null ? description : "";
@@ -79,16 +83,28 @@ public record Background(
 
         private Builder() {}
 
+        /**
+         * @param name the background's name, empty for none
+         * @return this builder
+         */
         public Builder name(String name) {
             this.name = name;
             return this;
         }
 
+        /**
+         * @param description the description lines under the header
+         * @return this builder
+         */
         public Builder description(String description) {
             this.description = description;
             return this;
         }
 
+        /**
+         * @param steps the steps, replacing any given before; {@code null} ones are left out
+         * @return this builder
+         */
         public Builder steps(List<StepNode> steps) {
             this.steps.clear();
             if (steps != null) {
@@ -97,6 +113,10 @@ public record Background(
             return this;
         }
 
+        /**
+         * @param step a step to add after the others; {@code null} adds nothing
+         * @return this builder
+         */
         public Builder addStep(StepNode step) {
             if (step != null) {
                 this.steps.add(step);
@@ -104,6 +124,10 @@ public record Background(
             return this;
         }
 
+        /**
+         * @param line the 1-based line of the header
+         * @return this builder
+         */
         public Builder line(int line) {
             this.line = line;
             return this;
@@ -118,6 +142,7 @@ public record Background(
             return this;
         }
 
+        /** @return the background */
         public Background build() {
             return new Background(name, description, steps, line, column);
         }

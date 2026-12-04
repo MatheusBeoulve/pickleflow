@@ -26,6 +26,8 @@ import java.util.function.UnaryOperator;
 /**
  * Immutable {@link GherkinDocument} handle exported to JavaScript by {@link GherkinSession#document(String)} and wrapped
  * with a fluent handle API in {@code pickleflow-gherkin.mjs}.
+ *
+ * @since 0.1.0
  */
 public final class WasmDocument {
 
@@ -62,22 +64,60 @@ public final class WasmDocument {
 
     // ── Selector resolution & validation ──────────────────────────────────────
 
+    /**
+     * Finds the feature a JavaScript selector names.
+     *
+     * @param selector an index, or a name, as the JavaScript handles take them
+     * @return the index it selects
+     * @throws GherkinException        if a coordinate or selector names nothing in the document
+     * @throws IllegalArgumentException if the selector is neither an index nor a name
+     */
     @JSExport
     public int resolveFeature(@Nullable JSObject selector) {
         return resolveIndex(doc.tree().root().nodes(NodeKind.FEATURE), selector, "feature");
     }
 
+    /**
+     * Finds the rule of a feature a JavaScript selector names.
+     *
+     * @param featureIndex the feature's index in the document
+     * @param selector     an index, or a name, as the JavaScript handles take them
+     * @return the index it selects
+     * @throws GherkinException        if a coordinate or selector names nothing in the document
+     * @throws IllegalArgumentException if the selector is neither an index nor a name
+     */
     @JSExport
     public int resolveRule(int featureIndex, @Nullable JSObject selector) {
         return resolveIndex(featureNode(featureIndex).nodes(NodeKind.RULE), selector, "rule");
     }
 
+    /**
+     * Finds the scenario a JavaScript selector names, in a rule or, with no rule, in the feature.
+     *
+     * @param featureIndex the feature's index in the document
+     * @param ruleIndex    the rule's index in the feature, or {@code -1} for the feature itself
+     * @param selector     an index, or a name, as the JavaScript handles take them
+     * @return the index it selects
+     * @throws GherkinException        if a coordinate or selector names nothing in the document
+     * @throws IllegalArgumentException if the selector is neither an index nor a name
+     */
     @JSExport
     public int resolveScenario(int featureIndex, int ruleIndex, @Nullable JSObject selector) {
         return resolveIndex(scenarioContainerNode(featureIndex, ruleIndex).nodes(NodeKind.SCENARIO), selector,
                 "scenario");
     }
 
+    /**
+     * Finds the Examples of a scenario a JavaScript selector names.
+     *
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param selector      an index, or a name, as the JavaScript handles take them
+     * @return the index it selects
+     * @throws GherkinException        if a coordinate or selector names nothing in the document
+     * @throws IllegalArgumentException if the selector is neither an index nor a name
+     */
     @JSExport
     public int resolveExamples(int featureIndex, int ruleIndex, int scenarioIndex, @Nullable JSObject selector) {
         SyntaxNode scenario = childAt(scenarioContainerNode(featureIndex, ruleIndex), NodeKind.SCENARIO,
@@ -85,11 +125,27 @@ public final class WasmDocument {
         return resolveIndex(scenario.nodes(NodeKind.EXAMPLES), selector, "examples");
     }
 
+    /**
+     * Checks that the feature, or the rule, has a Background, so an edit of it fails before its callback runs.
+     *
+     * @param featureIndex the feature's index in the document
+     * @param ruleIndex    the rule's index in the feature, or {@code -1} for the feature itself
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public void checkBackground(int featureIndex, int ruleIndex) {
         backgroundNode(featureIndex, ruleIndex);
     }
 
+    /**
+     * Checks that the step exists, so an edit of it fails before its callback runs.
+     *
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature, or {@code -1} for the Background
+     * @param stepIndex     the step's index
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public void checkStep(int featureIndex, int ruleIndex, int scenarioIndex, int stepIndex) {
         SyntaxNode container = scenarioIndex < 0
@@ -101,17 +157,35 @@ public final class WasmDocument {
 
     // ── Feature edits ─────────────────────────────────────────────────────────
 
+    /**
+     * @param featureIndex the feature's index in the document
+     * @param name         the new name
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument renameFeature(int featureIndex, String name) {
         return new WasmDocument(doc.editFeature(featureIndex, f -> f.rename(name)));
     }
 
+    /**
+     * @param selector an index, or a name, as the JavaScript handles take them
+     * @return the edited document
+     * @throws GherkinException        if a coordinate or selector names nothing in the document
+     * @throws IllegalArgumentException if the selector is neither an index nor a name
+     */
     @JSExport
     public WasmDocument removeFeature(@Nullable JSObject selector) {
         int index = resolveFeature(selector);
         return new WasmDocument(doc.removeFeature(index));
     }
 
+    /**
+     * @param featureIndex the feature's index in the document
+     * @param tag          a tag as text, such as {@code @smoke}, or as an object of its name and attributes
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument addFeatureTag(int featureIndex, @Nullable JSObject tag) {
         return new WasmDocument(doc.editFeature(featureIndex, f -> {
@@ -120,6 +194,12 @@ public final class WasmDocument {
         }));
     }
 
+    /**
+     * @param featureIndex the feature's index in the document
+     * @param tag          a tag as text, such as {@code @smoke}, or as an object of its name and attributes
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument putFeatureTag(int featureIndex, @Nullable JSObject tag) {
         return new WasmDocument(doc.editFeature(featureIndex, f -> {
@@ -128,6 +208,12 @@ public final class WasmDocument {
         }));
     }
 
+    /**
+     * @param featureIndex the feature's index in the document
+     * @param name         the tag's name, with or without {@code @}
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument removeFeatureTag(int featureIndex, String name) {
         return new WasmDocument(doc.editFeature(featureIndex, f -> f.removeTag(name)));
@@ -135,17 +221,38 @@ public final class WasmDocument {
 
     // ── Rule edits ────────────────────────────────────────────────────────────
 
+    /**
+     * @param featureIndex the feature's index in the document
+     * @param ruleIndex    the rule's index in the feature, or {@code -1} for the feature itself
+     * @param name         the new name
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument renameRule(int featureIndex, int ruleIndex, String name) {
         return editRuleAt(featureIndex, ruleIndex, r -> r.rename(name));
     }
 
+    /**
+     * @param featureIndex the feature's index in the document
+     * @param selector     an index, or a name, as the JavaScript handles take them
+     * @return the edited document
+     * @throws GherkinException        if a coordinate or selector names nothing in the document
+     * @throws IllegalArgumentException if the selector is neither an index nor a name
+     */
     @JSExport
     public WasmDocument removeRule(int featureIndex, @Nullable JSObject selector) {
         int index = resolveRule(featureIndex, selector);
         return new WasmDocument(doc.editFeature(featureIndex, f -> f.removeRule(index)));
     }
 
+    /**
+     * @param featureIndex the feature's index in the document
+     * @param ruleIndex    the rule's index in the feature, or {@code -1} for the feature itself
+     * @param tag          a tag as text, such as {@code @smoke}, or as an object of its name and attributes
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument addRuleTag(int featureIndex, int ruleIndex, @Nullable JSObject tag) {
         return editRuleAt(featureIndex, ruleIndex, r -> {
@@ -154,6 +261,13 @@ public final class WasmDocument {
         });
     }
 
+    /**
+     * @param featureIndex the feature's index in the document
+     * @param ruleIndex    the rule's index in the feature, or {@code -1} for the feature itself
+     * @param tag          a tag as text, such as {@code @smoke}, or as an object of its name and attributes
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument putRuleTag(int featureIndex, int ruleIndex, @Nullable JSObject tag) {
         return editRuleAt(featureIndex, ruleIndex, r -> {
@@ -162,6 +276,13 @@ public final class WasmDocument {
         });
     }
 
+    /**
+     * @param featureIndex the feature's index in the document
+     * @param ruleIndex    the rule's index in the feature, or {@code -1} for the feature itself
+     * @param name         the tag's name, with or without {@code @}
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument removeRuleTag(int featureIndex, int ruleIndex, String name) {
         return editRuleAt(featureIndex, ruleIndex, r -> r.removeTag(name));
@@ -169,11 +290,26 @@ public final class WasmDocument {
 
     // ── Background edits ──────────────────────────────────────────────────────
 
+    /**
+     * @param featureIndex the feature's index in the document
+     * @param ruleIndex    the rule's index in the feature, or {@code -1} for the feature itself
+     * @param name         the new name
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument renameBackground(int featureIndex, int ruleIndex, String name) {
         return editBackgroundAt(featureIndex, ruleIndex, b -> b.rename(name));
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param stepOrKeyword a step object, or the keyword of a step to write
+     * @param text          the step's text when {@code stepOrKeyword} is a keyword
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument addBackgroundStep(int featureIndex, int ruleIndex, @Nullable JSObject stepOrKeyword,
                                           @Nullable String text) {
@@ -181,6 +317,13 @@ public final class WasmDocument {
                 b -> b.addStep(ModelMapper.parseStep(stepOrKeyword, text)));
     }
 
+    /**
+     * @param featureIndex the feature's index in the document
+     * @param ruleIndex    the rule's index in the feature, or {@code -1} for the feature itself
+     * @param stepIndex    the step's index
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument removeBackgroundStep(int featureIndex, int ruleIndex, int stepIndex) {
         return editBackgroundAt(featureIndex, ruleIndex, b -> b.removeStep(stepIndex));
@@ -188,11 +331,27 @@ public final class WasmDocument {
 
     // ── Scenario edits ────────────────────────────────────────────────────────
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param name          the new name
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument renameScenario(int featureIndex, int ruleIndex, int scenarioIndex, String name) {
         return editScenarioAt(featureIndex, ruleIndex, scenarioIndex, s -> s.rename(name));
     }
 
+    /**
+     * @param featureIndex the feature's index in the document
+     * @param ruleIndex    the rule's index in the feature, or {@code -1} for the feature itself
+     * @param selector     an index, or a name, as the JavaScript handles take them
+     * @return the edited document
+     * @throws GherkinException        if a coordinate or selector names nothing in the document
+     * @throws IllegalArgumentException if the selector is neither an index nor a name
+     */
     @JSExport
     public WasmDocument removeScenario(int featureIndex, int ruleIndex, @Nullable JSObject selector) {
         int index = resolveScenario(featureIndex, ruleIndex, selector);
@@ -202,6 +361,14 @@ public final class WasmDocument {
         return editRuleAt(featureIndex, ruleIndex, r -> r.removeScenario(index));
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param tag           a tag as text, such as {@code @smoke}, or as an object of its name and attributes
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument addScenarioTag(int featureIndex, int ruleIndex, int scenarioIndex, @Nullable JSObject tag) {
         return editScenarioAt(featureIndex, ruleIndex, scenarioIndex, s -> {
@@ -210,6 +377,14 @@ public final class WasmDocument {
         });
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param tag           a tag as text, such as {@code @smoke}, or as an object of its name and attributes
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument putScenarioTag(int featureIndex, int ruleIndex, int scenarioIndex, @Nullable JSObject tag) {
         return editScenarioAt(featureIndex, ruleIndex, scenarioIndex, s -> {
@@ -218,11 +393,28 @@ public final class WasmDocument {
         });
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param name          the tag's name, with or without {@code @}
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument removeScenarioTag(int featureIndex, int ruleIndex, int scenarioIndex, String name) {
         return editScenarioAt(featureIndex, ruleIndex, scenarioIndex, s -> s.removeTag(name));
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param stepOrKeyword a step object, or the keyword of a step to write
+     * @param text          the step's text when {@code stepOrKeyword} is a keyword
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument addScenarioStep(int featureIndex, int ruleIndex, int scenarioIndex,
                                         @Nullable JSObject stepOrKeyword, @Nullable String text) {
@@ -230,6 +422,14 @@ public final class WasmDocument {
                 s -> s.addStep(ModelMapper.parseStep(stepOrKeyword, text)));
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param stepIndex     the step's index
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument removeScenarioStep(int featureIndex, int ruleIndex, int scenarioIndex, int stepIndex) {
         return editScenarioAt(featureIndex, ruleIndex, scenarioIndex, s -> s.removeStep(stepIndex));
@@ -237,23 +437,61 @@ public final class WasmDocument {
 
     // ── Step edits (shared between Background and Scenario) ───────────────────
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param stepIndex     the step's index
+     * @param keyword       the keyword as written, such as {@code And}
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument setStepKeyword(int featureIndex, int ruleIndex, int scenarioIndex, int stepIndex,
                                        String keyword) {
         return editStepAt(featureIndex, ruleIndex, scenarioIndex, stepIndex, st -> st.setKeyword(keyword));
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param stepIndex     the step's index
+     * @param text          the step's text
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument setStepText(int featureIndex, int ruleIndex, int scenarioIndex, int stepIndex, String text) {
         return editStepAt(featureIndex, ruleIndex, scenarioIndex, stepIndex, st -> st.setText(text));
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param stepIndex     the step's index
+     * @param row           the row's index
+     * @param column        the column's index
+     * @param value         the cell's new text
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument setStepCell(int featureIndex, int ruleIndex, int scenarioIndex, int stepIndex,
                                     int row, int column, String value) {
         return editStepAt(featureIndex, ruleIndex, scenarioIndex, stepIndex, st -> st.setCell(row, column, value));
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param stepIndex     the step's index
+     * @param cells         the new row's cells
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument addStepRow(int featureIndex, int ruleIndex, int scenarioIndex, int stepIndex,
                                    @Nullable JSObject cells) {
@@ -261,6 +499,15 @@ public final class WasmDocument {
                 st -> st.addRow(JsData.asStringList(cells, "'cells'")));
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param stepIndex     the step's index
+     * @param row           the row's index
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument removeStepRow(int featureIndex, int ruleIndex, int scenarioIndex, int stepIndex, int row) {
         return editStepAt(featureIndex, ruleIndex, scenarioIndex, stepIndex, st -> st.removeRow(row));
@@ -268,12 +515,30 @@ public final class WasmDocument {
 
     // ── Examples edits ────────────────────────────────────────────────────────
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param examplesIndex the Examples' index in the scenario
+     * @param name          the new name
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument renameExamples(int featureIndex, int ruleIndex, int scenarioIndex, int examplesIndex,
                                        String name) {
         return editExamplesAt(featureIndex, ruleIndex, scenarioIndex, examplesIndex, ex -> ex.rename(name));
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param selector      an index, or a name, as the JavaScript handles take them
+     * @return the edited document
+     * @throws GherkinException        if a coordinate or selector names nothing in the document
+     * @throws IllegalArgumentException if the selector is neither an index nor a name
+     */
     @JSExport
     public WasmDocument removeExamples(int featureIndex, int ruleIndex, int scenarioIndex,
                                        @Nullable JSObject selector) {
@@ -281,6 +546,15 @@ public final class WasmDocument {
         return editScenarioAt(featureIndex, ruleIndex, scenarioIndex, s -> s.removeExamples(index));
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param examplesIndex the Examples' index in the scenario
+     * @param tag           a tag as text, such as {@code @smoke}, or as an object of its name and attributes
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument addExamplesTag(int featureIndex, int ruleIndex, int scenarioIndex, int examplesIndex,
                                        @Nullable JSObject tag) {
@@ -290,6 +564,15 @@ public final class WasmDocument {
         });
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param examplesIndex the Examples' index in the scenario
+     * @param tag           a tag as text, such as {@code @smoke}, or as an object of its name and attributes
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument putExamplesTag(int featureIndex, int ruleIndex, int scenarioIndex, int examplesIndex,
                                        @Nullable JSObject tag) {
@@ -299,12 +582,32 @@ public final class WasmDocument {
         });
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param examplesIndex the Examples' index in the scenario
+     * @param name          the tag's name, with or without {@code @}
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument removeExamplesTag(int featureIndex, int ruleIndex, int scenarioIndex, int examplesIndex,
                                           String name) {
         return editExamplesAt(featureIndex, ruleIndex, scenarioIndex, examplesIndex, ex -> ex.removeTag(name));
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param examplesIndex the Examples' index in the scenario
+     * @param row           the data row's index, not counting the header
+     * @param column        the column's index
+     * @param value         the cell's new text
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument setExamplesCell(int featureIndex, int ruleIndex, int scenarioIndex, int examplesIndex,
                                         int row, int column, String value) {
@@ -312,6 +615,15 @@ public final class WasmDocument {
                 ex -> ex.setCell(row, column, value));
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param examplesIndex the Examples' index in the scenario
+     * @param cells         the new row's cells, one per column
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument addExamplesRow(int featureIndex, int ruleIndex, int scenarioIndex, int examplesIndex,
                                        @Nullable JSObject cells) {
@@ -319,6 +631,15 @@ public final class WasmDocument {
                 ex -> ex.addRow(JsData.asStringList(cells, "'cells'")));
     }
 
+    /**
+     * @param featureIndex  the feature's index in the document
+     * @param ruleIndex     the rule's index in the feature, or {@code -1} for the feature itself
+     * @param scenarioIndex the scenario's index in its rule or feature
+     * @param examplesIndex the Examples' index in the scenario
+     * @param row           the data row's index, not counting the header
+     * @return the edited document
+     * @throws GherkinException if a coordinate names nothing in the document
+     */
     @JSExport
     public WasmDocument removeExamplesRow(int featureIndex, int ruleIndex, int scenarioIndex, int examplesIndex,
                                           int row) {

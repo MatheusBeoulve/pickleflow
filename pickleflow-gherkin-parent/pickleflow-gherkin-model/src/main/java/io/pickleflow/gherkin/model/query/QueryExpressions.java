@@ -4,6 +4,8 @@ import java.util.Objects;
 
 /**
  * Logical combinations of {@link QueryExpression}s, rendering as the query text that reads them back.
+ *
+ * @since 0.1.0
  */
 public final class QueryExpressions {
 

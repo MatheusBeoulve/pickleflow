@@ -19,6 +19,7 @@ import java.util.Objects;
  */
 public record DataTable(List<List<String>> rows) {
 
+    /** Copies the rows, reading {@code null} rows, or no rows, as empty. */
     public DataTable {
         if (rows == null || rows.isEmpty()) {
             rows = List.of();
@@ -229,6 +230,10 @@ public record DataTable(List<List<String>> rows) {
 
         private Builder() {}
 
+        /**
+         * @param rows the rows, replacing any given before; {@code null} ones are left out
+         * @return this builder
+         */
         public Builder rows(List<List<String>> rows) {
             this.rows.clear();
             if (rows != null) {
@@ -241,6 +246,10 @@ public record DataTable(List<List<String>> rows) {
             return this;
         }
 
+        /**
+         * @param row a row to add after the others; {@code null} adds nothing
+         * @return this builder
+         */
         public Builder addRow(List<String> row) {
             if (row != null) {
                 this.rows.add(new ArrayList<>(row));
@@ -248,6 +257,10 @@ public record DataTable(List<List<String>> rows) {
             return this;
         }
 
+        /**
+         * @param cells the cells of a row to add after the others
+         * @return this builder
+         */
         public Builder addRow(String... cells) {
             if (cells != null) {
                 this.rows.add(new ArrayList<>(Arrays.asList(cells)));
@@ -255,6 +268,7 @@ public record DataTable(List<List<String>> rows) {
             return this;
         }
 
+        /** @return the table */
         public DataTable build() {
             return new DataTable(rows);
         }

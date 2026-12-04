@@ -36,6 +36,10 @@ public record Scenario(
         @Nullable ExampleRow origin
 ) implements Located {
 
+    /**
+     * Fills what is missing: a {@code null} name, description, tag, step or Examples list becomes empty, a line below 1
+     * becomes 1 and a negative column 0.
+     */
     public Scenario {
         name = name != null ? name : "";
         description = description != null ? description : "";
@@ -132,16 +136,28 @@ public record Scenario(
 
         private Builder() {}
 
+        /**
+         * @param name the scenario's name, empty for none
+         * @return this builder
+         */
         public Builder name(String name) {
             this.name = name;
             return this;
         }
 
+        /**
+         * @param description the description lines under the header
+         * @return this builder
+         */
         public Builder description(String description) {
             this.description = description;
             return this;
         }
 
+        /**
+         * @param tags the tags, replacing any given before; {@code null} ones are left out
+         * @return this builder
+         */
         public Builder tags(List<Tag> tags) {
             this.tags.clear();
             if (tags != null) {
@@ -150,6 +166,10 @@ public record Scenario(
             return this;
         }
 
+        /**
+         * @param tag a tag to add after the others; {@code null} adds nothing
+         * @return this builder
+         */
         public Builder addTag(Tag tag) {
             if (tag != null) {
                 this.tags.add(tag);
@@ -157,6 +177,10 @@ public record Scenario(
             return this;
         }
 
+        /**
+         * @param steps the steps, replacing any given before; {@code null} ones are left out
+         * @return this builder
+         */
         public Builder steps(List<StepNode> steps) {
             this.steps.clear();
             if (steps != null) {
@@ -165,6 +189,10 @@ public record Scenario(
             return this;
         }
 
+        /**
+         * @param step a step to add after the others; {@code null} adds nothing
+         * @return this builder
+         */
         public Builder addStep(StepNode step) {
             if (step != null) {
                 this.steps.add(step);
@@ -172,6 +200,10 @@ public record Scenario(
             return this;
         }
 
+        /**
+         * @param examples the Examples tables, replacing any given before; {@code null} ones are left out
+         * @return this builder
+         */
         public Builder examples(List<Examples> examples) {
             this.examples.clear();
             if (examples != null) {
@@ -180,6 +212,10 @@ public record Scenario(
             return this;
         }
 
+        /**
+         * @param examples an Examples table to add after the others; {@code null} adds nothing
+         * @return this builder
+         */
         public Builder addExamples(Examples examples) {
             if (examples != null) {
                 this.examples.add(examples);
@@ -187,11 +223,19 @@ public record Scenario(
             return this;
         }
 
+        /**
+         * @param sourceUri the file the scenario was read from, or {@code null}
+         * @return this builder
+         */
         public Builder sourceUri(@Nullable URI sourceUri) {
             this.sourceUri = sourceUri;
             return this;
         }
 
+        /**
+         * @param line the 1-based line of the header
+         * @return this builder
+         */
         public Builder line(int line) {
             this.line = line;
             return this;
@@ -215,6 +259,7 @@ public record Scenario(
             return this;
         }
 
+        /** @return the scenario */
         public Scenario build() {
             return new Scenario(name, description, tags, steps, examples, sourceUri, line, column, origin);
         }

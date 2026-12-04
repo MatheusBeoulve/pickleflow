@@ -10,6 +10,7 @@ import java.util.Objects;
  */
 public record FeatureQueryExpression(NamePattern pattern) implements QueryExpression {
 
+    /** @throws NullPointerException if {@code pattern} is {@code null} */
     public FeatureQueryExpression {
         Objects.requireNonNull(pattern, "pattern must not be null");
     }

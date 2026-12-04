@@ -31,6 +31,10 @@ public record Rule(
         int column
 ) implements Located {
 
+    /**
+     * Fills what is missing: a {@code null} name, description, tag or scenario list becomes empty, a line below 1
+     * becomes 1 and a negative column 0.
+     */
     public Rule {
         name = name != null ? name : "";
         description = description != null ? description : "";
@@ -107,16 +111,28 @@ public record Rule(
 
         private Builder() {}
 
+        /**
+         * @param name the rule's name, empty for none
+         * @return this builder
+         */
         public Builder name(String name) {
             this.name = name;
             return this;
         }
 
+        /**
+         * @param description the description lines under the header
+         * @return this builder
+         */
         public Builder description(String description) {
             this.description = description;
             return this;
         }
 
+        /**
+         * @param tags the tags, replacing any given before; {@code null} ones are left out
+         * @return this builder
+         */
         public Builder tags(List<Tag> tags) {
             this.tags.clear();
             if (tags != null) {
@@ -125,6 +141,10 @@ public record Rule(
             return this;
         }
 
+        /**
+         * @param tag a tag to add after the others; {@code null} adds nothing
+         * @return this builder
+         */
         public Builder addTag(Tag tag) {
             if (tag != null) {
                 this.tags.add(tag);
@@ -132,11 +152,19 @@ public record Rule(
             return this;
         }
 
+        /**
+         * @param background the rule's Background, or {@code null} for none
+         * @return this builder
+         */
         public Builder background(@Nullable Background background) {
             this.background = background;
             return this;
         }
 
+        /**
+         * @param scenarios the scenarios, replacing any given before; {@code null} ones are left out
+         * @return this builder
+         */
         public Builder scenarios(List<Scenario> scenarios) {
             this.scenarios.clear();
             if (scenarios != null) {
@@ -145,6 +173,10 @@ public record Rule(
             return this;
         }
 
+        /**
+         * @param scenario a scenario to add after the others; {@code null} adds nothing
+         * @return this builder
+         */
         public Builder addScenario(Scenario scenario) {
             if (scenario != null) {
                 this.scenarios.add(scenario);
@@ -161,6 +193,10 @@ public record Rule(
             return this;
         }
 
+        /**
+         * @param line the 1-based line of the header
+         * @return this builder
+         */
         public Builder line(int line) {
             this.line = line;
             return this;
@@ -175,6 +211,7 @@ public record Rule(
             return this;
         }
 
+        /** @return the rule */
         public Rule build() {
             return new Rule(name, description, tags, background, scenarios, sourceUri, line, column);
         }

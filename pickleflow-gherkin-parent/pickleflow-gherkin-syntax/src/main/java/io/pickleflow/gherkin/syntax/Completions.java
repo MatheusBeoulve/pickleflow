@@ -25,14 +25,23 @@ public final class Completions {
 
     /** What kind of construct a completion item inserts. */
     public enum Kind {
+        /** A tag name, after {@code @}. */
         TAG,
+        /** An attribute name inside a tag's arguments. */
         ATTRIBUTE,
+        /** An attribute value, such as an enum constant or {@code true}. */
         VALUE,
+        /** An outline parameter, {@code <column>}, from the Examples. */
         PARAMETER,
+        /** A variable inside {@code ${...}} or {@code #{...}}. */
         VARIABLE,
+        /** A header directive, {@code # language:} or {@code # extended:}, or its value. */
         DIRECTIVE,
+        /** A keyword of the dialect, such as {@code Scenario:} or {@code Given}. */
         KEYWORD,
+        /** A DocString content type after the opening fence, such as {@code json}. */
         DOCSTRING_TYPE,
+        /** The text of a step definition. */
         STEP
     }
 

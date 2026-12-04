@@ -13,6 +13,7 @@ import java.util.Objects;
  */
 public record RuleQueryExpression(NamePattern pattern) implements QueryExpression {
 
+    /** @throws NullPointerException if {@code pattern} is {@code null} */
     public RuleQueryExpression {
         Objects.requireNonNull(pattern, "pattern must not be null");
     }

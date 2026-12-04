@@ -38,6 +38,12 @@ public record Examples(
         int column
 ) implements Located {
 
+    /**
+     * Fills what is missing: a {@code null} name, description, tag, header or row list becomes empty, and no row
+     * locations make every row's unknown; a line below 1 becomes 1 and a negative column 0.
+     *
+     * @throws IllegalArgumentException if row locations are given but not one per row
+     */
     public Examples {
         name = name != null ? name : "";
         description = description != null ? description : "";
@@ -160,16 +166,28 @@ public record Examples(
 
         private Builder() {}
 
+        /**
+         * @param name the Examples' name, empty for none
+         * @return this builder
+         */
         public Builder name(String name) {
             this.name = name;
             return this;
         }
 
+        /**
+         * @param description the description lines under the header
+         * @return this builder
+         */
         public Builder description(String description) {
             this.description = description;
             return this;
         }
 
+        /**
+         * @param tags the tags, replacing any given before; {@code null} ones are left out
+         * @return this builder
+         */
         public Builder tags(List<Tag> tags) {
             this.tags.clear();
             if (tags != null) {
@@ -178,6 +196,10 @@ public record Examples(
             return this;
         }
 
+        /**
+         * @param tag a tag to add after the others; {@code null} adds nothing
+         * @return this builder
+         */
         public Builder addTag(Tag tag) {
             if (tag != null) {
                 this.tags.add(tag);
@@ -185,6 +207,10 @@ public record Examples(
             return this;
         }
 
+        /**
+         * @param headers the column names, replacing any given before
+         * @return this builder
+         */
         public Builder headers(List<String> headers) {
             this.headers.clear();
             if (headers != null) {
@@ -193,6 +219,10 @@ public record Examples(
             return this;
         }
 
+        /**
+         * @param headers the column names, replacing any given before
+         * @return this builder
+         */
         public Builder headers(String... headers) {
             this.headers.clear();
             if (headers != null) {
@@ -220,6 +250,10 @@ public record Examples(
             return this;
         }
 
+        /**
+         * @param row a row to add after the others, read from no known place; {@code null} adds nothing
+         * @return this builder
+         */
         public Builder addRow(List<String> row) {
             return addRow(row, Location.UNKNOWN);
         }
@@ -237,6 +271,10 @@ public record Examples(
             return this;
         }
 
+        /**
+         * @param cells the cells of a row to add after the others, read from no known place
+         * @return this builder
+         */
         public Builder addRow(String... cells) {
             if (cells != null) {
                 addRow(Arrays.asList(cells));
@@ -267,6 +305,10 @@ public record Examples(
             return this;
         }
 
+        /**
+         * @param line the 1-based line of the header
+         * @return this builder
+         */
         public Builder line(int line) {
             this.line = line;
             return this;
@@ -281,6 +323,7 @@ public record Examples(
             return this;
         }
 
+        /** @return the Examples */
         public Examples build() {
             return new Examples(name, description, tags, headers, rows, rowLocations, sourceUri, line, column);
         }

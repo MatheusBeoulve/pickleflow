@@ -38,9 +38,13 @@ public class GherkinSyntaxException extends GherkinException {
         }
     }
 
+    /** The text's source, or {@code null}. */
     private final @Nullable URI source;
+    /** The 1-based line of the first problem. */
     private final int line;
+    /** The 1-based column of the first problem, or {@code 0} if only its line is known. */
     private final int column;
+    /** Every problem of the text, in order. */
     @SuppressWarnings("serial") // always a List.copyOf list, which serializes, of serializable issues
     private final List<Issue> issues;
 

@@ -13,6 +13,7 @@ package io.pickleflow.gherkin.model;
  */
 public record Comment(String text, int line) {
 
+    /** Reads a {@code null} text as empty. */
     public Comment {
         text = text != null ? text : "";
     }
@@ -75,16 +76,25 @@ public record Comment(String text, int line) {
 
         private Builder() {}
 
+        /**
+         * @param text the comment text without the leading {@code #}
+         * @return this builder
+         */
         public Builder text(String text) {
             this.text = text;
             return this;
         }
 
+        /**
+         * @param line the line in the source file, or {@code -1} if unknown
+         * @return this builder
+         */
         public Builder line(int line) {
             this.line = line;
             return this;
         }
 
+        /** @return the comment */
         public Comment build() {
             return new Comment(text, line);
         }

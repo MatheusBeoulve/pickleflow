@@ -13,6 +13,8 @@ import java.util.List;
 
 /**
  * WebAssembly entry points compiled by TeaVM and wrapped by {@code pickleflow-gherkin.mjs}.
+ *
+ * @since 0.1.0
  */
 @JSExportClasses({PickleFlowWasm.class, GherkinSession.class, WasmDocument.class})
 public final class PickleFlowWasm {

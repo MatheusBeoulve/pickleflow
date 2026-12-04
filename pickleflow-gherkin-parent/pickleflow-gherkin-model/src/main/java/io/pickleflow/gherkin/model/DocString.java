@@ -94,11 +94,19 @@ public record DocString(@Nullable String contentType, String content, String del
 
         private Builder() {}
 
+        /**
+         * @param contentType the content type hint, such as {@code json}, or {@code null} for none
+         * @return this builder
+         */
         public Builder contentType(@Nullable String contentType) {
             this.contentType = contentType;
             return this;
         }
 
+        /**
+         * @param content the body
+         * @return this builder
+         */
         public Builder content(String content) {
             this.content = content;
             return this;
@@ -113,6 +121,7 @@ public record DocString(@Nullable String contentType, String content, String del
             return this;
         }
 
+        /** @return the DocString */
         public DocString build() {
             return new DocString(contentType, content, delimiter);
         }

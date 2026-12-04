@@ -31,6 +31,12 @@ import java.util.Optional;
  */
 public record Tag(String name, Map<String, Object> attributes, int line, int column) implements Located {
 
+    /**
+     * Reads the name with an {@code @} (added when missing; {@code null} or blank is {@code @}) and copies the
+     * attributes; a negative line or column becomes {@code 0}, unknown.
+     *
+     * @throws IllegalArgumentException if the name holds whitespace
+     */
     public Tag {
         name = normalizeName(name);
         if (name.codePoints().anyMatch(Character::isWhitespace)) {
@@ -283,11 +289,19 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
             return this;
         }
 
+        /**
+         * @param name the tag's name, with or without {@code @}
+         * @return this builder
+         */
         public Builder name(String name) {
             this.name = name;
             return this;
         }
 
+        /**
+         * @param value its {@code value} attribute; {@code null} sets nothing
+         * @return this builder
+         */
         public Builder value(Object value) {
             if (value != null) {
                 this.attributes.put("value", value);
@@ -295,6 +309,11 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
             return this;
         }
 
+        /**
+         * @param key   the attribute's name; {@code null} sets nothing
+         * @param value its value; {@code null} sets nothing
+         * @return this builder
+         */
         public Builder attribute(String key, Object value) {
             if (key != null && value != null) {
                 this.attributes.put(key, value);
@@ -302,6 +321,10 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
             return this;
         }
 
+        /**
+         * @param attrs attributes to set, keeping the others; {@code null} keys and values are left out
+         * @return this builder
+         */
         public Builder attributes(Map<String, Object> attrs) {
             if (attrs != null) {
                 attrs.forEach((k, v) -> {
@@ -313,6 +336,10 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
             return this;
         }
 
+        /**
+         * @return the tag
+         * @throws IllegalArgumentException if the name holds whitespace
+         */
         public Tag build() {
             return new Tag(name, attributes, line, column);
         }

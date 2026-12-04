@@ -25,8 +25,11 @@ public final class Literals {
 
         private static final long serialVersionUID = 1L;
 
+        /** What is wrong. */
         private final Problem problem;
+        /** Where in the literal it is, 0-based. */
         private final int offset;
+        /** How many characters it spans. */
         private final int length;
 
         LiteralException(Problem problem, int offset, int length, String message) {

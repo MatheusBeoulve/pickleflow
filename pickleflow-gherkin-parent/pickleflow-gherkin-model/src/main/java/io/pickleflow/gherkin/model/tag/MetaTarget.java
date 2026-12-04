@@ -19,5 +19,6 @@ public enum MetaTarget {
     /** Target applied to an {@code Examples:} table block. */
     EXAMPLES;
 
+    /** Every target. */
     public static final Set<MetaTarget> ALL = Set.of(values());
 }

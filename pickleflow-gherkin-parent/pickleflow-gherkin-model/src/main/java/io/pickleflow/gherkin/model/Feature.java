@@ -41,6 +41,11 @@ public record Feature(
         int column
 ) implements Located {
 
+    /**
+     * Fills what is missing: a {@code null} or blank language becomes {@code en} (others are trimmed), a {@code null}
+     * name, description, tag, scenario, rule or comment list becomes empty, a line below 1 becomes 1 and a negative
+     * column 0.
+     */
     public Feature {
         language = (language == null || language.isBlank()) ? "en" : language.trim();
         name = name != null ? name : "";
@@ -158,26 +163,46 @@ public record Feature(
 
         private Builder() {}
 
+        /**
+         * @param language the code of the dialect it is written in, such as {@code en}
+         * @return this builder
+         */
         public Builder language(String language) {
             this.language = language;
             return this;
         }
 
+        /**
+         * @param extended whether it is Extended Gherkin ({@code # extended: true})
+         * @return this builder
+         */
         public Builder extended(boolean extended) {
             this.extended = extended;
             return this;
         }
 
+        /**
+         * @param name the feature's name, empty for none
+         * @return this builder
+         */
         public Builder name(String name) {
             this.name = name;
             return this;
         }
 
+        /**
+         * @param description the description lines under the header
+         * @return this builder
+         */
         public Builder description(String description) {
             this.description = description;
             return this;
         }
 
+        /**
+         * @param tags the tags, replacing any given before; {@code null} ones are left out
+         * @return this builder
+         */
         public Builder tags(List<Tag> tags) {
             this.tags.clear();
             if (tags != null) {
@@ -186,6 +211,10 @@ public record Feature(
             return this;
         }
 
+        /**
+         * @param tag a tag to add after the others; {@code null} adds nothing
+         * @return this builder
+         */
         public Builder addTag(Tag tag) {
             if (tag != null) {
                 this.tags.add(tag);
@@ -193,11 +222,19 @@ public record Feature(
             return this;
         }
 
+        /**
+         * @param background the feature-level Background, or {@code null} for none
+         * @return this builder
+         */
         public Builder background(@Nullable Background background) {
             this.background = background;
             return this;
         }
 
+        /**
+         * @param scenarios the scenarios outside rules, replacing any given before; {@code null} ones are left out
+         * @return this builder
+         */
         public Builder scenarios(List<Scenario> scenarios) {
             this.scenarios.clear();
             if (scenarios != null) {
@@ -206,6 +243,10 @@ public record Feature(
             return this;
         }
 
+        /**
+         * @param scenario a scenario to add after the others; {@code null} adds nothing
+         * @return this builder
+         */
         public Builder addScenario(Scenario scenario) {
             if (scenario != null) {
                 this.scenarios.add(scenario);
@@ -213,6 +254,10 @@ public record Feature(
             return this;
         }
 
+        /**
+         * @param rules the rules, replacing any given before; {@code null} ones are left out
+         * @return this builder
+         */
         public Builder rules(List<Rule> rules) {
             this.rules.clear();
             if (rules != null) {
@@ -221,6 +266,10 @@ public record Feature(
             return this;
         }
 
+        /**
+         * @param rule a rule to add after the others; {@code null} adds nothing
+         * @return this builder
+         */
         public Builder addRule(Rule rule) {
             if (rule != null) {
                 this.rules.add(rule);
@@ -228,6 +277,10 @@ public record Feature(
             return this;
         }
 
+        /**
+         * @param comments the source comments, replacing any given before; {@code null} ones are left out
+         * @return this builder
+         */
         public Builder comments(List<Comment> comments) {
             this.comments.clear();
             if (comments != null) {
@@ -236,6 +289,10 @@ public record Feature(
             return this;
         }
 
+        /**
+         * @param comment a comment to add after the others; {@code null} adds nothing
+         * @return this builder
+         */
         public Builder addComment(Comment comment) {
             if (comment != null) {
                 this.comments.add(comment);
@@ -243,11 +300,19 @@ public record Feature(
             return this;
         }
 
+        /**
+         * @param sourceUri the file the feature was read from, or {@code null}
+         * @return this builder
+         */
         public Builder sourceUri(@Nullable URI sourceUri) {
             this.sourceUri = sourceUri;
             return this;
         }
 
+        /**
+         * @param line the 1-based line of the header
+         * @return this builder
+         */
         public Builder line(int line) {
             this.line = line;
             return this;
@@ -262,6 +327,7 @@ public record Feature(
             return this;
         }
 
+        /** @return the feature */
         public Feature build() {
             return new Feature(
                     language,

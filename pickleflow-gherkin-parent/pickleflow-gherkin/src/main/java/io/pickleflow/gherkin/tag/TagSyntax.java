@@ -58,6 +58,7 @@ public final class TagSyntax {
 
         private static final long serialVersionUID = 1L;
 
+        /** The 0-based offset of the problem in the text read. */
         private final int offset;
 
         /**

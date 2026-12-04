@@ -11,7 +11,9 @@ public class QuerySyntaxException extends GherkinException {
 
     private static final long serialVersionUID = 1L;
 
+    /** The query text. */
     private final String query;
+    /** The 0-based index into {@code query} where the problem starts. */
     private final int position;
 
     /**

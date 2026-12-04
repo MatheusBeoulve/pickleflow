@@ -47,7 +47,7 @@ public record AttributeType(Kind kind, boolean array, String name, List<String> 
         /** A nested tag of the {@link AttributeType#nested() nested} type. */
         TAG;
 
-        /** Whether its values are numbers. */
+        /** @return whether its values are numbers */
         public boolean isNumber() {
             return switch (this) {
                 case BYTE, SHORT, INT, LONG, FLOAT, DOUBLE -> true;

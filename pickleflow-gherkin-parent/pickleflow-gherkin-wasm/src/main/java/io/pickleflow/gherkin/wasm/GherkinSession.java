@@ -33,6 +33,8 @@ import java.util.Optional;
 /**
  * A stateless, immutable PickleFlow session bound to one {@link GherkinVocabulary}: safe to call on any number of open
  * files in any order.
+ *
+ * @since 0.1.0
  */
 public final class GherkinSession {
 

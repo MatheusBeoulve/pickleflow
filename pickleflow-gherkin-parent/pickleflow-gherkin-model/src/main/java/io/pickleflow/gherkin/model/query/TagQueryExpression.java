@@ -132,10 +132,12 @@ public final class TagQueryExpression implements QueryExpression {
                 Objects.requireNonNull(filter, "filter must not be null"));
     }
 
+    /** @return the tag's name, without its {@code @} */
     public String name() {
         return name;
     }
 
+    /** @return the attribute or dotted path compared, or empty when the tag's own value is */
     public Optional<String> attribute() {
         return Optional.ofNullable(attribute);
     }
@@ -147,6 +149,7 @@ public final class TagQueryExpression implements QueryExpression {
         return Optional.ofNullable(operator);
     }
 
+    /** @return the value compared to, or empty for a presence term or object filter */
     public Optional<String> value() {
         return Optional.ofNullable(value);
     }

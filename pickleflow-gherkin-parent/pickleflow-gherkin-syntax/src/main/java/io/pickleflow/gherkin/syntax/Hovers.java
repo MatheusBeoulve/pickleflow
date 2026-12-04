@@ -25,10 +25,15 @@ public final class Hovers {
 
     /** What construct is hovered. */
     public enum Kind {
+        /** A tag, documented by its {@code @Meta} type. */
         TAG,
+        /** A tag attribute or its value. */
         ATTRIBUTE,
+        /** An outline parameter, {@code <column>}. */
         PARAMETER,
+        /** A variable inside {@code ${...}} or {@code #{...}}. */
         VARIABLE,
+        /** A step, with the definition it matches and its arguments. */
         STEP
     }
 

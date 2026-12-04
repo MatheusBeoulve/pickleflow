@@ -54,6 +54,9 @@ public final class Queries {
     /**
      * Scenarios matching the Query Language text {@code query}.
      *
+     * @param features features to search
+     * @param query    Query Language text
+     * @return the matching scenarios, in order
      * @throws QuerySyntaxException if the text is malformed
      */
     public static List<Scenario> filterScenarios(List<Feature> features, String query) {
@@ -107,6 +110,9 @@ public final class Queries {
      * Features matching the Query Language text {@code query}, pruned like
      * {@link #filterFeatures(List, QueryExpression)}.
      *
+     * @param features features to search
+     * @param query    Query Language text
+     * @return matching, pruned features
      * @throws QuerySyntaxException if the text is malformed
      */
     public static List<Feature> filterFeatures(List<Feature> features, String query) {

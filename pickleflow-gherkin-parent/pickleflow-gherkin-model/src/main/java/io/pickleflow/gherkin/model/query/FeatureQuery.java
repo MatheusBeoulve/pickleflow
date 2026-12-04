@@ -57,65 +57,119 @@ public final class FeatureQuery {
 
     // ── Tag filters ─────────────────────────────────────────────────────────
 
-    /** The feature carries the tag {@code tagName}. */
+    /**
+     * The feature carries the tag {@code tagName}.
+     *
+     * @param tagName the tag's name, with or without its {@code @}
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery taggedWith(String tagName) {
         TagQueryExpression tag = TagQueryExpression.present(tagName);
         return add(feature -> feature.tags().stream().anyMatch(tag::matchesTag));
     }
 
-    /** The feature carries the tag {@code tagName} with a value equal to {@code value}. */
+    /**
+     * The feature carries the tag {@code tagName} with a value equal to {@code value}.
+     *
+     * @param tagName the tag's name, with or without its {@code @}
+     * @param value   the value it must have, compared as the Query Language compares
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery taggedWith(String tagName, Object value) {
         TagQueryExpression tag = TagQueryExpression.value(tagName, TagOperator.EQUALS, TagCondition.text(value));
         return add(feature -> feature.tags().stream().anyMatch(tag::matchesTag));
     }
 
-    /** The feature carries a tag satisfying {@code predicate}. */
+    /**
+     * The feature carries a tag satisfying {@code predicate}.
+     *
+     * @param predicate a test of one tag
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery taggedWith(Predicate<Tag> predicate) {
         Objects.requireNonNull(predicate, "predicate must not be null");
         return add(feature -> feature.tags().stream().anyMatch(predicate));
     }
 
-    /** The feature carries at least one of the tags. */
+    /**
+     * The feature carries at least one of the tags.
+     *
+     * @param tagNames the tags' names
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery taggedWithAny(String... tagNames) {
         List<TagQueryExpression> tags = Stream.of(tagNames).map(TagQueryExpression::present).toList();
         return add(feature -> tags.stream().anyMatch(tag -> feature.tags().stream().anyMatch(tag::matchesTag)));
     }
 
-    /** The feature carries all of the tags. */
+    /**
+     * The feature carries all of the tags.
+     *
+     * @param tagNames the tags' names
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery taggedWithAll(String... tagNames) {
         List<TagQueryExpression> tags = Stream.of(tagNames).map(TagQueryExpression::present).toList();
         return add(feature -> tags.stream().allMatch(tag -> feature.tags().stream().anyMatch(tag::matchesTag)));
     }
 
-    /** The feature does not carry the tag {@code tagName}. */
+    /**
+     * The feature does not carry the tag {@code tagName}.
+     *
+     * @param tagName the tag's name, with or without its {@code @}
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery withoutTag(String tagName) {
         TagQueryExpression tag = TagQueryExpression.present(tagName);
         return add(feature -> feature.tags().stream().noneMatch(tag::matchesTag));
     }
 
-    /** Starts a condition on the feature's tags named {@code tagName}. */
+    /**
+     * Starts a condition on the feature's tags named {@code tagName}.
+     *
+     * @param tagName the tag's name, with or without its {@code @}
+     * @return the condition, which one of its methods adds to the query
+     */
     public TagCondition<FeatureQuery> whereTag(String tagName) {
         return new TagCondition<>(tagName, condition -> add(feature -> feature.tags().stream().anyMatch(condition)));
     }
 
     // ── Structure and text filters ──────────────────────────────────────────
 
-    /** The feature uses Extended Gherkin. */
+    /**
+     * The feature uses Extended Gherkin.
+     *
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery isExtended() {
         return add(Feature::extended);
     }
 
-    /** The feature has at least one rule. */
+    /**
+     * The feature has at least one rule.
+     *
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery hasRules() {
         return add(feature -> !feature.rules().isEmpty());
     }
 
-    /** The feature has a background. */
+    /**
+     * The feature has a background.
+     *
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery hasBackground() {
         return add(feature -> feature.background() != null);
     }
 
-    /** The feature has between {@code min} and {@code max} scenarios (inclusive), counting those in rules. */
+    /**
+     * The feature has between {@code min} and {@code max} scenarios (inclusive), counting those in rules.
+     *
+     * @param min the fewest it may have
+     * @param max the most it may have
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery hasScenarioCount(int min, int max) {
         requireRange(min, max);
         return add(feature -> {
@@ -124,25 +178,45 @@ public final class FeatureQuery {
         });
     }
 
-    /** The feature's name contains {@code text}, ignoring case. */
+    /**
+     * The feature's name contains {@code text}, ignoring case.
+     *
+     * @param text the text to look for
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery nameContains(String text) {
         String lower = Objects.requireNonNull(text, "text must not be null").toLowerCase(Locale.ROOT);
         return add(feature -> feature.name().toLowerCase(Locale.ROOT).contains(lower));
     }
 
-    /** The feature's whole name matches {@code regex}. */
+    /**
+     * The feature's whole name matches {@code regex}.
+     *
+     * @param regex a regular expression the whole name must match
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery nameMatches(String regex) {
         Pattern pattern = Pattern.compile(Objects.requireNonNull(regex, "regex must not be null"));
         return add(feature -> pattern.matcher(feature.name()).matches());
     }
 
-    /** The feature's description contains {@code text}, ignoring case. */
+    /**
+     * The feature's description contains {@code text}, ignoring case.
+     *
+     * @param text the text to look for
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery descriptionContains(String text) {
         String lower = Objects.requireNonNull(text, "text must not be null").toLowerCase(Locale.ROOT);
         return add(feature -> feature.description().toLowerCase(Locale.ROOT).contains(lower));
     }
 
-    /** One of the feature's scenarios (including those in rules) satisfies {@code predicate}. */
+    /**
+     * One of the feature's scenarios (including those in rules) satisfies {@code predicate}.
+     *
+     * @param predicate a test of one scenario
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery withScenariosMatching(Predicate<Scenario> predicate) {
         Objects.requireNonNull(predicate, "predicate must not be null");
         return add(feature -> feature.allScenarios().stream().anyMatch(predicate));
@@ -150,7 +224,12 @@ public final class FeatureQuery {
 
     // ── Query and custom filters ────────────────────────────────────────────
 
-    /** The feature matches {@code query} ({@link Queries#matches(Feature, QueryExpression)}). */
+    /**
+     * The feature matches {@code query} ({@link Queries#matches(Feature, QueryExpression)}).
+     *
+     * @param query the query it must match
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery where(QueryExpression query) {
         Objects.requireNonNull(query, "query must not be null");
         return add(feature -> Queries.matches(feature, query));
@@ -159,35 +238,47 @@ public final class FeatureQuery {
     /**
      * The feature matches the Query Language text {@code query}.
      *
+     * @param query the Query Language text it must match
+     * @return a new query that also keeps only such features
      * @throws QuerySyntaxException if the text is malformed
      */
     public FeatureQuery where(String query) {
         return where(Queries.parse(query));
     }
 
-    /** The feature satisfies {@code predicate}. */
+    /**
+     * The feature satisfies {@code predicate}.
+     *
+     * @param predicate the test it must pass
+     * @return a new query that also keeps only such features
+     */
     public FeatureQuery matching(Predicate<Feature> predicate) {
         return add(Objects.requireNonNull(predicate, "predicate must not be null"));
     }
 
     // ── Terminal operations ─────────────────────────────────────────────────
 
+    /** @return the features every filter keeps, in order */
     public List<Feature> find() {
         return stream().toList();
     }
 
+    /** @return the first feature every filter keeps, if any */
     public Optional<Feature> findFirst() {
         return stream().findFirst();
     }
 
+    /** @return how many features every filter keeps */
     public long count() {
         return stream().count();
     }
 
+    /** @return whether any feature passes every filter */
     public boolean exists() {
         return stream().findAny().isPresent();
     }
 
+    /** @return the features every filter keeps, in order, read as the stream is */
     public Stream<Feature> stream() {
         Stream<Feature> stream = source.stream();
         for (Predicate<Feature> filter : filters) {
