@@ -10,8 +10,129 @@ export interface VocabularyProblem {
   message: string;
 }
 
+/**
+ * A vocabulary as plain JSON data, as `readVocabulary` reads it and `vocabulary()` writes it. Only `format` is
+ * required; a field left out keeps the standard vocabulary's (English, no tag or step types, the default parameter
+ * types, `${...}` and `#{...}`). Reading checks every field and reports what it leaves out as a `VocabularyProblem`.
+ */
+export interface VocabularyData {
+  format: 1;
+  origin?: VocabularyOrigin;
+  dialects?: DialectData[];
+  tagTypes?: TagTypeData[];
+  stepTypes?: StepTypeData[];
+  /** The whole set step expressions may use: when given, the default `{int}`, `{string}`, ... apply only if listed. */
+  parameterTypes?: ParameterTypeData[];
+  docStringTypes?: string[];
+  valueSyntax?: ValueSyntaxData;
+  variables?: VariableData[];
+}
+
+export interface VocabularyOrigin {
+  producer: string;
+  exportedAt: string;
+  fingerprint: string;
+}
+
+export type KeywordKind =
+  | "feature" | "rule" | "background" | "scenario" | "scenarioOutline" | "examples"
+  | "given" | "when" | "then" | "and" | "but";
+
+export interface DialectData {
+  code: string;
+  name: string;
+  nativeName?: string;
+  aliases?: string[];
+  /** Keywords by kind, the first of each written by default; a kind left out has none. */
+  keywords: Partial<Record<KeywordKind, string[]>>;
+}
+
+export type MetaTarget = "FEATURE" | "RULE" | "SCENARIO" | "EXAMPLES";
+
+export interface TagTypeData {
+  /** Defaults to `name`. */
+  id?: string;
+  name: string;
+  aliases?: string[];
+  description?: string;
+  /** Defaults to every target. */
+  targets?: MetaTarget[];
+  repeatable?: boolean;
+  deprecatedReason?: string;
+  attributes?: TagAttributeData[];
+}
+
+export interface TagAttributeData {
+  name: string;
+  type: AttributeTypeData;
+  /** The default value; left out or `null` when the attribute is required. */
+  default?: unknown;
+  aliases?: string[];
+}
+
+export type AttributeKind =
+  | "STRING" | "CHAR" | "BOOLEAN" | "BYTE" | "SHORT" | "INT" | "LONG" | "FLOAT" | "DOUBLE" | "ENUM" | "CLASS" | "TAG";
+
+export interface AttributeTypeData {
+  kind: AttributeKind;
+  array?: boolean;
+  /** The type as a schema writes it; required for `ENUM` and `TAG`. */
+  name?: string;
+  /** The constants of an `ENUM`. */
+  constants?: string[];
+  /** The tag type of a `TAG`. */
+  tag?: TagTypeData;
+}
+
+export interface StepTypeData {
+  id: string;
+  /** Defaults to `ANY`. */
+  kind?: "GIVEN" | "WHEN" | "THEN" | "ANY";
+  /** A step expression, with the vocabulary's placeholders, or a regular expression. */
+  pattern: string;
+  /** Defaults to `EXPRESSION`. */
+  patternKind?: "EXPRESSION" | "REGEX";
+  parameters?: { name: string; type?: string }[];
+  /** Defaults to `NONE`. */
+  argument?: "NONE" | "DATA_TABLE" | "DOC_STRING" | "ANY";
+  description?: string;
+  deprecatedReason?: string;
+}
+
+export interface ParameterTypeData {
+  /** How step patterns write it, such as `{int}` or `$int`, and so what it is known by. */
+  placeholder: string;
+  /** The regular expressions its text matches, as alternatives; no backreference nor comments mode. */
+  regexps: string[];
+  /** Which capturing group holds the value; defaults to `0`, the whole match. */
+  valueGroup?: number;
+  /** The character that escapes the next one in the value; defaults to none. */
+  escape?: string;
+  /** The type the value should become; defaults to `"any"`. */
+  type?: string;
+  description?: string;
+}
+
+export interface DelimitersData {
+  open: string;
+  close: string;
+}
+
+export interface ValueSyntaxData {
+  /** `null` turns placeholders off. */
+  placeholder?: DelimitersData | null;
+  placeholderDefault?: string;
+  /** `null` turns expressions off. */
+  expression?: DelimitersData | null;
+}
+
+export interface VariableData {
+  name: string;
+  description?: string;
+}
+
 export interface VocabularyReading {
-  vocabulary: Record<string, unknown>;
+  vocabulary: VocabularyData;
   problems: VocabularyProblem[];
 }
 
@@ -412,8 +533,8 @@ export interface GherkinDocument {
 
 export interface GherkinSession {
   vocabularyProblems(): VocabularyProblem[];
-  vocabulary(): Record<string, unknown>;
-  tagType(name: string): Record<string, unknown> | null;
+  vocabulary(): VocabularyData;
+  tagType(name: string): TagTypeData | null;
   analyze(text: string): AnalyzeResult;
   diagnostics(text: string): Diagnostic[];
   highlights(text: string): Highlight[];
@@ -437,9 +558,10 @@ export interface GherkinSession {
 }
 
 export interface PickleFlowWasmRuntime {
-  standardVocabulary(): Record<string, unknown>;
-  readVocabulary(vocabularyData: unknown): VocabularyReading;
-  create(vocabularyData?: unknown, options?: SessionOptions): GherkinSession;
+  standardVocabulary(): VocabularyData;
+  /** Reads untrusted data: anything is accepted, and what does not fit is reported, never thrown. */
+  readVocabulary(vocabularyData: VocabularyData | unknown): VocabularyReading;
+  create(vocabularyData?: VocabularyData | unknown, options?: SessionOptions): GherkinSession;
 }
 
 export function loadPickleFlow(
