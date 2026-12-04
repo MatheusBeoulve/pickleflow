@@ -168,7 +168,7 @@ public final class Hovers {
             return Optional.of(new Hover(
                     Kind.TAG,
                     "@" + type.name(),
-                    Completions.tagSignature(type),
+                    TagCompletions.tagSignature(type),
                     type.description(),
                     type.deprecatedReason(),
                     token.offset(),
@@ -178,7 +178,7 @@ public final class Hovers {
         // TokenKind.WORD inside tag/object container: attribute key or enum constant value
         Optional<TagType> typeOpt;
         if (container.kind() == NodeKind.OBJECT) {
-            typeOpt = Completions.resolveObjectTagType(language, tree, container);
+            typeOpt = TagCompletions.resolveObjectTagType(language, tree, container);
         } else {
             SyntaxToken tagNameToken = container.token(TokenKind.TAG);
             typeOpt = tagNameToken != null ? language.tagType(tagNameToken.text()) : Optional.empty();
@@ -190,7 +190,7 @@ public final class Hovers {
         if (attrNode != null) {
             SyntaxToken keyToken = attrNode.token(TokenKind.WORD);
             if (keyToken != null && keyToken.offset() == token.offset() && keyToken.end() == token.end()) {
-                Optional<TagAttribute> attrOpt = Completions.findAttribute(type, keyToken.text());
+                Optional<TagAttribute> attrOpt = TagCompletions.findAttribute(type, keyToken.text());
                 if (attrOpt.isEmpty()) {
                     return Optional.empty();
                 }
@@ -198,8 +198,8 @@ public final class Hovers {
                 return Optional.of(new Hover(
                         Kind.ATTRIBUTE,
                         "@" + type.name() + "." + attr.name(),
-                        Completions.attributeSignature(attr),
-                        Completions.attributeDocumentation(type, attr),
+                        TagCompletions.attributeSignature(attr),
+                        TagCompletions.attributeDocumentation(type, attr),
                         type.deprecatedReason(),
                         token.offset(),
                         token.end()));
@@ -212,7 +212,7 @@ public final class Hovers {
                 attrName = keyToken.text();
             }
         }
-        Optional<TagAttribute> attrOpt = Completions.findAttribute(type, attrName);
+        Optional<TagAttribute> attrOpt = TagCompletions.findAttribute(type, attrName);
         if (attrOpt.isPresent() && attrOpt.get().type().kind() == AttributeType.Kind.ENUM
                 && attrOpt.get().type().constants().contains(token.text())) {
             TagAttribute attr = attrOpt.get();

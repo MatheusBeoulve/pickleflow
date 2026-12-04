@@ -1,12 +1,11 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.model.ValueSpan;
-import io.pickleflow.gherkin.model.ValueSyntax;
-import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
-import io.pickleflow.gherkin.model.docstring.DocStringProblem;
+import io.pickleflow.gherkin.model.ValueSpan;
+import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
@@ -17,13 +16,10 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -68,11 +64,6 @@ public final class GherkinLanguage {
     private final Diagnostic.Severity strictTagsSeverity;
     private final List<KnownVariable> variables;
     private final GherkinSyntaxParser parser;
-
-    private record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> arguments,
-                                Map<SyntaxNode, StepMatcher.Match> matchesByStep) {
-        private static final StepAnalysis EMPTY = new StepAnalysis(List.of(), List.of(), Map.of());
-    }
 
     /**
      * The analyses of one tree, each computed on first use, kept with the tree ({@link SyntaxTree#analysis}).
@@ -513,141 +504,10 @@ public final class GherkinLanguage {
         Analysis analysis = analysis(tree);
         StepAnalysis cached = analysis.steps;
         if (cached == null) {
-            cached = computeStepAnalysis(tree);
+            cached = StepAnalysis.of(stepMatcher, tree);
             analysis.steps = cached;
         }
         return cached;
-    }
-
-    private StepAnalysis computeStepAnalysis(SyntaxTree tree) {
-        if (stepMatcher.isEmpty()) {
-            return StepAnalysis.EMPTY;
-        }
-        List<Diagnostic> diagnostics = new ArrayList<>();
-        List<StepMatcher.Span> arguments = new ArrayList<>();
-        IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep = new IdentityHashMap<>();
-        collectStepAnalysis(tree.root(), diagnostics, arguments, matchesByStep);
-        if (diagnostics.isEmpty() && arguments.isEmpty() && matchesByStep.isEmpty()) {
-            return StepAnalysis.EMPTY;
-        }
-        return new StepAnalysis(
-                diagnostics.isEmpty() ? List.of() : List.copyOf(diagnostics),
-                arguments.isEmpty() ? List.of() : List.copyOf(arguments),
-                matchesByStep.isEmpty() ? Map.of() : Collections.unmodifiableMap(matchesByStep));
-    }
-
-    private void collectStepAnalysis(SyntaxNode node, List<Diagnostic> diagnostics,
-                                     List<StepMatcher.Span> arguments,
-                                     IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep) {
-        for (SyntaxElement child : node.rawChildren()) {
-            if (!(child instanceof SyntaxNode inner)) {
-                continue;
-            }
-            switch (inner.kind()) {
-                case FILE, FEATURE, RULE -> collectStepAnalysis(inner, diagnostics, arguments, matchesByStep);
-                case BACKGROUND, SCENARIO -> analyzeStepsInContainer(inner, diagnostics, arguments, matchesByStep);
-                default -> {
-                    // skip ERROR, TAGS, DESCRIPTION, etc.
-                }
-            }
-        }
-    }
-
-    private void analyzeStepsInContainer(SyntaxNode container, List<Diagnostic> diagnostics,
-                                         List<StepMatcher.Span> arguments,
-                                         IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep) {
-        StepKeyword effective = null;
-        boolean outline = ScenarioOutlines.isOutline(container);
-        for (SyntaxElement child : container.rawChildren()) {
-            if (!(child instanceof SyntaxNode stepNode) || stepNode.kind() != NodeKind.STEP) {
-                continue;
-            }
-            SyntaxToken kwToken = stepNode.keyword();
-            StepKeyword rawKeyword = kwToken != null ? kwToken.kind().stepKeyword() : null;
-            StepKeyword passedKeyword;
-            if (rawKeyword == StepKeyword.GIVEN || rawKeyword == StepKeyword.WHEN || rawKeyword == StepKeyword.THEN) {
-                effective = rawKeyword;
-                passedKeyword = rawKeyword;
-            } else if (rawKeyword == StepKeyword.AND || rawKeyword == StepKeyword.BUT) {
-                passedKeyword = effective;
-            } else {
-                passedKeyword = null;
-            }
-
-            SyntaxToken stepText = stepNode.token(TokenKind.STEP_TEXT);
-            if (stepText == null) {
-                continue;
-            }
-            SyntaxNode tableNode = stepNode.node(NodeKind.DATA_TABLE);
-            SyntaxNode docStringNode = stepNode.node(NodeKind.DOC_STRING);
-            StepType.Argument foundArg = tableNode != null ? StepType.Argument.DATA_TABLE
-                    : (docStringNode != null ? StepType.Argument.DOC_STRING : StepType.Argument.NONE);
-            SyntaxNode attachmentNode = tableNode != null ? tableNode : docStringNode;
-
-            List<StepMatcher.Match> matches = stepMatcher.match(passedKeyword, stepText.text(), stepText.offset(),
-                    outline);
-            if (matches.size() > 1) {
-                List<StepMatcher.Match> disambiguated = new ArrayList<>();
-                for (StepMatcher.Match candidate : matches) {
-                    if (acceptsArgument(candidate.stepType().argument(), foundArg)) {
-                        disambiguated.add(candidate);
-                    }
-                }
-                if (disambiguated.size() == 1) {
-                    matches = disambiguated;
-                }
-            }
-
-            if (matches.isEmpty()) {
-                diagnostics.add(Diagnostic.of(Problem.STEP_UNIMPLEMENTED, stepText.offset(), stepText.end(),
-                        "text", stepText.text()));
-                continue;
-            }
-            if (matches.size() > 1) {
-                List<String> patterns = new ArrayList<>(matches.size());
-                for (StepMatcher.Match match : matches) {
-                    patterns.add(match.stepType().pattern());
-                }
-                diagnostics.add(Diagnostic.of(Problem.STEP_AMBIGUOUS, stepText.offset(), stepText.end(),
-                        "text", stepText.text(), "patterns", String.join(",", patterns)));
-                continue;
-            }
-
-            StepMatcher.Match matched = matches.get(0);
-            matchesByStep.put(stepNode, matched);
-            for (StepMatcher.Argument arg : matched.arguments()) {
-                StepMatcher.Span argText = arg.text();
-                if (argText != null && argText.offset() < argText.end()) {
-                    arguments.add(argText);
-                }
-            }
-            StepType stepType = matched.stepType();
-            if (!acceptsArgument(stepType.argument(), foundArg)) {
-                int start = attachmentNode != null ? attachmentNode.offset() : stepText.offset();
-                int end = attachmentNode != null ? attachmentNode.end() : stepText.end();
-                diagnostics.add(Diagnostic.of(Problem.STEP_ARGUMENT_MISMATCH, start, end,
-                        "pattern", stepType.pattern(),
-                        "expected", argumentCode(stepType.argument()),
-                        "found", argumentCode(foundArg)));
-            }
-            if (stepType.deprecated()) {
-                diagnostics.add(Diagnostic.of(Problem.STEP_DEPRECATED, stepText.offset(), stepText.end(),
-                        "pattern", stepType.pattern(),
-                        "reason", stepType.deprecatedReason()));
-            }
-        }
-    }
-
-    private static boolean acceptsArgument(StepType.Argument expected, StepType.Argument found) {
-        return expected == StepType.Argument.ANY || expected == found;
-    }
-
-    private static String argumentCode(StepType.Argument argument) {
-        return switch (argument) {
-            case DATA_TABLE -> "table";
-            case DOC_STRING -> "docString";
-            case NONE, ANY -> "none";
-        };
     }
 
     /**
