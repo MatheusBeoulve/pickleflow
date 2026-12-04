@@ -8,9 +8,13 @@ import java.lang.annotation.Target;
 
 /**
  * Marks the glue method converting any step argument no {@link ParameterType}, {@link DataTableType} or
- * {@link DocStringType} converts: it takes the argument (the captured text, the {@code DataTable} or the
- * {@code DocString}) and the {@link java.lang.reflect.Type} wanted, and returns the converted value. Typically backed by
- * an object mapper.
+ * {@link DocStringType} converts: it takes the argument (the captured value, the
+ * {@link io.pickleflow.gherkin.model.DataTable DataTable}, or the
+ * {@link io.pickleflow.gherkin.model.DocString DocString}, whose content type can choose how its body is read) and the
+ * {@link java.lang.reflect.Type} wanted, and returns the converted value. Typically backed by an object mapper. The
+ * captures of built-in parameter types, such as {@code {int}}, become the types they declare without it.
+ *
+ * <p>At most one glue method is the default converter; two are an error.</p>
  *
  * <pre>{@code
  * @DefaultConverter
@@ -18,6 +22,8 @@ import java.lang.annotation.Target;
  *     return mapper.convertValue(from, mapper.constructType(to));
  * }
  * }</pre>
+ *
+ * @since 0.1.0
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)

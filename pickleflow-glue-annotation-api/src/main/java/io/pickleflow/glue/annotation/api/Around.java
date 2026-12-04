@@ -8,11 +8,11 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Runs the annotated glue method around each {@link io.pickleflow.injection.api.Lifetime} of a scope, such as each
- * scenario: the method receives the wrapped execution as a parameter and decides when, how often or whether it
+ * Runs the annotated glue method around each lifetime of a scope, such as each scenario: the method receives the
+ * wrapped execution as a parameter, of the type the runtime passes, and decides when, how often or whether it
  * proceeds, so setup and teardown share one method (and one {@code try}/{@code finally}). The glue object it runs on
- * is got from that same lifetime. Narrowed to some nodes with {@link Where} or {@code @Meta} tag annotations declared
- * alongside it.
+ * is the one of that same lifetime. Narrowed to some nodes with {@link Where} or
+ * {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag annotations declared alongside it.
  *
  * <p>Can be meta-annotated, to compose a shorter annotation for a scope used often:</p>
  *
@@ -33,6 +33,8 @@ import java.lang.annotation.Target;
  *     }
  * }
  * }</pre>
+ *
+ * @since 0.1.0
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
@@ -41,9 +43,8 @@ import java.lang.annotation.Target;
 public @interface Around {
 
     /**
-     * @return the name of the scope whose every lifetime the method wraps, as passed to
-     *         {@link io.pickleflow.injection.api.ObjectContainer#open(String)}; a name no scope has is an error, not a
-     *         method that never runs
+     * @return the name of the scope whose every lifetime the method wraps, such as {@code scenario}; which scopes
+     *         exist is the runtime's to say, and a name no scope has is an error, not a method that never runs
      */
     String scope();
 
