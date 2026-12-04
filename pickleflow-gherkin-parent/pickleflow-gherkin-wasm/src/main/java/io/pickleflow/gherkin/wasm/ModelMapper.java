@@ -206,12 +206,12 @@ final class ModelMapper {
 
     static GherkinFormatter.Options parseFormatOptions(@Nullable JSObject options, String text) {
         if (options == null || JSObjects.isUndefined(options)) {
-            return GherkinFormatter.Options.DEFAULT;
+            return GherkinFormatter.Options.preservingLineSeparator(text);
         }
         if (!JsData.isPlainObject(options)) {
             throw new IllegalArgumentException("Expected formatting options object");
         }
-        boolean preserveLineSeparator = JsData.getBoolean(options, "preserveLineSeparator", false);
+        boolean preserveLineSeparator = JsData.getBoolean(options, "preserveLineSeparator", true);
         GherkinFormatter.Options resolved = preserveLineSeparator
                 ? GherkinFormatter.Options.preservingLineSeparator(text)
                 : GherkinFormatter.Options.DEFAULT;

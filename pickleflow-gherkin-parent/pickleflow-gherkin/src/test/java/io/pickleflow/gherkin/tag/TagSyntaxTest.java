@@ -1,5 +1,6 @@
 package io.pickleflow.gherkin.tag;
 
+import io.pickleflow.gherkin.DefaultGherkin;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.Word;
 import org.junit.jupiter.api.Test;
@@ -77,5 +78,25 @@ class TagSyntaxTest {
         assertThat(back).isEqualTo(tag);
         assertThat(back.attributes().get("small")).isInstanceOf(Long.class);
         assertThat(back.attributes().get("int")).isInstanceOf(Integer.class);
+    }
+
+    @Test
+    void readsTagsWithCommentsBetweenTheirAttributes() {
+        Tag tag = DefaultGherkin.standard().parse("""
+                # extended: true
+                @Owner( # who owns it
+                  team = "checkout", # the team
+                  members = [
+                    "ana", # lead
+                    "bo"
+                  ],
+                  on = { slack = "#payments" } # a hash inside text stays text
+                )
+                Feature: F
+                """, null).get(0).tags().get(0);
+
+        assertThat(tag.attributes()).containsEntry("team", "checkout")
+                .containsEntry("members", List.of("ana", "bo"))
+                .containsEntry("on", Map.of("slack", "#payments"));
     }
 }

@@ -294,13 +294,15 @@ abstract class TagGrammar extends TokenCursor {
     }
 
     /**
-     * The next token of the tag group from {@code from}, past whitespace and line breaks, and past comments
-     * between tags ({@code topLevel}); {@code -1} at the end of the group.
+     * The next token of the tag group from {@code from}, past whitespace, line breaks and comments (between tags,
+     * and between the attributes of a tag written over several lines), and past directives between tags
+     * ({@code topLevel}); {@code -1} at the end of the group.
      */
     int nextTag(int from, boolean topLevel) {
         for (int i = from; i < groupEnd; i++) {
             TokenKind kind = kind(i);
-            if (kind != TokenKind.WHITESPACE && kind != TokenKind.NEWLINE && !(topLevel && kind.isTrivia())) {
+            if (kind != TokenKind.WHITESPACE && kind != TokenKind.NEWLINE && kind != TokenKind.COMMENT
+                    && !(topLevel && kind.isTrivia())) {
                 return i;
             }
         }

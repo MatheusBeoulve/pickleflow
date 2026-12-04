@@ -167,6 +167,11 @@ final class DocumentStructure {
         return state.apply(edits);
     }
 
+    /**
+     * Deletes {@code target}'s lines and one blank line around them. The blank line after it goes when it separated
+     * {@code target} from a sibling; when {@code target} is the last child of its block, that blank line separates the
+     * block from the next one and stays.
+     */
     static DocumentState removeElementNode(DocumentState state, SyntaxNode target) {
         SyntaxTree tree = state.tree();
         String text = state.text();
@@ -176,7 +181,7 @@ final class DocumentStructure {
         int end = state.afterLineBreak(endLine);
 
         if (end < text.length() && state.isBlankLineAt(end) && (start == 0 || state.hasBlankLineBefore(start)
-                || state.endsPreviousLineWithHeader(start))) {
+                || (state.endsPreviousLineWithHeader(start) && hasLaterSibling(tree.root(), target)))) {
             end = state.afterLineBreak(tree.line(end));
         } else if (state.hasBlankLineBefore(start) && (end == text.length() || state.isBlankLineAt(end))) {
             int prevLine = tree.line(start) - 1;
@@ -185,6 +190,21 @@ final class DocumentStructure {
             }
         }
         return state.apply(TextEdit.delete(start, end));
+    }
+
+    /** Whether a node follows {@code target} in the block holding it; nodes know no parent, so it is looked for. */
+    private static boolean hasLaterSibling(SyntaxNode node, SyntaxNode target) {
+        List<SyntaxNode> children = node.nodes();
+        for (int i = 0; i < children.size(); i++) {
+            SyntaxNode child = children.get(i);
+            if (child == target) {
+                return i < children.size() - 1;
+            }
+            if (child.offset() <= target.offset() && target.end() <= child.end() && hasLaterSibling(child, target)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static DocumentState addTagToElement(DocumentState state, SyntaxNode feature, SyntaxNode target, Tag tag) {

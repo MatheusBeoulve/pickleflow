@@ -42,7 +42,8 @@ public interface Gherkin {
     String write(List<Feature> features);
 
     /**
-     * Formats Gherkin text with this instance's dialects and DocString languages, broken text included.
+     * Formats Gherkin text with this instance's dialects and DocString languages, broken text included, keeping its
+     * line separator ({@code \n} or {@code \r\n}).
      *
      * @param text Gherkin text
      * @return formatted text

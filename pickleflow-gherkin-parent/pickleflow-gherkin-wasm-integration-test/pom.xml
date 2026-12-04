@@ -11,45 +11,26 @@
     </parent>
 
     <artifactId>pickleflow-gherkin-wasm-integration-test</artifactId>
-    <packaging>jar</packaging>
+    <packaging>pom</packaging>
 
     <name>PickleFlow Gherkin WebAssembly Integration Test</name>
-    <description>Build check, never published: compiles the portable core to WebAssembly with TeaVM, which fails when code reachable from its portable entry points needs what WebAssembly lacks (reflection, ServiceLoader, class loaders, files, threads, missing JDK classes).</description>
+    <description>Build check, never published: the pickleflow-gherkin-wasm bundle parses a feature with the vocabulary read from a JSON file, in Node and in a real browser (headless Chrome).</description>
 
     <properties>
         <maven.install.skip>true</maven.install.skip>
         <maven.deploy.skip>true</maven.deploy.skip>
+        <!-- The bundle pickleflow-gherkin-wasm assembles; this module is always built with it, in the reactor. -->
+        <wasm-it.bundle>${project.basedir}/../pickleflow-gherkin-wasm/target/wasm</wasm-it.bundle>
+        <!-- Both runs need node on the PATH; the browser run also needs Chrome 119+ (or CHROME_PATH). -->
         <wasm-it.run.skip>false</wasm-it.run.skip>
+        <wasm-it.browser.skip>${wasm-it.run.skip}</wasm-it.browser.skip>
     </properties>
 
     <dependencies>
-        <dependency>
-            <groupId>io.pickleflow</groupId>
-            <artifactId>pickleflow-config-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.pickleflow</groupId>
-            <artifactId>pickleflow-expression-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.pickleflow</groupId>
-            <artifactId>pickleflow-injection-api</artifactId>
-        </dependency>
+        <!-- Builds the bundle first; nothing of it is put on a class path. -->
         <dependency>
             <groupId>io.pickleflow.gherkin</groupId>
-            <artifactId>pickleflow-gherkin-model</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.pickleflow</groupId>
-            <artifactId>pickleflow-platform-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.pickleflow.gherkin</groupId>
-            <artifactId>pickleflow-gherkin</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.teavm</groupId>
-            <artifactId>teavm-classlib</artifactId>
+            <artifactId>pickleflow-gherkin-wasm</artifactId>
             <scope>provided</scope>
         </dependency>
     </dependencies>
@@ -57,54 +38,7 @@
     <build>
         <plugins>
             <plugin>
-                <groupId>org.teavm</groupId>
-                <artifactId>teavm-maven-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <!-- In the test phase, so ./mvnw test runs the check. -->
-                        <id>wasm-it</id>
-                        <phase>test</phase>
-                        <goals>
-                            <goal>compile</goal>
-                        </goals>
-                        <configuration>
-                            <targetType>WEBASSEMBLY_GC</targetType>
-                            <mainClass>io.pickleflow.gherkin.wasm.it.PortableCore</mainClass>
-                            <targetDirectory>${project.build.directory}/wasm</targetDirectory>
-                            <minifying>false</minifying>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <!-- TeaVM's loader for WebAssembly GC modules, next to the module. -->
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-dependency-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>wasm-loader</id>
-                        <phase>test</phase>
-                        <goals>
-                            <goal>unpack</goal>
-                        </goals>
-                        <configuration>
-                            <artifactItems>
-                                <artifactItem>
-                                    <groupId>org.teavm</groupId>
-                                    <artifactId>teavm-core</artifactId>
-                                    <version>${teavm.version}</version>
-                                    <includes>org/teavm/backend/wasm/wasm-gc-runtime.js</includes>
-                                    <outputDirectory>${project.build.directory}/loader</outputDirectory>
-                                </artifactItem>
-                            </artifactItems>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <!-- Runs the module in Node: compiling proves nothing unsupported is reachable, running proves it
-                     works (TeaVM's library can differ from the JDK's at run time). Needs node on the PATH; skip with
-                     -Dwasm-it.run.skip=true. -->
+                <!-- In the test phase, so ./mvnw test runs the check. -->
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <executions>
@@ -118,9 +52,23 @@
                             <skip>${wasm-it.run.skip}</skip>
                             <executable>node</executable>
                             <arguments>
-                                <argument>${project.basedir}/src/test/js/run.cjs</argument>
-                                <argument>${project.build.directory}/wasm</argument>
-                                <argument>${project.build.directory}/loader/org/teavm/backend/wasm/wasm-gc-runtime.js</argument>
+                                <argument>${project.basedir}/src/test/js/run-node.mjs</argument>
+                                <argument>${wasm-it.bundle}</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>run-in-browser</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${wasm-it.browser.skip}</skip>
+                            <executable>node</executable>
+                            <arguments>
+                                <argument>${project.basedir}/src/test/js/run-browser.mjs</argument>
+                                <argument>${wasm-it.bundle}</argument>
                             </arguments>
                         </configuration>
                     </execution>

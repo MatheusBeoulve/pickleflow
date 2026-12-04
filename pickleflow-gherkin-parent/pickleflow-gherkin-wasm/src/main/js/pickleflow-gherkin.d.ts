@@ -210,7 +210,9 @@ export interface AnalyzeResult {
 export interface FormatOptions {
   indent?: string;
   tagWrapColumn?: number;
+  /** The line separator to write; it wins over preserveLineSeparator. */
   lineSeparator?: "\n" | "\r\n";
+  /** Keep the text's own line separator (the default); false writes "\n" unless lineSeparator says otherwise. */
   preserveLineSeparator?: boolean;
 }
 

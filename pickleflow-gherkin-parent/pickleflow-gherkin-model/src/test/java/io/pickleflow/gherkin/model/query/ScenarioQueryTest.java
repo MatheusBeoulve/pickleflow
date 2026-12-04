@@ -1,11 +1,15 @@
 package io.pickleflow.gherkin.model.query;
 
 import io.pickleflow.gherkin.model.Scenario;
+import io.pickleflow.gherkin.model.Tag;
 import org.junit.jupiter.api.Test;
 
 import static io.pickleflow.gherkin.model.query.SampleFeatures.AUDIT;
+import static io.pickleflow.gherkin.model.query.SampleFeatures.CARD_PAYMENT;
 import static io.pickleflow.gherkin.model.query.SampleFeatures.CHECKOUT;
 import static io.pickleflow.gherkin.model.query.SampleFeatures.FEATURES;
+import static io.pickleflow.gherkin.model.query.SampleFeatures.TOKEN_VALIDATION;
+import static io.pickleflow.gherkin.model.query.SampleFeatures.VOLUME_PRICING;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ScenarioQueryTest {
@@ -60,5 +64,39 @@ class ScenarioQueryTest {
                 .containsOnlyKeys(CHECKOUT, AUDIT)
                 .hasEntrySatisfying(CHECKOUT, scenarios -> assertThat(scenarios).extracting(Scenario::name)
                         .containsExactly("Complete card payment"));
+    }
+
+    @Test
+    void eachFilterReturnsANewQuerySoOneQueryCanStartSeveralChains() {
+        ScenarioQuery all = ScenarioQuery.from(FEATURES);
+        ScenarioQuery smoke = all.taggedWith("smoke");
+        ScenarioQuery slow = all.taggedWith("slow");
+
+        assertThat(smoke.find()).containsExactly(CARD_PAYMENT, TOKEN_VALIDATION);
+        assertThat(slow.find()).containsExactly(VOLUME_PRICING);
+        assertThat(smoke.inRule().exists()).isFalse();
+        assertThat(smoke.count()).as("narrowing a query leaves it as it was").isEqualTo(2);
+        assertThat(all.count()).isEqualTo(3);
+    }
+
+    @Test
+    void filtersByTagSetsNamesAndPredicates() {
+        assertThat(ScenarioQuery.from(FEATURES).taggedWithAny("slow", "security").find())
+                .containsExactly(VOLUME_PRICING, TOKEN_VALIDATION);
+        assertThat(ScenarioQuery.from(FEATURES).taggedWithAll("smoke", "commerce").find())
+                .containsExactly(CARD_PAYMENT);
+        assertThat(ScenarioQuery.from(FEATURES).taggedWith((Tag tag) -> tag.matchesName("bulk")).find())
+                .as("an Examples tag is one of the scenario's").containsExactly(VOLUME_PRICING);
+        assertThat(ScenarioQuery.from(FEATURES).nameContains("CARD").find()).containsExactly(CARD_PAYMENT);
+        assertThat(ScenarioQuery.from(FEATURES).nameMatches("Token.*").find()).containsExactly(TOKEN_VALIDATION);
+        assertThat(ScenarioQuery.from(FEATURES).nameMatches("Token").exists()).as("the whole name").isFalse();
+        assertThat(ScenarioQuery.from(FEATURES).matching(scenario -> scenario.steps().size() == 1).find())
+                .containsExactly(VOLUME_PRICING, TOKEN_VALIDATION);
+    }
+
+    @Test
+    void queriesOneFeature() {
+        assertThat(ScenarioQuery.from(AUDIT).find()).containsExactly(TOKEN_VALIDATION);
+        assertThat(ScenarioQuery.from(CHECKOUT).taggedWith("smoke").exists()).isTrue();
     }
 }

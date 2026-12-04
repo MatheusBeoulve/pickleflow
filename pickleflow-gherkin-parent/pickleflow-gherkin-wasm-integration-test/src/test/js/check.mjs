@@ -1,0 +1,54 @@
+// The check both hosts run: a feature parsed by the WebAssembly build with the vocabulary read from
+// vocabulary.json. Plain JavaScript, so Node and a browser run the very same code.
+
+function expect(condition, what) {
+  if (!condition) {
+    throw new Error(what);
+  }
+}
+
+function codes(diagnostics) {
+  return diagnostics.map(diagnostic => diagnostic.code);
+}
+
+/**
+ * @param runtime        what loadPickleFlow() returned
+ * @param vocabularyData vocabulary.json, as JSON.parse returns it
+ * @param featureText    checkout.feature
+ * @returns {string[]} the checks that passed
+ * @throws {Error} naming the first check that failed
+ */
+export function check(runtime, vocabularyData, featureText) {
+  const passed = [];
+
+  const reading = runtime.readVocabulary(vocabularyData);
+  expect(reading.problems.length === 0, "vocabulary.json reads without problems: " + JSON.stringify(reading.problems));
+  expect(reading.vocabulary.tagTypes.length === 2, "vocabulary.json declares two tag types");
+  passed.push("reads vocabulary.json");
+
+  const session = runtime.create(vocabularyData);
+  const diagnostics = session.diagnostics(featureText);
+  expect(diagnostics.length === 0, "the feature is clean under the vocabulary: " + JSON.stringify(diagnostics));
+  passed.push("validates the feature with the vocabulary's dialect and tag types");
+
+  const features = session.parse(featureText);
+  expect(features.length === 1, "one feature");
+  const feature = features[0];
+  expect(feature.language === "fr" && feature.name === "Paiement", "the French feature 'Paiement'");
+  expect(feature.tags[0].name === "@Owner" && feature.tags[0].attributes.team === "payments", "@Owner(team = payments)");
+  const scenario = feature.scenarios[0];
+  expect(scenario.name === "Payer par carte", "the scenario 'Payer par carte'");
+  expect(scenario.tags[0].attributes.maxAttempts === 3, "@Réessayer, the @Retry alias, with an int maxAttempts");
+  expect(scenario.steps.map(step => step.keyword).join() === "GIVEN,WHEN,THEN", "Soit, Quand, Alors read as steps");
+  passed.push("parses the feature into the model");
+
+  const invalid = session.diagnostics(featureText.replace("maxAttempts = 3", "maxAttempts = \"lots\""));
+  expect(codes(invalid).includes("META_TAG_ATTRIBUTE_INVALID"), "a text maxAttempts is refused by the int attribute");
+  passed.push("applies the vocabulary's attribute types");
+
+  const standard = runtime.create(null).diagnostics(featureText);
+  expect(codes(standard).includes("UNKNOWN_LANGUAGE"), "without the vocabulary, French is unknown");
+  passed.push("needs the vocabulary for French");
+
+  return passed;
+}

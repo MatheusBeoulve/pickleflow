@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "dialects": [
+    {
+      "code": "fr",
+      "name": "French",
+      "nativeName": "français",
+      "aliases": [],
+      "keywords": {
+        "feature": ["Fonctionnalité"],
+        "rule": ["Règle"],
+        "background": ["Contexte"],
+        "scenario": ["Scénario"],
+        "scenarioOutline": ["Plan du scénario"],
+        "examples": ["Exemples"],
+        "given": ["Soit"],
+        "when": ["Quand"],
+        "then": ["Alors"],
+        "and": ["Et"],
+        "but": ["Mais"]
+      }
+    }
+  ],
+  "tagTypes": [
+    {
+      "name": "Retry",
+      "aliases": ["Réessayer"],
+      "description": "Retries a flaky scenario",
+      "targets": ["SCENARIO"],
+      "repeatable": false,
+      "deprecatedReason": "",
+      "attributes": [
+        {
+          "name": "maxAttempts",
+          "type": { "kind": "INT", "array": false, "name": "int", "constants": [] },
+          "default": 2,
+          "aliases": []
+        }
+      ]
+    },
+    {
+      "name": "Owner",
+      "aliases": [],
+      "description": "The team owning a feature",
+      "targets": ["FEATURE"],
+      "repeatable": false,
+      "deprecatedReason": "",
+      "attributes": [
+        {
+          "name": "team",
+          "type": { "kind": "STRING", "array": false, "name": "String", "constants": [] },
+          "aliases": []
+        }
+      ]
+    }
+  ]
+}

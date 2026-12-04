@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>PickleFlow WebAssembly check</title>
+</head>
+<body>
+<!-- run-browser.mjs serves this page, with the bundle under wasm/, and reads #result: PASS or FAIL lines. -->
+<pre id="result">RUNNING</pre>
+<script type="module">
+  import { check } from "./check.mjs";
+
+  const result = document.getElementById("result");
+  try {
+    const { loadPickleFlow } = await import("./wasm/pickleflow-gherkin.mjs");
+    const runtime = await loadPickleFlow();
+    const vocabulary = await (await fetch("./vocabulary.json")).json();
+    const feature = await (await fetch("./checkout.feature")).text();
+    result.textContent = check(runtime, vocabulary, feature).map(name => "PASS " + name).join("\n");
+  } catch (error) {
+    result.textContent = "FAIL " + (error && error.stack || error);
+  }
+  result.dataset.done = "true";
+</script>
+</body>
+</html>

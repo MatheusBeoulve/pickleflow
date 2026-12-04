@@ -89,19 +89,21 @@ public final class GherkinFormatter {
 
     /**
      * @param tree a syntax tree
-     * @return the formatted text with {@link Options#DEFAULT} and no DocString language formatting
+     * @return the formatted text with {@link Options#DEFAULT}, keeping the text's line separator
+     *         ({@link Options#preservingLineSeparator}), and no DocString language formatting
      */
     public static String format(SyntaxTree tree) {
-        return format(tree, DocStringLanguages.none(), Options.DEFAULT);
+        return format(tree, DocStringLanguages.none());
     }
 
     /**
      * @param tree               a syntax tree
      * @param docStringLanguages formats DocString contents whose content type is registered
-     * @return the formatted text with {@link Options#DEFAULT}
+     * @return the formatted text with {@link Options#DEFAULT}, keeping the text's line separator
+     *         ({@link Options#preservingLineSeparator})
      */
     public static String format(SyntaxTree tree, DocStringLanguages docStringLanguages) {
-        return format(tree, docStringLanguages, Options.DEFAULT);
+        return format(tree, docStringLanguages, Options.preservingLineSeparator(tree.text()));
     }
 
     /**
@@ -684,7 +686,7 @@ public final class GherkinFormatter {
                             }
                             flushFlags(plainFlags, m);
                             if (hasComment(inner)) {
-                                reindentNodeLines(inner, depth);
+                                formatCommentedTag(inner, depth);
                                 lastTagLine = tree.line(inner.end() - 1);
                             } else {
                                 out.append(formatAnnotationTag(inner, m));
@@ -900,6 +902,50 @@ public final class GherkinFormatter {
                 }
             }
             return false;
+        }
+
+        /**
+         * A tag with comments between its attributes, which cannot be reprinted without losing them: its line breaks
+         * and comments stay, spaces inside a line become one, and each line is indented by the brackets open before
+         * it, a line starting with a closing bracket one level less.
+         */
+        private void formatCommentedTag(SyntaxNode tag, int depth) {
+            StringBuilder line = new StringBuilder();
+            int open = 0;
+            int lineDepth = 0;
+            boolean lineStarted = false;
+            boolean space = false;
+            for (SyntaxToken token : tag.tokens()) {
+                TokenKind kind = token.kind();
+                if (kind == TokenKind.NEWLINE) {
+                    out.append(margin(depth + lineDepth)).append(line).append(eol);
+                    line.setLength(0);
+                    lineStarted = false;
+                    space = false;
+                    continue;
+                }
+                if (kind == TokenKind.WHITESPACE) {
+                    space = lineStarted;
+                    continue;
+                }
+                boolean closer = kind == TokenKind.RPAREN || kind == TokenKind.RBRACKET || kind == TokenKind.RBRACE;
+                if (!lineStarted) {
+                    lineDepth = closer ? Math.max(open - 1, 0) : open;
+                    lineStarted = true;
+                } else if (space || kind == TokenKind.COMMENT) {
+                    line.append(' ');
+                }
+                token.appendTo(line);
+                space = false;
+                if (kind == TokenKind.LPAREN || kind == TokenKind.LBRACKET || kind == TokenKind.LBRACE) {
+                    open++;
+                } else if (closer) {
+                    open = Math.max(open - 1, 0);
+                }
+            }
+            if (lineStarted) {
+                out.append(margin(depth + lineDepth)).append(line).append(eol);
+            }
         }
 
         private void reindentNodeLines(SyntaxNode node, int depth) {

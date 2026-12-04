@@ -157,7 +157,7 @@ public final class GherkinDocument {
     }
 
     /**
-     * @return the formatted text using {@link GherkinFormatter.Options#DEFAULT}
+     * @return the formatted text using {@link GherkinFormatter.Options#DEFAULT}, keeping the text's line separator
      */
     public String format() {
         return GherkinFormatter.format(state.tree(), state.docStringLanguages());

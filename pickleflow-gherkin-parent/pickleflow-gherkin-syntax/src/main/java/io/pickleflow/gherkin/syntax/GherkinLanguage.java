@@ -253,8 +253,8 @@ public final class GherkinLanguage {
     }
 
     /**
-     * Formats {@code tree} with {@link GherkinFormatter.Options#DEFAULT} and this language's
-     * {@linkplain #docStringLanguages() DocString languages}, broken text included.
+     * Formats {@code tree} with {@link GherkinFormatter.Options#DEFAULT}, keeping the text's line separator, and this
+     * language's {@linkplain #docStringLanguages() DocString languages}, broken text included.
      *
      * @param tree a syntax tree
      * @return the formatted text

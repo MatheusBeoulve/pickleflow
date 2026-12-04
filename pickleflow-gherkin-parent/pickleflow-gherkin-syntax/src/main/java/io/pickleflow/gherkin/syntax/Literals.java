@@ -61,7 +61,7 @@ public final class Literals {
     /**
      * @param literal a number literal, such as {@code 3}, {@code 5L} or {@code 2.50}
      * @return its value: an {@link Integer}, {@link Long}, {@link BigInteger} or {@link BigDecimal}
-     * @throws LiteralException if it is not a number
+     * @throws IllegalArgumentException if it is not a number
      */
     public static Number number(String literal) {
         if (!Word.isNumber(literal)) {

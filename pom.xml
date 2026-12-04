@@ -65,6 +65,7 @@
         <teavm.version>0.16.0</teavm.version>
         <maven-dependency-plugin.version>3.6.1</maven-dependency-plugin.version>
         <exec-maven-plugin.version>3.5.0</exec-maven-plugin.version>
+        <jacoco.version>0.8.14</jacoco.version>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <checkstyle.version>10.26.1</checkstyle.version>
 
@@ -272,6 +273,11 @@
                     <version>${exec-maven-plugin.version}</version>
                 </plugin>
                 <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>${jacoco.version}</version>
+                </plugin>
+                <plugin>
                     <groupId>org.teavm</groupId>
                     <artifactId>teavm-maven-plugin</artifactId>
                     <version>${teavm.version}</version>
@@ -430,6 +436,27 @@
                 <!-- Resolves ${revision}${changelist} in the POMs it installs, so other projects can use them. -->
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>flatten-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <!-- Test coverage: the agent goes into surefire's argLine, and ./mvnw test writes each module's report
+                     to target/site/jacoco (index.html, jacoco.csv, jacoco.xml); -Djacoco.skip turns it off. -->
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

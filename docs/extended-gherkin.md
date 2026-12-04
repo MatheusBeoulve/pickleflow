@@ -75,6 +75,15 @@ A tag's attributes can span several lines, which keeps long metadata readable:
 Feature: Resilient Card Checkout
 ```
 
+Comments can sit between the attributes; a `#` inside quoted text stays text:
+
+```gherkin
+@Owner(
+  team = "checkout-core", # owns the payment flow
+  slack = "#payments-alerts"
+)
+```
+
 ---
 
 ## Tag schemas

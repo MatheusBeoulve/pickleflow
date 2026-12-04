@@ -285,6 +285,17 @@ class ExtendedGherkinDocTest {
                     """, null).get(0);
             assertThat(feature.tags()).containsExactly(
                     Tag.of("Owner", Map.of("team", "checkout-core", "slack", "#payments-alerts", "tier", 1)));
+
+            Feature commented = GHERKIN.parse("""
+                    # extended: true
+                    @Owner(
+                      team = "checkout-core", # owns the payment flow
+                      slack = "#payments-alerts"
+                    )
+                    Feature: Resilient Card Checkout
+                    """, null).get(0);
+            assertThat(commented.tags()).containsExactly(
+                    Tag.of("Owner", Map.of("team", "checkout-core", "slack", "#payments-alerts")));
         }
     }
 

@@ -310,6 +310,11 @@ test("exposes indent, tagContext, outlineContext, tagType, and broken formatting
     session.format(messyCrlf, { indent: "    ", preserveLineSeparator: true }),
     "Feature: Styled\r\n\r\n    Scenario: S\r\n        Given a\r\n"
   );
+  assert.equal(session.format(messyCrlf), "Feature: Styled\r\n\r\n  Scenario: S\r\n    Given a\r\n",
+    "the text's line separator is kept by default");
+  assert.equal(session.format(messyCrlf, { indent: "  " }), "Feature: Styled\r\n\r\n  Scenario: S\r\n    Given a\r\n",
+    "options that do not name a line separator keep the text's");
+  assert.equal(session.format(messyCrlf, { preserveLineSeparator: false }), "Feature: Styled\n\n  Scenario: S\n    Given a\n");
 });
 
 test("parses model, expands outlines with variables, and filters scenarios by query", () => {
