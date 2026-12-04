@@ -184,13 +184,16 @@ final class ClasspathFingerprint {
         feed(digest, root.toString() + "\n");
         try {
             BasicFileAttributes attrs = Files.readAttributes(root, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            Path walked = root;
             if (attrs.isSymbolicLink()) {
                 attrs = Files.readAttributes(root, BasicFileAttributes.class);
+                // a walk does not follow the link it starts at, so it starts where the link leads
+                walked = root.toRealPath();
             }
             if (attrs.isRegularFile()) {
                 feed(digest, "file:" + attrs.size() + ":" + mtime(attrs) + "\n");
             } else if (attrs.isDirectory()) {
-                hashDirectory(root, digest);
+                hashDirectory(walked, digest);
             } else {
                 feed(digest, "other\n");
             }
