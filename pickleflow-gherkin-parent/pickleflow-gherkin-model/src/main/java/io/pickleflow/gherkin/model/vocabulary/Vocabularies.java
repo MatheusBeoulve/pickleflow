@@ -42,7 +42,11 @@ import java.util.function.Supplier;
  */
 public final class Vocabularies {
 
-    /** The format version written, and the newest one read. */
+    /**
+     * The format version written, and the newest one read. Hosts store and send vocabularies, so a change that a reader of
+     * this version could not read takes a new version, with this one still read; {@code VocabularyFormatTest} pins the
+     * format, so such a change fails it.
+     */
     public static final int FORMAT = 1;
 
     /** How deeply vocabulary data may nest. */
