@@ -19,6 +19,26 @@ async function resolveWasmTarget(wasmSource) {
   return target;
 }
 
+/**
+ * An index or offset as Java takes it: a whole number in the range of a 32-bit int. WebAssembly would otherwise wrap
+ * 2 ** 32 to 0 and truncate 1.7 to 1, and so edit another row than the one named.
+ */
+function requireIndex(value, label) {
+  if (!Number.isInteger(value) || value < -(2 ** 31) || value >= 2 ** 31) {
+    const shown = typeof value === "symbol" ? "a symbol" : String(value);
+    throw new TypeError(`Expected an integer for '${label}', not ${shown}`);
+  }
+  return value;
+}
+
+/** A text argument, which WebAssembly would otherwise refuse with an opaque "illegal cast". */
+function requireText(value, label) {
+  if (typeof value !== "string") {
+    throw new TypeError(`Expected a string for '${label}', not ${value === null ? "null" : typeof value}`);
+  }
+  return value;
+}
+
 function registerHandle(handle, wasmDoc) {
   rawDocs.set(handle, wasmDoc);
   return handle;
@@ -46,19 +66,21 @@ function wrapStepEdit(wasmDoc, featureIndex, ruleIndex, scenarioIndex, stepIndex
       return wrapDocument(wasmDoc);
     },
     setKeyword(keyword) {
-      return wrap(wasmDoc.setStepKeyword(featureIndex, ruleIndex, scenarioIndex, stepIndex, keyword));
+      return wrap(wasmDoc.setStepKeyword(featureIndex, ruleIndex, scenarioIndex, stepIndex,
+          requireText(keyword, "keyword")));
     },
     setText(text) {
-      return wrap(wasmDoc.setStepText(featureIndex, ruleIndex, scenarioIndex, stepIndex, text));
+      return wrap(wasmDoc.setStepText(featureIndex, ruleIndex, scenarioIndex, stepIndex, requireText(text, "text")));
     },
     setCell(row, column, value) {
-      return wrap(wasmDoc.setStepCell(featureIndex, ruleIndex, scenarioIndex, stepIndex, row, column, value));
+      return wrap(wasmDoc.setStepCell(featureIndex, ruleIndex, scenarioIndex, stepIndex,
+          requireIndex(row, "row"), requireIndex(column, "column"), requireText(value, "value")));
     },
     addRow(cells) {
       return wrap(wasmDoc.addStepRow(featureIndex, ruleIndex, scenarioIndex, stepIndex, cells));
     },
     removeRow(row) {
-      return wrap(wasmDoc.removeStepRow(featureIndex, ruleIndex, scenarioIndex, stepIndex, row));
+      return wrap(wasmDoc.removeStepRow(featureIndex, ruleIndex, scenarioIndex, stepIndex, requireIndex(row, "row")));
     }
   }, wasmDoc);
 }
@@ -70,7 +92,8 @@ function wrapExamplesEdit(wasmDoc, featureIndex, ruleIndex, scenarioIndex, examp
       return wrapDocument(wasmDoc);
     },
     rename(name) {
-      return wrap(wasmDoc.renameExamples(featureIndex, ruleIndex, scenarioIndex, examplesIndex, name));
+      return wrap(wasmDoc.renameExamples(featureIndex, ruleIndex, scenarioIndex, examplesIndex,
+          requireText(name, "name")));
     },
     addTag(tag) {
       return wrap(wasmDoc.addExamplesTag(featureIndex, ruleIndex, scenarioIndex, examplesIndex, tag));
@@ -79,16 +102,19 @@ function wrapExamplesEdit(wasmDoc, featureIndex, ruleIndex, scenarioIndex, examp
       return wrap(wasmDoc.putExamplesTag(featureIndex, ruleIndex, scenarioIndex, examplesIndex, tag));
     },
     removeTag(name) {
-      return wrap(wasmDoc.removeExamplesTag(featureIndex, ruleIndex, scenarioIndex, examplesIndex, name));
+      return wrap(wasmDoc.removeExamplesTag(featureIndex, ruleIndex, scenarioIndex, examplesIndex,
+          requireText(name, "name")));
     },
     setCell(row, column, value) {
-      return wrap(wasmDoc.setExamplesCell(featureIndex, ruleIndex, scenarioIndex, examplesIndex, row, column, value));
+      return wrap(wasmDoc.setExamplesCell(featureIndex, ruleIndex, scenarioIndex, examplesIndex,
+          requireIndex(row, "row"), requireIndex(column, "column"), requireText(value, "value")));
     },
     addRow(cells) {
       return wrap(wasmDoc.addExamplesRow(featureIndex, ruleIndex, scenarioIndex, examplesIndex, cells));
     },
     removeRow(row) {
-      return wrap(wasmDoc.removeExamplesRow(featureIndex, ruleIndex, scenarioIndex, examplesIndex, row));
+      return wrap(wasmDoc.removeExamplesRow(featureIndex, ruleIndex, scenarioIndex, examplesIndex,
+          requireIndex(row, "row")));
     }
   }, wasmDoc);
 }
@@ -100,17 +126,18 @@ function wrapBackgroundEdit(wasmDoc, featureIndex, ruleIndex) {
       return wrapDocument(wasmDoc);
     },
     rename(name) {
-      return wrap(wasmDoc.renameBackground(featureIndex, ruleIndex, name));
+      return wrap(wasmDoc.renameBackground(featureIndex, ruleIndex, requireText(name, "name")));
     },
     addStep(stepOrKeyword, text = null) {
       return wrap(wasmDoc.addBackgroundStep(featureIndex, ruleIndex, stepOrKeyword, text));
     },
     editStep(stepIndex, fn) {
+      requireIndex(stepIndex, "step");
       wasmDoc.checkStep(featureIndex, ruleIndex, -1, stepIndex);
       return wrap(invokeEdit(fn, wrapStepEdit(wasmDoc, featureIndex, ruleIndex, -1, stepIndex)));
     },
     removeStep(stepIndex) {
-      return wrap(wasmDoc.removeBackgroundStep(featureIndex, ruleIndex, stepIndex));
+      return wrap(wasmDoc.removeBackgroundStep(featureIndex, ruleIndex, requireIndex(stepIndex, "step")));
     }
   }, wasmDoc);
 }
@@ -122,7 +149,7 @@ function wrapScenarioEdit(wasmDoc, featureIndex, ruleIndex, scenarioIndex) {
       return wrapDocument(wasmDoc);
     },
     rename(name) {
-      return wrap(wasmDoc.renameScenario(featureIndex, ruleIndex, scenarioIndex, name));
+      return wrap(wasmDoc.renameScenario(featureIndex, ruleIndex, scenarioIndex, requireText(name, "name")));
     },
     addTag(tag) {
       return wrap(wasmDoc.addScenarioTag(featureIndex, ruleIndex, scenarioIndex, tag));
@@ -131,17 +158,18 @@ function wrapScenarioEdit(wasmDoc, featureIndex, ruleIndex, scenarioIndex) {
       return wrap(wasmDoc.putScenarioTag(featureIndex, ruleIndex, scenarioIndex, tag));
     },
     removeTag(name) {
-      return wrap(wasmDoc.removeScenarioTag(featureIndex, ruleIndex, scenarioIndex, name));
+      return wrap(wasmDoc.removeScenarioTag(featureIndex, ruleIndex, scenarioIndex, requireText(name, "name")));
     },
     addStep(stepOrKeyword, text = null) {
       return wrap(wasmDoc.addScenarioStep(featureIndex, ruleIndex, scenarioIndex, stepOrKeyword, text));
     },
     editStep(stepIndex, fn) {
+      requireIndex(stepIndex, "step");
       wasmDoc.checkStep(featureIndex, ruleIndex, scenarioIndex, stepIndex);
       return wrap(invokeEdit(fn, wrapStepEdit(wasmDoc, featureIndex, ruleIndex, scenarioIndex, stepIndex)));
     },
     removeStep(stepIndex) {
-      return wrap(wasmDoc.removeScenarioStep(featureIndex, ruleIndex, scenarioIndex, stepIndex));
+      return wrap(wasmDoc.removeScenarioStep(featureIndex, ruleIndex, scenarioIndex, requireIndex(stepIndex, "step")));
     },
     editExamples(selector, fn) {
       const examplesIndex = wasmDoc.resolveExamples(featureIndex, ruleIndex, scenarioIndex, selector);
@@ -160,7 +188,7 @@ function wrapRuleEdit(wasmDoc, featureIndex, ruleIndex) {
       return wrapDocument(wasmDoc);
     },
     rename(name) {
-      return wrap(wasmDoc.renameRule(featureIndex, ruleIndex, name));
+      return wrap(wasmDoc.renameRule(featureIndex, ruleIndex, requireText(name, "name")));
     },
     addTag(tag) {
       return wrap(wasmDoc.addRuleTag(featureIndex, ruleIndex, tag));
@@ -169,7 +197,7 @@ function wrapRuleEdit(wasmDoc, featureIndex, ruleIndex) {
       return wrap(wasmDoc.putRuleTag(featureIndex, ruleIndex, tag));
     },
     removeTag(name) {
-      return wrap(wasmDoc.removeRuleTag(featureIndex, ruleIndex, name));
+      return wrap(wasmDoc.removeRuleTag(featureIndex, ruleIndex, requireText(name, "name")));
     },
     editBackground(fn) {
       wasmDoc.checkBackground(featureIndex, ruleIndex);
@@ -192,7 +220,7 @@ function wrapFeatureEdit(wasmDoc, featureIndex) {
       return wrapDocument(wasmDoc);
     },
     rename(name) {
-      return wrap(wasmDoc.renameFeature(featureIndex, name));
+      return wrap(wasmDoc.renameFeature(featureIndex, requireText(name, "name")));
     },
     addTag(tag) {
       return wrap(wasmDoc.addFeatureTag(featureIndex, tag));
@@ -201,7 +229,7 @@ function wrapFeatureEdit(wasmDoc, featureIndex) {
       return wrap(wasmDoc.putFeatureTag(featureIndex, tag));
     },
     removeTag(name) {
-      return wrap(wasmDoc.removeFeatureTag(featureIndex, name));
+      return wrap(wasmDoc.removeFeatureTag(featureIndex, requireText(name, "name")));
     },
     editBackground(fn) {
       wasmDoc.checkBackground(featureIndex, -1);
@@ -233,7 +261,7 @@ function wrapDocument(wasmDoc) {
       return wasmDoc.edits();
     },
     matchingScenarios(query) {
-      return wasmDoc.matchingScenarios(query);
+      return wasmDoc.matchingScenarios(requireText(query, "query"));
     },
     editFeature(selectorOrFn, maybeFn) {
       const selector = typeof selectorOrFn === "function" ? 0 : selectorOrFn;
@@ -248,7 +276,7 @@ function wrapDocument(wasmDoc) {
       if (typeof fn !== "function") {
         throw new TypeError("Expected scenario edit callback function");
       }
-      const matches = wasmDoc.matchingScenarios(query);
+      const matches = wasmDoc.matchingScenarios(requireText(query, "query"));
       let current = wasmDoc;
       for (const match of matches) {
         const ruleIndex = match.rule === null ? -1 : match.rule;
@@ -268,67 +296,67 @@ function wrapSession(session) {
       return session.vocabulary();
     },
     tagType(name) {
-      return session.tagType(name);
+      return session.tagType(requireText(name, "name"));
     },
     analyze(text) {
-      return session.analyze(text);
+      return session.analyze(requireText(text, "text"));
     },
     diagnostics(text) {
-      return session.diagnostics(text);
+      return session.diagnostics(requireText(text, "text"));
     },
     highlights(text) {
-      return session.highlights(text);
+      return session.highlights(requireText(text, "text"));
     },
     outline(text) {
-      return session.outline(text);
+      return session.outline(requireText(text, "text"));
     },
     docStrings(text) {
-      return session.docStrings(text);
+      return session.docStrings(requireText(text, "text"));
     },
     values(text) {
-      return session.values(text);
+      return session.values(requireText(text, "text"));
     },
     parameters(text) {
-      return session.parameters(text);
+      return session.parameters(requireText(text, "text"));
     },
     indentOf(text, line) {
-      return session.indentOf(text, line);
+      return session.indentOf(requireText(text, "text"), requireIndex(line, "line"));
     },
     indentAfter(text, line) {
-      return session.indentAfter(text, line);
+      return session.indentAfter(requireText(text, "text"), requireIndex(line, "line"));
     },
     tagContext(text, offset) {
-      return session.tagContext(text, offset);
+      return session.tagContext(requireText(text, "text"), requireIndex(offset, "offset"));
     },
     outlineContext(text, offset) {
-      return session.outlineContext(text, offset);
+      return session.outlineContext(requireText(text, "text"), requireIndex(offset, "offset"));
     },
     complete(text, offset) {
-      return session.complete(text, offset);
+      return session.complete(requireText(text, "text"), requireIndex(offset, "offset"));
     },
     hover(text, offset) {
-      return session.hover(text, offset);
+      return session.hover(requireText(text, "text"), requireIndex(offset, "offset"));
     },
     quickFixes(text) {
-      return session.quickFixes(text);
+      return session.quickFixes(requireText(text, "text"));
     },
     format(text, options = null) {
-      return session.format(text, options);
+      return session.format(requireText(text, "text"), options);
     },
     parse(text) {
-      return session.parse(text);
+      return session.parse(requireText(text, "text"));
     },
     expand(text, variables = null) {
-      return session.expand(text, variables);
+      return session.expand(requireText(text, "text"), variables);
     },
     query(text, expression) {
-      return session.query(text, expression);
+      return session.query(requireText(text, "text"), requireText(expression, "expression"));
     },
     applyEdits(text, edits) {
-      return session.applyEdits(text, edits);
+      return session.applyEdits(requireText(text, "text"), edits);
     },
     document(text) {
-      return wrapDocument(session.document(text));
+      return wrapDocument(session.document(requireText(text, "text")));
     }
   };
 }

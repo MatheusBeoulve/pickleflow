@@ -62,5 +62,32 @@ export function check(runtime, vocabularyData, featureText) {
   expect(session.format(deep).length > 0, "and formats without overflowing");
   passed.push("refuses tag values nested too deep");
 
+  const table = "Feature: F\n  Scenario: S\n    Given x\n      | a |\n      | b |\n    And y\n";
+  const plain = runtime.create(null);
+  const doc = plain.document(table);
+  for (const [what, edit] of [
+    ["removeRow(2 ** 32)", step => step.removeRow(2 ** 32)],
+    ["setCell(1.7, 0)", step => step.setCell(1.7, 0, "z")],
+    ["setCell(0, NaN)", step => step.setCell(0, NaN, "z")],
+    ["setText(42)", step => step.setText(42)]]) {
+    expect(throwsTypeError(() => doc.editFeature(f => f.editScenario(0, s => s.editStep(0, edit)))),
+        what + " is refused rather than edit another row");
+  }
+  expect(throwsTypeError(() => doc.editFeature(f => f.editScenario(0, s => s.removeStep(NaN)))),
+      "removeStep(NaN) is refused rather than remove the first step");
+  expect(doc.text() === table, "the refused edits leave the document as it was");
+  expect(throwsTypeError(() => plain.diagnostics(42)) && throwsTypeError(() => plain.complete(table, 2 ** 32)),
+      "a number for text, or an offset out of int range, is a TypeError");
+  passed.push("refuses indices and texts that are none");
+
   return passed;
+}
+
+function throwsTypeError(call) {
+  try {
+    call();
+  } catch (e) {
+    return e instanceof TypeError;
+  }
+  return false;
 }
