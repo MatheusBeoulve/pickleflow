@@ -23,8 +23,8 @@ import java.util.regex.PatternSyntaxException;
  * @param placeholder how a step pattern writes it, such as {@code {int}} or {@code $int}, and so what it is known
  *                    by, unique in its vocabulary; non-blank and on one line
  * @param regexps     the regular expressions its text matches, as alternatives; at least one, none blank, with no
- *                    backreference nor comments mode, since each stands inside step patterns. Their own groups make
- *                    no arguments
+ *                    backreference, comments mode or anchor ({@code ^}, {@code $}, {@code \A}, ...), since each
+ *                    stands inside step patterns. Their own groups make no arguments
  * @param valueGroup  which capturing group of the alternative that matched holds the value, counting each regexp's
  *                    groups from 1 in order; 0 for the whole match. Every regexp must have that group
  * @param escape      the character that, in the value, stands before a character meant as itself ({@code \} makes
@@ -65,9 +65,9 @@ public record ParameterTypeSchema(String placeholder, List<String> regexps, int 
      * @throws NullPointerException     if a component is {@code null}
      * @throws IllegalArgumentException if {@code placeholder} is blank or breaks a line, {@code regexps} is empty, a
      *                                  regexp is blank or not a regular expression, {@code valueGroup} is negative or
-     *                                  a regexp lacks that group, a regexp uses a backreference or comments mode
-     *                                  (which cannot stand inside a step pattern), or {@code escape} is more than one
-     *                                  character
+     *                                  a regexp lacks that group, a regexp uses a backreference, comments mode or
+     *                                  an anchor (which cannot stand inside a step pattern), or {@code escape} is more
+     *                                  than one character
      */
     public ParameterTypeSchema {
         Objects.requireNonNull(placeholder, "placeholder");

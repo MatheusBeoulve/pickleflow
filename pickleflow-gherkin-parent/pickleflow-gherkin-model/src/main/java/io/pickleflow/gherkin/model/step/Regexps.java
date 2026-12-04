@@ -16,8 +16,10 @@ final class Regexps {
 
     /**
      * Why {@code regexp}, a valid regular expression, cannot stand inside a step pattern, or {@code null} when it can.
-     * A backreference ({@code \1}, {@code \k<name>}) would name a group of the step pattern, not its own, and comments
-     * mode ({@code (?x)}) would read the rest of the step pattern as a comment.
+     * A backreference ({@code \1}, {@code \k<name>}) would name a group of the step pattern, not its own, comments
+     * mode ({@code (?x)}) would read the rest of the step pattern as a comment, and an anchor ({@code ^}, {@code $},
+     * {@code \A}, {@code \z}, {@code \Z}, {@code \G}) would hold only where the step text starts or ends, so the
+     * parameter would never match amid it.
      */
     static @Nullable String unsupported(String regexp) {
         int classDepth = 0;
@@ -35,6 +37,9 @@ final class Regexps {
                 boolean named = next == 'k' && i + 2 < len && regexp.charAt(i + 2) == '<';
                 if (classDepth == 0 && (numbered || named)) {
                     return "a backreference";
+                }
+                if (classDepth == 0 && "AzZG".indexOf(next) >= 0) {
+                    return "an anchor \\" + next;
                 }
                 i++;
                 continue;
@@ -61,6 +66,9 @@ final class Regexps {
             }
             if (c == '(' && i + 1 < len && regexp.charAt(i + 1) == '?' && turnsOnComments(regexp, i + 2)) {
                 return "comments mode (?x)";
+            }
+            if (c == '^' || c == '$') {
+                return "an anchor " + c;
             }
         }
         return null;

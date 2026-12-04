@@ -397,7 +397,7 @@ A project can declare its own parameter types in place of the defaults, written 
 | Field         | Meaning                                                                                                     | When left out |
 |---------------|-------------------------------------------------------------------------------------------------------------|---------------|
 | `placeholder` | How step patterns write it, and so what the parameter type is known by; unique in the vocabulary           | Required      |
-| `regexps`     | The regular expressions its text matches, as alternatives                                                   | Required      |
+| `regexps`     | The regular expressions its text matches, as alternatives; no anchors (`^`, `$`), backreferences or `(?x)`  | Required      |
 | `valueGroup`  | Which capturing group of the matching regular expression holds the value; every alternative must have it    | `0`, the whole match |
 | `escape`      | The character that, in the value, stands before a character meant as itself                                 | None          |
 | `type`        | The type the value should become, or `any` to leave it to a later stage, such as the step method's parameter | `any`         |

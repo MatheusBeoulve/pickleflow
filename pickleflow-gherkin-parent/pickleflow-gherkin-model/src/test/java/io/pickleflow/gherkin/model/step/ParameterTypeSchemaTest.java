@@ -73,7 +73,8 @@ class ParameterTypeSchemaTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"(\\w)\\1", "(a)(b)\\2", "(?<c>\\w)\\k<c>", "(?x) a # note", "(?ix:a b)", "(?s)(?x)a"})
+    @ValueSource(strings = {"(\\w)\\1", "(a)(b)\\2", "(?<c>\\w)\\k<c>", "(?x) a # note", "(?ix:a b)", "(?s)(?x)a",
+            "^\\d+$", "\\d+$", "(?:^a|b)", "\\Aa", "a\\z", "a\\Z", "\\Ga"})
     void aRegexpThatCannotStandInsideAStepPatternIsRejected(String regexp) {
         assertThatThrownBy(() -> new ParameterTypeSchema("{p}", List.of(regexp), 0, "", "String", ""))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -82,7 +83,8 @@ class ParameterTypeSchemaTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"\\\\1", "\\Q\\1 (?x)\\E", "[\\\\]1", "(?-x)a b", "(?i)abc", "(?<n>\\d)(?<=a)"})
+    @ValueSource(strings = {"\\\\1", "\\Q\\1 (?x)\\E", "[\\\\]1", "(?-x)a b", "(?i)abc", "(?<n>\\d)(?<=a)",
+            "[^a]+", "[$^]", "\\$\\^", "\\Q^$\\E", "\\\\A"})
     void lookalikesOfThoseAreAllowed(String regexp) {
         assertThat(new ParameterTypeSchema("{p}", List.of(regexp), 0, "", "String", "").regexps())
                 .containsExactly(regexp);
