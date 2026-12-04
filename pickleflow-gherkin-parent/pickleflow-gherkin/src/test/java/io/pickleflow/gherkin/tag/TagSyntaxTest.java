@@ -5,13 +5,17 @@ import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.Word;
 import org.junit.jupiter.api.Test;
 
+import java.lang.annotation.RetentionPolicy;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.net.URI;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.groups.Tuple.tuple;
 
 class TagSyntaxTest {
 
@@ -98,5 +102,58 @@ class TagSyntaxTest {
         assertThat(tag.attributes()).containsEntry("team", "checkout")
                 .containsEntry("members", List.of("ana", "bo"))
                 .containsEntry("on", Map.of("slack", "#payments"));
+    }
+
+    @Test
+    void printsEveryKindOfValueSoThatItReadsBack() {
+        String awkward = "say \"hi\" \\ then\nnext\r\tend";
+        String printed = TagSyntax.printValue(awkward);
+
+        assertThat(printed).isEqualTo("\"say \\\"hi\\\" \\\\ then\\nnext\\r\\tend\"");
+        assertThat(TagSyntax.parse("@T(" + printed + ")").attributes()).containsEntry("value", awkward);
+        assertThat(TagSyntax.printValue(new BigDecimal("1E+3"))).isEqualTo("1000");
+        assertThat(TagSyntax.printValue(5L)).isEqualTo("5L");
+        assertThat(TagSyntax.printValue(RetentionPolicy.RUNTIME)).isEqualTo("RUNTIME");
+        assertThat(TagSyntax.printValue('x')).isEqualTo("\"x\"");
+        assertThat(TagSyntax.printValue(URI.create("file:/a"))).as("anything else, as text").isEqualTo("\"file:/a\"");
+        assertThat(TagSyntax.printValue(Map.of())).isEqualTo("{}");
+        assertThatThrownBy(() -> TagSyntax.printValue(null)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("A tag attribute cannot be null");
+    }
+
+    @Test
+    void wrapsATagTooLongForItsLineOneAttributePerLine() {
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        attributes.put("team", "checkout-core-payments-and-refunds");
+        attributes.put("slack", "#checkout-core-payments-and-refunds-alerts");
+        Tag owner = Tag.of("Owner", attributes);
+
+        String wrapped = TagSyntax.printWrapped(owner, "  ");
+
+        assertThat(wrapped).isEqualTo("""
+                @Owner(
+                    team = "checkout-core-payments-and-refunds",
+                    slack = "#checkout-core-payments-and-refunds-alerts"
+                  )""");
+        assertThat(TagSyntax.parse(wrapped).attributes()).isEqualTo(attributes);
+        assertThat(TagSyntax.printWrapped(Tag.of("Owner", Map.of("team", "core")), "  ")).as("short")
+                .isEqualTo("@Owner(team = \"core\")");
+        String longValue = "x".repeat(120);
+        assertThat(TagSyntax.printWrapped(Tag.of("Note", longValue), "  ")).as("one attribute does not wrap")
+                .isEqualTo("@Note(\"" + longValue + "\")");
+    }
+
+    @Test
+    void placesTagsOnLaterLinesAtTheirOwnColumn() {
+        TagSyntax.Reading reading = TagSyntax.read("@A\n  @B(x = 1)", 10, 5);
+
+        assertThat(reading.tags()).extracting(Tag::line, Tag::column).containsExactly(tuple(10, 5), tuple(11, 3));
+    }
+
+    @Test
+    void aValueThatIsNoLiteralIsMalformedAtItsOffset() {
+        assertThatThrownBy(() -> TagSyntax.read("@A('\\u12')")).isInstanceOf(TagSyntax.Malformed.class)
+                .hasMessageContaining("Invalid \\u escape")
+                .satisfies(e -> assertThat(((TagSyntax.Malformed) e).offset()).isEqualTo(4));
     }
 }

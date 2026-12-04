@@ -529,9 +529,7 @@ final class DocumentStructure {
     }
 
     private static void validateTagForWrite(Tag tag, boolean extended) {
-        if (DocumentState.breaks(tag.name())) {
-            throw new GherkinException("Cannot write tag '" + tag.name() + "': it holds a line break");
-        }
+        // a tag name holds no whitespace, line breaks included: Tag refuses it
         if (extended && !tag.isAnnotation()
                 && tag.nameWithoutPrefix().chars().anyMatch(c -> ANNOTATION_SYNTAX.indexOf(c) >= 0)) {
             throw new GherkinException("Cannot write the tag " + tag.name() + " in an extended feature: "

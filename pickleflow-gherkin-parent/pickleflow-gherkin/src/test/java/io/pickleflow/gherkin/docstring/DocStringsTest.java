@@ -137,4 +137,31 @@ class DocStringsTest {
         assertThat(DefaultGherkin.builder().docStringLanguages(DocStringLanguages.none()).build().docStringLanguages()
                 .languages()).isEmpty();
     }
+
+    @Test
+    void checksTheDocStringsOfRulesTheirBackgroundsIncluded() {
+        String text = """
+                Feature: Api
+                  Rule: R
+                    Background:
+                      Given the payload:
+                        \"\"\"json
+                        {"oops": 1}
+                        \"\"\"
+
+                    Scenario: S
+                      When posting:
+                        \"\"\"json
+                        [1]
+                        \"\"\"
+                      And nothing more
+                """;
+
+        List<DocStringViolation> violations = DocStrings.validate(DefaultGherkin.standard().parse(text, null),
+                DocStringLanguages.of(new Json()));
+
+        assertThat(violations).extracting(DocStringViolation::line, DocStringViolation::message).containsExactly(
+                tuple(6, "oops on line 1"),
+                tuple(11, "not a JSON object"));
+    }
 }

@@ -9,6 +9,7 @@ import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -120,6 +121,17 @@ class GherkinDocumentEditsTest {
                         Given x
                     """, scenario -> scenario.removeTag("Owners")))
                     .isEqualTo("# extended: true\nFeature: F\n  @smoke\n  Scenario: S\n    Given x\n");
+        }
+
+        @Test
+        void removingATagSharingItsLineKeepsTheOthers() {
+            String tags = "@a @b @c\nFeature: F\n";
+
+            assertThat(edit(tags, feature -> feature.removeTag("a"))).isEqualTo("@b @c\nFeature: F\n");
+            assertThat(edit(tags, feature -> feature.removeTag("b"))).isEqualTo("@a @c\nFeature: F\n");
+            assertThat(edit(tags, feature -> feature.removeTag("c"))).isEqualTo("@a @b\nFeature: F\n");
+            assertThat(edit("@a\n@b @c\nFeature: F\n", feature -> feature.removeTag("b").removeTag("c")))
+                    .as("a line left without tags goes").isEqualTo("@a\nFeature: F\n");
         }
 
         @Test
@@ -383,6 +395,64 @@ class GherkinDocumentEditsTest {
                     """;
             assertThat(GherkinDocument.parse(three).removeFeature("B").text())
                     .isEqualTo("Feature: A\n  Scenario: S\n    Given x\n\nFeature: C\n  Scenario: S\n    Given x\n");
+        }
+
+        @Test
+        void aFeatureIsAddedToAnEmptyBlankOrUnfinishedDocument() {
+            Feature added = Feature.builder().name("New")
+                    .addScenario(Scenario.builder().name("S").addStep(StepNode.given("x")).build()).build();
+            String alone = "Feature: New\n\n  Scenario: S\n    Given x\n";
+
+            assertThat(GherkinDocument.parse("").addFeature(added).text()).isEqualTo(alone);
+            assertThat(GherkinDocument.parse("  \n").addFeature(added).text()).isEqualTo(alone);
+            assertThat(GherkinDocument.parse("Feature: A\n  Scenario: S\n    Given a").addFeature(added).text())
+                    .as("after a last line with no line break").isEqualTo("Feature: A\n  Scenario: S\n    Given a\n\n" + alone);
+        }
+
+        @Test
+        void anAddedFeatureGetsTheHeaderLinesItNeeds() {
+            Feature extended = Feature.builder().name("Ext").addTag(Tag.of("Retry", 2))
+                    .addScenario(Scenario.builder().name("S").addStep(StepNode.given("x")).build()).build();
+            Feature english = Feature.builder().name("New")
+                    .addScenario(Scenario.builder().name("S").addStep(StepNode.given("x")).build()).build();
+
+            assertThat(GherkinDocument.parse("Feature: A\n  Scenario: S\n    Given a\n").addFeature(extended).text())
+                    .endsWith("\n\n# extended: true\n@Retry(2)\nFeature: Ext\n\n  Scenario: S\n    Given x\n");
+            String portuguese = "# language: pt\nFuncionalidade: A\n  Cenário: S\n    Dado a\n";
+            GherkinDocument mixed = GherkinDocument.parse(portuguese, GherkinDialects.builtIn()).addFeature(english);
+            assertThat(mixed.text()).isEqualTo(portuguese
+                    + "\n# language: en\nFeature: New\n\n  Scenario: S\n    Given x\n");
+            assertThat(mixed.errors()).isEmpty();
+        }
+
+        @Test
+        void anAddedScenarioGoesBeforeTheRulesAndAnAddedRuleAfterEverything() {
+            String withRules = "Feature: F\n  Scenario: A\n    Given a\n\n  Rule: R\n    Scenario: B\n      Given b\n";
+            Scenario c = Scenario.builder().name("C").addStep(StepNode.given("c")).build();
+            Rule r2 = Rule.builder().name("R2").addScenario(Scenario.builder().name("D").addStep(StepNode.given("d"))
+                    .build()).build();
+
+            assertThat(edit(withRules, feature -> feature.addScenario(c))).isEqualTo("""
+                    Feature: F
+                      Scenario: A
+                        Given a
+
+                      Scenario: C
+                        Given c
+
+                      Rule: R
+                        Scenario: B
+                          Given b
+                    """);
+            assertThat(edit("Feature: F\n  Some words\n", feature -> feature.addRule(r2))).isEqualTo("""
+                    Feature: F
+                      Some words
+
+                      Rule: R2
+
+                        Scenario: D
+                          Given d
+                    """);
         }
 
         @Test
