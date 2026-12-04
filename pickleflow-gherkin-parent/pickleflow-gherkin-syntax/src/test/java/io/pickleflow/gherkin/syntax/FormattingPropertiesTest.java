@@ -98,6 +98,20 @@ class FormattingPropertiesTest {
         assertThat(formatted).as("edits that read without errors").isGreaterThan(ROUNDS / 10);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {TAGS, STEPS,
+            "Feature: F\n  Scenario: S\n\n\n    | a |\n", "Feature: F\n  Scenario: S\n\n\n    ```\n",
+            "Feature: F\n\n\n  | a |\n", "Scenario Outline:\n\n\r```", "Feature: F\n  Scenario: S\n\n\n    # c\n"})
+    void formattingSettlesAtOnceEvenWithErrors(String sample) {
+        Random random = new Random(11);
+        for (int round = 0; round < ROUNDS; round++) {
+            String text = round == 0 ? sample : edit(sample, random);
+            String once = LANGUAGE.format(LANGUAGE.parse(text));
+
+            assertThat(LANGUAGE.format(LANGUAGE.parse(once))).as("formatting again\n%s", text).isEqualTo(once);
+        }
+    }
+
     private static List<String> significant(SyntaxTree tree) {
         List<String> tokens = new ArrayList<>();
         for (SyntaxToken token : tree.root().tokens()) {

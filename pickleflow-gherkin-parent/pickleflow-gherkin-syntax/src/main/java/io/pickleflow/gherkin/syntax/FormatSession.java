@@ -45,6 +45,9 @@ final class FormatSession {
     private void formatContainerBody(SyntaxNode container, int startIndex, int childDepth, boolean fileLevel) {
         SyntaxElement[] children = container.rawChildren();
         List<SyntaxToken> gap = new ArrayList<>();
+        // a line break the gap starts after: a header's, kept by the header, or none
+        int leading = startIndex > 0 && children[startIndex - 1] instanceof SyntaxToken previous
+                && previous.kind() == TokenKind.NEWLINE ? 1 : 0;
         boolean emitted = !fileLevel;
         int commentDepth = fileLevel ? 0 : childDepth;
         for (int i = startIndex; i < children.length; i++) {
@@ -56,20 +59,21 @@ final class FormatSession {
                     }
                 }
                 case SyntaxNode node -> {
-                    boolean separated = isSeparated(node, fileLevel, gap, emitted);
-                    flushGapBeforeNode(gap, separated && emitted, commentDepth, childDepth);
+                    boolean separated = isSeparated(node, fileLevel, gap, leading, emitted);
+                    flushGapBeforeNode(gap, leading, separated && emitted, commentDepth, childDepth);
                     gap.clear();
                     formatNode(node, childDepth);
                     emitted = true;
+                    leading = 0;
                 }
             }
         }
         if (!gap.isEmpty()) {
-            flushTrailingGap(gap, emitted, commentDepth);
+            flushTrailingGap(gap, leading, emitted, commentDepth);
         }
     }
 
-    private static boolean isSeparated(SyntaxNode node, boolean fileLevel, List<SyntaxToken> gap,
+    private static boolean isSeparated(SyntaxNode node, boolean fileLevel, List<SyntaxToken> gap, int leading,
                                        boolean emitted) {
         if (!emitted) {
             return false;
@@ -79,18 +83,18 @@ final class FormatSession {
                 return true;
             }
             if (node.kind() == NodeKind.ERROR || node.kind() == NodeKind.TAGS) {
-                return hasBlankLine(gap) >= 0;
+                return hasBlankLine(gap, leading) >= 0;
             }
             return false;
         }
         return switch (node.kind()) {
             case BACKGROUND, SCENARIO, RULE, EXAMPLES -> true;
-            case TAGS, ERROR -> hasBlankLine(gap) >= 0;
+            case TAGS, ERROR -> hasBlankLine(gap, leading) >= 0;
             default -> false;
         };
     }
 
-    private void flushGapBeforeNode(List<SyntaxToken> gap, boolean separated, int beforeBlankDepth,
+    private void flushGapBeforeNode(List<SyntaxToken> gap, int leading, boolean separated, int beforeBlankDepth,
                                     int afterBlankDepth) {
         if (gap.isEmpty()) {
             if (separated) {
@@ -106,7 +110,7 @@ final class FormatSession {
             }
             return;
         }
-        int split = lastBlankLineEnd(gap);
+        int split = lastBlankLineEnd(gap, leading);
         if (split < 0) {
             out.append(eol);
             for (SyntaxToken token : gap) {
@@ -131,8 +135,8 @@ final class FormatSession {
         }
     }
 
-    private void flushTrailingGap(List<SyntaxToken> gap, boolean emitted, int commentDepth) {
-        boolean needBlank = emitted && hasBlankLineBeforeComment(gap);
+    private void flushTrailingGap(List<SyntaxToken> gap, int leading, boolean emitted, int commentDepth) {
+        boolean needBlank = emitted && hasBlankLineBeforeComment(gap, leading);
         boolean firstComment = true;
         for (SyntaxToken token : gap) {
             if (isCommentOrDirective(token)) {
@@ -145,8 +149,12 @@ final class FormatSession {
         }
     }
 
-    private static int hasBlankLine(List<SyntaxToken> gap) {
-        int newlines = 0;
+    /**
+     * Where the first blank line of {@code gap} ends, or {@code -1}; {@code leading} counts the line break it starts
+     * after, if any.
+     */
+    private static int hasBlankLine(List<SyntaxToken> gap, int leading) {
+        int newlines = leading;
         for (int i = 0; i < gap.size(); i++) {
             TokenKind kind = gap.get(i).kind();
             if (kind == TokenKind.NEWLINE) {
@@ -161,8 +169,8 @@ final class FormatSession {
         return -1;
     }
 
-    private static int lastBlankLineEnd(List<SyntaxToken> gap) {
-        int newlines = 0;
+    private static int lastBlankLineEnd(List<SyntaxToken> gap, int leading) {
+        int newlines = leading;
         int split = -1;
         for (int i = 0; i < gap.size(); i++) {
             TokenKind kind = gap.get(i).kind();
@@ -178,8 +186,8 @@ final class FormatSession {
         return split;
     }
 
-    private static boolean hasBlankLineBeforeComment(List<SyntaxToken> gap) {
-        int newlines = 0;
+    private static boolean hasBlankLineBeforeComment(List<SyntaxToken> gap, int leading) {
+        int newlines = leading;
         for (SyntaxToken token : gap) {
             if (token.kind() == TokenKind.NEWLINE) {
                 newlines++;
