@@ -1339,6 +1339,38 @@ class EditorSupportTest {
         }
 
         @Test
+        void anOutlineStepMatchesAsItsExamplesFillItIn() {
+            GherkinLanguage language = GherkinLanguage.builder().stepTypes(List.of(
+                    StepType.regex("coins", StepType.Kind.ANY, "^I have (\\d+) coins$"),
+                    StepType.of("pay", StepType.Kind.ANY, "I pay {int}"))).build();
+            String source = """
+                    Feature: F
+                      Scenario Outline: S
+                        Given I have <count> coins
+                        When I pay <count>
+                        Then I have <left> coins
+
+                        Examples:
+                          | count | left |
+                          | 3     | 1    |
+
+                        Examples:
+                          | count | left |
+                          | 4     | none |
+                    """;
+
+            assertThat(language.diagnostics(language.parse(source)))
+                    .extracting(Diagnostic::problem, d -> d.arguments().get("text"),
+                            d -> source.substring(d.offset(), d.end()))
+                    .as("each row's step matches the regular expression, but the last row's 'none'")
+                    .containsExactly(tuple(Problem.STEP_UNIMPLEMENTED, "I have none coins", "I have <left> coins"));
+            String noRows = "Feature: F\n  Scenario Outline: S\n    Given I have <count> coins\n";
+            assertThat(language.diagnostics(language.parse(noRows))).extracting(d -> d.arguments().get("text"))
+                    .as("with no rows to fill it in, the step is unmatched as written").containsExactly(
+                            "I have <count> coins");
+        }
+
+        @Test
         void listsTheStepDefinitionsThatCannotCompile() {
             GherkinLanguage language = GherkinLanguage.builder().stepTypes(List.of(
                     StepType.of("ok", StepType.Kind.ANY, "I pay {int}"),

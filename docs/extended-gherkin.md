@@ -413,6 +413,8 @@ Each outermost capturing group of a regular expression passes one argument, and 
 
 In a Scenario Outline, or a Scenario with Examples, every placeholder also matches an outline parameter such as `<count>`, so its steps match before the examples are filled in. Elsewhere, `<count>` is plain text.
 
+A step that still matches nothing, such as `I have <count> coins` against the regular expression `^I have (\d+) coins$`, is matched once for each row of its Examples, filled in. It is reported as unimplemented only when a filled-in row matches nothing, and the report shows that row's text.
+
 ### Problems
 
 A parameter type with a regular expression that does not compile, or that lacks its value group, is reported when the vocabulary is read. So is a step pattern that names a parameter type the vocabulary lacks. Each is reported at its own entry and left out. Because a vocabulary may come from anywhere, a definition that needs more than a million character reads to match one step counts as not matching it, so a runaway regular expression cannot hang an editor or a run.
