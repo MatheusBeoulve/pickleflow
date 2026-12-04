@@ -22,15 +22,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** Edits of headers, tags, steps, tables and blocks: each changes only what it must, keeping the rest of the text. */
 class GherkinDocumentEditsTest {
 
-    private static String edit(String text, UnaryOperator<GherkinDocument.FeatureEdit> edit) {
+    private static String edit(String text, UnaryOperator<FeatureEdit> edit) {
         return GherkinDocument.parse(text).editFeature(0, edit).text();
     }
 
-    private static String editScenario(String text, UnaryOperator<GherkinDocument.ScenarioEdit> edit) {
+    private static String editScenario(String text, UnaryOperator<ScenarioEdit> edit) {
         return edit(text, feature -> feature.editScenario(0, edit));
     }
 
-    private static String editStep(String text, UnaryOperator<GherkinDocument.StepEdit> edit) {
+    private static String editStep(String text, UnaryOperator<StepEdit> edit) {
         return editScenario(text, scenario -> scenario.editStep(0, edit));
     }
 

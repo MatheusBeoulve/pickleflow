@@ -1,7 +1,12 @@
 package io.pickleflow.gherkin.wasm;
 
-import io.pickleflow.gherkin.model.GherkinException;
+import io.pickleflow.gherkin.edit.BackgroundEdit;
+import io.pickleflow.gherkin.edit.ExamplesEdit;
 import io.pickleflow.gherkin.edit.GherkinDocument;
+import io.pickleflow.gherkin.edit.RuleEdit;
+import io.pickleflow.gherkin.edit.ScenarioEdit;
+import io.pickleflow.gherkin.edit.StepEdit;
+import io.pickleflow.gherkin.model.GherkinException;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxToken;
@@ -322,12 +327,12 @@ public final class WasmDocument {
 
     // ── Internal dispatch helpers ─────────────────────────────────────────────
 
-    private WasmDocument editRuleAt(int featureIndex, int ruleIndex, UnaryOperator<GherkinDocument.RuleEdit> edit) {
+    private WasmDocument editRuleAt(int featureIndex, int ruleIndex, UnaryOperator<RuleEdit> edit) {
         return new WasmDocument(doc.editFeature(featureIndex, f -> f.editRule(ruleIndex, edit)));
     }
 
     private WasmDocument editBackgroundAt(int featureIndex, int ruleIndex,
-                                          UnaryOperator<GherkinDocument.BackgroundEdit> edit) {
+                                          UnaryOperator<BackgroundEdit> edit) {
         if (ruleIndex < 0) {
             return new WasmDocument(doc.editFeature(featureIndex, f -> f.editBackground(edit)));
         }
@@ -335,7 +340,7 @@ public final class WasmDocument {
     }
 
     private WasmDocument editScenarioAt(int featureIndex, int ruleIndex, int scenarioIndex,
-                                        UnaryOperator<GherkinDocument.ScenarioEdit> edit) {
+                                        UnaryOperator<ScenarioEdit> edit) {
         if (ruleIndex < 0) {
             return new WasmDocument(doc.editFeature(featureIndex, f -> f.editScenario(scenarioIndex, edit)));
         }
@@ -343,7 +348,7 @@ public final class WasmDocument {
     }
 
     private WasmDocument editStepAt(int featureIndex, int ruleIndex, int scenarioIndex, int stepIndex,
-                                    UnaryOperator<GherkinDocument.StepEdit> edit) {
+                                    UnaryOperator<StepEdit> edit) {
         if (scenarioIndex < 0) {
             return editBackgroundAt(featureIndex, ruleIndex, b -> b.editStep(stepIndex, edit));
         }
@@ -351,7 +356,7 @@ public final class WasmDocument {
     }
 
     private WasmDocument editExamplesAt(int featureIndex, int ruleIndex, int scenarioIndex, int examplesIndex,
-                                        UnaryOperator<GherkinDocument.ExamplesEdit> edit) {
+                                        UnaryOperator<ExamplesEdit> edit) {
         return editScenarioAt(featureIndex, ruleIndex, scenarioIndex, s -> s.editExamples(examplesIndex, edit));
     }
 
