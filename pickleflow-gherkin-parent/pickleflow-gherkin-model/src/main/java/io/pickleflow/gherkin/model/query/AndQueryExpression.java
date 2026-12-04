@@ -1,9 +1,14 @@
 package io.pickleflow.gherkin.model.query;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
- * Logical AND of two expressions; renders as {@code (left and right)}.
+ * Logical AND of two expressions; renders as {@code (left and right)}, a chain of them as one group,
+ * {@code (a and b and c)}.
  * Built by {@link QueryExpressions} and the Query Language parser.
  *
  * @param left first expression
@@ -22,11 +27,28 @@ public record AndQueryExpression(QueryExpression left, QueryExpression right) im
 
     @Override
     public boolean matches(QueryTarget target) {
-        return left.matches(target) && right.matches(target);
+        for (QueryExpression operand : operands()) {
+            if (!operand.matches(target)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
     public String toString() {
-        return "(" + left + " and " + right + ")";
+        return operands().stream().map(String::valueOf).collect(Collectors.joining(" and ", "(", ")"));
+    }
+
+    /** The operands of the chain of {@code and}s this one ends, left to right, read without recursing. */
+    private List<QueryExpression> operands() {
+        Deque<QueryExpression> operands = new ArrayDeque<>();
+        QueryExpression at = this;
+        while (at instanceof AndQueryExpression chained) {
+            operands.push(chained.right());
+            at = chained.left();
+        }
+        operands.push(at);
+        return List.copyOf(operands);
     }
 }

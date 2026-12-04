@@ -43,6 +43,12 @@ import java.util.regex.PatternSyntaxException;
  */
 public final class QueryLanguageParser {
 
+    /**
+     * How deep parentheses, {@code not}s and object blocks may nest, so no query overflows the stack: deeper is a
+     * {@link QuerySyntaxException}.
+     */
+    public static final int MAX_DEPTH = 100;
+
     private enum Type { TAG, WORD, STRING, OPERATOR, COLON, COMMA, LPAREN, RPAREN, LBRACE, RBRACE, AND, OR, NOT }
 
     private record Token(Type type, String text, int position) {}
@@ -54,6 +60,7 @@ public final class QueryLanguageParser {
     private final String query;
     private final List<Token> tokens;
     private int index;
+    private int depth;
 
     private QueryLanguageParser(String query) {
         this.query = query;
@@ -102,10 +109,15 @@ public final class QueryLanguageParser {
     }
 
     private QueryExpression parseUnary() {
-        if (accept(Type.NOT)) {
-            return QueryExpressions.not(parseUnary());
+        enter();
+        try {
+            if (accept(Type.NOT)) {
+                return QueryExpressions.not(parseUnary());
+            }
+            return parsePrimary();
+        } finally {
+            depth--;
         }
-        return parsePrimary();
     }
 
     private QueryExpression parsePrimary() {
@@ -210,12 +222,17 @@ public final class QueryLanguageParser {
     }
 
     private TagExpr parseTagUnary(String name) {
-        if (isUnaryNot()) {
-            index++;
-            TagExpr inner = parseTagUnary(name);
-            return new TagExpr(QueryExpressions.not(inner.expr()), !inner.matchesWithoutTag());
+        enter();
+        try {
+            if (isUnaryNot()) {
+                index++;
+                TagExpr inner = parseTagUnary(name);
+                return new TagExpr(QueryExpressions.not(inner.expr()), !inner.matchesWithoutTag());
+            }
+            return parseTagPrimary(name);
+        } finally {
+            depth--;
         }
-        return parseTagPrimary(name);
     }
 
     private TagExpr parseTagPrimary(String name) {
@@ -303,11 +320,25 @@ public final class QueryLanguageParser {
     }
 
     private TagObjectFilter parseObjUnary() {
-        if (isUnaryNot()) {
-            index++;
-            return parseObjUnary().not();
+        enter();
+        try {
+            if (isUnaryNot()) {
+                index++;
+                return parseObjUnary().not();
+            }
+            return parseObjPrimary();
+        } finally {
+            depth--;
         }
-        return parseObjPrimary();
+    }
+
+    /** Goes one level deeper, every way of nesting passing through a unary term; refuses past {@link #MAX_DEPTH}. */
+    private void enter() {
+        if (++depth > MAX_DEPTH) {
+            Token token = peek();
+            throw error("The query nests more than " + MAX_DEPTH + " levels deep",
+                    token == null ? query.length() : token.position());
+        }
     }
 
     private TagObjectFilter parseObjPrimary() {

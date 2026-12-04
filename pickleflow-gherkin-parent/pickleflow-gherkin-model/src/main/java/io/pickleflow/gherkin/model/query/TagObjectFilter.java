@@ -2,11 +2,14 @@ package io.pickleflow.gherkin.model.query;
 
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Boolean filter evaluated against a nested object ({@code Map}) inside a tag query such as
@@ -327,7 +330,8 @@ public abstract sealed class TagObjectFilter
     }
 
     /**
-     * Logical AND of two object filters; renders as {@code (left and right)}.
+     * Logical AND of two object filters; renders as {@code (left and right)}, a chain of them as one group,
+     * {@code (a and b and c)}.
      */
     public static final class And extends TagObjectFilter {
 
@@ -365,18 +369,36 @@ public abstract sealed class TagObjectFilter
 
         @Override
         public boolean matchesObject(Map<?, ?> object) {
-            return left.matchesObject(object) && right.matchesObject(object);
+            for (TagObjectFilter operand : operands()) {
+                if (!operand.matchesObject(object)) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         @Override
         public String asString() {
-            return "(" + left.asString() + " and " + right.asString() + ")";
+            return operands().stream().map(TagObjectFilter::asString).collect(Collectors.joining(" and ", "(", ")"));
+        }
+
+        /** The operands of the chain of {@code and}s this one ends, left to right, read without recursing. */
+        private List<TagObjectFilter> operands() {
+            Deque<TagObjectFilter> operands = new ArrayDeque<>();
+            TagObjectFilter at = this;
+            while (at instanceof And chained) {
+                operands.push(chained.right);
+                at = chained.left;
+            }
+            operands.push(at);
+            return List.copyOf(operands);
         }
 
     }
 
     /**
-     * Logical OR of two object filters; renders as {@code (left or right)}.
+     * Logical OR of two object filters; renders as {@code (left or right)}, a chain of them as one group,
+     * {@code (a or b or c)}.
      */
     public static final class Or extends TagObjectFilter {
 
@@ -414,12 +436,29 @@ public abstract sealed class TagObjectFilter
 
         @Override
         public boolean matchesObject(Map<?, ?> object) {
-            return left.matchesObject(object) || right.matchesObject(object);
+            for (TagObjectFilter operand : operands()) {
+                if (operand.matchesObject(object)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         @Override
         public String asString() {
-            return "(" + left.asString() + " or " + right.asString() + ")";
+            return operands().stream().map(TagObjectFilter::asString).collect(Collectors.joining(" or ", "(", ")"));
+        }
+
+        /** The operands of the chain of {@code or}s this one ends, left to right, read without recursing. */
+        private List<TagObjectFilter> operands() {
+            Deque<TagObjectFilter> operands = new ArrayDeque<>();
+            TagObjectFilter at = this;
+            while (at instanceof Or chained) {
+                operands.push(chained.right);
+                at = chained.left;
+            }
+            operands.push(at);
+            return List.copyOf(operands);
         }
 
     }

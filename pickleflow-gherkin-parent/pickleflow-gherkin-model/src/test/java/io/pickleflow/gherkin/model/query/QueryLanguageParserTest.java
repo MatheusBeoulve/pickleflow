@@ -8,7 +8,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -101,7 +103,7 @@ class QueryLanguageParserTest {
             "!@a || @b && @c => (not (@a) or (@b and @c))",
             "NOT not @a => @a",
             "@Retry(maxAttempts >= 3, critical = true) => (@Retry(maxAttempts >= 3) and @Retry(critical = true))",
-            "@Smoke AND @Retry(maxAttempts >= 2) AND NOT @wip => ((@Smoke and @Retry(maxAttempts >= 2)) and not (@wip))",
+            "@Smoke AND @Retry(maxAttempts >= 2) AND NOT @wip => (@Smoke and @Retry(maxAttempts >= 2) and not (@wip))",
             "@Retry(maxAttempts >= 3 OR critical = true) => (@Retry(maxAttempts >= 3) or @Retry(critical = true))",
             "@Retry(maxAttempts >= 2 AND NOT critical = true) => (@Retry(maxAttempts >= 2) and not (@Retry(critical = true)))",
             "@Retry(NOT critical = true) => (@Retry and not (@Retry(critical = true)))",
@@ -197,5 +199,34 @@ class QueryLanguageParserTest {
                     assertThat(e.position()).isEqualTo(position);
                     assertThat(e.query()).isEqualTo(query);
                 });
+    }
+
+    @Test
+    void refusesNestingDeeperThanItsLimitInsteadOfOverflowing() {
+        int deep = QueryLanguageParser.MAX_DEPTH + 1;
+        String parentheses = "(".repeat(deep) + "@a" + ")".repeat(deep);
+        String negations = "not ".repeat(deep * 2) + "@a";
+        String tagGroups = "@T(" + "(".repeat(deep) + "x = 1" + ")".repeat(deep) + ")";
+        String objects = "@T(" + "a = {".repeat(deep) + "b = 1" + "}".repeat(deep) + ")";
+        for (String query : List.of(parentheses, negations, tagGroups, objects, "(".repeat(100_000))) {
+            assertThatThrownBy(() -> QueryLanguageParser.parse(query)).as(query.substring(0, 12))
+                    .isInstanceOf(QuerySyntaxException.class)
+                    .hasMessageContaining("nests more than " + QueryLanguageParser.MAX_DEPTH + " levels deep");
+        }
+        int allowed = QueryLanguageParser.MAX_DEPTH - 1;
+        assertThat(QueryLanguageParser.parse("(".repeat(allowed) + "@a" + ")".repeat(allowed))).hasToString("@a");
+    }
+
+    @Test
+    void aLongChainRendersAsOneGroupItReadsBack() {
+        String or = String.join(" or ", IntStream.range(0, 5_000).mapToObj(i -> "@t" + i).toList());
+        String objects = "@T({ " + String.join(" or ", IntStream.range(0, 5_000).mapToObj(i -> "a = " + i).toList())
+                + " })";
+        for (String query : List.of(or, objects)) {
+            QueryExpression expression = QueryLanguageParser.parse(query);
+
+            assertThat(expression.toString()).doesNotContain("((");
+            assertThat(QueryLanguageParser.parse(expression.toString())).hasToString(expression.toString());
+        }
     }
 }
