@@ -27,7 +27,8 @@ import java.util.Set;
  * @param dialects       the languages features may be written in
  * @param tagTypes       the tag types, each found by any of its names (ignoring case)
  * @param stepTypes      the step definitions as plain data; may be empty
- * @param parameterTypes custom Cucumber Expression parameter types; may be empty
+ * @param parameterTypes every parameter type step expressions may use, and how they write it; none are built in, but
+ *                       the {@linkplain Builder builder} starts with {@link ParameterTypeSchema#defaults()}
  * @param docStringTypes the DocString content types the project uses ({@code json}, {@code sql}, ...); checking their
  *                       content is code, supplied apart
  * @param valueSyntax    how placeholders and expressions are written
@@ -79,7 +80,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
 
     /**
      * @throws NullPointerException     if a component but {@code origin} is {@code null}
-     * @throws IllegalArgumentException if two tag types, step types, or parameter types share a name or id
+     * @throws IllegalArgumentException if two tag types, step types, or parameter types share a name or id, or two
+     *                                  parameter types a placeholder
      */
     public GherkinVocabulary {
         Objects.requireNonNull(dialects, "dialects");
@@ -110,15 +112,20 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
             }
         }
         Set<String> paramNames = new HashSet<>();
+        Set<String> placeholders = new HashSet<>();
         for (ParameterTypeSchema param : parameterTypes) {
             if (!paramNames.add(param.name())) {
                 throw new IllegalArgumentException("Duplicate parameter type: " + param.name());
+            }
+            if (!placeholders.add(param.placeholder())) {
+                throw new IllegalArgumentException("Duplicate parameter type placeholder: " + param.placeholder());
             }
         }
     }
 
     /**
-     * Creates a vocabulary with empty {@code stepTypes} and {@code parameterTypes}.
+     * Creates a vocabulary with no {@code stepTypes} and the {@linkplain ParameterTypeSchema#defaults() default}
+     * {@code parameterTypes}.
      *
      * @param dialects       the languages features may be written in
      * @param tagTypes       the tag types
@@ -129,7 +136,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
      */
     public GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes, List<String> docStringTypes,
                              ValueSyntax valueSyntax, List<Variable> variables, @Nullable Origin origin) {
-        this(dialects, tagTypes, List.of(), List.of(), docStringTypes, valueSyntax, variables, origin);
+        this(dialects, tagTypes, List.of(), ParameterTypeSchema.defaults(), docStringTypes, valueSyntax, variables,
+                origin);
     }
 
     /**
@@ -222,7 +230,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
         private GherkinDialects dialects = GherkinDialects.standard();
         private final List<TagType> tagTypes = new ArrayList<>();
         private final List<StepType> stepTypes = new ArrayList<>();
-        private final List<ParameterTypeSchema> parameterTypes = new ArrayList<>();
+        private final List<ParameterTypeSchema> parameterTypes = new ArrayList<>(ParameterTypeSchema.defaults());
         private final List<String> docStringTypes = new ArrayList<>();
         private ValueSyntax valueSyntax = ValueSyntax.DEFAULT;
         private final List<Variable> variables = new ArrayList<>();
@@ -284,7 +292,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
         }
 
         /**
-         * Sets the custom Cucumber Expression parameter types, replacing any given before.
+         * Sets every parameter type step expressions may use, replacing the ones before, the
+         * {@linkplain ParameterTypeSchema#defaults() defaults} included.
          *
          * @param parameterTypes the parameter types
          * @return this builder
@@ -298,13 +307,20 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
         }
 
         /**
-         * Adds a custom Cucumber Expression parameter type.
+         * Adds a parameter type, in place of the one of the same name if there is one.
          *
          * @param parameterType a further parameter type
          * @return this builder
          */
         public Builder parameterType(ParameterTypeSchema parameterType) {
-            parameterTypes.add(Objects.requireNonNull(parameterType, "parameterType"));
+            Objects.requireNonNull(parameterType, "parameterType");
+            for (int i = 0; i < parameterTypes.size(); i++) {
+                if (parameterTypes.get(i).name().equals(parameterType.name())) {
+                    parameterTypes.set(i, parameterType);
+                    return this;
+                }
+            }
+            parameterTypes.add(parameterType);
             return this;
         }
 

@@ -4,6 +4,7 @@ import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
+import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
@@ -15,6 +16,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,6 +34,8 @@ import java.util.function.Supplier;
  * data may come from a network, so {@link #read(Object)} trusts nothing: it checks every field, ignores unknown ones,
  * leaves out an entry with a problem (reporting it) and refuses data nested deeper than {@value #MAX_DEPTH} levels, a
  * list longer than {@value #MAX_ENTRIES} entries or text longer than {@value #MAX_TEXT} characters. It never throws.
+ * A step type whose pattern cannot compile with the vocabulary's parameter types, as when it names a parameter type the
+ * vocabulary lacks, is such an entry.
  * Limits on the text itself (its size, its numbers) are the parser's to set.</p>
  *
  * @since 0.1.0
@@ -167,8 +171,10 @@ public final class Vocabularies {
     private static Map<String, Object> write(ParameterTypeSchema parameter) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("name", parameter.name());
+        data.put("placeholder", parameter.placeholder());
         data.put("regexps", parameter.regexps());
-        data.put("type", parameter.typeName());
+        data.put("valueGroup", parameter.valueGroup());
+        data.put("type", parameter.type());
         data.put("description", parameter.description());
         return data;
     }
@@ -239,6 +245,8 @@ public final class Vocabularies {
     private static final class Reader {
 
         private final List<VocabularyProblem> problems = new ArrayList<>();
+        /** Where each step type read was, by its id, for problems found once the parameter types are read too. */
+        private final Map<String, String> stepPaths = new HashMap<>();
 
         Reading read(@Nullable Object data) {
             GherkinVocabulary vocabulary = GherkinVocabulary.standard();
@@ -289,7 +297,25 @@ public final class Vocabularies {
                             optionalText(variable, "description", path, ""));
                 })));
             }
-            return builder.build();
+            return withoutInvalidSteps(builder.build());
+        }
+
+        /** Leaves out the step types whose pattern cannot compile with the parameter types, reporting each. */
+        private GherkinVocabulary withoutInvalidSteps(GherkinVocabulary vocabulary) {
+            List<StepMatcher.InvalidStep> invalid = StepMatcher.of(vocabulary.stepTypes(), vocabulary.parameterTypes())
+                    .invalidSteps();
+            if (invalid.isEmpty()) {
+                return vocabulary;
+            }
+            Set<String> left = new HashSet<>();
+            for (StepMatcher.InvalidStep step : invalid) {
+                String id = step.stepType().id();
+                left.add(id);
+                problems.add(new VocabularyProblem(VocabularyProblem.Code.INVALID,
+                        stepPaths.getOrDefault(id, "stepTypes") + ".pattern", step.reason()));
+            }
+            return vocabulary.toBuilder().stepTypes(vocabulary.stepTypes().stream()
+                    .filter(step -> !left.contains(step.id())).toList()).build();
         }
 
         private GherkinVocabulary.Origin origin(Map<String, Object> data) {
@@ -401,6 +427,7 @@ public final class Vocabularies {
                         continue;
                     }
                     steps.add(step);
+                    stepPaths.put(step.id(), path);
                 } catch (Skip e) {
                     // reported; the step type is left out
                 }
@@ -441,13 +468,21 @@ public final class Vocabularies {
         private List<ParameterTypeSchema> parameterTypes(List<?> items) {
             List<ParameterTypeSchema> params = new ArrayList<>();
             Set<String> names = new HashSet<>();
+            Set<String> placeholders = new HashSet<>();
             for (int i = 0; i < items.size(); i++) {
                 String path = "parameterTypes[" + i + "]";
                 try {
                     ParameterTypeSchema param = parameterType(items.get(i), path);
                     if (!names.add(param.name())) {
                         problems.add(new VocabularyProblem(VocabularyProblem.Code.DUPLICATE, path,
-                                "parameter type {" + param.name() + "} uses a name an earlier parameter type uses"));
+                                "parameter type " + param.name() + " uses a name an earlier parameter type uses"));
+                        continue;
+                    }
+                    if (!placeholders.add(param.placeholder())) {
+                        problems.add(new VocabularyProblem(VocabularyProblem.Code.DUPLICATE, path,
+                                "parameter type " + param.name() + " uses the placeholder " + param.placeholder()
+                                        + " an earlier parameter type uses"));
+                        names.remove(param.name());
                         continue;
                     }
                     params.add(param);
@@ -461,12 +496,12 @@ public final class Vocabularies {
         private ParameterTypeSchema parameterType(@Nullable Object item, String path) {
             Map<String, Object> data = object(item, path);
             String name = text(data, "name", path);
+            String placeholder = optionalText(data, "placeholder", path, "{" + name + "}");
             List<String> regexps = each(list(data, "regexps", path), path + ".regexps", (r, where) -> text(r, where));
-            String typeName = data.containsKey("type")
-                    ? optionalText(data, "type", path, "")
-                    : optionalText(data, "typeName", path, "");
+            int valueGroup = count(data, "valueGroup", path);
+            String type = optionalText(data, "type", path, ParameterTypeSchema.ANY);
             String description = optionalText(data, "description", path, "");
-            return build(path, () -> new ParameterTypeSchema(name, regexps, typeName, description));
+            return build(path, () -> new ParameterTypeSchema(name, placeholder, regexps, valueGroup, type, description));
         }
 
         private <E extends Enum<E>> E enumValue(E[] values, String name, String path, String label) {
@@ -606,6 +641,20 @@ public final class Vocabularies {
                 throw problem(VocabularyProblem.Code.TOO_LARGE, path, "text longer than " + MAX_TEXT + " characters");
             }
             return text;
+        }
+
+        /** A whole number, 0 or more, that may be left out for 0. */
+        private int count(Map<String, Object> data, String field, String path) {
+            Object item = data.get(field);
+            if (item == null) {
+                return 0;
+            }
+            if (!(item instanceof Number number) || !isWhole(number) || number.longValue() < 0
+                    || number.longValue() > Integer.MAX_VALUE) {
+                throw problem(VocabularyProblem.Code.WRONG_TYPE, path + "." + field,
+                        "expected a whole number, 0 or more, found " + item);
+            }
+            return number.intValue();
         }
 
         private boolean bool(Map<String, Object> data, String field, String path) {

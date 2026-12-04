@@ -118,6 +118,8 @@ class GlueAnnotationApiTest {
                 .getAnnotation(ParameterType.class);
         assertThat(cents.value()).isEqualTo("cents");
         assertThat(cents.regexps()).containsExactly("\\d+");
+        assertThat(cents.placeholder()).as("{name} unless given").isEmpty();
+        assertThat(cents.valueGroup()).as("the whole match unless given").isZero();
         assertThat(SampleSteps.class.getDeclaredMethod("onScenarioFinished", ScenarioFinished.class)
                 .getAnnotation(Observer.class).order()).isEqualTo(10);
         assertThat(SampleSteps.class.getDeclaredMethod("json", String.class).getAnnotation(DocStringType.class)

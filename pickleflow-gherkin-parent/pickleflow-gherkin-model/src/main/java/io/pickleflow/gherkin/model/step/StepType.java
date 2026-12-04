@@ -7,13 +7,13 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * A step definition schema, as plain data: its unique identifier, keyword kind, pattern (Cucumber Expression or regular
+ * A step definition schema, as plain data: its unique identifier, keyword kind, pattern (step expression or regular
  * expression), parameter metadata, trailing table/DocString expectation, description, and optional deprecation notice.
  *
  * @param id               unique identifier within a vocabulary (such as {@code class#method}), non-blank
  * @param kind             which Gherkin step keyword kind this step matches
- * @param pattern          step pattern text (Cucumber Expression or regular expression), non-empty
- * @param patternKind      whether {@code pattern} is a Cucumber Expression or a regular expression
+ * @param pattern          step pattern text (step expression or regular expression), non-empty
+ * @param patternKind      whether {@code pattern} is a step expression or a regular expression
  * @param parameters       declared parameter metadata in pattern order; may be empty
  * @param argument         expected trailing DataTable or DocString argument
  * @param description      human-readable explanation for completions and hovers; may be empty
@@ -55,7 +55,11 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
 
     /** How {@link StepType#pattern()} is interpreted. */
     public enum PatternKind {
-        /** A Cucumber Expression (for example {@code "I have {int} item(s)"}). */
+        /**
+         * A step expression: literal text in which the placeholders of the vocabulary's
+         * {@linkplain ParameterTypeSchema parameter types} stand for values, such as {@code "I have {int} items"} with
+         * the {@linkplain ParameterTypeSchema#defaults() default} ones.
+         */
         EXPRESSION,
         /** A Java regular expression (for example {@code "^I have (\\d+) items?$"}). */
         REGEX
@@ -136,11 +140,11 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
     }
 
     /**
-     * Creates a Cucumber Expression step type with no parameters, {@link Argument#NONE}, and empty documentation.
+     * Creates a step expression step type with no parameters, {@link Argument#NONE}, and empty documentation.
      *
      * @param id      unique step id
      * @param kind    accepted keyword kind
-     * @param pattern Cucumber Expression pattern
+     * @param pattern step expression
      * @return the step type
      */
     public static StepType of(String id, Kind kind, String pattern) {
@@ -148,11 +152,11 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
     }
 
     /**
-     * Creates a Cucumber Expression step type with parameter metadata, argument expectation, and description.
+     * Creates a step expression step type with parameter metadata, argument expectation, and description.
      *
      * @param id          unique step id
      * @param kind        accepted keyword kind
-     * @param pattern     Cucumber Expression pattern
+     * @param pattern     step expression
      * @param parameters  parameter metadata in capture order
      * @param argument    trailing block argument expectation
      * @param description human-readable description

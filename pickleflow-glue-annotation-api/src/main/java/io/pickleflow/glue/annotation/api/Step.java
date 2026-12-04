@@ -20,7 +20,8 @@ import java.lang.annotation.Target;
 public @interface Step {
 
     /**
-     * @return Cucumber expression or regular expression matching the step text, or empty on meta-annotations
+     * @return step expression (text with the vocabulary's parameter placeholders, such as {@code {int}}) or regular
+     *         expression matching the step text, or empty on meta-annotations
      */
     String value() default "";
 

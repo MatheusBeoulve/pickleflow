@@ -1,6 +1,7 @@
 package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.ValueSpan;
+import io.pickleflow.gherkin.model.step.StepMatcher;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -109,13 +110,13 @@ public final class Highlights {
      */
     @SuppressWarnings("EnumOrdinal") // compact byte[] paint table indexed by KINDS[code - 1]
     public static List<Highlight> of(SyntaxTree tree, List<ValueSpan> values, List<OutlineParameter> parameters,
-                                     List<StepMatcher.ArgumentSpan> stepArguments) {
+                                     List<StepMatcher.Span> stepArguments) {
         String text = tree.text();
         int len = text.length();
         byte[] paint = new byte[len];
         paint(tree.root(), false, paint);
         byte stepArgCode = (byte) (Kind.STEP_ARGUMENT.ordinal() + 1);
-        for (StepMatcher.ArgumentSpan arg : stepArguments) {
+        for (StepMatcher.Span arg : stepArguments) {
             if (arg.offset() < arg.end()) {
                 fill(paint, arg.offset(), arg.end(), stepArgCode);
             }

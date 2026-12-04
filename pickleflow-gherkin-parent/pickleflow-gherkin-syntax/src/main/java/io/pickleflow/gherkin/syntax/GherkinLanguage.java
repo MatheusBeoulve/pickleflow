@@ -8,6 +8,7 @@ import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
+import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
@@ -68,7 +69,7 @@ public final class GherkinLanguage {
     private final List<KnownVariable> variables;
     private final GherkinSyntaxParser parser;
 
-    private record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.ArgumentSpan> arguments,
+    private record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> arguments,
                                 Map<SyntaxNode, StepMatcher.Match> matchesByStep) {
         private static final StepAnalysis EMPTY = new StepAnalysis(List.of(), List.of(), Map.of());
     }
@@ -172,9 +173,9 @@ public final class GherkinLanguage {
     }
 
     /**
-     * Returns the custom Cucumber Expression parameter types configured on this language.
+     * Returns every parameter type this language's step expressions may use.
      *
-     * @return custom parameter types
+     * @return the parameter types, the {@linkplain ParameterTypeSchema#defaults() defaults} unless set otherwise
      */
     public List<ParameterTypeSchema> parameterTypes() {
         return parameterTypes;
@@ -513,7 +514,7 @@ public final class GherkinLanguage {
             return StepAnalysis.EMPTY;
         }
         List<Diagnostic> diagnostics = new ArrayList<>();
-        List<StepMatcher.ArgumentSpan> arguments = new ArrayList<>();
+        List<StepMatcher.Span> arguments = new ArrayList<>();
         IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep = new IdentityHashMap<>();
         collectStepAnalysis(tree.root(), diagnostics, arguments, matchesByStep);
         if (diagnostics.isEmpty() && arguments.isEmpty() && matchesByStep.isEmpty()) {
@@ -526,7 +527,7 @@ public final class GherkinLanguage {
     }
 
     private void collectStepAnalysis(SyntaxNode node, List<Diagnostic> diagnostics,
-                                     List<StepMatcher.ArgumentSpan> arguments,
+                                     List<StepMatcher.Span> arguments,
                                      IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep) {
         for (SyntaxElement child : node.rawChildren()) {
             if (!(child instanceof SyntaxNode inner)) {
@@ -543,7 +544,7 @@ public final class GherkinLanguage {
     }
 
     private void analyzeStepsInContainer(SyntaxNode container, List<Diagnostic> diagnostics,
-                                         List<StepMatcher.ArgumentSpan> arguments,
+                                         List<StepMatcher.Span> arguments,
                                          IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep) {
         StepKeyword effective = null;
         for (SyntaxElement child : container.rawChildren()) {
@@ -602,9 +603,10 @@ public final class GherkinLanguage {
 
             StepMatcher.Match matched = matches.get(0);
             matchesByStep.put(stepNode, matched);
-            for (StepMatcher.ArgumentSpan arg : matched.arguments()) {
-                if (arg.offset() < arg.end()) {
-                    arguments.add(arg);
+            for (StepMatcher.Argument arg : matched.arguments()) {
+                StepMatcher.Span argText = arg.text();
+                if (argText != null && argText.offset() < argText.end()) {
+                    arguments.add(argText);
                 }
             }
             StepType stepType = matched.stepType();
@@ -808,7 +810,7 @@ public final class GherkinLanguage {
         private List<String> docStringTypes = List.of();
         private List<TagType> tagTypes = List.of();
         private List<StepType> stepTypes = List.of();
-        private List<ParameterTypeSchema> parameterTypes = List.of();
+        private List<ParameterTypeSchema> parameterTypes = ParameterTypeSchema.defaults();
         private ValueSyntax valueSyntax = ValueSyntax.DEFAULT;
         private boolean strictTags;
         private boolean allowFlags;
@@ -878,13 +880,29 @@ public final class GherkinLanguage {
         }
 
         /**
-         * Sets custom Cucumber Expression parameter types used when compiling {@code stepTypes}.
+         * Sets every parameter type the step expressions of {@code stepTypes} may use, replacing the ones before, the
+         * {@linkplain ParameterTypeSchema#defaults() defaults} included.
          *
-         * @param parameterTypes the custom parameter types
+         * @param parameterTypes the parameter types
          * @return this builder
          */
         public Builder parameterTypes(Collection<ParameterTypeSchema> parameterTypes) {
             this.parameterTypes = List.copyOf(Objects.requireNonNull(parameterTypes, "parameterTypes"));
+            return this;
+        }
+
+        /**
+         * Adds a parameter type step expressions may use, in place of the one of the same name if there is one.
+         *
+         * @param parameterType a further parameter type
+         * @return this builder
+         */
+        public Builder parameterType(ParameterTypeSchema parameterType) {
+            Objects.requireNonNull(parameterType, "parameterType");
+            List<ParameterTypeSchema> types = new ArrayList<>(parameterTypes);
+            types.removeIf(type -> type.name().equals(parameterType.name()));
+            types.add(parameterType);
+            this.parameterTypes = List.copyOf(types);
             return this;
         }
 

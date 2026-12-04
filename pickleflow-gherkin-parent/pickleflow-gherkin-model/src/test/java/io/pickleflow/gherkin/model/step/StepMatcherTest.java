@@ -1,0 +1,254 @@
+package io.pickleflow.gherkin.model.step;
+
+import io.pickleflow.gherkin.model.StepKeyword;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+class StepMatcherTest {
+
+    private static final List<ParameterTypeSchema> DEFAULTS = ParameterTypeSchema.defaults();
+
+    /** A JBehave-like notation: {@code $name}, nothing in the defaults. */
+    private static final List<ParameterTypeSchema> DOLLARS = List.of(
+            new ParameterTypeSchema("int", "$int", List.of("-?\\d+"), 0, "int", ""),
+            new ParameterTypeSchema("integer", "$integer", List.of("\\d+"), 0, "java.math.BigInteger", ""),
+            new ParameterTypeSchema("string", "$string", List.of("\"([^\"]*)\"", "<<(\\w*)>>"), 1,
+                    ParameterTypeSchema.ANY, ""));
+
+    @Test
+    void theDefaultsWriteParametersAsCucumberExpressionsDo() {
+        StepType step = step("{word} has {int} items worth {float}/{double} in {string} or {biginteger}, {}");
+        String text = "ana has -3 items worth .5/1e3 in 'the \\'shop\\'' or 7, at last";
+
+        assertThat(StepMatcher.captures(step, DEFAULTS))
+                .containsExactly("word", "int", "float", "double", "string", "biginteger", "anonymous");
+        assertThat(texts(step, DEFAULTS, text))
+                .containsExactly("ana", "-3", ".5", "1e3", "'the \\'shop\\''", "7", "at last");
+        assertThat(values(step, DEFAULTS, text))
+                .containsExactly("ana", "-3", ".5", "1e3", "the \\'shop\\'", "7", "at last");
+        assertThat(values(step("I have {} items"), DEFAULTS, "I have  items")).containsExactly("");
+    }
+
+    @Test
+    void aVocabularyMayWriteParametersItsOwnWay() {
+        StepType step = step("I pay $int and $string");
+
+        assertThat(StepMatcher.captures(step, DOLLARS)).containsExactly("int", "string");
+        assertThat(texts(step, DOLLARS, "I pay -4 and \"cash\"")).containsExactly("-4", "\"cash\"");
+        assertThat(StepMatcher.of(List.of(step), DEFAULTS).match(null, "I pay -4 and \"cash\"", 0))
+                .as("without its parameter types, $int is plain text").isEmpty();
+        assertThat(texts(step, DEFAULTS, "I pay $int and $string")).isEmpty();
+    }
+
+    @Test
+    void theLongestPlaceholderWins() {
+        assertThat(StepMatcher.captures(step("$integer then $int"), DOLLARS)).containsExactly("integer", "int");
+        List<ParameterTypeSchema> reversed = new ArrayList<>(DOLLARS);
+        Collections.reverse(reversed);
+        assertThat(StepMatcher.captures(step("$integer then $int"), reversed)).containsExactly("integer", "int");
+        assertThat(texts(step("$int's"), DOLLARS, "7's")).as("a name ends where its letters do").containsExactly("7");
+        assertThatThrownBy(() -> StepMatcher.captures(step("$intx"), DOLLARS))
+                .as("a name nothing closes reads whole").hasMessageStartingWith("Unknown parameter type '$intx'");
+    }
+
+    @Test
+    void everythingButAPlaceholderIsPlainText() {
+        String plain = "a { x } {\"a\": 1} {} cucumber(s) a/b ^.*$ [x] \\d costs $5";
+
+        assertThat(texts(step(plain), List.of(), plain)).isEmpty();
+        assertThat(StepMatcher.of(List.of(step("I have cucumber(s)")), DEFAULTS).match(null, "I have cucumbers", 0))
+                .as("no optional text").isEmpty();
+        assertThat(texts(step("costs $5 or {x y}"), DOLLARS, "costs $5 or {x y}")).isEmpty();
+        assertThat(texts(step("costs {money}"), DOLLARS, "costs {money}")).as("not how $ types are written").isEmpty();
+        assertThat(texts(step("costs $money"), DEFAULTS, "costs $money")).as("not how {} types are written").isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a {missing} step", "a {my-type} step", "{Int}", "a {list.of} step"})
+    void aPlaceholderNamingNoParameterTypeIsAMistake(String pattern) {
+        StepType step = step(pattern);
+        String unknown = pattern.substring(pattern.indexOf('{'), pattern.indexOf('}') + 1);
+
+        assertThatThrownBy(() -> StepMatcher.captures(step, DEFAULTS)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unknown parameter type '" + unknown + "' in step expression '" + pattern + "'");
+        StepMatcher matcher = StepMatcher.of(List.of(step), DEFAULTS);
+        assertThat(matcher.invalidSteps()).containsExactly(new StepMatcher.InvalidStep(step,
+                "Unknown parameter type '" + unknown + "' in step expression '" + pattern + "'"));
+        assertThat(matcher.match(null, pattern, 0)).as("never matches").isEmpty();
+    }
+
+    @Test
+    void aMistypedPlaceholderOfADollarNotationIsAMistakeToo() {
+        assertThatThrownBy(() -> StepMatcher.captures(step("I pay $amount now"), DOLLARS))
+                .hasMessage("Unknown parameter type '$amount' in step expression 'I pay $amount now'");
+        assertThatThrownBy(() -> StepMatcher.captures(step("I pay $inte_ger"), DOLLARS))
+                .as("not $int followed by e_ger").hasMessageStartingWith("Unknown parameter type '$inte_ger'");
+    }
+
+    @Test
+    void theValueGroupPicksTheValueOutOfWhatMatched() {
+        StepType step = step("I say $string and $string to $int");
+
+        assertThat(StepMatcher.of(List.of(step), DOLLARS).match(null, "I say \"hi\" and <<yo>> to 3", 0).get(0)
+                .arguments()).extracting(StepMatcher.Argument::text, StepMatcher.Argument::value).containsExactly(
+                tuple(new StepMatcher.Span(6, 10), new StepMatcher.Span(7, 9)),
+                tuple(new StepMatcher.Span(15, 21), new StepMatcher.Span(17, 19)),
+                tuple(new StepMatcher.Span(25, 26), new StepMatcher.Span(25, 26)));
+        assertThat(values(step, DOLLARS, "I say <a> and <b> to <c>")).as("an outline placeholder is its own value")
+                .containsExactly("<a>", "<b>", "<c>");
+        List<ParameterTypeSchema> percent = List.of(new ParameterTypeSchema("percent", "{percent}",
+                List.of("(a|b)-(?<n>\\d+)%"), 2, "int", ""));
+        assertThat(values(step("{percent} off"), percent, "b-15% off")).containsExactly("15");
+    }
+
+    @Test
+    void aValueGroupEveryAlternativeMustHave() {
+        List<ParameterTypeSchema> missing = List.of(new ParameterTypeSchema("code", "{code}",
+                List.of("#(\\w+)", "\\w+"), 1, "String", ""));
+
+        assertThatThrownBy(() -> StepMatcher.captures(step("code {code}"), missing))
+                .hasMessage("Parameter type code has no group 1 in its regular expression '\\w+'");
+        assertThatThrownBy(() -> StepMatcher.captures(step("x {code}"), List.of(new ParameterTypeSchema("code",
+                "{code}", List.of("[(](\\w)"), 2, "String", "")))).hasMessageContaining("has no group 2");
+    }
+
+    @Test
+    void parameterTypesMayNotShareAPlaceholder() {
+        List<ParameterTypeSchema> clash = List.of(ParameterTypeSchema.of("a", "x", "int"),
+                new ParameterTypeSchema("b", "{a}", List.of("y"), 0, "int", ""));
+
+        assertThatThrownBy(() -> StepMatcher.of(List.of(step("{a}")), clash))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Two parameter types use the placeholder {a}");
+        assertThatThrownBy(() -> StepMatcher.captures(step("{a}"), clash)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void capturesReportWhyAPatternCannotCompile() {
+        List<ParameterTypeSchema> bad = List.of(ParameterTypeSchema.of("bad", "[oops", "String"));
+
+        assertThatThrownBy(() -> StepMatcher.captures(
+                StepType.regex("s", StepType.Kind.GIVEN, "^broken [regex"), List.of()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Invalid regular expression");
+        assertThatThrownBy(() -> StepMatcher.captures(step("a {bad} step"), bad))
+                .hasMessageContaining("Invalid step expression 'a {bad} step'");
+        assertThat(StepMatcher.of(List.of(step("a {bad} step")), bad).match(null, "a x step", 0)).isEmpty();
+    }
+
+    @Test
+    void aRegularExpressionPassesOnlyItsOutermostGroups() {
+        StepType decimal = regex("^I have (\\d+(\\.\\d+)?) items$");
+
+        assertThat(StepMatcher.captures(decimal, DEFAULTS)).containsExactly("");
+        assertThat(texts(decimal, DEFAULTS, "I have 1.5 items")).containsExactly("1.5");
+        assertThat(texts(regex("^(?:a|b(\\d))+ and (?<n>\\d)$"), DEFAULTS, "b1 and 2")).containsExactly("1", "2");
+        assertThat(texts(regex("^(?i)(?<=)x(?=\\d)(\\d)(?!y)$"), DEFAULTS, "X7")).containsExactly("7");
+        assertThat(texts(regex("^\\((\\w)\\) [(]\\Q(\\E(\\w)$"), DEFAULTS, "(a) ((b")).containsExactly("a", "b");
+    }
+
+    @Test
+    void anOptionalGroupLeftOutStillPassesItsArgument() {
+        StepMatcher matcher = StepMatcher.of(List.of(regex("^the user has (\\d+) coin(s)?$")), DEFAULTS);
+
+        List<StepMatcher.Argument> one = matcher.match(null, "the user has 1 coin", 0).get(0).arguments();
+        assertThat(one).extracting(StepMatcher.Argument::name, StepMatcher.Argument::matched)
+                .containsExactly(tuple("arg0", true), tuple("arg1", false));
+        assertThat(one.get(1).text()).isNull();
+        assertThat(one.get(1).value()).isNull();
+        assertThat(matcher.match(null, "the user has 2 coins", 0).get(0).arguments())
+                .allMatch(StepMatcher.Argument::matched).hasSize(2);
+    }
+
+    @Test
+    void anArgumentHasItsTextAndValueTogether() {
+        StepMatcher.Span span = new StepMatcher.Span(2, 5);
+
+        assertThatThrownBy(() -> new StepMatcher.Argument("a", "", span, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new StepMatcher.Argument("a", "", span, new StepMatcher.Span(1, 3)))
+                .hasMessageContaining("is not within its text");
+        assertThatThrownBy(() -> new StepMatcher.Span(3, 2)).hasMessage("Not a range: 3..2");
+    }
+
+    @Test
+    void groupsInAParameterTypeDoNotShiftTheArgumentsAfterIt() {
+        List<ParameterTypeSchema> types = new ArrayList<>(DEFAULTS);
+        types.add(ParameterTypeSchema.of("color", "(?<c>red|blue)(?:ish)?", "Color"));
+        types.add(ParameterTypeSchema.of("paren", "\\Q(\\E(\\w+)\\)", "String"));
+
+        assertThat(texts(step("I have {color} {int}"), types, "I have redish 3")).containsExactly("redish", "3");
+        assertThat(texts(step("{paren} and {int}"), types, "(x) and 4")).containsExactly("(x)", "4");
+    }
+
+    @Test
+    void stepsMatchTheirKeywordAndReportOffsets() {
+        StepType given = StepType.of("g", StepType.Kind.GIVEN, "{int} apples");
+        StepType any = StepType.of("a", StepType.Kind.ANY, "{int} apples");
+        StepMatcher matcher = StepMatcher.of(List.of(given, any), DEFAULTS);
+
+        assertThat(matcher.match(StepKeyword.WHEN, "3 apples", 0)).extracting(m -> m.stepType().id())
+                .containsExactly("a");
+        assertThat(matcher.match(null, "3 apples", 10)).extracting(m -> m.stepType().id()).containsExactly("g", "a");
+        StepMatcher.Match match = matcher.match(StepKeyword.GIVEN, "3 apples", 10).get(0);
+        assertThat(match.offset()).isEqualTo(10);
+        assertThat(match.end()).isEqualTo(18);
+        assertThat(match.arguments()).containsExactly(new StepMatcher.Argument("int", "int",
+                new StepMatcher.Span(10, 11), new StepMatcher.Span(10, 11)));
+        assertThat(matcher.match(StepKeyword.GIVEN, "3 apples", -1)).isEmpty();
+        assertThat(matcher.invalidSteps()).isEmpty();
+        assertThat(StepMatcher.empty().isEmpty()).isTrue();
+        assertThat(StepMatcher.of(List.of(), DEFAULTS)).isSameAs(StepMatcher.empty());
+    }
+
+    @Test
+    void declaredParametersNameTheArgumentsAndTheTypeOtherwiseDoes() {
+        StepType named = StepType.of("n", StepType.Kind.ANY, "{int} of {word} for {}",
+                List.of(new StepType.Parameter("count", "Integer")), StepType.Argument.NONE, "");
+        StepType regex = new StepType("r", StepType.Kind.ANY, "^(\\d+(x)?) of (\\w+)$", StepType.PatternKind.REGEX,
+                List.of(new StepType.Parameter("count", "Integer")), StepType.Argument.NONE, "", "");
+
+        assertThat(StepMatcher.of(List.of(named), DEFAULTS).match(null, "2 of figs for me", 0).get(0).arguments())
+                .extracting(StepMatcher.Argument::name, StepMatcher.Argument::typeName)
+                .containsExactly(tuple("count", "Integer"), tuple("word", "String"), tuple("anonymous", "any"));
+        assertThat(StepMatcher.of(List.of(regex), DEFAULTS).match(null, "2x of figs", 0).get(0).arguments())
+                .extracting(StepMatcher.Argument::name, StepMatcher.Argument::typeName)
+                .containsExactly(tuple("count", "Integer"), tuple("arg1", ""));
+    }
+
+    private static List<String> texts(StepType stepType, List<ParameterTypeSchema> parameterTypes, String text) {
+        return match(stepType, parameterTypes, text).arguments().stream()
+                .map(arg -> slice(text, arg.text())).toList();
+    }
+
+    private static List<String> values(StepType stepType, List<ParameterTypeSchema> parameterTypes, String text) {
+        return match(stepType, parameterTypes, text).arguments().stream()
+                .map(arg -> slice(text, arg.value())).toList();
+    }
+
+    private static StepMatcher.Match match(StepType stepType, List<ParameterTypeSchema> parameterTypes, String text) {
+        List<StepMatcher.Match> matches = StepMatcher.of(List.of(stepType), parameterTypes).match(null, text, 0);
+        assertThat(matches).as("'%s' matches '%s'", stepType.pattern(), text).hasSize(1);
+        return matches.get(0);
+    }
+
+    private static String slice(String text, StepMatcher.Span span) {
+        assertThat(span).isNotNull();
+        return text.substring(span.offset(), span.end());
+    }
+
+    private static StepType regex(String pattern) {
+        return StepType.regex("r", StepType.Kind.GIVEN, pattern);
+    }
+
+    private static StepType step(String pattern) {
+        return StepType.of("s", StepType.Kind.GIVEN, pattern);
+    }
+}

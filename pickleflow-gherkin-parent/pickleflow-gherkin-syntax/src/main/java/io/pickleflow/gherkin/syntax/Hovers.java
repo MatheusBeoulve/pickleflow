@@ -2,6 +2,7 @@ package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.ValueSpan;
 import io.pickleflow.gherkin.model.ValueSyntax;
+import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
@@ -438,7 +439,7 @@ public final class Hovers {
         if (!stepType.description().isEmpty()) {
             out.append(stepType.description());
         }
-        List<StepMatcher.ArgumentSpan> args = match.arguments();
+        List<StepMatcher.Argument> args = match.arguments();
         if (!args.isEmpty()) {
             if (!out.isEmpty()) {
                 out.append("\n\n");
@@ -448,12 +449,17 @@ public final class Hovers {
                 if (i > 0) {
                     out.append(", ");
                 }
-                StepMatcher.ArgumentSpan arg = args.get(i);
+                StepMatcher.Argument arg = args.get(i);
                 out.append(arg.name());
                 if (!arg.typeName().isEmpty()) {
                     out.append(": ").append(arg.typeName());
                 }
-                out.append(" = ").append(text, arg.offset(), arg.end());
+                StepMatcher.Span value = arg.value();
+                if (value == null) {
+                    out.append(" (not given)");
+                } else {
+                    out.append(" = ").append(text, value.offset(), value.end());
+                }
             }
         }
         return out.toString();

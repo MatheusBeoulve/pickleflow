@@ -83,7 +83,7 @@ class RobustnessTest {
         GherkinLanguage language = GherkinLanguage.builder()
                 .dialects(GherkinDialects.builtIn())
                 .tagTypes(List.of(owner, retry))
-                .parameterTypes(List.of(ParameterTypeSchema.of("item", "[a-z]+", "String")))
+                .parameterType(ParameterTypeSchema.of("item", "[a-z]+", "String"))
                 .stepTypes(List.of(
                         StepType.of("fuzz.gateway", StepType.Kind.GIVEN, "the gateway is {string}"),
                         new StepType("fuzz.cart", StepType.Kind.GIVEN, "a cart for {string} with {word}",

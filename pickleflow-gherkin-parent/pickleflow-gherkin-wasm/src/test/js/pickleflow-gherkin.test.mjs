@@ -658,9 +658,17 @@ test("computes portable quick fixes and applies their TextEdits cleanly", () => 
 
 test("supports stepTypes and parameterTypes as plain data for diagnostics, highlights, completions, and hovers", () => {
   const vocab = makeVocabulary();
+  // the whole set step patterns may use, written its own way: no {int} unless listed
   vocab.parameterTypes = [
     {
+      name: "int",
+      placeholder: "$int",
+      regexps: ["-?\\d+"],
+      type: "int"
+    },
+    {
       name: "color",
+      placeholder: "$color",
       regexps: ["red", "green|blue"],
       type: "Color",
       description: "Supported color"
@@ -670,7 +678,7 @@ test("supports stepTypes and parameterTypes as plain data for diagnostics, highl
     {
       id: "steps#cukes",
       kind: "GIVEN",
-      pattern: "I have {int} {color} item(s)",
+      pattern: "I have $int $color items",
       patternKind: "EXPRESSION",
       parameters: [
         { name: "count", type: "int" },
@@ -725,7 +733,16 @@ test("supports stepTypes and parameterTypes as plain data for diagnostics, highl
   const read = runtime.readVocabulary(vocab);
   assert.deepEqual(read.problems, []);
   assert.equal(read.vocabulary.stepTypes.length, 5);
-  assert.equal(read.vocabulary.parameterTypes.length, 1);
+  assert.deepEqual(read.vocabulary.parameterTypes.map(p => p.placeholder), ["$int", "$color"]);
+
+  const typo = structuredClone(vocab);
+  typo.stepTypes[0].pattern = "I have $int $colour items";
+  const typoRead = runtime.readVocabulary(typo);
+  assert.deepEqual(typoRead.problems.map(p => [p.path, p.message]), [
+    ["stepTypes[0].pattern", "Unknown parameter type '$colour' in step expression 'I have $int $colour items'"]
+  ]);
+  assert.equal(typoRead.vocabulary.stepTypes.length, 4);
+  assert.equal(read.vocabulary.parameterTypes[0].description, "");
 
   const session = runtime.create(vocab);
   assert.equal(session.vocabulary().stepTypes.length, 5);
@@ -756,11 +773,11 @@ test("supports stepTypes and parameterTypes as plain data for diagnostics, highl
 
   const draft = "Feature: F\n  Scenario: S\n    Given I have\n";
   const completions = session.complete(draft, draft.indexOf("I have") + 6);
-  assert.ok(completions.some(c => c.kind === "STEP" && c.label === "I have {int} {color} item(s)"));
+  assert.ok(completions.some(c => c.kind === "STEP" && c.label === "I have $int $color items"));
 
   const hover = session.hover(source, source.indexOf("I have 3") + 2);
   assert.equal(hover.kind, "STEP");
-  assert.equal(hover.signature, "GIVEN: I have {int} {color} item(s)");
+  assert.equal(hover.signature, "GIVEN: I have $int $color items");
   assert.match(hover.description, /count: int = 3/);
   assert.match(hover.description, /color: Color = green/);
 });

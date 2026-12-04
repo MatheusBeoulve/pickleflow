@@ -1132,11 +1132,11 @@ class EditorSupportTest {
 
         private final GherkinLanguage stepLanguage = GherkinLanguage.builder()
                 .variable("gateway.url", "Payment gateway URL")
-                .parameterTypes(List.of(
-                        new ParameterTypeSchema("color", List.of("red", "green|blue"), "Color", "Palette color")))
+                .parameterType(new ParameterTypeSchema("color", "$color", List.of("red", "green|blue"), 0, "Color",
+                        "Palette color"))
                 .stepTypes(List.of(
                         new StepType("s.cukes", StepType.Kind.GIVEN,
-                                "I have {int} {color} cucumber(s) in my belly/stomach",
+                                "I have {int} $color cucumbers in my belly",
                                 StepType.PatternKind.EXPRESSION,
                                 List.of(
                                         StepType.Parameter.of("count", "int"),
@@ -1175,8 +1175,8 @@ class EditorSupportTest {
                           | A   |
 
                       Scenario Outline: Eat <n> cukes
-                        Given I have <n> green cucumber in my belly
-                        And I have 2 red cucumbers in my stomach
+                        Given I have <n> green cucumbers in my belly
+                        And I have 2 red cucumbers in my belly
                         When I pay 19.50 in USD
                           | unexpected |
                         Then the receipt matches OK
@@ -1300,7 +1300,7 @@ class EditorSupportTest {
             assertThat(stepHover.title()).isEqualTo("the gateway is {string}");
             assertThat(stepHover.signature()).isEqualTo("GIVEN: the gateway is {string}");
             assertThat(stepHover.description()).contains("Configures payment gateway")
-                    .contains("url: String = \"${gateway.url}\"");
+                    .as("a string's value is the text inside its quotes").contains("url: String = ${gateway.url}");
 
             Hovers.Hover varHover = stepLanguage.hover(hoverTree, hoverSrc.indexOf("${gateway.url}") + 2).orElseThrow();
             assertThat(varHover.kind()).isEqualTo(Hovers.Kind.VARIABLE);
@@ -1309,6 +1309,12 @@ class EditorSupportTest {
             assertThat(regexHover.kind()).isEqualTo(Hovers.Kind.STEP);
             assertThat(regexHover.signature()).isEqualTo("WHEN: ^I pay (\\d+(?:\\.\\d+)?) in (\\w+)$ [DocString]");
             assertThat(regexHover.description()).contains("amount: BigDecimal = 12, currency: String = USD");
+
+            GherkinLanguage coins = GherkinLanguage.builder()
+                    .stepTypes(List.of(StepType.regex("coins", StepType.Kind.ANY, "^I have (\\d+) coin(s)?$"))).build();
+            String coinSrc = "Feature: F\n  Scenario: S\n    Given I have 1 coin\n";
+            assertThat(coins.hover(coins.parse(coinSrc), coinSrc.indexOf("have")).orElseThrow().description())
+                    .isEqualTo("Parameters: arg0 = 1, arg1 (not given)");
         }
 
         @Test

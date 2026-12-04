@@ -36,11 +36,11 @@ class VocabulariesTest {
             new TagAttribute("value", AttributeType.of(AttributeType.Kind.INT), 3, List.of("maxAttempts")),
             TagAttribute.of("weight", AttributeType.of(AttributeType.Kind.FLOAT), 1.5f)));
 
-    private static final ParameterTypeSchema COLOR = new ParameterTypeSchema("color", List.of("red", "green|blue"),
-            "Color", "Supported palette color");
+    private static final ParameterTypeSchema COLOR = new ParameterTypeSchema("color", "$color",
+            List.of("(red)", "(green|blue)ish"), 1, "Color", "Supported palette color");
 
     private static final StepType GIVEN_CART = new StepType("CartSteps#items", StepType.Kind.GIVEN,
-            "a cart with {int} {color} item(s)", StepType.PatternKind.EXPRESSION,
+            "a cart with {int} $color items", StepType.PatternKind.EXPRESSION,
             List.of(StepType.Parameter.of("count", "int"), StepType.Parameter.of("color", "Color")),
             StepType.Argument.DATA_TABLE, "Seeds the shopping cart", "Use @v2 step instead");
 
@@ -89,7 +89,7 @@ class VocabulariesTest {
         Vocabularies.Reading legacyReading = Vocabularies.read(legacy);
         assertThat(legacyReading.problems()).isEmpty();
         assertThat(legacyReading.vocabulary().stepTypes()).isEmpty();
-        assertThat(legacyReading.vocabulary().parameterTypes()).isEmpty();
+        assertThat(legacyReading.vocabulary().parameterTypes()).isEqualTo(ParameterTypeSchema.defaults());
 
         Map<String, Object> invalidAndDup = Vocabularies.write(VOCABULARY);
         List<Object> steps = new ArrayList<>((List<Object>) invalidAndDup.get("stepTypes"));
@@ -101,17 +101,65 @@ class VocabulariesTest {
         invalidAndDup.put("stepTypes", steps);
 
         List<Object> params = new ArrayList<>((List<Object>) invalidAndDup.get("parameterTypes"));
+        int duplicateAt = params.size();
         params.add(params.get(0));
         invalidAndDup.put("parameterTypes", params);
 
         Vocabularies.Reading reading = Vocabularies.read(invalidAndDup);
         assertThat(reading.vocabulary().stepTypes()).containsExactly(GIVEN_CART, WHEN_PAY);
-        assertThat(reading.vocabulary().parameterTypes()).containsExactly(COLOR);
+        assertThat(reading.vocabulary().parameterTypes()).isEqualTo(VOCABULARY.parameterTypes());
         assertThat(reading.problems()).extracting(VocabularyProblem::code, VocabularyProblem::path)
                 .containsExactly(
                         Tuple.tuple(VocabularyProblem.Code.DUPLICATE, "stepTypes[2]"),
                         Tuple.tuple(VocabularyProblem.Code.INVALID, "stepTypes[3].kind"),
-                        Tuple.tuple(VocabularyProblem.Code.DUPLICATE, "parameterTypes[1]"));
+                        Tuple.tuple(VocabularyProblem.Code.DUPLICATE, "parameterTypes[" + duplicateAt + "]"));
+    }
+
+    @Test
+    void parameterTypesGivenAreTheWholeSetWrittenAsCucumberUnlessTheySayOtherwise() {
+        Vocabularies.Reading reading = Vocabularies.read(Map.of("format", Vocabularies.FORMAT, "parameterTypes", List.of(
+                Map.of("name", "money", "regexps", List.of("\\d+")),
+                Map.of("name", "cash", "placeholder", "$cash", "regexps", List.of("\\d+"), "type", "long"),
+                Map.of("name", "coin", "placeholder", "$cash", "regexps", List.of("\\d"), "type", "long"))));
+
+        assertThat(reading.vocabulary().parameterTypes()).containsExactly(
+                new ParameterTypeSchema("money", "{money}", List.of("\\d+"), 0, ParameterTypeSchema.ANY, ""),
+                new ParameterTypeSchema("cash", "$cash", List.of("\\d+"), 0, "long", ""));
+        assertThat(reading.problems()).extracting(VocabularyProblem::code, VocabularyProblem::path, VocabularyProblem::message)
+                .containsExactly(Tuple.tuple(VocabularyProblem.Code.DUPLICATE, "parameterTypes[2]",
+                        "parameter type coin uses the placeholder $cash an earlier parameter type uses"));
+        assertThat(Vocabularies.write(reading.vocabulary()).get("parameterTypes")).isEqualTo(List.of(
+                Map.of("name", "money", "placeholder", "{money}", "regexps", List.of("\\d+"), "valueGroup", 0,
+                        "type", "any", "description", ""),
+                Map.of("name", "cash", "placeholder", "$cash", "regexps", List.of("\\d+"), "valueGroup", 0,
+                        "type", "long", "description", "")));
+    }
+
+    @Test
+    void aStepTypeItsParameterTypesCannotCompileIsLeftOut() {
+        Map<String, Object> data = new LinkedHashMap<>(Vocabularies.write(VOCABULARY));
+        data.put("parameterTypes", List.of(Map.of("name", "int", "regexps", List.of("\\d+"), "valueGroup", 1),
+                Map.of("name", "word", "regexps", List.of("\\w+"), "valueGroup", -1),
+                Map.of("name", "code", "regexps", List.of("\\w+"), "valueGroup", 1.5)));
+
+        Vocabularies.Reading reading = Vocabularies.read(data);
+
+        assertThat(reading.problems()).extracting(VocabularyProblem::code, VocabularyProblem::path)
+                .containsExactly(
+                        Tuple.tuple(VocabularyProblem.Code.WRONG_TYPE, "parameterTypes[1].valueGroup"),
+                        Tuple.tuple(VocabularyProblem.Code.WRONG_TYPE, "parameterTypes[2].valueGroup"),
+                        Tuple.tuple(VocabularyProblem.Code.INVALID, "stepTypes[0].pattern"));
+        assertThat(reading.problems().get(2).message()).isEqualTo(
+                "Parameter type int has no group 1 in its regular expression '\\d+'");
+        assertThat(reading.vocabulary().stepTypes()).as("the regular expression step needs no parameter type")
+                .containsExactly(WHEN_PAY);
+
+        data.put("parameterTypes", List.of(Map.of("name", "int", "regexps", List.of("\\d+")),
+                Map.of("name", "amount", "placeholder", "$amount", "regexps", List.of("\\d+"))));
+        Vocabularies.Reading typo = Vocabularies.read(data);
+        assertThat(typo.problems()).extracting(VocabularyProblem::path, VocabularyProblem::message).containsExactly(
+                Tuple.tuple("stepTypes[0].pattern", "Unknown parameter type '$color' in step expression"
+                        + " 'a cart with {int} $color items'"));
     }
 
     @Test
