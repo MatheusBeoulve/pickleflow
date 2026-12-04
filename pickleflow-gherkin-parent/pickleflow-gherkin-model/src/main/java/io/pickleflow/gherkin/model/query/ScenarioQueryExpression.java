@@ -3,7 +3,7 @@ package io.pickleflow.gherkin.model.query;
 import java.util.Objects;
 
 /**
- * {@code scenario:pattern}: the scenario's name or {@link io.pickleflow.gherkin.api.Scenario#id() id} matches;
+ * {@code scenario:pattern}: the scenario's name or {@link io.pickleflow.gherkin.model.Scenario#id() id} matches;
  * never matches a feature-level target.
  *
  * @param pattern name pattern

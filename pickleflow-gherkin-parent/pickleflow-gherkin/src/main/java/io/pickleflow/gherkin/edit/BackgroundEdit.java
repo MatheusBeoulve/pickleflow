@@ -1,5 +1,6 @@
 package io.pickleflow.gherkin.edit;
 
+import io.pickleflow.gherkin.model.GherkinException;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.SyntaxNode;

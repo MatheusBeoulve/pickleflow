@@ -20,8 +20,8 @@ import java.util.Objects;
  * @param sourceUri   optional source URI, or {@code null}
  * @param line        1-based line number in the source document (defaults to {@code 1})
  * @param column      1-based column of its keyword, or {@code 0} if unknown
- * @param origin      the Examples row it was {@linkplain Outlines#expand expanded} from, or {@code null} for a
- *                    scenario read or built as such
+ * @param origin      the Examples row it was expanded from, as an outline expands, or {@code null} for a scenario
+ *                    read or built as such
  * @since 0.1.0
  */
 public record Scenario(

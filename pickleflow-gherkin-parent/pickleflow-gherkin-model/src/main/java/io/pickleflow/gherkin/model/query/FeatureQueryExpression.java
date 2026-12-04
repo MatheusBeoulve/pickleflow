@@ -3,7 +3,7 @@ package io.pickleflow.gherkin.model.query;
 import java.util.Objects;
 
 /**
- * {@code feature:pattern}: the feature's name or {@link io.pickleflow.gherkin.api.Feature#id() id} matches.
+ * {@code feature:pattern}: the feature's name or {@link io.pickleflow.gherkin.model.Feature#id() id} matches.
  *
  * @param pattern name pattern
  * @since 0.1.0

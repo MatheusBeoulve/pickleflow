@@ -3,6 +3,7 @@ package io.pickleflow.gherkin.edit;
 import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.GherkinException;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
