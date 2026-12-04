@@ -20,12 +20,9 @@ import java.lang.annotation.Target;
  * }
  * }</pre>
  *
- * <p>When a merged annotation is requested (at run time by {@code pickleflow-gherkin-jvm} for {@code @Meta}, at
- * compile time by {@code pickleflow-processor} for {@code @Meta}, {@code @Step}, and
- * {@code @Where}), {@code @Timeout.seconds}
- * resolves to the value of {@code @Slow.limit}: 120 for {@code @Slow}, 60 for {@code @Slow(limit = 60)}. The attribute
- * closest to the annotated element wins, and the alias target must be reachable through the meta-annotation
- * hierarchy of the declaring annotation, with a compatible return type.</p>
+ * <p>Read as merged, {@code @Timeout.seconds} resolves to the value of {@code @Slow.limit}: 120 for {@code @Slow}, 60
+ * for {@code @Slow(limit = 60)}. The attribute closest to the annotated element wins, and the alias target must be
+ * reachable through the meta-annotation hierarchy of the declaring annotation, with a compatible return type.</p>
  *
  * <p><b>Aliases within one annotation:</b> omit {@link #annotation()} to declare two attributes of the same
  * annotation as interchangeable:</p>

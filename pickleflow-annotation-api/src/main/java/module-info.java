@@ -1,7 +1,6 @@
 /**
- * Annotation composition contract: {@code @AliasFor} alone, read both by run-time reflection
- * ({@code pickleflow-gherkin-jvm}) and by compile-time code generation ({@code pickleflow-processor}), so API and
- * annotation modules can declare attribute aliases without depending on either.
+ * Annotation composition contract: {@code @AliasFor} alone, so annotation modules can declare attribute aliases
+ * without depending on whatever reads them.
  */
 module io.pickleflow.annotation.api {
     requires transitive org.jspecify;
