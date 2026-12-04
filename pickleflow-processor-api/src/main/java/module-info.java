@@ -1,12 +1,11 @@
 /**
- * Compile-time bridge annotations and functional interfaces connecting Extended Gherkin user code
- * ({@code pickleflow-gherkin-model}) to generic group orchestration ({@code pickleflow-platform-api}).
+ * Compile-time contract for building a PickleFlow processor: tag behavior annotations and processor extension points.
+ * The glue annotations live in {@code io.pickleflow.glue.annotation.api}; tag policies are
+ * {@link io.pickleflow.platform.api.Middleware}s of the execution tree.
  */
 module io.pickleflow.processor.api {
     requires transitive io.pickleflow.gherkin.model;
-    requires transitive io.pickleflow.gherkin.api;
     requires transitive io.pickleflow.platform.api;
-    requires transitive io.pickleflow.annotation.api;
     requires transitive org.jspecify;
 
     exports io.pickleflow.processor.api;

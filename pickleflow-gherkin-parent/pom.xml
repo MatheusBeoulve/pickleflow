@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.pickleflow</groupId>
+        <artifactId>pickleflow-parent</artifactId>
+        <version>${revision}${changelist}</version>
+    </parent>
+
+    <groupId>io.pickleflow.gherkin</groupId>
+    <artifactId>pickleflow-gherkin-parent</artifactId>
+    <packaging>pom</packaging>
+
+    <name>PickleFlow Gherkin Parent</name>
+    <description>The extended Gherkin language toolkit: the immutable model with its query language, the language contracts, the lossless syntax tree with editor analysis, the JVM bridge, and the same core in WebAssembly.</description>
+
+    <!-- In dependency order: model, contracts, JVM readers (a test dependency of syntax and gherkin), syntax,
+         implementation, then the WebAssembly build and its check. -->
+    <modules>
+        <module>pickleflow-gherkin-model</module>
+        <module>pickleflow-gherkin-api</module>
+        <module>pickleflow-gherkin-jvm</module>
+        <module>pickleflow-gherkin-syntax</module>
+        <module>pickleflow-gherkin</module>
+        <module>pickleflow-gherkin-wasm</module>
+        <module>pickleflow-gherkin-wasm-integration-test</module>
+    </modules>
+</project>

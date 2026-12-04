@@ -14,7 +14,7 @@
     <packaging>jar</packaging>
 
     <name>PickleFlow Injection API</name>
-    <description>Minimal dependency-injection contracts: scoped ObjectFactory lookup, registration, and InjectionException.</description>
+    <description>The contract a dependency-injection framework implements to provide PickleFlow's objects: ObjectContainer and Lifetime.</description>
 
     <dependencies>
         <dependency>

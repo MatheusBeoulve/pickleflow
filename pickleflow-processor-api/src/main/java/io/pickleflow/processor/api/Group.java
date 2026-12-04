@@ -7,40 +7,39 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Declares an execution group and its concurrency {@link Strategy} on a specification type or method, or
- * meta-annotates a {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag annotation for dynamic grouping (such as
- * resource locks or browser pools).
+ * Makes a {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag annotation an execution group (such as a browser pool):
+ * the elements carrying the tag share a limited pool, named by {@link #value()} or else by the tag's {@code value}
+ * attribute (or else the tag's name). The element carrying the tag holds one of the pool's
+ * {@link io.pickleflow.platform.api.Permit permits} while it runs; how parallel the run is stays a configuration
+ * choice, the group only limits it.
  */
 @Documented
-@Retention(RetentionPolicy.RUNTIME)
-@Target({ElementType.TYPE, ElementType.METHOD, ElementType.ANNOTATION_TYPE})
+@Retention(RetentionPolicy.CLASS)
+@Target(ElementType.ANNOTATION_TYPE)
 public @interface Group {
 
-    /** Concurrency strategy used when executing children inside this group. */
+    /** How many members of the group may run at once. */
     enum Strategy {
-        /** Executes children sequentially in declaration order. */
+        /** One at a time: a pool of one permit. */
         SERIAL,
-        /** Allows direct children to execute concurrently. */
+        /** No limit: the group constrains nothing. */
         PARALLEL,
-        /** Runs up to {@link #concurrency()} concurrent workers pulling children from a shared queue. */
+        /** At most {@link #concurrency()} at once. */
         POOL
     }
 
     /**
-     * @return explicit group name, or empty to derive the name from the annotated element or tag value
+     * @return explicit group name, or empty to take it from the tag's value
      */
     String value() default "";
 
     /**
-     * @return concurrency strategy for this group
+     * @return how many members may run at once
      */
     Strategy strategy() default Strategy.SERIAL;
 
     /**
-     * Maximum concurrent worker lanes when {@link #strategy()} is {@link Strategy#POOL}. A non-positive value defers
-     * to the runtime or configuration default.
-     *
-     * @return worker concurrency limit, or {@code 0} for runtime default
+     * @return the pool's size when {@link #strategy()} is {@link Strategy#POOL}, positive
      */
     int concurrency() default 0;
 }

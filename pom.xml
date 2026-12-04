@@ -21,21 +21,18 @@
         </license>
     </licenses>
 
+    <!-- In dependency order: the standalone APIs, then the Gherkin toolkit (whose model the execution APIs build on),
+         then the execution APIs. Maven sorts the reactor anyway: the Gherkin WebAssembly integration test, which also
+         compiles the platform API, builds after pickleflow-platform-api. -->
     <modules>
         <module>pickleflow-annotation-api</module>
-        <module>pickleflow-reflect</module>
-        <module>pickleflow-injection-api</module>
         <module>pickleflow-expression-api</module>
+        <module>pickleflow-injection-api</module>
         <module>pickleflow-config-api</module>
-        <module>pickleflow-gherkin-model</module>
+        <module>pickleflow-gherkin-parent</module>
         <module>pickleflow-platform-api</module>
+        <module>pickleflow-glue-annotation-api</module>
         <module>pickleflow-processor-api</module>
-        <module>pickleflow-gherkin-api</module>
-        <module>pickleflow-gherkin-syntax</module>
-        <module>pickleflow-gherkin</module>
-        <module>pickleflow-gherkin-jvm</module>
-        <module>pickleflow-gherkin-wasm</module>
-        <module>pickleflow-portability</module>
     </modules>
 
     <properties>
@@ -66,6 +63,8 @@
         <maven-shade-plugin.version>3.2.4</maven-shade-plugin.version>
         <maven-deploy-plugin.version>3.1.1</maven-deploy-plugin.version>
         <teavm.version>0.16.0</teavm.version>
+        <maven-dependency-plugin.version>3.6.1</maven-dependency-plugin.version>
+        <exec-maven-plugin.version>3.5.0</exec-maven-plugin.version>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <checkstyle.version>10.26.1</checkstyle.version>
 
@@ -94,18 +93,13 @@
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.pickleflow</groupId>
+                <groupId>io.pickleflow.gherkin</groupId>
                 <artifactId>pickleflow-gherkin-model</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.pickleflow</groupId>
                 <artifactId>pickleflow-annotation-api</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.pickleflow</groupId>
-                <artifactId>pickleflow-reflect</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -119,33 +113,48 @@
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.pickleflow</groupId>
+                <groupId>io.pickleflow.gherkin</groupId>
                 <artifactId>pickleflow-gherkin-api</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.pickleflow</groupId>
+                <groupId>io.pickleflow.gherkin</groupId>
                 <artifactId>pickleflow-gherkin-syntax</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.pickleflow</groupId>
+                <groupId>io.pickleflow.gherkin</groupId>
                 <artifactId>pickleflow-gherkin-jvm</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.pickleflow</groupId>
+                <groupId>io.pickleflow.gherkin</groupId>
                 <artifactId>pickleflow-gherkin</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.pickleflow</groupId>
+                <groupId>io.pickleflow.gherkin</groupId>
                 <artifactId>pickleflow-gherkin-wasm</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.pickleflow</groupId>
                 <artifactId>pickleflow-platform-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.pickleflow</groupId>
+                <artifactId>pickleflow-runtime</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.pickleflow</groupId>
+                <artifactId>pickleflow-processor</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.pickleflow</groupId>
+                <artifactId>pickleflow-glue-annotation-api</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -251,6 +260,21 @@
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-resources-plugin</artifactId>
                     <version>3.3.1</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>${maven-dependency-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>exec-maven-plugin</artifactId>
+                    <version>${exec-maven-plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.teavm</groupId>
+                    <artifactId>teavm-maven-plugin</artifactId>
+                    <version>${teavm.version}</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>

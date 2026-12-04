@@ -14,16 +14,12 @@
     <packaging>jar</packaging>
 
     <name>PickleFlow Platform API</name>
-    <description>Minimal event-driven contracts for running chained workflows.</description>
+    <description>The execution tree of Extended Gherkin specifications: nodes, order, concurrency, middleware, constraints, events, and the engine contract.</description>
 
     <dependencies>
         <dependency>
-            <groupId>io.pickleflow</groupId>
-            <artifactId>pickleflow-config-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.pickleflow</groupId>
-            <artifactId>pickleflow-expression-api</artifactId>
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin-model</artifactId>
         </dependency>
         <dependency>
             <groupId>io.pickleflow</groupId>

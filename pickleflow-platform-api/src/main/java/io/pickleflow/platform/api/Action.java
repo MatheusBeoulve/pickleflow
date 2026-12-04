@@ -1,0 +1,15 @@
+package io.pickleflow.platform.api;
+
+import io.pickleflow.injection.api.Lifetime;
+
+/** What a {@link Leaf} does, such as calling the glue method a step is bound to. */
+@FunctionalInterface
+public interface Action {
+
+    /**
+     * @param lifetime the leaf's lifetime, or the nearest enclosing one when the leaf opens none; glue and the running
+     *                 elements are got from it
+     * @throws Throwable when the action fails
+     */
+    void run(Lifetime lifetime) throws Throwable;
+}

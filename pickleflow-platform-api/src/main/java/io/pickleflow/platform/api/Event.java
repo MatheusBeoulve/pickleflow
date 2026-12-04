@@ -1,14 +1,13 @@
 package io.pickleflow.platform.api;
 
-import java.time.Instant;
-
 /**
- * Open telemetry/domain event contract emitted via {@link EventPublisher} and observed via {@link EventSource}.
+ * What a run publishes about its nodes: {@link Started} and {@link Finished} for every attempt, then {@link Completed}
+ * once, with how the node ended after its policies.
  */
-public interface Event {
+public sealed interface Event permits Started, Finished, Completed {
 
     /**
-     * @return instant the event was emitted
+     * @return the node the event is about
      */
-    Instant timestamp();
+    Node node();
 }

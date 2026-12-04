@@ -1,7 +1,10 @@
 /**
- * Minimal composable {@link io.pickleflow.platform.api.Suite} / {@link io.pickleflow.platform.api.SuiteFactory} /
- * {@link io.pickleflow.platform.api.Node} / {@link io.pickleflow.platform.api.Invocation} and separated
- * {@link io.pickleflow.platform.api.EventPublisher} / {@link io.pickleflow.platform.api.EventSource} contracts.
+ * The execution tree of Extended Gherkin specifications: {@link io.pickleflow.platform.api.Node}s mirroring the feature
+ * files, each saying how its children run ({@link io.pickleflow.platform.api.Concurrency},
+ * {@link io.pickleflow.platform.api.OnChildFailure}), what wraps it ({@link io.pickleflow.platform.api.Middleware}),
+ * what it must hold ({@link io.pickleflow.platform.api.Constraint}) and which lifetime it opens; and the
+ * {@link io.pickleflow.platform.api.Engine} contract that runs it and publishes its
+ * {@link io.pickleflow.platform.api.Event}s (per attempt, and once per node with its final result).
  */
 @NullMarked
 package io.pickleflow.platform.api;

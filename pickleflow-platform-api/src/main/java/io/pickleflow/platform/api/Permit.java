@@ -1,0 +1,27 @@
+package io.pickleflow.platform.api;
+
+import java.util.Objects;
+
+/**
+ * One of the permits of a named pool: at most {@code size} nodes holding one of the pool's permits run at once, wherever
+ * they are in the tree, such as the scenarios sharing a pool of browsers.
+ *
+ * @param pool the pool's name, non-blank
+ * @param size how many permits the pool has, positive; every permit of one pool declares the same size
+ */
+public record Permit(String pool, int size) implements Constraint {
+
+    /**
+     * @throws NullPointerException     if {@code pool} is {@code null}
+     * @throws IllegalArgumentException if {@code pool} is blank or {@code size} is not positive
+     */
+    public Permit {
+        Objects.requireNonNull(pool, "pool");
+        if (pool.isBlank()) {
+            throw new IllegalArgumentException("a permit needs a pool");
+        }
+        if (size <= 0) {
+            throw new IllegalArgumentException("pool '" + pool + "' needs a positive size");
+        }
+    }
+}

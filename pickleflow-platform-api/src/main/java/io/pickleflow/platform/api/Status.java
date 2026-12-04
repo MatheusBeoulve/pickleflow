@@ -1,11 +1,13 @@
 package io.pickleflow.platform.api;
 
-/**
- * Terminal outcome status of a {@link Node} or action execution.
- */
+/** How a node's run ended. */
 public enum Status {
+    /** It ran and nothing failed. */
     PASSED,
+    /** It, or a child stopping it, failed. */
     FAILED,
+    /** It did not run, such as a step after a failing one, or a node a middleware did not proceed. */
     SKIPPED,
+    /** It is not implemented yet: it threw a {@link PendingException}. */
     PENDING
 }

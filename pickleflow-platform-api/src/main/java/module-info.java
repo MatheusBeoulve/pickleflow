@@ -1,10 +1,9 @@
 /**
- * Minimal composable {@link io.pickleflow.platform.api.Suite} / {@link io.pickleflow.platform.api.Node} /
- * {@link io.pickleflow.platform.api.Invocation} and separated event pub/sub contracts.
+ * The execution tree of Extended Gherkin specifications and the contract of the engine that runs it: nodes mirroring
+ * the feature files, their order, concurrency, middleware, constraints and lifetimes, and the run's events.
  */
 module io.pickleflow.platform.api {
-    requires transitive io.pickleflow.config.api;
-    requires transitive io.pickleflow.expression.api;
+    requires transitive io.pickleflow.gherkin.model;
     requires transitive io.pickleflow.injection.api;
     requires transitive org.jspecify;
 
