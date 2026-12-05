@@ -132,7 +132,12 @@ class ProblemsTest {
                 .containsExactlyInAnyOrder(Problem.META_TAG_DEPRECATED, Problem.OUTLINE_UNKNOWN_PARAMETER,
                         Problem.STEP_UNIMPLEMENTED, Problem.STEP_DEPRECATED,
                         Problem.EXTENDED_SYNTAX_WITHOUT_HEADER, Problem.NO_FEATURE, Problem.NAME_MISSING,
-                        Problem.FEATURE_NAME_REPEATED, Problem.SCENARIO_WITHOUT_STEPS);
+                        Problem.FEATURE_NAME_REPEATED, Problem.SCENARIO_WITHOUT_STEPS,
+                        Problem.OUTLINE_WITHOUT_EXAMPLES);
+        assertThat(Problem.OUTLINE_WITHOUT_EXAMPLES.message(Map.of("name", "Pay")))
+                .isEqualTo("Scenario outline 'Pay' has no Examples");
+        assertThat(Problem.OUTLINE_WITHOUT_EXAMPLES.message(Map.of("name", "")))
+                .isEqualTo("The scenario outline has no Examples");
         assertThat(Problem.STEP_UNIMPLEMENTED.message(Map.of("text", "an unknown step")))
                 .isEqualTo("No step definition matches 'an unknown step'");
         assertThat(Problem.STEP_AMBIGUOUS.message(Map.of("text", "x", "patterns", "a,b")))

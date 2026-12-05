@@ -59,6 +59,11 @@ final class Lints {
                 diagnostics.add(Diagnostic.of(Problem.SCENARIO_WITHOUT_STEPS, header.offset(), header.end(), "name",
                         name != null ? name.text() : ""));
             }
+            if (node.kind() == NodeKind.SCENARIO && node.token(TokenKind.SCENARIO_OUTLINE_KEYWORD) != null
+                    && node.node(NodeKind.EXAMPLES) == null) {
+                diagnostics.add(Diagnostic.of(Problem.OUTLINE_WITHOUT_EXAMPLES, header.offset(), header.end(), "name",
+                        name != null ? name.text() : ""));
+            }
         }
         for (SyntaxElement child : node.rawChildren()) {
             if (child instanceof SyntaxNode inner

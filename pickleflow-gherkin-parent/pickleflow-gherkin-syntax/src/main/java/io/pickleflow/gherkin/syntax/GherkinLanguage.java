@@ -285,7 +285,7 @@ public final class GherkinLanguage {
      * {@linkplain #stepTypes() step type}, several, one taking another argument, or a deprecated one (when step types
      * are given), and the
      * {@linkplain Problem.Group#LINT lint} warnings: annotation tags without {@code # extended: true}, no feature,
-     * missing names, repeated feature names, scenarios without steps.
+     * missing names, repeated feature names, scenarios without steps, scenario outlines without Examples.
      *
      * @param tree a tree this language parsed
      * @return the problems, in text order

@@ -27,6 +27,8 @@ import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionItemTag;
 import org.eclipse.lsp4j.CompletionParams;
 import org.eclipse.lsp4j.DefinitionParams;
+import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticSeverity;
 import org.eclipse.lsp4j.DidChangeConfigurationParams;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
 import org.eclipse.lsp4j.DidChangeWatchedFilesParams;
@@ -499,6 +501,32 @@ class LspCoreUnitTest {
         server.getWorkspaceService().didChangeWatchedFiles(new DidChangeWatchedFilesParams(List.of()));
         server.getWorkspaceService().didChangeConfiguration(
                 new DidChangeConfigurationParams(Map.of("watchDebounceMs", "not-a-number")));
+        server.shutdown().get();
+    }
+
+    @Test
+    void publishesWarningWhenScenarioOutlineHasNoExamples() throws ExecutionException, InterruptedException {
+        CapturingClient client = new CapturingClient();
+        PickleFlowLanguageServer server = new PickleFlowLanguageServer(code -> {}, List.of());
+        server.connect(client);
+        server.initialize(new InitializeParams()).get();
+        GherkinDocumentService docs = (GherkinDocumentService) server.getTextDocumentService();
+
+        String uri = "file:///outline.feature";
+        String feature = """
+                Feature: Checkout
+                  Scenario Outline: Pay <kind>
+                    Given a <kind> cart
+                """;
+        docs.didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(uri, "gherkin", 1, feature)));
+
+        assertThat(client.diagnostics).isNotEmpty();
+        List<Diagnostic> published = client.diagnostics.get(client.diagnostics.size() - 1).getDiagnostics();
+        assertThat(published).singleElement().satisfies(diagnostic -> {
+            assertThat(diagnostic.getSeverity()).isEqualTo(DiagnosticSeverity.Warning);
+            assertThat(diagnostic.getCode().getLeft()).isEqualTo("OUTLINE_WITHOUT_EXAMPLES");
+            assertThat(diagnostic.getMessage().getLeft()).isEqualTo("Scenario outline 'Pay <kind>' has no Examples");
+        });
         server.shutdown().get();
     }
 }

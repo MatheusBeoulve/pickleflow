@@ -144,7 +144,9 @@ public enum Problem {
     /** A feature named as another of the same text; related: the first. Arguments: {@code name}. */
     FEATURE_NAME_REPEATED(Severity.WARNING),
     /** A scenario with no steps. Arguments: {@code name}. */
-    SCENARIO_WITHOUT_STEPS(Severity.WARNING);
+    SCENARIO_WITHOUT_STEPS(Severity.WARNING),
+    /** A scenario outline with no Examples. Arguments: {@code name}. */
+    OUTLINE_WITHOUT_EXAMPLES(Severity.WARNING);
 
     /** What found a problem. */
     public enum Group {
@@ -190,7 +192,8 @@ public enum Problem {
             case DOCSTRING_INVALID -> Group.DOCSTRING;
             case OUTLINE_UNKNOWN_PARAMETER -> Group.OUTLINE;
             case STEP_UNIMPLEMENTED, STEP_AMBIGUOUS, STEP_ARGUMENT_MISMATCH, STEP_DEPRECATED -> Group.STEP;
-            case EXTENDED_SYNTAX_WITHOUT_HEADER, NO_FEATURE, NAME_MISSING, FEATURE_NAME_REPEATED, SCENARIO_WITHOUT_STEPS ->
+            case EXTENDED_SYNTAX_WITHOUT_HEADER, NO_FEATURE, NAME_MISSING, FEATURE_NAME_REPEATED, SCENARIO_WITHOUT_STEPS,
+                 OUTLINE_WITHOUT_EXAMPLES ->
                     Group.LINT;
             default -> Group.SYNTAX;
         };
@@ -271,6 +274,9 @@ public enum Problem {
             case FEATURE_NAME_REPEATED -> "Another feature of this text is named '" + a.get("name") + "'";
             case SCENARIO_WITHOUT_STEPS -> a.getOrDefault("name", "").isEmpty() ? "The scenario has no steps"
                     : "Scenario '" + a.get("name") + "' has no steps";
+            case OUTLINE_WITHOUT_EXAMPLES -> a.getOrDefault("name", "").isEmpty()
+                    ? "The scenario outline has no Examples"
+                    : "Scenario outline '" + a.get("name") + "' has no Examples";
         };
     }
 

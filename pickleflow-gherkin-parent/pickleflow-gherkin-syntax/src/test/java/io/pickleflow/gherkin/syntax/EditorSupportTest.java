@@ -102,6 +102,34 @@ class EditorSupportTest {
             assertThat(LANGUAGE.diagnostics(LANGUAGE.parse(text))).extracting(Diagnostic::problem)
                     .containsExactly(Problem.NO_FEATURE);
         }
+
+        @Test
+        void warnsOfScenarioOutlinesWithoutExamples() {
+            String text = """
+                    Feature: Checkout
+                      Scenario Outline: Pay <kind>
+                        Given a <kind> cart
+                      Rule: Refunds
+                        Scenario Outline:
+                          Given a refund
+                      Scenario Outline: Complete
+                        Given a cart
+                        Examples:
+                          | a |
+                          | 1 |
+                      Scenario: Regular
+                        Given a cart
+                    """;
+            List<Diagnostic> diagnostics = LANGUAGE.diagnostics(LANGUAGE.parse(text));
+            assertThat(marked(text, diagnostics)).containsExactly(
+                    "OUTLINE_WITHOUT_EXAMPLES Scenario Outline: Pay <kind>",
+                    "NAME_MISSING Scenario Outline:",
+                    "OUTLINE_WITHOUT_EXAMPLES Scenario Outline:");
+            assertThat(diagnostics.get(0).severity()).isEqualTo(Diagnostic.Severity.WARNING);
+            assertThat(diagnostics.get(0).problem().group()).isEqualTo(Problem.Group.LINT);
+            assertThat(diagnostics.get(0).arguments()).containsEntry("name", "Pay <kind>");
+            assertThat(diagnostics.get(2).arguments()).containsEntry("name", "");
+        }
     }
 
     @Test
@@ -193,7 +221,8 @@ class EditorSupportTest {
         assertThat(text.substring(amount.offset(), amount.end())).isEqualTo("amount");
         assertThat(ScenarioOutlines.parameters(tree, outlines.get(1))).extracting(OutlineParameter::name)
                 .containsExactly("who", "who");
-        assertThat(LANGUAGE.diagnostics(tree)).isEmpty();
+        assertThat(LANGUAGE.diagnostics(tree)).extracting(Diagnostic::problem)
+                .containsExactly(Problem.OUTLINE_WITHOUT_EXAMPLES);
     }
 
     @Test
@@ -1365,9 +1394,12 @@ class EditorSupportTest {
                     .as("each row's step matches the regular expression, but the last row's 'none'")
                     .containsExactly(tuple(Problem.STEP_UNIMPLEMENTED, "I have none coins", "I have <left> coins"));
             String noRows = "Feature: F\n  Scenario Outline: S\n    Given I have <count> coins\n";
-            assertThat(language.diagnostics(language.parse(noRows))).extracting(d -> d.arguments().get("text"))
-                    .as("with no rows to fill it in, the step is unmatched as written").containsExactly(
-                            "I have <count> coins");
+            assertThat(language.diagnostics(language.parse(noRows)))
+                    .extracting(Diagnostic::problem, d -> d.arguments().get("text"))
+                    .as("with no rows to fill it in, the outline warns of missing Examples and the step is unmatched")
+                    .containsExactly(
+                            tuple(Problem.OUTLINE_WITHOUT_EXAMPLES, null),
+                            tuple(Problem.STEP_UNIMPLEMENTED, "I have <count> coins"));
         }
 
         @Test
