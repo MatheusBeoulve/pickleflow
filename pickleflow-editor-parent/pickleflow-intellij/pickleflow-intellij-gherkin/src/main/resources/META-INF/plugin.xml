@@ -1,0 +1,61 @@
+<idea-plugin>
+    <id>io.pickleflow.intellij.gherkin</id>
+    <name>Extended Gherkin (PickleFlow)</name>
+    <vendor url="https://github.com/pickleflow/pickleflow">PickleFlow</vendor>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensionPoints>
+        <extensionPoint
+                name="glueContributor"
+                interface="io.pickleflow.editor.intellij.gherkin.api.GherkinGlueContributor"
+                dynamic="true"/>
+    </extensionPoints>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <fileType
+                name="Extended Gherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFileType"
+                fieldName="INSTANCE"
+                language="ExtendedGherkin"
+                extensions="feature"/>
+        <lang.parserDefinition
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinParserDefinition"/>
+        <lang.syntaxHighlighterFactory
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinSyntaxHighlighterFactory"/>
+        <colorSettingsPage
+                implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinColorSettingsPage"/>
+        <lang.commenter
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinCommenter"/>
+        <lang.foldingBuilder
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFoldingBuilder"/>
+        <lang.psiStructureViewFactory
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinStructureViewFactory"/>
+        <lang.documentationProvider
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocumentationProvider"/>
+        <completion.contributor
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinCompletionContributor"/>
+        <externalAnnotator
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinExternalAnnotator"/>
+        <formattingService
+                implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFormattingService"/>
+        <lang.elementManipulator
+                forClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinDocStringElement"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinDocStringManipulator"/>
+        <multiHostInjector
+                implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocStringInjector"/>
+        <psi.referenceContributor
+                language="ExtendedGherkin"
+                implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinReferenceContributor"/>
+        <projectService
+                serviceImplementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService"/>
+    </extensions>
+</idea-plugin>

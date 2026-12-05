@@ -3,3 +3,4 @@ plugins {
 }
 
 rootProject.name = "pickleflow-intellij"
+include("pickleflow-intellij-gherkin", "pickleflow-intellij-java")

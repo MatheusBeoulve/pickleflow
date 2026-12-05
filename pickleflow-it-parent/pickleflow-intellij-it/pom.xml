@@ -14,7 +14,7 @@
     <packaging>pom</packaging>
 
     <name>PickleFlow IntelliJ Client Integration Tests</name>
-    <description>Headless IntelliJ Platform 2024.3 + LSP4IJ integration tests for pickleflow-intellij (never published).</description>
+    <description>Headless IntelliJ Platform 2024.3 PSI integration tests for pickleflow-intellij-gherkin and pickleflow-intellij-java (never published).</description>
 
     <properties>
         <intellij-it.skip>false</intellij-it.skip>
@@ -23,10 +23,20 @@
     </properties>
 
     <dependencies>
-        <!-- Builds the shaded server JAR first before the IntelliJ sandbox bundles it. -->
+        <!-- Builds the core syntax and glue annotation JARs bundled by the IntelliJ plugins first. -->
         <dependency>
-            <groupId>io.pickleflow.editor</groupId>
-            <artifactId>pickleflow-lsp-dist</artifactId>
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin-syntax</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-annotation-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-glue-annotation-api</artifactId>
             <scope>provided</scope>
         </dependency>
     </dependencies>
