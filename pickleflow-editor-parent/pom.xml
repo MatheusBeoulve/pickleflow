@@ -21,5 +21,6 @@
         <module>pickleflow-lsp-api</module>
         <module>pickleflow-lsp</module>
         <module>pickleflow-lsp-jvm</module>
+        <module>pickleflow-lsp-dist</module>
     </modules>
 </project>

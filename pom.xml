@@ -34,6 +34,7 @@
         <module>pickleflow-glue-annotation-api</module>
         <module>pickleflow-processor-api</module>
         <module>pickleflow-editor-parent</module>
+        <module>pickleflow-it-parent</module>
     </modules>
 
     <properties>
@@ -178,6 +179,11 @@
             <dependency>
                 <groupId>io.pickleflow.editor</groupId>
                 <artifactId>pickleflow-lsp-jvm</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.pickleflow.editor</groupId>
+                <artifactId>pickleflow-lsp-dist</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

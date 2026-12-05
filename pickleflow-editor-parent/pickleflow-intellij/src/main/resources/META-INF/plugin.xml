@@ -1,0 +1,31 @@
+<idea-plugin>
+    <id>io.pickleflow.intellij</id>
+    <name>PickleFlow</name>
+    <vendor url="https://github.com/pickleflow/pickleflow">PickleFlow</vendor>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.redhat.devtools.lsp4ij</depends>
+    <depends optional="true" config-file="pickleflow-java.xml">com.intellij.modules.java</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <projectService
+                serviceInterface="io.pickleflow.editor.intellij.PickleFlowClasspathResolver"
+                serviceImplementation="io.pickleflow.editor.intellij.NoOpClasspathResolver"/>
+        <projectConfigurable
+                parentId="tools"
+                instance="io.pickleflow.editor.intellij.PickleFlowSettingsConfigurable"
+                id="io.pickleflow.editor.intellij.settings"
+                displayName="PickleFlow"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="com.redhat.devtools.lsp4ij">
+        <server id="pickleflowLanguageServer"
+                name="PickleFlow Language Server"
+                factoryClass="io.pickleflow.editor.intellij.PickleFlowLanguageServerFactory"/>
+
+        <fileNamePatternMapping
+                patterns="*.feature"
+                serverId="pickleflowLanguageServer"
+                languageId="gherkin"/>
+    </extensions>
+</idea-plugin>
