@@ -2,6 +2,7 @@ package io.pickleflow.editor.lsp;
 
 import org.jspecify.annotations.Nullable;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -25,5 +26,9 @@ final class OpenDocuments {
 
     @Nullable String text(String uri) {
         return texts.get(uri);
+    }
+
+    List<String> uris() {
+        return List.copyOf(texts.keySet());
     }
 }

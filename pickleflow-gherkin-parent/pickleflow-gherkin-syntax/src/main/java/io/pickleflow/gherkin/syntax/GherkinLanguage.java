@@ -500,6 +500,40 @@ public final class GherkinLanguage {
         return Optional.ofNullable(stepAnalysis(tree).matchesByStep().get(stepNode));
     }
 
+    /**
+     * Returns the step definition matching the step at {@code offset}, if any.
+     *
+     * @param tree   a tree this language parsed
+     * @param offset 0-based UTF-16 offset in {@code tree.text()}
+     * @return the unique match for the step at {@code offset}, or empty when none matches or {@code offset} is not on
+     *         a step
+     */
+    public Optional<StepMatcher.Match> matchedStepAt(SyntaxTree tree, int offset) {
+        Objects.requireNonNull(tree, "tree");
+        if (offset < 0 || offset > tree.text().length()) {
+            return Optional.empty();
+        }
+        SyntaxNode stepNode = stepNodeAt(tree, offset);
+        if (stepNode == null && offset > 0) {
+            SyntaxNode previous = stepNodeAt(tree, offset - 1);
+            if (previous != null && offset <= previous.end()) {
+                stepNode = previous;
+            }
+        }
+        return stepNode != null ? matchStep(tree, stepNode) : Optional.empty();
+    }
+
+    private static @Nullable SyntaxNode stepNodeAt(SyntaxTree tree, int offset) {
+        List<SyntaxNode> nodes = tree.nodesAt(offset);
+        for (int i = nodes.size() - 1; i >= 0; i--) {
+            SyntaxNode node = nodes.get(i);
+            if (node.kind() == NodeKind.STEP) {
+                return node;
+            }
+        }
+        return null;
+    }
+
     private StepAnalysis stepAnalysis(SyntaxTree tree) {
         Analysis analysis = analysis(tree);
         StepAnalysis cached = analysis.steps;

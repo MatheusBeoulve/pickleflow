@@ -14,20 +14,16 @@
     <packaging>jar</packaging>
 
     <name>PickleFlow Language Server</name>
-    <description>The Extended Gherkin language server: the editor services of pickleflow-gherkin-syntax over the Language Server Protocol, with a vocabulary read from the project's classes, @Meta tag types and glue steps alike.</description>
+    <description>The Extended Gherkin language server: the editor services of pickleflow-gherkin-syntax over the Language Server Protocol, fed by pluggable GlueProviders and built-in vocabulary.json support.</description>
 
     <dependencies>
         <dependency>
+            <groupId>io.pickleflow.editor</groupId>
+            <artifactId>pickleflow-lsp-api</artifactId>
+        </dependency>
+        <dependency>
             <groupId>io.pickleflow.gherkin</groupId>
             <artifactId>pickleflow-gherkin-syntax</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.pickleflow.gherkin</groupId>
-            <artifactId>pickleflow-gherkin-jvm</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.pickleflow</groupId>
-            <artifactId>pickleflow-glue-annotation-api</artifactId>
         </dependency>
         <dependency>
             <groupId>org.eclipse.lsp4j</groupId>

@@ -18,6 +18,8 @@
     <description>Editor support for Extended Gherkin: the language server, which editor plugins start, and the plugins themselves.</description>
 
     <modules>
+        <module>pickleflow-lsp-api</module>
         <module>pickleflow-lsp</module>
+        <module>pickleflow-lsp-jvm</module>
     </modules>
 </project>

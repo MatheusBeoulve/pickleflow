@@ -167,7 +167,17 @@
             </dependency>
             <dependency>
                 <groupId>io.pickleflow.editor</groupId>
+                <artifactId>pickleflow-lsp-api</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.pickleflow.editor</groupId>
                 <artifactId>pickleflow-lsp</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.pickleflow.editor</groupId>
+                <artifactId>pickleflow-lsp-jvm</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
