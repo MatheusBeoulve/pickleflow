@@ -69,6 +69,10 @@ public final class ClassFileGlueScanner {
     private static final String ALIAS_FOR = AliasFor.class.getName();
     private static final String DATA_TABLE = DataTable.class.getName();
     private static final String DOC_STRING = DocString.class.getName();
+    private static final Set<String> IGNORED_CONVERTER_RETURN_TYPES = Set.of(
+            String.class.getName(),
+            Object.class.getName(),
+            Void.class.getName());
     private static final Set<String> NOT_CARRIERS = Set.of(
             Deprecated.class.getName(),
             FunctionalInterface.class.getName(),
@@ -130,7 +134,7 @@ public final class ClassFileGlueScanner {
 
             // Pass 1: collect @ParameterType, @DataTableType, and @DocStringType so step argument hints know return types.
             for (ClassInfo info : classes) {
-                if (info.isAnnotation() || info.isInterface()) {
+                if (info.isAnnotation() || info.isInterface() || !isVisibleGlue(info)) {
                     continue;
                 }
                 for (MethodInfo method : sortedMethods(info)) {
@@ -205,6 +209,12 @@ public final class ClassFileGlueScanner {
         AnnotationInfo classGlue = directAnnotation(info, GLUE);
         if (classGlue != null) {
             return isLibraryVisibility(classGlue);
+        }
+        for (ClassInfo outer : info.getOuterClasses()) {
+            AnnotationInfo outerGlue = directAnnotation(outer, GLUE);
+            if (outerGlue != null) {
+                return isLibraryVisibility(outerGlue);
+            }
         }
         PackageInfo pkg = info.getPackageInfo();
         if (pkg != null) {
@@ -291,8 +301,9 @@ public final class ClassFileGlueScanner {
 
     private static void recordReturnType(MethodInfo method, Set<String> target) {
         TypeSignature result = method.getTypeSignatureOrTypeDescriptor().getResultType();
-        if (result instanceof ClassRefTypeSignature ref) {
-            target.add(ref.getFullyQualifiedClassName());
+        if (result instanceof ClassRefTypeSignature ref
+                && !IGNORED_CONVERTER_RETURN_TYPES.contains(ref.getFullyQualifiedClassName())) {
+            target.add(result.toString());
         }
     }
 
@@ -310,10 +321,11 @@ public final class ClassFileGlueScanner {
         TypeSignature lastType = params[params.length - 1].getTypeSignatureOrTypeDescriptor();
         if (lastType instanceof ClassRefTypeSignature ref) {
             String fqcn = ref.getFullyQualifiedClassName();
-            if (fqcn.equals(DATA_TABLE) || dataTableReturnTypes.contains(fqcn)) {
+            String typeKey = lastType.toString();
+            if (fqcn.equals(DATA_TABLE) || dataTableReturnTypes.contains(typeKey)) {
                 argument = StepType.Argument.DATA_TABLE;
                 captureCount--;
-            } else if (fqcn.equals(DOC_STRING) || docStringReturnTypes.contains(fqcn)) {
+            } else if (fqcn.equals(DOC_STRING) || docStringReturnTypes.contains(typeKey)) {
                 argument = StepType.Argument.DOC_STRING;
                 captureCount--;
             }
@@ -331,6 +343,108 @@ public final class ClassFileGlueScanner {
                                 String carrierName,
                                 Map<String, String> aliasToStep) {}
 
+    private record AliasDeclaration(String methodName,
+                                    String targetAnnotation,
+                                    String explicitAttribute,
+                                    @Nullable Object defaultValue) {}
+
+    private record CarrierRef(String name, @Nullable AnnotationTypeModel model, Map<String, Object> values) {}
+
+    private interface AnnotationTypeModel {
+        String name();
+
+        @Nullable Map<String, Object> directStepValues();
+
+        List<CarrierRef> directCarriers();
+
+        List<AliasDeclaration> aliases();
+    }
+
+    private record ClassInfoModel(ClassInfo info) implements AnnotationTypeModel {
+        @Override
+        public String name() {
+            return info.getName();
+        }
+
+        @Override
+        public @Nullable Map<String, Object> directStepValues() {
+            AnnotationInfo direct = directAnnotation(info, STEP);
+            return direct != null ? annotationValues(direct) : null;
+        }
+
+        @Override
+        public List<CarrierRef> directCarriers() {
+            List<CarrierRef> carriers = new ArrayList<>();
+            for (AnnotationInfo carrier : info.getAnnotationInfo().directOnly()) {
+                String carrierName = carrier.getName();
+                if (isBuiltIn(carrierName)) {
+                    continue;
+                }
+                carriers.add(new CarrierRef(carrierName, modelForCarrier(carrier), annotationValues(carrier)));
+            }
+            return carriers;
+        }
+
+        @Override
+        public List<AliasDeclaration> aliases() {
+            List<AliasDeclaration> result = new ArrayList<>();
+            for (MethodInfo method : info.getDeclaredMethodInfo()) {
+                AnnotationInfo alias = method.getAnnotationInfo(ALIAS_FOR);
+                if (alias == null) {
+                    continue;
+                }
+                Map<String, Object> aliasValues = annotationValues(alias);
+                Object target = aliasValues.get("annotation");
+                if (target instanceof AnnotationClassRef ref) {
+                    result.add(new AliasDeclaration(
+                            method.getName(), ref.getName(), asString(aliasValues.get("attribute")), null));
+                }
+            }
+            return result;
+        }
+    }
+
+    private record ReflectionModel(Class<? extends Annotation> type) implements AnnotationTypeModel {
+        @Override
+        public String name() {
+            return type.getName();
+        }
+
+        @Override
+        public @Nullable Map<String, Object> directStepValues() {
+            Step direct = type.getDeclaredAnnotation(Step.class);
+            return direct != null ? reflectionValues(direct) : null;
+        }
+
+        @Override
+        public List<CarrierRef> directCarriers() {
+            List<CarrierRef> carriers = new ArrayList<>();
+            for (Annotation carrier : type.getDeclaredAnnotations()) {
+                Class<? extends Annotation> carrierType = carrier.annotationType();
+                String carrierName = carrierType.getName();
+                if (!isBuiltIn(carrierName)) {
+                    carriers.add(new CarrierRef(carrierName, new ReflectionModel(carrierType),
+                            reflectionValues(carrier)));
+                }
+            }
+            return carriers;
+        }
+
+        @Override
+        public List<AliasDeclaration> aliases() {
+            List<AliasDeclaration> result = new ArrayList<>();
+            for (Method method : type.getDeclaredMethods()) {
+                AliasFor alias = method.getDeclaredAnnotation(AliasFor.class);
+                if (alias != null) {
+                    result.add(new AliasDeclaration(
+                            method.getName(), alias.annotation().getName(), alias.attribute(),
+                            method.getDefaultValue()));
+                }
+            }
+            return result;
+        }
+    }
+
     private static List<Map<String, Object>> stepBindings(MethodInfo method) {
         List<Map<String, Object>> bindings = new ArrayList<>();
         for (AnnotationInfo ann : method.getAnnotationInfo().directOnly()) {
@@ -338,103 +452,102 @@ public final class ClassFileGlueScanner {
             if (name.equals(STEP)) {
                 bindings.add(annotationValues(ann));
             } else if (name.equals(STEP_LIST)) {
-                Object raw = annotationValues(ann).get("value");
-                if (raw instanceof Object[] items) {
-                    for (Object item : items) {
-                        if (item instanceof AnnotationInfo inner) {
-                            bindings.add(annotationValues(inner));
-                        }
-                    }
-                }
+                addRepeatedBindings(ann, bindings, false);
             } else if (!isBuiltIn(name)) {
                 Map<String, Object> composed = resolveComposedStep(ann);
                 if (composed != null) {
                     bindings.add(composed);
+                } else {
+                    addRepeatedBindings(ann, bindings, true);
                 }
             }
         }
         return bindings;
     }
 
-    private static @Nullable Map<String, Object> resolveComposedStep(AnnotationInfo ann) {
-        ClassInfo annClass = ann.getClassInfo();
-        if (annClass != null && !annClass.isExternalClass()) {
-            ResolvedStep resolved = composedStep(annClass, new HashSet<>());
-            if (resolved != null) {
-                return overrideStep(resolved, annClass, annotationValues(ann));
+    private static void addRepeatedBindings(AnnotationInfo container,
+                                            List<Map<String, Object>> bindings,
+                                            boolean composedOnly) {
+        Object raw = annotationValues(container).get("value");
+        if (!(raw instanceof Object[] items)) {
+            return;
+        }
+        for (Object item : items) {
+            if (item instanceof AnnotationInfo inner) {
+                if (composedOnly) {
+                    Map<String, Object> composed = resolveComposedStep(inner);
+                    if (composed != null) {
+                        bindings.add(composed);
+                    }
+                } else {
+                    bindings.add(annotationValues(inner));
+                }
             }
-            return null;
         }
-        Class<? extends Annotation> annType = loadAnnotationType(ann.getName());
-        if (annType == null) {
-            return null;
-        }
-        ResolvedStep resolved = composedStepByReflection(annType, new HashSet<>());
-        if (resolved == null) {
-            return null;
-        }
-        return overrideStepByReflection(resolved, annType, annotationValues(ann));
     }
 
-    private static @Nullable ResolvedStep composedStep(ClassInfo info, Set<String> visiting) {
-        AnnotationInfo direct = directAnnotation(info, STEP);
-        if (direct != null) {
-            return new ResolvedStep(annotationValues(direct), STEP, Map.of());
+    private static @Nullable AnnotationTypeModel modelForCarrier(AnnotationInfo ann) {
+        ClassInfo annClass = ann.getClassInfo();
+        if (annClass != null && !annClass.isExternalClass()) {
+            return new ClassInfoModel(annClass);
         }
-        if (!visiting.add(info.getName())) {
+        Class<? extends Annotation> annType = loadAnnotationType(ann.getName());
+        return annType != null ? new ReflectionModel(annType) : null;
+    }
+
+    private static @Nullable Map<String, Object> resolveComposedStep(AnnotationInfo ann) {
+        AnnotationTypeModel model = modelForCarrier(ann);
+        if (model == null) {
+            return null;
+        }
+        ResolvedStep resolved = composedStep(model, new HashSet<>());
+        return resolved != null ? overrideStep(resolved, model, annotationValues(ann)) : null;
+    }
+
+    private static @Nullable ResolvedStep composedStep(AnnotationTypeModel model, Set<String> visiting) {
+        Map<String, Object> direct = model.directStepValues();
+        if (direct != null) {
+            return new ResolvedStep(direct, STEP, Map.of());
+        }
+        if (!visiting.add(model.name())) {
             return null;
         }
         ResolvedStep best = null;
         int bestDepth = Integer.MAX_VALUE;
-        for (AnnotationInfo carrier : info.getAnnotationInfo().directOnly()) {
-            String carrierName = carrier.getName();
-            if (isBuiltIn(carrierName)) {
+        for (CarrierRef carrier : model.directCarriers()) {
+            AnnotationTypeModel carrierModel = carrier.model();
+            if (carrierModel == null) {
                 continue;
             }
-            ClassInfo carrierInfo = carrier.getClassInfo();
-            boolean inScan = carrierInfo != null && !carrierInfo.isExternalClass();
-            int depth = inScan
-                    ? stepDepth(carrierInfo, new HashSet<>(visiting))
-                    : stepDepthByReflectionName(carrierName, new HashSet<>(visiting));
+            int depth = stepDepth(carrierModel, new HashSet<>(visiting));
             if (depth >= bestDepth) {
                 continue;
             }
-            ResolvedStep underlying = inScan
-                    ? composedStep(carrierInfo, new HashSet<>(visiting))
-                    : composedStepByReflectionName(carrierName, new HashSet<>(visiting));
+            ResolvedStep underlying = composedStep(carrierModel, new HashSet<>(visiting));
             if (underlying == null) {
                 continue;
             }
-            Map<String, Object> merged = inScan
-                    ? overrideStep(underlying, carrierInfo, annotationValues(carrier))
-                    : overrideStepByReflection(underlying, Objects.requireNonNull(loadAnnotationType(carrierName)),
-                            annotationValues(carrier));
-            Map<String, String> aliasMap = inScan
-                    ? collectAliasMap(carrierInfo, underlying)
-                    : collectAliasMapByReflection(Objects.requireNonNull(loadAnnotationType(carrierName)), underlying);
+            Map<String, Object> merged = overrideStep(underlying, carrierModel, carrier.values());
+            Map<String, String> aliasMap = collectAliasMap(carrierModel, underlying);
             bestDepth = depth;
-            best = new ResolvedStep(merged, carrierName, aliasMap);
+            best = new ResolvedStep(merged, carrier.name(), aliasMap);
         }
         return best;
     }
 
-    private static int stepDepth(ClassInfo info, Set<String> visiting) {
-        if (directAnnotation(info, STEP) != null) {
+    private static int stepDepth(AnnotationTypeModel model, Set<String> visiting) {
+        if (model.directStepValues() != null) {
             return 0;
         }
-        if (!visiting.add(info.getName())) {
+        if (!visiting.add(model.name())) {
             return Integer.MAX_VALUE;
         }
         int best = Integer.MAX_VALUE;
-        for (AnnotationInfo carrier : info.getAnnotationInfo().directOnly()) {
-            String carrierName = carrier.getName();
-            if (isBuiltIn(carrierName)) {
+        for (CarrierRef carrier : model.directCarriers()) {
+            if (carrier.model() == null) {
                 continue;
             }
-            ClassInfo carrierInfo = carrier.getClassInfo();
-            int below = carrierInfo != null && !carrierInfo.isExternalClass()
-                    ? stepDepth(carrierInfo, new HashSet<>(visiting))
-                    : stepDepthByReflectionName(carrierName, new HashSet<>(visiting));
+            int below = stepDepth(carrier.model(), new HashSet<>(visiting));
             if (below != Integer.MAX_VALUE) {
                 best = Math.min(best, below + 1);
             }
@@ -442,108 +555,19 @@ public final class ClassFileGlueScanner {
         return best;
     }
 
-    private static @Nullable ResolvedStep composedStepByReflectionName(String name, Set<String> visiting) {
-        Class<? extends Annotation> type = loadAnnotationType(name);
-        return type != null ? composedStepByReflection(type, visiting) : null;
-    }
-
-    private static int stepDepthByReflectionName(String name, Set<String> visiting) {
-        Class<? extends Annotation> type = loadAnnotationType(name);
-        return type != null ? stepDepthByReflection(type, visiting) : Integer.MAX_VALUE;
-    }
-
-    private static @Nullable ResolvedStep composedStepByReflection(Class<? extends Annotation> type,
-                                                                   Set<String> visiting) {
-        Step direct = type.getDeclaredAnnotation(Step.class);
-        if (direct != null) {
-            return new ResolvedStep(reflectionValues(direct), STEP, Map.of());
-        }
-        if (!visiting.add(type.getName())) {
-            return null;
-        }
-        ResolvedStep best = null;
-        int bestDepth = Integer.MAX_VALUE;
-        for (Annotation carrier : type.getDeclaredAnnotations()) {
-            Class<? extends Annotation> carrierType = carrier.annotationType();
-            if (isBuiltIn(carrierType.getName())) {
-                continue;
-            }
-            int depth = stepDepthByReflection(carrierType, new HashSet<>(visiting));
-            if (depth >= bestDepth) {
-                continue;
-            }
-            ResolvedStep underlying = composedStepByReflection(carrierType, new HashSet<>(visiting));
-            if (underlying == null) {
-                continue;
-            }
-            Map<String, Object> merged = overrideStepByReflection(underlying, carrierType, reflectionValues(carrier));
-            Map<String, String> aliasMap = collectAliasMapByReflection(carrierType, underlying);
-            bestDepth = depth;
-            best = new ResolvedStep(merged, carrierType.getName(), aliasMap);
-        }
-        return best;
-    }
-
-    private static int stepDepthByReflection(Class<? extends Annotation> type, Set<String> visiting) {
-        if (type.getDeclaredAnnotation(Step.class) != null) {
-            return 0;
-        }
-        if (!visiting.add(type.getName())) {
-            return Integer.MAX_VALUE;
-        }
-        int best = Integer.MAX_VALUE;
-        for (Annotation carrier : type.getDeclaredAnnotations()) {
-            Class<? extends Annotation> carrierType = carrier.annotationType();
-            if (!isBuiltIn(carrierType.getName())) {
-                int below = stepDepthByReflection(carrierType, new HashSet<>(visiting));
-                if (below != Integer.MAX_VALUE) {
-                    best = Math.min(best, below + 1);
-                }
-            }
-        }
-        return best;
-    }
-
     private static Map<String, Object> overrideStep(ResolvedStep underlying,
-                                                    ClassInfo composed,
+                                                    AnnotationTypeModel composed,
                                                     Map<String, Object> given) {
         Map<String, Object> stepValues = new LinkedHashMap<>(underlying.values());
-        for (MethodInfo method : composed.getDeclaredMethodInfo()) {
-            AnnotationInfo alias = method.getAnnotationInfo(ALIAS_FOR);
-            if (alias == null || !given.containsKey(method.getName())) {
-                continue;
-            }
-            Map<String, Object> aliasValues = annotationValues(alias);
-            Object target = aliasValues.get("annotation");
-            if (!(target instanceof AnnotationClassRef ref)) {
-                continue;
-            }
-            String stepAttribute = resolveTargetStepAttribute(
-                    ref.getName(), asString(aliasValues.get("attribute")), method.getName(), underlying);
-            if (stepAttribute != null) {
-                stepValues.put(stepAttribute, given.get(method.getName()));
-            }
-        }
-        return stepValues;
-    }
-
-    private static Map<String, Object> overrideStepByReflection(ResolvedStep underlying,
-                                                                Class<? extends Annotation> composed,
-                                                                Map<String, Object> given) {
-        Map<String, Object> stepValues = new LinkedHashMap<>(underlying.values());
-        for (Method method : composed.getDeclaredMethods()) {
-            AliasFor alias = method.getDeclaredAnnotation(AliasFor.class);
-            if (alias == null) {
-                continue;
-            }
-            Object value = given.containsKey(method.getName())
-                    ? given.get(method.getName())
-                    : method.getDefaultValue();
+        for (AliasDeclaration alias : composed.aliases()) {
+            Object value = given.containsKey(alias.methodName())
+                    ? given.get(alias.methodName())
+                    : alias.defaultValue();
             if (value == null) {
                 continue;
             }
             String stepAttribute = resolveTargetStepAttribute(
-                    alias.annotation().getName(), alias.attribute(), method.getName(), underlying);
+                    alias.targetAnnotation(), alias.explicitAttribute(), alias.methodName(), underlying);
             if (stepAttribute != null) {
                 stepValues.put(stepAttribute, value);
             }
@@ -551,39 +575,13 @@ public final class ClassFileGlueScanner {
         return stepValues;
     }
 
-    private static Map<String, String> collectAliasMap(ClassInfo composed, ResolvedStep underlying) {
+    private static Map<String, String> collectAliasMap(AnnotationTypeModel composed, ResolvedStep underlying) {
         Map<String, String> map = new HashMap<>();
-        for (MethodInfo method : composed.getDeclaredMethodInfo()) {
-            AnnotationInfo alias = method.getAnnotationInfo(ALIAS_FOR);
-            if (alias == null) {
-                continue;
-            }
-            Map<String, Object> aliasValues = annotationValues(alias);
-            Object target = aliasValues.get("annotation");
-            if (!(target instanceof AnnotationClassRef ref)) {
-                continue;
-            }
+        for (AliasDeclaration alias : composed.aliases()) {
             String stepAttr = resolveTargetStepAttribute(
-                    ref.getName(), asString(aliasValues.get("attribute")), method.getName(), underlying);
+                    alias.targetAnnotation(), alias.explicitAttribute(), alias.methodName(), underlying);
             if (stepAttr != null) {
-                map.put(method.getName(), stepAttr);
-            }
-        }
-        return map;
-    }
-
-    private static Map<String, String> collectAliasMapByReflection(Class<? extends Annotation> composed,
-                                                                   ResolvedStep underlying) {
-        Map<String, String> map = new HashMap<>();
-        for (Method method : composed.getDeclaredMethods()) {
-            AliasFor alias = method.getDeclaredAnnotation(AliasFor.class);
-            if (alias == null) {
-                continue;
-            }
-            String stepAttr = resolveTargetStepAttribute(
-                    alias.annotation().getName(), alias.attribute(), method.getName(), underlying);
-            if (stepAttr != null) {
-                map.put(method.getName(), stepAttr);
+                map.put(alias.methodName(), stepAttr);
             }
         }
         return map;
@@ -680,7 +678,11 @@ public final class ClassFileGlueScanner {
 
     private static StepType.Kind asStepKind(@Nullable Object value) {
         if (value instanceof AnnotationEnumValue enumVal) {
-            return StepType.Kind.valueOf(enumVal.getValueName());
+            try {
+                return StepType.Kind.valueOf(enumVal.getValueName());
+            } catch (IllegalArgumentException ignored) {
+                return StepType.Kind.ANY;
+            }
         }
         if (value instanceof StepType.Kind kind) {
             return kind;
@@ -690,7 +692,11 @@ public final class ClassFileGlueScanner {
 
     private static StepType.PatternKind asPatternKind(@Nullable Object value) {
         if (value instanceof AnnotationEnumValue enumVal) {
-            return StepType.PatternKind.valueOf(enumVal.getValueName());
+            try {
+                return StepType.PatternKind.valueOf(enumVal.getValueName());
+            } catch (IllegalArgumentException ignored) {
+                return StepType.PatternKind.EXPRESSION;
+            }
         }
         if (value instanceof StepType.PatternKind patternKind) {
             return patternKind;

@@ -16,6 +16,8 @@ import java.util.regex.Pattern;
 /** Resolves JVM binary class and method names back to {@link SourceLocation}s in {@code .java} files. */
 final class JavaSourceLocator {
 
+    private static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
+
     private JavaSourceLocator() {}
 
     static Optional<SourceLocation> findType(List<Path> sourceRoots, String binaryClassName) {
@@ -53,14 +55,21 @@ final class JavaSourceLocator {
                 continue;
             }
             try {
+                if (Files.size(file) > MAX_FILE_BYTES) {
+                    continue;
+                }
                 List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+                int typeLine = findTypeLine(lines, simpleTarget);
                 if (methodName != null) {
-                    int line = findMethodLine(lines, methodName, parameterCount);
+                    int startIdx = dollar >= 0 && typeLine >= 1 ? typeLine - 1 : 0;
+                    int endIdx = dollar >= 0 && typeLine >= 1
+                            ? findBlockEndLine(lines, startIdx)
+                            : lines.size() - 1;
+                    int line = findMethodLine(lines, methodName, parameterCount, startIdx, endIdx);
                     if (line >= 1) {
                         return Optional.of(SourceLocation.of(file.toUri(), line));
                     }
                 }
-                int typeLine = findTypeLine(lines, simpleTarget);
                 return Optional.of(SourceLocation.of(file.toUri(), Math.max(1, typeLine)));
             } catch (IOException ignored) {
                 // try next root
@@ -82,22 +91,98 @@ final class JavaSourceLocator {
                 return i + 1;
             }
         }
-        return 1;
+        return -1;
     }
 
-    private static int findMethodLine(List<String> lines, String methodName, int expectedParamCount) {
+    private static int findBlockEndLine(List<String> lines, int startLineIdx) {
+        int braceDepth = 0;
+        boolean entered = false;
+        boolean inBlockComment = false;
+        for (int lineIdx = startLineIdx; lineIdx < lines.size(); lineIdx++) {
+            String line = lines.get(lineIdx);
+            boolean inString = false;
+            boolean inChar = false;
+            boolean escaped = false;
+            for (int col = 0; col < line.length(); col++) {
+                char c = line.charAt(col);
+                if (inBlockComment) {
+                    if (c == '*' && col + 1 < line.length() && line.charAt(col + 1) == '/') {
+                        inBlockComment = false;
+                        col++;
+                    }
+                    continue;
+                }
+                if (inString) {
+                    if (escaped) {
+                        escaped = false;
+                    } else if (c == '\\') {
+                        escaped = true;
+                    } else if (c == '"') {
+                        inString = false;
+                    }
+                    continue;
+                }
+                if (inChar) {
+                    if (escaped) {
+                        escaped = false;
+                    } else if (c == '\\') {
+                        escaped = true;
+                    } else if (c == '\'') {
+                        inChar = false;
+                    }
+                    continue;
+                }
+                if (c == '/' && col + 1 < line.length()) {
+                    char next = line.charAt(col + 1);
+                    if (next == '/') {
+                        break;
+                    }
+                    if (next == '*') {
+                        inBlockComment = true;
+                        col++;
+                        continue;
+                    }
+                }
+                if (c == '"') {
+                    inString = true;
+                } else if (c == '\'') {
+                    inChar = true;
+                } else if (c == '{') {
+                    braceDepth++;
+                    entered = true;
+                } else if (c == '}' && braceDepth > 0) {
+                    braceDepth--;
+                    if (entered && braceDepth == 0) {
+                        return lineIdx;
+                    }
+                }
+            }
+        }
+        return lines.size() - 1;
+    }
+
+    private static int findMethodLine(List<String> lines,
+                                      String methodName,
+                                      int expectedParamCount,
+                                      int startLineIdx,
+                                      int endLineIdx) {
         Pattern pattern = Pattern.compile("(?<![.\\w])" + Pattern.quote(methodName) + "\\s*\\(");
         int firstCandidate = -1;
-        for (int i = 0; i < lines.size(); i++) {
+        for (int i = startLineIdx; i <= endLineIdx && i < lines.size(); i++) {
             String line = lines.get(i);
-            String trimmed = line.stripLeading();
-            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")
-                    || trimmed.startsWith("import ") || trimmed.startsWith("package ")
-                    || trimmed.startsWith("@") || trimmed.startsWith("return ")) {
+            int codeStart = skipLeadingAnnotations(line);
+            if (codeStart >= line.length()) {
+                continue;
+            }
+            String remainder = line.substring(codeStart).stripLeading();
+            if (remainder.startsWith("//") || remainder.startsWith("*") || remainder.startsWith("/*")
+                    || remainder.startsWith("import ") || remainder.startsWith("package ")
+                    || remainder.startsWith("return ")) {
                 continue;
             }
             Matcher matcher = pattern.matcher(line);
-            if (!matcher.find()) {
+            matcher.region(codeStart, line.length());
+            if (!matcher.find() || isCallPrefix(line, codeStart, matcher.start())) {
                 continue;
             }
             int openParen = line.indexOf('(', matcher.start());
@@ -119,19 +204,141 @@ final class JavaSourceLocator {
         return firstCandidate;
     }
 
+    private static int skipLeadingAnnotations(String line) {
+        int i = 0;
+        int len = line.length();
+        while (i < len) {
+            while (i < len && Character.isWhitespace(line.charAt(i))) {
+                i++;
+            }
+            if (i >= len || line.charAt(i) != '@' || line.startsWith("@interface", i)) {
+                break;
+            }
+            i++;
+            while (i < len && (Character.isJavaIdentifierPart(line.charAt(i)) || line.charAt(i) == '.')) {
+                i++;
+            }
+            while (i < len && Character.isWhitespace(line.charAt(i))) {
+                i++;
+            }
+            if (i < len && line.charAt(i) == '(') {
+                int depth = 0;
+                boolean inString = false;
+                boolean inChar = false;
+                boolean escaped = false;
+                while (i < len) {
+                    char c = line.charAt(i);
+                    if (inString) {
+                        if (escaped) {
+                            escaped = false;
+                        } else if (c == '\\') {
+                            escaped = true;
+                        } else if (c == '"') {
+                            inString = false;
+                        }
+                    } else if (inChar) {
+                        if (escaped) {
+                            escaped = false;
+                        } else if (c == '\\') {
+                            escaped = true;
+                        } else if (c == '\'') {
+                            inChar = false;
+                        }
+                    } else if (c == '"') {
+                        inString = true;
+                    } else if (c == '\'') {
+                        inChar = true;
+                    } else if (c == '(') {
+                        depth++;
+                    } else if (c == ')') {
+                        depth--;
+                        if (depth == 0) {
+                            i++;
+                            break;
+                        }
+                    }
+                    i++;
+                }
+            }
+        }
+        return i;
+    }
+
     private static int countDeclarationParameters(List<String> lines, int startLine, int openParenIndex) {
         int parenDepth = 0;
         int angleDepth = 0;
         int commas = 0;
         boolean hasContent = false;
+        boolean inBlockComment = false;
         int endLine = -1;
         int afterCloseCol = -1;
         outer:
         for (int lineIdx = startLine; lineIdx < lines.size(); lineIdx++) {
             String line = lines.get(lineIdx);
             int startCol = lineIdx == startLine ? openParenIndex : 0;
+            boolean inString = false;
+            boolean inChar = false;
+            boolean escaped = false;
             for (int col = startCol; col < line.length(); col++) {
                 char c = line.charAt(col);
+                if (inBlockComment) {
+                    if (c == '*' && col + 1 < line.length() && line.charAt(col + 1) == '/') {
+                        inBlockComment = false;
+                        col++;
+                    }
+                    continue;
+                }
+                if (inString) {
+                    if (parenDepth == 1) {
+                        hasContent = true;
+                    }
+                    if (escaped) {
+                        escaped = false;
+                    } else if (c == '\\') {
+                        escaped = true;
+                    } else if (c == '"') {
+                        inString = false;
+                    }
+                    continue;
+                }
+                if (inChar) {
+                    if (parenDepth == 1) {
+                        hasContent = true;
+                    }
+                    if (escaped) {
+                        escaped = false;
+                    } else if (c == '\\') {
+                        escaped = true;
+                    } else if (c == '\'') {
+                        inChar = false;
+                    }
+                    continue;
+                }
+                if (c == '/' && col + 1 < line.length()) {
+                    char next = line.charAt(col + 1);
+                    if (next == '/') {
+                        break;
+                    }
+                    if (next == '*') {
+                        inBlockComment = true;
+                        col++;
+                        continue;
+                    }
+                }
+                if (c == '"') {
+                    inString = true;
+                    if (parenDepth == 1) {
+                        hasContent = true;
+                    }
+                    continue;
+                }
+                if (c == '\'') {
+                    inChar = true;
+                    if (parenDepth == 1) {
+                        hasContent = true;
+                    }
+                    continue;
+                }
                 if (c == '(') {
                     parenDepth++;
                 } else if (c == ')') {
@@ -158,10 +365,50 @@ final class JavaSourceLocator {
             return -1;
         }
         String tail = lines.get(endLine).substring(afterCloseCol).stripLeading();
-        if (tail.startsWith(";") || tail.startsWith(".")) {
+        if (!isDeclarationTail(tail)) {
             return -1;
         }
         return hasContent ? commas + 1 : 0;
+    }
+
+    private static boolean isDeclarationTail(String tail) {
+        if (tail.isEmpty() || tail.startsWith("{") || tail.startsWith("//") || tail.startsWith("/*")) {
+            return true;
+        }
+        return startsWithKeyword(tail, "throws") || startsWithKeyword(tail, "default");
+    }
+
+    private static boolean startsWithKeyword(String text, String keyword) {
+        if (!text.startsWith(keyword)) {
+            return false;
+        }
+        return text.length() == keyword.length() || !Character.isJavaIdentifierPart(text.charAt(keyword.length()));
+    }
+
+    private static boolean isCallPrefix(String line, int minIndex, int matchStart) {
+        int end = matchStart - 1;
+        while (end >= minIndex && Character.isWhitespace(line.charAt(end))) {
+            end--;
+        }
+        if (end < minIndex) {
+            return false;
+        }
+        char prev = line.charAt(end);
+        if ("(=,!?:&|+-*/".indexOf(prev) >= 0) {
+            return true;
+        }
+        if (Character.isJavaIdentifierPart(prev)) {
+            int start = end;
+            while (start > minIndex && Character.isJavaIdentifierPart(line.charAt(start - 1))) {
+                start--;
+            }
+            String word = line.substring(start, end + 1);
+            return switch (word) {
+                case "new", "if", "while", "for", "switch", "catch", "return", "throw", "else", "assert" -> true;
+                default -> false;
+            };
+        }
+        return false;
     }
 
     private static String simpleName(String binaryClassName) {

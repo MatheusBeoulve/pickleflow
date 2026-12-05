@@ -62,12 +62,12 @@ final class JvmWorkspaceRoots {
             String trimmed = entry.strip();
             if (!trimmed.isEmpty()) {
                 Path path = Path.of(trimmed);
-                if (!path.isAbsolute() && base != null) {
-                    path = base.resolve(path);
-                }
-                Path normalized = path.toAbsolutePath().normalize();
-                if (directoriesOnly ? Files.isDirectory(normalized) : Files.exists(normalized)) {
-                    found.add(normalized);
+                Path resolved = path.isAbsolute() ? path : (base != null ? base.resolve(path) : null);
+                if (resolved != null) {
+                    Path normalized = resolved.toAbsolutePath().normalize();
+                    if (directoriesOnly ? Files.isDirectory(normalized) : Files.exists(normalized)) {
+                        found.add(normalized);
+                    }
                 }
             }
             if (sep < 0) {
@@ -104,15 +104,24 @@ final class JvmWorkspaceRoots {
 
     private static List<Path> subdirectoriesUpToDepth2(Path root) {
         List<Path> dirs = new ArrayList<>();
-        try (Stream<Path> walk = Files.walk(root, 2)) {
-            walk.filter(path -> Files.isDirectory(path) && !path.equals(root))
-                    .filter(path -> !isIgnoredDir(path.getFileName()))
-                    .sorted()
-                    .forEach(dirs::add);
-        } catch (IOException ignored) {
-            // unreadable workspace root
+        for (Path level1 : listSubdirs(root)) {
+            dirs.add(level1);
+            dirs.addAll(listSubdirs(level1));
         }
         return dirs;
+    }
+
+    private static List<Path> listSubdirs(Path dir) {
+        List<Path> subdirs = new ArrayList<>();
+        try (Stream<Path> entries = Files.list(dir)) {
+            entries.filter(Files::isDirectory)
+                    .filter(path -> !isIgnoredDir(path.getFileName()))
+                    .sorted()
+                    .forEach(subdirs::add);
+        } catch (IOException ignored) {
+            // unreadable directory
+        }
+        return subdirs;
     }
 
     private static boolean isIgnoredDir(@Nullable Path fileName) {

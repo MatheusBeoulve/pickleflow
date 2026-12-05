@@ -34,7 +34,7 @@ public interface GlueProvider {
 
     /**
      * Glob patterns of files whose changes should trigger reloading this provider's glue (for example
-     * {@code "*.class"} or {@code "vocabulary.json"}).
+     * <code>"**&#47;*.class"</code> or <code>"**&#47;vocabulary.json"</code>).
      *
      * @return watch glob patterns, empty by default
      */

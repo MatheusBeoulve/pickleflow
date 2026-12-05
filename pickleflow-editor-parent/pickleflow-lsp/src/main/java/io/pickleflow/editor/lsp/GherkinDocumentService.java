@@ -15,6 +15,7 @@ import io.pickleflow.gherkin.syntax.SyntaxToken;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TokenKind;
 import org.eclipse.lsp4j.CodeAction;
+import org.eclipse.lsp4j.CodeActionContext;
 import org.eclipse.lsp4j.CodeActionKind;
 import org.eclipse.lsp4j.CodeActionParams;
 import org.eclipse.lsp4j.CodeLens;
@@ -52,6 +53,7 @@ import org.eclipse.lsp4j.SemanticTokensParams;
 import org.eclipse.lsp4j.SymbolInformation;
 import org.eclipse.lsp4j.SymbolKind;
 import org.eclipse.lsp4j.TextDocumentContentChangeEvent;
+import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.WorkspaceEdit;
 import org.eclipse.lsp4j.jsonrpc.messages.Either;
@@ -71,12 +73,15 @@ import java.util.function.Supplier;
 /** Handles LSP requests and notifications for open Gherkin feature files. */
 final class GherkinDocumentService implements TextDocumentService {
 
+    private static final int LOCK_STRIPES = 16;
+
     private record ParsedDocument(GherkinLanguage language, SyntaxTree tree) {}
 
     private final OpenDocuments documents;
     private final WorkspaceVocabulary vocabulary;
     private final Supplier<@Nullable LanguageClient> clientSupplier;
     private final Map<String, ParsedDocument> parsed = new ConcurrentHashMap<>();
+    private final Object[] uriLocks = new Object[LOCK_STRIPES];
 
     GherkinDocumentService(OpenDocuments documents,
                            WorkspaceVocabulary vocabulary,
@@ -84,37 +89,56 @@ final class GherkinDocumentService implements TextDocumentService {
         this.documents = Objects.requireNonNull(documents, "documents");
         this.vocabulary = Objects.requireNonNull(vocabulary, "vocabulary");
         this.clientSupplier = Objects.requireNonNull(clientSupplier, "clientSupplier");
-    }
-
-    @Override
-    public void didOpen(DidOpenTextDocumentParams params) {
-        String uri = params.getTextDocument().getUri();
-        String text = params.getTextDocument().getText();
-        documents.open(uri, text);
-        parsed.remove(uri);
-        publishDiagnostics(uri);
-    }
-
-    /** Takes the last change's text: the server asks for full documents, so each change is the whole text. */
-    @Override
-    public void didChange(DidChangeTextDocumentParams params) {
-        List<TextDocumentContentChangeEvent> changes = params.getContentChanges();
-        if (changes != null && !changes.isEmpty()) {
-            String uri = params.getTextDocument().getUri();
-            documents.change(uri, changes.get(changes.size() - 1).getText());
-            parsed.remove(uri);
-            publishDiagnostics(uri);
+        for (int i = 0; i < LOCK_STRIPES; i++) {
+            uriLocks[i] = new Object();
         }
     }
 
     @Override
-    public void didClose(DidCloseTextDocumentParams params) {
+    public void didOpen(@Nullable DidOpenTextDocumentParams params) {
+        if (params == null || params.getTextDocument() == null || params.getTextDocument().getUri() == null) {
+            return;
+        }
         String uri = params.getTextDocument().getUri();
-        documents.close(uri);
-        parsed.remove(uri);
-        LanguageClient client = clientSupplier.get();
-        if (client != null) {
-            client.publishDiagnostics(new PublishDiagnosticsParams(uri, List.of()));
+        String text = Objects.requireNonNullElse(params.getTextDocument().getText(), "");
+        synchronized (uriLock(uri)) {
+            documents.open(uri, text);
+            parsed.remove(uri);
+            publishDiagnosticsLocked(uri);
+        }
+    }
+
+    /** Takes the last change's text: the server asks for full documents, so each change is the whole text. */
+    @Override
+    public void didChange(@Nullable DidChangeTextDocumentParams params) {
+        if (params == null || params.getTextDocument() == null || params.getTextDocument().getUri() == null) {
+            return;
+        }
+        List<TextDocumentContentChangeEvent> changes = params.getContentChanges();
+        if (changes != null && !changes.isEmpty()) {
+            String uri = params.getTextDocument().getUri();
+            String text = Objects.requireNonNullElse(changes.get(changes.size() - 1).getText(), "");
+            synchronized (uriLock(uri)) {
+                documents.change(uri, text);
+                parsed.remove(uri);
+                publishDiagnosticsLocked(uri);
+            }
+        }
+    }
+
+    @Override
+    public void didClose(@Nullable DidCloseTextDocumentParams params) {
+        if (params == null || params.getTextDocument() == null || params.getTextDocument().getUri() == null) {
+            return;
+        }
+        String uri = params.getTextDocument().getUri();
+        synchronized (uriLock(uri)) {
+            documents.close(uri);
+            parsed.remove(uri);
+            LanguageClient client = clientSupplier.get();
+            if (client != null) {
+                client.publishDiagnostics(new PublishDiagnosticsParams(uri, List.of()));
+            }
         }
     }
 
@@ -126,13 +150,19 @@ final class GherkinDocumentService implements TextDocumentService {
     void republishAll() {
         parsed.clear();
         for (String uri : documents.uris()) {
-            publishDiagnostics(uri);
+            synchronized (uriLock(uri)) {
+                publishDiagnosticsLocked(uri);
+            }
         }
     }
 
     @Override
-    public CompletableFuture<Either<List<CompletionItem>, CompletionList>> completion(CompletionParams params) {
-        String uri = params.getTextDocument().getUri();
+    public CompletableFuture<Either<List<CompletionItem>, CompletionList>> completion(
+            @Nullable CompletionParams params) {
+        String uri = params != null ? uriOf(params.getTextDocument()) : null;
+        if (uri == null || params == null || params.getPosition() == null) {
+            return CompletableFuture.completedFuture(Either.forLeft(List.of()));
+        }
         ParsedDocument doc = parsedFor(uri);
         if (doc == null) {
             return CompletableFuture.completedFuture(Either.forLeft(List.of()));
@@ -160,8 +190,11 @@ final class GherkinDocumentService implements TextDocumentService {
     }
 
     @Override
-    public CompletableFuture<Hover> hover(HoverParams params) {
-        String uri = params.getTextDocument().getUri();
+    public CompletableFuture<Hover> hover(@Nullable HoverParams params) {
+        String uri = params != null ? uriOf(params.getTextDocument()) : null;
+        if (uri == null || params == null || params.getPosition() == null) {
+            return CompletableFuture.completedFuture(null);
+        }
         ParsedDocument doc = parsedFor(uri);
         if (doc == null) {
             return CompletableFuture.completedFuture(null);
@@ -178,8 +211,11 @@ final class GherkinDocumentService implements TextDocumentService {
     }
 
     @Override
-    public CompletableFuture<List<? extends TextEdit>> formatting(DocumentFormattingParams params) {
-        String uri = params.getTextDocument().getUri();
+    public CompletableFuture<List<? extends TextEdit>> formatting(@Nullable DocumentFormattingParams params) {
+        String uri = params != null ? uriOf(params.getTextDocument()) : null;
+        if (uri == null || params == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
         ParsedDocument doc = parsedFor(uri);
         if (doc == null) {
             return CompletableFuture.completedFuture(List.of());
@@ -195,8 +231,15 @@ final class GherkinDocumentService implements TextDocumentService {
     }
 
     @Override
-    public CompletableFuture<List<Either<Command, CodeAction>>> codeAction(CodeActionParams params) {
-        String uri = params.getTextDocument().getUri();
+    public CompletableFuture<List<Either<Command, CodeAction>>> codeAction(@Nullable CodeActionParams params) {
+        String uri = params != null ? uriOf(params.getTextDocument()) : null;
+        if (uri == null || params == null || params.getRange() == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        CodeActionContext context = params.getContext();
+        if (context != null && !acceptsQuickFix(context.getOnly())) {
+            return CompletableFuture.completedFuture(List.of());
+        }
         ParsedDocument doc = parsedFor(uri);
         if (doc == null) {
             return CompletableFuture.completedFuture(List.of());
@@ -218,6 +261,7 @@ final class GherkinDocumentService implements TextDocumentService {
             CodeAction action = new CodeAction(fix.title());
             action.setKind(CodeActionKind.QuickFix);
             action.setIsPreferred(fix.preferred());
+            action.setDiagnostics(List.of(toLspDiagnostic(doc.tree(), uri, diag)));
             action.setEdit(new WorkspaceEdit(Map.of(uri, edits)));
             actions.add(Either.forRight(action));
         }
@@ -226,8 +270,11 @@ final class GherkinDocumentService implements TextDocumentService {
 
     @Override
     public CompletableFuture<List<Either<SymbolInformation, DocumentSymbol>>> documentSymbol(
-            DocumentSymbolParams params) {
-        String uri = params.getTextDocument().getUri();
+            @Nullable DocumentSymbolParams params) {
+        String uri = params != null ? uriOf(params.getTextDocument()) : null;
+        if (uri == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
         ParsedDocument doc = parsedFor(uri);
         if (doc == null) {
             return CompletableFuture.completedFuture(List.of());
@@ -241,8 +288,11 @@ final class GherkinDocumentService implements TextDocumentService {
     }
 
     @Override
-    public CompletableFuture<List<FoldingRange>> foldingRange(FoldingRangeRequestParams params) {
-        String uri = params.getTextDocument().getUri();
+    public CompletableFuture<List<FoldingRange>> foldingRange(@Nullable FoldingRangeRequestParams params) {
+        String uri = params != null ? uriOf(params.getTextDocument()) : null;
+        if (uri == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
         ParsedDocument doc = parsedFor(uri);
         if (doc == null) {
             return CompletableFuture.completedFuture(List.of());
@@ -264,8 +314,12 @@ final class GherkinDocumentService implements TextDocumentService {
     }
 
     @Override
-    public CompletableFuture<org.eclipse.lsp4j.SemanticTokens> semanticTokensFull(SemanticTokensParams params) {
-        String uri = params.getTextDocument().getUri();
+    public CompletableFuture<org.eclipse.lsp4j.SemanticTokens> semanticTokensFull(
+            @Nullable SemanticTokensParams params) {
+        String uri = params != null ? uriOf(params.getTextDocument()) : null;
+        if (uri == null) {
+            return CompletableFuture.completedFuture(new org.eclipse.lsp4j.SemanticTokens(List.of()));
+        }
         ParsedDocument doc = parsedFor(uri);
         if (doc == null) {
             return CompletableFuture.completedFuture(new org.eclipse.lsp4j.SemanticTokens(List.of()));
@@ -275,8 +329,14 @@ final class GherkinDocumentService implements TextDocumentService {
     }
 
     @Override
-    public CompletableFuture<List<? extends CodeLens>> codeLens(CodeLensParams params) {
-        String uri = params.getTextDocument().getUri();
+    public CompletableFuture<List<? extends CodeLens>> codeLens(@Nullable CodeLensParams params) {
+        if ("false".equalsIgnoreCase(vocabulary.context().options().get("codeLens"))) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        String uri = params != null ? uriOf(params.getTextDocument()) : null;
+        if (uri == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
         ParsedDocument doc = parsedFor(uri);
         if (doc == null) {
             return CompletableFuture.completedFuture(List.of());
@@ -296,13 +356,16 @@ final class GherkinDocumentService implements TextDocumentService {
 
     @Override
     public CompletableFuture<Either<List<? extends Location>, List<? extends LocationLink>>> definition(
-            DefinitionParams params) {
-        String uri = params.getTextDocument().getUri();
-        ParsedDocument doc = parsedFor(uri);
-        if (doc == null) {
+            @Nullable DefinitionParams params) {
+        String uri = params != null ? uriOf(params.getTextDocument()) : null;
+        if (uri == null || params == null || params.getPosition() == null) {
             return CompletableFuture.completedFuture(Either.forLeft(List.of()));
         }
         WorkspaceVocabulary.MergedGlue glue = vocabulary.current();
+        ParsedDocument doc = parsedFor(uri, glue.language());
+        if (doc == null) {
+            return CompletableFuture.completedFuture(Either.forLeft(List.of()));
+        }
         int offset = LspPositions.offset(doc.tree(), params.getPosition());
 
         Optional<StepMatcher.Match> matchedStep = doc.language().matchedStepAt(doc.tree(), offset);
@@ -327,55 +390,86 @@ final class GherkinDocumentService implements TextDocumentService {
         return CompletableFuture.completedFuture(Either.forLeft(List.of()));
     }
 
-    private void publishDiagnostics(String uri) {
+    private void publishDiagnosticsLocked(String uri) {
         LanguageClient client = clientSupplier.get();
         if (client == null) {
             return;
         }
-        ParsedDocument doc = parsedFor(uri);
+        ParsedDocument doc = parsedFor(uri, vocabulary.current().language());
         if (doc == null) {
             return;
         }
         List<Diagnostic> found = doc.language().diagnostics(doc.tree());
         List<org.eclipse.lsp4j.Diagnostic> lspDiagnostics = new ArrayList<>(found.size());
         for (Diagnostic diagnostic : found) {
-            Range range = LspPositions.range(doc.tree(), diagnostic.offset(), diagnostic.end());
-            org.eclipse.lsp4j.Diagnostic lspDiag = new org.eclipse.lsp4j.Diagnostic(
-                    range,
-                    diagnostic.message(),
-                    diagnostic.severity() == Diagnostic.Severity.ERROR
-                            ? DiagnosticSeverity.Error
-                            : DiagnosticSeverity.Warning,
-                    "pickleflow",
-                    diagnostic.problem().name());
-            if (!diagnostic.related().isEmpty()) {
-                List<DiagnosticRelatedInformation> related = new ArrayList<>(diagnostic.related().size());
-                for (Diagnostic.Range rel : diagnostic.related()) {
-                    Range relRange = LspPositions.range(doc.tree(), rel.offset(), rel.end());
-                    related.add(new DiagnosticRelatedInformation(
-                            new Location(uri, relRange), diagnostic.message()));
-                }
-                lspDiag.setRelatedInformation(related);
-            }
-            lspDiagnostics.add(lspDiag);
+            lspDiagnostics.add(toLspDiagnostic(doc.tree(), uri, diagnostic));
         }
         client.publishDiagnostics(new PublishDiagnosticsParams(uri, lspDiagnostics));
     }
 
+    private static org.eclipse.lsp4j.Diagnostic toLspDiagnostic(SyntaxTree tree, String uri, Diagnostic diagnostic) {
+        Range range = LspPositions.range(tree, diagnostic.offset(), diagnostic.end());
+        org.eclipse.lsp4j.Diagnostic lspDiag = new org.eclipse.lsp4j.Diagnostic(
+                range,
+                diagnostic.message(),
+                diagnostic.severity() == Diagnostic.Severity.ERROR
+                        ? DiagnosticSeverity.Error
+                        : DiagnosticSeverity.Warning,
+                "pickleflow",
+                diagnostic.problem().name());
+        if (!diagnostic.related().isEmpty()) {
+            List<DiagnosticRelatedInformation> related = new ArrayList<>(diagnostic.related().size());
+            for (Diagnostic.Range rel : diagnostic.related()) {
+                Range relRange = LspPositions.range(tree, rel.offset(), rel.end());
+                related.add(new DiagnosticRelatedInformation(new Location(uri, relRange), diagnostic.message()));
+            }
+            lspDiag.setRelatedInformation(related);
+        }
+        return lspDiag;
+    }
+
     private @Nullable ParsedDocument parsedFor(String uri) {
+        return parsedFor(uri, vocabulary.current().language());
+    }
+
+    private @Nullable ParsedDocument parsedFor(String uri, GherkinLanguage activeLanguage) {
         String text = documents.text(uri);
         if (text == null) {
             return null;
         }
-        GherkinLanguage activeLanguage = vocabulary.current().language();
         ParsedDocument cached = parsed.get(uri);
         if (cached != null && cached.language() == activeLanguage && cached.tree().text().equals(text)) {
             return cached;
         }
         SyntaxTree tree = activeLanguage.parse(text);
         ParsedDocument fresh = new ParsedDocument(activeLanguage, tree);
-        parsed.put(uri, fresh);
+        synchronized (uriLock(uri)) {
+            if (text.equals(documents.text(uri))) {
+                parsed.put(uri, fresh);
+            }
+        }
         return fresh;
+    }
+
+    private Object uriLock(String uri) {
+        return uriLocks[Math.floorMod(uri.hashCode(), LOCK_STRIPES)];
+    }
+
+    private static @Nullable String uriOf(@Nullable TextDocumentIdentifier id) {
+        return id != null ? id.getUri() : null;
+    }
+
+    private static boolean acceptsQuickFix(@Nullable List<String> only) {
+        if (only == null || only.isEmpty()) {
+            return true;
+        }
+        for (String kind : only) {
+            if (CodeActionKind.QuickFix.equals(kind)
+                    || (kind != null && kind.startsWith(CodeActionKind.QuickFix + "."))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static GherkinFormatter.Options formatterOptions(String original, @Nullable FormattingOptions clientOptions) {

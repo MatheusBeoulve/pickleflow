@@ -13,9 +13,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -142,5 +144,49 @@ class VocabularyJsonGlueProviderTest {
         assertThat(badSnap.problems()).hasSize(6);
         assertThat(badSnap.stepLocations()).isEmpty();
         assertThat(badSnap.tagLocations()).isEmpty();
+    }
+
+    @Test
+    void dropsOrphanedLocationsForRejectedEntriesAndRejectsOversizedFiles(@TempDir Path root) throws IOException {
+        Path orphanedDir = Files.createDirectories(root.resolve("orphaned"));
+        TagType okTag = new TagType("ok.Tag", "OkTag", List.of(), "", List.of(MetaTarget.SCENARIO), false, "", List.of());
+        GherkinVocabulary base = GherkinVocabulary.builder()
+                .tagType(okTag)
+                .stepType(StepType.of("ok#step", StepType.Kind.GIVEN, "valid step"))
+                .stepType(StepType.of("bad#step", StepType.Kind.GIVEN, "uses {missingParam}"))
+                .build();
+        Map<String, Object> raw = Vocabularies.write(base);
+        @SuppressWarnings("unchecked")
+        List<Object> tags = new ArrayList<>((List<Object>) raw.get("tagTypes"));
+        tags.add(Map.of("id", "", "name", "BadTag"));
+        raw.put("tagTypes", tags);
+        raw.put("stepLocations", Map.of(
+                "bad#step", Map.of("uri", "file:///BadStep.ts", "line", 1),
+                "unknown#step", Map.of("uri", "file:///Ghost.ts", "line", 2),
+                "ok#step", Map.of("uri", "file:///OkStep.ts", "line", 3)));
+        raw.put("tagLocations", Map.of(
+                "", Map.of("uri", "file:///BadTag.ts", "line", 1),
+                "unknown.Tag", Map.of("uri", "file:///GhostTag.ts", "line", 2),
+                "ok.Tag", Map.of("uri", "file:///OkTag.ts", "line", 4)));
+        Files.writeString(orphanedDir.resolve("vocabulary.json"),
+                new GsonBuilder().create().toJson(raw), StandardCharsets.UTF_8);
+
+        VocabularyJsonGlueProvider provider = new VocabularyJsonGlueProvider();
+        GlueSnapshot snap = provider.load(WorkspaceContext.of(List.of(orphanedDir)));
+        assertThat(snap.stepLocations()).containsOnlyKeys("ok#step");
+        assertThat(snap.tagLocations()).containsOnlyKeys("ok.Tag");
+
+        Path hugeDir = Files.createDirectories(root.resolve("huge"));
+        Path hugeFile = hugeDir.resolve("vocabulary.json");
+        try (RandomAccessFile raf = new RandomAccessFile(hugeFile.toFile(), "rw")) {
+            raf.setLength(11L * 1024 * 1024);
+        }
+        GlueSnapshot hugeSnap = provider.load(WorkspaceContext.of(List.of(hugeDir)));
+        assertThat(hugeSnap.problems()).anySatisfy(p -> assertThat(p.message()).contains("maximum size"));
+
+        // Relative vocabulary.json option with empty workspace roots must not read relative to server CWD
+        WorkspaceContext emptyRootsRel = new WorkspaceContext(List.of(), Map.of("vocabulary.json", "pom.xml"));
+        assertThat(provider.supports(emptyRootsRel)).isFalse();
+        assertThat(provider.load(emptyRootsRel)).isEqualTo(GlueSnapshot.EMPTY);
     }
 }

@@ -4,8 +4,11 @@ import io.pickleflow.editor.lsp.api.WorkspaceContext;
 import org.eclipse.lsp4j.DidChangeConfigurationParams;
 import org.eclipse.lsp4j.DidChangeWatchedFilesParams;
 import org.eclipse.lsp4j.DidChangeWorkspaceFoldersParams;
+import org.eclipse.lsp4j.MessageParams;
+import org.eclipse.lsp4j.MessageType;
 import org.eclipse.lsp4j.WorkspaceFolder;
 import org.eclipse.lsp4j.WorkspaceFoldersChangeEvent;
+import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.WorkspaceService;
 import org.jspecify.annotations.Nullable;
 
@@ -17,9 +20,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /** Handles workspace events (watched files, workspace folder changes, configuration) by reloading glue. */
 final class GherkinWorkspaceService implements WorkspaceService {
@@ -29,6 +34,8 @@ final class GherkinWorkspaceService implements WorkspaceService {
 
     private final WorkspaceVocabulary vocabulary;
     private final GherkinDocumentService documentService;
+    private final Supplier<@Nullable LanguageClient> clientSupplier;
+    private final Runnable watcherSync;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
         Thread thread = new Thread(runnable, "pickleflow-lsp-reload");
         thread.setDaemon(true);
@@ -36,45 +43,76 @@ final class GherkinWorkspaceService implements WorkspaceService {
     });
     private final Object debounceLock = new Object();
     private @Nullable ScheduledFuture<?> pendingReload;
+    private volatile Map<String, String> initOptions = Map.of();
 
-    GherkinWorkspaceService(WorkspaceVocabulary vocabulary, GherkinDocumentService documentService) {
+    GherkinWorkspaceService(WorkspaceVocabulary vocabulary,
+                            GherkinDocumentService documentService,
+                            Supplier<@Nullable LanguageClient> clientSupplier,
+                            Runnable watcherSync) {
         this.vocabulary = Objects.requireNonNull(vocabulary, "vocabulary");
         this.documentService = Objects.requireNonNull(documentService, "documentService");
+        this.clientSupplier = Objects.requireNonNull(clientSupplier, "clientSupplier");
+        this.watcherSync = Objects.requireNonNull(watcherSync, "watcherSync");
+    }
+
+    void setInitOptions(Map<String, String> options) {
+        this.initOptions = Map.copyOf(options);
     }
 
     @Override
-    public void didChangeConfiguration(DidChangeConfigurationParams params) {
+    public void didChangeConfiguration(@Nullable DidChangeConfigurationParams params) {
+        if (params == null) {
+            return;
+        }
         WorkspaceContext current = vocabulary.context();
-        Map<String, String> updatedOptions = new LinkedHashMap<>(current.options());
-        updatedOptions.putAll(PickleFlowLanguageServer.extractOptions(params.getSettings()));
-        if (vocabulary.reload(new WorkspaceContext(current.roots(), updatedOptions))) {
+        Map<String, String> nextConfig = PickleFlowLanguageServer.extractOptions(params.getSettings());
+        Map<String, String> effective = new LinkedHashMap<>(initOptions);
+        effective.putAll(nextConfig);
+        if (vocabulary.reload(new WorkspaceContext(current.roots(), effective))) {
             documentService.republishAll();
         }
+        watcherSync.run();
     }
 
     @Override
-    public void didChangeWatchedFiles(DidChangeWatchedFilesParams params) {
+    public void didChangeWatchedFiles(@Nullable DidChangeWatchedFilesParams params) {
+        if (params == null) {
+            return;
+        }
         long delayMs = debounceDelayMs(vocabulary.context().options());
         if (delayMs <= 0) {
             reloadAndRepublish();
             return;
         }
         synchronized (debounceLock) {
+            if (scheduler.isShutdown()) {
+                return;
+            }
             if (pendingReload != null) {
                 pendingReload.cancel(false);
             }
-            pendingReload = scheduler.schedule(this::reloadAndRepublish, delayMs, TimeUnit.MILLISECONDS);
+            try {
+                pendingReload = scheduler.schedule(this::reloadAndRepublish, delayMs, TimeUnit.MILLISECONDS);
+            } catch (RejectedExecutionException ignored) {
+                // server shut down concurrently
+            }
         }
     }
 
     @Override
-    public void didChangeWorkspaceFolders(DidChangeWorkspaceFoldersParams params) {
+    public void didChangeWorkspaceFolders(@Nullable DidChangeWorkspaceFoldersParams params) {
+        if (params == null) {
+            return;
+        }
         WorkspaceContext current = vocabulary.context();
         Set<Path> roots = new LinkedHashSet<>(current.roots());
         WorkspaceFoldersChangeEvent event = params.getEvent();
         if (event != null) {
             if (event.getRemoved() != null) {
                 for (WorkspaceFolder folder : event.getRemoved()) {
+                    if (folder == null) {
+                        continue;
+                    }
                     Path path = PickleFlowLanguageServer.uriToPath(folder.getUri());
                     if (path != null) {
                         roots.remove(path);
@@ -83,6 +121,9 @@ final class GherkinWorkspaceService implements WorkspaceService {
             }
             if (event.getAdded() != null) {
                 for (WorkspaceFolder folder : event.getAdded()) {
+                    if (folder == null) {
+                        continue;
+                    }
                     Path path = PickleFlowLanguageServer.uriToPath(folder.getUri());
                     if (path != null) {
                         roots.add(path);
@@ -101,13 +142,21 @@ final class GherkinWorkspaceService implements WorkspaceService {
                 pendingReload.cancel(false);
                 pendingReload = null;
             }
+            scheduler.shutdownNow();
         }
-        scheduler.shutdownNow();
     }
 
     private void reloadAndRepublish() {
-        if (vocabulary.reload(vocabulary.context())) {
-            documentService.republishAll();
+        try {
+            if (vocabulary.reload(vocabulary.context())) {
+                documentService.republishAll();
+            }
+        } catch (RuntimeException e) {
+            LanguageClient activeClient = clientSupplier.get();
+            if (activeClient != null) {
+                String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                activeClient.logMessage(new MessageParams(MessageType.Error, "PickleFlow reload failed: " + msg));
+            }
         }
     }
 

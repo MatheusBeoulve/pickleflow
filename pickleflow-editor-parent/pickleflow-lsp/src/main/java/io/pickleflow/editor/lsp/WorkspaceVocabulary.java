@@ -102,9 +102,20 @@ final class WorkspaceVocabulary {
     }
 
     Set<String> watchPatterns() {
+        return activeWatchPatterns(Map.of());
+    }
+
+    Set<String> activeWatchPatterns() {
+        return activeWatchPatterns(this.context.options());
+    }
+
+    Set<String> activeWatchPatterns(Map<String, String> options) {
+        Set<String> disabled = disabledProviders(options);
         Set<String> patterns = new LinkedHashSet<>();
         for (GlueProvider provider : providers) {
-            patterns.addAll(provider.watchPatterns());
+            if (!disabled.contains(provider.id())) {
+                patterns.addAll(provider.watchPatterns());
+            }
         }
         return Set.copyOf(patterns);
     }
@@ -253,12 +264,14 @@ final class WorkspaceVocabulary {
             problems.addAll(snapshot.problems());
             GherkinVocabulary vocab = snapshot.vocabulary();
 
+            List<String> standardEnglishAliases = GherkinDialects.standard().aliases(GherkinDialect.ENGLISH);
             for (GherkinDialect dialect : vocab.dialects().dialects()) {
                 if (!dialect.equals(GherkinDialect.ENGLISH) && claimedDialects.add(dialect.languageCode())) {
                     String[] aliases = vocab.dialects().aliases(dialect).toArray(String[]::new);
                     dialects = dialects.with(dialect, aliases);
                 } else if (dialect.equals(GherkinDialect.ENGLISH)
                         && !vocab.dialects().aliases(dialect).isEmpty()
+                        && !vocab.dialects().aliases(dialect).equals(standardEnglishAliases)
                         && claimedDialects.add(dialect.languageCode())) {
                     String[] aliases = vocab.dialects().aliases(dialect).toArray(String[]::new);
                     dialects = dialects.with(dialect, aliases);
