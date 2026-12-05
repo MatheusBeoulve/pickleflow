@@ -1,6 +1,7 @@
 package io.pickleflow.editor.lsp.jvm.fixtures;
 
 import io.pickleflow.gherkin.model.DataTable;
+import io.pickleflow.gherkin.model.DocString;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.glue.annotation.api.DataTableType;
 import io.pickleflow.glue.annotation.api.DocStringType;
@@ -9,6 +10,8 @@ import io.pickleflow.glue.annotation.api.ParameterType;
 import io.pickleflow.glue.annotation.api.Step;
 import io.pickleflow.glue.annotation.api.Then;
 import io.pickleflow.glue.annotation.api.When;
+
+import java.util.Map;
 
 /** Sample PickleFlow glue class fixture scanned from bytecode without loading the class. */
 public class SampleGlue {
@@ -56,5 +59,28 @@ public class SampleGlue {
     @Then("everything is settled")
     @Deprecated
     public void settled() {
+    }
+
+    @Given("overload zero")
+    public void overloaded() {
+    }
+
+    @Given("overload {int}")
+    public void overloaded(int count) {
+    }
+
+    @Given("overload map {word} and {word}")
+    public void overloaded(
+            Map<String, Integer> map,
+            String[] tags,
+            boolean enabled) {
+    }
+
+    @When("raw docstring follows:")
+    public void rawDocString(DocString doc) {
+    }
+
+    @Step(value = "explicitly deprecated step", deprecated = "use new step")
+    public void explicitDeprecated() {
     }
 }

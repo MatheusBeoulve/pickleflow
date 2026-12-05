@@ -6,6 +6,7 @@ import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.syntax.Completions;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.DocumentOutline;
+import io.pickleflow.gherkin.syntax.GherkinFormatter;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.Hovers;
 import io.pickleflow.gherkin.syntax.NodeKind;
@@ -16,6 +17,8 @@ import io.pickleflow.gherkin.syntax.TokenKind;
 import org.eclipse.lsp4j.CodeAction;
 import org.eclipse.lsp4j.CodeActionKind;
 import org.eclipse.lsp4j.CodeActionParams;
+import org.eclipse.lsp4j.CodeLens;
+import org.eclipse.lsp4j.CodeLensParams;
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionItemKind;
@@ -23,6 +26,7 @@ import org.eclipse.lsp4j.CompletionItemTag;
 import org.eclipse.lsp4j.CompletionList;
 import org.eclipse.lsp4j.CompletionParams;
 import org.eclipse.lsp4j.DefinitionParams;
+import org.eclipse.lsp4j.DiagnosticRelatedInformation;
 import org.eclipse.lsp4j.DiagnosticSeverity;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
 import org.eclipse.lsp4j.DidCloseTextDocumentParams;
@@ -34,6 +38,7 @@ import org.eclipse.lsp4j.DocumentSymbolParams;
 import org.eclipse.lsp4j.FoldingRange;
 import org.eclipse.lsp4j.FoldingRangeKind;
 import org.eclipse.lsp4j.FoldingRangeRequestParams;
+import org.eclipse.lsp4j.FormattingOptions;
 import org.eclipse.lsp4j.Hover;
 import org.eclipse.lsp4j.HoverParams;
 import org.eclipse.lsp4j.Location;
@@ -180,7 +185,8 @@ final class GherkinDocumentService implements TextDocumentService {
             return CompletableFuture.completedFuture(List.of());
         }
         String original = doc.tree().text();
-        String formatted = doc.language().format(doc.tree());
+        GherkinFormatter.Options options = formatterOptions(original, params.getOptions());
+        String formatted = doc.language().format(doc.tree(), options);
         if (formatted.equals(original)) {
             return CompletableFuture.completedFuture(List.of());
         }
@@ -269,6 +275,26 @@ final class GherkinDocumentService implements TextDocumentService {
     }
 
     @Override
+    public CompletableFuture<List<? extends CodeLens>> codeLens(CodeLensParams params) {
+        String uri = params.getTextDocument().getUri();
+        ParsedDocument doc = parsedFor(uri);
+        if (doc == null) {
+            return CompletableFuture.completedFuture(List.of());
+        }
+        List<DocumentOutline.RunTarget> targets = DocumentOutline.runTargets(doc.tree());
+        List<CodeLens> lenses = new ArrayList<>(targets.size());
+        for (DocumentOutline.RunTarget target : targets) {
+            Range range = LspPositions.range(doc.tree(), target.offset(), target.end());
+            Command command = new Command(
+                    "Run " + runTargetLabel(target.kind()),
+                    "pickleflow.runTarget",
+                    List.of(uri, target.line(), target.kind().name(), target.name()));
+            lenses.add(new CodeLens(range, command, null));
+        }
+        return CompletableFuture.completedFuture(lenses);
+    }
+
+    @Override
     public CompletableFuture<Either<List<? extends Location>, List<? extends LocationLink>>> definition(
             DefinitionParams params) {
         String uri = params.getTextDocument().getUri();
@@ -322,6 +348,15 @@ final class GherkinDocumentService implements TextDocumentService {
                             : DiagnosticSeverity.Warning,
                     "pickleflow",
                     diagnostic.problem().name());
+            if (!diagnostic.related().isEmpty()) {
+                List<DiagnosticRelatedInformation> related = new ArrayList<>(diagnostic.related().size());
+                for (Diagnostic.Range rel : diagnostic.related()) {
+                    Range relRange = LspPositions.range(doc.tree(), rel.offset(), rel.end());
+                    related.add(new DiagnosticRelatedInformation(
+                            new Location(uri, relRange), diagnostic.message()));
+                }
+                lspDiag.setRelatedInformation(related);
+            }
             lspDiagnostics.add(lspDiag);
         }
         client.publishDiagnostics(new PublishDiagnosticsParams(uri, lspDiagnostics));
@@ -341,6 +376,28 @@ final class GherkinDocumentService implements TextDocumentService {
         ParsedDocument fresh = new ParsedDocument(activeLanguage, tree);
         parsed.put(uri, fresh);
         return fresh;
+    }
+
+    private static GherkinFormatter.Options formatterOptions(String original, @Nullable FormattingOptions clientOptions) {
+        GherkinFormatter.Options base = GherkinFormatter.Options.preservingLineSeparator(original);
+        if (clientOptions == null) {
+            return base;
+        }
+        String indent = clientOptions.isInsertSpaces()
+                ? " ".repeat(Math.max(1, clientOptions.getTabSize()))
+                : "\t";
+        return base.withIndent(indent);
+    }
+
+    private static String runTargetLabel(NodeKind kind) {
+        return switch (kind) {
+            case FEATURE -> "Feature";
+            case RULE -> "Rule";
+            case SCENARIO -> "Scenario";
+            case EXAMPLES -> "Examples";
+            case ROW -> "Example";
+            default -> kind.name();
+        };
     }
 
     private static @Nullable SyntaxToken tagTokenAt(SyntaxTree tree, int offset) {

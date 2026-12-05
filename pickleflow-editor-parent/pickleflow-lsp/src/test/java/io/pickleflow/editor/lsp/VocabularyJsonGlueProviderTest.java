@@ -2,8 +2,11 @@ package io.pickleflow.editor.lsp;
 
 import com.google.gson.GsonBuilder;
 import io.pickleflow.editor.lsp.api.GlueSnapshot;
+import io.pickleflow.editor.lsp.api.SourceLocation;
 import io.pickleflow.editor.lsp.api.WorkspaceContext;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import org.junit.jupiter.api.Test;
@@ -67,5 +70,77 @@ class VocabularyJsonGlueProviderTest {
         WorkspaceContext ctx = new WorkspaceContext(List.of(root), Map.of("vocabulary.json", "custom-vocab.json"));
         assertThat(provider.supports(ctx)).isTrue();
         assertThat(provider.load(ctx).vocabulary().stepTypes()).extracting(StepType::id).containsExactly("py#step");
+    }
+
+    @Test
+    void readsOptionalStepAndTagLocationsFromVocabularyJson(@TempDir Path root) throws IOException {
+        TagType tag = new TagType(
+                "ts.Tag", "Smoke", List.of(), "", List.of(MetaTarget.SCENARIO), false, "", List.of());
+        GherkinVocabulary vocab = GherkinVocabulary.builder()
+                .tagType(tag)
+                .stepType(StepType.of("ts#login", StepType.Kind.WHEN, "user logs in"))
+                .build();
+        Map<String, Object> raw = Vocabularies.write(vocab);
+        raw.put("stepLocations", Map.of(
+                "ts#login", Map.of("uri", root.resolve("steps.ts").toUri().toString(), "line", 12, "column", 3)));
+        raw.put("tagLocations", Map.of(
+                "ts.Tag", Map.of("uri", root.resolve("tags.ts").toUri().toString(), "line", 5)));
+        Files.writeString(root.resolve("vocabulary.json"),
+                new GsonBuilder().setPrettyPrinting().create().toJson(raw), StandardCharsets.UTF_8);
+
+        VocabularyJsonGlueProvider provider = new VocabularyJsonGlueProvider();
+        GlueSnapshot snapshot = provider.load(WorkspaceContext.of(List.of(root)));
+        assertThat(snapshot.problems()).isEmpty();
+        assertThat(snapshot.fingerprint()).isNotEmpty();
+        assertThat(snapshot.stepLocations()).containsEntry(
+                "ts#login", new SourceLocation(root.resolve("steps.ts").toUri(), 12, 3));
+        assertThat(snapshot.tagLocations()).containsEntry(
+                "ts.Tag", SourceLocation.of(root.resolve("tags.ts").toUri(), 5));
+    }
+
+    @Test
+    void handlesMissingMultipleAndMalformedVocabularyJsonFiles(@TempDir Path root) throws IOException {
+        VocabularyJsonGlueProvider provider = new VocabularyJsonGlueProvider();
+        Path emptyDir = Files.createDirectories(root.resolve("empty"));
+        assertThat(provider.supports(WorkspaceContext.of(List.of(emptyDir)))).isFalse();
+        assertThat(provider.load(WorkspaceContext.of(List.of(emptyDir)))).isEqualTo(GlueSnapshot.EMPTY);
+        assertThat(provider.supports(new WorkspaceContext(List.of(emptyDir), Map.of("vocabulary.json", "nope.json"))))
+                .isFalse();
+
+        // Multiple workspace roots merged together
+        Path r1 = Files.createDirectories(root.resolve("r1"));
+        Path r2 = Files.createDirectories(root.resolve("r2"));
+        GherkinVocabulary v1 = GherkinVocabulary.builder()
+                .stepType(StepType.of("s#1", StepType.Kind.GIVEN, "step one"))
+                .build();
+        GherkinVocabulary v2 = GherkinVocabulary.builder()
+                .stepType(StepType.of("s#2", StepType.Kind.WHEN, "step two"))
+                .build();
+        Files.writeString(r1.resolve("vocabulary.json"),
+                new GsonBuilder().create().toJson(Vocabularies.write(v1)), StandardCharsets.UTF_8);
+        Files.writeString(r2.resolve("vocabulary.json"),
+                new GsonBuilder().create().toJson(Vocabularies.write(v2)), StandardCharsets.UTF_8);
+
+        GlueSnapshot merged = provider.load(WorkspaceContext.of(List.of(r1, r2)));
+        assertThat(merged.vocabulary().stepTypes()).extracting(StepType::id).containsExactly("s#1", "s#2");
+        assertThat(merged.fingerprint()).contains("|");
+
+        // Malformed location entries report VocabularyProblems cleanly
+        Path badDir = Files.createDirectories(root.resolve("bad"));
+        Map<String, Object> badVocab = Vocabularies.write(v1);
+        badVocab.put("stepLocations", "not-an-object");
+        badVocab.put("tagLocations", Map.of(
+                "badEntry", "str",
+                "noUri", Map.of("line", 1),
+                "noLine", Map.of("uri", "file:///A.ts"),
+                "badCol", Map.of("uri", "file:///A.ts", "line", 1, "column", "two"),
+                "badLine", Map.of("uri", "file:///A.ts", "line", 0)));
+        Files.writeString(badDir.resolve("vocabulary.json"),
+                new GsonBuilder().create().toJson(badVocab), StandardCharsets.UTF_8);
+
+        GlueSnapshot badSnap = provider.load(WorkspaceContext.of(List.of(badDir)));
+        assertThat(badSnap.problems()).hasSize(6);
+        assertThat(badSnap.stepLocations()).isEmpty();
+        assertThat(badSnap.tagLocations()).isEmpty();
     }
 }

@@ -1,17 +1,30 @@
 package io.pickleflow.editor.lsp;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import io.pickleflow.editor.lsp.api.GlueProvider;
 import io.pickleflow.editor.lsp.api.WorkspaceContext;
+import org.eclipse.lsp4j.ClientCapabilities;
+import org.eclipse.lsp4j.CodeLensOptions;
 import org.eclipse.lsp4j.CompletionOptions;
+import org.eclipse.lsp4j.DidChangeWatchedFilesCapabilities;
+import org.eclipse.lsp4j.DidChangeWatchedFilesRegistrationOptions;
+import org.eclipse.lsp4j.FileSystemWatcher;
 import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializeResult;
+import org.eclipse.lsp4j.InitializedParams;
+import org.eclipse.lsp4j.Registration;
+import org.eclipse.lsp4j.RegistrationParams;
 import org.eclipse.lsp4j.SemanticTokensWithRegistrationOptions;
 import org.eclipse.lsp4j.ServerCapabilities;
 import org.eclipse.lsp4j.ServerInfo;
 import org.eclipse.lsp4j.TextDocumentSyncKind;
+import org.eclipse.lsp4j.WorkspaceClientCapabilities;
 import org.eclipse.lsp4j.WorkspaceFolder;
 import org.eclipse.lsp4j.WorkspaceFoldersOptions;
 import org.eclipse.lsp4j.WorkspaceServerCapabilities;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.eclipse.lsp4j.launch.LSPLauncher;
 import org.eclipse.lsp4j.services.LanguageClient;
 import org.eclipse.lsp4j.services.LanguageClientAware;
@@ -25,8 +38,11 @@ import java.io.OutputStream;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.function.IntConsumer;
@@ -39,11 +55,15 @@ import java.util.function.IntConsumer;
  */
 public final class PickleFlowLanguageServer implements LanguageServer, LanguageClientAware {
 
+    private static final String WATCH_METHOD = "workspace/didChangeWatchedFiles";
+    private static final String WATCH_ID = "pickleflow.watchedFiles";
+
     private final IntConsumer exit;
     private final OpenDocuments documents = new OpenDocuments();
     private final WorkspaceVocabulary vocabulary;
     private final GherkinDocumentService textDocuments;
     private final GherkinWorkspaceService workspace;
+    private volatile boolean dynamicWatchRegistration;
     private volatile boolean shutDown;
     private volatile @Nullable LanguageClient client;
 
@@ -110,7 +130,9 @@ public final class PickleFlowLanguageServer implements LanguageServer, LanguageC
     @Override
     public CompletableFuture<InitializeResult> initialize(InitializeParams params) {
         List<Path> roots = extractRoots(params);
-        vocabulary.reload(WorkspaceContext.of(roots));
+        Map<String, String> options = extractOptions(params.getInitializationOptions());
+        this.dynamicWatchRegistration = supportsDynamicWatchedFiles(params.getCapabilities());
+        vocabulary.reload(new WorkspaceContext(roots, options));
 
         ServerCapabilities capabilities = new ServerCapabilities();
         capabilities.setTextDocumentSync(TextDocumentSyncKind.Full);
@@ -119,6 +141,7 @@ public final class PickleFlowLanguageServer implements LanguageServer, LanguageC
         capabilities.setHoverProvider(true);
         capabilities.setDocumentFormattingProvider(true);
         capabilities.setCodeActionProvider(true);
+        capabilities.setCodeLensProvider(new CodeLensOptions(false));
         capabilities.setDocumentSymbolProvider(true);
         capabilities.setFoldingRangeProvider(true);
         capabilities.setDefinitionProvider(true);
@@ -134,13 +157,40 @@ public final class PickleFlowLanguageServer implements LanguageServer, LanguageC
     }
 
     @Override
+    public void initialized(InitializedParams params) {
+        LanguageClient activeClient = this.client;
+        if (!dynamicWatchRegistration || activeClient == null) {
+            return;
+        }
+        Set<String> patterns = vocabulary.watchPatterns();
+        if (patterns.isEmpty()) {
+            return;
+        }
+        List<FileSystemWatcher> watchers = new ArrayList<>(patterns.size());
+        for (String glob : patterns) {
+            watchers.add(new FileSystemWatcher(Either.forLeft(glob)));
+        }
+        Registration registration = new Registration(
+                WATCH_ID,
+                WATCH_METHOD,
+                new DidChangeWatchedFilesRegistrationOptions(watchers));
+        CompletableFuture<Void> registered = activeClient.registerCapability(
+                new RegistrationParams(List.of(registration)));
+        if (registered != null) {
+            registered.exceptionally(ignored -> null);
+        }
+    }
+
+    @Override
     public CompletableFuture<Object> shutdown() {
         shutDown = true;
+        workspace.close();
         return CompletableFuture.completedFuture(null);
     }
 
     @Override
     public void exit() {
+        workspace.close();
         exit.accept(shutDown ? 0 : 1);
     }
 
@@ -167,6 +217,61 @@ public final class PickleFlowLanguageServer implements LanguageServer, LanguageC
     /** The editor this server is connected to, if any yet. */
     @Nullable LanguageClient client() {
         return client;
+    }
+
+    static Map<String, String> extractOptions(@Nullable Object raw) {
+        if (raw == null) {
+            return Map.of();
+        }
+        Map<String, String> out = new LinkedHashMap<>();
+        if (raw instanceof JsonElement json && json.isJsonObject()) {
+            JsonObject obj = json.getAsJsonObject();
+            JsonElement nested = obj.get("pickleflow");
+            collectJsonOptions(nested != null && nested.isJsonObject() ? nested.getAsJsonObject() : obj, out);
+        } else if (raw instanceof Map<?, ?> map) {
+            Object nested = map.get("pickleflow");
+            Map<?, ?> source = nested instanceof Map<?, ?> sub ? sub : map;
+            for (Map.Entry<?, ?> entry : source.entrySet()) {
+                if (entry.getKey() instanceof String key && entry.getValue() != null) {
+                    String value = scalarString(entry.getValue());
+                    if (value != null) {
+                        out.put(key, value);
+                    }
+                }
+            }
+        }
+        return out.isEmpty() ? Map.of() : Map.copyOf(out);
+    }
+
+    private static void collectJsonOptions(JsonObject obj, Map<String, String> out) {
+        for (Map.Entry<String, JsonElement> entry : obj.entrySet()) {
+            JsonElement value = entry.getValue();
+            if (value != null && value.isJsonPrimitive()) {
+                JsonPrimitive prim = value.getAsJsonPrimitive();
+                out.put(entry.getKey(), prim.getAsString());
+            }
+        }
+    }
+
+    private static @Nullable String scalarString(Object value) {
+        return switch (value) {
+            case String s -> s;
+            case Boolean b -> b.toString();
+            case Number n -> n.toString();
+            default -> null;
+        };
+    }
+
+    private static boolean supportsDynamicWatchedFiles(@Nullable ClientCapabilities capabilities) {
+        if (capabilities == null) {
+            return false;
+        }
+        WorkspaceClientCapabilities ws = capabilities.getWorkspace();
+        if (ws == null) {
+            return false;
+        }
+        DidChangeWatchedFilesCapabilities watched = ws.getDidChangeWatchedFiles();
+        return watched != null && Boolean.TRUE.equals(watched.getDynamicRegistration());
     }
 
     private static List<Path> extractRoots(InitializeParams params) {

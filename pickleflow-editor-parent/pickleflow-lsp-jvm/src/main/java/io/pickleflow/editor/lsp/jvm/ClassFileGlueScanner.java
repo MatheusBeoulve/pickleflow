@@ -11,6 +11,7 @@ import io.github.classgraph.ClassInfo;
 import io.github.classgraph.ClassRefTypeSignature;
 import io.github.classgraph.MethodInfo;
 import io.github.classgraph.MethodParameterInfo;
+import io.github.classgraph.PackageInfo;
 import io.github.classgraph.ScanResult;
 import io.github.classgraph.TypeSignature;
 import io.pickleflow.annotation.api.AliasFor;
@@ -26,10 +27,12 @@ import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.VocabularyProblem;
 import io.pickleflow.glue.annotation.api.DataTableType;
 import io.pickleflow.glue.annotation.api.DocStringType;
+import io.pickleflow.glue.annotation.api.Glue;
 import io.pickleflow.glue.annotation.api.ParameterType;
 import io.pickleflow.glue.annotation.api.Step;
 import org.jspecify.annotations.Nullable;
 
+import java.io.File;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -59,6 +62,7 @@ public final class ClassFileGlueScanner {
 
     private static final String STEP = Step.class.getName();
     private static final String STEP_LIST = Step.List.class.getName();
+    private static final String GLUE = Glue.class.getName();
     private static final String PARAMETER_TYPE = ParameterType.class.getName();
     private static final String DATA_TABLE_TYPE = DataTableType.class.getName();
     private static final String DOC_STRING_TYPE = DocStringType.class.getName();
@@ -147,7 +151,7 @@ public final class ClassFileGlueScanner {
 
             // Pass 2: collect @Step, @Step.List, and any annotation meta-annotated with @Step.
             for (ClassInfo info : classes) {
-                if (info.isAnnotation() || info.isInterface()) {
+                if (info.isAnnotation() || info.isInterface() || !isVisibleGlue(info)) {
                     continue;
                 }
                 for (MethodInfo method : sortedMethods(info)) {
@@ -156,7 +160,7 @@ public final class ClassFileGlueScanner {
                         continue;
                     }
                     Optional<SourceLocation> sourceLoc = JavaSourceLocator.findMethod(
-                            sourceRoots, info.getName(), method.getName());
+                            sourceRoots, info.getName(), method.getName(), method.getParameterInfo().length);
                     for (Map<String, Object> binding : bindings) {
                         String pattern = asString(binding.get("value"));
                         if (pattern.isEmpty()) {
@@ -191,6 +195,33 @@ public final class ClassFileGlueScanner {
                 .docStringTypes(docStringTypes)
                 .build();
         return new GlueSnapshot(vocabulary, stepLocations, tagLocations, problems, tagScan.fingerprint());
+    }
+
+    private static boolean isVisibleGlue(ClassInfo info) {
+        File element = info.getClasspathElementFile();
+        if (element == null || element.isDirectory()) {
+            return true;
+        }
+        AnnotationInfo classGlue = directAnnotation(info, GLUE);
+        if (classGlue != null) {
+            return isLibraryVisibility(classGlue);
+        }
+        PackageInfo pkg = info.getPackageInfo();
+        if (pkg != null) {
+            AnnotationInfo pkgGlue = pkg.getAnnotationInfo(GLUE);
+            if (pkgGlue != null) {
+                return isLibraryVisibility(pkgGlue);
+            }
+        }
+        return false;
+    }
+
+    private static boolean isLibraryVisibility(AnnotationInfo glueAnnotation) {
+        Object visibility = annotationValues(glueAnnotation).get("visibility");
+        if (visibility instanceof AnnotationEnumValue enumVal) {
+            return Glue.Visibility.LIBRARY.name().equals(enumVal.getValueName());
+        }
+        return Glue.Visibility.LIBRARY.equals(visibility);
     }
 
     private static List<MethodInfo> sortedMethods(ClassInfo info) {
