@@ -206,10 +206,14 @@ public final class ClassFileTagTypes {
                 attributes.add(new TagAttribute(method.getName(), type, defaultValue, aliases(info, methods,
                         method.getName())));
             }
+            String deprecatedReason = meta != null ? (String) meta.getOrDefault("deprecatedReason", "") : "";
+            if (deprecatedReason.isEmpty() && info.getAnnotationInfo().directOnly().get(Deprecated.class.getName()) != null) {
+                deprecatedReason = "Deprecated";
+            }
             TagType type = new TagType(info.getName(), name, aliases,
                     meta != null ? (String) meta.getOrDefault("description", "") : "", targets,
                     meta != null && (Boolean) meta.getOrDefault("repeatable", false),
-                    meta != null ? (String) meta.getOrDefault("deprecatedReason", "") : "", attributes);
+                    deprecatedReason, attributes);
             types.put(info.getName(), type);
             return type;
         }

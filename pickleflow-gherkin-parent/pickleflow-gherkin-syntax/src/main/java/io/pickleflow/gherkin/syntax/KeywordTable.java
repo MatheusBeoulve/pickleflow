@@ -13,7 +13,7 @@ import java.util.List;
  */
 final class KeywordTable {
 
-    record Entry(String word, TokenKind kind, char first, boolean endsWithNonLetterOrDigit) {
+    record Entry(String word, TokenKind kind, char firstLower, boolean endsWithNonLetterOrDigit) {
         int length() {
             return word.length();
         }
@@ -51,11 +51,11 @@ final class KeywordTable {
         if (len <= 0) {
             return null;
         }
-        char first = buffer.charAt(start);
+        char firstLower = Character.toLowerCase(buffer.charAt(start));
         for (Entry entry : headers) {
             int wordLen = entry.word().length();
-            if (entry.first() == first && len > wordLen && buffer.charAt(start + wordLen) == ':'
-                    && startsWith(buffer, start, entry.word())) {
+            if (entry.firstLower() == firstLower && len > wordLen && buffer.charAt(start + wordLen) == ':'
+                    && startsWithIgnoreCase(buffer, start, entry.word())) {
                 return entry;
             }
         }
@@ -75,9 +75,11 @@ final class KeywordTable {
         if (first == '*' && (len == 1 || buffer.charAt(start + 1) == ' ' || buffer.charAt(start + 1) == '\t')) {
             return STAR;
         }
+        char firstLower = Character.toLowerCase(first);
         for (Entry entry : steps) {
             int wordLen = entry.word().length();
-            if (entry.first() == first && len >= wordLen && startsWith(buffer, start, entry.word())
+            if (entry.firstLower() == firstLower && len >= wordLen
+                    && startsWithIgnoreCase(buffer, start, entry.word())
                     && (len == wordLen || entry.endsWithNonLetterOrDigit()
                             || Character.isWhitespace(buffer.charAt(start + wordLen)))) {
                 return entry;
@@ -86,9 +88,9 @@ final class KeywordTable {
         return null;
     }
 
-    private static boolean startsWith(CharSequence buffer, int start, String word) {
+    private static boolean startsWithIgnoreCase(CharSequence buffer, int start, String word) {
         for (int i = 1; i < word.length(); i++) {
-            if (buffer.charAt(start + i) != word.charAt(i)) {
+            if (Character.toLowerCase(buffer.charAt(start + i)) != Character.toLowerCase(word.charAt(i))) {
                 return false;
             }
         }
@@ -100,7 +102,7 @@ final class KeywordTable {
             String keyword = word.strip();
             if (!keyword.isEmpty() && !keyword.equals("*")) {
                 boolean endsWithNonLetterOrDigit = !Character.isLetterOrDigit(keyword.charAt(keyword.length() - 1));
-                table.add(new Entry(keyword, kind, keyword.charAt(0), endsWithNonLetterOrDigit));
+                table.add(new Entry(keyword, kind, Character.toLowerCase(keyword.charAt(0)), endsWithNonLetterOrDigit));
             }
         }
     }

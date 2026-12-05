@@ -90,10 +90,14 @@ public final class TagTypes {
             attributes.add(new TagAttribute(attribute.name(), attributeType(attribute.type()),
                     plain(attribute.defaultValue()), aliases(type, attribute.name())));
         }
+        String deprecatedReason = meta != null ? (String) meta.getOrDefault("deprecatedReason", "") : "";
+        if (deprecatedReason.isEmpty() && type.isAnnotationPresent(Deprecated.class)) {
+            deprecatedReason = "Deprecated";
+        }
         return new TagType(type.getName(), name, aliases,
                 meta != null ? (String) meta.getOrDefault("description", "") : "", targets,
                 meta != null && (Boolean) meta.getOrDefault("repeatable", false),
-                meta != null ? (String) meta.getOrDefault("deprecatedReason", "") : "", attributes);
+                deprecatedReason, attributes);
     }
 
     @SuppressWarnings("unchecked")

@@ -50,6 +50,7 @@ import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.PublishDiagnosticsParams;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.RegistrationParams;
+import org.eclipse.lsp4j.SemanticTokenTypes;
 import org.eclipse.lsp4j.SemanticTokensParams;
 import org.eclipse.lsp4j.ShowMessageRequestParams;
 import org.eclipse.lsp4j.SymbolInformation;
@@ -528,5 +529,50 @@ class LspCoreUnitTest {
             assertThat(diagnostic.getMessage().getLeft()).isEqualTo("Scenario outline 'Pay <kind>' has no Examples");
         });
         server.shutdown().get();
+    }
+
+    @Test
+    void encodesPrettySemanticTokenCategoriesAndOmitsPlainStepText() {
+        String source = """
+                @smoke
+                Feature: Checkout
+                  Pays the cart total
+
+                  Scenario Outline: Pay <kind>
+                    Given a <kind> cart
+                    Examples:
+                      | kind |
+                      | card |
+                """;
+        GherkinLanguage language = GherkinLanguage.standard();
+        SyntaxTree tree = language.parse(source);
+        List<Integer> data = SemanticTokens.encode(tree, language.highlights(tree)).getData();
+        assertThat(data.size() % 5).isZero();
+
+        String[] lines = source.split("\n", -1);
+        record DecodedToken(String text, String type, int modifiers) {}
+
+        List<DecodedToken> decoded = new ArrayList<>();
+        int line = 0;
+        int col = 0;
+        for (int i = 0; i < data.size(); i += 5) {
+            int deltaLine = data.get(i);
+            int deltaStart = data.get(i + 1);
+            int length = data.get(i + 2);
+            int typeIndex = data.get(i + 3);
+            int modMask = data.get(i + 4);
+            line += deltaLine;
+            col = deltaLine == 0 ? col + deltaStart : deltaStart;
+            String tokenText = lines[line].substring(col, col + length);
+            decoded.add(new DecodedToken(tokenText, SemanticTokens.TOKEN_TYPES.get(typeIndex), modMask));
+        }
+
+        assertThat(decoded).extracting(DecodedToken::text)
+                .doesNotContain("a ", " cart");
+        assertThat(decoded).contains(
+                new DecodedToken("@smoke", SemanticTokenTypes.Decorator, 0),
+                new DecodedToken("Checkout", SemanticTokenTypes.Function, 1),
+                new DecodedToken("Pays the cart total", SemanticTokenTypes.Comment, 1 << 1),
+                new DecodedToken("<kind>", SemanticTokenTypes.TypeParameter, 0));
     }
 }

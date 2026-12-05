@@ -133,6 +133,46 @@ class GherkinLexerTest {
         }
     }
 
+    @Test
+    void matchesKeywordsCaseInsensitivelyWhilePreservingSourceText() {
+        String english = """
+                feature: Checkout
+                  background:
+                    given a cart
+                  rule: Payments
+                    scenario: Pay
+                      when I pay
+                      and it settles
+                      but it logs
+                      then it completes
+                    sCeNaRiO oUtLiNe: Refund <kind>
+                      given <kind>
+                      examples:
+                        | kind |
+                        | card |
+                """;
+        GherkinLanguage language = GherkinLanguage.standard();
+        SyntaxTree tree = language.parse(english);
+        assertThat(language.diagnostics(tree)).isEmpty();
+        assertThat(tree.text()).isEqualTo(english);
+        assertThat(kinds(english)).contains(
+                TokenKind.FEATURE_KEYWORD, TokenKind.BACKGROUND_KEYWORD, TokenKind.RULE_KEYWORD,
+                TokenKind.SCENARIO_KEYWORD, TokenKind.SCENARIO_OUTLINE_KEYWORD, TokenKind.EXAMPLES_KEYWORD,
+                TokenKind.GIVEN_KEYWORD, TokenKind.WHEN_KEYWORD, TokenKind.AND_KEYWORD, TokenKind.BUT_KEYWORD,
+                TokenKind.THEN_KEYWORD);
+        assertThat(new GherkinLexer(DIALECTS).tokens(english).stream()
+                .filter(t -> t.kind() == TokenKind.FEATURE_KEYWORD)
+                .map(SyntaxToken::text))
+                .containsExactly("feature");
+
+        String spanish = "# language: es\ncaracterística: Pago\n  escenario: Uno\n    dado un carrito\n";
+        GherkinLanguage multilingual = GherkinLanguage.builder().dialects(DIALECTS).build();
+        SyntaxTree spanishTree = multilingual.parse(spanish);
+        assertThat(multilingual.diagnostics(spanishTree)).isEmpty();
+        assertThat(kinds(spanish)).contains(TokenKind.FEATURE_KEYWORD, TokenKind.SCENARIO_KEYWORD,
+                TokenKind.GIVEN_KEYWORD);
+    }
+
     private static List<TokenKind> kinds(String text) {
         return new GherkinLexer(DIALECTS).tokens(text).stream().map(SyntaxToken::kind).toList();
     }
