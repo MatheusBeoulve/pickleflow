@@ -8,6 +8,20 @@
     <depends optional="true" config-file="pickleflow-java.xml">com.intellij.modules.java</depends>
 
     <extensions defaultExtensionNs="com.intellij">
+        <fileType
+                name="PickleFlow Feature"
+                implementationClass="io.pickleflow.editor.intellij.PickleFlowFeatureFileType"
+                fieldName="INSTANCE"
+                language="PickleFlowGherkin"
+                extensions="feature"/>
+        <lang.parserDefinition
+                language="PickleFlowGherkin"
+                implementationClass="io.pickleflow.editor.intellij.PickleFlowParserDefinition"/>
+        <lang.elementManipulator
+                forClass="io.pickleflow.editor.intellij.PickleFlowDocStringElement"
+                implementationClass="io.pickleflow.editor.intellij.PickleFlowDocStringManipulator"/>
+        <multiHostInjector
+                implementation="io.pickleflow.editor.intellij.PickleFlowDocStringInjector"/>
         <projectService
                 serviceInterface="io.pickleflow.editor.intellij.PickleFlowClasspathResolver"
                 serviceImplementation="io.pickleflow.editor.intellij.NoOpClasspathResolver"/>
@@ -23,8 +37,8 @@
                 name="PickleFlow Language Server"
                 factoryClass="io.pickleflow.editor.intellij.PickleFlowLanguageServerFactory"/>
 
-        <fileNamePatternMapping
-                patterns="*.feature"
+        <languageMapping
+                language="PickleFlowGherkin"
                 serverId="pickleflowLanguageServer"
                 languageId="gherkin"/>
     </extensions>

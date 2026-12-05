@@ -445,6 +445,14 @@ class LspDistFixturesEndToEndTest {
                     "STEP_ARGUMENT_MISMATCH",
                     "STEP_ARGUMENT_MISMATCH");
 
+            String invalidJsonUri = openFixture(server, featuresRoot,
+                    "failing/invalid-docstring-json.feature");
+            List<Diagnostic> invalidJsonDiags = awaitDiagnostics(client, invalidJsonUri);
+            assertThat(invalidJsonDiags).singleElement().satisfies(diag -> {
+                assertThat(diag.getSeverity()).isEqualTo(DiagnosticSeverity.Error);
+                assertThat(diag.getCode().getLeft()).isEqualTo("DOCSTRING_INVALID");
+            });
+
             // 4. Live edit (didChange fixes failing document) and didClose clears diagnostics
             server.getTextDocumentService().didChange(new DidChangeTextDocumentParams(
                     new VersionedTextDocumentIdentifier(crossMismatchUri, 2),

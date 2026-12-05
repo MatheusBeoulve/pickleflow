@@ -4,6 +4,8 @@ import io.pickleflow.editor.lsp.api.GlueProvider;
 import io.pickleflow.editor.lsp.api.GlueSnapshot;
 import io.pickleflow.editor.lsp.api.SourceLocation;
 import io.pickleflow.editor.lsp.api.WorkspaceContext;
+import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
+import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
@@ -57,19 +59,24 @@ final class WorkspaceVocabulary {
     record Merged(GherkinVocabulary vocabulary, List<VocabularyProblem> problems) {}
 
     private final List<GlueProvider> providers;
+    private final DocStringLanguages docStringLanguages;
     private final Object reloadLock = new Object();
     private volatile WorkspaceContext context = WorkspaceContext.EMPTY;
-    private volatile MergedGlue current = new MergedGlue(
-            GherkinLanguage.standard(), Map.of(), Map.of(), List.of());
+    private volatile MergedGlue current;
     private @Nullable List<String> lastFingerprints;
     private @Nullable Map<String, String> lastOptions;
 
     WorkspaceVocabulary() {
-        this(discoverProviders());
+        this(discoverProviders(), discoverDocStringLanguages());
     }
 
     WorkspaceVocabulary(List<GlueProvider> providers) {
+        this(providers, discoverDocStringLanguages());
+    }
+
+    WorkspaceVocabulary(List<GlueProvider> providers, DocStringLanguages docStringLanguages) {
         Objects.requireNonNull(providers, "providers");
+        this.docStringLanguages = Objects.requireNonNull(docStringLanguages, "docStringLanguages");
         List<GlueProvider> all = new ArrayList<>(providers.size() + 1);
         Set<String> seenIds = new HashSet<>();
         for (GlueProvider provider : providers) {
@@ -83,6 +90,9 @@ final class WorkspaceVocabulary {
             all.add(jsonProvider);
         }
         this.providers = List.copyOf(all);
+        this.current = new MergedGlue(
+                GherkinLanguage.builder().docStringLanguages(this.docStringLanguages).build(),
+                Map.of(), Map.of(), List.of());
     }
 
     private static List<GlueProvider> discoverProviders() {
@@ -91,6 +101,14 @@ final class WorkspaceVocabulary {
             discovered.add(provider);
         }
         return discovered;
+    }
+
+    private static DocStringLanguages discoverDocStringLanguages() {
+        DocStringLanguages languages = DocStringLanguages.of(new JsonDocStringLanguage());
+        for (DocStringLanguage discovered : ServiceLoader.load(DocStringLanguage.class)) {
+            languages = languages.with(discovered);
+        }
+        return languages;
     }
 
     MergedGlue current() {
@@ -211,11 +229,13 @@ final class WorkspaceVocabulary {
         return new Merged(result.vocabulary(), result.problems());
     }
 
-    private static MergedGlue mergeSnapshots(List<GlueSnapshot> snapshots,
-                                             List<VocabularyProblem> initialProblems,
-                                             Map<String, String> options) {
+    private MergedGlue mergeSnapshots(List<GlueSnapshot> snapshots,
+                                      List<VocabularyProblem> initialProblems,
+                                      Map<String, String> options) {
         MergeResult result = mergeAll(snapshots, initialProblems, options);
-        GherkinLanguage.Builder builder = GherkinLanguage.builder().vocabulary(result.vocabulary());
+        GherkinLanguage.Builder builder = GherkinLanguage.builder()
+                .vocabulary(result.vocabulary())
+                .docStringLanguages(docStringLanguages);
         if (Boolean.parseBoolean(options.get(OPTION_STRICT_TAGS))) {
             boolean allowFlags = Boolean.parseBoolean(options.get(OPTION_ALLOW_FLAGS));
             builder.strictTags(allowFlags);

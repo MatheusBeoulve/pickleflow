@@ -2,7 +2,13 @@ package io.pickleflow.editor.intellij;
 
 import com.intellij.ide.plugins.IdeaPluginDescriptor;
 import com.intellij.ide.plugins.PluginManagerCore;
+import com.intellij.lang.injection.InjectedLanguageManager;
 import com.intellij.openapi.extensions.PluginId;
+import com.intellij.openapi.util.Pair;
+import com.intellij.openapi.util.TextRange;
+import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiFile;
+import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import com.redhat.devtools.lsp4ij.LanguageServerManager;
 import com.redhat.devtools.lsp4ij.ServerStatus;
@@ -19,6 +25,7 @@ import org.eclipse.lsp4j.services.LanguageServer;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -93,5 +100,39 @@ public class PickleFlowIntelliJIntegrationTest extends BasePlatformTestCase {
         } finally {
             provider.stop();
         }
+    }
+
+    public void testDocStringMultiHostLanguageInjection() {
+        PsiFile file = myFixture.configureByText("injected.feature", """
+                Feature: Embedded DocStrings
+                  Scenario: XML and unclosed JSON
+                    When the XML payload is:
+                      \"\"\"xml
+                      <order sku="SKU-1"/>
+                      \"\"\"
+                    And unclosed:
+                      ```json
+                      {"broken": true}
+                """);
+        assertTrue("Expected PickleFlowFeatureFile", file instanceof PickleFlowFeatureFile);
+
+        var hosts = PsiTreeUtil.findChildrenOfType(file, PickleFlowDocStringElement.class);
+        assertEquals(2, hosts.size());
+
+        List<PickleFlowDocStringElement> list = List.copyOf(hosts);
+        PickleFlowDocStringElement xmlHost = list.get(0);
+        PickleFlowDocStringElement unclosedHost = list.get(1);
+
+        assertEquals("xml", xmlHost.contentType());
+        assertTrue(xmlHost.isValidHost());
+        assertFalse("Unclosed DocString must not inject", unclosedHost.isValidHost());
+
+        List<Pair<PsiElement, TextRange>> injected =
+                InjectedLanguageManager.getInstance(getProject()).getInjectedPsiFiles(xmlHost);
+        assertNotNull("Expected XML language injected into xml DocString host", injected);
+        assertEquals(1, injected.size());
+        PsiFile injectedFile = injected.get(0).first.getContainingFile();
+        assertEquals("XML", injectedFile.getLanguage().getID());
+        assertTrue(injectedFile.getText().contains("<order sku=\"SKU-1\"/>"));
     }
 }

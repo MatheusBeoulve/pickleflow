@@ -56,6 +56,7 @@ import org.eclipse.lsp4j.ShowMessageRequestParams;
 import org.eclipse.lsp4j.SymbolInformation;
 import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.eclipse.lsp4j.TextDocumentItem;
+import org.eclipse.lsp4j.TextEdit;
 import org.eclipse.lsp4j.VersionedTextDocumentIdentifier;
 import org.eclipse.lsp4j.WorkspaceClientCapabilities;
 import org.eclipse.lsp4j.WorkspaceFolder;
@@ -478,7 +479,7 @@ class LspCoreUnitTest {
         assertThat(changed).isTrue();
         WorkspaceVocabulary.MergedGlue merged = vocab.current();
         assertThat(merged.language().stepTypes()).extracting(StepType::id).containsExactly("step.1");
-        assertThat(merged.language().docStringTypes()).containsExactly("JSON", "xml");
+        assertThat(merged.language().docStringTypes()).containsExactly("JSON", "xml", "application/json");
         assertThat(merged.problems())
                 .extracting(VocabularyProblem::code)
                 .contains(VocabularyProblem.Code.INVALID, VocabularyProblem.Code.DUPLICATE);
@@ -574,5 +575,56 @@ class LspCoreUnitTest {
                 new DecodedToken("Checkout", SemanticTokenTypes.Function, 1),
                 new DecodedToken("Pays the cart total", SemanticTokenTypes.Comment, 1 << 1),
                 new DecodedToken("<kind>", SemanticTokenTypes.TypeParameter, 0));
+    }
+
+    @Test
+    void validatesAndFormatsBuiltInJsonDocStrings() throws ExecutionException, InterruptedException {
+        CapturingClient client = new CapturingClient();
+        PickleFlowLanguageServer server = new PickleFlowLanguageServer(code -> {}, List.of());
+        server.connect(client);
+        server.initialize(new InitializeParams()).get();
+        GherkinDocumentService docs = (GherkinDocumentService) server.getTextDocumentService();
+
+        String badUri = "file:///bad-json.feature";
+        String badJson = """
+                Feature: JSON Validation
+                  Scenario: Invalid JSON
+                    Given a payload:
+                      \"\"\"json
+                      {"broken": [1, 2}
+                      \"\"\"
+                """;
+        docs.didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(badUri, "gherkin", 1, badJson)));
+        List<Diagnostic> badDiags = client.diagnostics.get(client.diagnostics.size() - 1).getDiagnostics();
+        assertThat(badDiags).singleElement().satisfies(diag -> {
+            assertThat(diag.getSeverity()).isEqualTo(DiagnosticSeverity.Error);
+            assertThat(diag.getCode().getLeft()).isEqualTo("DOCSTRING_INVALID");
+        });
+
+        String compactUri = "file:///compact-json.feature";
+        String compactJson = """
+                Feature: JSON Formatting
+                  Scenario: Compact JSON
+                    Given a payload:
+                      \"\"\"json
+                      {"a":1,"b":[true,null]}
+                      \"\"\"
+                """;
+        docs.didOpen(new DidOpenTextDocumentParams(new TextDocumentItem(compactUri, "gherkin", 1, compactJson)));
+        assertThat(client.diagnostics.get(client.diagnostics.size() - 1).getDiagnostics()).isEmpty();
+        List<? extends TextEdit> edits = docs.formatting(
+                new DocumentFormattingParams(new TextDocumentIdentifier(compactUri), new FormattingOptions(2, true)))
+                .get();
+        assertThat(edits).singleElement().satisfies(edit -> assertThat(edit.getNewText()).contains("""
+                \"\"\"json
+                      {
+                        "a": 1,
+                        "b": [
+                          true,
+                          null
+                        ]
+                      }
+                      \"\"\""""));
+        server.shutdown().get();
     }
 }
