@@ -277,7 +277,8 @@ class VisibilityTest {
                 .isEmpty();
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
                 .contains("features/other/other.feature:3", "STEP_UNIMPLEMENTED");
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).as("the other package's step is pending")
+                .isEqualTo(Status.PENDING);
         assertThat(Calls.take()).containsExactly("payments Pay", "pay", "refund's payment");
     }
 }

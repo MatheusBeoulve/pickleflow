@@ -328,7 +328,7 @@ class PickleFlowProcessorTest {
                 .contains("features/cart.feature:4:", "the shopper pays", "STEP_UNIMPLEMENTED");
         List<Event> events = new ArrayList<>();
         Result result = compilation.run(Map.of(), events);
-        assertThat(result.status()).as("a feature continues past its scenarios").isEqualTo(Status.PASSED);
+        assertThat(result.status()).as("the run is pending, as its pending scenario is").isEqualTo(Status.PENDING);
         assertThat(Calls.take()).containsExactly("cart 1");
         assertThat(statusOf(events, "Unknown")).isEqualTo(Status.PENDING);
     }

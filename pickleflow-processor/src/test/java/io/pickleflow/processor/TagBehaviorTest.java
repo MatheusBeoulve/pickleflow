@@ -304,7 +304,7 @@ class TagBehaviorTest {
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
                 .contains("features/pay.feature:11", "leave out its scenario");
         Result result = compilation.run(Map.of(), new ArrayList<>());
-        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(result.status()).as("the scenario run by hand is pending").isEqualTo(Status.PENDING);
         assertThat(Calls.take()).containsExactly("web", "api");
     }
 

@@ -24,8 +24,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.List;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -89,12 +89,13 @@ final class EngineRun {
         if (cancelled()) {
             return skip(node);
         }
-        long start = System.nanoTime();
         List<Constraint> take = serial || node.constraints().isEmpty() ? List.of() : ConstraintPool.subtree(node);
         ConstraintPool.Held held = constraints.take(take, this::await);
         if (held == null) {
             return skip(node);
         }
+        // the node's time starts once it holds its constraints: waiting for a resource is not its own time
+        long start = System.nanoTime();
         try {
             boolean childrenSerial = serial || !take.isEmpty();
             AtomicInteger attempts = new AtomicInteger();

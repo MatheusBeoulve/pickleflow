@@ -3,6 +3,7 @@ package io.pickleflow.runtime;
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
+import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Engine;
@@ -12,14 +13,18 @@ import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.OnChildFailure;
+import io.pickleflow.platform.api.PendingException;
+import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.RunHooks;
 import io.pickleflow.platform.api.Status;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.Set;
@@ -33,7 +38,7 @@ import java.util.function.Predicate;
  * after the run's last event.
  *
  * <pre>{@code
- * Result result = Launcher.builder(engine, objects)
+ * Result result = Launcher.builder(engine, objects, resolvers)
  *         .discover(Thread.currentThread().getContextClassLoader())
  *         .parallelism(4)
  *         .observer(lifetime -> lifetime.getInstance(JsonReport.class))
@@ -51,6 +56,7 @@ public final class Launcher {
 
     private final Engine engine;
     private final ObjectContainer objects;
+    private final ResolverFactory resolvers;
     private final String scope;
     private final Container plan;
     private final List<Class<?>> glue;
@@ -60,6 +66,7 @@ public final class Launcher {
     private Launcher(Builder builder) {
         this.engine = builder.engine;
         this.objects = builder.objects;
+        this.resolvers = builder.resolvers;
         this.scope = builder.scope;
         Set<Class<?>> glue = new LinkedHashSet<>(builder.glue);
         // a hook reaching several compilations is the same instance in each: it runs once
@@ -93,12 +100,15 @@ public final class Launcher {
     }
 
     /**
-     * @param engine  runs the tree
-     * @param objects where the glue is registered and the run's lifetime is opened
+     * @param engine    runs the tree
+     * @param objects   where the glue is registered and the run's lifetime is opened
+     * @param resolvers makes the {@link Resolver} of the run's lifetime, which the engine adds to no lifetime since
+     *                  the run's node opens none: the run's arounds and observers read configuration through it; the
+     *                  same factory the engine uses for the lifetimes the nodes open
      * @return a builder of a launcher running no specification yet
      */
-    public static Builder builder(Engine engine, ObjectContainer objects) {
-        return new Builder(engine, objects);
+    public static Builder builder(Engine engine, ObjectContainer objects, ResolverFactory resolvers) {
+        return new Builder(engine, objects, resolvers);
     }
 
     /**
@@ -118,9 +128,17 @@ public final class Launcher {
     }
 
     /**
-     * Registers the glue, opens the run's lifetime, makes the observers from it, runs the plan, and closes the
-     * lifetime. An exception closing it fails a run that would have passed or been skipped, and is otherwise added as
-     * suppressed to the run's failure.
+     * Registers the glue, opens the run's lifetime and adds its {@link Resolver}, makes the observers from it, runs the
+     * plan, and closes the lifetime. An exception closing it fails a run that would have passed or been skipped, and is
+     * otherwise added as suppressed to the run's failure.
+     *
+     * <p>The run's node continues past failing features and scenarios ({@link OnChildFailure#CONTINUE}), so its own
+     * result says nothing of theirs. The run ends as its node does when that fails; else {@link Status#FAILED} when a
+     * node whose outcome no node above it takes in failed, else {@link Status#PENDING} when one is pending, else as its
+     * node does. Those nodes are the ones directly in a container that continues past its children, such as the
+     * features and scenarios, each counted by its last run: a step failing before a retry of its scenario passes, or a
+     * scenario stopping at a failing step, counts as its scenario does. The failure then names them in the plan's
+     * order, with the first one's failure as its cause.</p>
      *
      * @return how the run ended
      * @throws IllegalArgumentException as {@link Engine#run} does, for a plan it cannot run
@@ -130,9 +148,13 @@ public final class Launcher {
             objects.addClass(glueClass);
         }
         Lifetime lifetime = objects.open(scope);
+        Outcomes outcomes = new Outcomes(independent(plan));
         Result result;
         try {
-            List<EventListener> all = new ArrayList<>(listeners);
+            lifetime.addInstance(Resolver.class, resolvers.resolver(List.of(plan)));
+            List<EventListener> all = new ArrayList<>();
+            all.add(outcomes);
+            all.addAll(listeners);
             for (Function<Lifetime, EventListener> observer : observers) {
                 all.add(Objects.requireNonNull(observer.apply(lifetime), "an observer factory returned null"));
             }
@@ -154,7 +176,77 @@ public final class Launcher {
             }
             failure.addSuppressed(closing);
         }
-        return result;
+        return result.status() == Status.FAILED ? result : outcomes.of(result);
+    }
+
+    /** The ids of the nodes whose outcome no node above takes in: those directly in a container that continues. */
+    private static Set<String> independent(Container root) {
+        Set<String> ids = new LinkedHashSet<>();
+        collectIndependent(root, ids);
+        return ids;
+    }
+
+    private static void collectIndependent(Node node, Set<String> ids) {
+        if (node instanceof Container container) {
+            for (Node child : container.children()) {
+                if (container.onChildFailure() == OnChildFailure.CONTINUE) {
+                    ids.add(child.descriptor().id());
+                }
+                collectIndependent(child, ids);
+            }
+        }
+    }
+
+    /** The last result of each independent node, by id, and the run's outcome from them. */
+    private static final class Outcomes implements EventListener {
+
+        private final Set<String> independent;
+        private final Map<String, Completed> last = new HashMap<>();
+
+        Outcomes(Set<String> independent) {
+            this.independent = independent;
+        }
+
+        @Override
+        public synchronized void on(Event event) {
+            if (event instanceof Completed completed && independent.contains(completed.node().descriptor().id())) {
+                last.put(completed.node().descriptor().id(), completed);
+            }
+        }
+
+        /** The run's result: its node's, unless an independent node failed or is pending. */
+        synchronized Result of(Result run) {
+            for (Status status : List.of(Status.FAILED, Status.PENDING)) {
+                // in the plan's order, not the order they ended in, which parallel runs vary
+                List<Completed> ended = independent.stream()
+                        .map(last::get)
+                        .filter(completed -> completed != null && completed.result().status() == status)
+                        .toList();
+                if (!ended.isEmpty()) {
+                    String message = ended.size() + (ended.size() == 1 ? " node " : " nodes ")
+                            + (status == Status.FAILED ? "failed: " : ended.size() == 1 ? "is pending: " : "are pending: ")
+                            + String.join(", ", ended.stream().map(Outcomes::name).toList());
+                    Throwable cause = ended.get(0).result().failure();
+                    Throwable failure = status == Status.FAILED ? new AssertionError(message, cause)
+                            : pending(message, cause);
+                    return new Result(status, failure, run.duration());
+                }
+            }
+            return run;
+        }
+
+        private static PendingException pending(String message, @Nullable Throwable cause) {
+            PendingException pending = new PendingException(message);
+            if (cause != null) {
+                pending.initCause(cause);
+            }
+            return pending;
+        }
+
+        private static String name(Completed completed) {
+            Descriptor descriptor = completed.node().descriptor();
+            return descriptor.name().isBlank() ? descriptor.id() : descriptor.name() + " (" + descriptor.id() + ")";
+        }
     }
 
     /**
@@ -186,6 +278,7 @@ public final class Launcher {
 
         private final Engine engine;
         private final ObjectContainer objects;
+        private final ResolverFactory resolvers;
         private final List<ExecutableSpecification> specifications = new ArrayList<>();
         private final List<RunHooks> hooks = new ArrayList<>();
         private final List<Class<?>> glue = new ArrayList<>();
@@ -197,9 +290,10 @@ public final class Launcher {
         private String scope = "run";
         private int parallelism;
 
-        private Builder(Engine engine, ObjectContainer objects) {
+        private Builder(Engine engine, ObjectContainer objects, ResolverFactory resolvers) {
             this.engine = Objects.requireNonNull(engine, "engine");
             this.objects = Objects.requireNonNull(objects, "objects");
+            this.resolvers = Objects.requireNonNull(resolvers, "resolvers");
         }
 
         /**

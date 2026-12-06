@@ -204,9 +204,10 @@ final class Compilation {
 
     /** The launcher of what was generated, its placeholders reading {@code variables}. */
     Launcher launcher(Map<String, Object> variables, List<Event> events) {
-        DefaultEngine engine = new DefaultEngine(
-                new InterpolatingResolvers(DefaultInterpolator.standard(), context(variables)), 1, Clock.systemUTC());
-        return Launcher.builder(engine, new Objects())
+        InterpolatingResolvers resolvers = new InterpolatingResolvers(DefaultInterpolator.standard(),
+                context(variables));
+        DefaultEngine engine = new DefaultEngine(resolvers, 1, Clock.systemUTC());
+        return Launcher.builder(engine, new Objects(), resolvers)
                 .discover(loader())
                 .listener(events::add)
                 .build();

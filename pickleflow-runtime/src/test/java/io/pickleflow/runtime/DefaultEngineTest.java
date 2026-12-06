@@ -465,6 +465,21 @@ class DefaultEngineTest {
         }
 
         @Test
+        void aNodesDurationLeavesOutWaitingForItsConstraints() {
+            Action step = lifetime -> Thread.sleep(Duration.ofMillis(300));
+            Lock write = new Lock("db", Lock.Access.WRITE);
+
+            engine.run(container("feature", null, 4, OnChildFailure.CONTINUE,
+                    constrained(leaf("a", step), write), constrained(leaf("b", step), write)), run, events);
+
+            assertThat(events.statuses()).containsOnly(Status.PASSED);
+            assertThat(List.of(events.completed("a"), events.completed("b")))
+                    .as("the second waited 300ms for the lock, which is not its time")
+                    .allSatisfy(completed -> assertThat(completed.result().duration())
+                            .isBetween(Duration.ofMillis(300), Duration.ofMillis(550)));
+        }
+
+        @Test
         void aNodeTakesItsDescendantsConstraintsAndTheyRunOneAfterAnother() {
             Concurrency concurrency = new Concurrency();
             Action step = lifetime -> concurrency.during(() -> Thread.sleep(Duration.ofMillis(20)));
@@ -589,6 +604,48 @@ class DefaultEngineTest {
             assertThat(events.completed("c").attempts()).isZero();
             assertThat(events.completed("c").result().status()).isEqualTo(Status.SKIPPED);
             assertThat(result.get()).isNotNull();
+        }
+
+        @Test
+        void interruptingTheCallerStopsAChildWaitingForALock() throws InterruptedException {
+            CountDownLatch holding = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            Lock write = new Lock("db", Lock.Access.WRITE);
+            Action hold = lifetime -> {
+                holding.countDown();
+                assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            };
+            CountDownLatch waiterDone = new CountDownLatch(1);
+            EventListener listener = event -> {
+                events.on(event);
+                if (event instanceof Completed completed && completed.node().descriptor().id().equals("waiter")) {
+                    waiterDone.countDown();
+                }
+            };
+            AtomicReference<@Nullable Boolean> flagAfter = new AtomicReference<>();
+            Thread caller = Thread.ofPlatform().start(() -> {
+                // the waiter asks for the lock only once the holder holds it
+                Node waiter = withPolicies(container("group", null, 1, OnChildFailure.STOP,
+                        constrained(leaf("waiter", PASS), write)), execution -> {
+                            assertThat(holding.await(10, TimeUnit.SECONDS)).isTrue();
+                            execution.proceed();
+                        });
+                engine.run(container("feature", null, 4, OnChildFailure.CONTINUE,
+                        constrained(leaf("holder", hold), write), waiter), run, listener);
+                flagAfter.set(Thread.currentThread().isInterrupted());
+            });
+
+            assertThat(holding.await(10, TimeUnit.SECONDS)).isTrue();
+            Thread.sleep(Duration.ofMillis(100)); // the waiter, on its own thread, now waits for the lock
+            caller.interrupt();
+            assertThat(waiterDone.await(10, TimeUnit.SECONDS)).as("the waiter stopped waiting").isTrue();
+            release.countDown();
+            caller.join();
+
+            assertThat(flagAfter.get()).isTrue();
+            assertThat(events.completed("holder").result().status()).isEqualTo(Status.PASSED);
+            assertThat(events.completed("waiter").attempts()).isZero();
+            assertThat(events.completed("waiter").result().status()).isEqualTo(Status.SKIPPED);
         }
     }
 
