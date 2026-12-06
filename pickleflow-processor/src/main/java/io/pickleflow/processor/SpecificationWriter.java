@@ -6,6 +6,7 @@ import com.palantir.javapoet.FieldSpec;
 import com.palantir.javapoet.JavaFile;
 import com.palantir.javapoet.MethodSpec;
 import com.palantir.javapoet.ParameterizedTypeName;
+import com.palantir.javapoet.TypeName;
 import com.palantir.javapoet.TypeSpec;
 import com.palantir.javapoet.WildcardTypeName;
 import io.pickleflow.gherkin.Outlines;
@@ -56,6 +57,7 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.net.URI;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -63,6 +65,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Enumeration;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -238,45 +241,56 @@ final class SpecificationWriter {
     /**
      * Adds {@code checkSource()}: whether the feature file the specification can read when it runs, as a class path
      * resource or a file, is still the text it was generated from. A build tool that recompiles only when Java sources
-     * change, such as Maven, otherwise runs the old specification of a feature edited since, silently.
+     * change, such as Maven, otherwise runs the old specification of a feature edited since, silently. Another class
+     * path entry may hold a file of the same path, so any copy still being that text will do.
      */
     private void addSourceCheck(ClassName name, String source) {
+        CodeBlock failure = CodeBlock.of("throw new $T(SOURCE + $S)", IllegalStateException.class,
+                " has changed since PickleFlow generated its specification from it: compile again, such as with a "
+                        + "clean build, so that it runs as it is now");
         type.addField(FieldSpec.builder(String.class, "SOURCE_SHA256", Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
                         .initializer("$S", sha256(source))
                         .build())
                 .addMethod(MethodSpec.methodBuilder("checkSource")
-                        .addJavadoc("Fails when the feature file it can read has changed since it was generated from "
-                                + "it.\n")
+                        .addJavadoc("Fails when no copy of the feature file it can read is still the text it was "
+                                + "generated from.\n")
                         .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
-                        .addStatement("$T bytes", byte[].class)
+                        .addStatement("boolean found = false")
                         .beginControlFlow("try")
                         .beginControlFlow("if ($S.equals(SOURCE.getScheme()))", "classpath")
-                        .beginControlFlow("try ($T in = $T.class.getClassLoader().getResourceAsStream("
-                                + "SOURCE.getSchemeSpecificPart()))", InputStream.class, name)
-                        .beginControlFlow("if (in == null)")
+                        .addStatement("$T<$T> copies = $T.class.getClassLoader().getResources("
+                                + "SOURCE.getSchemeSpecificPart())", Enumeration.class, URL.class, name)
+                        .beginControlFlow("while (copies.hasMoreElements())")
+                        .beginControlFlow("try ($T in = copies.nextElement().openStream())", InputStream.class)
+                        .addStatement("found = true")
+                        .beginControlFlow("if (isSource(in.readAllBytes()))")
                         .addStatement("return")
                         .endControlFlow()
-                        .addStatement("bytes = in.readAllBytes()")
+                        .endControlFlow()
                         .endControlFlow()
                         .nextControlFlow("else if ($S.equals(SOURCE.getScheme()) && $T.isRegularFile($T.of(SOURCE)))",
                                 "file", Files.class, Path.class)
-                        .addStatement("bytes = $T.readAllBytes($T.of(SOURCE))", Files.class, Path.class)
-                        .nextControlFlow("else")
+                        .addStatement("found = true")
+                        .beginControlFlow("if (isSource($T.readAllBytes($T.of(SOURCE))))", Files.class, Path.class)
                         .addStatement("return")
+                        .endControlFlow()
                         .endControlFlow()
                         .nextControlFlow("catch ($T e)", IOException.class)
                         .addStatement("return")
                         .endControlFlow()
-                        .addStatement("$T text = new $T(bytes, $T.UTF_8)", String.class, String.class,
-                                StandardCharsets.class)
-                        .beginControlFlow("try")
-                        .addStatement("byte[] digest = $T.getInstance($S).digest(text.getBytes($T.UTF_8))",
-                                MessageDigest.class, "SHA-256", StandardCharsets.class)
-                        .beginControlFlow("if (!$T.of().formatHex(digest).equals(SOURCE_SHA256))", HexFormat.class)
-                        .addStatement("throw new $T(SOURCE + $S)", IllegalStateException.class,
-                                " has changed since PickleFlow generated its specification from it: compile again, "
-                                        + "such as with a clean build, so that it runs as it is now")
+                        .beginControlFlow("if (found)")
+                        .addStatement(failure)
                         .endControlFlow()
+                        .build())
+                .addMethod(MethodSpec.methodBuilder("isSource")
+                        .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                        .returns(TypeName.BOOLEAN)
+                        .addParameter(byte[].class, "bytes")
+                        .beginControlFlow("try")
+                        .addStatement("byte[] text = new $T(bytes, $T.UTF_8).getBytes($T.UTF_8)", String.class,
+                                StandardCharsets.class, StandardCharsets.class)
+                        .addStatement("return $T.of().formatHex($T.getInstance($S).digest(text))"
+                                + ".equals(SOURCE_SHA256)", HexFormat.class, MessageDigest.class, "SHA-256")
                         .nextControlFlow("catch ($T e)", NoSuchAlgorithmException.class)
                         .addStatement("throw new $T(e)", IllegalStateException.class)
                         .endControlFlow()

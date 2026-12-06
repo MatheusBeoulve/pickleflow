@@ -549,4 +549,43 @@ class PickleFlowProcessorTest {
         assertThat(Calls.take()).containsExactly("around", "Ann 3 1");
     }
 
+    @Test
+    void glueAnotherProcessorGeneratesInALaterRoundIsReportedUnbound() {
+        Compilation compilation = new Compilation(directory)
+                .processor(new GeneratingProcessor("shop.GeneratedSteps", """
+                        package shop;
+
+                        import io.pickleflow.glue.annotation.api.*;
+
+                        public class GeneratedSteps {
+                            @Given("a generated step")
+                            void step() {
+                            }
+                        }
+                        """))
+                .source("shop.Steps", """
+                        package shop;
+
+                        import io.pickleflow.glue.annotation.api.*;
+
+                        class Steps {
+                            @Given("a written step")
+                            void step() {
+                            }
+                        }
+                        """)
+                .feature("features/shop.feature", """
+                        Feature: Shop
+                          Scenario: Both
+                            Given a written step
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
+                .isEqualTo("PickleFlow: shop.GeneratedSteps is glue another annotation processor generated after "
+                        + "PickleFlow read the glue, in the first round of annotation processing; its methods bind "
+                        + "no step");
+    }
+
 }

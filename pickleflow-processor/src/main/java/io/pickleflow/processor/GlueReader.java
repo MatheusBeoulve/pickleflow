@@ -475,6 +475,30 @@ final class GlueReader {
                 List.copyOf(arounds), List.copyOf(observers), List.copyOf(tags), List.copyOf(localGlue), localTags);
     }
 
+    /**
+     * @param type a class
+     * @return whether it, or a class nested in it, declares glue: a step, around, observer or converter method
+     */
+    boolean declaresGlue(TypeElement type) {
+        List<TypeElement> types = new ArrayList<>();
+        collectTypes(type, types);
+        for (TypeElement candidate : types) {
+            for (ExecutableElement method : ElementFilter.methodsIn(candidate.getEnclosedElements())) {
+                List<Map<String, Object>> bindings = new ArrayList<>();
+                for (AnnotationMirror annotation : method.getAnnotationMirrors()) {
+                    collect(STEP, annotation, bindings);
+                    collect(AROUND, annotation, bindings);
+                }
+                if (!bindings.isEmpty() || annotation(method, OBSERVER) != null
+                        || annotation(method, PARAMETER_TYPE) != null || annotation(method, DATA_TABLE_TYPE) != null
+                        || annotation(method, DOC_STRING_TYPE) != null || annotation(method, DEFAULT_CONVERTER) != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** An {@code @Observer} method, or {@code null} when it cannot observe, which is reported. */
     private @Nullable GlueObserver observer(TypeElement owner, ExecutableElement method, AnnotationMirror observer) {
         List<? extends VariableElement> parameters = method.getParameters();

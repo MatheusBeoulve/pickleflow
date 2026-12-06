@@ -138,7 +138,7 @@ public final class Launcher {
      * node does. Those nodes are the ones directly in a container that continues past its children, such as the
      * features and scenarios, each counted by its last run: a step failing before a retry of its scenario passes, or a
      * scenario stopping at a failing step, counts as its scenario does. The failure then names them in the plan's
-     * order, with the first one's failure as its cause.</p>
+     * order, the first twenty and how many more, with the first one's failure as its cause.</p>
      *
      * @return how the run ended
      * @throws IllegalArgumentException as {@link Engine#run} does, for a plan it cannot run
@@ -200,6 +200,9 @@ public final class Launcher {
     /** The last result of each independent node, by id, and the run's outcome from them. */
     private static final class Outcomes implements EventListener {
 
+        /** How many of the failed or pending nodes the run's failure names; it counts the others. */
+        private static final int NAMED = 20;
+
         private final Set<String> independent;
         private final Map<String, Completed> last = new HashMap<>();
 
@@ -223,9 +226,13 @@ public final class Launcher {
                         .filter(completed -> completed != null && completed.result().status() == status)
                         .toList();
                 if (!ended.isEmpty()) {
+                    List<String> names = new ArrayList<>(ended.stream().limit(NAMED).map(Outcomes::name).toList());
+                    if (ended.size() > NAMED) {
+                        names.add("and " + (ended.size() - NAMED) + " more");
+                    }
                     String message = ended.size() + (ended.size() == 1 ? " node " : " nodes ")
                             + (status == Status.FAILED ? "failed: " : ended.size() == 1 ? "is pending: " : "are pending: ")
-                            + String.join(", ", ended.stream().map(Outcomes::name).toList());
+                            + String.join(", ", names);
                     Throwable cause = ended.get(0).result().failure();
                     Throwable failure = status == Status.FAILED ? new AssertionError(message, cause)
                             : new PendingException(message, cause);

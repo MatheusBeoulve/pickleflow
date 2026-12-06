@@ -12,6 +12,7 @@ import io.pickleflow.runtime.InterpolatingResolvers;
 import io.pickleflow.runtime.Launcher;
 import org.jspecify.annotations.Nullable;
 
+import javax.annotation.processing.Processor;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
@@ -49,6 +50,8 @@ final class Compilation {
     private final Map<String, String> features = new LinkedHashMap<>();
     private final List<String> options = new ArrayList<>();
     private final List<Path> dependencies = new ArrayList<>();
+    private final List<Path> ahead = new ArrayList<>();
+    private final List<Processor> processors = new ArrayList<>();
     private Path classes;
     private final List<Diagnostic<? extends JavaFileObject>> diagnostics = new ArrayList<>();
     private boolean success;
@@ -94,6 +97,18 @@ final class Compilation {
         return this;
     }
 
+    /** Puts {@code entry} on the run's class path ahead of the compilation's classes, as another jar may be. */
+    Compilation aheadOnClassPath(Path entry) {
+        ahead.add(entry);
+        return this;
+    }
+
+    /** Runs {@code processor} along with PickleFlow's, before it. */
+    Compilation processor(Processor processor) {
+        processors.add(processor);
+        return this;
+    }
+
     Compilation option(String option) {
         options.add(option);
         return this;
@@ -131,7 +146,9 @@ final class Compilation {
                 arguments.addAll(options);
                 JavaCompiler.CompilationTask task = javac.getTask(null, fileManager, collector, arguments, null,
                         fileManager.getJavaFileObjectsFromPaths(files));
-                task.setProcessors(List.of(new PickleFlowProcessor()));
+                List<Processor> all = new ArrayList<>(processors);
+                all.add(new PickleFlowProcessor());
+                task.setProcessors(all);
                 success = task.call();
             }
             diagnostics.addAll(collector.getDiagnostics());
@@ -192,6 +209,9 @@ final class Compilation {
     ClassLoader loader() {
         try {
             List<URL> urls = new ArrayList<>();
+            for (Path entry : ahead) {
+                urls.add(entry.toUri().toURL());
+            }
             urls.add(classes().toUri().toURL());
             for (Path dependency : dependencies) {
                 urls.add(dependency.toUri().toURL());

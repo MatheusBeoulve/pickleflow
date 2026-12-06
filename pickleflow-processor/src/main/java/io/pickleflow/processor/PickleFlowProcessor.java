@@ -25,6 +25,7 @@ import javax.annotation.processing.Processor;
 import javax.annotation.processing.RoundEnvironment;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.util.ElementFilter;
 import javax.tools.Diagnostic.Kind;
 import javax.tools.FileObject;
 import javax.tools.JavaFileObject;
@@ -80,6 +81,9 @@ import java.util.TreeSet;
  * {@code FeatureSource} reads have no text: their tags are checked on the model, and their unmatched steps warned
  * of.</p>
  *
+ * <p>The glue is read in the first round of annotation processing: glue another processor generates later is warned
+ * of, not bound, since the specifications bind the glue of all features at once.</p>
+ *
  * <p>A specification is in the package of its file's directory (each name made a Java identifier), named after its
  * file, such as {@code features.CheckoutSpecification} for {@code features/checkout.feature}.</p>
  */
@@ -114,7 +118,11 @@ public final class PickleFlowProcessor extends AbstractProcessor {
 
     @Override
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
-        if (done || round.processingOver()) {
+        if (round.processingOver()) {
+            return false;
+        }
+        if (done) {
+            warnOfLaterGlue(round);
             return false;
         }
         done = true;
@@ -128,6 +136,22 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             messager.printMessage(Kind.ERROR, "PickleFlow failed: " + e + stackTop(e));
         }
         return false;
+    }
+
+    /**
+     * Warns of glue another annotation processor generated in a round after the first, which PickleFlow read the glue
+     * in: the specifications bind the glue of all features at once, so they cannot wait for more.
+     */
+    private void warnOfLaterGlue(RoundEnvironment round) {
+        GlueReader reader = new GlueReader(processingEnv.getElementUtils(), processingEnv.getTypeUtils(),
+                processingEnv.getMessager());
+        for (TypeElement type : ElementFilter.typesIn(round.getRootElements())) {
+            if (reader.declaresGlue(type)) {
+                processingEnv.getMessager().printMessage(Kind.WARNING, "PickleFlow: " + type.getQualifiedName()
+                        + " is glue another annotation processor generated after PickleFlow read the glue, in the "
+                        + "first round of annotation processing; its methods bind no step", type);
+            }
+        }
     }
 
     private void generate(RoundEnvironment round, Messager messager) {

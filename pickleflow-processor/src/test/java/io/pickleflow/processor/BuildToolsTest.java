@@ -72,6 +72,22 @@ class BuildToolsTest {
     }
 
     @Test
+    void aFeatureAnotherClassPathEntryAlsoHoldsIsCheckedAgainstItsOwnCopy() throws IOException {
+        Path other = directory.resolve("other");
+        Files.createDirectories(other.resolve("features"));
+        Files.writeString(other.resolve("features/shop.feature"), "Feature: Someone else's\n", StandardCharsets.UTF_8);
+        Compilation compilation = new Compilation(directory)
+                .source("shop.Steps", STEPS)
+                .feature("features/shop.feature", FEATURE)
+                .aheadOnClassPath(other)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("step");
+    }
+
+    @Test
     void aFeatureTheRunCannotReadIsNotChecked() throws IOException {
         Compilation compilation = new Compilation(directory)
                 .source("shop.Steps", STEPS)

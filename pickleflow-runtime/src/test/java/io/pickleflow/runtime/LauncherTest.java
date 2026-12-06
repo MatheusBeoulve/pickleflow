@@ -38,6 +38,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -286,6 +287,26 @@ class LauncherTest {
         assertThat(result.failure()).isInstanceOf(AssertionError.class)
                 .hasMessage("2 nodes failed: refund (refund), add (add)")
                 .hasRootCauseMessage("refund broke");
+    }
+
+    @Test
+    void aRunWithManyFailuresNamesTheFirstTwentyAndCountsTheRest() {
+        List<Container> scenarios = new ArrayList<>();
+        for (int i = 0; i < 25; i++) {
+            scenarios.add(scenario("s" + i, fail("broke " + i)));
+        }
+
+        Result result = Launcher.builder(engine, objects, resolvers)
+                .specifications(List.of(specification(List.of(),
+                        feature("checkout", scenarios.toArray(Container[]::new)))))
+                .build()
+                .run();
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.failure()).hasMessage("25 nodes failed: " + String.join(", ",
+                        IntStream.range(0, 20).mapToObj(i -> "s" + i + " (s" + i + ")").toList())
+                        + ", and 5 more")
+                .hasRootCauseMessage("broke 0");
     }
 
     @Test
