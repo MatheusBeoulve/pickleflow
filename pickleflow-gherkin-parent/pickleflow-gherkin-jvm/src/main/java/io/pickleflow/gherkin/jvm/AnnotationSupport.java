@@ -1,7 +1,9 @@
 package io.pickleflow.gherkin.jvm;
 
 import io.pickleflow.annotation.api.AliasFor;
+import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.Meta;
+import io.pickleflow.gherkin.model.tag.TagType;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.Annotation;
@@ -14,12 +16,11 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.function.Function;
 
 /**
  * The annotation reflection the tag types need: the attributes an annotation type declares, the {@link Meta @Meta}
@@ -28,9 +29,97 @@ import java.util.Set;
  */
 final class AnnotationSupport {
 
-    /** Annotations that are never meta-annotation carriers. */
-    private static final Set<Class<? extends Annotation>> NOT_CARRIERS =
-            Set.of(Deprecated.class, FunctionalInterface.class, SafeVarargs.class);
+    /** Reflection backend for {@link TagTypeReader}. */
+    static final TagTypeReader.AnnotationModel<Class<? extends Annotation>, Annotation> REFLECTION_MODEL =
+            new TagTypeReader.AnnotationModel<>() {
+                @Override
+                public String binaryName(Class<? extends Annotation> type) {
+                    return type.getName();
+                }
+
+                @Override
+                public String simpleName(Class<? extends Annotation> type) {
+                    return type.getSimpleName();
+                }
+
+                @Override
+                public List<Annotation> directAnnotations(Class<? extends Annotation> type) {
+                    return List.of(type.getDeclaredAnnotations());
+                }
+
+                @Override
+                @SuppressWarnings("unchecked")
+                public @Nullable Annotation directAnnotation(Class<? extends Annotation> type, String fqn) {
+                    try {
+                        Class<? extends Annotation> annClass = (Class<? extends Annotation>) Class.forName(
+                                fqn, false, type.getClassLoader());
+                        return type.getDeclaredAnnotation(annClass);
+                    } catch (ClassNotFoundException | ClassCastException e) {
+                        return null;
+                    }
+                }
+
+                @Override
+                public String annotationName(Annotation usage) {
+                    return usage.annotationType().getName();
+                }
+
+                @Override
+                public Class<? extends Annotation> annotationType(Annotation usage) {
+                    return usage.annotationType();
+                }
+
+                @Override
+                public Map<String, Object> annotationValues(Annotation usage) {
+                    return toMap(usage);
+                }
+
+                @Override
+                public List<TagTypeReader.Member> attributes(Class<? extends Annotation> type) {
+                    List<Attribute> attrs = AnnotationSupport.attributes(type);
+                    List<TagTypeReader.Member> members = new ArrayList<>(attrs.size());
+                    for (Attribute attr : attrs) {
+                        AliasFor alias = attr.accessor().getAnnotation(AliasFor.class);
+                        TagTypeReader.AliasMeta aliasMeta = alias != null
+                                ? new TagTypeReader.AliasMeta(alias.annotation().getName(), alias.attribute())
+                                : null;
+                        Object def = attr.defaultValue();
+                        members.add(new TagTypeReader.Member(attr.name(), attr.accessor().toString(),
+                                def, def != null, aliasMeta));
+                    }
+                    return members;
+                }
+
+                @Override
+                public AttributeType attributeType(Class<? extends Annotation> type,
+                                                   TagTypeReader.Member member,
+                                                   Function<Class<? extends Annotation>, TagType> nestedTagType) {
+                    Attribute attr = Objects.requireNonNull(attribute(type, member.name()), member.name());
+                    return TagTypes.attributeType(attr.type());
+                }
+
+                @Override
+                public @Nullable Object plainValue(@Nullable Object rawValue) {
+                    return TagTypes.plain(rawValue);
+                }
+
+                @Override
+                public boolean isDirectlyDeprecated(Class<? extends Annotation> type) {
+                    return type.isAnnotationPresent(Deprecated.class);
+                }
+
+                @Override
+                public void validateMetaOverrideType(Class<? extends Annotation> type,
+                                                     TagTypeReader.Member member,
+                                                     String targetMetaAttr,
+                                                     Class<?> expectedType) {
+                    Attribute attr = Objects.requireNonNull(attribute(type, member.name()), member.name());
+                    if (attr.type() != expectedType) {
+                        throw new IllegalStateException("@AliasFor on " + member.description() + " must return "
+                                + expectedType.getName() + " to override @Meta." + targetMetaAttr);
+                    }
+                }
+            };
 
     /** One attribute of an annotation type. */
     record Attribute(String name, Class<?> type, @Nullable Object defaultValue, Method accessor) {}
@@ -83,7 +172,7 @@ final class AnnotationSupport {
 
     /** Whether {@code type} carries {@code @Meta}, directly or through composed annotations. */
     static boolean isMeta(Class<? extends Annotation> type) {
-        return depth(type, new HashSet<>()) != Integer.MAX_VALUE;
+        return TagTypeReader.isMeta(REFLECTION_MODEL, type);
     }
 
     /**
@@ -92,84 +181,7 @@ final class AnnotationSupport {
      * carries none.
      */
     static @Nullable Map<String, Object> meta(Class<? extends Annotation> type) {
-        return meta(type, new HashSet<>());
-    }
-
-    private static @Nullable Map<String, Object> meta(Class<? extends Annotation> type,
-                                                      Set<Class<?>> visiting) {
-        Meta direct = type.getDeclaredAnnotation(Meta.class);
-        if (direct != null) {
-            return toMap(direct);
-        }
-        if (!visiting.add(type)) {
-            return null;
-        }
-        Map<String, Object> nearest = null;
-        int nearestDepth = Integer.MAX_VALUE;
-        for (Annotation carrier : type.getDeclaredAnnotations()) {
-            Class<? extends Annotation> carrierType = carrier.annotationType();
-            if (isBuiltIn(carrierType)) {
-                continue;
-            }
-            int depth = depth(carrierType, new HashSet<>(visiting));
-            if (depth < nearestDepth) {
-                Map<String, Object> merged = meta(carrierType, new HashSet<>(visiting));
-                if (merged != null) {
-                    nearestDepth = depth;
-                    nearest = override(merged, carrier);
-                }
-            }
-        }
-        return nearest;
-    }
-
-    private static int depth(Class<? extends Annotation> type, Set<Class<?>> visiting) {
-        if (type.isAnnotationPresent(Meta.class)) {
-            return 0;
-        }
-        if (!visiting.add(type)) {
-            return Integer.MAX_VALUE;
-        }
-        int best = Integer.MAX_VALUE;
-        for (Annotation carrier : type.getDeclaredAnnotations()) {
-            Class<? extends Annotation> carrierType = carrier.annotationType();
-            if (!isBuiltIn(carrierType)) {
-                int below = depth(carrierType, visiting);
-                if (below != Integer.MAX_VALUE) {
-                    best = Math.min(best, below + 1);
-                }
-            }
-        }
-        return best;
-    }
-
-    private static Map<String, Object> override(Map<String, Object> meta, Annotation use) {
-        Map<String, Object> result = new LinkedHashMap<>(meta);
-        for (Attribute attribute : attributes(use.annotationType())) {
-            AliasFor alias = attribute.accessor().getAnnotation(AliasFor.class);
-            if (alias == null || alias.annotation() != Meta.class) {
-                continue;
-            }
-            String target = alias.attribute().isEmpty() ? attribute.name() : alias.attribute();
-            Attribute metaAttribute = attribute(Meta.class, target);
-            if (metaAttribute == null) {
-                throw new IllegalStateException("@AliasFor on " + attribute.accessor()
-                        + " references unknown attribute '" + target + "' of @" + Meta.class.getName());
-            }
-            if (metaAttribute.type() != attribute.type()) {
-                throw new IllegalStateException("@AliasFor on " + attribute.accessor() + " must return "
-                        + metaAttribute.type().getName() + " to override @Meta." + target);
-            }
-            Object value = read(attribute, use);
-            if (attribute.defaultValue() == null || !Objects.deepEquals(value, attribute.defaultValue())) {
-                result.put(target, value);
-            }
-        }
-        return result;
-    }
-
-    private static boolean isBuiltIn(Class<? extends Annotation> type) {
-        return type.getName().startsWith("java.lang.annotation.") || NOT_CARRIERS.contains(type);
+        return TagTypeReader.meta(REFLECTION_MODEL, type);
     }
 
     /**

@@ -136,6 +136,19 @@ public abstract class TagTypeReaderContract {
     @Retention(RetentionPolicy.RUNTIME)
     public @interface Composed {}
 
+    /** A {@code @Meta} with non-empty description overridden only when non-default. */
+    @Meta(description = "inherited description")
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface DescribedCarrier {
+        @AliasFor(annotation = Meta.class, attribute = "description")
+        String summary() default "";
+    }
+
+    /** Leaves {@code summary()} at default, preserving {@code "inherited description"}. */
+    @DescribedCarrier
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface ComposedDefaultPreserved {}
+
     private static final List<MetaTarget> ALL = List.of(MetaTarget.values());
 
     private static final TagType ISSUE = new TagType(Issue.class.getName(), "Issue", List.of(), "", ALL, false, "",
@@ -219,5 +232,6 @@ public abstract class TagTypeReaderContract {
                 "", List.of(TagAttribute.of("alias", AttributeType.of(AttributeType.Kind.STRING), ""))));
         assertThat(read(Composed.class)).isEqualTo(new TagType(Composed.class.getName(), "CustomNamed", List.of(), "",
                 ALL, false, "", List.of()));
+        assertThat(read(ComposedDefaultPreserved.class).description()).isEqualTo("inherited description");
     }
 }

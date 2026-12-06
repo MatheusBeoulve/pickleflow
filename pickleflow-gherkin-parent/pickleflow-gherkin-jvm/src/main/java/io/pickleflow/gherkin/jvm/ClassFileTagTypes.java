@@ -13,12 +13,10 @@ import io.github.classgraph.FieldInfo;
 import io.github.classgraph.MethodInfo;
 import io.github.classgraph.ScanResult;
 import io.github.classgraph.TypeSignature;
+import io.pickleflow.annotation.api.AliasFor;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.Meta;
-import io.pickleflow.gherkin.model.tag.MetaTarget;
-import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
-import io.pickleflow.annotation.api.AliasFor;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Array;
@@ -28,7 +26,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -36,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Reads {@link TagType}s from class files, without loading or initializing any class: what a language server does with
@@ -52,9 +50,6 @@ import java.util.Set;
 public final class ClassFileTagTypes {
 
     private static final String META = Meta.class.getName();
-    private static final String ALIAS_FOR = AliasFor.class.getName();
-    private static final Set<String> NOT_CARRIERS = Set.of(Deprecated.class.getName(),
-            FunctionalInterface.class.getName(), SafeVarargs.class.getName());
 
     private final Map<String, TagType> byClass;
     private final Map<String, String> unreadable;
@@ -118,8 +113,11 @@ public final class ClassFileTagTypes {
             List<ClassInfo> found = new ArrayList<>(result.getClassesWithAnnotation(META).getAnnotations());
             found.sort(Comparator.comparing(ClassInfo::getName));
             for (ClassInfo info : found) {
+                if (info.isPrivate()) {
+                    continue;
+                }
                 try {
-                    if (reader.meta(info, new HashSet<>()) != null) {
+                    if (TagTypeReader.isMeta(reader, info)) {
                         byClass.put(info.getName(), reader.tagType(info));
                     }
                 } catch (RuntimeException e) {
@@ -162,7 +160,7 @@ public final class ClassFileTagTypes {
         return Optional.ofNullable(byClass.get(Objects.requireNonNull(className, "className")));
     }
 
-    private static final class Reader {
+    private static final class Reader implements TagTypeReader.AnnotationModel<ClassInfo, AnnotationInfo> {
 
         private final Map<String, TagType> types = new HashMap<>();
 
@@ -171,132 +169,136 @@ public final class ClassFileTagTypes {
             if (known != null) {
                 return known;
             }
-            Map<String, Object> meta = meta(info, new HashSet<>());
-            String value = meta != null ? (String) meta.getOrDefault("value", "") : "";
-            String name = value.isBlank() ? info.getSimpleName() : value.strip();
-            List<String> aliases = new ArrayList<>();
-            if (meta != null) {
-                for (Object alias : (Object[]) meta.getOrDefault("aliases", new Object[0])) {
-                    if (!((String) alias).isBlank()) {
-                        aliases.add(((String) alias).strip());
-                    }
-                }
-            }
-            List<MetaTarget> targets = new ArrayList<>();
-            if (meta != null && meta.get("targets") instanceof Object[] written) {
-                for (Object target : written) {
-                    targets.add(MetaTarget.valueOf(((AnnotationEnumValue) target).getValueName()));
-                }
-            } else {
-                targets.addAll(List.of(MetaTarget.values()));
-            }
-            Map<String, Object> defaults = new HashMap<>();
-            for (AnnotationParameterValue parameter : info.getAnnotationDefaultParameterValues()) {
-                defaults.put(parameter.getName(), parameter.getValue());
-            }
-            List<MethodInfo> methods = new ArrayList<>(info.getDeclaredMethodInfo());
-            methods.removeIf(method -> method.isStatic() || method.isSynthetic()
-                    || method.getParameterInfo().length > 0 || method.getName().startsWith("<"));
-            methods.sort(Comparator.comparing(MethodInfo::getName));
-            List<TagAttribute> attributes = new ArrayList<>();
-            for (MethodInfo method : methods) {
-                AttributeType type = attributeType(method.getTypeSignatureOrTypeDescriptor().getResultType());
-                Object defaultValue = defaults.containsKey(method.getName()) ? plain(defaults.get(method.getName()))
-                        : null;
-                attributes.add(new TagAttribute(method.getName(), type, defaultValue, aliases(info, methods,
-                        method.getName())));
-            }
-            String deprecatedReason = meta != null ? (String) meta.getOrDefault("deprecatedReason", "") : "";
-            if (deprecatedReason.isEmpty() && info.getAnnotationInfo().directOnly().get(Deprecated.class.getName()) != null) {
-                deprecatedReason = "Deprecated";
-            }
-            TagType type = new TagType(info.getName(), name, aliases,
-                    meta != null ? (String) meta.getOrDefault("description", "") : "", targets,
-                    meta != null && (Boolean) meta.getOrDefault("repeatable", false),
-                    deprecatedReason, attributes);
+            TagType type = TagTypeReader.read(this, info, this::tagType);
             types.put(info.getName(), type);
             return type;
         }
 
-        /**
-         * The {@code @Meta} values of {@code info}: its own {@code @Meta}, else the nearest composed annotation's, with
-         * that annotation's {@code @AliasFor} overrides applied; {@code null} when it carries none.
-         */
-        @Nullable Map<String, Object> meta(ClassInfo info, Set<String> visiting) {
-            AnnotationInfo direct = direct(info, META);
-            if (direct != null) {
-                return values(direct);
-            }
-            if (!visiting.add(info.getName())) {
-                return null;
-            }
-            Map<String, Object> nearest = null;
-            int nearestDepth = Integer.MAX_VALUE;
-            for (AnnotationInfo carrier : info.getAnnotationInfo().directOnly()) {
-                ClassInfo carrierInfo = carrier.getClassInfo();
-                if (carrierInfo == null || isBuiltIn(carrier.getName())) {
-                    continue;
-                }
-                int depth = depth(carrierInfo, new HashSet<>(visiting));
-                if (depth < nearestDepth) {
-                    Map<String, Object> merged = meta(carrierInfo, new HashSet<>(visiting));
-                    if (merged != null) {
-                        nearestDepth = depth;
-                        nearest = override(new LinkedHashMap<>(merged), carrierInfo, carrier);
-                    }
-                }
-            }
-            return nearest;
+        @Override
+        public String binaryName(ClassInfo type) {
+            return type.getName();
         }
 
-        /** Meta-annotation hops from {@code info} to a {@code @Meta}; {@code MAX_VALUE} when there is none. */
-        private int depth(ClassInfo info, Set<String> visiting) {
-            if (direct(info, META) != null) {
-                return 0;
-            }
-            if (!visiting.add(info.getName())) {
-                return Integer.MAX_VALUE;
-            }
-            int best = Integer.MAX_VALUE;
-            for (AnnotationInfo carrier : info.getAnnotationInfo().directOnly()) {
-                ClassInfo carrierInfo = carrier.getClassInfo();
-                if (carrierInfo != null && !isBuiltIn(carrier.getName())) {
-                    int below = depth(carrierInfo, visiting);
-                    if (below != Integer.MAX_VALUE) {
-                        best = Math.min(best, below + 1);
-                    }
-                }
-            }
-            return best;
+        @Override
+        public String simpleName(ClassInfo type) {
+            return type.getSimpleName();
         }
 
-        /** Applies the {@code @AliasFor(annotation = Meta.class)} attributes of a composed annotation's use. */
-        private Map<String, Object> override(Map<String, Object> meta, ClassInfo composed, AnnotationInfo use) {
-            Map<String, Object> given = values(use);
-            for (MethodInfo method : composed.getDeclaredMethodInfo()) {
-                AnnotationInfo alias = method.getAnnotationInfo(ALIAS_FOR);
-                if (alias == null) {
-                    continue;
-                }
-                Map<String, Object> aliasValues = values(alias);
-                Object target = aliasValues.get("annotation");
-                if (target instanceof AnnotationClassRef ref && ref.getName().equals(META)
-                        && given.containsKey(method.getName())) {
-                    String attribute = (String) aliasValues.getOrDefault("attribute", "");
-                    meta.put(attribute.isEmpty() ? method.getName() : attribute, given.get(method.getName()));
-                }
-            }
-            return meta;
+        @Override
+        public List<AnnotationInfo> directAnnotations(ClassInfo type) {
+            return type.getAnnotationInfo().directOnly();
         }
 
-        /** The annotation {@code name} declared on {@code info} itself (ClassGraph also lists meta-annotations). */
-        private static @Nullable AnnotationInfo direct(ClassInfo info, String name) {
-            for (AnnotationInfo annotation : info.getAnnotationInfo().directOnly()) {
-                if (annotation.getName().equals(name)) {
+        /** The annotation {@code fqn} declared on {@code type} itself (ClassGraph also lists meta-annotations). */
+        @Override
+        public @Nullable AnnotationInfo directAnnotation(ClassInfo type, String fqn) {
+            for (AnnotationInfo annotation : type.getAnnotationInfo().directOnly()) {
+                if (annotation.getName().equals(fqn)) {
                     return annotation;
                 }
             }
             return null;
+        }
+
+        @Override
+        public String annotationName(AnnotationInfo usage) {
+            return usage.getName();
+        }
+
+        @Override
+        public @Nullable ClassInfo annotationType(AnnotationInfo usage) {
+            return usage.getClassInfo();
+        }
+
+        @Override
+        public Map<String, Object> annotationValues(AnnotationInfo usage) {
+            return values(usage);
+        }
+
+        @Override
+        public List<TagTypeReader.Member> attributes(ClassInfo type) {
+            Map<String, Object> defaults = new HashMap<>();
+            for (AnnotationParameterValue parameter : type.getAnnotationDefaultParameterValues()) {
+                defaults.put(parameter.getName(), parameter.getValue());
+            }
+            List<MethodInfo> methods = new ArrayList<>(type.getDeclaredMethodInfo());
+            methods.removeIf(method -> method.isStatic() || method.isSynthetic()
+                    || method.getParameterInfo().length > 0 || method.getName().startsWith("<"));
+            methods.sort(Comparator.comparing(MethodInfo::getName));
+            List<TagTypeReader.Member> members = new ArrayList<>(methods.size());
+            for (MethodInfo method : methods) {
+                AnnotationInfo alias = method.getAnnotationInfo(TagTypeReader.ALIAS_FOR);
+                TagTypeReader.AliasMeta aliasMeta = null;
+                if (alias != null) {
+                    Map<String, Object> aliasValues = values(alias);
+                    String targetAnnotation = aliasValues.get("annotation") instanceof AnnotationClassRef ref
+                            ? ref.getName() : "";
+                    String targetAttribute = aliasValues.get("attribute") instanceof String attr ? attr : "";
+                    aliasMeta = new TagTypeReader.AliasMeta(targetAnnotation, targetAttribute);
+                }
+                boolean hasDefault = defaults.containsKey(method.getName());
+                members.add(new TagTypeReader.Member(
+                        method.getName(),
+                        type.getName() + "." + method.getName() + "()",
+                        hasDefault ? defaults.get(method.getName()) : null,
+                        hasDefault,
+                        aliasMeta));
+            }
+            return members;
+        }
+
+        @Override
+        public AttributeType attributeType(ClassInfo type,
+                                           TagTypeReader.Member member,
+                                           Function<ClassInfo, TagType> nestedTagType) {
+            MethodInfo method = findMethod(type, member.name());
+            return attributeType(method.getTypeSignatureOrTypeDescriptor().getResultType(), nestedTagType);
+        }
+
+        @Override
+        public @Nullable Object plainValue(@Nullable Object rawValue) {
+            return plain(rawValue);
+        }
+
+        @Override
+        public boolean isDirectlyDeprecated(ClassInfo type) {
+            return directAnnotation(type, TagTypeReader.DEPRECATED) != null;
+        }
+
+        @Override
+        public void validateMetaOverrideType(ClassInfo type,
+                                             TagTypeReader.Member member,
+                                             String targetMetaAttr,
+                                             Class<?> expectedType) {
+            MethodInfo method = findMethod(type, member.name());
+            TypeSignature signature = method.getTypeSignatureOrTypeDescriptor().getResultType();
+            if (!matchesType(signature, expectedType)) {
+                throw new IllegalStateException("@AliasFor on " + member.description() + " must return "
+                        + expectedType.getName() + " to override @Meta." + targetMetaAttr);
+            }
+        }
+
+        private static MethodInfo findMethod(ClassInfo type, String name) {
+            for (MethodInfo method : type.getDeclaredMethodInfo()) {
+                if (!method.isStatic() && !method.isSynthetic() && method.getParameterInfo().length == 0
+                        && method.getName().equals(name)) {
+                    return method;
+                }
+            }
+            throw new IllegalStateException("Missing attribute method '" + name + "' on " + type.getName());
+        }
+
+        private static boolean matchesType(TypeSignature signature, Class<?> expectedType) {
+            if (expectedType.isArray()) {
+                return signature instanceof ArrayTypeSignature array
+                        && matchesType(array.getElementTypeSignature(), expectedType.getComponentType());
+            }
+            if (expectedType.isPrimitive()) {
+                return signature instanceof BaseTypeSignature base
+                        && base.getTypeStr().equals(expectedType.getName());
+            }
+            return signature instanceof ClassRefTypeSignature ref
+                    && ref.getFullyQualifiedClassName().equals(expectedType.getName());
         }
 
         private static Map<String, Object> values(AnnotationInfo annotation) {
@@ -307,41 +309,10 @@ public final class ClassFileTagTypes {
             return values;
         }
 
-        private static boolean isBuiltIn(String name) {
-            return name.startsWith("java.lang.annotation.") || NOT_CARRIERS.contains(name);
-        }
-
-        /** The attributes of {@code info} that mirror {@code name} through {@code @AliasFor}, either way. */
-        private static List<String> aliases(ClassInfo info, List<MethodInfo> methods, String name) {
-            Set<String> aliases = new LinkedHashSet<>();
-            for (MethodInfo method : methods) {
-                AnnotationInfo alias = method.getAnnotationInfo(ALIAS_FOR);
-                if (alias == null) {
-                    continue;
-                }
-                Map<String, Object> values = values(alias);
-                Object target = values.get("annotation");
-                boolean intra = !(target instanceof AnnotationClassRef ref)
-                        || ref.getName().equals("java.lang.annotation.Annotation") || ref.getName().equals(info.getName());
-                if (!intra) {
-                    continue;
-                }
-                String attribute = (String) values.getOrDefault("attribute", "");
-                if (method.getName().equals(name)) {
-                    aliases.add(attribute);
-                } else if (attribute.equals(name)) {
-                    aliases.add(method.getName());
-                }
-            }
-            aliases.remove(name);
-            aliases.remove("");
-            return aliases.stream().sorted().toList();
-        }
-
-        private AttributeType attributeType(TypeSignature signature) {
+        private AttributeType attributeType(TypeSignature signature, Function<ClassInfo, TagType> nestedTagType) {
             return switch (signature) {
                 case ArrayTypeSignature array -> {
-                    AttributeType element = attributeType(array.getElementTypeSignature());
+                    AttributeType element = attributeType(array.getElementTypeSignature(), nestedTagType);
                     yield element.arrayOf();
                 }
                 case BaseTypeSignature base -> AttributeType.of(switch (base.getTypeStr()) {
@@ -355,12 +326,12 @@ public final class ClassFileTagTypes {
                     case "double" -> AttributeType.Kind.DOUBLE;
                     default -> throw new IllegalArgumentException("unsupported attribute type " + base.getTypeStr());
                 });
-                case ClassRefTypeSignature ref -> classType(ref);
+                case ClassRefTypeSignature ref -> classType(ref, nestedTagType);
                 default -> throw new IllegalArgumentException("unsupported attribute type " + signature);
             };
         }
 
-        private AttributeType classType(ClassRefTypeSignature ref) {
+        private AttributeType classType(ClassRefTypeSignature ref, Function<ClassInfo, TagType> nestedTagType) {
             String name = ref.getFullyQualifiedClassName();
             if (name.equals("java.lang.String")) {
                 return AttributeType.of(AttributeType.Kind.STRING);
@@ -380,7 +351,7 @@ public final class ClassFileTagTypes {
                 return AttributeType.enumOf(info.getSimpleName(), constants);
             }
             if (info.isAnnotation()) {
-                return AttributeType.tagOf(info.getSimpleName(), tagType(info));
+                return AttributeType.tagOf(info.getSimpleName(), nestedTagType.apply(info));
             }
             throw new IllegalArgumentException("unsupported attribute type " + name);
         }

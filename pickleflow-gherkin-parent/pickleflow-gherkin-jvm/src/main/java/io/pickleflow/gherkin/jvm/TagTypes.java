@@ -2,22 +2,17 @@ package io.pickleflow.gherkin.jvm;
 
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.Meta;
-import io.pickleflow.gherkin.model.tag.MetaTarget;
-import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.annotation.api.AliasFor;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Array;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Reads {@link TagType}s from loaded annotation classes, by reflection: what a {@link Meta @Meta} annotation (direct,
@@ -72,32 +67,7 @@ public final class TagTypes {
     }
 
     private static TagType read(Class<? extends Annotation> type) {
-        Map<String, Object> meta = AnnotationSupport.meta(type);
-        String value = meta != null ? (String) meta.getOrDefault("value", "") : "";
-        String name = value.isBlank() ? type.getSimpleName() : value.strip();
-        List<String> aliases = new ArrayList<>();
-        if (meta != null) {
-            for (String alias : (String[]) meta.getOrDefault("aliases", new String[0])) {
-                if (!alias.isBlank()) {
-                    aliases.add(alias.strip());
-                }
-            }
-        }
-        List<MetaTarget> targets = meta != null && meta.get("targets") instanceof MetaTarget[] declared
-                ? List.of(declared) : List.of(MetaTarget.values());
-        List<TagAttribute> attributes = new ArrayList<>();
-        for (AnnotationSupport.Attribute attribute : AnnotationSupport.attributes(type)) {
-            attributes.add(new TagAttribute(attribute.name(), attributeType(attribute.type()),
-                    plain(attribute.defaultValue()), aliases(type, attribute.name())));
-        }
-        String deprecatedReason = meta != null ? (String) meta.getOrDefault("deprecatedReason", "") : "";
-        if (deprecatedReason.isEmpty() && type.isAnnotationPresent(Deprecated.class)) {
-            deprecatedReason = "Deprecated";
-        }
-        return new TagType(type.getName(), name, aliases,
-                meta != null ? (String) meta.getOrDefault("description", "") : "", targets,
-                meta != null && (Boolean) meta.getOrDefault("repeatable", false),
-                deprecatedReason, attributes);
+        return TagTypeReader.read(AnnotationSupport.REFLECTION_MODEL, type, TagTypes::ofAnnotation);
     }
 
     @SuppressWarnings("unchecked")
@@ -165,23 +135,5 @@ public final class TagTypes {
             }
             default -> value;
         };
-    }
-
-    /** The attributes of {@code type} that mirror {@code name} through {@code @AliasFor}, either way. */
-    private static List<String> aliases(Class<? extends Annotation> type, String name) {
-        Set<String> aliases = new LinkedHashSet<>();
-        for (Method method : type.getDeclaredMethods()) {
-            AliasFor alias = method.getAnnotation(AliasFor.class);
-            if (alias == null || (alias.annotation() != Annotation.class && alias.annotation() != type)) {
-                continue;
-            }
-            if (method.getName().equals(name)) {
-                aliases.add(alias.attribute());
-            } else if (alias.attribute().equals(name)) {
-                aliases.add(method.getName());
-            }
-        }
-        aliases.remove(name);
-        return aliases.stream().sorted().toList();
     }
 }
