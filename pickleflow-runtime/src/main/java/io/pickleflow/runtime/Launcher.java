@@ -228,19 +228,11 @@ public final class Launcher {
                             + String.join(", ", ended.stream().map(Outcomes::name).toList());
                     Throwable cause = ended.get(0).result().failure();
                     Throwable failure = status == Status.FAILED ? new AssertionError(message, cause)
-                            : pending(message, cause);
+                            : new PendingException(message, cause);
                     return new Result(status, failure, run.duration());
                 }
             }
             return run;
-        }
-
-        private static PendingException pending(String message, @Nullable Throwable cause) {
-            PendingException pending = new PendingException(message);
-            if (cause != null) {
-                pending.initCause(cause);
-            }
-            return pending;
         }
 
         private static String name(Completed completed) {

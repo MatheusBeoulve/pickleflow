@@ -12,6 +12,6 @@ public enum Status {
     FAILED,
     /** It did not run, such as a step after a failing one, or a node a middleware did not proceed. */
     SKIPPED,
-    /** It is not implemented yet: it threw a {@link PendingException}. */
+    /** It is not implemented yet: it, or a child stopping it, threw a {@link PendingException}. */
     PENDING
 }

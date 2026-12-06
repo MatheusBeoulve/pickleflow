@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -156,8 +157,51 @@ class PlatformApiTest {
 
     @Test
     void aPendingExceptionSaysWhatIsMissing() {
-        assertThat(new PendingException()).hasMessage("not implemented yet");
-        assertThat(new PendingException("todo")).hasMessage("todo");
+        PendingException step = new PendingException("the refund step");
+
+        assertThat(new PendingException()).hasMessage("not implemented yet").hasNoCause();
+        assertThat(new PendingException("todo")).hasMessage("todo").hasNoCause();
+        assertThat(new PendingException("1 node is pending", step)).hasMessage("1 node is pending").hasCause(step);
+        assertThat(new PendingException("todo", null)).hasNoCause();
+    }
+
+    /** Glue observing the run, as an {@code @Observer} method's class would. */
+    static final class RunReport {
+        final List<String> seen = new ArrayList<>();
+    }
+
+    @Test
+    void runHooksAreTheRunWideAroundsAndObserversOfACompilation() throws Throwable {
+        Middleware timing = execution -> execution.proceed();
+        RunHooks hooks = new RunHooks() {
+            @Override
+            public List<Middleware> arounds() {
+                return List.of(timing);
+            }
+
+            @Override
+            public List<Function<Lifetime, EventListener>> observers() {
+                return List.of(lifetime -> {
+                    RunReport report = lifetime.getInstance(RunReport.class);
+                    return event -> report.seen.add(event.getClass().getSimpleName() + " "
+                            + event.node().descriptor().id());
+                });
+            }
+
+            @Override
+            public List<Class<?>> glue() {
+                return List.of(RunReport.class);
+            }
+        };
+        RunReport report = new RunReport();
+        Container run = pricingRun();
+
+        EventListener listener = hooks.observers().get(0).apply(new SingleObjectLifetime(report));
+        listener.on(new Started(run, 1, Instant.parse("2026-12-06T12:00:00Z")));
+
+        assertThat(hooks.arounds()).containsExactly(timing);
+        assertThat(hooks.glue()).containsExactly(RunReport.class);
+        assertThat(report.seen).containsExactly("Started " + run.descriptor().id());
     }
 
     @Test

@@ -6,9 +6,10 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * The run-wide hooks of a compilation, as the processor generates them: one implementation per compilation that
- * generates {@link ExecutableSpecification}s, listed for {@link java.util.ServiceLoader}. The runtime wraps the run's
- * children in the arounds, inside the run's lifetime, and makes the observers' listeners from that lifetime.
+ * The run-wide hooks of a compilation, as the processor generates them: at most one implementation per compilation,
+ * written when that compilation generates {@link ExecutableSpecification}s and has run hooks, listed for
+ * {@link java.util.ServiceLoader}. The runtime wraps the run's children in the arounds, inside the run's lifetime, and
+ * makes the observers' listeners from that lifetime; that lifetime holds the run's {@link Resolver}.
  *
  * <p>A hook reaching several compilations is listed by each of them as the same instance, which a run uses once.</p>
  *

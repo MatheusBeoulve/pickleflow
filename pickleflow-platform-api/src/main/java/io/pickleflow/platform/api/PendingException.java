@@ -1,5 +1,7 @@
 package io.pickleflow.platform.api;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Thrown by a step, or anything it calls, that is not implemented yet: the node ends {@link Status#PENDING} instead of
  * {@link Status#FAILED}, and under {@link OnChildFailure#STOP} the remaining steps of its scenario are skipped and the
@@ -23,5 +25,13 @@ public class PendingException extends RuntimeException {
      */
     public PendingException(String message) {
         super(message);
+    }
+
+    /**
+     * @param message what is missing
+     * @param cause   why, such as the pending step this one reports
+     */
+    public PendingException(String message, @Nullable Throwable cause) {
+        super(message, cause);
     }
 }

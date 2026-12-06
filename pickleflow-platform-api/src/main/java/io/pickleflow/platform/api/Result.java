@@ -11,7 +11,10 @@ import java.util.Objects;
  * @param status   how it ended
  * @param failure  what ended it: the failure for {@link Status#FAILED}, the {@link PendingException} for
  *                 {@link Status#PENDING}, and {@code null} for {@link Status#PASSED} and {@link Status#SKIPPED}
- * @param duration how long it took, non-negative
+ * @param duration how long it took, non-negative: for an attempt ({@link Finished}), from its {@link Started} to its
+ *                 end; for a node ({@link Completed}), from when it holds its constraints to when its policies are
+ *                 done, its attempts included, so that waiting for a {@link Lock} or {@link Permit} is no node's time;
+ *                 zero for a node that never started
  * @since 0.1.0
  */
 public record Result(Status status, @Nullable Throwable failure, Duration duration) {

@@ -14,6 +14,9 @@ public interface ExecutableSpecification {
     /**
      * @return the file's features, in declaration order, each a {@link Descriptor.Kind#FEATURE FEATURE}
      *         {@link Container}
+     * @throws IllegalStateException if the features cannot be what the feature file says now: a specification
+     *                               generated from a file's text throws it when the file it can read has changed since,
+     *                               rather than running the features as they were
      */
     List<Container> features();
 
