@@ -7,16 +7,19 @@ import java.util.List;
  *
  * <p>Running a node:</p>
  * <ol>
- *   <li>Take its {@link #constraints()}, in an order that is the same for every node, so no two nodes wait for each
- *       other. What an ancestor holds, its whole subtree holds: a {@link Permit} of a pool an ancestor holds a permit
- *       of, and a {@link Lock} on a resource an ancestor holds for {@link Lock.Access#WRITE WRITE}, or for
- *       {@link Lock.Access#READ READ} when the node only reads it, are held already, and nodes of that subtree
- *       declaring them are not kept apart from each other. A {@code WRITE} lock on a resource an ancestor holds for
- *       {@code READ} cannot be taken: the node ends {@link Status#FAILED} without an attempt.</li>
+ *   <li>When it declares {@link #constraints()} and no ancestor took any, take them together with those of all its
+ *       descendants, at once and in an order that is the same for every node: one {@link Lock} per resource, for
+ *       {@link Lock.Access#WRITE WRITE} if any of them writes it, else for {@link Lock.Access#READ READ}, and one
+ *       {@link Permit} per pool. Its descendants take none, and the children of every container in its subtree run
+ *       one after another, whatever their {@link Container#parallelism() parallelism}. So a node never waits for a
+ *       constraint while an ancestor holds one, and no two nodes wait for each other.</li>
  *   <li>Run its {@link #policies()}, outermost first, in the parent's lifetime, or for the root the one given to
  *       {@link Engine#run}. A policy decides when, whether and how many times the node runs: each
  *       {@link Execution#proceed()} it calls starts a new attempt, and returning without proceeding ends the node
- *       {@link Status#SKIPPED} with no attempt.</li>
+ *       {@link Status#SKIPPED} with no attempt. A node whose policies throw ends {@link Status#PENDING} for a
+ *       {@link PendingException}, else {@link Status#FAILED}; one whose policies return after an attempt ends as its
+ *       last attempt did, or {@link Status#PASSED} when that attempt failed or was pending: a policy returning
+ *       normally has dealt with it.</li>
  *   <li>For each attempt: publish {@link Started}; open a lifetime of the {@link Descriptor#scope() scope}, when the
  *       node has one, from the enclosing lifetime; run its {@link #arounds()}, outermost first, in that lifetime (or
  *       the nearest enclosing one when the node opens none), around its children or {@link Leaf#action() action};
@@ -24,8 +27,8 @@ import java.util.List;
  *       {@link Execution#proceed()} throwing {@link IllegalStateException}; returning without proceeding ends the
  *       attempt {@link Status#SKIPPED}, its children {@link Status#SKIPPED} with no attempt.</li>
  *   <li>Publish {@link Completed} once, with how the node ended after its policies, then release its
- *       {@link #constraints()}. A node that never started, because a constraint could not be taken, a policy did not
- *       proceed or a sibling stopped it, gets this event alone.</li>
+ *       {@link #constraints()}. A node that never started, because a policy or an around did not proceed, a sibling
+ *       stopped it, or the run was interrupted, gets this event alone, as do the nodes in it.</li>
  * </ol>
  *
  * @since 0.1.0

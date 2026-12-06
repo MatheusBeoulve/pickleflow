@@ -1,0 +1,724 @@
+package io.pickleflow.runtime;
+
+import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.platform.api.Action;
+import io.pickleflow.platform.api.Completed;
+import io.pickleflow.platform.api.Constraint;
+import io.pickleflow.platform.api.Container;
+import io.pickleflow.platform.api.Descriptor;
+import io.pickleflow.platform.api.Event;
+import io.pickleflow.platform.api.EventListener;
+import io.pickleflow.platform.api.Finished;
+import io.pickleflow.platform.api.Leaf;
+import io.pickleflow.platform.api.Lock;
+import io.pickleflow.platform.api.Middleware;
+import io.pickleflow.platform.api.Node;
+import io.pickleflow.platform.api.OnChildFailure;
+import io.pickleflow.platform.api.PendingException;
+import io.pickleflow.platform.api.Permit;
+import io.pickleflow.platform.api.Resolver;
+import io.pickleflow.platform.api.Result;
+import io.pickleflow.platform.api.Started;
+import io.pickleflow.platform.api.Status;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * {@link DefaultEngine} against the contract of {@link Node} and {@link io.pickleflow.platform.api.Engine#run}: one or
+ * more tests per rule.
+ */
+@Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+class DefaultEngineTest {
+
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-06T12:00:00Z"), ZoneOffset.UTC);
+    private static final Action PASS = lifetime -> { };
+
+    private final Recorder events = new Recorder();
+    private final TestLifetime run = TestLifetime.root();
+    private final DefaultEngine engine = new DefaultEngine(DefaultEngineTest::resolver, 4, CLOCK);
+
+    @Nested
+    class Lifecycle {
+
+        @Test
+        void eachNodePublishesStartedAndFinishedPerAttemptThenCompletedOnce() {
+            Result result = engine.run(container("feature", "feature", 1, OnChildFailure.CONTINUE,
+                    container("scenario", "scenario", 1, OnChildFailure.STOP, leaf("step", PASS))), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+            assertThat(events.lines()).containsExactly(
+                    "started feature#1", "started scenario#1", "started step#1",
+                    "finished step#1 PASSED", "completed step PASSED x1",
+                    "finished scenario#1 PASSED", "completed scenario PASSED x1",
+                    "finished feature#1 PASSED", "completed feature PASSED x1");
+            assertThat(events.events()).allMatch(event -> event.timestamp().equals(CLOCK.instant()));
+        }
+
+        @Test
+        void aNodeWithAScopeOpensItsLifetimeInTheEnclosingOneAndClosesItBeforeFinished() {
+            List<String> seen = Collections.synchronizedList(new ArrayList<>());
+            Action step = lifetime -> seen.add(((TestLifetime) lifetime).scope() + " "
+                    + lifetime.getInstance(Resolver.class).text("x"));
+
+            engine.run(container("feature", "feature", 1, OnChildFailure.CONTINUE,
+                    container("scenario", "scenario", 1, OnChildFailure.STOP,
+                            leaf("own", "step", step), leaf("none", null, step))), run, events);
+
+            assertThat(run.log()).containsExactly("open feature", "open scenario", "open step", "close step",
+                    "close scenario", "close feature");
+            assertThat(seen).as("a node opening no lifetime runs in the nearest, with that node's resolver")
+                    .containsExactly("step own:x", "scenario scenario:x");
+        }
+
+        @Test
+        void theRootRunsInTheGivenLifetimeAndMayHavePolicies() {
+            AtomicReference<@Nullable Lifetime> policyLifetime = new AtomicReference<>();
+            Middleware policy = execution -> {
+                policyLifetime.set(execution.lifetime());
+                execution.proceed();
+            };
+
+            Result result = engine.run(new Leaf(descriptor("root", null), List.of(policy), List.of(), List.of(), PASS),
+                    run, events);
+
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+            assertThat(policyLifetime.get()).isSameAs(run);
+            assertThat(run.log()).isEmpty();
+        }
+    }
+
+    @Nested
+    class Policies {
+
+        @Test
+        void eachProceedStartsAnAttemptNumberedFromOne() {
+            AtomicInteger calls = new AtomicInteger();
+            List<Integer> seenBefore = new ArrayList<>();
+            Middleware retry = execution -> {
+                for (int i = 0; ; i++) {
+                    seenBefore.add(execution.attempt());
+                    try {
+                        execution.proceed();
+                        return;
+                    } catch (AssertionError e) {
+                        if (i == 2) {
+                            throw e;
+                        }
+                    }
+                }
+            };
+            Action flaky = lifetime -> {
+                if (calls.incrementAndGet() == 1) {
+                    throw new AssertionError("flaky");
+                }
+            };
+
+            Result result = engine.run(withPolicies(leaf("step", flaky), retry), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+            assertThat(seenBefore).containsExactly(1, 2);
+            assertThat(events.lines()).containsExactly("started step#1", "finished step#1 FAILED",
+                    "started step#2", "finished step#2 PASSED", "completed step PASSED x2");
+        }
+
+        @Test
+        void returningWithoutProceedingSkipsTheNodeAndEverythingInIt() {
+            Middleware never = execution -> { };
+
+            Result result = engine.run(withPolicies(container("scenario", "scenario", 1, OnChildFailure.STOP,
+                    leaf("step", PASS)), never), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.SKIPPED);
+            assertThat(events.lines()).containsExactly("completed step SKIPPED x0", "completed scenario SKIPPED x0");
+            assertThat(run.log()).isEmpty();
+        }
+
+        @Test
+        void aPolicyReturningAfterAFailedAttemptHasDealtWithIt() {
+            Middleware allowFailure = execution -> {
+                try {
+                    execution.proceed();
+                } catch (AssertionError ignored) {
+                    // allowed to fail
+                }
+            };
+
+            Result result = engine.run(withPolicies(leaf("step", fail("no")), allowFailure), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+            assertThat(events.lines()).containsExactly("started step#1", "finished step#1 FAILED",
+                    "completed step PASSED x1");
+        }
+
+        @Test
+        void whatPoliciesThrowIsHowTheNodeEnds() {
+            Middleware timeout = execution -> {
+                execution.proceed();
+                throw new IllegalStateException("too slow");
+            };
+            Middleware pending = execution -> {
+                throw new PendingException("later");
+            };
+
+            Result failed = engine.run(withPolicies(leaf("slow", PASS), timeout), run, events);
+            Result notYet = engine.run(withPolicies(leaf("later", PASS), pending), run, events);
+
+            assertThat(failed.status()).isEqualTo(Status.FAILED);
+            assertThat(failed.failure()).hasMessage("too slow");
+            assertThat(notYet.status()).isEqualTo(Status.PENDING);
+            assertThat(notYet.failure()).isInstanceOf(PendingException.class);
+        }
+
+        @Test
+        void policiesRunOutermostFirstInTheParentsLifetime() {
+            List<String> order = Collections.synchronizedList(new ArrayList<>());
+            Middleware outer = execution -> {
+                order.add("outer in " + ((TestLifetime) execution.lifetime()).scope());
+                execution.proceed();
+            };
+            Middleware inner = execution -> {
+                order.add("inner in " + ((TestLifetime) execution.lifetime()).scope());
+                execution.proceed();
+            };
+
+            engine.run(container("feature", "feature", 1, OnChildFailure.CONTINUE,
+                    new Leaf(descriptor("step", "step"), List.of(outer, inner), List.of(), List.of(), PASS)),
+                    run, events);
+
+            assertThat(order).containsExactly("outer in feature", "inner in feature");
+        }
+    }
+
+    @Nested
+    class Arounds {
+
+        @Test
+        void aroundsRunOutermostFirstInsideTheAttemptsLifetime() {
+            List<String> order = Collections.synchronizedList(new ArrayList<>());
+            Middleware outer = execution -> {
+                order.add("outer in " + ((TestLifetime) execution.lifetime()).scope() + " #" + execution.attempt());
+                execution.proceed();
+            };
+            Middleware inner = execution -> {
+                order.add("inner in " + ((TestLifetime) execution.lifetime()).scope());
+                execution.proceed();
+            };
+
+            engine.run(new Leaf(descriptor("step", "step"), List.of(), List.of(outer, inner), List.of(),
+                    lifetime -> order.add("action")), run, events);
+
+            assertThat(order).containsExactly("outer in step #1", "inner in step", "action");
+        }
+
+        @Test
+        void proceedingTwiceFailsTheAttempt() {
+            Middleware twice = execution -> {
+                execution.proceed();
+                execution.proceed();
+            };
+
+            Result result = engine.run(withArounds(leaf("step", PASS), twice), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.FAILED);
+            assertThat(result.failure()).isInstanceOf(IllegalStateException.class).hasMessageContaining("twice");
+        }
+
+        @Test
+        void returningWithoutProceedingSkipsTheAttemptAndTheChildren() {
+            Middleware never = execution -> { };
+
+            Result result = engine.run(withArounds(container("scenario", "scenario", 1, OnChildFailure.STOP,
+                    leaf("step", PASS)), never), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.SKIPPED);
+            assertThat(events.lines()).containsExactly("started scenario#1", "completed step SKIPPED x0",
+                    "finished scenario#1 SKIPPED", "completed scenario SKIPPED x1");
+            assertThat(run.log()).as("the attempt still opened and closed its lifetime")
+                    .containsExactly("open scenario", "close scenario");
+        }
+    }
+
+    @Nested
+    class Failures {
+
+        @Test
+        void failuresAndPendingStepsEndTheirNodeAndNothingElse() {
+            Result result = engine.run(container("feature", null, 1, OnChildFailure.CONTINUE,
+                    leaf("assertion", fail("expected 90")), leaf("pending", lifetime -> {
+                        throw new PendingException();
+                    }), leaf("passing", PASS)), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+            assertThat(events.completed("assertion").result().failure()).isInstanceOf(AssertionError.class);
+            assertThat(events.completed("pending").result().status()).isEqualTo(Status.PENDING);
+            assertThat(events.completed("passing").result().status()).isEqualTo(Status.PASSED);
+        }
+
+        @Test
+        void aLifetimeFailingToCloseFailsAPassingAttemptAndIsSuppressedInAFailingOne() {
+            run.failClosing("step");
+
+            Result passing = engine.run(leaf("passing", "step", PASS), run, events);
+            Result failing = engine.run(leaf("failing", "step", fail("first")), run, events);
+
+            assertThat(passing.status()).isEqualTo(Status.FAILED);
+            assertThat(passing.failure()).hasMessage("closing step");
+            assertThat(failing.status()).isEqualTo(Status.FAILED);
+            assertThat(failing.failure()).hasMessage("first");
+            assertThat(failing.failure().getSuppressed()).extracting(Throwable::getMessage)
+                    .containsExactly("closing step");
+        }
+
+        @Test
+        void aFailingListenerChangesNothing() {
+            EventListener failing = event -> {
+                events.on(event);
+                throw new IllegalStateException("listener");
+            };
+
+            Result result = engine.run(container("scenario", null, 1, OnChildFailure.STOP, leaf("step", PASS)),
+                    run, failing);
+
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+            assertThat(events.lines()).hasSize(6);
+        }
+
+        @Test
+        void virtualMachineErrorsPropagate() {
+            assertThatThrownBy(() -> engine.run(leaf("step", lifetime -> {
+                throw new StackOverflowError("deep");
+            }), run, events)).isInstanceOf(StackOverflowError.class);
+        }
+    }
+
+    @Nested
+    class Children {
+
+        @Test
+        void stopSkipsTheRemainingChildrenAndFailsTheContainerWithTheFailure() {
+            AtomicReference<@Nullable Throwable> seenByAround = new AtomicReference<>();
+            Middleware around = execution -> {
+                try {
+                    execution.proceed();
+                } catch (Throwable e) {
+                    seenByAround.set(e);
+                    throw e;
+                }
+            };
+
+            Result result = engine.run(withArounds(container("scenario", null, 1, OnChildFailure.STOP,
+                    leaf("first", fail("broken")), leaf("second", PASS), leaf("third", PASS)), around), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.FAILED);
+            assertThat(result.failure()).hasMessage("broken").isSameAs(seenByAround.get());
+            assertThat(events.lines()).contains("completed second SKIPPED x0", "completed third SKIPPED x0")
+                    .doesNotContain("started second#1", "started third#1");
+        }
+
+        @Test
+        void stopWithAPendingChildEndsTheContainerPending() {
+            Result result = engine.run(container("scenario", null, 1, OnChildFailure.STOP,
+                    leaf("first", lifetime -> {
+                        throw new PendingException();
+                    }), leaf("second", PASS)), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.PENDING);
+            assertThat(events.completed("second").result().status()).isEqualTo(Status.SKIPPED);
+        }
+
+        @Test
+        void continueRunsEveryChildAndTheContainerPasses() {
+            Result result = engine.run(container("feature", null, 1, OnChildFailure.CONTINUE,
+                    leaf("first", fail("broken")), leaf("second", PASS)), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+            assertThat(events.completed("second").result().status()).isEqualTo(Status.PASSED);
+        }
+
+        @Test
+        void stopWithParallelChildrenLetsRunningOnesFinishAndSuppressesTheirFailures() {
+            CountDownLatch unstartedSkipped = new CountDownLatch(1);
+            EventListener listener = event -> {
+                events.on(event);
+                if (event instanceof Completed completed && completed.node().descriptor().id().equals("third")) {
+                    unstartedSkipped.countDown();
+                }
+            };
+            Action slowFailure = lifetime -> {
+                assertThat(unstartedSkipped.await(10, TimeUnit.SECONDS)).isTrue();
+                throw new AssertionError("later");
+            };
+
+            Result result = engine.run(container("scenario", null, 2, OnChildFailure.STOP,
+                    leaf("first", fail("first")), leaf("second", slowFailure), leaf("third", PASS)), run, listener);
+
+            assertThat(result.status()).isEqualTo(Status.FAILED);
+            assertThat(result.failure()).hasMessage("first");
+            assertThat(result.failure().getSuppressed()).extracting(Throwable::getMessage).containsExactly("later");
+            assertThat(events.completed("second").result().status()).as("a running child finishes")
+                    .isEqualTo(Status.FAILED);
+            assertThat(events.completed("third").attempts()).isZero();
+        }
+
+        @Test
+        void parallelismBoundsHowManyChildrenRunAtOnce() {
+            Concurrency concurrency = new Concurrency();
+            CyclicBarrier pairs = new CyclicBarrier(2);
+            Action step = lifetime -> concurrency.during(() -> pairs.await(10, TimeUnit.SECONDS));
+
+            Result result = engine.run(container("feature", null, 2, OnChildFailure.CONTINUE,
+                    leaf("a", step), leaf("b", step), leaf("c", step), leaf("d", step)), run, events);
+
+            assertThat(events.statuses()).containsOnly(Status.PASSED);
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+            assertThat(concurrency.max()).as("two met at each barrier, never more at once").isEqualTo(2);
+        }
+
+        @Test
+        void parallelismZeroUsesTheEnginesDefault() {
+            Concurrency concurrency = new Concurrency();
+            CyclicBarrier all = new CyclicBarrier(4);
+            Action step = lifetime -> concurrency.during(() -> all.await(10, TimeUnit.SECONDS));
+            Node[] steps = new Node[8];
+            for (int i = 0; i < steps.length; i++) {
+                steps[i] = leaf("s" + i, step);
+            }
+
+            engine.run(container("feature", null, 0, OnChildFailure.CONTINUE, steps), run, events);
+
+            assertThat(events.statuses()).containsOnly(Status.PASSED);
+            assertThat(concurrency.max()).isEqualTo(4);
+        }
+    }
+
+    @Nested
+    class Constraints {
+
+        @Test
+        void writersOfAResourceRunAlone() {
+            Concurrency concurrency = new Concurrency();
+            Action step = lifetime -> concurrency.during(() -> Thread.sleep(Duration.ofMillis(20)));
+            Lock write = new Lock("db", Lock.Access.WRITE);
+
+            engine.run(container("feature", null, 4, OnChildFailure.CONTINUE,
+                    constrained(leaf("a", step), write), constrained(leaf("b", step), write),
+                    constrained(leaf("c", step), write)), run, events);
+
+            assertThat(events.statuses()).containsOnly(Status.PASSED);
+            assertThat(concurrency.max()).isEqualTo(1);
+        }
+
+        @Test
+        void readersOfAResourceRunSideBySide() {
+            CyclicBarrier together = new CyclicBarrier(2);
+            Action step = lifetime -> together.await(10, TimeUnit.SECONDS);
+            Lock read = new Lock("db", Lock.Access.READ);
+
+            engine.run(container("feature", null, 4, OnChildFailure.CONTINUE,
+                    constrained(leaf("a", step), read), constrained(leaf("b", step), read)), run, events);
+
+            assertThat(events.statuses()).containsOnly(Status.PASSED);
+        }
+
+        @Test
+        void aPoolLetsAsManyRunAsItHasPermits() {
+            Concurrency concurrency = new Concurrency();
+            CyclicBarrier pairs = new CyclicBarrier(2);
+            Action step = lifetime -> concurrency.during(() -> pairs.await(10, TimeUnit.SECONDS));
+            Permit browser = new Permit("browsers", 2);
+
+            engine.run(container("feature", null, 4, OnChildFailure.CONTINUE,
+                    constrained(leaf("a", step), browser), constrained(leaf("b", step), browser),
+                    constrained(leaf("c", step), browser), constrained(leaf("d", step), browser)), run, events);
+
+            assertThat(events.statuses()).containsOnly(Status.PASSED);
+            assertThat(concurrency.max()).isEqualTo(2);
+        }
+
+        @Test
+        void aNodeTakesItsDescendantsConstraintsAndTheyRunOneAfterAnother() {
+            Concurrency concurrency = new Concurrency();
+            Action step = lifetime -> concurrency.during(() -> Thread.sleep(Duration.ofMillis(20)));
+            Node feature = constrained(container("feature", null, 4, OnChildFailure.CONTINUE,
+                    constrained(leaf("a", step), new Lock("db", Lock.Access.WRITE)), leaf("b", step),
+                    leaf("c", step)), new Lock("db", Lock.Access.READ), new Permit("browsers", 1));
+
+            engine.run(feature, run, events);
+
+            assertThat(events.statuses()).containsOnly(Status.PASSED);
+            assertThat(concurrency.max()).isEqualTo(1);
+            assertThat(ConstraintPool.subtree(feature)).containsExactly(new Lock("db", Lock.Access.WRITE),
+                    new Permit("browsers", 1));
+        }
+
+        @Test
+        void constraintsNestedInOppositeOrdersDoNotDeadlock() {
+            Action step = lifetime -> Thread.sleep(Duration.ofMillis(10));
+            Node x = constrained(container("x", null, 1, OnChildFailure.CONTINUE,
+                    constrained(leaf("x-step", step), new Permit("pool", 1))), new Lock("a", Lock.Access.WRITE));
+            Node y = constrained(container("y", null, 1, OnChildFailure.CONTINUE,
+                    constrained(leaf("y-step", step), new Lock("a", Lock.Access.WRITE))), new Permit("pool", 1));
+
+            for (int round = 0; round < 20; round++) {
+                Result result = engine.run(container("run" + round, null, 2, OnChildFailure.CONTINUE, x, y), run,
+                        new Recorder());
+                assertThat(result.status()).isEqualTo(Status.PASSED);
+            }
+        }
+
+        @Test
+        void completedIsPublishedBeforeTheConstraintsAreReleased() {
+            Lock write = new Lock("db", Lock.Access.WRITE);
+            List<String> order = Collections.synchronizedList(new ArrayList<>());
+            EventListener listener = event -> {
+                if (event instanceof Completed completed && completed.node() instanceof Leaf) {
+                    order.add("completed " + completed.node().descriptor().id());
+                }
+            };
+            Action step = lifetime -> order.add("ran");
+
+            engine.run(container("feature", null, 2, OnChildFailure.CONTINUE,
+                    constrained(leaf("a", step), write), constrained(leaf("b", step), write)), run, listener);
+
+            assertThat(order).hasSize(4);
+            assertThat(order.get(0)).isEqualTo("ran");
+            assertThat(order.get(1)).as("the first writer completed before the second ran").startsWith("completed");
+            assertThat(order.get(2)).isEqualTo("ran");
+            assertThat(order.get(3)).startsWith("completed");
+        }
+    }
+
+    @Nested
+    class Checks {
+
+        @Test
+        void nodeIdsMustBeUnique() {
+            assertThatThrownBy(() -> engine.run(container("feature", null, 1, OnChildFailure.CONTINUE,
+                    leaf("same", PASS), leaf("same", PASS)), run, events))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("same");
+            assertThat(events.lines()).isEmpty();
+        }
+
+        @Test
+        void thePermitsOfAPoolMustAgreeOnItsSize() {
+            assertThatThrownBy(() -> engine.run(container("feature", null, 1, OnChildFailure.CONTINUE,
+                    constrained(leaf("a", PASS), new Permit("browsers", 2)),
+                    constrained(leaf("b", PASS), new Permit("browsers", 3))), run, events))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("browsers");
+            assertThat(events.lines()).isEmpty();
+        }
+
+        @Test
+        void theDefaultParallelismMustBePositive() {
+            assertThatThrownBy(() -> new DefaultEngine(DefaultEngineTest::resolver, 0, CLOCK))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Nested
+    class Interruption {
+
+        @Test
+        void interruptingTheCallerSkipsWhatHasNotStartedAndKeepsTheFlag() {
+            Result result = engine.run(container("scenario", null, 1, OnChildFailure.STOP,
+                    leaf("interrupting", lifetime -> Thread.currentThread().interrupt()), leaf("next", PASS)),
+                    run, events);
+
+            assertThat(Thread.interrupted()).as("the flag is set again, and cleared here").isTrue();
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+            assertThat(events.lines()).contains("completed interrupting PASSED x1", "completed next SKIPPED x0")
+                    .doesNotContain("started next#1");
+        }
+
+        @Test
+        void interruptingAWaitingCallerLetsRunningChildrenFinish() throws InterruptedException {
+            CountDownLatch bothStarted = new CountDownLatch(2);
+            CountDownLatch release = new CountDownLatch(1);
+            EventListener listener = event -> {
+                events.on(event);
+                if (event instanceof Started started && started.node() instanceof Leaf) {
+                    bothStarted.countDown();
+                }
+            };
+            Action waiting = lifetime -> assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            AtomicReference<@Nullable Result> result = new AtomicReference<>();
+            AtomicReference<@Nullable Boolean> flagAfter = new AtomicReference<>();
+            Thread caller = Thread.ofPlatform().start(() -> {
+                result.set(engine.run(container("feature", null, 2, OnChildFailure.CONTINUE,
+                        leaf("a", waiting), leaf("b", waiting), leaf("c", PASS)), run, listener));
+                flagAfter.set(Thread.currentThread().isInterrupted());
+            });
+
+            assertThat(bothStarted.await(10, TimeUnit.SECONDS)).isTrue();
+            caller.interrupt();
+            release.countDown();
+            caller.join();
+
+            assertThat(flagAfter.get()).isTrue();
+            assertThat(events.completed("a").result().status()).isEqualTo(Status.PASSED);
+            assertThat(events.completed("b").result().status()).isEqualTo(Status.PASSED);
+            assertThat(events.completed("c").attempts()).isZero();
+            assertThat(events.completed("c").result().status()).isEqualTo(Status.SKIPPED);
+            assertThat(result.get()).isNotNull();
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Trees, as generated code would build them, and what the run publishes
+    // ------------------------------------------------------------------------------------------------
+
+    private static Resolver resolver(Node node, Lifetime lifetime) {
+        return new Resolver() {
+            @Override
+            public String text(String raw) {
+                return node.descriptor().id() + ":" + raw;
+            }
+
+            @Override
+            public Object value(String raw) {
+                return text(raw);
+            }
+        };
+    }
+
+    private static Descriptor descriptor(String id, @Nullable String scope) {
+        return new Descriptor(id, Descriptor.Kind.SCENARIO, id, scope, null, Location.UNKNOWN, List.of());
+    }
+
+    private static Leaf leaf(String id, Action action) {
+        return leaf(id, null, action);
+    }
+
+    private static Leaf leaf(String id, @Nullable String scope, Action action) {
+        return new Leaf(descriptor(id, scope), List.of(), List.of(), List.of(), action);
+    }
+
+    private static Container container(String id, @Nullable String scope, int parallelism, OnChildFailure onFailure,
+                                       Node... children) {
+        return new Container(descriptor(id, scope), parallelism, onFailure, List.of(), List.of(), List.of(),
+                List.of(children));
+    }
+
+    private static Node withPolicies(Node node, Middleware... policies) {
+        return switch (node) {
+            case Leaf leaf -> new Leaf(leaf.descriptor(), List.of(policies), leaf.arounds(), leaf.constraints(),
+                    leaf.action());
+            case Container c -> new Container(c.descriptor(), c.parallelism(), c.onChildFailure(), List.of(policies),
+                    c.arounds(), c.constraints(), c.children());
+        };
+    }
+
+    private static Node withArounds(Node node, Middleware... arounds) {
+        return switch (node) {
+            case Leaf leaf -> new Leaf(leaf.descriptor(), leaf.policies(), List.of(arounds), leaf.constraints(),
+                    leaf.action());
+            case Container c -> new Container(c.descriptor(), c.parallelism(), c.onChildFailure(), c.policies(),
+                    List.of(arounds), c.constraints(), c.children());
+        };
+    }
+
+    private static Node constrained(Node node, Constraint... constraints) {
+        return switch (node) {
+            case Leaf leaf -> new Leaf(leaf.descriptor(), leaf.policies(), leaf.arounds(), List.of(constraints),
+                    leaf.action());
+            case Container c -> new Container(c.descriptor(), c.parallelism(), c.onChildFailure(), c.policies(),
+                    c.arounds(), List.of(constraints), c.children());
+        };
+    }
+
+    private static Action fail(String message) {
+        return lifetime -> {
+            throw new AssertionError(message);
+        };
+    }
+
+    /** Counts how many run at once. */
+    private static final class Concurrency {
+        private final AtomicInteger now = new AtomicInteger();
+        private final AtomicInteger max = new AtomicInteger();
+
+        void during(Work work) throws Throwable {
+            max.accumulateAndGet(now.incrementAndGet(), Math::max);
+            try {
+                work.run();
+            } finally {
+                now.decrementAndGet();
+            }
+        }
+
+        int max() {
+            return max.get();
+        }
+    }
+
+    @FunctionalInterface
+    private interface Work {
+        void run() throws Throwable;
+    }
+
+    /** Records events, thread-safely. */
+    private static final class Recorder implements EventListener {
+        private final List<Event> events = Collections.synchronizedList(new ArrayList<>());
+
+        @Override
+        public void on(Event event) {
+            events.add(event);
+        }
+
+        List<Event> events() {
+            synchronized (events) {
+                return List.copyOf(events);
+            }
+        }
+
+        /** As {@code started id#n}, {@code finished id#n STATUS} and {@code completed id STATUS xN}. */
+        List<String> lines() {
+            return events().stream().map(event -> switch (event) {
+                case Started started -> "started " + id(started) + "#" + started.attempt();
+                case Finished finished -> "finished " + id(finished) + "#" + finished.attempt() + " "
+                        + finished.result().status();
+                case Completed completed -> "completed " + id(completed) + " " + completed.result().status() + " x"
+                        + completed.attempts();
+            }).toList();
+        }
+
+        Completed completed(String id) {
+            return events().stream()
+                    .filter(event -> event instanceof Completed && id(event).equals(id))
+                    .map(Completed.class::cast)
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("no Completed for " + id));
+        }
+
+        /** The status every node completed with. */
+        List<Status> statuses() {
+            return events().stream()
+                    .filter(Completed.class::isInstance)
+                    .map(event -> ((Completed) event).result().status())
+                    .toList();
+        }
+
+        private static String id(Event event) {
+            return event.node().descriptor().id();
+        }
+    }
+}

@@ -3,10 +3,8 @@ package io.pickleflow.platform.api;
 import java.util.Objects;
 
 /**
- * A lock on a named resource: nodes reading it run side by side, a node writing it runs alone. The lock covers the
- * holder's whole subtree: its descendants run under it, and those declaring a lock on the same resource are not kept
- * apart from each other, except that a {@link Access#WRITE WRITE} lock under a {@link Access#READ READ} one fails
- * (see {@link Node}).
+ * A lock on a named resource: nodes reading it run side by side, a node writing it runs alone. The node taking it
+ * takes its descendants' constraints with it, and they run one after another (see {@link Node}).
  *
  * @param resource the resource's name, non-blank
  * @param access   whether the node reads or writes it

@@ -5,8 +5,9 @@ import java.util.Objects;
 
 /**
  * A node ended, after its policies: published once per node, last of its events, including for nodes that never
- * started (a sibling stopped them, a policy did not proceed, a constraint could not be taken). Its result is the one
- * reports use, since a policy can change the outcome of the last attempt, such as a timeout or a retry giving up.
+ * started (a policy or an around did not proceed, a sibling stopped them, the run was interrupted). Its result is the
+ * one reports use, since a policy can change the outcome of the last attempt, such as a timeout or a retry giving up.
+ * "Once" is per run of the node: the steps of a scenario that runs again, as a retried one does, complete again.
  *
  * @param node      the node
  * @param attempts  how many attempts started, {@code 0} when none did

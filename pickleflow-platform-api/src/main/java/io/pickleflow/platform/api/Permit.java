@@ -4,9 +4,8 @@ import java.util.Objects;
 
 /**
  * One of the permits of a named pool: at most {@code size} nodes holding one of the pool's permits run at once, wherever
- * they are in the tree, such as the scenarios sharing a pool of browsers. The permit covers the holder's whole subtree:
- * its descendants run under it, and those declaring a permit of the same pool take none of their own (see
- * {@link Node}).
+ * they are in the tree, such as the scenarios sharing a pool of browsers. The node taking it takes its descendants'
+ * constraints with it, and they run one after another (see {@link Node}).
  *
  * @param pool the pool's name, non-blank
  * @param size how many permits the pool has, positive; every permit of one pool must declare the same size

@@ -1,0 +1,479 @@
+package io.pickleflow.runtime;
+
+import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.platform.api.Completed;
+import io.pickleflow.platform.api.Constraint;
+import io.pickleflow.platform.api.Container;
+import io.pickleflow.platform.api.Event;
+import io.pickleflow.platform.api.EventListener;
+import io.pickleflow.platform.api.Execution;
+import io.pickleflow.platform.api.Finished;
+import io.pickleflow.platform.api.Leaf;
+import io.pickleflow.platform.api.Middleware;
+import io.pickleflow.platform.api.Node;
+import io.pickleflow.platform.api.OnChildFailure;
+import io.pickleflow.platform.api.PendingException;
+import io.pickleflow.platform.api.Resolver;
+import io.pickleflow.platform.api.Result;
+import io.pickleflow.platform.api.Started;
+import io.pickleflow.platform.api.Status;
+import org.jspecify.annotations.Nullable;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * One run of a tree by {@link DefaultEngine}.
+ *
+ * <p>Cancellation: the run is cancelled once the thread that started it is interrupted. From then on no node starts
+ * (each completes {@link Status#SKIPPED}), threads waiting for a lock, permit or parallelism slot stop waiting, and
+ * nodes already running finish. The interrupt flag of the calling thread is set again before the run returns.</p>
+ */
+final class EngineRun {
+
+    private static final System.Logger LOG = System.getLogger(DefaultEngine.class.getName());
+
+    private final ResolverFactory resolvers;
+    private final int defaultParallelism;
+    private final Clock clock;
+    private final EventListener listener;
+    private final ConstraintPool constraints;
+    private final Thread caller = Thread.currentThread();
+    private final AtomicBoolean cancelled = new AtomicBoolean();
+    /** The threads waiting for a semaphore, interrupted on cancellation; guarded by itself. */
+    private final Set<Thread> waiting = new HashSet<>();
+
+    EngineRun(ResolverFactory resolvers, int defaultParallelism, Clock clock, EventListener listener,
+              ConstraintPool constraints) {
+        this.resolvers = resolvers;
+        this.defaultParallelism = defaultParallelism;
+        this.clock = clock;
+        this.listener = listener;
+        this.constraints = constraints;
+    }
+
+    Result run(Node root, Lifetime lifetime) {
+        try {
+            return runNode(root, lifetime, false);
+        } finally {
+            if (cancelled.get()) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // A node: constraints, policies, Completed
+    // ------------------------------------------------------------------------------------------------
+
+    /**
+     * Runs {@code node} in {@code parent}, publishing its events.
+     *
+     * @param serial whether an ancestor took constraints: then this node takes none, and children run one at a time
+     * @return how it ended after its policies
+     */
+    private Result runNode(Node node, Lifetime parent, boolean serial) {
+        if (cancelled()) {
+            return skip(node);
+        }
+        long start = System.nanoTime();
+        List<Constraint> take = serial || node.constraints().isEmpty() ? List.of() : ConstraintPool.subtree(node);
+        ConstraintPool.Held held = constraints.take(take, this::await);
+        if (held == null) {
+            return skip(node);
+        }
+        try {
+            boolean childrenSerial = serial || !take.isEmpty();
+            AtomicInteger attempts = new AtomicInteger();
+            AtomicReference<@Nullable Result> last = new AtomicReference<>();
+            Throwable failure = null;
+            try {
+                runPolicy(node, parent, childrenSerial, 0, attempts, last);
+            } catch (VirtualMachineError e) {
+                throw e;
+            } catch (Throwable e) {
+                failure = e;
+            }
+            if (attempts.get() == 0) {
+                skipChildren(node);
+            }
+            Result result = outcome(failure, last.get(), start);
+            publish(new Completed(node, attempts.get(), result, clock.instant()));
+            return result;
+        } finally {
+            held.release();
+        }
+    }
+
+    /** How a node ends after its policies (see {@link Node}). */
+    private static Result outcome(@Nullable Throwable failure, @Nullable Result last, long start) {
+        Duration took = since(start);
+        if (failure != null) {
+            return new Result(failure instanceof PendingException ? Status.PENDING : Status.FAILED, failure, took);
+        }
+        if (last == null) {
+            return new Result(Status.SKIPPED, null, took);
+        }
+        return new Result(last.status() == Status.SKIPPED ? Status.SKIPPED : Status.PASSED, null, took);
+    }
+
+    private void runPolicy(Node node, Lifetime parent, boolean childrenSerial, int index, AtomicInteger attempts,
+                           AtomicReference<@Nullable Result> last) throws Throwable {
+        List<Middleware> policies = node.policies();
+        if (index < policies.size()) {
+            policies.get(index).execute(new PolicyExecution(node, parent, childrenSerial, index, attempts, last));
+            return;
+        }
+        if (cancelled()) {
+            return; // no further attempt starts
+        }
+        Result result = runAttempt(node, parent, childrenSerial, attempts.incrementAndGet());
+        last.set(result);
+        Throwable failure = result.failure();
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    /** The run of a node as one of its policies sees it. */
+    private final class PolicyExecution implements Execution {
+        private final Node node;
+        private final Lifetime parent;
+        private final boolean childrenSerial;
+        private final int index;
+        private final AtomicInteger attempts;
+        private final AtomicReference<@Nullable Result> last;
+
+        PolicyExecution(Node node, Lifetime parent, boolean childrenSerial, int index, AtomicInteger attempts,
+                        AtomicReference<@Nullable Result> last) {
+            this.node = node;
+            this.parent = parent;
+            this.childrenSerial = childrenSerial;
+            this.index = index;
+            this.attempts = attempts;
+            this.last = last;
+        }
+
+        @Override
+        public Node node() {
+            return node;
+        }
+
+        @Override
+        public Lifetime lifetime() {
+            return parent;
+        }
+
+        @Override
+        public int attempt() {
+            return attempts.get() + 1;
+        }
+
+        @Override
+        public void proceed() throws Throwable {
+            runPolicy(node, parent, childrenSerial, index + 1, attempts, last);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // An attempt: Started, lifetime, arounds, body, Finished
+    // ------------------------------------------------------------------------------------------------
+
+    private Result runAttempt(Node node, Lifetime parent, boolean childrenSerial, int attempt) {
+        publish(new Started(node, attempt, clock.instant()));
+        long start = System.nanoTime();
+        AtomicBoolean bodyRan = new AtomicBoolean();
+        Throwable failure = null;
+        Lifetime opened = null;
+        try {
+            String scope = node.descriptor().scope();
+            if (scope != null) {
+                opened = parent.open(scope);
+                opened.addInstance(Resolver.class, resolvers.resolver(node, opened));
+            }
+            runAround(node, opened != null ? opened : parent, childrenSerial, attempt, 0, bodyRan);
+        } catch (VirtualMachineError e) {
+            throw e;
+        } catch (Throwable e) {
+            failure = e;
+        }
+        if (opened != null) {
+            try {
+                opened.close();
+            } catch (VirtualMachineError e) {
+                throw e;
+            } catch (Throwable e) {
+                if (failure == null) {
+                    failure = e;
+                } else {
+                    suppress(failure, e);
+                }
+            }
+        }
+        if (!bodyRan.get()) {
+            skipChildren(node);
+        }
+        Status status = failure == null ? (bodyRan.get() ? Status.PASSED : Status.SKIPPED)
+                : failure instanceof PendingException ? Status.PENDING : Status.FAILED;
+        Result result = new Result(status, failure, since(start));
+        publish(new Finished(node, attempt, result, clock.instant()));
+        return result;
+    }
+
+    private void runAround(Node node, Lifetime lifetime, boolean childrenSerial, int attempt, int index,
+                           AtomicBoolean bodyRan) throws Throwable {
+        List<Middleware> arounds = node.arounds();
+        if (index < arounds.size()) {
+            arounds.get(index).execute(
+                    new AroundExecution(node, lifetime, childrenSerial, attempt, index, bodyRan));
+            return;
+        }
+        bodyRan.set(true);
+        switch (node) {
+            case Leaf leaf -> leaf.action().run(lifetime);
+            case Container container -> runChildren(container, lifetime, childrenSerial);
+        }
+    }
+
+    /** The run of a node as one of its arounds sees it: one attempt, proceeding at most once. */
+    private final class AroundExecution implements Execution {
+        private final Node node;
+        private final Lifetime lifetime;
+        private final boolean childrenSerial;
+        private final int attempt;
+        private final int index;
+        private final AtomicBoolean bodyRan;
+        private final AtomicBoolean proceeded = new AtomicBoolean();
+
+        AroundExecution(Node node, Lifetime lifetime, boolean childrenSerial, int attempt, int index,
+                        AtomicBoolean bodyRan) {
+            this.node = node;
+            this.lifetime = lifetime;
+            this.childrenSerial = childrenSerial;
+            this.attempt = attempt;
+            this.index = index;
+            this.bodyRan = bodyRan;
+        }
+
+        @Override
+        public Node node() {
+            return node;
+        }
+
+        @Override
+        public Lifetime lifetime() {
+            return lifetime;
+        }
+
+        @Override
+        public int attempt() {
+            return attempt;
+        }
+
+        @Override
+        public void proceed() throws Throwable {
+            if (!proceeded.compareAndSet(false, true)) {
+                throw new IllegalStateException("an around of '" + node.descriptor().id() + "' proceeded twice");
+            }
+            runAround(node, lifetime, childrenSerial, attempt, index + 1, bodyRan);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Children: one after another or side by side, STOP or CONTINUE
+    // ------------------------------------------------------------------------------------------------
+
+    private void runChildren(Container container, Lifetime lifetime, boolean serial) throws Throwable {
+        boolean stop = container.onChildFailure() == OnChildFailure.STOP;
+        ChildFailures failures = new ChildFailures();
+        int limit = serial ? 1 : container.parallelism() == 0 ? defaultParallelism : container.parallelism();
+        if (limit == 1) {
+            for (Node child : container.children()) {
+                if (stop && failures.any()) {
+                    skip(child);
+                } else {
+                    failures.record(runNode(child, lifetime, serial));
+                }
+            }
+        } else {
+            Semaphore slots = new Semaphore(limit, true);
+            AtomicReference<@Nullable VirtualMachineError> fatal = new AtomicReference<>();
+            List<Thread> threads = new ArrayList<>();
+            for (Node child : container.children()) {
+                if (!await(slots, 1)) {
+                    skip(child);
+                } else if ((stop && failures.any()) || cancelled()) {
+                    slots.release();
+                    skip(child);
+                } else {
+                    threads.add(Thread.ofVirtual().name("pickleflow-" + child.descriptor().id()).start(() -> {
+                        try {
+                            failures.record(runNode(child, lifetime, false));
+                        } catch (VirtualMachineError e) {
+                            fatal.compareAndSet(null, e);
+                        } finally {
+                            slots.release();
+                        }
+                    }));
+                }
+            }
+            joinAll(threads);
+            VirtualMachineError error = fatal.get();
+            if (error != null) {
+                throw error;
+            }
+        }
+        if (stop) {
+            failures.rethrow();
+        }
+    }
+
+    /** The children of a container that failed or are pending, in the order they ended. */
+    private static final class ChildFailures {
+        private @Nullable Throwable firstFailed;
+        private @Nullable Throwable firstPending;
+        private final List<Throwable> others = new ArrayList<>();
+
+        synchronized void record(Result result) {
+            Throwable failure = result.failure();
+            if (failure == null) {
+                return;
+            }
+            if (result.status() == Status.FAILED && firstFailed == null) {
+                firstFailed = failure;
+            } else if (result.status() == Status.PENDING && firstPending == null) {
+                firstPending = failure;
+            } else {
+                others.add(failure);
+            }
+        }
+
+        synchronized boolean any() {
+            return firstFailed != null || firstPending != null;
+        }
+
+        /** Throws the first failure, else the first pending, with the others suppressed in it. */
+        synchronized void rethrow() throws Throwable {
+            Throwable thrown = firstFailed != null ? firstFailed : firstPending;
+            if (thrown == null) {
+                return;
+            }
+            if (firstFailed != null && firstPending != null) {
+                suppress(thrown, firstPending);
+            }
+            for (Throwable other : others) {
+                suppress(thrown, other);
+            }
+            throw thrown;
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Skipping, waiting, cancelling, publishing
+    // ------------------------------------------------------------------------------------------------
+
+    /** Completes a node that never started, and the nodes in it, {@link Status#SKIPPED} with no attempt. */
+    private Result skip(Node node) {
+        skipChildren(node);
+        Result skipped = new Result(Status.SKIPPED, null, Duration.ZERO);
+        publish(new Completed(node, 0, skipped, clock.instant()));
+        return skipped;
+    }
+
+    private void skipChildren(Node node) {
+        if (node instanceof Container container) {
+            for (Node child : container.children()) {
+                skip(child);
+            }
+        }
+    }
+
+    /** Whether the run is cancelled, cancelling it if the calling thread was interrupted. */
+    private boolean cancelled() {
+        if (!cancelled.get() && caller.isInterrupted()) {
+            cancel();
+        }
+        return cancelled.get();
+    }
+
+    private void cancel() {
+        cancelled.set(true);
+        synchronized (waiting) {
+            for (Thread thread : waiting) {
+                thread.interrupt();
+            }
+        }
+    }
+
+    /** Takes {@code permits} of {@code semaphore}, unless the run is or gets cancelled. */
+    private boolean await(Semaphore semaphore, int permits) {
+        Thread current = Thread.currentThread();
+        synchronized (waiting) {
+            waiting.add(current);
+        }
+        try {
+            if (cancelled()) {
+                return false;
+            }
+            semaphore.acquire(permits);
+            if (cancelled()) {
+                semaphore.release(permits);
+                return false;
+            }
+            return true;
+        } catch (InterruptedException e) {
+            cancel(); // the caller interrupted, or cancel() woke this thread
+            return false;
+        } finally {
+            synchronized (waiting) {
+                waiting.remove(current);
+                if (current != caller) {
+                    Thread.interrupted(); // a wake-up from cancel() must not reach the node's own code
+                }
+            }
+        }
+    }
+
+    private void joinAll(List<Thread> threads) {
+        for (Thread thread : threads) {
+            boolean joined = false;
+            while (!joined) {
+                try {
+                    thread.join();
+                    joined = true;
+                } catch (InterruptedException e) {
+                    cancel(); // running nodes finish; the flag is set again when the run returns
+                }
+            }
+        }
+    }
+
+    private void publish(Event event) {
+        try {
+            listener.on(event);
+        } catch (VirtualMachineError e) {
+            throw e;
+        } catch (Throwable e) {
+            LOG.log(System.Logger.Level.WARNING, "An event listener failed on " + event, e);
+        }
+    }
+
+    @SuppressWarnings("ReferenceEquality") // addSuppressed refuses the very same throwable, not an equal one
+    private static void suppress(Throwable into, Throwable suppressed) {
+        if (into != suppressed) {
+            into.addSuppressed(suppressed);
+        }
+    }
+
+    private static Duration since(long start) {
+        return Duration.ofNanos(Math.max(0, System.nanoTime() - start));
+    }
+}
