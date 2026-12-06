@@ -13,6 +13,7 @@ import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.Result;
+import io.pickleflow.platform.api.RunHooks;
 import io.pickleflow.platform.api.Status;
 import org.jspecify.annotations.Nullable;
 
@@ -27,8 +28,9 @@ import java.util.function.Predicate;
 
 /**
  * Assembles and runs a run: puts the selected features of the {@link ExecutableSpecification}s under a
- * {@link Descriptor.Kind#RUN RUN} node, registers their glue, opens the run's lifetime, runs the tree with an
- * {@link Engine}, and closes the lifetime after the run's last event.
+ * {@link Descriptor.Kind#RUN RUN} node wrapped in the arounds of the {@link RunHooks}, registers their glue, opens the
+ * run's lifetime, makes the hooks' observers from it, runs the tree with an {@link Engine}, and closes the lifetime
+ * after the run's last event.
  *
  * <pre>{@code
  * Result result = Launcher.builder(engine, objects)
@@ -60,6 +62,16 @@ public final class Launcher {
         this.objects = builder.objects;
         this.scope = builder.scope;
         Set<Class<?>> glue = new LinkedHashSet<>(builder.glue);
+        // a hook reaching several compilations is the same instance in each: it runs once
+        Set<Middleware> hookArounds = new LinkedHashSet<>();
+        Set<Function<Lifetime, EventListener>> hookObservers = new LinkedHashSet<>();
+        for (RunHooks hooks : builder.hooks) {
+            glue.addAll(hooks.glue());
+            hookArounds.addAll(hooks.arounds());
+            hookObservers.addAll(hooks.observers());
+        }
+        List<Middleware> arounds = new ArrayList<>(builder.arounds);
+        arounds.addAll(hookArounds);
         List<Node> features = new ArrayList<>();
         for (ExecutableSpecification specification : builder.specifications) {
             glue.addAll(specification.glue());
@@ -73,9 +85,11 @@ public final class Launcher {
         this.glue = List.copyOf(glue);
         this.plan = new Container(new Descriptor(RUN_ID, Descriptor.Kind.RUN, builder.name, null, null,
                 Location.UNKNOWN, List.of()), builder.parallelism, OnChildFailure.CONTINUE, List.of(),
-                builder.arounds, List.of(), features);
+                arounds, List.of(), features);
         this.listeners = List.copyOf(builder.listeners);
-        this.observers = List.copyOf(builder.observers);
+        List<Function<Lifetime, EventListener>> observers = new ArrayList<>(builder.observers);
+        observers.addAll(hookObservers);
+        this.observers = List.copyOf(observers);
     }
 
     /**
@@ -96,8 +110,8 @@ public final class Launcher {
     }
 
     /**
-     * @return the glue classes registered before the run's lifetime opens: those added to the builder, then each
-     *         specification's, without repeats
+     * @return the glue classes registered before the run's lifetime opens: those added to the builder, then each run
+     *         hooks', then each specification's, without repeats
      */
     public List<Class<?>> glue() {
         return glue;
@@ -173,6 +187,7 @@ public final class Launcher {
         private final Engine engine;
         private final ObjectContainer objects;
         private final List<ExecutableSpecification> specifications = new ArrayList<>();
+        private final List<RunHooks> hooks = new ArrayList<>();
         private final List<Class<?>> glue = new ArrayList<>();
         private final List<Middleware> arounds = new ArrayList<>();
         private final List<EventListener> listeners = new ArrayList<>();
@@ -199,14 +214,29 @@ public final class Launcher {
         }
 
         /**
-         * Adds the specifications {@link ServiceLoader} finds with {@code classLoader}, as the processor lists them.
+         * @param hooks run-wide hooks, after those added before: their arounds wrap inside the {@link #around arounds}
+         *              of the builder, and their observers' listeners receive events after its
+         *              {@link #observer observers'}; a hook instance listed more than once is used once
+         * @return this builder
+         */
+        public Builder hooks(Iterable<? extends RunHooks> hooks) {
+            for (RunHooks hook : hooks) {
+                this.hooks.add(Objects.requireNonNull(hook, "hooks"));
+            }
+            return this;
+        }
+
+        /**
+         * Adds the specifications and run hooks {@link ServiceLoader} finds with {@code classLoader}, as the processor
+         * lists them.
          *
          * @param classLoader where to look
          * @return this builder
          */
         public Builder discover(ClassLoader classLoader) {
-            return specifications(ServiceLoader.load(ExecutableSpecification.class,
-                    Objects.requireNonNull(classLoader, "classLoader")));
+            Objects.requireNonNull(classLoader, "classLoader");
+            hooks(ServiceLoader.load(RunHooks.class, classLoader));
+            return specifications(ServiceLoader.load(ExecutableSpecification.class, classLoader));
         }
 
         /**

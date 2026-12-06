@@ -358,7 +358,8 @@ class PickleFlowProcessorTest {
         assertThat(compilation.success()).isFalse();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
                 .contains("features/cart.feature:3:", "STEP_AMBIGUOUS");
-        assertThat(compilation.generated()).isEmpty();
+        assertThat(compilation.generated()).as("the glue's bridges, but no specification")
+                .containsExactly("shop.CartSteps__PickleFlow", "shop.OtherSteps__PickleFlow");
     }
 
     @Test

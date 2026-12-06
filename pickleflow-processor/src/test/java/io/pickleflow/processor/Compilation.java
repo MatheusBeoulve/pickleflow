@@ -18,6 +18,7 @@ import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.MalformedURLException;
@@ -47,6 +48,7 @@ final class Compilation {
     private final Map<String, String> sources = new LinkedHashMap<>();
     private final Map<String, String> features = new LinkedHashMap<>();
     private final List<String> options = new ArrayList<>();
+    private final List<Path> dependencies = new ArrayList<>();
     private final List<Diagnostic<? extends JavaFileObject>> diagnostics = new ArrayList<>();
     private boolean success;
 
@@ -63,6 +65,12 @@ final class Compilation {
     /** Puts a feature file in the class output, at its resource path. */
     Compilation feature(String path, String text) {
         features.put(path, text);
+        return this;
+    }
+
+    /** Puts an earlier compilation's classes on the class path, as a dependency or the main code of tests. */
+    Compilation dependsOn(Compilation earlier) {
+        dependencies.add(earlier.classes());
         return this;
     }
 
@@ -98,7 +106,7 @@ final class Compilation {
             try (StandardJavaFileManager fileManager = javac.getStandardFileManager(collector, null,
                     StandardCharsets.UTF_8)) {
                 List<String> arguments = new ArrayList<>(List.of("-d", classes().toString(), "-s",
-                        generated.toString(), "-classpath", System.getProperty("java.class.path"), "-encoding",
+                        generated.toString(), "-classpath", classpath(), "-encoding",
                         "UTF-8"));
                 arguments.addAll(options);
                 JavaCompiler.CompilationTask task = javac.getTask(null, fileManager, collector, arguments, null,
@@ -111,6 +119,13 @@ final class Compilation {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    private String classpath() {
+        List<String> entries = new ArrayList<>();
+        dependencies.forEach(dependency -> entries.add(dependency.toString()));
+        entries.add(System.getProperty("java.class.path"));
+        return String.join(File.pathSeparator, entries);
     }
 
     boolean success() {
@@ -127,6 +142,13 @@ final class Compilation {
 
     /** The generated sources, by class name. */
     List<String> generated() {
+        return generatedWithIndex().stream().filter(name -> !name.startsWith(Index.PACKAGE + ".")).toList();
+    }
+
+    /**
+     * @return the generated classes, the index of the compilation's glue included
+     */
+    List<String> generatedWithIndex() {
         Path generated = directory.resolve("generated");
         try (Stream<Path> walk = Files.walk(generated)) {
             return walk.filter(Files::isRegularFile)
@@ -149,7 +171,12 @@ final class Compilation {
 
     ClassLoader loader() {
         try {
-            return new URLClassLoader(new URL[]{classes().toUri().toURL()}, Compilation.class.getClassLoader());
+            List<URL> urls = new ArrayList<>();
+            urls.add(classes().toUri().toURL());
+            for (Path dependency : dependencies) {
+                urls.add(dependency.toUri().toURL());
+            }
+            return new URLClassLoader(urls.toArray(URL[]::new), Compilation.class.getClassLoader());
         } catch (MalformedURLException e) {
             throw new IllegalStateException(e);
         }

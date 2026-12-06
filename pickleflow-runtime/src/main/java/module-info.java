@@ -1,4 +1,5 @@
 import io.pickleflow.platform.api.ExecutableSpecification;
+import io.pickleflow.platform.api.RunHooks;
 
 /**
  * Runs execution trees: the default {@link io.pickleflow.platform.api.Engine} of the platform API, the
@@ -11,4 +12,5 @@ module io.pickleflow.runtime {
     exports io.pickleflow.runtime;
 
     uses ExecutableSpecification;
+    uses RunHooks;
 }

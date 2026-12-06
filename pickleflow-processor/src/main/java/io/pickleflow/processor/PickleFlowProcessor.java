@@ -12,6 +12,7 @@ import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.Problem;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.platform.api.ExecutableSpecification;
+import io.pickleflow.platform.api.RunHooks;
 import io.pickleflow.processor.FeatureFiles.FeatureFile;
 import io.pickleflow.processor.GlueReader.GlueStep;
 
@@ -33,7 +34,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -57,6 +57,13 @@ import java.util.TreeSet;
 public final class PickleFlowProcessor extends AbstractProcessor {
 
     private static final String SERVICES = "META-INF/services/" + ExecutableSpecification.class.getName();
+    private static final String HOOK_SERVICES = "META-INF/services/" + RunHooks.class.getName();
+
+    /**
+     * The option naming the project being compiled, for {@code PROJECT} and {@code PACKAGE} glue; by default, the build
+     * directory holding the class output.
+     */
+    static final String PROJECT_OPTION = "pickleflow.project";
 
     private boolean done;
 
@@ -67,7 +74,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
 
     @Override
     public Set<String> getSupportedOptions() {
-        return Set.of(FeatureFiles.OPTION);
+        return Set.of(FeatureFiles.OPTION, PROJECT_OPTION);
     }
 
     @Override
@@ -92,34 +99,41 @@ public final class PickleFlowProcessor extends AbstractProcessor {
 
     private void generate(RoundEnvironment round, Messager messager) {
         GlueReader reader = new GlueReader(processingEnv.getElementUtils(), processingEnv.getTypeUtils(), messager);
-        GlueReader.Glue glue = reader.read(round);
+        FeatureFiles featureFiles = new FeatureFiles(processingEnv.getFiler(), messager);
+        String project = Index.project(processingEnv.getOptions().get(PROJECT_OPTION), featureFiles.classOutput());
+        GlueReader.Glue glue = reader.read(round, Index.read(processingEnv.getElementUtils()), project);
+        if (reader.failed()) {
+            return;
+        }
         List<GlueStep> steps = glue.steps();
-        List<FeatureFile> files = new FeatureFiles(processingEnv.getFiler(), messager)
-                .find(processingEnv.getOptions().get(FeatureFiles.OPTION));
-        if (files.isEmpty() || reader.failed()) {
+        // every glue class of the sources gets its bridge, so that later compilations bind to it as library glue
+        writeBridges(glue);
+        if (!glue.localGlue().isEmpty() || !glue.localTags().isEmpty()) {
+            write(Index.write(project, glue.localGlue(), glue.localTags()));
+        }
+        List<FeatureFile> files = featureFiles.find(processingEnv.getOptions().get(FeatureFiles.OPTION));
+        if (files.isEmpty()) {
             return;
         }
         Map<String, GlueStep> byId = new LinkedHashMap<>();
         for (GlueStep step : steps) {
             byId.put(step.stepType().id(), step);
         }
-        GherkinLanguage language = GherkinLanguage.builder()
-                .vocabulary(GherkinVocabulary.builder()
-                        .stepTypes(steps.stream().map(GlueStep::stepType).toList())
-                        .tagTypes(glue.tags().stream().map(GlueReader.TagDeclaration::type).toList())
-                        .replaceParameterTypes(glue.parameterTypes())
-                        .docStringTypes(glue.docStringTypes())
-                        .build())
-                .build();
+        Map<String, GherkinLanguage> languages = new HashMap<>();
         DefaultGherkin gherkin = DefaultGherkin.standard();
         TagConstraints constraints = new TagConstraints(processingEnv.getElementUtils(), glue.tags());
         TagImplementations implementations = new TagImplementations(processingEnv.getElementUtils());
-        // the editor applies no @Where: when a step is narrowed, which definition runs is decided per scenario here
-        boolean narrowed = steps.stream().anyMatch(step -> step.filter() != null);
         Set<String> classNames = new HashSet<>();
+        Set<String> featurePackages = new HashSet<>();
         Set<String> generated = new TreeSet<>();
-        Set<TypeElement> bridges = new LinkedHashSet<>();
         for (FeatureFile file : files) {
+            ClassName name = Names.specification(file.path(), classNames);
+            String featurePackage = name.packageName();
+            // PACKAGE glue reaches the features of its package only: each package has the steps it sees
+            List<GlueStep> reaching = steps.stream().filter(step -> step.reach().reaches(featurePackage)).toList();
+            GherkinLanguage language = languages.computeIfAbsent(featurePackage, ignored -> language(glue, reaching));
+            // the editor applies no @Where: when a step is narrowed, which definition runs is decided per scenario
+            boolean narrowed = reaching.stream().anyMatch(step -> step.filter() != null);
             List<Feature> features;
             if (file.text() != null) {
                 if (!check(file.path(), language.parse(file.text()), language, narrowed, messager)) {
@@ -134,11 +148,11 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             } else {
                 features = file.features();
             }
-            ClassName name = Names.specification(file.path(), classNames);
             SpecificationWriter.Written written;
             try {
                 written = SpecificationWriter.write(file.path(), file.uri(), name, features, language.stepMatcher(),
-                        byId, glue.arounds(), constraints, implementations);
+                        byId, glue.arounds().stream().filter(around -> around.reach().reaches(featurePackage))
+                                .toList(), constraints, implementations);
             } catch (SpecificationWriter.StepError e) {
                 messager.printMessage(Kind.ERROR, "PickleFlow: " + e.getMessage());
                 continue;
@@ -151,8 +165,48 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             }
             write(written.file());
             generated.add(name.canonicalName());
-            bridges.addAll(written.bridged());
+            featurePackages.add(featurePackage);
         }
+        for (TypeElement annotation : implementations.needed()) {
+            write(implementations.write(annotation));
+        }
+        if (!generated.isEmpty()) {
+            services(SERVICES, generated);
+            List<GlueReader.GlueAround> runArounds = glue.arounds().stream()
+                    .filter(around -> around.scope().equals(GlueReader.RUN) && reachesAny(around.reach(),
+                            featurePackages))
+                    .toList();
+            List<GlueReader.GlueObserver> observers = glue.observers().stream()
+                    .filter(observer -> reachesAny(observer.reach(), featurePackages))
+                    .toList();
+            if (!runArounds.isEmpty() || !observers.isEmpty()) {
+                JavaFile hooks = RunHooksWriter.write(project, generated, runArounds, observers);
+                write(hooks);
+                services(HOOK_SERVICES, Set.of(hooks.packageName() + "." + hooks.typeSpec().name()));
+            }
+        }
+    }
+
+    /** Whether run-wide glue reaches a run of these features: when it reaches one of them. */
+    private static boolean reachesAny(GlueReader.Reach reach, Set<String> featurePackages) {
+        return featurePackages.stream().anyMatch(reach::reaches);
+    }
+
+    /** The language of the features a package holds: the glue reaching it, and every tag type. */
+    private static GherkinLanguage language(GlueReader.Glue glue, List<GlueStep> steps) {
+        return GherkinLanguage.builder()
+                .vocabulary(GherkinVocabulary.builder()
+                        .stepTypes(steps.stream().map(GlueStep::stepType).toList())
+                        .tagTypes(glue.tags().stream().map(GlueReader.TagDeclaration::type).toList())
+                        .replaceParameterTypes(glue.parameterTypes())
+                        .docStringTypes(glue.docStringTypes())
+                        .build())
+                .build();
+    }
+
+    /** Writes the bridge of every glue class of the sources. */
+    private void writeBridges(GlueReader.Glue glue) {
+        List<GlueStep> steps = glue.steps();
         Map<TypeElement, List<GlueStep>> stepsByOwner = new HashMap<>();
         for (GlueStep step : steps) {
             stepsByOwner.computeIfAbsent(step.owner(), owner -> new ArrayList<>()).add(step);
@@ -165,16 +219,15 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         for (GlueReader.GlueAround around : glue.arounds()) {
             aroundsByOwner.computeIfAbsent(around.owner(), owner -> new ArrayList<>()).add(around);
         }
+        Map<TypeElement, List<GlueReader.GlueObserver>> observersByOwner = new HashMap<>();
+        for (GlueReader.GlueObserver observer : glue.observers()) {
+            observersByOwner.computeIfAbsent(observer.owner(), owner -> new ArrayList<>()).add(observer);
+        }
         BridgeWriter bridgeWriter = new BridgeWriter(processingEnv.getTypeUtils());
-        for (TypeElement owner : bridges) {
+        for (TypeElement owner : glue.localGlue()) {
             write(bridgeWriter.write(owner, stepsByOwner.getOrDefault(owner, List.of()),
-                    convertersByOwner.getOrDefault(owner, List.of()), aroundsByOwner.getOrDefault(owner, List.of())));
-        }
-        for (TypeElement annotation : implementations.needed()) {
-            write(implementations.write(annotation));
-        }
-        if (!generated.isEmpty()) {
-            services(generated);
+                    convertersByOwner.getOrDefault(owner, List.of()), aroundsByOwner.getOrDefault(owner, List.of()),
+                    observersByOwner.getOrDefault(owner, List.of())));
         }
     }
 
@@ -210,18 +263,18 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         }
     }
 
-    private void services(Set<String> specifications) {
+    private void services(String resource, Set<String> classes) {
         try {
             FileObject services = processingEnv.getFiler().createResource(StandardLocation.CLASS_OUTPUT, "",
-                    SERVICES);
+                    resource);
             try (Writer writer = new OutputStreamWriter(services.openOutputStream(), StandardCharsets.UTF_8)) {
-                for (String specification : specifications) {
-                    writer.write(specification);
+                for (String name : classes) {
+                    writer.write(name);
                     writer.write('\n');
                 }
             }
         } catch (IOException e) {
-            throw new UncheckedIOException("cannot write " + SERVICES, e);
+            throw new UncheckedIOException("cannot write " + resource, e);
         }
     }
 }

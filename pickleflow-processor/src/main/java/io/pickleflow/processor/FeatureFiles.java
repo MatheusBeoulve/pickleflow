@@ -148,7 +148,7 @@ final class FeatureFiles {
     }
 
     /** The class output directory, or {@code null} when the compiler does not write to one. */
-    private @Nullable Path classOutput() {
+    @Nullable Path classOutput() {
         try {
             FileObject probe = filer.getResource(StandardLocation.CLASS_OUTPUT, "", "pickleflow.probe");
             URI uri = probe.toUri();

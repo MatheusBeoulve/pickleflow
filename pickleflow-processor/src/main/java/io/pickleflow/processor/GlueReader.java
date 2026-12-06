@@ -59,6 +59,9 @@ final class GlueReader {
     static final String EXECUTION = "io.pickleflow.platform.api.Execution";
     static final String MIDDLEWARE = "io.pickleflow.platform.api.Middleware";
     static final String POLICY_BY = "io.pickleflow.processor.api.PolicyBy";
+    static final String GLUE = "io.pickleflow.glue.annotation.api.Glue";
+    static final String OBSERVER = "io.pickleflow.glue.annotation.api.Observer";
+    static final String EVENT = "io.pickleflow.platform.api.Event";
     static final String PARAMETER_TYPE = "io.pickleflow.glue.annotation.api.ParameterType";
     static final String DATA_TABLE_TYPE = "io.pickleflow.glue.annotation.api.DataTableType";
     static final String DOC_STRING_TYPE = "io.pickleflow.glue.annotation.api.DocStringType";
@@ -146,10 +149,11 @@ final class GlueReader {
      * @param bridgeMethod the name of the bridge method calling it
      * @param filter       the scenarios it binds in, from {@code @Where} and {@code @Meta} tag annotations on it, its
      *                     classes and its package; {@code null} for all of them
+     * @param reach        the features it applies to
      */
     record GlueStep(TypeElement owner, ExecutableElement method, StepType stepType, List<Conversion> conversions,
                     Block block, @Nullable TableConversion table, @Nullable DocConversion docString,
-                    String bridgeMethod, @Nullable QueryExpression filter) {
+                    String bridgeMethod, @Nullable QueryExpression filter, Reach reach) {
 
         boolean isStatic() {
             return method.getModifiers().contains(Modifier.STATIC);
@@ -191,6 +195,44 @@ final class GlueReader {
     }
 
     /**
+     * Which features a glue class applies to, as its {@code @Glue} says. Glue of another project that is not
+     * {@code LIBRARY} glue is not read at all, so what is read applies to every feature of the compilation, but
+     * {@code PACKAGE} glue, to the features of its package.
+     *
+     * @param visibility  {@code PACKAGE}, {@code PROJECT} or {@code LIBRARY}
+     * @param packageName the glue class's package
+     */
+    record Reach(String visibility, String packageName) {
+
+        /**
+         * @param featurePackage the package of a feature file's specification
+         * @return whether the glue applies to that feature
+         */
+        boolean reaches(String featurePackage) {
+            return !visibility.equals("PACKAGE") || packageName.equals(featurePackage);
+        }
+    }
+
+    /**
+     * A method observing the run's events of a type.
+     *
+     * @param owner        its glue class
+     * @param method       the method, taking the event
+     * @param event        the type of the events it observes, erased: {@code Event}, a type of event, or
+     *                     {@code Object}
+     * @param order        lower observes first
+     * @param bridgeMethod the name of the bridge method calling it
+     * @param reach        the features it applies to
+     */
+    record GlueObserver(TypeElement owner, ExecutableElement method, TypeMirror event, int order, String bridgeMethod,
+                        Reach reach) {
+
+        boolean isStatic() {
+            return method.getModifiers().contains(Modifier.STATIC);
+        }
+    }
+
+    /**
      * A method wrapping each lifetime of a scope.
      *
      * @param owner        its glue class
@@ -199,9 +241,10 @@ final class GlueReader {
      * @param order        lower wraps outermost
      * @param bridgeMethod the name of the bridge method calling it
      * @param filter       the nodes it wraps, as for {@link GlueStep#filter()}; {@code null} for all of them
+     * @param reach        the features it applies to
      */
     record GlueAround(TypeElement owner, ExecutableElement method, String scope, int order, String bridgeMethod,
-                      @Nullable QueryExpression filter) {
+                      @Nullable QueryExpression filter, Reach reach) {
 
         boolean isStatic() {
             return method.getModifiers().contains(Modifier.STATIC);
@@ -233,13 +276,18 @@ final class GlueReader {
      * @param parameterTypes every parameter type steps may use: the built-in ones, replaced by those declared
      * @param docStringTypes the DocString content types the {@code @DocStringType}s convert
      * @param arounds        the around methods, ordered by their glue class's name, then as declared
+     * @param observers      the observer methods, ordered as the arounds
      * @param tags           the {@code @Meta} annotation types, ordered by name
+     * @param localGlue      the glue classes of this compilation's sources, which get bridges and an index entry
+     * @param localTags      the {@code @Meta} annotation types of this compilation's sources, for the index
      */
     record Glue(List<GlueStep> steps, List<Converter> converters, List<ParameterTypeSchema> parameterTypes,
-                List<String> docStringTypes, List<GlueAround> arounds, List<TagDeclaration> tags) {}
+                List<String> docStringTypes, List<GlueAround> arounds, List<GlueObserver> observers,
+                List<TagDeclaration> tags, List<TypeElement> localGlue, List<TypeElement> localTags) {}
 
     /** The scopes the generated nodes open, which arounds may wrap. */
-    static final Set<String> SCOPES = Set.of("feature", "rule", "scenario");
+    static final String RUN = "run";
+    static final Set<String> SCOPES = Set.of(RUN, "feature", "rule", "scenario");
 
     private static final Map<String, Map<String, String>> PARSERS = Map.of(
             "int", Map.of("int", "Integer.parseInt", "java.lang.Integer", "Integer.valueOf"),
@@ -257,7 +305,11 @@ final class GlueReader {
     private final ElementTagTypes tagTypes;
     private final Map<TypeElement, TagType> tagTypesByElement = new HashMap<>();
     private final Map<String, Boolean> carriers = new HashMap<>();
-    private final Map<TypeElement, Map<String, Integer>> bridgeNames = new HashMap<>();
+    private final Map<ExecutableElement, Integer> bindings = new HashMap<>();
+    private final Map<TypeElement, String> projects = new HashMap<>();
+    private String thisProject = "";
+    /** The methods already read as glue of a kind: converters, then steps, then arounds. */
+    private final Set<ExecutableElement> claimed = new HashSet<>();
     private boolean failed;
 
     GlueReader(Elements elements, Types types, Messager messager) {
@@ -275,14 +327,26 @@ final class GlueReader {
     }
 
     /**
-     * @param round the round whose sources are read
-     * @return the glue of its sources
+     * @param round    the round whose sources are read
+     * @param external the glue classes and {@code @Meta} annotation types earlier compilations listed in their
+     *                 indexes, each with the project it was compiled in
+     * @param project  the project being compiled, which sees the glue of its earlier compilations
+     * @return the glue of the sources and of those classes this project sees
      */
-    Glue read(RoundEnvironment round) {
-        List<TypeElement> glueTypes = new ArrayList<>();
+    Glue read(RoundEnvironment round, Map<TypeElement, String> external, String project) {
+        this.thisProject = project;
+        List<TypeElement> sourceTypes = new ArrayList<>();
         for (Element root : round.getRootElements()) {
-            collectTypes(root, glueTypes);
+            collectTypes(root, sourceTypes);
         }
+        Set<TypeElement> all = new LinkedHashSet<>(sourceTypes);
+        for (TypeElement type : external.keySet()) {
+            if (!all.contains(type)) {
+                all.add(type);
+                projects.put(type, external.get(type));
+            }
+        }
+        List<TypeElement> glueTypes = new ArrayList<>(all);
         glueTypes.sort(Comparator.comparing(type -> type.getQualifiedName().toString()));
 
         List<TagDeclaration> tags = new ArrayList<>();
@@ -304,10 +368,14 @@ final class GlueReader {
             parameterTypes.put(builtIn.placeholder(), builtIn);
         }
         for (TypeElement type : glueTypes) {
+            if (!visible(type)) {
+                continue;
+            }
             for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
                 Converter converter = converter(type, method, converters, byPlaceholder, parameterTypes);
                 if (converter != null) {
                     converters.add(converter);
+                    claimed.add(method);
                 }
             }
         }
@@ -319,14 +387,18 @@ final class GlueReader {
 
         List<GlueStep> steps = new ArrayList<>();
         for (TypeElement type : glueTypes) {
+            if (!visible(type)) {
+                continue;
+            }
             for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
                 List<Map<String, Object>> bindings = new ArrayList<>();
                 for (AnnotationMirror annotation : method.getAnnotationMirrors()) {
                     collect(STEP, annotation, bindings);
                 }
-                if (bindings.isEmpty() || !callable(type, method, "step")) {
+                if (bindings.isEmpty() || !callable(type, method, "step") || !onlyOneKind(method)) {
                     continue;
                 }
+                claimed.add(method);
                 for (Map<String, Object> binding : bindings) {
                     GlueStep step = step(type, method, binding, converters, byPlaceholder, defaultConverter,
                             allParameterTypes);
@@ -338,12 +410,15 @@ final class GlueReader {
         }
         List<GlueAround> arounds = new ArrayList<>();
         for (TypeElement type : glueTypes) {
+            if (!visible(type)) {
+                continue;
+            }
             for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
                 List<Map<String, Object>> bindings = new ArrayList<>();
                 for (AnnotationMirror annotation : method.getAnnotationMirrors()) {
                     collect(AROUND, annotation, bindings);
                 }
-                if (bindings.isEmpty() || !callable(type, method, "around")) {
+                if (bindings.isEmpty() || !callable(type, method, "around") || !onlyOneKind(method)) {
                     continue;
                 }
                 for (Map<String, Object> binding : bindings) {
@@ -354,12 +429,100 @@ final class GlueReader {
                 }
             }
         }
+        List<GlueObserver> observers = new ArrayList<>();
+        for (TypeElement type : glueTypes) {
+            if (!visible(type)) {
+                continue;
+            }
+            for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
+                AnnotationMirror observer = annotation(method, OBSERVER);
+                if (observer == null || !callable(type, method, "observer") || !onlyOneKind(method)) {
+                    continue;
+                }
+                claimed.add(method);
+                GlueObserver read = observer(type, method, observer);
+                if (read != null) {
+                    observers.add(read);
+                }
+            }
+        }
         Set<String> docStringTypes = new LinkedHashSet<>();
         for (Converter converter : converters) {
             docStringTypes.addAll(converter.contentTypes());
         }
+        Set<TypeElement> localGlue = new LinkedHashSet<>();
+        steps.forEach(step -> localGlue.add(step.owner()));
+        converters.forEach(converter -> localGlue.add(converter.owner()));
+        arounds.forEach(around -> localGlue.add(around.owner()));
+        observers.forEach(observer -> localGlue.add(observer.owner()));
+        localGlue.removeIf(projects::containsKey);
+        List<TypeElement> localTags = tags.stream()
+                .map(TagDeclaration::element)
+                .filter(element -> !projects.containsKey(element))
+                .toList();
         return new Glue(List.copyOf(steps), List.copyOf(converters), allParameterTypes, List.copyOf(docStringTypes),
-                List.copyOf(arounds), List.copyOf(tags));
+                List.copyOf(arounds), List.copyOf(observers), List.copyOf(tags), List.copyOf(localGlue), localTags);
+    }
+
+    /** An {@code @Observer} method, or {@code null} when it cannot observe, which is reported. */
+    private @Nullable GlueObserver observer(TypeElement owner, ExecutableElement method, AnnotationMirror observer) {
+        List<? extends VariableElement> parameters = method.getParameters();
+        TypeElement eventType = elements.getTypeElement(EVENT);
+        if (eventType == null) {
+            report(method, "an observer needs " + EVENT + " on the class path");
+            return null;
+        }
+        TypeMirror event = eventType.asType();
+        TypeMirror parameter = parameters.size() == 1 ? types.erasure(parameters.get(0).asType()) : null;
+        if (parameter == null || parameter.getKind() != TypeKind.DECLARED
+                || !(types.isAssignable(parameter, event) || types.isAssignable(event, parameter))) {
+            report(method, "an observer method takes the event it observes: an " + EVENT + ", or a type of one");
+            return null;
+        }
+        if (annotation(method, WHERE) != null) {
+            report(method, "an observer sees the whole run: @Where does not apply to it");
+            return null;
+        }
+        int order = values(observer).get("order") instanceof Integer number ? number : 0;
+        return new GlueObserver(owner, method, parameter, order, bridgeName(owner, method), reach(owner));
+    }
+
+    /** Whether {@code method} is glue of one kind; a converter that is also a step or an around is reported. */
+    private boolean onlyOneKind(ExecutableElement method) {
+        if (claimed.contains(method)) {
+            report(method, "a glue method is a step, an around or a converter, not more than one");
+            return false;
+        }
+        return true;
+    }
+
+    /** Which features {@code owner} applies to: its {@code @Glue}, its enclosing classes', its package's. */
+    private Reach reach(TypeElement owner) {
+        String visibility = "PROJECT";
+        boolean found = false;
+        for (Element enclosing = owner; enclosing instanceof TypeElement type && !found;
+             enclosing = enclosing.getEnclosingElement()) {
+            AnnotationMirror glue = annotation(type, GLUE);
+            if (glue != null) {
+                visibility = String.valueOf(values(glue).get("visibility"));
+                found = true;
+            }
+        }
+        PackageElement pkg = elements.getPackageOf(owner);
+        AnnotationMirror packageGlue = pkg != null ? annotation(pkg, GLUE) : null;
+        if (!found && packageGlue != null) {
+            visibility = String.valueOf(values(packageGlue).get("visibility"));
+        }
+        return new Reach(visibility, pkg != null ? pkg.getQualifiedName().toString() : "");
+    }
+
+    /**
+     * Whether {@code type}'s glue methods are read: a class of the sources, or of an earlier compilation of this
+     * project, or {@code LIBRARY} glue.
+     */
+    private boolean visible(TypeElement type) {
+        String project = projects.get(type);
+        return project == null || project.equals(thisProject) || reach(type).visibility().equals("LIBRARY");
     }
 
     /**
@@ -416,12 +579,8 @@ final class GlueReader {
 
     private @Nullable GlueAround around(TypeElement owner, ExecutableElement method, Map<String, Object> binding) {
         String scope = binding.get("scope") instanceof String text ? text.strip() : "";
-        if (scope.equals("run")) {
-            report(method, "@Around(scope = \"run\") is not supported yet");
-            return null;
-        }
         if (!SCOPES.contains(scope)) {
-            report(method, "no node opens the scope '" + scope + "'; the scopes are feature, rule and scenario");
+            report(method, "no node opens the scope '" + scope + "'; the scopes are run, feature, rule and scenario");
             return null;
         }
         List<? extends VariableElement> parameters = method.getParameters();
@@ -429,12 +588,21 @@ final class GlueReader {
             report(method, "an around method takes the wrapped run, an " + EXECUTION);
             return null;
         }
+        int order = binding.get("order") instanceof Integer number ? number : 0;
+        if (scope.equals(RUN)) {
+            // the run carries no tags: its glue class's or package's @Where is for the glue's other methods
+            if (annotation(method, WHERE) != null) {
+                report(method, "a run around wraps the whole run: @Where does not apply to it");
+                return null;
+            }
+            return new GlueAround(owner, method, scope, order, bridgeName(owner, method), null, reach(owner));
+        }
         Filter filter = filter(owner, method);
         if (filter.failed()) {
             return null;
         }
-        int order = binding.get("order") instanceof Integer number ? number : 0;
-        return new GlueAround(owner, method, scope, order, bridgeName(owner, method), filter.expression());
+        return new GlueAround(owner, method, scope, order, bridgeName(owner, method), filter.expression(),
+                reach(owner));
     }
 
     /** A filter, or whether one of its expressions could not be read. */
@@ -514,10 +682,31 @@ final class GlueReader {
         }
     }
 
+    /**
+     * The name of the bridge method of {@code method}'s next binding: its name, its rank among the methods of that
+     * name ordered by their erased parameter types, and the binding's number. It is the same whether the glue is read
+     * from its sources or, in a later compilation, from its class file, where methods may be in another order.
+     */
     private String bridgeName(TypeElement owner, ExecutableElement method) {
         String name = method.getSimpleName().toString();
-        int index = bridgeNames.computeIfAbsent(owner, ignored -> new HashMap<>()).merge(name, 1, Integer::sum) - 1;
-        return name + "_" + index;
+        List<String> signatures = new ArrayList<>();
+        for (ExecutableElement candidate : ElementFilter.methodsIn(owner.getEnclosedElements())) {
+            if (candidate.getSimpleName().contentEquals(name)) {
+                signatures.add(signature(candidate));
+            }
+        }
+        signatures.sort(Comparator.naturalOrder());
+        int rank = signatures.indexOf(signature(method));
+        int binding = bindings.merge(method, 1, Integer::sum) - 1;
+        return name + "_" + rank + "_" + binding;
+    }
+
+    private String signature(ExecutableElement method) {
+        List<String> parameters = new ArrayList<>();
+        for (VariableElement parameter : method.getParameters()) {
+            parameters.add(types.erasure(parameter.asType()).toString());
+        }
+        return String.join(",", parameters);
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -885,7 +1074,7 @@ final class GlueReader {
             StepType stepType = new StepType(id, kind, pattern, patternKind, stepParameters, argument, description,
                     deprecated);
             return new GlueStep(owner, method, stepType, List.copyOf(conversions), block, table, docString,
-                    bridgeMethod, filter.expression());
+                    bridgeMethod, filter.expression(), reach(owner));
         } catch (IllegalArgumentException e) {
             report(method, String.valueOf(e.getMessage()));
             return null;

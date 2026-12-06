@@ -1,6 +1,7 @@
 package io.pickleflow.runtime;
 
 import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
@@ -12,6 +13,7 @@ import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.Result;
+import io.pickleflow.platform.api.RunHooks;
 import io.pickleflow.platform.api.Started;
 import io.pickleflow.platform.api.Status;
 import org.jspecify.annotations.Nullable;
@@ -22,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -105,6 +108,43 @@ class LauncherTest {
 
         assertThat(report.get()).isNotNull();
         assertThat(report.get().seen).containsExactly("Started", "Finished", "Completed");
+    }
+
+    @Test
+    void runHooksWrapAndObserveTheRunOnceEach() {
+        List<String> calls = Collections.synchronizedList(new ArrayList<>());
+        Middleware outer = execution -> {
+            calls.add("builder around");
+            execution.proceed();
+        };
+        Middleware hookAround = execution -> {
+            calls.add("hook around " + execution.node().descriptor().kind());
+            execution.proceed();
+        };
+        Function<Lifetime, EventListener> hookObserver = lifetime -> {
+            Report report = lifetime.getInstance(Report.class);
+            return event -> {
+                report.on(event);
+                if (event instanceof Completed && event.node().descriptor().kind() == Descriptor.Kind.RUN) {
+                    calls.add("observed " + report.seen);
+                }
+            };
+        };
+        RunHooks hooks = hooks(List.of(hookAround), List.of(hookObserver), List.of(Report.class));
+
+        Launcher launcher = Launcher.builder(engine, objects)
+                .specifications(List.of(specification(List.of(CheckoutSteps.class), feature("checkout", "pay"))))
+                .around(outer)
+                .hooks(List.of(hooks, hooks(List.of(hookAround), List.of(hookObserver), List.of(Report.class))))
+                .build();
+        Result result = launcher.run();
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(launcher.plan().arounds()).as("the same hook, listed twice, wraps once")
+                .containsExactly(outer, hookAround);
+        assertThat(launcher.glue()).containsExactly(Report.class, CheckoutSteps.class);
+        assertThat(calls).containsExactly("builder around", "hook around RUN",
+                "observed [Started, Finished, Completed]");
     }
 
     @Test
@@ -220,6 +260,26 @@ class LauncherTest {
             @Override
             public List<Container> features() {
                 return List.of(features);
+            }
+
+            @Override
+            public List<Class<?>> glue() {
+                return glue;
+            }
+        };
+    }
+
+    private static RunHooks hooks(List<Middleware> arounds, List<Function<Lifetime, EventListener>> observers,
+                                  List<Class<?>> glue) {
+        return new RunHooks() {
+            @Override
+            public List<Middleware> arounds() {
+                return arounds;
+            }
+
+            @Override
+            public List<Function<Lifetime, EventListener>> observers() {
+                return observers;
             }
 
             @Override

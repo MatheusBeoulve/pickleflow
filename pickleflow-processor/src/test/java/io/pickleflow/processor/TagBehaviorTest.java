@@ -350,10 +350,6 @@ class TagBehaviorTest {
                         import io.pickleflow.platform.api.Execution;
 
                         class Hooks {
-                            @Around(scope = "run")
-                            void run(Execution run) {
-                            }
-
                             @Around(scope = "step")
                             void step(Execution step) {
                             }
@@ -372,12 +368,11 @@ class TagBehaviorTest {
 
         assertThat(compilation.success()).isFalse();
         List<String> errors = compilation.messages(Diagnostic.Kind.ERROR);
-        assertThat(errors).hasSize(4);
-        assertThat(errors.get(0)).isEqualTo("PickleFlow: @Around(scope = \"run\") is not supported yet");
+        assertThat(errors).hasSize(3);
+        assertThat(errors.get(0)).isEqualTo(
+                "PickleFlow: no node opens the scope 'step'; the scopes are run, feature, rule and scenario");
         assertThat(errors.get(1)).isEqualTo(
-                "PickleFlow: no node opens the scope 'step'; the scopes are feature, rule and scenario");
-        assertThat(errors.get(2)).isEqualTo(
                 "PickleFlow: an around method takes the wrapped run, an io.pickleflow.platform.api.Execution");
-        assertThat(errors.get(3)).startsWith("PickleFlow: @Where(\"@a and\") cannot be read");
+        assertThat(errors.get(2)).startsWith("PickleFlow: @Where(\"@a and\") cannot be read");
     }
 }
