@@ -182,8 +182,8 @@ final class BridgeWriter {
         method.addParameter(Event.class, "event");
         String name = observer.method().getSimpleName().toString();
         CodeBlock target = observer.isStatic() ? CodeBlock.of("$T", glue) : CodeBlock.of("glue");
-        if (observer.event().toString().equals(Object.class.getName())
-                || observer.event().toString().equals(Event.class.getName())) {
+        String eventType = GlueReader.erased(observer.event());
+        if (eventType.equals(Object.class.getName()) || eventType.equals(Event.class.getName())) {
             method.addStatement("$L.$N(event)", target, name);
         } else {
             method.beginControlFlow("if (event instanceof $T observed)", event)

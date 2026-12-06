@@ -1,0 +1,132 @@
+package io.pickleflow.processor;
+
+import io.pickleflow.platform.api.Status;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.tools.Diagnostic;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Features a {@code FeatureSource} reads: checked on their model, as files are on their text; and locations that
+ * cannot be read failing the compilation, not the compiler.
+ */
+class FeatureSourcesTest {
+
+    private static final String GLUE = """
+            package shop;
+
+            import io.pickleflow.glue.annotation.api.*;
+            import io.pickleflow.processor.Calls;
+
+            class Steps {
+                @Given("a step")
+                void step() {
+                    Calls.add("step");
+                }
+            }
+            """;
+
+    private static final String SMOKE = """
+            package shop;
+
+            import io.pickleflow.gherkin.model.tag.Meta;
+            import java.lang.annotation.*;
+
+            @Meta
+            @Retention(RetentionPolicy.RUNTIME)
+            public @interface Smoke {
+                int level();
+            }
+            """;
+
+    @TempDir
+    Path directory;
+
+    @AfterEach
+    void forgetCalls() {
+        Calls.take();
+    }
+
+    @Test
+    void featuresFromASourceRunAndWarnOfTheStepsNoDefinitionMatches() {
+        TestFeatureSource.put("features/shop", """
+                # extended: true
+                Feature: Shop
+                  @Smoke(level = 1)
+                  Scenario: Buy
+                    Given a step
+                    And an unknown step
+                """);
+        Compilation compilation = new Compilation(directory)
+                .option("-Apickleflow.features=test:features/shop")
+                .source("shop.Steps", GLUE)
+                .source("shop.Smoke", SMOKE)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
+                .contains("features/shop:6", "no step definition matches 'an unknown step'");
+        assertThat(compilation.generated()).contains("features.ShopSpecification");
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("step");
+    }
+
+    @Test
+    void theTagsOfFeaturesFromASourceAreChecked() {
+        TestFeatureSource.put("features/tags", """
+                # extended: true
+                Feature: Tags
+                  @Smoke(level = 1, speed = 2)
+                  Scenario: Buy
+                    Given a step
+
+                  @Smoke(level = "high")
+                  Scenario: Sell
+                    Given a step
+                """);
+        Compilation compilation = new Compilation(directory)
+                .option("-Apickleflow.features=test:features/tags")
+                .source("shop.Steps", GLUE)
+                .source("shop.Smoke", SMOKE)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).satisfiesExactly(
+                first -> assertThat(first).startsWith("PickleFlow: features/tags:3:")
+                        .contains("@Smoke", "speed", "[UNKNOWN_ATTRIBUTE]"),
+                second -> assertThat(second).startsWith("PickleFlow: features/tags:7:")
+                        .contains("@Smoke", "[INVALID]"));
+        assertThat(compilation.generated()).doesNotContain("features.TagsSpecification");
+    }
+
+    @Test
+    void aFailingSourceFailsTheCompilationWithWhatHappened() {
+        Compilation compilation = new Compilation(directory)
+                .option("-Apickleflow.features=test:broken")
+                .source("shop.Steps", GLUE)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
+                .startsWith("PickleFlow: io.pickleflow.processor.TestFeatureSource failed to read test:broken: ")
+                .contains("the source is down");
+    }
+
+    @Test
+    void aLocationThatIsNoURIOrPathIsAnError() {
+        Compilation compilation = new Compilation(directory)
+                .option("-Apickleflow.features=file:/a b%")
+                .source("shop.Steps", GLUE)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
+                .startsWith("PickleFlow: cannot read the location file:/a b%: ");
+    }
+}

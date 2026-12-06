@@ -6,15 +6,18 @@ import io.avaje.spi.ServiceProvider;
 import io.pickleflow.gherkin.DefaultGherkin;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.GherkinException;
+import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.Problem;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
+import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
 import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.platform.api.RunHooks;
 import io.pickleflow.processor.FeatureFiles.FeatureFile;
 import io.pickleflow.processor.GlueReader.GlueStep;
+import org.jspecify.annotations.Nullable;
 
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.Messager;
@@ -24,11 +27,13 @@ import javax.lang.model.SourceVersion;
 import javax.lang.model.element.TypeElement;
 import javax.tools.Diagnostic.Kind;
 import javax.tools.FileObject;
+import javax.tools.JavaFileObject;
 import javax.tools.StandardLocation;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.UncheckedIOException;
 import java.io.Writer;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -41,17 +46,29 @@ import java.util.TreeSet;
 
 /**
  * Generates an {@link ExecutableSpecification} per feature file, listed for {@link java.util.ServiceLoader}, bound to
- * the step definitions of the compilation's sources through a bridge per glue class.
+ * the glue the compilation sees through a bridge per glue class: the glue of its sources, and that earlier
+ * compilations list in their {@link Index indexes} as far as its {@code @Glue} visibility reaches (library glue in any
+ * project, project glue in its own, package glue in its package). Every compilation writes the bridges of its own glue
+ * and an index of it, features or not, so that later ones bind to it.
+ *
+ * <p>Tags give the tree its constraints ({@code @SharedResource}, {@code @Group}) and policies ({@code @PolicyBy},
+ * constructed with a generated implementation of the tag's annotation); {@code @Around} methods wrap the lifetimes of
+ * their scope; run arounds and {@code @Observer} methods become the compilation's {@link RunHooks}, also listed for
+ * {@link java.util.ServiceLoader}.</p>
  *
  * <p>Features are read where the {@value FeatureFiles#OPTION} option says, separated by commas: {@code classpath:x}
  * for {@code x} under the class output, a {@code file:} URI or a path for a directory (a relative path counts from
  * the working directory), or another URI a {@link io.pickleflow.processor.api.FeatureSource} reads. Without the
  * option, they are read from the class output, where Maven copies resources before compiling.</p>
  *
- * <p>Each feature file is checked as editors check it, with the compilation's step definitions: its errors are
- * compilation errors, and the file is then not generated; its warnings, such as a step no definition matches, are
- * compilation warnings. A specification is in the package of its file's directory (each name made a Java identifier),
- * named after its file, such as {@code features.CheckoutSpecification} for {@code features/checkout.feature}.</p>
+ * <p>Each feature file is checked as editors check it, with the step definitions its package sees, but for the tags
+ * features must carry, which builds do not check yet: its errors are compilation errors, and the file is then not
+ * generated; its warnings, such as a step no definition matches, are compilation warnings. Features a
+ * {@code FeatureSource} reads have no text: their tags are checked on the model, and their unmatched steps warned
+ * of.</p>
+ *
+ * <p>A specification is in the package of its file's directory (each name made a Java identifier), named after its
+ * file, such as {@code features.CheckoutSpecification} for {@code features/checkout.feature}.</p>
  */
 @ServiceProvider(Processor.class)
 public final class PickleFlowProcessor extends AbstractProcessor {
@@ -60,8 +77,8 @@ public final class PickleFlowProcessor extends AbstractProcessor {
     private static final String HOOK_SERVICES = "META-INF/services/" + RunHooks.class.getName();
 
     /**
-     * The option naming the project being compiled, for {@code PROJECT} and {@code PACKAGE} glue; by default, the build
-     * directory holding the class output.
+     * The option naming the project being compiled, which sees the {@code PROJECT} and {@code PACKAGE} glue of its
+     * earlier compilations; by default, the build directory holding the class output.
      */
     static final String PROJECT_OPTION = "pickleflow.project";
 
@@ -93,6 +110,9 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             generate(round, messager);
         } catch (UncheckedIOException e) {
             messager.printMessage(Kind.ERROR, "PickleFlow: " + e.getMessage());
+        } catch (RuntimeException e) {
+            // a defect of PickleFlow's: fail the compilation with what happened, not the compiler with a stack trace
+            messager.printMessage(Kind.ERROR, "PickleFlow failed: " + e + stackTop(e));
         }
         return false;
     }
@@ -146,11 +166,17 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                     continue;
                 }
             } else {
+                // a FeatureSource gives no text to check as editors do: its tags are checked on the model, and the
+                // writer warns of the steps no definition matches
                 features = file.features();
+                if (!checkTags(file.path(), features, glue, language, messager)) {
+                    continue;
+                }
             }
             SpecificationWriter.Written written;
             try {
-                written = SpecificationWriter.write(file.path(), file.uri(), name, features, language.stepMatcher(),
+                written = SpecificationWriter.write(file.path(), file.uri(), name, features, file.text() == null,
+                        language.stepMatcher(),
                         byId, glue.arounds().stream().filter(around -> around.reach().reaches(featurePackage))
                                 .toList(), constraints, implementations);
             } catch (SpecificationWriter.StepError e) {
@@ -167,8 +193,11 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             generated.add(name.canonicalName());
             featurePackages.add(featurePackage);
         }
+        Path classOutput = featureFiles.classOutput();
         for (TypeElement annotation : implementations.needed()) {
-            write(implementations.write(annotation));
+            if (!compiledElsewhere(TagImplementations.implementationName(annotation), classOutput)) {
+                write(implementations.write(annotation));
+            }
         }
         if (!generated.isEmpty()) {
             services(SERVICES, generated);
@@ -185,6 +214,28 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                 services(HOOK_SERVICES, Set.of(hooks.packageName() + "." + hooks.typeSpec().name()));
             }
         }
+    }
+
+    /**
+     * Whether {@code name} is on the class path, compiled by another compilation, such as a library's or the main code
+     * of these tests: its class is then that one, not written again. A class in this compilation's own output is an
+     * earlier build's, written again.
+     */
+    private boolean compiledElsewhere(ClassName name, @Nullable Path classOutput) {
+        TypeElement existing = processingEnv.getElementUtils().getTypeElement(name.canonicalName());
+        if (existing == null || classOutput == null) {
+            return false;
+        }
+        JavaFileObject file = processingEnv.getElementUtils().getFileObjectOf(existing);
+        if (file == null || !"file".equals(file.toUri().getScheme())) {
+            return file != null;
+        }
+        return !Path.of(file.toUri()).toAbsolutePath().normalize().startsWith(classOutput.toAbsolutePath().normalize());
+    }
+
+    private static String stackTop(Throwable e) {
+        StackTraceElement[] trace = e.getStackTrace();
+        return trace.length == 0 ? "" : " at " + trace[0];
     }
 
     /** Whether run-wide glue reaches a run of these features: when it reaches one of them. */
@@ -251,6 +302,32 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             messager.printMessage(error ? Kind.ERROR : Kind.WARNING, "PickleFlow: " + path + ":"
                     + tree.line(diagnostic.offset()) + ":" + tree.column(diagnostic.offset()) + ": "
                     + diagnostic.message() + " [" + diagnostic.problem() + "]");
+        }
+        return clean;
+    }
+
+    /**
+     * Reports what is wrong with the tags of features read from a model, as {@link #check} does for a file's text:
+     * but whether every feature carries its required tags, which builds do not check yet.
+     *
+     * @return whether they have no error
+     */
+    private static boolean checkTags(String path, List<Feature> features, GlueReader.Glue glue,
+                                     GherkinLanguage language, Messager messager) {
+        MetaTagValidator validator = MetaTagValidator.of(glue.tags().stream()
+                        .map(GlueReader.TagDeclaration::type)
+                        .toList())
+                .valueSyntax(language.valueSyntax());
+        boolean clean = true;
+        for (MetaTagViolation violation : validator.validate(features)) {
+            if (violation.kind() == MetaTagViolation.Kind.MISSING) {
+                continue;
+            }
+            boolean error = violation.kind() != MetaTagViolation.Kind.DEPRECATED;
+            clean &= !error;
+            messager.printMessage(error ? Kind.ERROR : Kind.WARNING, "PickleFlow: " + path + ":" + violation.line()
+                    + (violation.column() > 0 ? ":" + violation.column() : "") + ": @" + violation.tag() + ": "
+                    + violation.message() + " [" + violation.kind() + "]");
         }
         return clean;
     }

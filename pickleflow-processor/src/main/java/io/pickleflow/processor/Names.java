@@ -5,7 +5,6 @@ import com.palantir.javapoet.ClassName;
 import javax.lang.model.SourceVersion;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -72,6 +71,6 @@ final class Names {
         if (out.isEmpty() || !Character.isJavaIdentifierStart(out.charAt(0))) {
             out.insert(0, '_');
         }
-        return out.toString().toLowerCase(Locale.ROOT).equals("") ? "_" : out.toString();
+        return out.toString();
     }
 }

@@ -170,6 +170,11 @@ class RunHooksTest {
                             @Around(scope = "run")
                             void run(Execution run) {
                             }
+
+                            @Observer
+                            @Around(scope = "run")
+                            void twice(Execution run) {
+                            }
                         }
                         """)
                 .compile();
@@ -181,6 +186,7 @@ class RunHooksTest {
                         + " or a type of one",
                 "PickleFlow: an observer method takes the event it observes: an io.pickleflow.platform.api.Event,"
                         + " or a type of one",
-                "PickleFlow: an observer sees the whole run: @Where does not apply to it");
+                "PickleFlow: an observer sees the whole run: @Where does not apply to it",
+                "PickleFlow: a glue method is a converter, a step, an around or an observer, not more than one");
     }
 }

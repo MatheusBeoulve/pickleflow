@@ -68,7 +68,11 @@ final class FeatureFiles {
         for (String entry : option.split(",", -1)) {
             String location = entry.strip();
             if (!location.isEmpty()) {
-                location(location, found);
+                try {
+                    location(location, found);
+                } catch (IllegalArgumentException e) { // a malformed URI or path, such as InvalidPathException
+                    error("cannot read the location " + location + ": " + e.getMessage());
+                }
             }
         }
         return found;
@@ -138,7 +142,13 @@ final class FeatureFiles {
     private void fromSource(URI uri, List<FeatureFile> found) {
         for (FeatureSource source : ServiceLoader.load(FeatureSource.class, FeatureFiles.class.getClassLoader())) {
             if (source.accepts(uri)) {
-                List<Feature> features = source.features(uri);
+                List<Feature> features;
+                try {
+                    features = source.features(uri);
+                } catch (RuntimeException e) {
+                    error(source.getClass().getName() + " failed to read " + uri + ": " + e);
+                    return;
+                }
                 String path = trimSlashes(uri.getSchemeSpecificPart());
                 found.add(new FeatureFile(path.isEmpty() ? "features" : path, uri, null, List.copyOf(features)));
                 return;

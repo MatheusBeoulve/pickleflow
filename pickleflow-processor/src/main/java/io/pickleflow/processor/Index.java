@@ -6,8 +6,6 @@ import com.palantir.javapoet.MethodSpec;
 import com.palantir.javapoet.TypeSpec;
 import org.jspecify.annotations.Nullable;
 
-import javax.lang.model.element.Element;
-import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.PackageElement;
 import javax.lang.model.element.TypeElement;
@@ -142,12 +140,5 @@ final class Index {
         }
         Path parent = classOutput.toAbsolutePath().normalize().getParent();
         return parent != null ? parent.toString() : classOutput.toString();
-    }
-
-    /** Whether {@code element} is an index class, which a compilation does not read as glue. */
-    static boolean isIndex(Element element) {
-        return element.getKind() == ElementKind.CLASS
-                && element.getEnclosingElement() instanceof PackageElement pkg
-                && pkg.getQualifiedName().contentEquals(PACKAGE);
     }
 }

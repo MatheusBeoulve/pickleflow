@@ -151,7 +151,8 @@ final class TagImplementations {
                 if (text.length() != 1) {
                     throw new IllegalArgumentException(what + " takes one character, not '" + text + "'");
                 }
-                yield CodeBlock.of("'\\u$L'", String.format("%04x", (int) text.charAt(0)));
+                // a number, not a '\\uXXXX' literal, which javac decodes before parsing: '\\u0027' would be '''
+                yield CodeBlock.of("(char) $L", (int) text.charAt(0));
             }
             case DECLARED -> declared((DeclaredType) type, value, text, attribute, what);
             default -> throw new IllegalArgumentException(what + " has a type PickleFlow cannot write: " + type);

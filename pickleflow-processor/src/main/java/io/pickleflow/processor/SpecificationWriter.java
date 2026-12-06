@@ -111,6 +111,7 @@ final class SpecificationWriter {
     private final List<GlueReader.GlueAround> arounds;
     private final TagConstraints constraints;
     private final TagImplementations implementations;
+    private final boolean unchecked;
     private boolean readsTagValues;
     private final List<String> warnings = new ArrayList<>();
     private final TypeSpec.Builder type;
@@ -119,7 +120,7 @@ final class SpecificationWriter {
     private @Nullable Feature feature;
     private @Nullable Rule rule;
 
-    private SpecificationWriter(String path, ClassName name, StepMatcher matcher,
+    private SpecificationWriter(String path, ClassName name, boolean unchecked, StepMatcher matcher,
                                 Map<String, GlueReader.GlueStep> steps, List<GlueReader.GlueAround> arounds,
                                 TagConstraints constraints, TagImplementations implementations) {
         this.path = path;
@@ -128,6 +129,7 @@ final class SpecificationWriter {
         this.arounds = arounds;
         this.constraints = constraints;
         this.implementations = implementations;
+        this.unchecked = unchecked;
         this.type = TypeSpec.classBuilder(name)
                 .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
                 .addSuperinterface(ExecutableSpecification.class);
@@ -138,6 +140,8 @@ final class SpecificationWriter {
      * @param uri      where it was read
      * @param name     the specification's class
      * @param features its features
+     * @param unchecked whether its steps were not checked as editors check them, so that the steps no definition
+     *                  matches are warned of here
      * @param matcher  matches its steps to the step definitions
      * @param steps       the step definitions, by {@link StepType#id()}
      * @param arounds     the around methods
@@ -147,11 +151,12 @@ final class SpecificationWriter {
      * @throws StepError if a step, an outline's row included, cannot run as written, or a tag's constraint cannot
      *                   be read
      */
-    static Written write(String path, URI uri, ClassName name, List<Feature> features, StepMatcher matcher,
-                         Map<String, GlueReader.GlueStep> steps, List<GlueReader.GlueAround> arounds,
-                         TagConstraints constraints, TagImplementations implementations) throws StepError {
-        SpecificationWriter writer = new SpecificationWriter(path, name, matcher, steps, arounds, constraints,
-                implementations);
+    static Written write(String path, URI uri, ClassName name, List<Feature> features, boolean unchecked,
+                         StepMatcher matcher, Map<String, GlueReader.GlueStep> steps,
+                         List<GlueReader.GlueAround> arounds, TagConstraints constraints,
+                         TagImplementations implementations) throws StepError {
+        SpecificationWriter writer = new SpecificationWriter(path, name, unchecked, matcher, steps, arounds,
+                constraints, implementations);
         List<CodeBlock> roots = new ArrayList<>();
         for (Feature feature : features) {
             roots.add(writer.feature(feature));
@@ -287,19 +292,28 @@ final class SpecificationWriter {
 
     /**
      * The policies of a scenario: one per tag in effect whose {@code @Meta} annotation carries {@code @PolicyBy},
-     * constructed with the tag, ordered by their {@code order}, then as the tags are. A tag value written as a
-     * placeholder or expression is read when the policy runs, through the lifetime it runs in.
+     * constructed with the tag, ordered by their {@code order}, then as the tags are. A tag that is not repeatable
+     * counts once, as the node nearest the scenario writes it: a scenario's {@code @Retry} overrides its feature's.
+     * A tag value written as a placeholder or expression is read when the policy runs, through the lifetime it runs in.
      */
     private List<CodeBlock> policies(List<Tag> tags, Scenario scenario) throws StepError {
         record Ordered(int order, CodeBlock code) {}
 
-        List<Ordered> policies = new ArrayList<>();
+        // the tags run from the feature's to the scenario's: a later one of a non-repeatable type replaces an earlier
+        Map<Object, Tag> inEffect = new LinkedHashMap<>();
         for (Tag tag : tags) {
             GlueReader.TagDeclaration declaration = constraints.declaration(tag);
-            GlueReader.Policy policy = declaration != null ? declaration.policy() : null;
-            if (declaration == null || policy == null) {
+            if (declaration == null || declaration.policy() == null) {
                 continue;
             }
+            Object key = declaration.type().repeatable() ? new Object() : declaration;
+            inEffect.remove(key);
+            inEffect.put(key, tag);
+        }
+        List<Ordered> policies = new ArrayList<>();
+        for (Tag tag : inEffect.values()) {
+            GlueReader.TagDeclaration declaration = Objects.requireNonNull(constraints.declaration(tag));
+            GlueReader.Policy policy = Objects.requireNonNull(declaration.policy());
             boolean[] dynamic = {false};
             CodeBlock instance;
             try {
@@ -530,6 +544,10 @@ final class SpecificationWriter {
                     return filter == null || filter.matches(target);
                 })
                 .toList();
+        if (all.isEmpty() && unchecked) {
+            warnings.add(path + ":" + step.line() + ": no step definition matches '" + step.text() + "'; it runs as "
+                    + "pending");
+        }
         if (matches.isEmpty() && !all.isEmpty()) {
             warnings.add(path + ":" + step.line() + ": step '" + step.text() + "' matches only step definitions "
                     + "whose @Where or tags leave out its scenario; it runs as pending");

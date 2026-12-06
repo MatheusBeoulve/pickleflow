@@ -45,11 +45,21 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Reads the glue of a compilation's sources: step definitions, methods annotated with {@code @Step}, {@code @Given},
- * {@code @When}, {@code @Then}, or another annotation composing {@code @Step} (whose {@code @AliasFor} attributes
- * override the {@code @Step} attributes they name when given another value than their default); and the converters
- * their arguments go through, {@code @ParameterType}, {@code @DataTableType}, {@code @DocStringType} and
- * {@code @DefaultConverter} methods. Glue that cannot be called is reported on its method.
+ * Reads the glue a compilation sees: that of its sources, and that of the classes earlier compilations listed in
+ * their {@link Index indexes}, as their {@code @Glue} visibility lets it.
+ *
+ * <ul>
+ *     <li>step definitions: methods annotated with {@code @Step}, {@code @Given}, {@code @When}, {@code @Then}, or
+ *     another annotation composing {@code @Step} (whose {@code @AliasFor} attributes override the {@code @Step}
+ *     attributes they name when given another value than their default);</li>
+ *     <li>the converters their arguments go through: {@code @ParameterType}, {@code @DataTableType},
+ *     {@code @DocStringType} and {@code @DefaultConverter} methods;</li>
+ *     <li>{@code @Around} methods, composed as steps are, and {@code @Observer} methods;</li>
+ *     <li>the {@code @Where} and {@code @Meta} annotations narrowing steps and arounds;</li>
+ *     <li>{@code @Meta} annotation types, with the policy their {@code @PolicyBy} names.</li>
+ * </ul>
+ *
+ * <p>Glue that cannot be called is reported on its method.</p>
  */
 final class GlueReader {
 
@@ -308,7 +318,7 @@ final class GlueReader {
     private final Map<ExecutableElement, Integer> bindings = new HashMap<>();
     private final Map<TypeElement, String> projects = new HashMap<>();
     private String thisProject = "";
-    /** The methods already read as glue of a kind: converters, then steps, then arounds. */
+    /** The methods already read as glue of a kind: converters, then steps, then arounds, then observers. */
     private final Set<ExecutableElement> claimed = new HashSet<>();
     private boolean failed;
 
@@ -421,6 +431,7 @@ final class GlueReader {
                 if (bindings.isEmpty() || !callable(type, method, "around") || !onlyOneKind(method)) {
                     continue;
                 }
+                claimed.add(method);
                 for (Map<String, Object> binding : bindings) {
                     GlueAround around = around(type, method, binding);
                     if (around != null) {
@@ -487,10 +498,10 @@ final class GlueReader {
         return new GlueObserver(owner, method, parameter, order, bridgeName(owner, method), reach(owner));
     }
 
-    /** Whether {@code method} is glue of one kind; a converter that is also a step or an around is reported. */
+    /** Whether {@code method} is glue of one kind; one already read as another kind is reported. */
     private boolean onlyOneKind(ExecutableElement method) {
         if (claimed.contains(method)) {
-            report(method, "a glue method is a step, an around or a converter, not more than one");
+            report(method, "a glue method is a converter, a step, an around or an observer, not more than one");
             return false;
         }
         return true;
@@ -941,7 +952,7 @@ final class GlueReader {
                 continue;
             }
             Object aliased = values(alias).get("annotation");
-            if (!(aliased instanceof TypeMirror targetType) || !targetType.toString().equals(target)) {
+            if (!(aliased instanceof TypeMirror targetType) || !erased(targetType).equals(target)) {
                 continue;
             }
             Object targetAttribute = values(alias).get("attribute");
@@ -1231,19 +1242,24 @@ final class GlueReader {
         return erased(type).equals(name);
     }
 
-    /** A type's name without its type arguments, such as {@code java.util.List} or {@code int}. */
+    /**
+     * A type's name without its type arguments or type annotations, such as {@code java.util.List}, {@code int} or
+     * {@code java.lang.String[]} for {@code @Nullable String[]}.
+     */
     static String erased(TypeMirror type) {
-        String name = type.toString();
-        int arguments = name.indexOf('<');
-        return arguments < 0 ? name : name.substring(0, arguments);
+        return switch (type.getKind()) {
+            case DECLARED -> ((TypeElement) ((DeclaredType) type).asElement()).getQualifiedName().toString();
+            case ARRAY -> erased(((ArrayType) type).getComponentType()) + "[]";
+            case BOOLEAN, BYTE, SHORT, INT, LONG, CHAR, FLOAT, DOUBLE -> type.getKind().name().toLowerCase(Locale.ROOT);
+            default -> type.toString();
+        };
     }
 
     private static String simpleType(TypeMirror type) {
         if (type.getKind() != TypeKind.DECLARED) {
-            return type.toString();
+            return erased(type);
         }
-        String name = erased(type);
-        return name.substring(name.lastIndexOf('.') + 1);
+        return ((DeclaredType) type).asElement().getSimpleName().toString();
     }
 
     /** Whether {@code type} names a type variable anywhere, so generated code cannot write it. */

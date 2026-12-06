@@ -323,4 +323,146 @@ class PoliciesTest {
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).containsExactly("PickleFlow: @PolicyBy(RetryPolicy"
                 + ".class) needs a public, concrete Middleware class with a public constructor taking a @Retry");
     }
+
+    @Test
+    void aTagThatIsNotRepeatableCountsOnceAsTheNodeNearestTheScenarioWritesIt() {
+        Compilation compilation = new Compilation(directory)
+                .source("policy.Retry", RETRY)
+                .source("policy.RetryPolicy", RETRY_POLICY)
+                .source("shop.FlakySteps", FLAKY_STEPS.replace("runs++ == 0", "false"))
+                .feature("features/nearest.feature", """
+                        # extended: true
+                        @Retry(maxAttempts = 2)
+                        Feature: Nearest
+                          @Retry(maxAttempts = 5)
+                          Scenario: Own
+                            Given a flaky step
+
+                          Scenario: Inherited
+                            Given a flaky step
+                        """)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("attempt 1 of 5", "passed", "attempt 1 of 2", "passed");
+    }
+
+    @Test
+    void aRepeatableTagGivesAPolicyEachTimeItIsWritten() {
+        Compilation compilation = new Compilation(directory)
+                .source("policy.Note", """
+                        package policy;
+
+                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.gherkin.model.tag.MetaTarget;
+                        import io.pickleflow.platform.api.Execution;
+                        import io.pickleflow.platform.api.Middleware;
+                        import io.pickleflow.processor.Calls;
+                        import io.pickleflow.processor.api.PolicyBy;
+                        import java.lang.annotation.*;
+
+                        @Meta(repeatable = true, targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
+                        @PolicyBy(Note.Policy.class)
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface Note {
+                            String value();
+
+                            char mark() default '-';
+
+                            final class Policy implements Middleware {
+                                private final Note note;
+
+                                public Policy(Note note) {
+                                    this.note = note;
+                                }
+
+                                @Override
+                                public void execute(Execution execution) throws Throwable {
+                                    Calls.add(note.mark() + note.value());
+                                    execution.proceed();
+                                }
+                            }
+                        }
+                        """)
+                .source("shop.FlakySteps", FLAKY_STEPS.replace("runs++ == 0", "false"))
+                .feature("features/notes.feature", """
+                        # extended: true
+                        @Note("feature")
+                        Feature: Notes
+                          @Note(value = "quote", mark = "'") @Note(value = "backslash", mark = "\\\\")
+                          Scenario: Noted
+                            Given a flaky step
+                        """)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("-feature", "'quote", "\\backslash", "passed");
+    }
+
+    @Test
+    void aTagImplementationAnotherCompilationHoldsIsNotWrittenAgain() {
+        Compilation main = new Compilation(directory.resolve("main"))
+                .option("-Apickleflow.project=shop")
+                .source("policy.Retry", RETRY)
+                .source("policy.RetryPolicy", RETRY_POLICY)
+                .source("shop.FlakySteps", FLAKY_STEPS)
+                .feature("features/main.feature", """
+                        # extended: true
+                        Feature: Main
+                          @Retry(maxAttempts = 2)
+                          Scenario: Main
+                            Given a flaky step
+                        """)
+                .compile();
+        Compilation tests = new Compilation(directory.resolve("tests"))
+                .option("-Apickleflow.project=shop")
+                .dependsOn(main)
+                .source("shop.Nothing", "package shop; class Nothing {}")
+                .feature("features/tests.feature", """
+                        # extended: true
+                        Feature: Tests
+                          @Retry(maxAttempts = 3)
+                          Scenario: Tests
+                            Given a flaky step
+                        """)
+                .compile();
+        assertThat(main.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(tests.messages(Diagnostic.Kind.ERROR)).isEmpty();
+
+        assertThat(main.generated()).contains("policy.Retry__Tag");
+        assertThat(tests.generated()).doesNotContain("policy.Retry__Tag");
+        assertThat(tests.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+    }
+
+    @Test
+    void aTagImplementationAnEarlierBuildLeftInTheOutputIsWrittenAgain() {
+        Compilation first = compileRetried();
+        assertThat(first.generated()).contains("policy.Retry__Tag");
+
+        Compilation again = compileRetried();
+
+        assertThat(again.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(again.messages(Diagnostic.Kind.WARNING)).isEmpty();
+        assertThat(again.generated()).contains("policy.Retry__Tag");
+        assertThat(again.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+    }
+
+    /** A compilation into the same output each time, as builds without a clean are. */
+    private Compilation compileRetried() {
+        return new Compilation(directory)
+                .source("policy.Retry", RETRY)
+                .source("policy.RetryPolicy", RETRY_POLICY)
+                .source("shop.FlakySteps", FLAKY_STEPS)
+                .feature("features/flaky.feature", """
+                        # extended: true
+                        Feature: Flaky
+                          @Retry(maxAttempts = 2)
+                          Scenario: Retried
+                            Given a flaky step
+                        """)
+                .compile();
+    }
+
 }

@@ -510,4 +510,43 @@ class PickleFlowProcessorTest {
                 .findFirst()
                 .orElseThrow();
     }
+
+    @Test
+    void typeAnnotationsOnGlueParametersLeaveTheirTypes() {
+        Compilation compilation = new Compilation(directory)
+                .source("shop.Steps", """
+                        package shop;
+
+                        import io.pickleflow.gherkin.model.DataTable;
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.platform.api.Execution;
+                        import io.pickleflow.processor.Calls;
+                        import org.jspecify.annotations.Nullable;
+
+                        class Steps {
+                            @Given("{word} buys {int} items")
+                            void buy(@Nullable String who, @Nullable Integer count, @Nullable DataTable items) {
+                                Calls.add(who + " " + (count + 1) + " " + items.rows().size());
+                            }
+
+                            @Around(scope = "scenario")
+                            void around(@Nullable Execution scenario) throws Throwable {
+                                Calls.add("around");
+                                scenario.proceed();
+                            }
+                        }
+                        """)
+                .feature("features/shop.feature", """
+                        Feature: Shop
+                          Scenario: Buy
+                            Given Ann buys 2 items
+                              | apple |
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("around", "Ann 3 1");
+    }
+
 }
