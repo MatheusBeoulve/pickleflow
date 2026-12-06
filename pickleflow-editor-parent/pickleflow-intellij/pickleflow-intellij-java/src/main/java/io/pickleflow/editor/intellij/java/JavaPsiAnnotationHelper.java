@@ -14,6 +14,10 @@ import com.intellij.psi.PsiExpression;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiModifier;
 import com.intellij.psi.PsiReferenceExpression;
+import com.intellij.psi.PsiType;
+import com.intellij.psi.util.ClassUtil;
+import com.intellij.psi.util.PsiUtil;
+import io.pickleflow.annotation.api.AliasFor;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,6 +25,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Shared utilities for extracting constant values, arrays, enums, and {@code @AliasFor} overrides from IntelliJ
@@ -28,8 +33,8 @@ import java.util.Map;
  */
 final class JavaPsiAnnotationHelper {
 
-    static final String ALIAS_FOR = "io.pickleflow.annotation.api.AliasFor";
-    static final String DEPRECATED = "java.lang.Deprecated";
+    static final String ALIAS_FOR = AliasFor.class.getName();
+    static final String DEPRECATED = Deprecated.class.getName();
 
     private JavaPsiAnnotationHelper() {}
 
@@ -94,7 +99,19 @@ final class JavaPsiAnnotationHelper {
             return refName;
         }
         if (raw instanceof PsiClassObjectAccessExpression classAccess) {
-            return classAccess.getOperand().getType().getCanonicalText();
+            PsiType operandType = classAccess.getOperand().getType();
+            PsiClass resolved = PsiUtil.resolveClassInClassTypeOnly(operandType);
+            if (resolved != null) {
+                String jvm = ClassUtil.getJVMClassName(resolved);
+                if (jvm != null) {
+                    return jvm;
+                }
+                String qname = resolved.getQualifiedName();
+                if (qname != null) {
+                    return qname;
+                }
+            }
+            return operandType.getCanonicalText();
         }
         if (raw instanceof PsiExpression expr) {
             Object constant = eval.computeConstantExpression(expr, false);
@@ -139,7 +156,8 @@ final class JavaPsiAnnotationHelper {
 
     /**
      * Applies {@code @AliasFor(annotation = targetFqn)} attribute overrides declared on {@code usage}'s annotation type
-     * onto {@code targetValues}.
+     * onto {@code targetValues}, preserving inherited values when an alias attribute is left at its default (matching
+     * {@code AnnotationSupport} and {@code ClassFileTagTypes}).
      */
     static void applyAliasForOverrides(@NotNull PsiAnnotation usage,
                                        @NotNull String targetFqn,
@@ -149,7 +167,24 @@ final class JavaPsiAnnotationHelper {
         if (annClass == null) {
             return;
         }
-        Map<String, Object> carrierValues = readAnnotationAttributes(usage, eval);
+        Map<String, Object> defaults = new LinkedHashMap<>();
+        for (PsiMethod method : annClass.getMethods()) {
+            if (method instanceof PsiAnnotationMethod annMethod
+                    && !method.hasModifierProperty(PsiModifier.STATIC)) {
+                Object def = evaluate(annMethod.getDefaultValue(), eval);
+                if (def != null) {
+                    defaults.put(method.getName(), def);
+                }
+            }
+        }
+        Map<String, Object> explicit = new LinkedHashMap<>();
+        for (var attr : usage.getParameterList().getAttributes()) {
+            String name = attr.getName() != null ? attr.getName() : "value";
+            Object evaluated = evaluate(usage.findDeclaredAttributeValue(attr.getName()), eval);
+            if (evaluated != null) {
+                explicit.put(name, evaluated);
+            }
+        }
         for (PsiMethod method : annClass.getMethods()) {
             if (!(method instanceof PsiAnnotationMethod)) {
                 continue;
@@ -163,14 +198,110 @@ final class JavaPsiAnnotationHelper {
                 continue;
             }
             Object explicitAttr = evaluate(aliasFor.findAttributeValue("attribute"), eval);
-            if (!(explicitAttr instanceof String a) || a.isEmpty()) {
-                explicitAttr = evaluate(aliasFor.findAttributeValue("value"), eval);
-            }
             String targetAttr = explicitAttr instanceof String s && !s.isEmpty() ? s : method.getName();
-            if (carrierValues.containsKey(method.getName())) {
-                targetValues.put(targetAttr, carrierValues.get(method.getName()));
+            String attrName = method.getName();
+            if (!explicit.containsKey(attrName)) {
+                continue;
+            }
+            Object given = explicit.get(attrName);
+            boolean hasDefault = defaults.containsKey(attrName);
+            if (!hasDefault || !Objects.deepEquals(given, defaults.get(attrName))) {
+                targetValues.put(targetAttr, given);
             }
         }
+    }
+
+    static @Nullable Map<String, Object> plainAnnotationMap(@NotNull PsiAnnotation nested,
+                                                              @NotNull PsiConstantEvaluationHelper eval) {
+        Map<String, Object> attrs = readAnnotationAttributes(nested, eval);
+        Map<String, PsiType> types = annotationAttributeTypes(nested.resolveAnnotationType());
+        List<Map.Entry<String, Object>> entries = new ArrayList<>(attrs.entrySet());
+        entries.sort(Map.Entry.comparingByKey());
+        Map<String, Object> out = new LinkedHashMap<>(entries.size());
+        for (Map.Entry<String, Object> entry : entries) {
+            Object converted = plainValue(entry.getValue(), types.get(entry.getKey()), eval);
+            if (converted != null) {
+                out.put(entry.getKey(), converted);
+            }
+        }
+        return out;
+    }
+
+    static @Nullable Object plainValue(@Nullable Object evaluated,
+                                       @Nullable PsiType expectedType,
+                                       @NotNull PsiConstantEvaluationHelper eval) {
+        if (evaluated == null) {
+            return null;
+        }
+        if (expectedType instanceof com.intellij.psi.PsiArrayType arrayType) {
+            PsiType component = arrayType.getComponentType();
+            if (evaluated instanceof List<?> list) {
+                List<Object> items = new ArrayList<>(list.size());
+                for (Object item : list) {
+                    Object converted = plainValue(item, component, eval);
+                    if (converted != null) {
+                        items.add(converted);
+                    }
+                }
+                return List.copyOf(items);
+            }
+            Object single = plainValue(evaluated, component, eval);
+            return single != null ? List.of(single) : null;
+        }
+        if (evaluated instanceof PsiAnnotation nested) {
+            return plainAnnotationMap(nested, eval);
+        }
+        if (evaluated instanceof List<?> list) {
+            List<Object> items = new ArrayList<>(list.size());
+            for (Object item : list) {
+                Object converted = plainValue(item, null, eval);
+                if (converted != null) {
+                    items.add(converted);
+                }
+            }
+            return List.copyOf(items);
+        }
+        if (evaluated instanceof Number number && expectedType != null) {
+            if (com.intellij.psi.PsiTypes.byteType().equals(expectedType)) {
+                return number.byteValue();
+            }
+            if (com.intellij.psi.PsiTypes.shortType().equals(expectedType)) {
+                return number.shortValue();
+            }
+            if (com.intellij.psi.PsiTypes.intType().equals(expectedType)) {
+                return number.intValue();
+            }
+            if (com.intellij.psi.PsiTypes.longType().equals(expectedType)) {
+                return number.longValue();
+            }
+            if (com.intellij.psi.PsiTypes.floatType().equals(expectedType)) {
+                return number.floatValue();
+            }
+            if (com.intellij.psi.PsiTypes.doubleType().equals(expectedType)) {
+                return number.doubleValue();
+            }
+        }
+        if (evaluated instanceof Number || evaluated instanceof Boolean
+                || evaluated instanceof String || evaluated instanceof Character) {
+            return evaluated;
+        }
+        return null;
+    }
+
+    private static Map<String, PsiType> annotationAttributeTypes(@Nullable PsiClass annClass) {
+        if (annClass == null) {
+            return Map.of();
+        }
+        Map<String, PsiType> types = new LinkedHashMap<>();
+        for (PsiMethod method : annClass.getMethods()) {
+            if (method instanceof PsiAnnotationMethod && !method.hasModifierProperty(PsiModifier.STATIC)) {
+                PsiType ret = method.getReturnType();
+                if (ret != null) {
+                    types.put(method.getName(), ret);
+                }
+            }
+        }
+        return types;
     }
 
     static @Nullable PsiClass resolveClass(@NotNull JavaPsiFacade facade,

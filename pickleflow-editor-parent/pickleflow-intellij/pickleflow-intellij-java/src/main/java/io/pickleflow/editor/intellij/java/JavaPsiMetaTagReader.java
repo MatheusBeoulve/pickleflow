@@ -18,11 +18,14 @@ import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.search.searches.AnnotatedElementsSearch;
 import com.intellij.psi.util.ClassUtil;
 import io.pickleflow.gherkin.model.tag.AttributeType;
+import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+
+import java.lang.annotation.Annotation;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -31,6 +34,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,7 +44,12 @@ import java.util.Set;
  */
 final class JavaPsiMetaTagReader {
 
-    static final String META = "io.pickleflow.gherkin.model.tag.Meta";
+    static final String META = Meta.class.getName();
+    private static final String ANNOTATION = Annotation.class.getName();
+    private static final Set<String> NOT_CARRIERS = Set.of(
+            Deprecated.class.getName(),
+            FunctionalInterface.class.getName(),
+            SafeVarargs.class.getName());
 
     record Result(@NotNull List<TagType> tagTypes, @NotNull Map<String, PsiClass> targets) {}
 
@@ -60,20 +69,21 @@ final class JavaPsiMetaTagReader {
         Deque<PsiClass> queue = new ArrayDeque<>();
         queue.add(metaClass);
 
-        int depth = 0;
-        while (!queue.isEmpty() && depth < 4) {
+        while (!queue.isEmpty()) {
             int size = queue.size();
             for (int i = 0; i < size; i++) {
                 PsiClass carrier = queue.poll();
                 for (PsiClass found : AnnotatedElementsSearch.searchPsiClasses(carrier, scope).findAll()) {
-                    if (found.isAnnotationType() && !found.equals(metaClass) && tagClasses.add(found)) {
+                    if (found.isAnnotationType()
+                            && !found.equals(metaClass)
+                            && !found.hasModifierProperty(PsiModifier.PRIVATE)
+                            && tagClasses.add(found)) {
                         if (carriers.add(found)) {
                             queue.add(found);
                         }
                     }
                 }
             }
-            depth++;
         }
 
         List<PsiClass> sorted = new ArrayList<>(tagClasses);
@@ -165,8 +175,9 @@ final class JavaPsiMetaTagReader {
                 if (attrType == null) {
                     continue;
                 }
-                Object defaultValue = plainDefaultValue(annMethod.getDefaultValue(), eval);
-                List<String> attrAliases = attributeAliases(typeQName, attrMethods, annMethod.getName(), eval);
+                Object defaultValue = plainDefaultValue(
+                        annMethod.getDefaultValue(), annMethod.getReturnType(), attrType, eval);
+                List<String> attrAliases = attributeAliases(id, typeQName, attrMethods, annMethod.getName(), eval);
                 attributes.add(new TagAttribute(annMethod.getName(), attrType, defaultValue, attrAliases));
             }
 
@@ -187,26 +198,59 @@ final class JavaPsiMetaTagReader {
                                                                    @NotNull Set<PsiClass> carriers,
                                                                    @NotNull PsiConstantEvaluationHelper eval,
                                                                    @NotNull Set<PsiClass> visited) {
-        if (!visited.add(type)) {
-            return null;
-        }
         PsiAnnotation directMeta = type.getAnnotation(META);
         if (directMeta != null) {
             return JavaPsiAnnotationHelper.readAnnotationAttributes(directMeta, eval);
         }
+        if (!visited.add(type)) {
+            return null;
+        }
+        Map<String, Object> nearest = null;
+        int nearestDepth = Integer.MAX_VALUE;
         for (PsiAnnotation ann : type.getAnnotations()) {
             PsiClass annClass = ann.resolveAnnotationType();
-            if (annClass == null || !carriers.contains(annClass)) {
+            if (annClass == null || !carriers.contains(annClass) || isBuiltIn(annClass)) {
                 continue;
             }
-            Map<String, Object> inherited = resolveMetaValues(annClass, carriers, eval, visited);
-            if (inherited != null) {
-                Map<String, Object> merged = new LinkedHashMap<>(inherited);
-                JavaPsiAnnotationHelper.applyAliasForOverrides(ann, META, merged, eval);
-                return merged;
+            int depth = metaDepth(annClass, carriers, new HashSet<>(visited));
+            if (depth < nearestDepth) {
+                Map<String, Object> inherited = resolveMetaValues(annClass, carriers, eval, new HashSet<>(visited));
+                if (inherited != null) {
+                    nearestDepth = depth;
+                    Map<String, Object> merged = new LinkedHashMap<>(inherited);
+                    JavaPsiAnnotationHelper.applyAliasForOverrides(ann, META, merged, eval);
+                    nearest = merged;
+                }
             }
         }
-        return null;
+        return nearest;
+    }
+
+    private static int metaDepth(@NotNull PsiClass type,
+                                 @NotNull Set<PsiClass> carriers,
+                                 @NotNull Set<PsiClass> visiting) {
+        if (type.getAnnotation(META) != null) {
+            return 0;
+        }
+        if (!visiting.add(type)) {
+            return Integer.MAX_VALUE;
+        }
+        int best = Integer.MAX_VALUE;
+        for (PsiAnnotation ann : type.getAnnotations()) {
+            PsiClass carrier = ann.resolveAnnotationType();
+            if (carrier != null && carriers.contains(carrier) && !isBuiltIn(carrier)) {
+                int below = metaDepth(carrier, carriers, visiting);
+                if (below != Integer.MAX_VALUE) {
+                    best = Math.min(best, below + 1);
+                }
+            }
+        }
+        return best;
+    }
+
+    private static boolean isBuiltIn(@NotNull PsiClass psiClass) {
+        String qname = psiClass.getQualifiedName();
+        return qname != null && (qname.startsWith("java.lang.annotation.") || NOT_CARRIERS.contains(qname));
     }
 
     private static @Nullable AttributeType toAttributeType(@Nullable PsiType psiType,
@@ -281,53 +325,58 @@ final class JavaPsiMetaTagReader {
     }
 
     private static @Nullable Object plainDefaultValue(@Nullable PsiAnnotationMemberValue value,
+                                                      @Nullable PsiType psiType,
+                                                      @NotNull AttributeType attrType,
                                                       @NotNull PsiConstantEvaluationHelper eval) {
         if (value == null) {
             return null;
         }
         Object evaluated = JavaPsiAnnotationHelper.evaluate(value, eval);
-        if (evaluated instanceof PsiAnnotation) {
+        Object converted = JavaPsiAnnotationHelper.plainValue(evaluated, psiType, eval);
+        if (converted == null) {
             return null;
         }
-        if (evaluated instanceof Number || evaluated instanceof Boolean || evaluated instanceof String
-                || evaluated instanceof List<?>) {
-            return evaluated;
+        if (attrType.array() && !(converted instanceof List<?>)) {
+            return List.of(converted);
         }
-        return null;
+        return converted;
     }
 
-    private static List<String> attributeAliases(@Nullable String targetQName,
+    private static List<String> attributeAliases(@NotNull String targetId,
+                                                 @Nullable String targetQName,
                                                  @NotNull List<PsiMethod> methods,
                                                  @NotNull String attrName,
                                                  @NotNull PsiConstantEvaluationHelper eval) {
-        if (targetQName == null) {
-            return List.of();
-        }
-        List<String> aliases = new ArrayList<>();
+        Set<String> aliases = new LinkedHashSet<>();
         for (PsiMethod candidate : methods) {
-            if (candidate.getName().equals(attrName)) {
-                continue;
-            }
             PsiAnnotation aliasFor = candidate.getAnnotation(JavaPsiAnnotationHelper.ALIAS_FOR);
             if (aliasFor == null) {
                 continue;
             }
             Object targetAnn = JavaPsiAnnotationHelper.evaluate(aliasFor.findAttributeValue("annotation"), eval);
-            if (targetAnn instanceof String s && !s.isEmpty() && !s.equals(targetQName)) {
+            boolean intra = !(targetAnn instanceof String s)
+                    || s.isEmpty()
+                    || ANNOTATION.equals(s)
+                    || "Annotation".equals(s)
+                    || targetId.equals(s)
+                    || (targetQName != null && targetQName.equals(s));
+            if (!intra) {
                 continue;
             }
-            Object targetAttr = JavaPsiAnnotationHelper.evaluate(aliasFor.findAttributeValue("attribute"), eval);
-            if (!(targetAttr instanceof String a) || a.isEmpty()) {
-                targetAttr = JavaPsiAnnotationHelper.evaluate(aliasFor.findAttributeValue("value"), eval);
-            }
-            if (attrName.equals(targetAttr)) {
+            Object targetAttrObj = JavaPsiAnnotationHelper.evaluate(aliasFor.findAttributeValue("attribute"), eval);
+            String targetAttr = targetAttrObj instanceof String a ? a : "";
+            if (candidate.getName().equals(attrName)) {
+                aliases.add(targetAttr);
+            } else if (attrName.equals(targetAttr)) {
                 aliases.add(candidate.getName());
             }
         }
-        return aliases;
+        aliases.remove(attrName);
+        aliases.remove("");
+        return aliases.stream().sorted().toList();
     }
 
-    static @NotNull String classId(@NotNull PsiClass psiClass) {
+    private static @NotNull String classId(@NotNull PsiClass psiClass) {
         String jvm = ClassUtil.getJVMClassName(psiClass);
         if (jvm != null) {
             return jvm;

@@ -4,10 +4,15 @@ import com.intellij.openapi.module.Module;
 import com.intellij.openapi.module.ModuleUtilCore;
 import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.roots.PackageIndex;
+import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.psi.JavaDirectoryService;
 import com.intellij.psi.PsiClass;
+import com.intellij.psi.PsiDirectory;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiMethod;
+import com.intellij.psi.PsiPackage;
 import com.intellij.psi.SmartPointerManager;
 import com.intellij.psi.SmartPsiElementPointer;
 import com.intellij.psi.search.GlobalSearchScope;
@@ -22,57 +27,105 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Contributes live IntelliJ Java PSI glue ({@code @Meta} tags, {@code @Step}s, {@code @ParameterType}s,
- * {@code @DataTableType}s, and {@code @DocStringType}s) to Extended Gherkin, cached per module/project modification count.
+ * {@code @DataTableType}s, and {@code @DocStringType}s) to Extended Gherkin, cached per module/project modification count
+ * and per feature package (for {@code @Glue(visibility = PACKAGE)}).
  */
 public final class JavaPsiGlueContributor implements GherkinGlueContributor {
 
     @Override
     public @NotNull GherkinGlueSnapshot contribute(@NotNull Project project, @NotNull PsiFile file) {
-        return snapshotFor(project, file);
-    }
-
-    static @NotNull GherkinGlueSnapshot snapshotFor(@NotNull Project project, @NotNull PsiFile file) {
         if (DumbService.isDumb(project)) {
             return GherkinGlueSnapshot.EMPTY;
         }
-        Module module = ModuleUtilCore.findModuleForFile(file);
+        PsiFile original = file.getOriginalFile();
+        Module module = ModuleUtilCore.findModuleForFile(original);
+        String featurePackage = resolveFeaturePackage(project, original);
+        ScopeCache cache;
         if (module != null) {
-            return CachedValuesManager.getManager(project).getCachedValue(module, () ->
+            cache = CachedValuesManager.getManager(project).getCachedValue(module, () ->
                     CachedValueProvider.Result.create(
-                            scanScope(project, GlobalSearchScope.moduleWithDependenciesAndLibrariesScope(module, true)),
+                            new ScopeCache(project,
+                                    GlobalSearchScope.moduleWithDependenciesAndLibrariesScope(module, true), module),
+                            PsiModificationTracker.MODIFICATION_COUNT));
+        } else {
+            cache = CachedValuesManager.getManager(project).getCachedValue(project, () ->
+                    CachedValueProvider.Result.create(
+                            new ScopeCache(project, GlobalSearchScope.allScope(project), null),
                             PsiModificationTracker.MODIFICATION_COUNT));
         }
-        return CachedValuesManager.getManager(project).getCachedValue(project, () ->
-                CachedValueProvider.Result.create(
-                        scanScope(project, GlobalSearchScope.allScope(project)),
-                        PsiModificationTracker.MODIFICATION_COUNT));
+        return cache.forPackage(featurePackage);
     }
 
-    private static GherkinGlueSnapshot scanScope(Project project, GlobalSearchScope scope) {
-        JavaPsiMetaTagReader.Result tags = JavaPsiMetaTagReader.scan(project, scope);
-        JavaPsiStepReader.Result steps = JavaPsiStepReader.scan(project, scope);
+    private static @Nullable String resolveFeaturePackage(@NotNull Project project, @NotNull PsiFile original) {
+        PsiDirectory dir = original.getContainingDirectory();
+        if (dir != null) {
+            PsiPackage pkg = JavaDirectoryService.getInstance().getPackage(dir);
+            if (pkg != null) {
+                return pkg.getQualifiedName();
+            }
+            return PackageIndex.getInstance(project).getPackageNameByDirectory(dir.getVirtualFile());
+        }
+        VirtualFile vfile = original.getVirtualFile();
+        if (vfile != null && vfile.getParent() != null) {
+            return PackageIndex.getInstance(project).getPackageNameByDirectory(vfile.getParent());
+        }
+        return null;
+    }
 
-        GherkinVocabulary vocabulary = GherkinVocabulary.builder()
-                .tagTypes(tags.tagTypes())
-                .stepTypes(steps.stepTypes())
-                .replaceParameterTypes(steps.parameterTypes())
-                .docStringTypes(steps.docStringTypes())
-                .build();
+    private static final class ScopeCache {
+        private static final String NULL_PACKAGE_KEY = "<none>";
 
-        SmartPointerManager pointers = SmartPointerManager.getInstance(project);
-        Map<String, SmartPsiElementPointer<PsiMethod>> stepPointers = new HashMap<>(steps.targets().size());
-        steps.targets().forEach((id, method) -> stepPointers.put(id, pointers.createSmartPsiElementPointer(method)));
+        private final Project project;
+        private final GlobalSearchScope scope;
+        private final @Nullable Module module;
+        private final JavaPsiMetaTagReader.Result tags;
+        private final Map<String, SmartPsiElementPointer<PsiClass>> tagPointers;
+        private final ConcurrentHashMap<String, GherkinGlueSnapshot> byPackage = new ConcurrentHashMap<>();
 
-        Map<String, SmartPsiElementPointer<PsiClass>> tagPointers = new HashMap<>(tags.targets().size());
-        tags.targets().forEach((id, cls) -> tagPointers.put(id, pointers.createSmartPsiElementPointer(cls)));
+        private ScopeCache(Project project, GlobalSearchScope scope, @Nullable Module module) {
+            this.project = project;
+            this.scope = scope;
+            this.module = module;
+            this.tags = JavaPsiMetaTagReader.scan(project, scope);
+            SmartPointerManager pointers = SmartPointerManager.getInstance(project);
+            this.tagPointers = new HashMap<>(tags.targets().size());
+            tags.targets().forEach((id, cls) -> tagPointers.put(id, pointers.createSmartPsiElementPointer(cls)));
+        }
 
-        return new GherkinGlueSnapshot(
-                vocabulary,
-                id -> resolvePointer(stepPointers.get(id)),
-                id -> resolvePointer(tagPointers.get(id)));
+        GherkinGlueSnapshot forPackage(@Nullable String featurePackage) {
+            String key = featurePackage != null ? featurePackage : NULL_PACKAGE_KEY;
+            GherkinGlueSnapshot cached = byPackage.get(key);
+            if (cached != null) {
+                return cached;
+            }
+            GherkinGlueSnapshot created = buildSnapshot(featurePackage);
+            GherkinGlueSnapshot existing = byPackage.putIfAbsent(key, created);
+            return existing != null ? existing : created;
+        }
+
+        private GherkinGlueSnapshot buildSnapshot(@Nullable String featurePackage) {
+            JavaPsiStepReader.Result steps = JavaPsiStepReader.scan(project, scope, module, featurePackage);
+
+            GherkinVocabulary vocabulary = GherkinVocabulary.builder()
+                    .tagTypes(tags.tagTypes())
+                    .stepTypes(steps.stepTypes())
+                    .replaceParameterTypes(steps.parameterTypes())
+                    .docStringTypes(steps.docStringTypes())
+                    .build();
+
+            SmartPointerManager pointers = SmartPointerManager.getInstance(project);
+            Map<String, SmartPsiElementPointer<PsiMethod>> stepPointers = new HashMap<>(steps.targets().size());
+            steps.targets().forEach((id, method) -> stepPointers.put(id, pointers.createSmartPsiElementPointer(method)));
+
+            return new GherkinGlueSnapshot(
+                    vocabulary,
+                    id -> resolvePointer(stepPointers.get(id)),
+                    id -> resolvePointer(tagPointers.get(id)));
+        }
     }
 
     private static @Nullable PsiElement resolvePointer(@Nullable SmartPsiElementPointer<? extends PsiElement> pointer) {

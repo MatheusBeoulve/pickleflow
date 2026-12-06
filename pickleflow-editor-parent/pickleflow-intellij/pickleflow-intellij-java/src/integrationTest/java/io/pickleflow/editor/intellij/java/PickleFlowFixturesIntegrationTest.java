@@ -5,8 +5,10 @@ import com.intellij.codeInsight.intention.IntentionAction;
 import com.intellij.ide.structureView.StructureViewBuilder;
 import com.intellij.ide.structureView.StructureViewModel;
 import com.intellij.ide.structureView.TreeBasedStructureViewBuilder;
+import com.intellij.lang.Language;
 import com.intellij.lang.annotation.HighlightSeverity;
 import com.intellij.lang.folding.FoldingDescriptor;
+import com.intellij.lang.injection.InjectedLanguageManager;
 import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.projectRoots.JavaSdk;
@@ -29,6 +31,7 @@ import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocumentationProvide
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFoldingBuilder;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinStructureViewFactory;
+import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinDocStringElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
 import io.pickleflow.gherkin.syntax.Diagnostic;
@@ -282,7 +285,19 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
         assertHasErrorHighlights(crossMismatch);
 
         OpenedFixture invalidJson = openFixture("failing/invalid-docstring-json.feature");
-        assertErrorsOnly(invalidJson, "DOCSTRING_INVALID");
+        assertThat(invalidJson.diagnostics()).isEmpty();
+        ExtendedGherkinDocStringElement jsonHost =
+                PsiTreeUtil.findChildOfType(invalidJson.file(), ExtendedGherkinDocStringElement.class);
+        assertThat(jsonHost).isNotNull();
+        assertThat(jsonHost.contentType()).isEqualTo("json");
+        assertThat(jsonHost.isValidHost()).isTrue();
+        if (Language.findLanguageByID("JSON") != null) {
+            var injectedJson = InjectedLanguageManager.getInstance(getProject()).getInjectedPsiFiles(jsonHost);
+            assertThat(injectedJson).isNotNull().hasSize(1);
+            assertThat(injectedJson.get(0).first.getLanguage().getID()).isEqualTo("JSON");
+            assertThat(warningOrErrorHighlights(invalidJson.highlights()))
+                    .anyMatch(h -> h.getSeverity() == HighlightSeverity.ERROR);
+        }
 
         // 4. Live edit clears diagnostics on previously failing feature
         WriteCommandAction.runWriteCommandAction(getProject(), (Runnable) () -> {
@@ -306,8 +321,8 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
             languageService.setStrictTags(false);
         }
 
-        // 6. Duplicate @Meta annotation names are surfaced in Problems (META_TAG_AMBIGUOUS + Java inspection)
-        PsiFile dupSmoke = myFixture.addFileToProject("dup/Smoke.java", """
+        // 6. Duplicate @Meta annotation names are surfaced in Problems (META_TAG_AMBIGUOUS)
+        myFixture.addFileToProject("dup/Smoke.java", """
                 package dup;
                 import io.pickleflow.gherkin.model.tag.Meta;
                 @Meta
@@ -319,15 +334,6 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
                 .contains("demo.Smoke")
                 .contains("dup.Smoke");
         assertPassing(openFixture("passing/standard-gherkin.feature"));
-
-        myFixture.enableInspections(new DuplicateMetaTagInspection());
-        myFixture.configureFromExistingVirtualFile(dupSmoke.getVirtualFile());
-        List<HighlightInfo> javaHighlights = myFixture.doHighlighting();
-        assertThat(javaHighlights)
-                .anyMatch(h -> h.getSeverity() == HighlightSeverity.ERROR
-                        && h.getDescription() != null
-                        && h.getDescription().contains("Duplicate @Meta tag name '@Smoke'")
-                        && h.getDescription().contains("demo.Smoke"));
     }
 
     private OpenedFixture openFixture(String relative) throws IOException {

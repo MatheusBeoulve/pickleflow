@@ -1,19 +1,39 @@
 package io.pickleflow.editor.intellij.java;
 
+import com.intellij.openapi.externalSystem.util.ExternalSystemApiUtil;
+import com.intellij.openapi.module.Module;
+import com.intellij.openapi.module.ModuleUtilCore;
 import com.intellij.openapi.project.Project;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
 import com.intellij.psi.PsiClass;
+import com.intellij.psi.PsiClassOwner;
 import com.intellij.psi.PsiConstantEvaluationHelper;
+import com.intellij.psi.PsiDirectory;
+import com.intellij.psi.PsiFile;
+import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiModifier;
+import com.intellij.psi.PsiModifierList;
+import com.intellij.psi.PsiPackage;
+import com.intellij.psi.PsiPackageStatement;
 import com.intellij.psi.PsiParameter;
 import com.intellij.psi.PsiType;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.search.searches.AnnotatedElementsSearch;
 import com.intellij.psi.util.ClassUtil;
+import io.pickleflow.gherkin.model.DataTable;
+import io.pickleflow.gherkin.model.DocString;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
+import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.glue.annotation.api.DataTableType;
+import io.pickleflow.glue.annotation.api.DefaultConverter;
+import io.pickleflow.glue.annotation.api.DocStringType;
+import io.pickleflow.glue.annotation.api.Glue;
+import io.pickleflow.glue.annotation.api.ParameterType;
+import io.pickleflow.glue.annotation.api.Step;
+import io.pickleflow.glue.annotation.api.Transpose;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -38,16 +58,19 @@ import java.util.Set;
  */
 final class JavaPsiStepReader {
 
-    static final String STEP = "io.pickleflow.glue.annotation.api.Step";
-    static final String STEP_LIST = "io.pickleflow.glue.annotation.api.Step.List";
-    static final String PARAMETER_TYPE = "io.pickleflow.glue.annotation.api.ParameterType";
-    static final String DATA_TABLE_TYPE = "io.pickleflow.glue.annotation.api.DataTableType";
-    static final String DOC_STRING_TYPE = "io.pickleflow.glue.annotation.api.DocStringType";
-    static final String DATA_TABLE = "io.pickleflow.gherkin.model.DataTable";
-    static final String DOC_STRING = "io.pickleflow.gherkin.model.DocString";
+    static final String GLUE = Glue.class.getName();
+    static final String STEP = Step.class.getName();
+    static final String STEP_LIST = Step.List.class.getCanonicalName();
+    static final String PARAMETER_TYPE = ParameterType.class.getName();
+    static final String DATA_TABLE_TYPE = DataTableType.class.getName();
+    static final String DOC_STRING_TYPE = DocStringType.class.getName();
+    static final String DEFAULT_CONVERTER = DefaultConverter.class.getName();
+    static final String TRANSPOSE = Transpose.class.getName();
+    static final String DATA_TABLE = DataTable.class.getName();
+    static final String DOC_STRING = DocString.class.getName();
 
     private static final Set<String> IGNORED_RETURN_TYPES = Set.of(
-            "java.lang.String", "java.lang.Object", "java.lang.Void", "void");
+            String.class.getName(), Object.class.getName(), Void.class.getName(), "void");
 
     record Result(
             @NotNull List<StepType> stepTypes,
@@ -58,6 +81,19 @@ final class JavaPsiStepReader {
     private JavaPsiStepReader() {}
 
     static @NotNull Result scan(@NotNull Project project, @NotNull GlobalSearchScope scope) {
+        return scan(project, scope, null, null);
+    }
+
+    static @NotNull Result scan(@NotNull Project project,
+                                @NotNull GlobalSearchScope scope,
+                                @Nullable Module targetModule) {
+        return scan(project, scope, targetModule, null);
+    }
+
+    static @NotNull Result scan(@NotNull Project project,
+                                @NotNull GlobalSearchScope scope,
+                                @Nullable Module targetModule,
+                                @Nullable String featurePackage) {
         JavaPsiFacade facade = JavaPsiFacade.getInstance(project);
         PsiConstantEvaluationHelper eval = facade.getConstantEvaluationHelper();
 
@@ -71,13 +107,17 @@ final class JavaPsiStepReader {
         Set<String> docStringKeys = new HashSet<>();
         List<String> docStringTypes = new ArrayList<>();
 
-        readParameterTypes(facade, scope, eval, parameterTypes, claimedPlaceholders);
-        readConverterTypes(facade, scope, DATA_TABLE_TYPE, eval, docStringKeys, docStringTypes, dataTableReturnTypes, false);
-        readConverterTypes(facade, scope, DOC_STRING_TYPE, eval, docStringKeys, docStringTypes, docStringReturnTypes, true);
+        readParameterTypes(facade, scope, targetModule, featurePackage, eval, parameterTypes, claimedPlaceholders);
+        readConverterTypes(facade, scope, targetModule, featurePackage, DATA_TABLE_TYPE, eval, docStringKeys,
+                docStringTypes, dataTableReturnTypes, false);
+        readConverterTypes(facade, scope, targetModule, featurePackage, DOC_STRING_TYPE, eval, docStringKeys,
+                docStringTypes, docStringReturnTypes, true);
+        boolean hasDefaultConverter = hasVisibleDefaultConverter(facade, scope, targetModule, featurePackage, eval);
 
         PsiClass stepAnnClass = facade.findClass(STEP, scope);
+        List<ParameterTypeSchema> paramTypeList = List.copyOf(parameterTypes.values());
         if (stepAnnClass == null) {
-            return new Result(List.of(), List.copyOf(parameterTypes.values()), List.copyOf(docStringTypes), Map.of());
+            return new Result(List.of(), paramTypeList, List.copyOf(docStringTypes), Map.of());
         }
 
         // Discover @Step plus @Given, @When, @Then, @Step.List, and user annotations meta-annotated with @Step.
@@ -100,8 +140,11 @@ final class JavaPsiStepReader {
         Set<String> seenIds = new HashSet<>();
 
         for (PsiMethod method : sortedMethods) {
-            if (method.hasModifierProperty(PsiModifier.ABSTRACT) && method.getContainingClass() != null
-                    && method.getContainingClass().isAnnotationType()) {
+            PsiClass owner = method.getContainingClass();
+            if (method.hasModifierProperty(PsiModifier.ABSTRACT) && owner != null && owner.isAnnotationType()) {
+                continue;
+            }
+            if (!isVisible(owner, facade, targetModule, featurePackage, eval)) {
                 continue;
             }
             List<Map<String, Object>> bindings = stepBindings(method, stepCarriers, eval);
@@ -109,8 +152,7 @@ final class JavaPsiStepReader {
                 continue;
             }
             boolean methodDeprecated = method.hasAnnotation(JavaPsiAnnotationHelper.DEPRECATED);
-            ArgumentSignature signature = extractSignature(method, dataTableReturnTypes, docStringReturnTypes);
-            String ownerName = classNameOf(method.getContainingClass());
+            String ownerName = classNameOf(owner);
 
             for (Map<String, Object> binding : bindings) {
                 String pattern = JavaPsiAnnotationHelper.stringOrEmpty(binding.get("value")).strip();
@@ -124,6 +166,8 @@ final class JavaPsiStepReader {
                 if (deprecated.isEmpty() && methodDeprecated) {
                     deprecated = "Deprecated";
                 }
+                ArgumentSignature signature = extractSignature(method, kind, pattern, patternKind, paramTypeList,
+                        dataTableReturnTypes, docStringReturnTypes, hasDefaultConverter);
                 String id = uniqueStepId(ownerName, method.getName(), seenIds);
                 try {
                     stepTypes.add(new StepType(
@@ -138,7 +182,7 @@ final class JavaPsiStepReader {
 
         return new Result(
                 List.copyOf(stepTypes),
-                List.copyOf(parameterTypes.values()),
+                paramTypeList,
                 List.copyOf(docStringTypes),
                 Map.copyOf(targets));
     }
@@ -148,8 +192,7 @@ final class JavaPsiStepReader {
         carriers.add(stepClass);
         Deque<PsiClass> queue = new ArrayDeque<>();
         queue.add(stepClass);
-        int depth = 0;
-        while (!queue.isEmpty() && depth < 3) {
+        while (!queue.isEmpty()) {
             int size = queue.size();
             for (int i = 0; i < size; i++) {
                 PsiClass current = queue.poll();
@@ -159,7 +202,6 @@ final class JavaPsiStepReader {
                     }
                 }
             }
-            depth++;
         }
         return carriers;
     }
@@ -205,30 +247,67 @@ final class JavaPsiStepReader {
                                                                          Set<PsiClass> carriers,
                                                                          PsiConstantEvaluationHelper eval,
                                                                          Set<PsiClass> visited) {
-        if (!visited.add(annClass)) {
-            return null;
-        }
         PsiAnnotation directStep = annClass.getAnnotation(STEP);
         if (directStep != null) {
             return JavaPsiAnnotationHelper.readAnnotationAttributes(directStep, eval);
         }
-        for (PsiAnnotation meta : annClass.getAnnotations()) {
-            PsiClass metaClass = meta.resolveAnnotationType();
-            if (metaClass == null || !carriers.contains(metaClass)) {
-                continue;
-            }
-            Map<String, Object> inherited = resolveMetaStepDefaults(metaClass, carriers, eval, visited);
-            if (inherited != null) {
-                Map<String, Object> merged = new LinkedHashMap<>(inherited);
-                JavaPsiAnnotationHelper.applyAliasForOverrides(meta, STEP, merged, eval);
-                return merged;
-            }
+        if (!visited.add(annClass)) {
+            return null;
         }
-        return null;
+        try {
+            Map<String, Object> nearest = null;
+            int nearestDepth = Integer.MAX_VALUE;
+            for (PsiAnnotation meta : annClass.getAnnotations()) {
+                PsiClass metaClass = meta.resolveAnnotationType();
+                if (metaClass == null || !carriers.contains(metaClass)) {
+                    continue;
+                }
+                int depth = stepDepth(metaClass, carriers, new HashSet<>(visited));
+                if (depth < nearestDepth) {
+                    Map<String, Object> inherited = resolveMetaStepDefaults(
+                            metaClass, carriers, eval, new HashSet<>(visited));
+                    if (inherited != null) {
+                        nearestDepth = depth;
+                        Map<String, Object> merged = new LinkedHashMap<>(inherited);
+                        JavaPsiAnnotationHelper.applyAliasForOverrides(meta, STEP, merged, eval);
+                        nearest = merged;
+                    }
+                }
+            }
+            return nearest;
+        } finally {
+            visited.remove(annClass);
+        }
+    }
+
+    private static int stepDepth(PsiClass type, Set<PsiClass> carriers, Set<PsiClass> visiting) {
+        if (type.getAnnotation(STEP) != null) {
+            return 0;
+        }
+        if (!visiting.add(type)) {
+            return Integer.MAX_VALUE;
+        }
+        try {
+            int best = Integer.MAX_VALUE;
+            for (PsiAnnotation meta : type.getAnnotations()) {
+                PsiClass metaClass = meta.resolveAnnotationType();
+                if (metaClass != null && carriers.contains(metaClass)) {
+                    int below = stepDepth(metaClass, carriers, visiting);
+                    if (below != Integer.MAX_VALUE) {
+                        best = Math.min(best, below + 1);
+                    }
+                }
+            }
+            return best;
+        } finally {
+            visiting.remove(type);
+        }
     }
 
     private static void readParameterTypes(JavaPsiFacade facade,
                                            GlobalSearchScope scope,
+                                           @Nullable Module targetModule,
+                                           @Nullable String featurePackage,
                                            PsiConstantEvaluationHelper eval,
                                            Map<String, ParameterTypeSchema> parameterTypes,
                                            Set<String> claimedPlaceholders) {
@@ -239,6 +318,9 @@ final class JavaPsiStepReader {
         List<PsiMethod> methods = new ArrayList<>(AnnotatedElementsSearch.searchPsiMethods(paramAnn, scope).findAll());
         methods.sort(Comparator.comparing(JavaPsiStepReader::methodKey));
         for (PsiMethod method : methods) {
+            if (!isVisible(method.getContainingClass(), facade, targetModule, featurePackage, eval)) {
+                continue;
+            }
             PsiAnnotation ann = method.getAnnotation(PARAMETER_TYPE);
             if (ann == null) {
                 continue;
@@ -264,6 +346,8 @@ final class JavaPsiStepReader {
 
     private static void readConverterTypes(JavaPsiFacade facade,
                                            GlobalSearchScope scope,
+                                           @Nullable Module targetModule,
+                                           @Nullable String featurePackage,
                                            String annFqn,
                                            PsiConstantEvaluationHelper eval,
                                            Set<String> docStringKeys,
@@ -277,6 +361,9 @@ final class JavaPsiStepReader {
         List<PsiMethod> methods = new ArrayList<>(AnnotatedElementsSearch.searchPsiMethods(annClass, scope).findAll());
         methods.sort(Comparator.comparing(JavaPsiStepReader::methodKey));
         for (PsiMethod method : methods) {
+            if (!isVisible(method.getContainingClass(), facade, targetModule, featurePackage, eval)) {
+                continue;
+            }
             if (collectContentTypes) {
                 PsiAnnotation ann = method.getAnnotation(annFqn);
                 if (ann != null) {
@@ -299,24 +386,182 @@ final class JavaPsiStepReader {
         }
     }
 
+    private static boolean hasVisibleDefaultConverter(JavaPsiFacade facade,
+                                                      GlobalSearchScope scope,
+                                                      @Nullable Module targetModule,
+                                                      @Nullable String featurePackage,
+                                                      PsiConstantEvaluationHelper eval) {
+        PsiClass annClass = facade.findClass(DEFAULT_CONVERTER, scope);
+        if (annClass == null) {
+            return false;
+        }
+        for (PsiMethod method : AnnotatedElementsSearch.searchPsiMethods(annClass, scope).findAll()) {
+            if (isVisible(method.getContainingClass(), facade, targetModule, featurePackage, eval)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean isVisibleToModule(@Nullable PsiClass owner,
+                                     @NotNull JavaPsiFacade facade,
+                                     @Nullable Module targetModule,
+                                     @NotNull PsiConstantEvaluationHelper eval) {
+        return isVisible(owner, facade, targetModule, null, eval);
+    }
+
+    static boolean isVisible(@Nullable PsiClass owner,
+                             @NotNull JavaPsiFacade facade,
+                             @Nullable Module targetModule,
+                             @Nullable String featurePackage,
+                             @NotNull PsiConstantEvaluationHelper eval) {
+        if (owner == null) {
+            return true;
+        }
+        Glue.Visibility visibility = resolveVisibility(owner, facade, eval);
+        if (visibility == Glue.Visibility.LIBRARY) {
+            return true;
+        }
+        Module ownerModule = ModuleUtilCore.findModuleForPsiElement(owner);
+        boolean sameModule = targetModule == null || isSameBuildModule(targetModule, ownerModule);
+        if (!sameModule) {
+            return false;
+        }
+        if (visibility == Glue.Visibility.PACKAGE) {
+            String ownerPackage = owner.getContainingFile() instanceof PsiClassOwner classOwner
+                    ? classOwner.getPackageName()
+                    : null;
+            return featurePackage != null && ownerPackage != null && featurePackage.equals(ownerPackage);
+        }
+        return true;
+    }
+
+    private static boolean isSameBuildModule(@NotNull Module targetModule, @Nullable Module ownerModule) {
+        if (ownerModule == null) {
+            return false;
+        }
+        if (targetModule.equals(ownerModule)) {
+            return true;
+        }
+        try {
+            String targetPath = ExternalSystemApiUtil.getExternalProjectPath(targetModule);
+            String ownerPath = ExternalSystemApiUtil.getExternalProjectPath(ownerModule);
+            return targetPath != null && targetPath.equals(ownerPath);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private static @NotNull Glue.Visibility resolveVisibility(@NotNull PsiClass owner,
+                                                            @NotNull JavaPsiFacade facade,
+                                                            @NotNull PsiConstantEvaluationHelper eval) {
+        for (PsiClass current = owner; current != null; current = current.getContainingClass()) {
+            PsiAnnotation classGlue = current.getAnnotation(GLUE);
+            if (classGlue != null) {
+                return glueVisibility(classGlue, eval);
+            }
+        }
+        PsiFile file = owner.getContainingFile();
+        PsiDirectory dir = file != null ? file.getContainingDirectory() : null;
+        if (dir != null) {
+            Glue.Visibility dirVisibility = packageInfoVisibility(dir, eval);
+            if (dirVisibility != null) {
+                return dirVisibility;
+            }
+        }
+        if (file instanceof PsiClassOwner classOwner) {
+            String pkgName = classOwner.getPackageName();
+            if (!pkgName.isEmpty()) {
+                PsiPackage pkg = facade.findPackage(pkgName);
+                if (pkg != null) {
+                    Module ownerModule = ModuleUtilCore.findModuleForPsiElement(owner);
+                    if (ownerModule != null) {
+                        for (PsiDirectory pkgDir : pkg.getDirectories(GlobalSearchScope.moduleScope(ownerModule))) {
+                            Glue.Visibility dirVisibility = packageInfoVisibility(pkgDir, eval);
+                            if (dirVisibility != null) {
+                                return dirVisibility;
+                            }
+                        }
+                    } else {
+                        PsiModifierList pkgMods = pkg.getAnnotationList();
+                        PsiAnnotation pkgGlue = pkgMods != null ? pkgMods.findAnnotation(GLUE) : null;
+                        if (pkgGlue != null) {
+                            return glueVisibility(pkgGlue, eval);
+                        }
+                    }
+                }
+            }
+        }
+        return Glue.Visibility.PROJECT;
+    }
+
+    private static @Nullable Glue.Visibility packageInfoVisibility(@NotNull PsiDirectory dir,
+                                                                   @NotNull PsiConstantEvaluationHelper eval) {
+        if (!(dir.findFile("package-info.java") instanceof PsiJavaFile pkgFile)) {
+            return null;
+        }
+        PsiPackageStatement stmt = pkgFile.getPackageStatement();
+        PsiModifierList list = stmt != null ? stmt.getAnnotationList() : null;
+        PsiAnnotation pkgGlue = list != null ? list.findAnnotation(GLUE) : null;
+        return pkgGlue != null ? glueVisibility(pkgGlue, eval) : null;
+    }
+
+    private static @NotNull Glue.Visibility glueVisibility(@NotNull PsiAnnotation glueAnnotation,
+                                                           @NotNull PsiConstantEvaluationHelper eval) {
+        Object visibility = JavaPsiAnnotationHelper.evaluate(glueAnnotation.findAttributeValue("visibility"), eval);
+        if (visibility instanceof String s) {
+            try {
+                return Glue.Visibility.valueOf(s);
+            } catch (IllegalArgumentException ignored) {
+                // fallback below while editing Java source
+            }
+        }
+        return Glue.Visibility.PROJECT;
+    }
+
     private record ArgumentSignature(List<StepType.Parameter> parameters, StepType.Argument argument) {}
 
     private static ArgumentSignature extractSignature(PsiMethod method,
+                                                      StepType.Kind kind,
+                                                      String pattern,
+                                                      StepType.PatternKind patternKind,
+                                                      List<ParameterTypeSchema> paramTypeList,
                                                       Set<String> dataTableReturnTypes,
-                                                      Set<String> docStringReturnTypes) {
+                                                      Set<String> docStringReturnTypes,
+                                                      boolean hasDefaultConverter) {
         PsiParameter[] params = method.getParameterList().getParameters();
         if (params.length == 0) {
             return new ArgumentSignature(List.of(), StepType.Argument.NONE);
         }
+        PsiParameter lastParam = params[params.length - 1];
         StepType.Argument argument = StepType.Argument.NONE;
         int captureCount = params.length;
-        String lastCanonical = normalizedCanonicalType(params[params.length - 1].getType());
-        if (DATA_TABLE.equals(lastCanonical) || dataTableReturnTypes.contains(lastCanonical)) {
+        String lastCanonical = normalizedCanonicalType(lastParam.getType());
+        if (lastParam.hasAnnotation(TRANSPOSE) || DATA_TABLE.equals(lastCanonical)) {
             argument = StepType.Argument.DATA_TABLE;
             captureCount--;
-        } else if (DOC_STRING.equals(lastCanonical) || docStringReturnTypes.contains(lastCanonical)) {
+        } else if (DOC_STRING.equals(lastCanonical)) {
             argument = StepType.Argument.DOC_STRING;
             captureCount--;
+        } else {
+            boolean isTable = dataTableReturnTypes.contains(lastCanonical);
+            boolean isDoc = docStringReturnTypes.contains(lastCanonical);
+            if (isTable && isDoc) {
+                argument = StepType.Argument.ANY;
+                captureCount--;
+            } else if (isTable) {
+                argument = StepType.Argument.DATA_TABLE;
+                captureCount--;
+            } else if (isDoc) {
+                argument = StepType.Argument.DOC_STRING;
+                captureCount--;
+            } else if (hasDefaultConverter) {
+                int patternCaptures = patternCaptureCount(kind, pattern, patternKind, paramTypeList);
+                if (patternCaptures >= 0 && params.length == patternCaptures + 1) {
+                    argument = StepType.Argument.ANY;
+                    captureCount--;
+                }
+            }
         }
         List<StepType.Parameter> list = new ArrayList<>(captureCount);
         for (int i = 0; i < captureCount; i++) {
@@ -325,6 +570,19 @@ final class JavaPsiStepReader {
             list.add(StepType.Parameter.of(name, type));
         }
         return new ArgumentSignature(List.copyOf(list), argument);
+    }
+
+    private static int patternCaptureCount(StepType.Kind kind,
+                                         String pattern,
+                                         StepType.PatternKind patternKind,
+                                         List<ParameterTypeSchema> paramTypeList) {
+        try {
+            StepType probe = new StepType("probe", kind, pattern, patternKind, List.of(),
+                    StepType.Argument.ANY, "", "");
+            return StepMatcher.captures(probe, paramTypeList).size();
+        } catch (IllegalArgumentException ignored) {
+            return -1;
+        }
     }
 
     private static String normalizedCanonicalType(PsiType type) {

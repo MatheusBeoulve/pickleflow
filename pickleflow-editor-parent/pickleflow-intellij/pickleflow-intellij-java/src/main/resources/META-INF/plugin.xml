@@ -11,15 +11,4 @@
         <glueContributor
                 implementation="io.pickleflow.editor.intellij.java.JavaPsiGlueContributor"/>
     </extensions>
-
-    <extensions defaultExtensionNs="com.intellij">
-        <localInspection
-                language="JAVA"
-                shortName="PickleFlowDuplicateMetaTag"
-                displayName="Duplicate PickleFlow @Meta tag name"
-                groupName="PickleFlow"
-                enabledByDefault="true"
-                level="ERROR"
-                implementationClass="io.pickleflow.editor.intellij.java.DuplicateMetaTagInspection"/>
-    </extensions>
 </idea-plugin>
