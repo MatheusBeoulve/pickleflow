@@ -35,15 +35,14 @@ public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
         IdeaPluginDescriptor plugin = PluginManagerCore.getPlugin(PluginId.getId("io.pickleflow.intellij.gherkin"));
         assertNotNull(plugin);
 
-        // 1. Diagnostics: OUTLINE_WITHOUT_EXAMPLES warning & DOCSTRING_INVALID error (broken JSON)
+        // 1. Diagnostics: OUTLINE_WITHOUT_EXAMPLES warning, EXTENDED_SYNTAX_WITHOUT_HEADER warning, and ROW_WIDTH error
         PsiFile broken = myFixture.configureByText("broken.feature", """
                 Feature: Checkout
                   @Retry(max = 2)
                   Scenario Outline: Draft <kind>
                     Given something:
-                      \"\"\"json
-                      {"broken": [1}
-                      \"\"\"
+                      | col |
+                      | a   | b |
                 """);
         assertTrue(broken instanceof ExtendedGherkinFile);
 
@@ -58,7 +57,8 @@ public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
                         && h.getDescription().contains("# extended: true")));
         assertTrue(highlights.stream().anyMatch(h ->
                 h.getSeverity() == HighlightSeverity.ERROR
-                        && h.getDescription() != null));
+                        && h.getDescription() != null
+                        && h.getDescription().contains("the table has 1")));
 
         // 2. QuickFix: Add '# extended: true' header
         List<IntentionAction> fixes = myFixture.getAllQuickFixes();
@@ -70,34 +70,40 @@ public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
         myFixture.launchAction(addExtended);
         assertTrue(broken.getText().startsWith("# extended: true"));
 
-        // 3. XML DocString MultiHost language injection + Outline column PsiReference + StructureView + Formatting
+        // 3. XML DocString MultiHost language injection (via DocStringInjection) + Outline PsiReference + StructureView + Formatting
         PsiFile rich = myFixture.configureByText("rich.feature", """
                 # extended: true
                 Feature: Rich
                   Scenario Outline: Order <sku>
                     Given payload <sku>:
                       \"\"\"xml
-                      <order sku="1"/>
+                      <order sku="1">
+                        <!-- \\"\\"\\" -->
+                      </order>
                       \"\"\"
-                    And compact json:
-                      \"\"\"json
-                      {"a":1,"b":2}
-                      \"\"\"
+                And misaligned table:
+                | a | b |
+                | longer | 1 |
                     Examples:
                       | sku |
                       | A   |
                 """);
 
         var hosts = List.copyOf(PsiTreeUtil.findChildrenOfType(rich, ExtendedGherkinDocStringElement.class));
-        assertEquals(2, hosts.size());
+        assertEquals(1, hosts.size());
         ExtendedGherkinDocStringElement xmlHost = hosts.get(0);
         assertEquals("xml", xmlHost.contentType());
         assertTrue(xmlHost.isValidHost());
         List<Pair<PsiElement, TextRange>> injected =
                 InjectedLanguageManager.getInstance(getProject()).getInjectedPsiFiles(xmlHost);
         assertNotNull(injected);
-        assertEquals(1, injected.size());
+        assertEquals(6, injected.size());
+        assertEquals(1, injected.stream().map(p -> p.first).distinct().count());
         assertEquals("XML", injected.get(0).first.getLanguage().getID());
+        String injectedXml = injected.get(0).first.getText();
+        String expectedXml = "<order sku=\"1\">\n  <!-- \"\"\" -->\n</order>";
+        assertEquals(expectedXml, xmlHost.docStringInjection().content());
+        assertEquals(expectedXml, injectedXml);
 
         // Outline <sku> reference resolves to the Examples header cell
         ExtendedGherkinStepElement firstStep = PsiTreeUtil.findChildOfType(rich, ExtendedGherkinStepElement.class);
@@ -120,10 +126,11 @@ public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
                 .createStructureViewModel(myFixture.getEditor());
         assertEquals(1, model.getRoot().getChildren().length);
 
-        // Code formatting (pretty-prints compact JSON inside DocString)
+        // Code formatting (syntax-only: indents step and aligns DataTable columns)
         WriteCommandAction.runWriteCommandAction(getProject(), (Runnable) () ->
                 CodeStyleManager.getInstance(getProject()).reformat(rich));
-        assertTrue(rich.getText().contains("\"a\": 1"));
+        assertTrue(rich.getText().contains("    And misaligned table:"));
+        assertTrue(rich.getText().contains("| a      | b |"));
 
         // 4. Completions for outline parameters (<sku>, <qty>)
         myFixture.configureByText("complete.feature", """
@@ -151,5 +158,10 @@ public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
         myFixture.complete(CompletionType.BASIC);
         assertTrue(autoCompleted.getText().contains("Given <sku>"));
         assertFalse(autoCompleted.getText().contains("Given <<sku>"));
+
+        // 5. Auto-indent on Enter using Indentation
+        PsiFile indentFile = myFixture.configureByText("indent.feature", "Feature: AutoIndent\n  Scenario: One\n");
+        assertEquals("    ", new ExtendedGherkinLineIndentProvider().getLineIndent(
+                getProject(), myFixture.getEditor(), ExtendedGherkinLanguage.INSTANCE, indentFile.getTextLength()));
     }
 }

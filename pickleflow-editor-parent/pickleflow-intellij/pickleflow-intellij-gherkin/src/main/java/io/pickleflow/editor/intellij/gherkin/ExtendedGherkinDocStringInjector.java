@@ -6,6 +6,7 @@ import com.intellij.lang.injection.MultiHostRegistrar;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.PsiElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinDocStringElement;
+import io.pickleflow.gherkin.syntax.DocStringInjection;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -47,17 +48,40 @@ public final class ExtendedGherkinDocStringInjector implements MultiHostInjector
         if (!(context instanceof ExtendedGherkinDocStringElement host) || !host.isValidHost()) {
             return;
         }
-        TextRange range = host.contentTextRange();
-        if (range == null) {
+        DocStringInjection injection = host.docStringInjection();
+        if (injection == null) {
+            return;
+        }
+        List<DocStringInjection.Range> ranges = injection.ranges();
+        if (ranges.isEmpty()) {
             return;
         }
         Language language = resolveLanguage(host.contentType());
         if (language == null) {
             return;
         }
-        registrar.startInjecting(language)
-                .addPlace(null, null, host, range)
-                .doneInjecting();
+        int hostStart = host.getTextRange().getStartOffset();
+        int hostLen = host.getTextLength();
+        String content = injection.content();
+        registrar.startInjecting(language);
+        int prevContentEnd = 0;
+        for (int i = 0; i < ranges.size(); i++) {
+            DocStringInjection.Range r = ranges.get(i);
+            int startRel = Math.max(0, Math.min(hostLen, r.offset() - hostStart));
+            int endRel = Math.max(startRel, Math.min(hostLen, r.end() - hostStart));
+            String prefix = r.contentOffset() > prevContentEnd
+                    ? content.substring(prevContentEnd, r.contentOffset())
+                    : null;
+            int nextContentEnd = r.contentOffset() + (r.end() - r.offset());
+            String suffix = (i == ranges.size() - 1 && nextContentEnd < content.length())
+                    ? content.substring(nextContentEnd)
+                    : null;
+            if (endRel > startRel) {
+                registrar.addPlace(prefix, suffix, host, TextRange.create(startRel, endRel));
+            }
+            prevContentEnd = nextContentEnd;
+        }
+        registrar.doneInjecting();
     }
 
     @Override

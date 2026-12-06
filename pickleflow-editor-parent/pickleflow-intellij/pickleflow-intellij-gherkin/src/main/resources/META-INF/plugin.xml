@@ -47,6 +47,10 @@
                 implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinExternalAnnotator"/>
         <formattingService
                 implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFormattingService"/>
+        <langCodeStyleSettingsProvider
+                implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinCodeStyleSettingsProvider"/>
+        <lineIndentProvider
+                implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLineIndentProvider"/>
         <lang.elementManipulator
                 forClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinDocStringElement"
                 implementationClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinDocStringManipulator"/>

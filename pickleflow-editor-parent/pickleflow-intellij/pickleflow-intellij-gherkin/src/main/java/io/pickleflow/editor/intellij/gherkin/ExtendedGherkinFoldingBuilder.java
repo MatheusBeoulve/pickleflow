@@ -30,7 +30,7 @@ public final class ExtendedGherkinFoldingBuilder extends FoldingBuilderEx implem
         if (!(file instanceof ExtendedGherkinFile)) {
             return FoldingDescriptor.EMPTY_ARRAY;
         }
-        SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(file.getText());
+        SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(file);
         List<DocumentOutline.Fold> folds = DocumentOutline.folds(tree);
         int maxLen = document.getTextLength();
         List<FoldingDescriptor> descriptors = new ArrayList<>(folds.size());

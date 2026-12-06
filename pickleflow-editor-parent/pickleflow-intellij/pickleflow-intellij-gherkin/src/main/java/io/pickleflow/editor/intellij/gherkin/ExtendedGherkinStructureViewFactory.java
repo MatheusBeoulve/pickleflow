@@ -63,7 +63,7 @@ public final class ExtendedGherkinStructureViewFactory implements PsiStructureVi
 
         @Override
         public TreeElement @NotNull [] getChildren() {
-            SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(file.getText());
+            SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(file);
             List<DocumentOutline.Symbol> symbols = DocumentOutline.symbols(tree);
             return toElements(file, symbols);
         }

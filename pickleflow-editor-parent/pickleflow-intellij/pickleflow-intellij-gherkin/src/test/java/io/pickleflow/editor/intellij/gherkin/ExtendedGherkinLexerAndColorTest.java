@@ -1,7 +1,6 @@
 package io.pickleflow.editor.intellij.gherkin;
 
 import com.intellij.psi.tree.IElementType;
-import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.syntax.TokenKind;
 import org.junit.jupiter.api.Test;
 
@@ -43,25 +42,6 @@ class ExtendedGherkinLexerAndColorTest {
                 ExtendedGherkinTokenTypes.tokenType(TokenKind.SCENARIO_OUTLINE_KEYWORD),
                 ExtendedGherkinTokenTypes.tokenType(TokenKind.GIVEN_KEYWORD),
                 ExtendedGherkinTokenTypes.tokenType(TokenKind.EXAMPLES_KEYWORD));
-    }
-
-    @Test
-    void validatesAndFormatsBuiltInJsonDocStrings() {
-        JsonDocStringLanguage json = new JsonDocStringLanguage();
-        assertThat(json.contentTypes()).containsExactlyInAnyOrder("json", "application/json");
-        assertThat(json.validate("{\"ok\": true}")).isEmpty();
-        List<DocStringProblem> problems = json.validate("{\"broken\": [1}");
-        assertThat(problems).hasSize(1);
-        assertThat(json.format("{\"a\":1,\"b\":[true,null]}", 4))
-                .contains("""
-                        {
-                          "a": 1,
-                          "b": [
-                            true,
-                            null
-                          ]
-                        }
-                        """.indent(4).stripTrailing());
     }
 
     @Test

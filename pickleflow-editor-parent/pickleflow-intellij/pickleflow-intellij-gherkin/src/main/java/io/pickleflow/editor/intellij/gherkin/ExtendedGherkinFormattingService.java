@@ -5,16 +5,20 @@ import com.intellij.formatting.service.AsyncFormattingRequest;
 import com.intellij.formatting.service.FormattingService;
 import com.intellij.openapi.application.ReadAction;
 import com.intellij.psi.PsiFile;
+import com.intellij.psi.codeStyle.CodeStyleSettings;
+import com.intellij.psi.codeStyle.CommonCodeStyleSettings;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
+import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.syntax.GherkinFormatter;
+import io.pickleflow.gherkin.syntax.SyntaxTree;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
 
 /**
- * Formats {@code .feature} files in-process via {@link GherkinFormatter} (including registered
- * {@link io.pickleflow.gherkin.api.docstring.DocStringLanguage} formatters such as JSON).
+ * Formats {@code .feature} files syntax-only via {@link GherkinFormatter}, honoring IDE indent and margin settings
+ * without triggering Java glue scanning.
  */
 public final class ExtendedGherkinFormattingService extends AsyncDocumentFormattingService {
 
@@ -22,14 +26,25 @@ public final class ExtendedGherkinFormattingService extends AsyncDocumentFormatt
     protected @Nullable FormattingTask createFormattingTask(@NotNull AsyncFormattingRequest request) {
         PsiFile file = request.getContext().getContainingFile();
         String text = request.getDocumentText();
+        CodeStyleSettings codeStyle = request.getContext().getCodeStyleSettings();
         return new FormattingTask() {
             @Override
             public void run() {
                 String formatted = ReadAction.compute(() -> {
-                    ExtendedGherkinLanguageService.ResolvedAnalysis analysis =
-                            ExtendedGherkinLanguageService.getInstance(file.getProject())
-                                    .analyzeText(file.getProject(), file, text);
-                    return analysis.language().format(analysis.tree());
+                    SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(text);
+                    CommonCodeStyleSettings.IndentOptions indentOptions = codeStyle.getIndentOptionsByFile(file);
+                    String indent = indentOptions.USE_TAB_CHARACTER
+                            ? "\t"
+                            : " ".repeat(Math.max(1, indentOptions.INDENT_SIZE));
+                    int rightMargin = codeStyle.getRightMargin(ExtendedGherkinLanguage.INSTANCE);
+                    GherkinFormatter.Options options = GherkinFormatter.Options.preservingLineSeparator(text)
+                            .withIndent(indent)
+                            .withTagWrapColumn(rightMargin > 0
+                                    ? rightMargin
+                                    : GherkinFormatter.Options.DEFAULT.tagWrapColumn());
+                    DocStringLanguages docStrings =
+                            ExtendedGherkinLanguageService.getInstance(file.getProject()).docStringLanguages();
+                    return GherkinFormatter.format(tree, docStrings, options);
                 });
                 request.onTextReady(formatted);
             }
