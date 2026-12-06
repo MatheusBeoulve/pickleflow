@@ -7,6 +7,7 @@ import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.syntax.tag.TagContext;
 import io.pickleflow.annotation.api.AliasFor;
@@ -407,6 +408,12 @@ class EditorSupportTest {
             Level value();
         }
 
+        @Meta(description = "Nested-only participant", targets = {})
+        @Retention(RetentionPolicy.RUNTIME)
+        public @interface NestedOnly {
+            String id();
+        }
+
         private final GherkinLanguage richLanguage = GherkinLanguage.builder()
                 .dialects(GherkinDialects.builtIn())
                 .docStringTypes(List.of("json", "sql", "xml"))
@@ -417,7 +424,8 @@ class EditorSupportTest {
                         TagTypes.of(Retry.class),
                         TagTypes.of(Audit.class),
                         TagTypes.of(Severity.class),
-                        TagTypes.of(Legacy.class)))
+                        TagTypes.of(Legacy.class),
+                        TagTypes.of(NestedOnly.class)))
                 .build();
 
         private List<Completions.Item> completeAt(String snippetWithCursor) {
@@ -456,6 +464,18 @@ class EditorSupportTest {
             assertThat(completeAt("# extended: true\nFeature: F\n  @Reten^\n  Scenario: S\n    Given x\n"))
                     .extracting(Completions.Item::label)
                     .containsExactly("@Retentar");
+
+            // Nested-only tags (targets = {}) are excluded from top-level completions, and duplicate tag names deduplicate
+            GherkinLanguage dupLanguage = GherkinLanguage.builder()
+                    .tagTypes(List.of(
+                            TagTypes.of(Severity.class),
+                            new TagType("other.Severity", "Severity", List.of(), "",
+                                    List.of(MetaTarget.FEATURE), false, "", List.of()),
+                            TagTypes.of(NestedOnly.class)))
+                    .build();
+            assertThat(dupLanguage.complete(dupLanguage.parse("# extended: true\n@\nFeature: F\n"), 18))
+                    .extracting(Completions.Item::label)
+                    .containsExactly("@Severity");
         }
 
         @Test
@@ -1291,6 +1311,13 @@ class EditorSupportTest {
                         Then rec
                     """;
             SyntaxTree draftTree = stepLanguage.parse(draft);
+
+            // After "Given " (trailing space, empty prefix) -> still inside GIVEN step
+            String trailingSpace = "Feature: F\n  Scenario: S\n    Given ";
+            SyntaxTree trailingTree = stepLanguage.parse(trailingSpace);
+            assertThat(stepLanguage.complete(trailingTree, trailingSpace.length()))
+                    .extracting(Completions.Item::kind, Completions.Item::label)
+                    .contains(tuple(Completions.Kind.STEP, "items in cart"));
 
             // After "Given ... And items" -> inherits GIVEN
             List<Completions.Item> andItems = stepLanguage.complete(draftTree, draft.indexOf("And items") + 9);

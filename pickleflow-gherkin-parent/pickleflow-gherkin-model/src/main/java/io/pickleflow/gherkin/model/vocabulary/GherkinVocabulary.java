@@ -1,6 +1,7 @@
 package io.pickleflow.gherkin.model.vocabulary;
 
 import io.pickleflow.gherkin.model.ValueSyntax;
+import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
@@ -10,8 +11,10 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -133,6 +136,101 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
      */
     public static GherkinVocabulary standard() {
         return STANDARD;
+    }
+
+    /**
+     * Merges several vocabularies into one, clearing {@link #origin()}.
+     *
+     * <p>Tag types are deduplicated by {@link TagType#id()} (first wins), while distinct ids sharing a tag name are
+     * preserved so validators can diagnose ambiguity. Every other entry — dialects (per language code), step types
+     * (by id), custom parameter types overriding built-in defaults (by placeholder), DocString types (case-insensitive),
+     * variables (by name), and non-default {@link ValueSyntax} — also follows first-wins semantics.</p>
+     *
+     * @param vocabularies the vocabularies to merge, in precedence order
+     * @return the merged vocabulary, or {@link #standard()} when {@code vocabularies} is empty
+     */
+    public static GherkinVocabulary merge(Collection<GherkinVocabulary> vocabularies) {
+        Objects.requireNonNull(vocabularies, "vocabularies");
+        if (vocabularies.isEmpty()) {
+            return STANDARD;
+        }
+        GherkinDialects dialects = GherkinDialects.standard();
+        Set<String> customDialectCodes = new HashSet<>();
+
+        List<TagType> tagTypes = new ArrayList<>();
+        Set<String> seenTagIds = new HashSet<>();
+
+        List<StepType> stepTypes = new ArrayList<>();
+        Set<String> seenStepIds = new HashSet<>();
+
+        Map<String, ParameterTypeSchema> defaultParameters = new LinkedHashMap<>();
+        Map<String, ParameterTypeSchema> parameterTypes = new LinkedHashMap<>();
+        for (ParameterTypeSchema def : ParameterTypeSchema.defaults()) {
+            defaultParameters.put(def.placeholder(), def);
+            parameterTypes.put(def.placeholder(), def);
+        }
+        Set<String> customPlaceholders = new HashSet<>();
+
+        List<String> docStringTypes = new ArrayList<>();
+        Set<String> seenDocStringKeys = new HashSet<>();
+
+        Map<String, Variable> variables = new LinkedHashMap<>();
+        ValueSyntax valueSyntax = ValueSyntax.DEFAULT;
+        boolean hasCustomSyntax = false;
+
+        for (GherkinVocabulary vocabulary : vocabularies) {
+            Objects.requireNonNull(vocabulary, "vocabularies holds no null");
+            for (GherkinDialect dialect : vocabulary.dialects().dialects()) {
+                List<String> aliases = vocabulary.dialects().aliases(dialect);
+                boolean defaultEnglish = dialect.equals(GherkinDialect.ENGLISH)
+                        && aliases.equals(GherkinDialects.standard().aliases(dialect));
+                if (defaultEnglish) {
+                    continue;
+                }
+                String code = dialect.languageCode().strip().toLowerCase(Locale.ROOT).replace('_', '-');
+                if (customDialectCodes.add(code)) {
+                    dialects = dialects.with(dialect, aliases.toArray(String[]::new));
+                }
+            }
+            for (TagType tagType : vocabulary.tagTypes()) {
+                if (seenTagIds.add(tagType.id())) {
+                    tagTypes.add(tagType);
+                }
+            }
+            for (StepType stepType : vocabulary.stepTypes()) {
+                if (seenStepIds.add(stepType.id())) {
+                    stepTypes.add(stepType);
+                }
+            }
+            for (ParameterTypeSchema param : vocabulary.parameterTypes()) {
+                if (!param.equals(defaultParameters.get(param.placeholder()))
+                        && customPlaceholders.add(param.placeholder())) {
+                    parameterTypes.put(param.placeholder(), param);
+                }
+            }
+            for (String type : vocabulary.docStringTypes()) {
+                if (!type.isBlank() && seenDocStringKeys.add(type.strip().toLowerCase(Locale.ROOT))) {
+                    docStringTypes.add(type);
+                }
+            }
+            for (Variable variable : vocabulary.variables()) {
+                variables.putIfAbsent(variable.name(), variable);
+            }
+            if (!hasCustomSyntax && !vocabulary.valueSyntax().equals(ValueSyntax.DEFAULT)) {
+                valueSyntax = vocabulary.valueSyntax();
+                hasCustomSyntax = true;
+            }
+        }
+
+        return new GherkinVocabulary(
+                dialects,
+                tagTypes,
+                stepTypes,
+                List.copyOf(parameterTypes.values()),
+                docStringTypes,
+                valueSyntax,
+                List.copyOf(variables.values()),
+                null);
     }
 
     /**

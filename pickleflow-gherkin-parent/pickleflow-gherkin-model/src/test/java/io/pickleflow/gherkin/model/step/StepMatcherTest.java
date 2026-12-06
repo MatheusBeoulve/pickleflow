@@ -1,6 +1,7 @@
 package io.pickleflow.gherkin.model.step;
 
 import io.pickleflow.gherkin.model.StepKeyword;
+import io.pickleflow.gherkin.model.ValueSyntax;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -261,6 +262,43 @@ class StepMatcherTest {
         assertThat(StepMatcher.of(List.of(regex), DEFAULTS).match(null, "2x of figs", 0).get(0).arguments())
                 .extracting(StepMatcher.Argument::name, StepMatcher.Argument::type)
                 .containsExactly(tuple("count", "Integer"), tuple("arg1", ""));
+    }
+
+    @Test
+    void expressionAndPlaceholderSpansMatchStepExpressionParametersUnderConfiguredValueSyntax() {
+        List<ParameterTypeSchema> types = new ArrayList<>(DEFAULTS);
+        types.add(new ParameterTypeSchema("{sku}", List.of("SKU-(\\d+)"), 1, "", "String", ""));
+        StepType typed = step("{int} items of {sku} to {string}");
+
+        String defaultText = "#{#qty + 1} items of ${env.sku:SKU-1} to #{#user.name}";
+        StepMatcher defaultMatcher = StepMatcher.of(List.of(typed), types);
+        List<StepMatcher.Match> defaultMatches = defaultMatcher.match(StepKeyword.GIVEN, defaultText, 10);
+        assertThat(defaultMatches).hasSize(1);
+        assertThat(defaultMatches.get(0).arguments())
+                .extracting(arg -> defaultText.substring(arg.text().offset() - 10, arg.text().end() - 10),
+                        arg -> defaultText.substring(arg.value().offset() - 10, arg.value().end() - 10))
+                .containsExactly(
+                        tuple("#{#qty + 1}", "#{#qty + 1}"),
+                        tuple("${env.sku:SKU-1}", "${env.sku:SKU-1}"),
+                        tuple("#{#user.name}", "#{#user.name}"));
+
+        // Quoted expressions inside {string} still match and map their inner span accurately
+        String quotedText = "1 items of SKU-7 to \"hello #{'}'} world\"";
+        assertThat(defaultMatcher.match(StepKeyword.GIVEN, quotedText, 0).get(0).arguments())
+                .extracting(arg -> arg.valueIn(quotedText))
+                .containsExactly("1", "7", "hello #{'}'} world");
+
+        // Custom ValueSyntax (Mustache + ERB) works identically, and disabling expressions stops matching #{...}
+        ValueSyntax mustache = ValueSyntax.builder().placeholder("{{", "}}").placeholderDefault("|")
+                .expression("<%=", "%>").build();
+        StepMatcher customMatcher = StepMatcher.of(List.of(step("{int} items to {string}")), DEFAULTS, mustache);
+        assertThat(customMatcher.match(StepKeyword.GIVEN, "<%= #count %> items to {{dest|home}}", 0)).hasSize(1);
+        assertThat(customMatcher.match(StepKeyword.GIVEN, "#{1} items to 'a'", 0)).isEmpty();
+
+        StepMatcher noExpr = StepMatcher.of(List.of(step("{int} items")), DEFAULTS,
+                ValueSyntax.builder().noExpressions().build());
+        assertThat(noExpr.match(StepKeyword.GIVEN, "${n} items", 0)).hasSize(1);
+        assertThat(noExpr.match(StepKeyword.GIVEN, "#{n} items", 0)).isEmpty();
     }
 
     private static List<String> texts(StepType stepType, List<ParameterTypeSchema> parameterTypes, String text) {

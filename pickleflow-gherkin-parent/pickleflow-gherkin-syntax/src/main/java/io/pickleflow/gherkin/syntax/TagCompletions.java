@@ -48,30 +48,34 @@ final class TagCompletions {
         Set<String> existingNonRepeatable = existingTagNamesOnTarget(language, tree, tagNode);
 
         List<Item> items = new ArrayList<>();
+        Set<String> emittedLabels = new HashSet<>();
         for (TagType type : language.tagTypes()) {
-            if (target != null && !type.targets().isEmpty() && !type.targets().contains(target)) {
+            if (type.targets().isEmpty() || (target != null && !type.targets().contains(target))) {
                 continue;
             }
             if (!type.repeatable() && existingNonRepeatable.contains(type.name().toLowerCase(Locale.ROOT))) {
                 continue;
             }
-            addMatchingTagTypeItems(type, lowerPrefix, replaceStart, cursor, parenFollows, items);
+            addMatchingTagTypeItems(type, lowerPrefix, replaceStart, cursor, parenFollows, emittedLabels, items);
         }
         return items;
     }
 
     private static void addMatchingTagTypeItems(TagType type, String lowerPrefix, int replaceStart, int cursor,
-                                                boolean parenFollows, List<Item> items) {
+                                                boolean parenFollows, Set<String> emittedLabels, List<Item> items) {
         String signature = tagSignature(type);
         String doc = tagDocumentation(type);
         if (lowerPrefix.isEmpty() || type.name().toLowerCase(Locale.ROOT).startsWith(lowerPrefix)) {
-            String insert = tagInsertText(type, type.name(), parenFollows);
-            items.add(new Item(Kind.TAG, "@" + type.name(), insert, signature, doc, type.deprecated(),
-                    replaceStart, cursor));
+            if (emittedLabels.add(type.name().toLowerCase(Locale.ROOT))) {
+                String insert = tagInsertText(type, type.name(), parenFollows);
+                items.add(new Item(Kind.TAG, "@" + type.name(), insert, signature, doc, type.deprecated(),
+                        replaceStart, cursor));
+            }
             return;
         }
         for (String alias : type.aliases()) {
-            if (alias.toLowerCase(Locale.ROOT).startsWith(lowerPrefix)) {
+            if (alias.toLowerCase(Locale.ROOT).startsWith(lowerPrefix)
+                    && emittedLabels.add(alias.toLowerCase(Locale.ROOT))) {
                 String insert = tagInsertText(type, alias, parenFollows);
                 items.add(new Item(Kind.TAG, "@" + alias, insert,
                         signature + " (alias for @" + type.name() + ")", doc, type.deprecated(), replaceStart, cursor));

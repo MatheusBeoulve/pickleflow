@@ -1,6 +1,8 @@
 package io.pickleflow.gherkin.model.tag;
 
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.ValueSpan;
+import io.pickleflow.gherkin.model.ValueSyntax;
 import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
@@ -11,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -87,6 +90,23 @@ public final class TagValues {
      *         attribute order
      */
     public static List<AttributeProblem> problems(TagType type, Tag tag) {
+        return problems(type, tag, null);
+    }
+
+    /**
+     * Checks attribute presence and value types for {@code tag} against {@code type}. When {@code valueSyntax} is
+     * non-null, closed runtime placeholders and expressions recognized by {@code valueSyntax} defer runtime value
+     * checking (whole-span values defer any attribute type; interpolated string templates defer scalar/non-object
+     * attributes).
+     *
+     * @param type        a tag type
+     * @param tag         a tag of that type
+     * @param valueSyntax placeholder/expression syntax to defer runtime values for, or {@code null} for strict static
+     *                    validation (e.g. post-interpolation)
+     * @return each attribute that is required and not given, or given a value its type does not take, in the type's
+     *         attribute order
+     */
+    public static List<AttributeProblem> problems(TagType type, Tag tag, @Nullable ValueSyntax valueSyntax) {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(tag, "tag");
         List<AttributeProblem> problems = new ArrayList<>();
@@ -106,7 +126,7 @@ public final class TagValues {
                 continue;
             }
             try {
-                plain(raw, attributeType);
+                checkValue(raw, attributeType, valueSyntax);
             } catch (RuntimeException e) {
                 problems.add(new AttributeProblem(attribute.name(), key, false, attributeType.written(),
                         attributeType.constants(), written(raw),
@@ -114,6 +134,126 @@ public final class TagValues {
             }
         }
         return problems;
+    }
+
+    /**
+     * Checks whether {@code tag} supplies conflicting values for two attributes declared as {@code @AliasFor} aliases of
+     * each other. When {@code valueSyntax} is non-null and either side contains a dynamic span, checking defers to
+     * runtime.
+     *
+     * @param type        a tag type
+     * @param tag         a tag of that type
+     * @param valueSyntax placeholder/expression syntax to defer runtime values for, or {@code null} for strict check
+     * @return error message naming the conflicting attributes, or empty when consistent or deferred
+     */
+    public static Optional<String> aliasConflict(TagType type, Tag tag, @Nullable ValueSyntax valueSyntax) {
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(tag, "tag");
+        Map<String, TagAttribute> byName = new LinkedHashMap<>(type.attributes().size());
+        for (TagAttribute attr : type.attributes()) {
+            byName.put(attr.name(), attr);
+        }
+        for (TagAttribute first : type.attributes()) {
+            Object rawFirst = tag.attributes().get(first.name());
+            if (rawFirst == null) {
+                continue;
+            }
+            for (String alias : first.aliases()) {
+                if (first.name().compareTo(alias) >= 0) {
+                    continue;
+                }
+                TagAttribute second = byName.get(alias);
+                if (second == null) {
+                    continue;
+                }
+                Object rawSecond = tag.attributes().get(second.name());
+                if (rawSecond == null) {
+                    continue;
+                }
+                if (valueSyntax != null && (hasDynamicValue(rawFirst, valueSyntax)
+                        || hasDynamicValue(rawSecond, valueSyntax))) {
+                    continue;
+                }
+                try {
+                    Object plainFirst = plain(rawFirst, first.type());
+                    Object plainSecond = plain(rawSecond, second.type());
+                    if (!Objects.deepEquals(plainFirst, plainSecond)) {
+                        return Optional.of("Attributes '" + first.name() + "' and '" + second.name() + "' of @"
+                                + type.name() + " are aliases of each other but declare different values");
+                    }
+                } catch (RuntimeException ignored) {
+                    // invalid attribute value itself is reported via AttributeProblem
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static void checkValue(Object raw, AttributeType type, @Nullable ValueSyntax valueSyntax) {
+        if (valueSyntax == null) {
+            plain(raw, type);
+            return;
+        }
+        if (raw instanceof String text && isWholeDynamicSpan(text, valueSyntax)) {
+            return;
+        }
+        if (type.array()) {
+            List<?> items = raw instanceof List<?> list ? list : List.of(raw);
+            AttributeType element = new AttributeType(type.kind(), false, type.name(), type.constants(), type.nested());
+            for (Object item : items) {
+                checkValue(Objects.requireNonNull(item, "an array holds no null"), element, valueSyntax);
+            }
+            return;
+        }
+        if (raw instanceof String text && isInterpolatedTemplate(text, valueSyntax)) {
+            if (type.kind() == AttributeType.Kind.TAG) {
+                throw new IllegalArgumentException("expected a { ... } object for " + type.name());
+            }
+            return;
+        }
+        if (type.kind() == AttributeType.Kind.TAG) {
+            TagType nested = Objects.requireNonNull(type.nested(), "a TAG type has its tag type");
+            if (!(raw instanceof Map<?, ?> map)) {
+                throw new IllegalArgumentException("expected a { ... } object for " + type.name());
+            }
+            Tag nestedTag = mapAsTag(nested, map);
+            List<String> unknown = unknownAttributes(nested, nestedTag);
+            if (!unknown.isEmpty()) {
+                throw new MetaTagException("Meta tag @" + nested.name() + " has no attribute"
+                        + (unknown.size() > 1 ? "s " : " ") + String.join(", ", unknown));
+            }
+            List<AttributeProblem> nestedProblems = problems(nested, nestedTag, valueSyntax);
+            if (!nestedProblems.isEmpty()) {
+                throw new MetaTagException(nestedProblems.get(0).reason());
+            }
+            Optional<String> conflict = aliasConflict(nested, nestedTag, valueSyntax);
+            if (conflict.isPresent()) {
+                throw new MetaTagException(conflict.get());
+            }
+            return;
+        }
+        plain(raw, type);
+    }
+
+    private static boolean isWholeDynamicSpan(String text, ValueSyntax valueSyntax) {
+        List<ValueSpan> spans = valueSyntax.find(text);
+        return spans.size() == 1 && spans.get(0).closed() && spans.get(0).start() == 0
+                && spans.get(0).end() == text.length();
+    }
+
+    private static boolean isInterpolatedTemplate(String text, ValueSyntax valueSyntax) {
+        List<ValueSpan> spans = valueSyntax.find(text);
+        return !spans.isEmpty() && spans.stream().allMatch(ValueSpan::closed);
+    }
+
+    private static boolean hasDynamicValue(Object raw, ValueSyntax valueSyntax) {
+        return switch (raw) {
+            case String text -> isInterpolatedTemplate(text, valueSyntax);
+            case List<?> list -> list.stream().anyMatch(item -> item != null && hasDynamicValue(item, valueSyntax));
+            case Map<?, ?> map -> map.values().stream()
+                    .anyMatch(item -> item != null && hasDynamicValue(item, valueSyntax));
+            default -> false;
+        };
     }
 
     /**
@@ -148,6 +288,10 @@ public final class TagValues {
                 throw new MetaTagException("Meta tag @" + type.name()
                         + " is missing required attribute '" + attribute.name() + "'");
             }
+        }
+        Optional<String> conflict = aliasConflict(type, tag, null);
+        if (conflict.isPresent()) {
+            throw new MetaTagException(conflict.get());
         }
         return values;
     }

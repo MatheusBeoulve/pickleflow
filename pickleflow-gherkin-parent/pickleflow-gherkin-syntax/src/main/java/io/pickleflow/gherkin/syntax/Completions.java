@@ -375,7 +375,11 @@ public final class Completions {
         if (stepTypes.isEmpty() || text.isEmpty()) {
             return List.of();
         }
-        int probe = Math.max(lineStart, Math.min(cursor > 0 ? cursor - 1 : 0, text.length() - 1));
+        int back = cursor;
+        while (back > lineStart && (text.charAt(back - 1) == ' ' || text.charAt(back - 1) == '\t')) {
+            back--;
+        }
+        int probe = Math.max(lineStart, Math.min(back > 0 ? back - 1 : 0, text.length() - 1));
         SyntaxNode stepNode = null;
         for (SyntaxNode node : tree.nodesAt(probe)) {
             if (node.kind() == NodeKind.STEP) {

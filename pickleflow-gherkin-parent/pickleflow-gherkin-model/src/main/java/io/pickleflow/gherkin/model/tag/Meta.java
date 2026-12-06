@@ -10,10 +10,8 @@ import java.lang.annotation.Target;
  * Turns an annotation type into a first-class Gherkin tag.
  *
  * <p>Every annotation meta-annotated with {@code @Meta} becomes an auto-completable tag in
- * {@code .feature} files, can be queried on the JVM with {@code MetaQueries.has(Class)}, and is bound into the active
- * scoped {@code ObjectFactory} so it can be retrieved programmatically via
- * {@code ObjectFactory#get(Class)} or injected directly as a typed parameter into {@code @Glue}
- * constructors, {@code @Step} methods, and {@code @OnEvent} subscribers.</p>
+ * {@code .feature} files, can be queried on the JVM with {@code MetaQueries}, and can be bound to an annotation
+ * instance on demand via {@code TagBinder}.</p>
  *
  * <pre>{@code
  * @Meta(description = "Retry policy", targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})

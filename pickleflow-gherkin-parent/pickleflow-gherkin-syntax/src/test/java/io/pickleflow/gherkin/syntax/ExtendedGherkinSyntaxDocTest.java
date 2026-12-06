@@ -367,6 +367,24 @@ class ExtendedGherkinSyntaxDocTest {
             List<Retry> retries = tree.root().nodes(NodeKind.FEATURE).stream()
                     .map(feature -> TagBinder.bind(Retry.class, tags(tree, feature).get(0))).toList();
             assertThat(retries).extracting(Retry::maxAttempts).containsExactly(3, 3);
+
+            String conflicting = "# extended: true\n@Retry(value = 2, maxAttempts = 5)\nFeature: conflict\n";
+            assertThat(LANGUAGE.diagnostics(parse(conflicting)))
+                    .extracting(Diagnostic::problem)
+                    .containsExactly(Problem.META_TAG_INVALID);
+        }
+
+        @Test
+        void runtimeExpressionsInTypedTagAttributesDeferValidation() {
+            String text = """
+                    # extended: true
+                    @Timeout("#{#timeoutMs}")
+                    Feature: Dynamic timeout
+                      @Retry(maxAttempts = "${retry.max:3}")
+                      Scenario: Dynamic retry
+                        Given a cart
+                    """;
+            assertThat(LANGUAGE.diagnostics(parse(text))).isEmpty();
         }
 
         @Meta

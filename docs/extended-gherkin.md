@@ -50,10 +50,10 @@ Standard Gherkin tags are bare words (`@smoke`). Extended tags can also carry at
 
 ### Value rules
 
-* **Quotes and unquoted words**: string, enum, and class attributes accept double quotes (`"..."`), single quotes (`'...'`), or unquoted words (`FULL`, `Julia`) when the text has no whitespace or tag delimiters (`(`, `)`, `[`, `]`, `{`, `}`, `,`, `=`). Numbers (`3`, `250L`, `1.5`), booleans (`true`, `false`), arrays, and `{ ... }` objects make up the rest.
+* **Quotes and unquoted words**: string, enum, `char` (single character), and `Class` attributes accept double quotes (`"..."`), single quotes (`'...'`), or unquoted words (`FULL`, `Julia`) when the text has no whitespace or tag delimiters (`(`, `)`, `[`, `]`, `{`, `}`, `,`, `=`). Enum constants match case-insensitively and may be qualified with the enum's name (`Mode.READ`). Numbers (`3`, `250L`, `1.5`) must fit the attribute's exact type and range (`byte`, `short`, `int`, `long`, `float`, `double`). Booleans (`true`, `false` in any case), `[...]` arrays, and `{ ... }` objects make up the rest.
 * **No `null` values**: tag attributes **cannot be `null`** in a feature file (`@Retry(reason = null)` or `{ name = null }` is rejected as a syntax error). To keep an optional attribute's default, simply omit it.
-* **Arrays use `[]`**: lists of values—including lists of nested objects—must always use square brackets `[...]`, such as `@Issues([{ "1" }, { "2" }])`. Curly braces `{ ... }` always denote an object, never an array.
-* **Nested `{ ... }` objects**: when an attribute expects a structured object type, write it with `{ ... }` (`{ key = value, ... }`, empty `{}`, or single positional `{ value }`) rather than a nested `@Tag(...)`. Its schema is inferred automatically from the enclosing attribute:
+* **Case sensitivity & shorthands**: tag names and aliases match ignoring case, while attribute names are case-sensitive. A single positional argument (`@Retry(3)`) fills `value`, or the sole attribute if the schema declares only one. An array attribute accepts either `[...]` or a single element (`@Environments("prod")`), though nested objects and multi-element arrays always use `[...]`, such as `@Issues([{ "1" }, { "2" }])` (curly braces `{ ... }` always denote an object, never an array).
+* **Nested `{ ... }` objects**: when an attribute expects a structured annotation type, write it with `{ ... }` (`{ key = value, ... }`, empty `{}`, or single positional `{ value }`) rather than a nested `@Tag(...)`. Its schema is inferred automatically from the enclosing attribute, and the nested annotation type itself does not need `@Meta`:
 
 ```gherkin
 @Owners([
@@ -94,13 +94,13 @@ A tag can be given a schema that defines what it means. A schema declares:
 * **The tag's name and aliases**: its canonical name and any alternative names it can be written with. Every tag can declare aliases (such as translations or short names), which validate, bind, complete, hover, and query the exact same way as the primary name.
 * **A description**, shown while the specification is being written.
 * **Its attributes**: their names, their types, which are required, what their defaults are, and attribute aliases.
-* **Where it may appear**: on features, rules, scenarios, examples, or any combination of them.
+* **Where it may appear**: on features, rules, scenarios, examples, or any combination of them. An empty `targets = {}` marks a tag meant only as a nested `{ ... }` object: it is rejected on features, rules, scenarios, and examples (`META_TAG_NOT_ALLOWED_HERE`) and excluded from top-level tag completion.
 * **Whether it may be repeated** on the same element.
-* **Whether it is deprecated**, and why.
+* **Whether it is deprecated**, and why (`deprecatedReason` on `@Meta`, or Java `@Deprecated` on the annotation type when `deprecatedReason` is empty).
 
-A tag with a schema is checked wherever the specification is used. Unknown attributes, values of the wrong type, missing required attributes, tags in the wrong place and deprecated tags are all reported. The code behind a scenario can read the tag's values, and queries can compare them (`@Owner(tier <= 2)`).
+A tag with a schema is checked wherever the specification is used—even bare `@Meta` marker tags without `# extended: true`, whereas annotation-style tags (`@Retry(3)`) without `# extended: true` warn with `EXTENDED_SYNTAX_WITHOUT_HEADER`. Unknown attributes, values of the wrong type, missing required attributes, tags in the wrong place, ambiguous tag names shared by multiple `@Meta` types (`META_TAG_AMBIGUOUS`), and deprecated tags are all reported. The code behind a scenario can read the tag's values, and queries can compare them (`@Owner(tier <= 2)`).
 
-### Attribute aliases
+### Attribute aliases & composed `@Meta` tags
 
 An attribute can be an alias of another, so a tag can be written in a short and a long form. When an annotation defines `@AliasFor` between attributes (for example `value` and `maxAttempts`), these two tags mean the same thing:
 
@@ -108,6 +108,8 @@ An attribute can be an alias of another, so a tag can be written in a short and 
 @Retry(3)
 @Retry(maxAttempts = 3)
 ```
+
+Declaring `@AliasFor` on one side suffices, and specifying both aliased attributes with conflicting values is an error (`META_TAG_INVALID`). Custom annotations can also be meta-annotated with `@Meta` (and override `@Meta` attributes via `@AliasFor(annotation = Meta.class, ...)`); leaving a composed `@AliasFor` attribute at its default preserves the underlying `@Meta` value.
 
 ### Strict tags
 
@@ -294,7 +296,7 @@ Scenario: Pays by card in #{#feature.name}
   Given a cart for customer "#{#scenario.name}" with total 149.99
 ```
 
-A tag attribute written as a single expression takes the expression's value with its type, so when `timeoutMs` is a number, the `@Timeout` above holds that number, not text. An attribute that holds a placeholder, or mixes text with expressions, is text.
+A tag attribute written as a single expression or placeholder (using the project's configured delimiters, `${...}` and `#{...}` by default) takes the evaluated value with its runtime type, so when `timeoutMs` is a number, `@Timeout("#{#timeoutMs}")` holds that number, not text. Because expressions and placeholders are runtime-only, static validation defers type checking for dynamic attributes (unless static text is written where a `{ ... }` object is expected) and allows step-expression parameters to match dynamic value spans, while validating resolved values after runtime interpolation. An attribute that holds mixed literal text and expressions is text.
 
 The names of features, rules, backgrounds, scenarios and Examples are resolved too. An element's name is resolved before what it holds, so `#scenario.name` in a step reads the resolved name. A name can use the elements around it but not its own: a feature name can't use `#feature`, a rule name can use `#feature` but not `#rule`, and a scenario name can use `#feature` and `#rule` but not `#scenario`.
 

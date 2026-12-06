@@ -1,6 +1,8 @@
 package io.pickleflow.gherkin.model.step;
 
 import io.pickleflow.gherkin.model.StepKeyword;
+import io.pickleflow.gherkin.model.ValueSpan;
+import io.pickleflow.gherkin.model.ValueSyntax;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -245,15 +247,49 @@ public final class StepMatcher {
     private record Frame(String prefix, String suffix) {
     }
 
+    /** Internal sentinel substituted for closed {@link ValueSyntax} spans when matching step expressions. */
+    private static final char VALUE_SPAN_MARKER = '\uE000';
+
     /** How many characters matching one step against one definition may read. */
     public static final int MATCH_BUDGET = 1_000_000;
 
-    private static final StepMatcher EMPTY = new StepMatcher(List.of());
+    private static final StepMatcher EMPTY = new StepMatcher(List.of(), ValueSyntax.DEFAULT);
 
     private final List<CompiledStep> compiled;
+    private final ValueSyntax valueSyntax;
 
-    private StepMatcher(List<CompiledStep> compiled) {
+    private StepMatcher(List<CompiledStep> compiled, ValueSyntax valueSyntax) {
         this.compiled = compiled;
+        this.valueSyntax = valueSyntax;
+    }
+
+    /**
+     * Step text normalized for step-expression matching by replacing each closed {@link ValueSpan} with
+     * {@link #VALUE_SPAN_MARKER}, plus tables mapping each index back to the original {@code stepText} offsets.
+     */
+    private static final class PreparedMatch {
+
+        private final String matchText;
+        private final int[] origStart;
+        private final int[] origEnd;
+
+        private PreparedMatch(String matchText, int[] origStart, int[] origEnd) {
+            this.matchText = matchText;
+            this.origStart = origStart;
+            this.origEnd = origEnd;
+        }
+
+        String matchText() {
+            return matchText;
+        }
+
+        int startOffset(int pos) {
+            return origStart[pos];
+        }
+
+        int endOffset(int startPos, int endPos) {
+            return endPos <= startPos ? origStart[startPos] : origEnd[endPos - 1];
+        }
     }
 
     /**
@@ -266,8 +302,8 @@ public final class StepMatcher {
     }
 
     /**
-     * Compiles {@code stepTypes}, whose step expressions may use the placeholders of {@code parameterTypes}. A definition
-     * that cannot compile never matches; {@link #invalidSteps()} says why.
+     * Compiles {@code stepTypes}, whose step expressions may use the placeholders of {@code parameterTypes}, using
+     * {@link ValueSyntax#DEFAULT} to recognize runtime placeholders and expressions in step arguments.
      *
      * @param stepTypes      step definitions to compile
      * @param parameterTypes every parameter type step expressions may use, such as a vocabulary's; none are built in
@@ -275,7 +311,24 @@ public final class StepMatcher {
      * @throws IllegalArgumentException if two parameter types share a placeholder
      */
     public static StepMatcher of(List<StepType> stepTypes, List<ParameterTypeSchema> parameterTypes) {
+        return of(stepTypes, parameterTypes, ValueSyntax.DEFAULT);
+    }
+
+    /**
+     * Compiles {@code stepTypes}, whose step expressions may use the placeholders of {@code parameterTypes}, letting
+     * parameter slots match runtime placeholders and expressions defined by {@code valueSyntax}. A definition that
+     * cannot compile never matches; {@link #invalidSteps()} says why.
+     *
+     * @param stepTypes      step definitions to compile
+     * @param parameterTypes every parameter type step expressions may use, such as a vocabulary's; none are built in
+     * @param valueSyntax    delimiter rules for runtime placeholders and expressions in step text
+     * @return an immutable matcher
+     * @throws IllegalArgumentException if two parameter types share a placeholder
+     */
+    public static StepMatcher of(List<StepType> stepTypes, List<ParameterTypeSchema> parameterTypes,
+                                 ValueSyntax valueSyntax) {
         Objects.requireNonNull(stepTypes, "stepTypes");
+        Objects.requireNonNull(valueSyntax, "valueSyntax");
         Notation notation = notation(Objects.requireNonNull(parameterTypes, "parameterTypes"));
         if (stepTypes.isEmpty()) {
             return EMPTY;
@@ -284,7 +337,7 @@ public final class StepMatcher {
         for (StepType stepType : stepTypes) {
             compiled.add(compile(Objects.requireNonNull(stepType, "stepType"), notation));
         }
-        return new StepMatcher(List.copyOf(compiled));
+        return new StepMatcher(List.copyOf(compiled), valueSyntax);
     }
 
     /**
@@ -365,12 +418,26 @@ public final class StepMatcher {
         }
         List<Match> matches = new ArrayList<>();
         int stepEnd = stepTextOffset + stepText.length();
+        boolean preparedComputed = false;
+        PreparedMatch prepared = null;
         for (CompiledStep step : compiled) {
             Pattern pattern = inOutline ? step.outline() : step.plain();
             if (pattern == null || !step.stepType().kind().matches(effectiveKeyword)) {
                 continue;
             }
-            Matcher matcher = pattern.matcher(new BudgetedText(stepText));
+            PreparedMatch mapping = null;
+            String candidate = stepText;
+            if (step.stepType().patternKind() == StepType.PatternKind.EXPRESSION) {
+                if (!preparedComputed) {
+                    prepared = prepareMatch(stepText, valueSyntax);
+                    preparedComputed = true;
+                }
+                if (prepared != null) {
+                    mapping = prepared;
+                    candidate = prepared.matchText();
+                }
+            }
+            Matcher matcher = pattern.matcher(new BudgetedText(candidate));
             try {
                 if (!matcher.matches()) {
                     continue;
@@ -378,12 +445,57 @@ public final class StepMatcher {
             } catch (OverBudget e) {
                 continue;
             }
-            matches.add(new Match(step.stepType(), arguments(step, matcher, stepTextOffset), stepTextOffset, stepEnd));
+            matches.add(new Match(step.stepType(), arguments(step, matcher, mapping, stepTextOffset),
+                    stepTextOffset, stepEnd));
         }
         return matches.isEmpty() ? List.of() : List.copyOf(matches);
     }
 
-    private static List<Argument> arguments(CompiledStep step, Matcher matcher, int stepTextOffset) {
+    private static @Nullable PreparedMatch prepareMatch(String stepText, ValueSyntax valueSyntax) {
+        if (stepText.indexOf(VALUE_SPAN_MARKER) >= 0) {
+            return null;
+        }
+        List<ValueSpan> rawSpans = valueSyntax.find(stepText);
+        if (rawSpans.isEmpty()) {
+            return null;
+        }
+        List<ValueSpan> closed = new ArrayList<>(rawSpans.size());
+        for (ValueSpan span : rawSpans) {
+            if (span.closed() && span.end() > span.start()) {
+                closed.add(span);
+            }
+        }
+        if (closed.isEmpty()) {
+            return null;
+        }
+        StringBuilder out = new StringBuilder(stepText.length());
+        int[] origStart = new int[stepText.length() + 1];
+        int[] origEnd = new int[stepText.length()];
+        int orig = 0;
+        int outIdx = 0;
+        int spanIdx = 0;
+        while (orig < stepText.length()) {
+            if (spanIdx < closed.size() && orig == closed.get(spanIdx).start()) {
+                ValueSpan span = closed.get(spanIdx++);
+                out.append(VALUE_SPAN_MARKER);
+                origStart[outIdx] = span.start();
+                origEnd[outIdx] = span.end();
+                outIdx++;
+                orig = span.end();
+            } else {
+                out.append(stepText.charAt(orig));
+                origStart[outIdx] = orig;
+                origEnd[outIdx] = orig + 1;
+                outIdx++;
+                orig++;
+            }
+        }
+        origStart[outIdx] = stepText.length();
+        return new PreparedMatch(out.toString(), origStart, origEnd);
+    }
+
+    private static List<Argument> arguments(CompiledStep step, Matcher matcher, @Nullable PreparedMatch mapping,
+                                            int stepTextOffset) {
         List<Argument> arguments = new ArrayList<>(step.captures().size());
         for (Capture capture : step.captures()) {
             int start = matcher.start(capture.group());
@@ -391,11 +503,18 @@ public final class StepMatcher {
                 arguments.add(new Argument(capture.name(), capture.type(), capture.escape(), null, null));
                 continue;
             }
-            Span text = new Span(stepTextOffset + start, stepTextOffset + matcher.end(capture.group()));
+            int end = matcher.end(capture.group());
+            int textStart = mapping != null ? mapping.startOffset(start) : start;
+            int textEnd = mapping != null ? mapping.endOffset(start, end) : end;
+            Span text = new Span(stepTextOffset + textStart, stepTextOffset + textEnd);
             Span value = text;
             for (int group : capture.valueGroups()) {
-                if (matcher.start(group) >= 0) {
-                    value = new Span(stepTextOffset + matcher.start(group), stepTextOffset + matcher.end(group));
+                int vStart = matcher.start(group);
+                if (vStart >= 0) {
+                    int vEnd = matcher.end(group);
+                    int mappedStart = mapping != null ? mapping.startOffset(vStart) : vStart;
+                    int mappedEnd = mapping != null ? mapping.endOffset(vStart, vEnd) : vEnd;
+                    value = new Span(stepTextOffset + mappedStart, stepTextOffset + mappedEnd);
                     break;
                 }
             }
@@ -498,8 +617,8 @@ public final class StepMatcher {
             }
             int group = ++groups;
             List<Integer> valueGroups = new ArrayList<>();
-            regex.append("((?:<[^>\r\n]+>");
-            plain.append("((?:");
+            regex.append("((?:<[^>\r\n]+>|").append(VALUE_SPAN_MARKER);
+            plain.append("((?:").append(VALUE_SPAN_MARKER);
             for (int a = 0; a < parameter.regexps().size(); a++) {
                 String alternative = parameter.regexps().get(a);
                 StringBuilder converted = new StringBuilder(alternative.length() + 8);
@@ -508,7 +627,7 @@ public final class StepMatcher {
                     valueGroups.add(++groups);
                 }
                 regex.append("|(?:").append(converted).append(')');
-                plain.append(a == 0 ? "(?:" : "|(?:").append(converted).append(')');
+                plain.append("|(?:").append(converted).append(')');
             }
             regex.append("))");
             plain.append("))");

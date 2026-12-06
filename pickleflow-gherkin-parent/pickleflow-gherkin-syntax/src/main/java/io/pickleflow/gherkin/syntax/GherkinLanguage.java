@@ -86,8 +86,8 @@ public final class GherkinLanguage {
         this.tagTypes = List.copyOf(builder.tagTypes);
         this.stepTypes = List.copyOf(builder.stepTypes);
         this.parameterTypes = List.copyOf(builder.parameterTypes);
-        this.stepMatcher = StepMatcher.of(this.stepTypes, this.parameterTypes);
-        MetaTagValidator validator = MetaTagValidator.of(tagTypes);
+        this.stepMatcher = StepMatcher.of(this.stepTypes, this.parameterTypes, builder.valueSyntax);
+        MetaTagValidator validator = MetaTagValidator.of(tagTypes).valueSyntax(builder.valueSyntax);
         this.metaTags = builder.strictTags ? validator.strict(builder.allowFlags, builder.strictTagsSeverity) : validator;
         this.valueSyntax = builder.valueSyntax;
         this.strictTags = builder.strictTags;

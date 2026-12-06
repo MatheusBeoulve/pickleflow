@@ -10,6 +10,7 @@ import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.Literals;
 import io.pickleflow.gherkin.syntax.NodeKind;
@@ -93,12 +94,14 @@ public final class MetaTagValidator {
     private final Map<String, List<TagType>> types;
     private final Strictness strictness;
     private final Diagnostic.Severity strictSeverity;
+    private final @Nullable ValueSyntax valueSyntax;
 
     private MetaTagValidator(Map<String, List<TagType>> types, Strictness strictness,
-                             Diagnostic.Severity strictSeverity) {
+                             Diagnostic.Severity strictSeverity, @Nullable ValueSyntax valueSyntax) {
         this.types = types;
         this.strictness = strictness;
         this.strictSeverity = strictSeverity;
+        this.valueSyntax = valueSyntax;
     }
 
     /**
@@ -113,7 +116,7 @@ public final class MetaTagValidator {
                 register(types, name, type);
             }
         }
-        return new MetaTagValidator(copy(types), Strictness.OFF, Diagnostic.Severity.ERROR);
+        return new MetaTagValidator(copy(types), Strictness.OFF, Diagnostic.Severity.ERROR, null);
     }
 
     /**
@@ -131,7 +134,18 @@ public final class MetaTagValidator {
         Map<String, List<TagType>> more = new LinkedHashMap<>(types.size());
         types.forEach((k, v) -> more.put(k, new ArrayList<>(v)));
         register(more, name, type);
-        return new MetaTagValidator(copy(more), strictness, strictSeverity);
+        return new MetaTagValidator(copy(more), strictness, strictSeverity, valueSyntax);
+    }
+
+    /**
+     * Configures runtime placeholder and expression delimiters recognized during static validation of uninterpolated
+     * syntax trees (so dynamic tag attributes defer type checks until runtime), or {@code null} for strict checking.
+     *
+     * @param valueSyntax placeholder/expression syntax, or {@code null}
+     * @return a validator using {@code valueSyntax}
+     */
+    public MetaTagValidator valueSyntax(@Nullable ValueSyntax valueSyntax) {
+        return new MetaTagValidator(types, strictness, strictSeverity, valueSyntax);
     }
 
     /** An immutable copy; {@code Map.of()} when empty, since TeaVM's {@code Map.copyOf} of an empty map fails on get. */
@@ -185,7 +199,7 @@ public final class MetaTagValidator {
      */
     public MetaTagValidator strict(boolean allowFlags, Diagnostic.Severity severity) {
         Objects.requireNonNull(severity, "severity");
-        return new MetaTagValidator(types, allowFlags ? Strictness.ALLOW_FLAGS : Strictness.ALL, severity);
+        return new MetaTagValidator(types, allowFlags ? Strictness.ALLOW_FLAGS : Strictness.ALL, severity, valueSyntax);
     }
 
     /**
@@ -384,7 +398,8 @@ public final class MetaTagValidator {
                 findings.add(new Finding(MetaTagViolation.Kind.UNKNOWN_ATTRIBUTE, Problem.META_TAG_UNKNOWN_ATTRIBUTE,
                         unknownAttrSeverity, index, name, "attribute", attribute));
             }
-            List<TagValues.AttributeProblem> problems = unknown.isEmpty() ? TagValues.problems(type, tag) : List.of();
+            List<TagValues.AttributeProblem> problems = unknown.isEmpty()
+                    ? TagValues.problems(type, tag, valueSyntax) : List.of();
             for (TagValues.AttributeProblem problem : problems) {
                 if (problem.missing()) {
                     findings.add(new Finding(MetaTagViolation.Kind.INVALID, Problem.META_TAG_ATTRIBUTE_MISSING, index, name,
@@ -395,13 +410,21 @@ public final class MetaTagValidator {
                             String.join(",", problem.allowed()), "found", problem.found(), "reason", problem.reason()));
                 }
             }
-            try {
-                if (unknown.isEmpty() && problems.isEmpty()) {
-                    TagValues.values(type, tag);
+            if (unknown.isEmpty() && problems.isEmpty()) {
+                if (valueSyntax == null) {
+                    try {
+                        TagValues.values(type, tag);
+                    } catch (MetaTagException e) {
+                        findings.add(new Finding(MetaTagViolation.Kind.INVALID, Problem.META_TAG_INVALID, index, name,
+                                "reason", Objects.requireNonNullElse(e.getMessage(), "@" + name + " does not bind")));
+                    }
+                } else {
+                    String conflict = TagValues.aliasConflict(type, tag, valueSyntax).orElse(null);
+                    if (conflict != null) {
+                        findings.add(new Finding(MetaTagViolation.Kind.INVALID, Problem.META_TAG_INVALID, index, name,
+                                "reason", conflict));
+                    }
                 }
-            } catch (MetaTagException e) {
-                findings.add(new Finding(MetaTagViolation.Kind.INVALID, Problem.META_TAG_INVALID, index, name, "reason",
-                        Objects.requireNonNullElse(e.getMessage(), "@" + name + " does not bind")));
             }
             if (type.deprecated()) {
                 findings.add(new Finding(MetaTagViolation.Kind.DEPRECATED, Problem.META_TAG_DEPRECATED, index, name,
