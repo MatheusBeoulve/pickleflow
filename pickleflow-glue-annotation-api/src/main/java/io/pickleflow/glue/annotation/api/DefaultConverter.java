@@ -14,8 +14,12 @@ import java.lang.annotation.Target;
  * {@link java.lang.reflect.Type} wanted, and returns the converted value. Typically backed by an object mapper. The
  * captures of built-in parameter types, such as {@code {int}}, become the types they declare without it.
  *
- * <p>At most one glue method is the default converter; two are an error. An instance method runs on the glue object of
- * the scenario's lifetime, as the steps do; a static method needs none.</p>
+ * <p>When a {@code @DefaultConverter} is visible (visibility across packages and build modules follows {@link Glue}),
+ * any step method declaring one trailing parameter beyond its pattern captures accepts either a DataTable or a
+ * DocString, unless narrowed by {@link io.pickleflow.gherkin.model.DataTable DataTable},
+ * {@link io.pickleflow.gherkin.model.DocString DocString}, {@link Transpose}, or a {@link DataTableType} /
+ * {@link DocStringType} converter. At most one glue method is the default converter; two are an error. An instance
+ * method runs on the glue object of the scenario's lifetime, as the steps do; a static method needs none.</p>
  *
  * <pre>{@code
  * @DefaultConverter

@@ -9,8 +9,14 @@ import java.lang.annotation.Target;
 /**
  * Optional marker on a class declaring {@link Step}, {@link Around}, {@link Observer}, {@link ParameterType},
  * {@link DataTableType}, {@link DocStringType} or {@link DefaultConverter} methods, or on a package of such classes.
- * Glue is found by those annotations alone; this one only says whether the glue may apply to the features of other
- * build modules. On a class, it overrides its package's.
+ * Glue is found by those annotations alone; this one only says whether those glue methods and converters apply to
+ * features in the same package, across the build module, or in downstream build modules ({@link Visibility#PACKAGE}
+ * limits them to features in the same package within the current build module, {@link Visibility#PROJECT} by default
+ * limits them to the current build module, and {@link Visibility#LIBRARY} exposes them to dependent modules). A
+ * {@code @Glue} annotation on a nested class overrides its enclosing class, which overrides its
+ * {@code package-info.java}, which overrides the default {@link Visibility#PROJECT}. By contrast,
+ * {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag schema annotations are always visible across the classpath and
+ * libraries regardless of {@code @Glue}.
  *
  * <pre>{@code
  * @Glue(visibility = Glue.Visibility.LIBRARY)
@@ -37,6 +43,8 @@ public @interface Glue {
 
     /** Which features the glue may apply to. */
     enum Visibility {
+        /** Only the features in the same package within the build module (artifact) the glue is compiled in. */
+        PACKAGE,
         /** Only the features of the build module (artifact) the glue is compiled in. */
         PROJECT,
         /** Also the features of the build modules depending on that one, as reusable library glue. */

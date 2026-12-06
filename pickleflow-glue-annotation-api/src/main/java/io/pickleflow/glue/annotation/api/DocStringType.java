@@ -10,9 +10,11 @@ import java.lang.annotation.Target;
  * Marks a glue method converting a step's {@link io.pickleflow.gherkin.model.DocString DocString} of the given content
  * types (for example {@code "json"}, {@code "application/json"}, {@code "xml"}) into its return type: it takes the
  * DocString's body as a {@link String} and is called for every step whose bound method takes that type as its trailing
- * argument. Without content types it converts the DocStrings written without one. Two methods converting one content
- * type into one type are an error. An instance method runs on the glue object of the scenario's lifetime, as the steps
- * do; a static method needs none.
+ * argument. Without content types it converts the DocStrings written without one. When a {@link DataTableType} also
+ * converts into the same return type, a step taking that type accepts either a DataTable or a DocString. Two methods
+ * converting one content type into one type are an error. Visibility across packages and build modules follows
+ * {@link Glue}. An instance method runs on the glue object of the scenario's lifetime, as the steps do; a static
+ * method needs none.
  *
  * <pre>{@code
  * record Order(String sku, int quantity) {}

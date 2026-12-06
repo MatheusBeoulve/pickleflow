@@ -9,8 +9,10 @@ import java.lang.annotation.Target;
 /**
  * Marks a glue method converting a step's {@link io.pickleflow.gherkin.model.DataTable DataTable} into its return type:
  * it takes the DataTable and is called for every step whose bound method takes that type as its trailing argument,
- * {@link Transpose transposed} first when that parameter says so. Two methods converting into one type are an error.
- * An instance method runs on the glue object of the scenario's lifetime, as the steps do; a static method needs none.
+ * {@link Transpose transposed} first when that parameter says so. When a {@link DocStringType} also converts into the
+ * same return type, a step taking that type accepts either a DataTable or a DocString. Two methods converting into one
+ * type are an error. Visibility across packages and build modules follows {@link Glue}. An instance method runs on the
+ * glue object of the scenario's lifetime, as the steps do; a static method needs none.
  *
  * <pre>{@code
  * record Customer(String name, String email) {}

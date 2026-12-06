@@ -14,7 +14,9 @@ import java.lang.annotation.Target;
  * is the one of that same lifetime. Narrowed to some nodes with {@link Where} or
  * {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag annotations declared alongside it.
  *
- * <p>Can be meta-annotated, to compose a shorter annotation for a scope used often:</p>
+ * <p>Can be meta-annotated, to compose a shorter annotation for a scope used often; leaving a composed
+ * {@link io.pickleflow.annotation.api.AliasFor @AliasFor} attribute at its default preserves the underlying
+ * {@code @Around} attribute value:</p>
  *
  * <pre>{@code
  * @Around(scope = "scenario")
