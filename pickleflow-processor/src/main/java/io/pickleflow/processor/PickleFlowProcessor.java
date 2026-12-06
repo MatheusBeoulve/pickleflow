@@ -106,18 +106,23 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         GherkinLanguage language = GherkinLanguage.builder()
                 .vocabulary(GherkinVocabulary.builder()
                         .stepTypes(steps.stream().map(GlueStep::stepType).toList())
+                        .tagTypes(glue.tags().stream().map(GlueReader.TagDeclaration::type).toList())
                         .replaceParameterTypes(glue.parameterTypes())
                         .docStringTypes(glue.docStringTypes())
                         .build())
                 .build();
         DefaultGherkin gherkin = DefaultGherkin.standard();
+        TagConstraints constraints = new TagConstraints(processingEnv.getElementUtils(), glue.tags());
+        TagImplementations implementations = new TagImplementations(processingEnv.getElementUtils());
+        // the editor applies no @Where: when a step is narrowed, which definition runs is decided per scenario here
+        boolean narrowed = steps.stream().anyMatch(step -> step.filter() != null);
         Set<String> classNames = new HashSet<>();
         Set<String> generated = new TreeSet<>();
         Set<TypeElement> bridges = new LinkedHashSet<>();
         for (FeatureFile file : files) {
             List<Feature> features;
             if (file.text() != null) {
-                if (!check(file.path(), language.parse(file.text()), language, messager)) {
+                if (!check(file.path(), language.parse(file.text()), language, narrowed, messager)) {
                     continue;
                 }
                 try {
@@ -133,10 +138,16 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             SpecificationWriter.Written written;
             try {
                 written = SpecificationWriter.write(file.path(), file.uri(), name, features, language.stepMatcher(),
-                        byId);
+                        byId, glue.arounds(), constraints, implementations);
             } catch (SpecificationWriter.StepError e) {
                 messager.printMessage(Kind.ERROR, "PickleFlow: " + e.getMessage());
                 continue;
+            } catch (IllegalArgumentException e) {
+                messager.printMessage(Kind.ERROR, "PickleFlow: " + file.path() + ": " + e.getMessage());
+                continue;
+            }
+            for (String warning : written.warnings()) {
+                messager.printMessage(Kind.WARNING, "PickleFlow: " + warning);
             }
             write(written.file());
             generated.add(name.canonicalName());
@@ -150,10 +161,17 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         for (GlueReader.Converter converter : glue.converters()) {
             convertersByOwner.computeIfAbsent(converter.owner(), owner -> new ArrayList<>()).add(converter);
         }
+        Map<TypeElement, List<GlueReader.GlueAround>> aroundsByOwner = new HashMap<>();
+        for (GlueReader.GlueAround around : glue.arounds()) {
+            aroundsByOwner.computeIfAbsent(around.owner(), owner -> new ArrayList<>()).add(around);
+        }
         BridgeWriter bridgeWriter = new BridgeWriter(processingEnv.getTypeUtils());
         for (TypeElement owner : bridges) {
             write(bridgeWriter.write(owner, stepsByOwner.getOrDefault(owner, List.of()),
-                    convertersByOwner.getOrDefault(owner, List.of())));
+                    convertersByOwner.getOrDefault(owner, List.of()), aroundsByOwner.getOrDefault(owner, List.of())));
+        }
+        for (TypeElement annotation : implementations.needed()) {
+            write(implementations.write(annotation));
         }
         if (!generated.isEmpty()) {
             services(generated);
@@ -162,14 +180,17 @@ public final class PickleFlowProcessor extends AbstractProcessor {
 
     /**
      * Reports what is wrong in a feature file, as editors would, but whether every feature carries its required tags,
-     * which builds do not check yet.
+     * which builds do not check yet, and, when steps are narrowed, whether a step matches more than one definition,
+     * which the specification writer decides per scenario.
      *
      * @return whether the file has no error
      */
-    private static boolean check(String path, SyntaxTree tree, GherkinLanguage language, Messager messager) {
+    private static boolean check(String path, SyntaxTree tree, GherkinLanguage language, boolean narrowed,
+                                 Messager messager) {
         boolean clean = true;
         for (Diagnostic diagnostic : language.diagnostics(tree)) {
-            if (diagnostic.problem() == Problem.META_TAG_MISSING) {
+            if (diagnostic.problem() == Problem.META_TAG_MISSING
+                    || (narrowed && diagnostic.problem() == Problem.STEP_AMBIGUOUS)) {
                 continue;
             }
             boolean error = diagnostic.severity() == Diagnostic.Severity.ERROR;

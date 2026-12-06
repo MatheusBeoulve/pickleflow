@@ -1,0 +1,383 @@
+package io.pickleflow.processor;
+
+import io.pickleflow.platform.api.Container;
+import io.pickleflow.platform.api.Lock;
+import io.pickleflow.platform.api.Node;
+import io.pickleflow.platform.api.Permit;
+import io.pickleflow.platform.api.Result;
+import io.pickleflow.platform.api.Status;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.tools.Diagnostic;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * What tags and glue hooks add to the tree: constraints from {@code @SharedResource} and {@code @Group} tags, arounds
+ * from {@code @Around} methods, and {@code @Where} narrowing steps and arounds.
+ */
+class TagBehaviorTest {
+
+    private static final String TAGS = """
+            package tags;
+
+            import io.pickleflow.gherkin.model.tag.Meta;
+            import io.pickleflow.processor.api.Group;
+            import io.pickleflow.processor.api.SharedResource;
+            import java.lang.annotation.*;
+
+            public final class Tags {
+                private Tags() {
+                }
+
+                @Meta(repeatable = true)
+                @SharedResource(accessAttribute = "mode")
+                @Retention(RetentionPolicy.RUNTIME)
+                public @interface ResourceLock {
+                    enum Mode { READ, WRITE }
+
+                    String value();
+
+                    Mode mode() default Mode.WRITE;
+                }
+
+                @Meta
+                @Group(strategy = Group.Strategy.POOL, concurrency = 2)
+                @Retention(RetentionPolicy.RUNTIME)
+                public @interface Browser {
+                }
+
+                @Meta
+                @Group
+                @Retention(RetentionPolicy.RUNTIME)
+                public @interface Lane {
+                    String value();
+                }
+
+                @Meta
+                @Retention(RetentionPolicy.RUNTIME)
+                public @interface Smoke {
+                }
+            }
+            """;
+
+    private static final String STEPS = """
+            package shop;
+
+            import io.pickleflow.glue.annotation.api.*;
+            import io.pickleflow.processor.Calls;
+
+            class Steps {
+                @Given("a step")
+                void step() {
+                    Calls.add("step");
+                }
+            }
+            """;
+
+    @TempDir
+    Path directory;
+
+    @AfterEach
+    void forgetCalls() {
+        Calls.take();
+    }
+
+    @Test
+    void sharedResourcesAndGroupsConstrainTheNodesCarryingThem() {
+        Compilation compilation = new Compilation(directory)
+                .source("tags.Tags", TAGS)
+                .source("shop.Steps", STEPS)
+                .feature("features/shop.feature", """
+                        # extended: true
+                        @Browser
+                        Feature: Shop
+                          @ResourceLock("db")
+                          Rule: Payments
+                            @ResourceLock(value = "cache", mode = READ) @Lane("payments")
+                            Scenario: Pay
+                              Given a step
+
+                            @ResourceLock("outline")
+                            Scenario Outline: Refund <n>
+                              Given a step
+                              @Lane("refunds")
+                              Examples:
+                                | n |
+                                | 1 |
+                        """)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+
+        Container feature = (Container) compilation.plan().children().get(0);
+        Container rule = (Container) feature.children().get(0);
+        Container scenario = (Container) rule.children().get(0);
+        Container outline = (Container) rule.children().get(1);
+        Container examples = (Container) outline.children().get(0);
+        Node row = examples.children().get(0);
+
+        assertThat(feature.constraints()).containsExactly(new Permit("Browser", 2));
+        assertThat(rule.constraints()).containsExactly(new Lock("db", Lock.Access.WRITE));
+        assertThat(scenario.constraints()).containsExactly(new Lock("cache", Lock.Access.READ),
+                new Permit("payments", 1));
+        assertThat(outline.constraints()).containsExactly(new Lock("outline", Lock.Access.WRITE));
+        assertThat(examples.constraints()).containsExactly(new Permit("refunds", 1));
+        assertThat(row.constraints()).as("a row's tags are its outline's and Examples'").isEmpty();
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+    }
+
+    @Test
+    void aResourceWrittenAsAnExpressionFailsTheCompilation() {
+        Compilation compilation = new Compilation(directory)
+                .source("tags.Tags", TAGS)
+                .source("shop.Steps", STEPS)
+                .feature("features/shop.feature", """
+                        # extended: true
+                        Feature: Shop
+                          @ResourceLock("${database}")
+                          Scenario: Pay
+                            Given a step
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
+                .contains("features/shop.feature:4", "must be a constant", "${database}");
+    }
+
+    @Test
+    void tagsAreCheckedAgainstTheirMetaAnnotationsWhenCompiling() {
+        Compilation compilation = new Compilation(directory)
+                .source("tags.Tags", TAGS)
+                .source("shop.Steps", STEPS)
+                .feature("features/shop.feature", """
+                        # extended: true
+                        Feature: Shop
+                          @ResourceLock(mode = WRITE)
+                          Scenario: Pay
+                            Given a step
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
+                .contains("features/shop.feature:3", "META_TAG_ATTRIBUTE_MISSING");
+    }
+
+    @Test
+    void aroundsWrapTheLifetimesOfTheirScopeOutermostFirst() {
+        Compilation compilation = new Compilation(directory)
+                .source("tags.Tags", TAGS)
+                .source("hooks.AroundScenario", """
+                        package hooks;
+
+                        import io.pickleflow.annotation.api.AliasFor;
+                        import io.pickleflow.glue.annotation.api.Around;
+                        import java.lang.annotation.*;
+
+                        @Around(scope = "scenario")
+                        @Retention(RetentionPolicy.RUNTIME)
+                        @Target(ElementType.METHOD)
+                        public @interface AroundScenario {
+                            @AliasFor(annotation = Around.class)
+                            int order() default 0;
+                        }
+                        """)
+                .source("hooks.Hooks", """
+                        package hooks;
+
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.platform.api.Execution;
+                        import io.pickleflow.processor.Calls;
+                        import tags.Tags;
+
+                        class Hooks {
+                            @Around(scope = "feature")
+                            static void feature(Execution feature) throws Throwable {
+                                Calls.add("feature " + feature.node().descriptor().name());
+                                feature.proceed();
+                            }
+
+                            @AroundScenario(order = 2)
+                            void inner(Execution scenario) throws Throwable {
+                                Calls.add("inner");
+                                scenario.proceed();
+                            }
+
+                            @Around(scope = "scenario", order = 1)
+                            void outer(Execution scenario) throws Throwable {
+                                Calls.add("outer " + scenario.node().descriptor().name());
+                                scenario.proceed();
+                                Calls.add("outer done");
+                            }
+
+                            @Where("@db")
+                            @Around(scope = "scenario", order = 3)
+                            void database(Execution scenario) throws Throwable {
+                                Calls.add("database");
+                                scenario.proceed();
+                            }
+
+                            @Tags.Smoke
+                            @Around(scope = "scenario", order = 4)
+                            void smoke(Execution scenario) throws Throwable {
+                                Calls.add("smoke");
+                                scenario.proceed();
+                            }
+                        }
+                        """)
+                .source("shop.Steps", STEPS)
+                .feature("features/shop.feature", """
+                        Feature: Shop
+                          @db
+                          Scenario: With database
+                            Given a step
+
+                          @Smoke
+                          Scenario: Smoke only
+                            Given a step
+                        """)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+
+        Result result = compilation.run(Map.of(), new ArrayList<>());
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("feature Shop",
+                "outer With database", "inner", "database", "step", "outer done",
+                "outer Smoke only", "inner", "smoke", "step", "outer done");
+    }
+
+    @Test
+    void whereNarrowsWhichStepDefinitionAScenarioRuns() {
+        Compilation compilation = new Compilation(directory)
+                .source("shop.WebSteps", """
+                        package shop;
+
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.processor.Calls;
+
+                        @Where("@web")
+                        class WebSteps {
+                            @Given("the shopper pays")
+                            void pay() {
+                                Calls.add("web");
+                            }
+                        }
+                        """)
+                .source("shop.ApiSteps", """
+                        package shop;
+
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.processor.Calls;
+
+                        class ApiSteps {
+                            @Where("not @web and not @manual")
+                            @Given("the shopper pays")
+                            void pay() {
+                                Calls.add("api");
+                            }
+                        }
+                        """)
+                .feature("features/pay.feature", """
+                        Feature: Paying
+                          @web
+                          Scenario: In the browser
+                            Given the shopper pays
+
+                          Scenario: Through the API
+                            Given the shopper pays
+
+                          @manual
+                          Scenario: By hand
+                            Given the shopper pays
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
+                .contains("features/pay.feature:11", "leave out its scenario");
+        Result result = compilation.run(Map.of(), new ArrayList<>());
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("web", "api");
+    }
+
+    @Test
+    void stepsTheirFiltersLeaveTwoOfAreStillAmbiguous() {
+        Compilation compilation = new Compilation(directory)
+                .source("shop.WebSteps", """
+                        package shop;
+
+                        import io.pickleflow.glue.annotation.api.*;
+
+                        class WebSteps {
+                            @Where("@web")
+                            @Given("the shopper pays")
+                            void pay() {
+                            }
+
+                            @Given("the shopper pays")
+                            void anyway() {
+                            }
+                        }
+                        """)
+                .feature("features/pay.feature", """
+                        Feature: Paying
+                          @web
+                          Scenario: In the browser
+                            Given the shopper pays
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
+                .contains("features/pay.feature:4", "more than one step definition");
+    }
+
+    @Test
+    void aroundsThatCannotWrapAreErrorsOnTheirMethods() {
+        Compilation compilation = new Compilation(directory)
+                .source("hooks.Hooks", """
+                        package hooks;
+
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.platform.api.Execution;
+
+                        class Hooks {
+                            @Around(scope = "run")
+                            void run(Execution run) {
+                            }
+
+                            @Around(scope = "step")
+                            void step(Execution step) {
+                            }
+
+                            @Around(scope = "scenario")
+                            void nothing() {
+                            }
+
+                            @Where("@a and")
+                            @Around(scope = "scenario")
+                            void broken(Execution scenario) {
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        List<String> errors = compilation.messages(Diagnostic.Kind.ERROR);
+        assertThat(errors).hasSize(4);
+        assertThat(errors.get(0)).isEqualTo("PickleFlow: @Around(scope = \"run\") is not supported yet");
+        assertThat(errors.get(1)).isEqualTo(
+                "PickleFlow: no node opens the scope 'step'; the scopes are feature, rule and scenario");
+        assertThat(errors.get(2)).isEqualTo(
+                "PickleFlow: an around method takes the wrapped run, an io.pickleflow.platform.api.Execution");
+        assertThat(errors.get(3)).startsWith("PickleFlow: @Where(\"@a and\") cannot be read");
+    }
+}

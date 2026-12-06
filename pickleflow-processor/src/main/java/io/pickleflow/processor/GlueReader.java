@@ -1,8 +1,13 @@
 package io.pickleflow.processor;
 
+import io.pickleflow.gherkin.jvm.ElementTagTypes;
+import io.pickleflow.gherkin.model.query.Queries;
+import io.pickleflow.gherkin.model.query.QueryExpression;
+import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.tag.TagType;
 import org.jspecify.annotations.Nullable;
 
 import javax.annotation.processing.Messager;
@@ -14,6 +19,7 @@ import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.NestingKind;
+import javax.lang.model.element.PackageElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.ArrayType;
@@ -48,6 +54,11 @@ import java.util.Set;
 final class GlueReader {
 
     static final String STEP = "io.pickleflow.glue.annotation.api.Step";
+    static final String AROUND = "io.pickleflow.glue.annotation.api.Around";
+    static final String WHERE = "io.pickleflow.glue.annotation.api.Where";
+    static final String EXECUTION = "io.pickleflow.platform.api.Execution";
+    static final String MIDDLEWARE = "io.pickleflow.platform.api.Middleware";
+    static final String POLICY_BY = "io.pickleflow.processor.api.PolicyBy";
     static final String PARAMETER_TYPE = "io.pickleflow.glue.annotation.api.ParameterType";
     static final String DATA_TABLE_TYPE = "io.pickleflow.glue.annotation.api.DataTableType";
     static final String DOC_STRING_TYPE = "io.pickleflow.glue.annotation.api.DocStringType";
@@ -133,10 +144,12 @@ final class GlueReader {
      * @param table        how a table becomes that argument, when it takes one
      * @param docString    how a DocString becomes that argument, when it takes one
      * @param bridgeMethod the name of the bridge method calling it
+     * @param filter       the scenarios it binds in, from {@code @Where} and {@code @Meta} tag annotations on it, its
+     *                     classes and its package; {@code null} for all of them
      */
     record GlueStep(TypeElement owner, ExecutableElement method, StepType stepType, List<Conversion> conversions,
                     Block block, @Nullable TableConversion table, @Nullable DocConversion docString,
-                    String bridgeMethod) {
+                    String bridgeMethod, @Nullable QueryExpression filter) {
 
         boolean isStatic() {
             return method.getModifiers().contains(Modifier.STATIC);
@@ -178,15 +191,55 @@ final class GlueReader {
     }
 
     /**
+     * A method wrapping each lifetime of a scope.
+     *
+     * @param owner        its glue class
+     * @param method       the method, taking the {@code Execution}
+     * @param scope        the scope whose lifetimes it wraps
+     * @param order        lower wraps outermost
+     * @param bridgeMethod the name of the bridge method calling it
+     * @param filter       the nodes it wraps, as for {@link GlueStep#filter()}; {@code null} for all of them
+     */
+    record GlueAround(TypeElement owner, ExecutableElement method, String scope, int order, String bridgeMethod,
+                      @Nullable QueryExpression filter) {
+
+        boolean isStatic() {
+            return method.getModifiers().contains(Modifier.STATIC);
+        }
+    }
+
+    /**
+     * A {@code @Meta} annotation type of the compilation's sources.
+     *
+     * @param type    its tag type
+     * @param element the annotation type
+     * @param policy  the policy its {@code @PolicyBy} gives the scenarios carrying it, if any
+     */
+    record TagDeclaration(TagType type, TypeElement element, @Nullable Policy policy) {}
+
+    /**
+     * A tag's policy.
+     *
+     * @param middleware the {@code Middleware} class, constructed with the tag
+     * @param order      lower wraps outermost
+     */
+    record Policy(TypeElement middleware, int order) {}
+
+    /**
      * The glue of a compilation.
      *
      * @param steps          the step definitions, ordered by their glue class's name, then as declared
      * @param converters     the converters, in the same order
      * @param parameterTypes every parameter type steps may use: the built-in ones, replaced by those declared
      * @param docStringTypes the DocString content types the {@code @DocStringType}s convert
+     * @param arounds        the around methods, ordered by their glue class's name, then as declared
+     * @param tags           the {@code @Meta} annotation types, ordered by name
      */
     record Glue(List<GlueStep> steps, List<Converter> converters, List<ParameterTypeSchema> parameterTypes,
-                List<String> docStringTypes) {}
+                List<String> docStringTypes, List<GlueAround> arounds, List<TagDeclaration> tags) {}
+
+    /** The scopes the generated nodes open, which arounds may wrap. */
+    static final Set<String> SCOPES = Set.of("feature", "rule", "scenario");
 
     private static final Map<String, Map<String, String>> PARSERS = Map.of(
             "int", Map.of("int", "Integer.parseInt", "java.lang.Integer", "Integer.valueOf"),
@@ -201,6 +254,8 @@ final class GlueReader {
     private final Elements elements;
     private final Types types;
     private final Messager messager;
+    private final ElementTagTypes tagTypes;
+    private final Map<TypeElement, TagType> tagTypesByElement = new HashMap<>();
     private final Map<String, Boolean> carriers = new HashMap<>();
     private final Map<TypeElement, Map<String, Integer>> bridgeNames = new HashMap<>();
     private boolean failed;
@@ -209,6 +264,7 @@ final class GlueReader {
         this.elements = elements;
         this.types = types;
         this.messager = messager;
+        this.tagTypes = new ElementTagTypes(elements);
     }
 
     /**
@@ -228,6 +284,18 @@ final class GlueReader {
             collectTypes(root, glueTypes);
         }
         glueTypes.sort(Comparator.comparing(type -> type.getQualifiedName().toString()));
+
+        List<TagDeclaration> tags = new ArrayList<>();
+        for (TypeElement type : glueTypes) {
+            TagType tagType = tagType(type);
+            if (tagType != null) {
+                AnnotationMirror policyBy = annotation(type, POLICY_BY);
+                Policy policy = policyBy != null ? policy(type, policyBy) : null;
+                if (policyBy == null || policy != null) {
+                    tags.add(new TagDeclaration(tagType, type, policy));
+                }
+            }
+        }
 
         List<Converter> converters = new ArrayList<>();
         Map<String, Converter> byPlaceholder = new HashMap<>();
@@ -254,7 +322,7 @@ final class GlueReader {
             for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
                 List<Map<String, Object>> bindings = new ArrayList<>();
                 for (AnnotationMirror annotation : method.getAnnotationMirrors()) {
-                    collect(annotation, bindings);
+                    collect(STEP, annotation, bindings);
                 }
                 if (bindings.isEmpty() || !callable(type, method, "step")) {
                     continue;
@@ -268,11 +336,173 @@ final class GlueReader {
                 }
             }
         }
+        List<GlueAround> arounds = new ArrayList<>();
+        for (TypeElement type : glueTypes) {
+            for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
+                List<Map<String, Object>> bindings = new ArrayList<>();
+                for (AnnotationMirror annotation : method.getAnnotationMirrors()) {
+                    collect(AROUND, annotation, bindings);
+                }
+                if (bindings.isEmpty() || !callable(type, method, "around")) {
+                    continue;
+                }
+                for (Map<String, Object> binding : bindings) {
+                    GlueAround around = around(type, method, binding);
+                    if (around != null) {
+                        arounds.add(around);
+                    }
+                }
+            }
+        }
         Set<String> docStringTypes = new LinkedHashSet<>();
         for (Converter converter : converters) {
             docStringTypes.addAll(converter.contentTypes());
         }
-        return new Glue(List.copyOf(steps), List.copyOf(converters), allParameterTypes, List.copyOf(docStringTypes));
+        return new Glue(List.copyOf(steps), List.copyOf(converters), allParameterTypes, List.copyOf(docStringTypes),
+                List.copyOf(arounds), List.copyOf(tags));
+    }
+
+    /**
+     * The policy {@code @PolicyBy} names on {@code tag}: a public, concrete {@code Middleware} class with a public
+     * constructor taking the tag; reported on the tag's annotation type otherwise.
+     */
+    private @Nullable Policy policy(TypeElement tag, AnnotationMirror policyBy) {
+        Map<String, Object> values = values(policyBy);
+        if (!(values.get("value") instanceof DeclaredType declared)
+                || !(declared.asElement() instanceof TypeElement middleware)) {
+            report(tag, "@PolicyBy names no class");
+            return null;
+        }
+        TypeElement middlewareType = elements.getTypeElement(MIDDLEWARE);
+        boolean isMiddleware = middlewareType != null
+                && types.isAssignable(types.erasure(middleware.asType()), types.erasure(middlewareType.asType()));
+        boolean reachable = middleware.getKind() == ElementKind.CLASS
+                && !middleware.getModifiers().contains(Modifier.ABSTRACT);
+        for (Element enclosing = middleware; enclosing instanceof TypeElement type;
+             enclosing = enclosing.getEnclosingElement()) {
+            reachable &= type.getModifiers().contains(Modifier.PUBLIC)
+                    && (type.getNestingKind() == NestingKind.TOP_LEVEL || type.getModifiers().contains(Modifier.STATIC));
+        }
+        boolean constructible = ElementFilter.constructorsIn(middleware.getEnclosedElements()).stream()
+                .anyMatch(constructor -> constructor.getModifiers().contains(Modifier.PUBLIC)
+                        && constructor.getParameters().size() == 1
+                        && types.isSameType(constructor.getParameters().get(0).asType(), tag.asType()));
+        if (!isMiddleware || !reachable || !constructible) {
+            report(tag, "@PolicyBy(" + middleware.getSimpleName() + ".class) needs a public, concrete Middleware "
+                    + "class with a public constructor taking a @" + tag.getSimpleName());
+            return null;
+        }
+        return new Policy(middleware, values.get("order") instanceof Integer order ? order : 0);
+    }
+
+    /** The tag type of {@code type}, an annotation type carrying {@code @Meta}; reports one that cannot be read. */
+    private @Nullable TagType tagType(TypeElement type) {
+        if (tagTypesByElement.containsKey(type)) {
+            return tagTypesByElement.get(type);
+        }
+        TagType tagType = null;
+        try {
+            tagType = tagTypes.tagType(type).orElse(null);
+        } catch (IllegalArgumentException e) {
+            report(type, "its @Meta cannot be read: " + e.getMessage());
+        }
+        tagTypesByElement.put(type, tagType);
+        return tagType;
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Arounds and filters
+    // ------------------------------------------------------------------------------------------------
+
+    private @Nullable GlueAround around(TypeElement owner, ExecutableElement method, Map<String, Object> binding) {
+        String scope = binding.get("scope") instanceof String text ? text.strip() : "";
+        if (scope.equals("run")) {
+            report(method, "@Around(scope = \"run\") is not supported yet");
+            return null;
+        }
+        if (!SCOPES.contains(scope)) {
+            report(method, "no node opens the scope '" + scope + "'; the scopes are feature, rule and scenario");
+            return null;
+        }
+        List<? extends VariableElement> parameters = method.getParameters();
+        if (parameters.size() != 1 || !isType(parameters.get(0).asType(), EXECUTION)) {
+            report(method, "an around method takes the wrapped run, an " + EXECUTION);
+            return null;
+        }
+        Filter filter = filter(owner, method);
+        if (filter.failed()) {
+            return null;
+        }
+        int order = binding.get("order") instanceof Integer number ? number : 0;
+        return new GlueAround(owner, method, scope, order, bridgeName(owner, method), filter.expression());
+    }
+
+    /** A filter, or whether one of its expressions could not be read. */
+    private record Filter(@Nullable QueryExpression expression, boolean failed) {}
+
+    /**
+     * The nodes {@code method}'s glue applies to: those matching every {@code @Where} expression (written directly or
+     * through an annotation carrying one) on the method, its classes and its package, and carrying every tag whose
+     * {@code @Meta} annotation is on the method or its classes.
+     */
+    private Filter filter(TypeElement owner, ExecutableElement method) {
+        List<QueryExpression> expressions = new ArrayList<>();
+        boolean failed = !conditions(method, expressions, true);
+        for (Element enclosing = owner; enclosing instanceof TypeElement type;
+             enclosing = enclosing.getEnclosingElement()) {
+            failed |= !conditions(type, expressions, true);
+        }
+        PackageElement pkg = elements.getPackageOf(owner);
+        if (pkg != null) {
+            failed |= !conditions(pkg, expressions, false);
+        }
+        if (expressions.isEmpty()) {
+            return new Filter(null, failed);
+        }
+        List<QueryExpression> all = List.copyOf(expressions);
+        return new Filter(target -> all.stream().allMatch(expression -> expression.matches(target)), failed);
+    }
+
+    /** Adds the conditions of {@code element}'s annotations; whether all could be read. */
+    private boolean conditions(Element element, List<QueryExpression> expressions, boolean tags) {
+        boolean read = true;
+        for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
+            TypeElement type = (TypeElement) annotation.getAnnotationType().asElement();
+            for (String query : whereQueries(annotation, new HashSet<>())) {
+                try {
+                    expressions.add(Queries.parse(query));
+                } catch (QuerySyntaxException e) {
+                    report(element, "@Where(\"" + query + "\") cannot be read: " + e.getMessage());
+                    read = false;
+                }
+            }
+            TagType tagType = tags && !type.getQualifiedName().contentEquals(WHERE) ? tagType(type) : null;
+            if (tagType != null) {
+                Set<String> names = new HashSet<>();
+                for (String name : tagType.names()) {
+                    names.add(name.toLowerCase(Locale.ROOT));
+                }
+                expressions.add(target -> target.tags().stream()
+                        .anyMatch(tag -> names.contains(tag.nameWithoutPrefix().toLowerCase(Locale.ROOT))));
+            }
+        }
+        return read;
+    }
+
+    /** The {@code @Where} expressions {@code annotation} is, or carries through its annotation type. */
+    private List<String> whereQueries(AnnotationMirror annotation, Set<String> visiting) {
+        TypeElement type = (TypeElement) annotation.getAnnotationType().asElement();
+        if (type.getQualifiedName().contentEquals(WHERE)) {
+            return values(annotation).get("value") instanceof String query ? List.of(query) : List.of();
+        }
+        if (isBuiltIn(type) || !visiting.add(type.getQualifiedName().toString())) {
+            return List.of();
+        }
+        List<String> queries = new ArrayList<>();
+        for (AnnotationMirror carried : type.getAnnotationMirrors()) {
+            queries.addAll(whereQueries(carried, visiting));
+        }
+        return queries;
     }
 
     private static void collectTypes(Element element, List<TypeElement> found) {
@@ -408,33 +638,36 @@ final class GlueReader {
     // @Step, composed or listed
     // ------------------------------------------------------------------------------------------------
 
-    /** Adds the {@code @Step} attributes {@code annotation} gives, directly, composed, or as a list of them. */
-    private void collect(AnnotationMirror annotation, List<Map<String, Object>> bindings) {
+    /**
+     * Adds the attributes of {@code target} (an annotation such as {@code @Step}) that {@code annotation} gives,
+     * directly, composed, or as a list of them.
+     */
+    private void collect(String target, AnnotationMirror annotation, List<Map<String, Object>> bindings) {
         TypeElement type = (TypeElement) annotation.getAnnotationType().asElement();
-        if (type.getQualifiedName().contentEquals(STEP)) {
+        if (type.getQualifiedName().contentEquals(target)) {
             bindings.add(values(annotation));
-        } else if (isCarrier(type)) {
-            Map<String, Object> step = stepOf(type, new HashSet<>());
-            if (step != null) {
-                Map<String, Object> merged = new LinkedHashMap<>(step);
-                applyAliases(type, annotation, merged);
+        } else if (isCarrier(target, type)) {
+            Map<String, Object> composed = composedOf(target, type, new HashSet<>());
+            if (composed != null) {
+                Map<String, Object> merged = new LinkedHashMap<>(composed);
+                applyAliases(target, type, annotation, merged);
                 bindings.add(merged);
             }
         } else if (rawValue(annotation, "value") instanceof List<?> list) {
             for (Object item : list) {
                 if (item instanceof AnnotationValue nested && nested.getValue() instanceof AnnotationMirror mirror) {
                     TypeElement nestedType = (TypeElement) mirror.getAnnotationType().asElement();
-                    if (nestedType.getQualifiedName().contentEquals(STEP) || isCarrier(nestedType)) {
-                        collect(mirror, bindings);
+                    if (nestedType.getQualifiedName().contentEquals(target) || isCarrier(target, nestedType)) {
+                        collect(target, mirror, bindings);
                     }
                 }
             }
         }
     }
 
-    /** Whether {@code type} composes {@code @Step}: carries it, or an annotation that does. */
-    private boolean isCarrier(TypeElement type) {
-        String name = type.getQualifiedName().toString();
+    /** Whether {@code type} composes {@code target}: carries it, or an annotation that does. */
+    private boolean isCarrier(String target, TypeElement type) {
+        String name = target + "@" + type.getQualifiedName();
         Boolean known = carriers.get(name);
         if (known != null) {
             return known;
@@ -443,8 +676,8 @@ final class GlueReader {
         boolean carrier = false;
         for (AnnotationMirror annotation : type.getAnnotationMirrors()) {
             TypeElement annotationType = (TypeElement) annotation.getAnnotationType().asElement();
-            if (annotationType.getQualifiedName().contentEquals(STEP)
-                    || (!isBuiltIn(annotationType) && isCarrier(annotationType))) {
+            if (annotationType.getQualifiedName().contentEquals(target)
+                    || (!isBuiltIn(annotationType) && isCarrier(target, annotationType))) {
                 carrier = true;
                 break;
             }
@@ -453,28 +686,28 @@ final class GlueReader {
         return carrier;
     }
 
-    /** The {@code @Step} attributes {@code type} stands for: its own {@code @Step}'s, or its nearest carrier's. */
-    private @Nullable Map<String, Object> stepOf(TypeElement type, Set<String> visiting) {
+    /** The {@code target} attributes {@code type} stands for: its own {@code target}'s, or its nearest carrier's. */
+    private @Nullable Map<String, Object> composedOf(String target, TypeElement type, Set<String> visiting) {
         if (!visiting.add(type.getQualifiedName().toString())) {
             return null;
         }
-        AnnotationMirror step = annotation(type, STEP);
-        if (step != null) {
-            return values(step);
+        AnnotationMirror direct = annotation(type, target);
+        if (direct != null) {
+            return values(direct);
         }
         Map<String, Object> nearest = null;
         int nearestDepth = Integer.MAX_VALUE;
         for (AnnotationMirror annotation : type.getAnnotationMirrors()) {
             TypeElement carrier = (TypeElement) annotation.getAnnotationType().asElement();
-            if (isBuiltIn(carrier) || !isCarrier(carrier)) {
+            if (isBuiltIn(carrier) || !isCarrier(target, carrier)) {
                 continue;
             }
-            int depth = depth(carrier, new HashSet<>());
+            int depth = depth(target, carrier, new HashSet<>());
             if (depth < nearestDepth) {
-                Map<String, Object> inherited = stepOf(carrier, new HashSet<>(visiting));
+                Map<String, Object> inherited = composedOf(target, carrier, new HashSet<>(visiting));
                 if (inherited != null) {
                     Map<String, Object> merged = new LinkedHashMap<>(inherited);
-                    applyAliases(carrier, annotation, merged);
+                    applyAliases(target, carrier, annotation, merged);
                     nearest = merged;
                     nearestDepth = depth;
                 }
@@ -483,19 +716,19 @@ final class GlueReader {
         return nearest;
     }
 
-    /** Annotation hops from {@code type} to a {@code @Step}. */
-    private int depth(TypeElement type, Set<String> visiting) {
+    /** Annotation hops from {@code type} to a {@code target}. */
+    private int depth(String target, TypeElement type, Set<String> visiting) {
         if (!visiting.add(type.getQualifiedName().toString())) {
             return Integer.MAX_VALUE;
         }
         int best = Integer.MAX_VALUE;
         for (AnnotationMirror annotation : type.getAnnotationMirrors()) {
             TypeElement carrier = (TypeElement) annotation.getAnnotationType().asElement();
-            if (carrier.getQualifiedName().contentEquals(STEP)) {
+            if (carrier.getQualifiedName().contentEquals(target)) {
                 return 0;
             }
-            if (!isBuiltIn(carrier) && isCarrier(carrier)) {
-                int below = depth(carrier, visiting);
+            if (!isBuiltIn(carrier) && isCarrier(target, carrier)) {
+                int below = depth(target, carrier, visiting);
                 if (below != Integer.MAX_VALUE) {
                     best = Math.min(best, below + 1);
                 }
@@ -505,10 +738,10 @@ final class GlueReader {
     }
 
     /**
-     * Puts into {@code step} each attribute of {@code type} that is an {@code @AliasFor} of a {@code @Step} attribute
-     * and that {@code usage} gives a value other than its default.
+     * Puts into {@code composed} each attribute of {@code type} that is an {@code @AliasFor} of a {@code target}
+     * attribute and that {@code usage} gives a value other than its default.
      */
-    private void applyAliases(TypeElement type, AnnotationMirror usage, Map<String, Object> step) {
+    private void applyAliases(String target, TypeElement type, AnnotationMirror usage, Map<String, Object> composed) {
         Map<String, Object> given = new HashMap<>();
         usage.getElementValues().forEach((method, value) ->
                 given.put(method.getSimpleName().toString(), plain(value)));
@@ -518,8 +751,8 @@ final class GlueReader {
             if (alias == null || !given.containsKey(name)) {
                 continue;
             }
-            Object target = values(alias).get("annotation");
-            if (!(target instanceof TypeMirror targetType) || !targetType.toString().equals(STEP)) {
+            Object aliased = values(alias).get("annotation");
+            if (!(aliased instanceof TypeMirror targetType) || !targetType.toString().equals(target)) {
                 continue;
             }
             Object targetAttribute = values(alias).get("attribute");
@@ -527,7 +760,7 @@ final class GlueReader {
             AnnotationValue defaultValue = attribute.getDefaultValue();
             Object value = given.get(name);
             if (defaultValue == null || !Objects.equals(value, plain(defaultValue))) {
-                step.put(targetName, value);
+                composed.put(targetName, value);
             }
         }
     }
@@ -642,13 +875,17 @@ final class GlueReader {
             case DOC_STRING -> StepType.Argument.DOC_STRING;
             case ANY -> StepType.Argument.ANY;
         };
+        Filter filter = filter(owner, method);
+        if (filter.failed()) {
+            return null;
+        }
         String bridgeMethod = bridgeName(owner, method);
         String id = elements.getBinaryName(owner) + "#" + bridgeMethod;
         try {
             StepType stepType = new StepType(id, kind, pattern, patternKind, stepParameters, argument, description,
                     deprecated);
             return new GlueStep(owner, method, stepType, List.copyOf(conversions), block, table, docString,
-                    bridgeMethod);
+                    bridgeMethod, filter.expression());
         } catch (IllegalArgumentException e) {
             report(method, String.valueOf(e.getMessage()));
             return null;

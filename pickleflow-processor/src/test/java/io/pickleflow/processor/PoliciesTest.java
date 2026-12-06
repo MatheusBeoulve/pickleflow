@@ -1,0 +1,326 @@
+package io.pickleflow.processor;
+
+import io.pickleflow.platform.api.Completed;
+import io.pickleflow.platform.api.Event;
+import io.pickleflow.platform.api.Result;
+import io.pickleflow.platform.api.Status;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.tools.Diagnostic;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Tag policies: a {@code @Meta} annotation carrying {@code @PolicyBy} wraps every scenario carrying its tag, the policy
+ * constructed with the tag as an instance of the annotation.
+ */
+class PoliciesTest {
+
+    private static final String RETRY = """
+            package policy;
+
+            import io.pickleflow.gherkin.model.tag.Meta;
+            import io.pickleflow.gherkin.model.tag.MetaTarget;
+            import io.pickleflow.processor.api.PolicyBy;
+            import java.lang.annotation.*;
+
+            @Meta(targets = {MetaTarget.FEATURE, MetaTarget.RULE, MetaTarget.SCENARIO})
+            @PolicyBy(value = RetryPolicy.class, order = 2)
+            @Retention(RetentionPolicy.RUNTIME)
+            public @interface Retry {
+                int maxAttempts() default 3;
+
+                String reason() default "";
+
+                String[] labels() default {};
+            }
+            """;
+
+    private static final String RETRY_POLICY = """
+            package policy;
+
+            import io.pickleflow.platform.api.Execution;
+            import io.pickleflow.platform.api.Middleware;
+            import io.pickleflow.processor.Calls;
+
+            public final class RetryPolicy implements Middleware {
+                private final Retry retry;
+
+                public RetryPolicy(Retry retry) {
+                    this.retry = retry;
+                }
+
+                @Override
+                public void execute(Execution execution) throws Throwable {
+                    for (int attempt = 1; ; attempt++) {
+                        Calls.add("attempt " + execution.attempt() + " of " + retry.maxAttempts());
+                        try {
+                            execution.proceed();
+                            return;
+                        } catch (AssertionError e) {
+                            if (attempt >= retry.maxAttempts()) {
+                                throw e;
+                            }
+                        }
+                    }
+                }
+            }
+            """;
+
+    private static final String FLAKY_STEPS = """
+            package shop;
+
+            import io.pickleflow.glue.annotation.api.*;
+            import io.pickleflow.processor.Calls;
+
+            class FlakySteps {
+                static int runs;
+
+                @Given("a flaky step")
+                void flaky() {
+                    if (runs++ == 0) {
+                        throw new AssertionError("first run");
+                    }
+                    Calls.add("passed");
+                }
+            }
+            """;
+
+    @TempDir
+    Path directory;
+
+    @AfterEach
+    void forgetCalls() {
+        Calls.take();
+    }
+
+    @Test
+    void aPolicyWrapsEveryScenarioCarryingItsTagByInheritance() {
+        Compilation compilation = new Compilation(directory)
+                .source("policy.Retry", RETRY)
+                .source("policy.RetryPolicy", RETRY_POLICY)
+                .source("shop.FlakySteps", FLAKY_STEPS)
+                .feature("features/flaky.feature", """
+                        # extended: true
+                        @Retry(maxAttempts = 2)
+                        Feature: Flaky
+                          Scenario: Second time lucky
+                            Given a flaky step
+                        """)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.generated()).contains("policy.Retry__Tag");
+        List<Event> events = new ArrayList<>();
+
+        Result result = compilation.run(Map.of(), events);
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("attempt 1 of 2", "attempt 2 of 2", "passed");
+        Completed scenario = events.stream()
+                .filter(event -> event instanceof Completed completed
+                        && completed.node().descriptor().name().equals("Second time lucky"))
+                .map(Completed.class::cast)
+                .findFirst()
+                .orElseThrow();
+        assertThat(scenario.attempts()).isEqualTo(2);
+        assertThat(scenario.result().status()).isEqualTo(Status.PASSED);
+    }
+
+    @Test
+    void policiesWrapInTheirOrder() {
+        Compilation compilation = new Compilation(directory)
+                .source("policy.Retry", RETRY)
+                .source("policy.RetryPolicy", RETRY_POLICY)
+                .source("policy.Inspect", """
+                        package policy;
+
+                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.platform.api.Execution;
+                        import io.pickleflow.platform.api.Middleware;
+                        import io.pickleflow.processor.Calls;
+                        import io.pickleflow.processor.api.PolicyBy;
+                        import java.lang.annotation.*;
+
+                        @Meta
+                        @PolicyBy(value = Inspect.Policy.class, order = 1)
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface Inspect {
+                            final class Policy implements Middleware {
+                                public Policy(Inspect inspect) {
+                                }
+
+                                @Override
+                                public void execute(Execution execution) throws Throwable {
+                                    Calls.add("inspect");
+                                    execution.proceed();
+                                }
+                            }
+                        }
+                        """)
+                .source("shop.FlakySteps", FLAKY_STEPS.replace("runs++ == 0", "false"))
+                .feature("features/order.feature", """
+                        # extended: true
+                        Feature: Order
+                          @Retry(maxAttempts = 4) @Inspect
+                          Scenario: Ordered
+                            Given a flaky step
+                        """)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+
+        Result result = compilation.run(Map.of(), new ArrayList<>());
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).as("@Inspect (order 1) wraps @Retry (order 2)")
+                .containsExactly("inspect", "attempt 1 of 4", "passed");
+        assertThat(compilation.generatedSource("policy.Retry__Tag"))
+                .contains("public final class Retry__Tag implements Retry",
+                        "return other instanceof Retry that && maxAttempts == that.maxAttempts()");
+    }
+
+    @Test
+    void aGeneratedTagEqualsAndHashesAsTheAnnotationReflectionGives() {
+        Compilation compilation = new Compilation(directory)
+                .source("policy.Retry", RETRY.replace("@PolicyBy(value = RetryPolicy.class, order = 2)",
+                        "@PolicyBy(CompareTag.Policy.class)"))
+                .source("policy.Reflected", """
+                        package policy;
+
+                        @Retry(maxAttempts = 4, reason = "flaky", labels = {"a", "b"})
+                        public final class Reflected {
+                        }
+                        """)
+                .source("policy.Compare", """
+                        package policy;
+
+                        import io.pickleflow.processor.Calls;
+
+                        public final class Compare {
+                            private Compare() {
+                            }
+
+                            public static void compare(Retry generated) {
+                                Retry reflected = Reflected.class.getAnnotation(Retry.class);
+                                Calls.add("equal " + generated.equals(reflected) + " " + reflected.equals(generated));
+                                Calls.add("hash " + (generated.hashCode() == reflected.hashCode()));
+                                Calls.add("type " + generated.annotationType().getSimpleName());
+                            }
+                        }
+                        """)
+                .source("policy.CompareTag", """
+                        package policy;
+
+                        import io.pickleflow.platform.api.Execution;
+                        import io.pickleflow.platform.api.Middleware;
+
+                        public final class CompareTag {
+                            private CompareTag() {
+                            }
+
+                            public static final class Policy implements Middleware {
+                                private final Retry retry;
+
+                                public Policy(Retry retry) {
+                                    this.retry = retry;
+                                }
+
+                                @Override
+                                public void execute(Execution execution) throws Throwable {
+                                    Compare.compare(retry);
+                                    execution.proceed();
+                                }
+                            }
+                        }
+                        """)
+                .source("shop.FlakySteps", FLAKY_STEPS.replace("runs++ == 0", "false"))
+                .feature("features/same.feature", """
+                        # extended: true
+                        Feature: Same
+                          @Retry(maxAttempts = 4, reason = "flaky", labels = ["a", "b"])
+                          Scenario: Compared
+                            Given a flaky step
+                        """)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+
+        Result result = compilation.run(Map.of(), new ArrayList<>());
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("equal true true", "hash true", "type Retry", "passed");
+    }
+
+    @Test
+    void aValueWrittenAsAPlaceholderIsReadWhenThePolicyRuns() {
+        Compilation compilation = new Compilation(directory)
+                .source("policy.Retry", RETRY)
+                .source("policy.RetryPolicy", RETRY_POLICY)
+                .source("shop.FlakySteps", FLAKY_STEPS)
+                .feature("features/flaky.feature", """
+                        # extended: true
+                        Feature: Flaky
+                          @Retry(maxAttempts = "${attempts}")
+                          Scenario: Configured
+                            Given a flaky step
+                        """)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+
+        Result result = compilation.run(Map.of("attempts", 5), new ArrayList<>());
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("attempt 1 of 5", "attempt 2 of 5", "passed");
+    }
+
+    @Test
+    void anArrayValueWrittenAsAPlaceholderFailsTheCompilation() {
+        Compilation compilation = new Compilation(directory)
+                .source("policy.Retry", RETRY)
+                .source("policy.RetryPolicy", RETRY_POLICY)
+                .source("shop.FlakySteps", FLAKY_STEPS)
+                .feature("features/flaky.feature", """
+                        # extended: true
+                        Feature: Flaky
+                          @Retry(labels = "${labels}")
+                          Scenario: Configured
+                            Given a flaky step
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
+                .contains("features/flaky.feature:3", "labels", "must be a constant");
+    }
+
+    @Test
+    void aPolicyClassThatCannotTakeTheTagIsAnErrorOnTheAnnotation() {
+        Compilation compilation = new Compilation(directory)
+                .source("policy.Retry", RETRY)
+                .source("policy.RetryPolicy", """
+                        package policy;
+
+                        import io.pickleflow.platform.api.Execution;
+                        import io.pickleflow.platform.api.Middleware;
+
+                        public final class RetryPolicy implements Middleware {
+                            public RetryPolicy() {
+                            }
+
+                            @Override
+                            public void execute(Execution execution) throws Throwable {
+                                execution.proceed();
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).containsExactly("PickleFlow: @PolicyBy(RetryPolicy"
+                + ".class) needs a public, concrete Middleware class with a public constructor taking a @Retry");
+    }
+}

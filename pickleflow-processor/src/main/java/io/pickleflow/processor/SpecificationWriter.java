@@ -20,28 +20,48 @@ import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.ValueSyntax;
+import io.pickleflow.gherkin.model.Word;
+import io.pickleflow.gherkin.model.query.ModelQueryTarget;
+import io.pickleflow.gherkin.model.query.QueryExpression;
+import io.pickleflow.gherkin.model.query.QueryTarget;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.tag.MetaTagException;
+import io.pickleflow.gherkin.model.tag.TagAttribute;
+import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.tag.TagValues;
 import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.platform.api.Constraint;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
+import io.pickleflow.platform.api.Execution;
 import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.platform.api.Leaf;
+import io.pickleflow.platform.api.Lock;
+import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.PendingException;
+import io.pickleflow.platform.api.Permit;
 import io.pickleflow.platform.api.Resolver;
 import org.jspecify.annotations.Nullable;
 
+import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.TypeMirror;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -59,9 +79,10 @@ final class SpecificationWriter {
      *
      * @param file    the specification
      * @param glue    the glue classes it registers: those of the instance methods its steps run, converters included
-     * @param bridged the glue classes whose bridges its steps call, the converters' included
+     * @param bridged  the glue classes whose bridges its steps call, the converters' included
+     * @param warnings what to warn of, located in the feature file
      */
-    record Written(JavaFile file, Set<TypeElement> glue, Set<TypeElement> bridged) {}
+    record Written(JavaFile file, Set<TypeElement> glue, Set<TypeElement> bridged, List<String> warnings) {}
 
     /**
      * A step that cannot run as written, located in its feature file: more than one step definition matches it, or its
@@ -88,16 +109,27 @@ final class SpecificationWriter {
     private final String path;
     private final StepMatcher matcher;
     private final Map<String, GlueReader.GlueStep> steps;
+    private final List<GlueReader.GlueAround> arounds;
+    private final TagConstraints constraints;
+    private final TagImplementations implementations;
+    private boolean readsTagValues;
+    private final List<String> warnings = new ArrayList<>();
     private final TypeSpec.Builder type;
     private final Set<TypeElement> glue = new LinkedHashSet<>();
     private final Set<TypeElement> bridged = new LinkedHashSet<>();
     private int methods;
+    private @Nullable Feature feature;
+    private @Nullable Rule rule;
 
     private SpecificationWriter(String path, ClassName name, StepMatcher matcher,
-                                Map<String, GlueReader.GlueStep> steps) {
+                                Map<String, GlueReader.GlueStep> steps, List<GlueReader.GlueAround> arounds,
+                                TagConstraints constraints, TagImplementations implementations) {
         this.path = path;
         this.matcher = matcher;
         this.steps = steps;
+        this.arounds = arounds;
+        this.constraints = constraints;
+        this.implementations = implementations;
         this.type = TypeSpec.classBuilder(name)
                 .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
                 .addSuperinterface(ExecutableSpecification.class);
@@ -109,13 +141,19 @@ final class SpecificationWriter {
      * @param name     the specification's class
      * @param features its features
      * @param matcher  matches its steps to the step definitions
-     * @param steps    the step definitions, by {@link StepType#id()}
+     * @param steps       the step definitions, by {@link StepType#id()}
+     * @param arounds     the around methods
+     * @param constraints     the constraints tags give
+     * @param implementations constructs tags as instances of their annotations, for policies
      * @return the specification, and the glue classes its steps run on
-     * @throws StepError if a step, an outline's row included, cannot run as written
+     * @throws StepError if a step, an outline's row included, cannot run as written, or a tag's constraint cannot
+     *                   be read
      */
     static Written write(String path, URI uri, ClassName name, List<Feature> features, StepMatcher matcher,
-                         Map<String, GlueReader.GlueStep> steps) throws StepError {
-        SpecificationWriter writer = new SpecificationWriter(path, name, matcher, steps);
+                         Map<String, GlueReader.GlueStep> steps, List<GlueReader.GlueAround> arounds,
+                         TagConstraints constraints, TagImplementations implementations) throws StepError {
+        SpecificationWriter writer = new SpecificationWriter(path, name, matcher, steps, arounds, constraints,
+                implementations);
         List<CodeBlock> roots = new ArrayList<>();
         for (Feature feature : features) {
             roots.add(writer.feature(feature));
@@ -153,11 +191,30 @@ final class SpecificationWriter {
                         .addParameter(String.class, "raw")
                         .addStatement("return lifetime.getInstance($T.class).text(raw)", Resolver.class)
                         .build());
+        if (readsTagValues) {
+            type.addMethod(MethodSpec.methodBuilder("tagValue")
+                            .addJavadoc("A tag's value written as a placeholder or expression, read when its policy runs.\n")
+                            .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                            .returns(Object.class)
+                            .addParameter(Execution.class, "execution")
+                            .addParameter(String.class, "raw")
+                            .addStatement("$T value = execution.lifetime().getInstance($T.class).value(raw)",
+                                    Object.class, Resolver.class)
+                            .addStatement("return $T.requireNonNull(value, raw)", Objects.class)
+                            .build())
+                    .addMethod(MethodSpec.methodBuilder("number")
+                            .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                            .returns(Number.class)
+                            .addParameter(Object.class, "value")
+                            .addStatement("return value instanceof $T number ? number : new $T($T.valueOf(value))",
+                                    Number.class, BigDecimal.class, String.class)
+                            .build());
+        }
         JavaFile file = JavaFile.builder(name.packageName(), type.build())
                 .addFileComment("Generated by PickleFlow from $L; do not edit.", path)
                 .skipJavaLangImports(true)
                 .build();
-        return new Written(file, glue, bridged);
+        return new Written(file, glue, bridged, List.copyOf(warnings));
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -165,6 +222,7 @@ final class SpecificationWriter {
     // ------------------------------------------------------------------------------------------------
 
     private CodeBlock feature(Feature feature) throws StepError {
+        this.feature = feature;
         List<Tag> tags = feature.tags();
         List<CodeBlock> children = new ArrayList<>();
         for (Scenario scenario : feature.scenarios()) {
@@ -174,18 +232,20 @@ final class SpecificationWriter {
             children.add(rule(rule, tags, feature.background()));
         }
         return container(Descriptor.Kind.FEATURE, feature.name(), "feature", feature.line(), feature.column(), tags,
-                OnChildFailure.CONTINUE, children);
+                feature.tags(), ModelQueryTarget.of(feature), List.of(), OnChildFailure.CONTINUE, children);
     }
 
     private CodeBlock rule(Rule rule, List<Tag> featureTags, @Nullable Background featureBackground)
             throws StepError {
         List<Tag> tags = concat(featureTags, rule.tags());
+        this.rule = rule;
         List<CodeBlock> children = new ArrayList<>();
         for (Scenario scenario : rule.scenarios()) {
             children.add(scenarioOrOutline(scenario, tags, featureBackground, rule.background()));
         }
-        return container(Descriptor.Kind.RULE, rule.name(), "rule", rule.line(), rule.column(), tags,
-                OnChildFailure.CONTINUE, children);
+        this.rule = null;
+        return container(Descriptor.Kind.RULE, rule.name(), "rule", rule.line(), rule.column(), tags, rule.tags(),
+                new RuleTarget(currentFeature(), rule, tags), List.of(), OnChildFailure.CONTINUE, children);
     }
 
     private CodeBlock scenarioOrOutline(Scenario scenario, List<Tag> enclosingTags,
@@ -204,23 +264,113 @@ final class SpecificationWriter {
                 scenarios.add(scenario(rows.get(row), enclosingTags, featureBackground, ruleBackground));
             }
             tables.add(container(Descriptor.Kind.EXAMPLES, examples.name(), null, examples.line(),
-                    examples.column(), concat(outlineTags, examples.tags()), OnChildFailure.CONTINUE, scenarios));
+                    examples.column(), concat(outlineTags, examples.tags()), examples.tags(), null, List.of(),
+                    OnChildFailure.CONTINUE, scenarios));
         }
         return container(Descriptor.Kind.OUTLINE, scenario.name(), null, scenario.line(), scenario.column(),
-                outlineTags, OnChildFailure.CONTINUE, tables);
+                outlineTags, scenario.tags(), null, List.of(), OnChildFailure.CONTINUE, tables);
     }
 
     /** A scenario, or a row of an outline, whose tags hold the outline's and the Examples'. */
     private CodeBlock scenario(Scenario scenario, List<Tag> enclosingTags, @Nullable Background featureBackground,
                                @Nullable Background ruleBackground) throws StepError {
         List<Tag> tags = concat(enclosingTags, scenario.tags());
+        QueryTarget target = ModelQueryTarget.of(currentFeature(), rule, scenario);
         List<CodeBlock> children = new ArrayList<>();
         for (Background background : backgrounds(featureBackground, ruleBackground)) {
-            steps(background.steps(), scenario, tags, children);
+            steps(background.steps(), scenario, target, tags, children);
         }
-        steps(scenario.steps(), scenario, tags, children);
+        steps(scenario.steps(), scenario, target, tags, children);
+        // an outline's row carries no tags of its own: the outline's and the Examples' constrain their nodes
         return container(Descriptor.Kind.SCENARIO, scenario.name(), "scenario", scenario.line(), scenario.column(),
-                tags, OnChildFailure.STOP, children);
+                tags, scenario.origin() != null ? List.of() : scenario.tags(), target, policies(tags, scenario),
+                OnChildFailure.STOP, children);
+    }
+
+    /**
+     * The policies of a scenario: one per tag in effect whose {@code @Meta} annotation carries {@code @PolicyBy},
+     * constructed with the tag, ordered by their {@code order}, then as the tags are. A tag value written as a
+     * placeholder or expression is read when the policy runs, through the lifetime it runs in.
+     */
+    private List<CodeBlock> policies(List<Tag> tags, Scenario scenario) throws StepError {
+        record Ordered(int order, CodeBlock code) {}
+
+        List<Ordered> policies = new ArrayList<>();
+        for (Tag tag : tags) {
+            GlueReader.TagDeclaration declaration = constraints.declaration(tag);
+            GlueReader.Policy policy = declaration != null ? declaration.policy() : null;
+            if (declaration == null || policy == null) {
+                continue;
+            }
+            boolean[] dynamic = {false};
+            CodeBlock instance;
+            try {
+                instance = implementations.instance(declaration.element(), declaration.type(),
+                        policyValues(declaration.type(), tag), (raw, memberType) -> {
+                            dynamic[0] = true;
+                            return tagValue(raw, memberType);
+                        });
+            } catch (MetaTagException | IllegalArgumentException e) {
+                throw new StepError(path + ":" + (tag.line() > 0 ? tag.line() : scenario.line()) + ": "
+                        + e.getMessage());
+            }
+            ClassName middleware = ClassName.get(policy.middleware());
+            readsTagValues |= dynamic[0];
+            policies.add(new Ordered(policy.order(), dynamic[0]
+                    ? CodeBlock.of("execution -> new $T($L).execute(execution)", middleware, instance)
+                    : CodeBlock.of("new $T($L)", middleware, instance)));
+        }
+        policies.sort(Comparator.comparingInt(Ordered::order));
+        return policies.stream().map(Ordered::code).toList();
+    }
+
+    /**
+     * The values {@code tag} gives, as plain data, by attribute name; one written as a placeholder or expression stays
+     * as written, to be read when the policy runs.
+     */
+    private static Map<String, Object> policyValues(TagType type, Tag tag) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (TagAttribute attribute : type.attributes()) {
+            Object raw = tag.attributes().get(attribute.name());
+            if (raw == null && type.attributes().size() == 1) {
+                raw = tag.attributes().get("value");
+            }
+            if (raw == null) {
+                continue;
+            }
+            if (raw instanceof String text && !ValueSyntax.DEFAULT.find(text).isEmpty()) {
+                values.put(attribute.name(), text);
+            } else {
+                try {
+                    values.put(attribute.name(), TagValues.plain(raw, attribute.type()));
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalArgumentException("@" + type.name() + "'s '" + attribute.name() + "' cannot be "
+                            + raw + ": " + e.getMessage(), e);
+                }
+            }
+        }
+        return values;
+    }
+
+    /** A tag value written as a placeholder or expression, read when the policy runs, as {@code type}. */
+    private static CodeBlock tagValue(String raw, TypeMirror type) {
+        CodeBlock value = CodeBlock.of("tagValue(execution, $S)", raw);
+        return switch (type.getKind()) {
+            case BOOLEAN -> CodeBlock.of("Boolean.parseBoolean(String.valueOf($L))", value);
+            case CHAR -> CodeBlock.of("String.valueOf($L).charAt(0)", value);
+            case BYTE -> CodeBlock.of("number($L).byteValue()", value);
+            case SHORT -> CodeBlock.of("number($L).shortValue()", value);
+            case INT -> CodeBlock.of("number($L).intValue()", value);
+            case LONG -> CodeBlock.of("number($L).longValue()", value);
+            case FLOAT -> CodeBlock.of("number($L).floatValue()", value);
+            case DOUBLE -> CodeBlock.of("number($L).doubleValue()", value);
+            default -> {
+                TypeElement element = (TypeElement) ((DeclaredType) type).asElement();
+                yield element.getKind() == ElementKind.ENUM
+                        ? CodeBlock.of("$T.valueOf(String.valueOf($L))", ClassName.get(element), value)
+                        : CodeBlock.of("String.valueOf($L)", value);
+            }
+        };
     }
 
     private static List<Background> backgrounds(@Nullable Background feature, @Nullable Background rule) {
@@ -234,17 +384,77 @@ final class SpecificationWriter {
         return backgrounds;
     }
 
+    /**
+     * A container node.
+     *
+     * @param tags    its effective tags
+     * @param ownTags the tags written on it, which give its constraints
+     * @param target  what its arounds' filters are evaluated against, when it opens a scope
+     */
     private CodeBlock container(Descriptor.Kind kind, String name, @Nullable String scope, int line, int column,
-                                List<Tag> tags, OnChildFailure onChildFailure, List<CodeBlock> children) {
+                                List<Tag> tags, List<Tag> ownTags, @Nullable QueryTarget target,
+                                List<CodeBlock> policies, OnChildFailure onChildFailure, List<CodeBlock> children)
+            throws StepError {
+        List<CodeBlock> constraintCode = new ArrayList<>();
+        try {
+            for (Constraint constraint : constraints.of(ownTags)) {
+                constraintCode.add(switch (constraint) {
+                    case Lock lock -> CodeBlock.of("new $T($S, $T.Access.$L)", Lock.class, lock.resource(),
+                            Lock.class, lock.access().name());
+                    case Permit permit -> CodeBlock.of("new $T($S, $L)", Permit.class, permit.pool(), permit.size());
+                });
+            }
+        } catch (IllegalArgumentException e) {
+            throw new StepError(path + ":" + line + ": " + e.getMessage());
+        }
+        List<CodeBlock> aroundCode = new ArrayList<>();
+        if (scope != null && target != null) {
+            List<GlueReader.GlueAround> wrapping = new ArrayList<>();
+            for (GlueReader.GlueAround around : arounds) {
+                QueryExpression filter = around.filter();
+                if (around.scope().equals(scope) && (filter == null || filter.matches(target))) {
+                    wrapping.add(around);
+                }
+            }
+            wrapping.sort(Comparator.comparingInt(GlueReader.GlueAround::order));
+            for (GlueReader.GlueAround around : wrapping) {
+                bridged.add(around.owner());
+                if (!around.isStatic()) {
+                    glue.add(around.owner());
+                }
+                aroundCode.add(CodeBlock.of("execution -> $T.$N(execution)", BridgeWriter.bridgeName(around.owner()),
+                        around.bridgeMethod()));
+            }
+        }
         String method = "node" + methods++;
         type.addMethod(MethodSpec.methodBuilder(method)
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .returns(CONTAINER)
-                .addStatement("return new $T($L, 1, $T.$L, $T.of(), $T.of(), $T.of(), $T.of($L))", CONTAINER,
-                        descriptor(path + ":" + line, kind, name, scope, line, column, tags), ON_CHILD_FAILURE,
-                        onChildFailure.name(), LIST, LIST, LIST, LIST, CodeBlock.join(children, ", "))
+                .addStatement("return new $T($L, 1, $T.$L, $T.<$T>of($L), $T.<$T>of($L), $T.<$T>of($L), $T.of($L))",
+                        CONTAINER, descriptor(path + ":" + line, kind, name, scope, line, column, tags),
+                        ON_CHILD_FAILURE, onChildFailure.name(), LIST, Middleware.class,
+                        CodeBlock.join(policies, ", "), LIST, Middleware.class, CodeBlock.join(aroundCode, ", "), LIST,
+                        Constraint.class, CodeBlock.join(constraintCode, ", "), LIST, CodeBlock.join(children, ", "))
                 .build());
         return CodeBlock.of("$N()", method);
+    }
+
+    private Feature currentFeature() {
+        return Objects.requireNonNull(feature, "a node outside a feature");
+    }
+
+    /** A rule, as filters see it: its feature, itself, and their tags. */
+    private record RuleTarget(Feature feature, Rule evaluated, List<Tag> tags) implements QueryTarget {
+
+        @Override
+        public Optional<Rule> rule() {
+            return Optional.of(evaluated);
+        }
+
+        @Override
+        public Optional<Scenario> scenario() {
+            return Optional.empty();
+        }
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -252,8 +462,8 @@ final class SpecificationWriter {
     // ------------------------------------------------------------------------------------------------
 
     /** Adds the leaves of {@code stepNodes}, run in {@code scenario}, their keywords continuing as Gherkin says. */
-    private void steps(List<StepNode> stepNodes, Scenario scenario, List<Tag> tags, List<CodeBlock> leaves)
-            throws StepError {
+    private void steps(List<StepNode> stepNodes, Scenario scenario, QueryTarget target, List<Tag> tags,
+                       List<CodeBlock> leaves) throws StepError {
         StepKeyword effective = null;
         for (StepNode step : stepNodes) {
             StepKeyword keyword = step.keyword();
@@ -262,15 +472,15 @@ final class SpecificationWriter {
             }
             StepKeyword passed = keyword == StepKeyword.AND || keyword == StepKeyword.BUT ? effective
                     : keyword == StepKeyword.STAR ? null : keyword;
-            leaves.add(leaf(step, passed, scenario, tags));
+            leaves.add(leaf(step, passed, scenario, target, tags));
         }
     }
 
-    private CodeBlock leaf(StepNode step, @Nullable StepKeyword keyword, Scenario scenario, List<Tag> tags)
-            throws StepError {
+    private CodeBlock leaf(StepNode step, @Nullable StepKeyword keyword, Scenario scenario, QueryTarget target,
+                           List<Tag> tags) throws StepError {
         String keywordText = step.rawKeyword() != null ? step.rawKeyword().strip() : step.keyword().getValue();
         String name = keywordText + " " + step.text();
-        StepMatcher.Match match = match(step, keyword);
+        StepMatcher.Match match = match(step, keyword, target);
         CodeBlock action;
         if (match == null) {
             action = CodeBlock.of("lifetime -> {\n$>throw new $T($S);\n$<}", PendingException.class,
@@ -316,8 +526,19 @@ final class SpecificationWriter {
      * The step definition {@code step} runs: the one its text matches, else, of several, the one taking what follows
      * the step (a table, a DocString or nothing); {@code null} when none matches.
      */
-    private StepMatcher.@Nullable Match match(StepNode step, @Nullable StepKeyword keyword) throws StepError {
-        List<StepMatcher.Match> matches = matcher.match(keyword, step.text(), 0);
+    private StepMatcher.@Nullable Match match(StepNode step, @Nullable StepKeyword keyword, QueryTarget target)
+            throws StepError {
+        List<StepMatcher.Match> all = matcher.match(keyword, step.text(), 0);
+        List<StepMatcher.Match> matches = all.stream()
+                .filter(candidate -> {
+                    QueryExpression filter = Objects.requireNonNull(steps.get(candidate.stepType().id())).filter();
+                    return filter == null || filter.matches(target);
+                })
+                .toList();
+        if (matches.isEmpty() && !all.isEmpty()) {
+            warnings.add(path + ":" + step.line() + ": step '" + step.text() + "' matches only step definitions "
+                    + "whose @Where or tags leave out its scenario; it runs as pending");
+        }
         if (matches.size() > 1) {
             StepType.Argument found = step.dataTable() != null ? StepType.Argument.DATA_TABLE
                     : step.docString() != null ? StepType.Argument.DOC_STRING : StepType.Argument.NONE;
@@ -400,10 +621,11 @@ final class SpecificationWriter {
                 CodeBlock.join(entries, ", "));
     }
 
-    /** A tag value as a Java expression: text, a number, a boolean, a list or a map of them. */
+    /** A tag value as a Java expression: text, a word, a number, a boolean, a list or a map of them. */
     private static CodeBlock literal(Object value) {
         return switch (value) {
             case String text -> CodeBlock.of("$S", text);
+            case Word word -> CodeBlock.of("new $T($S)", Word.class, word.text());
             case Boolean bool -> CodeBlock.of("$L", bool);
             case Integer number -> CodeBlock.of("$L", number);
             case Long number -> CodeBlock.of("$LL", number);

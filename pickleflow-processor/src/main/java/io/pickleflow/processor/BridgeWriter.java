@@ -12,6 +12,7 @@ import com.palantir.javapoet.TypeName;
 import com.palantir.javapoet.TypeSpec;
 import com.palantir.javapoet.WildcardTypeName;
 import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.platform.api.Execution;
 import io.pickleflow.processor.GlueReader.Conversion;
 import io.pickleflow.processor.GlueReader.Converter;
 import io.pickleflow.processor.GlueReader.DocConversion;
@@ -69,9 +70,11 @@ final class BridgeWriter {
      * @param owner      the glue class
      * @param steps      its step definitions
      * @param converters its converters
+     * @param arounds    its around methods
      * @return the bridge's source
      */
-    JavaFile write(TypeElement owner, List<GlueStep> steps, List<Converter> converters) {
+    JavaFile write(TypeElement owner, List<GlueStep> steps, List<Converter> converters,
+                   List<GlueReader.GlueAround> arounds) {
         ClassName bridge = bridgeName(owner);
         ClassName glue = ClassName.get(owner);
         TypeSpec.Builder type = TypeSpec.classBuilder(bridge)
@@ -88,6 +91,19 @@ final class BridgeWriter {
                 .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
         for (Converter converter : converters) {
             type.addMethod(converter(glue, converter));
+        }
+        for (GlueReader.GlueAround around : arounds) {
+            MethodSpec.Builder method = MethodSpec.methodBuilder(around.bridgeMethod())
+                    .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+                    .addException(Throwable.class)
+                    .addParameter(Execution.class, "execution");
+            String name = around.method().getSimpleName().toString();
+            if (around.isStatic()) {
+                method.addStatement("$T.$N(execution)", glue, name);
+            } else {
+                method.addStatement("execution.lifetime().getInstance($T.class).$N(execution)", glue, name);
+            }
+            type.addMethod(method.build());
         }
         boolean parameterTypes = false;
         for (GlueStep step : steps) {

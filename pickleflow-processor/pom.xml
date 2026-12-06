@@ -31,6 +31,10 @@
             <artifactId>pickleflow-gherkin</artifactId>
         </dependency>
         <dependency>
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin-jvm</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.palantir.javapoet</groupId>
             <artifactId>javapoet</artifactId>
         </dependency>
