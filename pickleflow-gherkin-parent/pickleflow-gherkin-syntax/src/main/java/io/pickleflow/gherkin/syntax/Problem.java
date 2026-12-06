@@ -93,6 +93,9 @@ public enum Problem {
 
     /** A tag no {@code @Meta} type declares, with strict tags. Arguments: {@code tag}. */
     META_TAG_UNKNOWN,
+    /** A tag name or alias declared by more than one {@code @Meta} type. Arguments: {@code tag}, and {@code types},
+     * conflicting type ids separated by commas. */
+    META_TAG_AMBIGUOUS,
     /** A tag attribute its {@code @Meta} type does not declare. Arguments: {@code tag}, {@code attribute}. */
     META_TAG_UNKNOWN_ATTRIBUTE,
     /** A tag on an element its {@code @Meta} type does not allow. Arguments: {@code tag}, {@code target} (a
@@ -186,8 +189,9 @@ public enum Problem {
      */
     public Group group() {
         return switch (this) {
-            case META_TAG_UNKNOWN, META_TAG_UNKNOWN_ATTRIBUTE, META_TAG_NOT_ALLOWED_HERE, META_TAG_REPEATED,
-                 META_TAG_INVALID, META_TAG_ATTRIBUTE_MISSING, META_TAG_ATTRIBUTE_INVALID, META_TAG_DEPRECATED ->
+            case META_TAG_UNKNOWN, META_TAG_AMBIGUOUS, META_TAG_UNKNOWN_ATTRIBUTE, META_TAG_NOT_ALLOWED_HERE,
+                 META_TAG_REPEATED, META_TAG_INVALID, META_TAG_ATTRIBUTE_MISSING, META_TAG_ATTRIBUTE_INVALID,
+                 META_TAG_DEPRECATED ->
                     Group.META_TAG;
             case DOCSTRING_INVALID -> Group.DOCSTRING;
             case OUTLINE_UNKNOWN_PARAMETER -> Group.OUTLINE;
@@ -241,6 +245,8 @@ public enum Problem {
             case ESCAPE_INVALID -> String.valueOf(a.get("escape")).startsWith("\\u")
                     ? "Invalid \\u escape '" + a.get("escape") + "'" : "Unknown escape " + a.get("escape");
             case META_TAG_UNKNOWN -> "No @Meta annotation declares @" + a.get("tag");
+            case META_TAG_AMBIGUOUS -> "@" + a.get("tag") + " is ambiguous; declared by more than one @Meta annotation: "
+                    + String.join(", ", a.getOrDefault("types", "").split(","));
             case META_TAG_UNKNOWN_ATTRIBUTE -> "@" + a.get("tag") + " has no attribute '" + a.get("attribute") + "'";
             case META_TAG_NOT_ALLOWED_HERE -> "@" + a.get("tag") + " is allowed on ["
                     + String.join(", ", a.getOrDefault("allowed", "").split(",")) + "], not on a "

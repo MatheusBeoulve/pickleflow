@@ -4,12 +4,14 @@ import com.intellij.lang.ASTNode;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.patterns.PlatformPatterns;
 import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiElementResolveResult;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.PsiReferenceBase;
 import com.intellij.psi.PsiReferenceContributor;
 import com.intellij.psi.PsiReferenceProvider;
 import com.intellij.psi.PsiReferenceRegistrar;
+import com.intellij.psi.ResolveResult;
 import com.intellij.util.ProcessingContext;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
@@ -146,7 +148,7 @@ public final class ExtendedGherkinReferenceContributor extends PsiReferenceContr
         }
     }
 
-    private static final class TagDeclarationReference extends PsiReferenceBase<ExtendedGherkinTagElement> {
+    private static final class TagDeclarationReference extends PsiReferenceBase.Poly<ExtendedGherkinTagElement> {
 
         private final String tagName;
 
@@ -156,21 +158,18 @@ public final class ExtendedGherkinReferenceContributor extends PsiReferenceContr
         }
 
         @Override
-        public @Nullable PsiElement resolve() {
+        public ResolveResult @NotNull [] multiResolve(boolean incompleteCode) {
             PsiFile file = myElement.getContainingFile();
             ExtendedGherkinLanguageService.ResolvedAnalysis analysis =
                     ExtendedGherkinLanguageService.getInstance(file.getProject()).analyze(file);
-            for (TagType tagType : analysis.language().tagTypes()) {
-                for (String known : tagType.names()) {
-                    if (known.equalsIgnoreCase(tagName)) {
-                        PsiElement target = analysis.tagResolver().apply(tagType.id());
-                        if (target != null) {
-                            return target;
-                        }
-                    }
+            List<ResolveResult> resolved = new ArrayList<>();
+            for (TagType tagType : analysis.language().tagTypes(tagName)) {
+                PsiElement target = analysis.tagResolver().apply(tagType.id());
+                if (target != null) {
+                    resolved.add(new PsiElementResolveResult(target));
                 }
             }
-            return null;
+            return resolved.toArray(ResolveResult.EMPTY_ARRAY);
         }
     }
 }

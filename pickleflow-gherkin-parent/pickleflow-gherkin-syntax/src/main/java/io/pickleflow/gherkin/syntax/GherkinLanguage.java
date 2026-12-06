@@ -199,21 +199,34 @@ public final class GherkinLanguage {
     }
 
     /**
-     * The tag type a tag is written by, so an editor shows its description and attributes.
+     * Returns all tag types declaring {@code tag} (ignoring leading {@code @} and case).
      *
      * @param tag a tag name, with or without its {@code @}, in any case, or one of its type's aliases
-     * @return its type, or empty if no tag type of this language declares it
+     * @return all matching tag types, in declaration order
      */
-    public Optional<TagType> tagType(String tag) {
+    public List<TagType> tagTypes(String tag) {
         String wanted = Objects.requireNonNull(tag, "tag").startsWith("@") ? tag.substring(1) : tag;
+        List<TagType> matches = new ArrayList<>();
         for (TagType type : tagTypes) {
             for (String name : type.names()) {
                 if (name.equalsIgnoreCase(wanted)) {
-                    return Optional.of(type);
+                    matches.add(type);
+                    break;
                 }
             }
         }
-        return Optional.empty();
+        return List.copyOf(matches);
+    }
+
+    /**
+     * The unique tag type a tag is written by, so an editor shows its description and attributes.
+     *
+     * @param tag a tag name, with or without its {@code @}, in any case, or one of its type's aliases
+     * @return its type, or empty if no tag type declares it or more than one does
+     */
+    public Optional<TagType> tagType(String tag) {
+        List<TagType> matches = tagTypes(tag);
+        return matches.size() == 1 ? Optional.of(matches.get(0)) : Optional.empty();
     }
 
     /**
@@ -877,7 +890,6 @@ public final class GherkinLanguage {
 
         /**
          * @return the language
-         * @throws IllegalArgumentException if two tag types declare the same tag
          */
         public GherkinLanguage build() {
             return new GherkinLanguage(this);

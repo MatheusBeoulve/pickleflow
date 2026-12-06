@@ -58,12 +58,10 @@
         <nullaway.version>0.14.4</nullaway.version>
         <jspecify.version>1.0.1</jspecify.version>
         <classgraph.version>4.8.179</classgraph.version>
-        <lsp4j.version>1.0.0</lsp4j.version>
         <junit.version>5.10.2</junit.version>
         <junit.platform.version>1.10.2</junit.platform.version>
         <opentest4j.version>1.3.0</opentest4j.version>
         <assertj.version>3.25.3</assertj.version>
-        <maven-shade-plugin.version>3.2.4</maven-shade-plugin.version>
         <maven-deploy-plugin.version>3.1.1</maven-deploy-plugin.version>
         <teavm.version>0.16.0</teavm.version>
         <maven-dependency-plugin.version>3.6.1</maven-dependency-plugin.version>
@@ -165,31 +163,6 @@
                 <groupId>io.pickleflow</groupId>
                 <artifactId>pickleflow-processor-api</artifactId>
                 <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.pickleflow.editor</groupId>
-                <artifactId>pickleflow-lsp-api</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.pickleflow.editor</groupId>
-                <artifactId>pickleflow-lsp</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.pickleflow.editor</groupId>
-                <artifactId>pickleflow-lsp-jvm</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.pickleflow.editor</groupId>
-                <artifactId>pickleflow-lsp-dist</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.eclipse.lsp4j</groupId>
-                <artifactId>org.eclipse.lsp4j</artifactId>
-                <version>${lsp4j.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.github.classgraph</groupId>
@@ -395,11 +368,6 @@
                         <detectOfflineLinks>false</detectOfflineLinks>
                         <quiet>true</quiet>
                     </configuration>
-                </plugin>
-                <plugin>
-                    <groupId>org.apache.maven.plugins</groupId>
-                    <artifactId>maven-shade-plugin</artifactId>
-                    <version>${maven-shade-plugin.version}</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>

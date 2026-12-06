@@ -14,6 +14,7 @@ import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
+import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -43,10 +44,29 @@ public final class ExtendedGherkinLanguageService {
             @NotNull Function<String, @Nullable PsiElement> stepResolver,
             @NotNull Function<String, @Nullable PsiElement> tagResolver) {}
 
+    private static final GherkinSyntaxParser SYNTAX_PARSER = new GherkinSyntaxParser(GherkinDialects.builtIn());
+
     private final DocStringLanguages docStringLanguages = discoverDocStringLanguages();
+    private volatile boolean strictTags;
 
     public static @NotNull ExtendedGherkinLanguageService getInstance(@NotNull Project project) {
         return project.getService(ExtendedGherkinLanguageService.class);
+    }
+
+    /**
+     * Parses Gherkin syntax without loading project glue contributors (safe for syntax-only features such as folding
+     * and structure view).
+     */
+    public static @NotNull SyntaxTree parseSyntaxOnly(@NotNull CharSequence text) {
+        return SYNTAX_PARSER.parse(text);
+    }
+
+    public boolean isStrictTags() {
+        return strictTags;
+    }
+
+    public void setStrictTags(boolean strictTags) {
+        this.strictTags = strictTags;
     }
 
     public @NotNull ResolvedAnalysis analyze(@NotNull PsiFile file) {
@@ -58,11 +78,14 @@ public final class ExtendedGherkinLanguageService {
                                                  @NotNull String text) {
         List<GherkinGlueSnapshot> snapshots = collectSnapshots(project, contextFile);
         GherkinVocabulary vocabulary = mergeVocabularies(snapshots);
-        GherkinLanguage language = GherkinLanguage.builder()
+        GherkinLanguage.Builder builder = GherkinLanguage.builder()
                 .dialects(GherkinDialects.builtIn())
                 .vocabulary(vocabulary)
-                .docStringLanguages(docStringLanguages)
-                .build();
+                .docStringLanguages(docStringLanguages);
+        if (strictTags) {
+            builder.strictTags(false);
+        }
+        GherkinLanguage language = builder.build();
         SyntaxTree tree = language.parse(text);
         Function<String, @Nullable PsiElement> stepResolver = id -> resolveFirst(snapshots, s -> s.stepResolver().apply(id));
         Function<String, @Nullable PsiElement> tagResolver = id -> resolveFirst(snapshots, s -> s.tagResolver().apply(id));
@@ -98,7 +121,6 @@ public final class ExtendedGherkinLanguageService {
         }
         List<TagType> tagTypes = new ArrayList<>();
         Set<String> seenTagIds = new HashSet<>();
-        Set<String> seenTagNames = new HashSet<>();
 
         List<StepType> stepTypes = new ArrayList<>();
         Set<String> seenStepIds = new HashSet<>();
@@ -118,12 +140,8 @@ public final class ExtendedGherkinLanguageService {
         for (GherkinGlueSnapshot snapshot : snapshots) {
             GherkinVocabulary vocab = snapshot.vocabulary();
             for (TagType tagType : vocab.tagTypes()) {
-                if (seenTagIds.contains(tagType.id()) || hasTagNameClash(tagType, seenTagNames)) {
+                if (!seenTagIds.add(tagType.id())) {
                     continue;
-                }
-                seenTagIds.add(tagType.id());
-                for (String name : tagType.names()) {
-                    seenTagNames.add(normalizeTagName(name));
                 }
                 tagTypes.add(tagType);
             }
@@ -158,20 +176,6 @@ public final class ExtendedGherkinLanguageService {
                 .valueSyntax(valueSyntax)
                 .variables(List.copyOf(variables.values()))
                 .build();
-    }
-
-    private static boolean hasTagNameClash(TagType candidate, Set<String> seenNames) {
-        for (String name : candidate.names()) {
-            if (seenNames.contains(normalizeTagName(name))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static String normalizeTagName(String name) {
-        String stripped = name.startsWith("@") ? name.substring(1) : name;
-        return stripped.toLowerCase(Locale.ROOT);
     }
 
     private static DocStringLanguages discoverDocStringLanguages() {

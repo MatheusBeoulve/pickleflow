@@ -87,8 +87,12 @@ public final class ExtendedGherkinExternalAnnotator
             int start = Math.max(0, Math.min(diagnostic.offset(), docLen));
             int end = Math.max(start, Math.min(diagnostic.end(), docLen));
             AnnotationBuilder builder = holder.newAnnotation(severity, diagnostic.message());
-            if (start == docLen && start == end && docLen > 0) {
-                builder.range(TextRange.create(docLen - 1, docLen));
+            if (start == end && docLen > 0) {
+                if (start == docLen) {
+                    builder.range(TextRange.create(docLen - 1, docLen));
+                } else {
+                    builder.range(TextRange.create(start, start + 1));
+                }
             } else {
                 builder.range(TextRange.create(start, end));
             }

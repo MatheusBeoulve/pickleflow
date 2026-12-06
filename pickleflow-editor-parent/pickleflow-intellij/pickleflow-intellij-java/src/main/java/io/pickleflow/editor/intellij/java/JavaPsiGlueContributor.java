@@ -1,5 +1,7 @@
 package io.pickleflow.editor.intellij.java;
 
+import com.intellij.openapi.module.Module;
+import com.intellij.openapi.module.ModuleUtilCore;
 import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.project.Project;
 import com.intellij.psi.PsiClass;
@@ -23,23 +25,33 @@ import java.util.Map;
 
 /**
  * Contributes live IntelliJ Java PSI glue ({@code @Meta} tags, {@code @Step}s, {@code @ParameterType}s,
- * {@code @DataTableType}s, and {@code @DocStringType}s) to Extended Gherkin, cached per project modification count.
+ * {@code @DataTableType}s, and {@code @DocStringType}s) to Extended Gherkin, cached per module/project modification count.
  */
 public final class JavaPsiGlueContributor implements GherkinGlueContributor {
 
     @Override
     public @NotNull GherkinGlueSnapshot contribute(@NotNull Project project, @NotNull PsiFile file) {
+        return snapshotFor(project, file);
+    }
+
+    static @NotNull GherkinGlueSnapshot snapshotFor(@NotNull Project project, @NotNull PsiFile file) {
         if (DumbService.isDumb(project)) {
             return GherkinGlueSnapshot.EMPTY;
         }
+        Module module = ModuleUtilCore.findModuleForFile(file);
+        if (module != null) {
+            return CachedValuesManager.getManager(project).getCachedValue(module, () ->
+                    CachedValueProvider.Result.create(
+                            scanScope(project, GlobalSearchScope.moduleWithDependenciesAndLibrariesScope(module, true)),
+                            PsiModificationTracker.MODIFICATION_COUNT));
+        }
         return CachedValuesManager.getManager(project).getCachedValue(project, () ->
                 CachedValueProvider.Result.create(
-                        scanProject(project),
+                        scanScope(project, GlobalSearchScope.allScope(project)),
                         PsiModificationTracker.MODIFICATION_COUNT));
     }
 
-    private static GherkinGlueSnapshot scanProject(Project project) {
-        GlobalSearchScope scope = GlobalSearchScope.allScope(project);
+    private static GherkinGlueSnapshot scanScope(Project project, GlobalSearchScope scope) {
         JavaPsiMetaTagReader.Result tags = JavaPsiMetaTagReader.scan(project, scope);
         JavaPsiStepReader.Result steps = JavaPsiStepReader.scan(project, scope);
 

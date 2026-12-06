@@ -29,6 +29,8 @@ public record MetaTagViolation(Kind kind, String tag, MetaTarget target, @Nullab
         NOT_ALLOWED_HERE,
         /** A tag that is not {@link Meta#repeatable()} given twice on one element. */
         REPEATED,
+        /** A tag name or alias declared by more than one {@code @Meta} type. */
+        AMBIGUOUS,
         /** A tag whose attributes do not bind: a required attribute is missing or a value has the wrong type. */
         INVALID,
         /** A tag whose {@code @Meta} type is {@linkplain Meta#deprecatedReason() deprecated}. */

@@ -23,7 +23,7 @@
     </properties>
 
     <modules>
-        <module>pickleflow-lsp-dist-it</module>
+        <module>pickleflow-it-fixtures</module>
         <module>pickleflow-intellij-it</module>
     </modules>
 </project>

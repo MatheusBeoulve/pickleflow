@@ -125,10 +125,14 @@ final class JavaPsiStepReader {
                     deprecated = "Deprecated";
                 }
                 String id = uniqueStepId(ownerName, method.getName(), seenIds);
-                stepTypes.add(new StepType(
-                        id, kind, pattern, patternKind, signature.parameters(), signature.argument(),
-                        description, deprecated));
-                targets.put(id, method);
+                try {
+                    stepTypes.add(new StepType(
+                            id, kind, pattern, patternKind, signature.parameters(), signature.argument(),
+                            description, deprecated));
+                    targets.put(id, method);
+                } catch (IllegalArgumentException ignored) {
+                    // ignore incomplete/invalid step regex or expression while user edits Java source
+                }
             }
         }
 

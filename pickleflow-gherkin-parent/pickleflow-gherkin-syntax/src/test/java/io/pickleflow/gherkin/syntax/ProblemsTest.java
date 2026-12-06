@@ -150,6 +150,9 @@ class ProblemsTest {
                 .isEqualTo("Step 'x' takes no table or DocString, but a DocString was given");
         assertThat(Problem.STEP_DEPRECATED.message(Map.of("pattern", "x", "reason", "use y")))
                 .isEqualTo("Step 'x' is deprecated: use y");
+        assertThat(Problem.META_TAG_AMBIGUOUS.group()).isEqualTo(Problem.Group.META_TAG);
+        assertThat(Problem.META_TAG_AMBIGUOUS.message(Map.of("tag", "Owner", "types", "a.Owner,b.Owner")))
+                .isEqualTo("@Owner is ambiguous; declared by more than one @Meta annotation: a.Owner, b.Owner");
         assertThat(List.of(Problem.values())).doesNotHaveDuplicates();
     }
 }

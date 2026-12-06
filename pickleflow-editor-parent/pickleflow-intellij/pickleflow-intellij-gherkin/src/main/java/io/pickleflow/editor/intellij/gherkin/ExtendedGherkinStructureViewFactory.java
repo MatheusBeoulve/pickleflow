@@ -17,6 +17,7 @@ import com.intellij.psi.PsiFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.DocumentOutline;
 import io.pickleflow.gherkin.syntax.NodeKind;
+import io.pickleflow.gherkin.syntax.SyntaxTree;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -62,9 +63,8 @@ public final class ExtendedGherkinStructureViewFactory implements PsiStructureVi
 
         @Override
         public TreeElement @NotNull [] getChildren() {
-            ExtendedGherkinLanguageService.ResolvedAnalysis analysis =
-                    ExtendedGherkinLanguageService.getInstance(file.getProject()).analyze(file);
-            List<DocumentOutline.Symbol> symbols = DocumentOutline.symbols(analysis.tree());
+            SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(file.getText());
+            List<DocumentOutline.Symbol> symbols = DocumentOutline.symbols(tree);
             return toElements(file, symbols);
         }
 

@@ -32,6 +32,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Checks tags against the {@link TagType}s that declare them: where each may go, whether it may repeat, and whether
@@ -89,11 +90,11 @@ public final class MetaTagValidator {
         }
     }
 
-    private final Map<String, TagType> types;
+    private final Map<String, List<TagType>> types;
     private final Strictness strictness;
     private final Diagnostic.Severity strictSeverity;
 
-    private MetaTagValidator(Map<String, TagType> types, Strictness strictness,
+    private MetaTagValidator(Map<String, List<TagType>> types, Strictness strictness,
                              Diagnostic.Severity strictSeverity) {
         this.types = types;
         this.strictness = strictness;
@@ -103,13 +104,13 @@ public final class MetaTagValidator {
     /**
      * @param tagTypes the tag types tags are checked against
      * @return a validator ignoring tags they do not declare
-     * @throws IllegalArgumentException if two declare the same tag
      */
     public static MetaTagValidator of(Collection<TagType> tagTypes) {
-        Map<String, TagType> types = new LinkedHashMap<>();
+        Map<String, List<TagType>> types = new LinkedHashMap<>();
         for (TagType type : tagTypes) {
+            Objects.requireNonNull(type, "tagTypes holds no null");
             for (String name : type.names()) {
-                register(types, name, Objects.requireNonNull(type, "tagTypes holds no null"));
+                register(types, name, type);
             }
         }
         return new MetaTagValidator(copy(types), Strictness.OFF, Diagnostic.Severity.ERROR);
@@ -119,27 +120,34 @@ public final class MetaTagValidator {
      * @param name a further name the tag of {@code type} may be written with, such as a translation
      * @param type a tag type this validator knows
      * @return a validator also finding {@code type} by {@code name}
-     * @throws IllegalArgumentException if {@code type} is unknown here, or {@code name} already names another type
+     * @throws IllegalArgumentException if {@code type} is unknown here
      */
     public MetaTagValidator alias(String name, TagType type) {
         Objects.requireNonNull(name, "name");
-        if (!types.containsValue(Objects.requireNonNull(type, "type"))) {
+        Objects.requireNonNull(type, "type");
+        if (types.values().stream().noneMatch(list -> list.contains(type))) {
             throw new IllegalArgumentException("@" + type.name() + " is not one of this validator's tag types");
         }
-        Map<String, TagType> more = new LinkedHashMap<>(types);
+        Map<String, List<TagType>> more = new LinkedHashMap<>(types.size());
+        types.forEach((k, v) -> more.put(k, new ArrayList<>(v)));
         register(more, name, type);
         return new MetaTagValidator(copy(more), strictness, strictSeverity);
     }
 
     /** An immutable copy; {@code Map.of()} when empty, since TeaVM's {@code Map.copyOf} of an empty map fails on get. */
-    private static Map<String, TagType> copy(Map<String, TagType> types) {
-        return types.isEmpty() ? Map.of() : Map.copyOf(types);
+    private static Map<String, List<TagType>> copy(Map<String, List<TagType>> types) {
+        if (types.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<TagType>> frozen = new LinkedHashMap<>(types.size());
+        types.forEach((k, v) -> frozen.put(k, List.copyOf(v)));
+        return Map.copyOf(frozen);
     }
 
-    private static void register(Map<String, TagType> types, String name, TagType type) {
-        TagType clash = types.put(key(name), type);
-        if (clash != null && !clash.equals(type)) {
-            throw new IllegalArgumentException("@" + clash.name() + " and @" + type.name() + " both declare @" + name);
+    private static void register(Map<String, List<TagType>> types, String name, TagType type) {
+        List<TagType> entries = types.computeIfAbsent(key(name), ignored -> new ArrayList<>(1));
+        if (!entries.contains(type)) {
+            entries.add(type);
         }
     }
 
@@ -346,14 +354,21 @@ public final class MetaTagValidator {
         for (int index = 0; index < tags.size(); index++) {
             Tag tag = tags.get(index);
             String name = tag.nameWithoutPrefix();
-            TagType type = types.get(key(name));
-            if (type == null) {
+            List<TagType> matches = types.get(key(name));
+            if (matches == null || matches.isEmpty()) {
                 if (strictness == Strictness.ALL || (strictness == Strictness.ALLOW_FLAGS && tag.isAnnotation())) {
                     findings.add(new Finding(MetaTagViolation.Kind.UNKNOWN, Problem.META_TAG_UNKNOWN, strictSeverity,
                             index, name));
                 }
                 continue;
             }
+            if (matches.size() > 1) {
+                String conflicting = matches.stream().map(TagType::id).collect(Collectors.joining(","));
+                findings.add(new Finding(MetaTagViolation.Kind.AMBIGUOUS, Problem.META_TAG_AMBIGUOUS, index, name,
+                        "types", conflicting));
+                continue;
+            }
+            TagType type = matches.get(0);
             if (!type.targets().contains(target)) {
                 String allowed = String.join(",", type.targets().stream().map(MetaTarget::name).toList());
                 findings.add(new Finding(MetaTagViolation.Kind.NOT_ALLOWED_HERE, Problem.META_TAG_NOT_ALLOWED_HERE, index,

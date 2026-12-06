@@ -9,11 +9,9 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -80,8 +78,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
 
     /**
      * @throws NullPointerException     if a component but {@code origin} is {@code null}
-     * @throws IllegalArgumentException if two tag types or step types share a name or id, or two parameter types a
-     *                                  placeholder
+     * @throws IllegalArgumentException if two tag types share an id, two step types share an id, or two parameter types
+     *                                  share a placeholder
      */
     public GherkinVocabulary {
         Objects.requireNonNull(dialects, "dialects");
@@ -91,18 +89,10 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
         docStringTypes = List.copyOf(docStringTypes);
         Objects.requireNonNull(valueSyntax, "valueSyntax");
         variables = List.copyOf(variables);
-        Map<String, TagType> byName = new HashMap<>();
         Set<String> tagIds = new HashSet<>();
         for (TagType type : tagTypes) {
             if (!tagIds.add(type.id())) {
                 throw new IllegalArgumentException("Duplicate tag type id: " + type.id());
-            }
-            for (String name : type.names()) {
-                TagType clash = byName.put(key(name), type);
-                if (clash != null && !clash.equals(type)) {
-                    throw new IllegalArgumentException("@" + clash.name() + " and @" + type.name() + " both use the name "
-                            + name);
-                }
             }
         }
         Set<String> stepIds = new HashSet<>();
@@ -162,25 +152,40 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
     }
 
     /**
+     * Returns all tag types declaring {@code name} (matching a tag type id, name, or alias, ignoring leading {@code @}
+     * and case for names and aliases).
+     *
      * @param name a tag name or canonical id, with or without {@code @}
-     * @return the tag type matching that id, name, or alias (ignoring case for names/aliases); empty when none declares it
+     * @return all matching tag types, in declaration order
      */
-    public Optional<TagType> tagType(String name) {
+    public List<TagType> tagTypes(String name) {
         String stripped = Objects.requireNonNull(name, "name").startsWith("@") ? name.substring(1) : name;
         for (TagType type : tagTypes) {
             if (type.id().equals(stripped)) {
-                return Optional.of(type);
+                return List.of(type);
             }
         }
         String wanted = key(stripped);
+        List<TagType> matches = new ArrayList<>();
         for (TagType type : tagTypes) {
             for (String candidate : type.names()) {
                 if (key(candidate).equals(wanted)) {
-                    return Optional.of(type);
+                    matches.add(type);
+                    break;
                 }
             }
         }
-        return Optional.empty();
+        return List.copyOf(matches);
+    }
+
+    /**
+     * @param name a tag name or canonical id, with or without {@code @}
+     * @return the unique tag type matching that id, name, or alias (ignoring case for names/aliases); empty when none
+     *         declares it or when more than one tag type does
+     */
+    public Optional<TagType> tagType(String name) {
+        List<TagType> matches = tagTypes(name);
+        return matches.size() == 1 ? Optional.of(matches.get(0)) : Optional.empty();
     }
 
     /**
@@ -370,7 +375,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
 
         /**
          * @return the vocabulary
-         * @throws IllegalArgumentException if two tag types, step types, or parameter types clash
+         * @throws IllegalArgumentException if two tag types share an id, two step types share an id, or two parameter
+         *                                  types share a placeholder
          */
         public GherkinVocabulary build() {
             return new GherkinVocabulary(dialects, tagTypes, stepTypes, parameterTypes, docStringTypes, valueSyntax,

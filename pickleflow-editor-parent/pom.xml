@@ -15,12 +15,5 @@
     <packaging>pom</packaging>
 
     <name>PickleFlow Editor Parent</name>
-    <description>Editor support for Extended Gherkin: the language server, which editor plugins start, and the plugins themselves.</description>
-
-    <modules>
-        <module>pickleflow-lsp-api</module>
-        <module>pickleflow-lsp</module>
-        <module>pickleflow-lsp-jvm</module>
-        <module>pickleflow-lsp-dist</module>
-    </modules>
+    <description>Editor support for Extended Gherkin and PickleFlow (currently the Gradle-built IntelliJ Platform plugins under pickleflow-intellij).</description>
 </project>

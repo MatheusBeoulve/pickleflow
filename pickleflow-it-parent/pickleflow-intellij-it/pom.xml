@@ -39,6 +39,12 @@
             <artifactId>pickleflow-glue-annotation-api</artifactId>
             <scope>provided</scope>
         </dependency>
+        <dependency>
+            <groupId>io.pickleflow.it</groupId>
+            <artifactId>pickleflow-it-fixtures</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
     </dependencies>
 
     <profiles>

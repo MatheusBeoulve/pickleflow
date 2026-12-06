@@ -10,6 +10,7 @@ import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.DocumentOutline;
+import io.pickleflow.gherkin.syntax.SyntaxTree;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -29,9 +30,8 @@ public final class ExtendedGherkinFoldingBuilder extends FoldingBuilderEx implem
         if (!(file instanceof ExtendedGherkinFile)) {
             return FoldingDescriptor.EMPTY_ARRAY;
         }
-        ExtendedGherkinLanguageService.ResolvedAnalysis analysis =
-                ExtendedGherkinLanguageService.getInstance(file.getProject()).analyze(file);
-        List<DocumentOutline.Fold> folds = DocumentOutline.folds(analysis.tree());
+        SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(file.getText());
+        List<DocumentOutline.Fold> folds = DocumentOutline.folds(tree);
         int maxLen = document.getTextLength();
         List<FoldingDescriptor> descriptors = new ArrayList<>(folds.size());
         for (DocumentOutline.Fold fold : folds) {

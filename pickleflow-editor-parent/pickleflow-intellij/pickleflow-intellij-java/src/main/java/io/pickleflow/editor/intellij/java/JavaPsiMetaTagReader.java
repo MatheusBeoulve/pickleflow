@@ -82,13 +82,15 @@ final class JavaPsiMetaTagReader {
         Map<String, TagType> builtByClassId = new HashMap<>();
         List<TagType> tagTypes = new ArrayList<>(sorted.size());
         Map<String, PsiClass> targets = new LinkedHashMap<>();
+        Set<String> seenIds = new HashSet<>();
 
         for (PsiClass tagClass : sorted) {
             TagType tagType = buildTagType(tagClass, carriers, eval, builtByClassId, new HashSet<>());
-            if (tagType != null) {
-                tagTypes.add(tagType);
-                targets.put(tagType.id(), tagClass);
+            if (tagType == null || !seenIds.add(tagType.id())) {
+                continue;
             }
+            tagTypes.add(tagType);
+            targets.put(tagType.id(), tagClass);
         }
         return new Result(List.copyOf(tagTypes), Map.copyOf(targets));
     }
@@ -110,6 +112,9 @@ final class JavaPsiMetaTagReader {
             Map<String, Object> meta = resolveMetaValues(type, carriers, eval, new HashSet<>());
             String rawValue = JavaPsiAnnotationHelper.stringOrEmpty(meta != null ? meta.get("value") : null);
             String name = rawValue.isBlank() ? nonNullName(type) : rawValue.strip();
+            if (name.isBlank()) {
+                return null;
+            }
 
             List<String> aliases = new ArrayList<>();
             if (meta != null) {
@@ -165,9 +170,14 @@ final class JavaPsiMetaTagReader {
                 attributes.add(new TagAttribute(annMethod.getName(), attrType, defaultValue, attrAliases));
             }
 
-            TagType built = new TagType(id, name, aliases, description, targets, repeatable, deprecatedReason, attributes);
-            cache.put(id, built);
-            return built;
+            try {
+                TagType built = new TagType(
+                        id, name, aliases, description, targets, repeatable, deprecatedReason, attributes);
+                cache.put(id, built);
+                return built;
+            } catch (IllegalArgumentException ignored) {
+                return null;
+            }
         } finally {
             visiting.remove(type);
         }
@@ -231,7 +241,7 @@ final class JavaPsiMetaTagReader {
         if (PsiTypes.doubleType().equals(psiType)) {
             return AttributeType.of(AttributeType.Kind.DOUBLE);
         }
-        if (psiType.equalsToText("java.lang.String")) {
+        if (psiType.equalsToText("java.lang.String") || psiType.equalsToText("String")) {
             return AttributeType.of(AttributeType.Kind.STRING);
         }
         if (psiType instanceof PsiArrayType arrayType) {
@@ -241,7 +251,14 @@ final class JavaPsiMetaTagReader {
         if (psiType instanceof PsiClassType classType) {
             PsiClass resolved = classType.resolve();
             if (resolved == null) {
+                PsiClassType raw = classType.rawType();
+                if (raw.equalsToText("java.lang.Class") || raw.equalsToText("Class")) {
+                    return AttributeType.of(AttributeType.Kind.CLASS);
+                }
                 return null;
+            }
+            if ("java.lang.String".equals(resolved.getQualifiedName())) {
+                return AttributeType.of(AttributeType.Kind.STRING);
             }
             if ("java.lang.Class".equals(resolved.getQualifiedName())) {
                 return AttributeType.of(AttributeType.Kind.CLASS);
@@ -310,7 +327,7 @@ final class JavaPsiMetaTagReader {
         return aliases;
     }
 
-    private static @NotNull String classId(@NotNull PsiClass psiClass) {
+    static @NotNull String classId(@NotNull PsiClass psiClass) {
         String jvm = ClassUtil.getJVMClassName(psiClass);
         if (jvm != null) {
             return jvm;

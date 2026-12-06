@@ -9,6 +9,8 @@ import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import org.junit.jupiter.api.Test;
@@ -219,5 +221,33 @@ class GherkinLanguageTest {
                 .containsExactly(NodeKind.FILE, NodeKind.FEATURE, NodeKind.SCENARIO, NodeKind.STEP);
         assertThat(tree.tokenAt(text.length()).kind()).isEqualTo(TokenKind.NEWLINE);
         assertThat(GherkinLanguage.standard().parse("").tokenAt(0)).isNull();
+    }
+
+    @Test
+    void reportsAmbiguousMetaTagsAsProblemsWithoutThrowing() {
+        TagType firstOwner = new TagType("a.Owner", "Owner", List.of(), "", List.of(MetaTarget.values()),
+                false, "", List.of());
+        TagType secondOwner = new TagType("b.Owner", "Owner", List.of(), "", List.of(MetaTarget.values()),
+                false, "", List.of());
+        GherkinVocabulary vocabulary = GherkinVocabulary.builder().tagTypes(List.of(firstOwner, secondOwner)).build();
+        GherkinLanguage language = GherkinLanguage.builder().vocabulary(vocabulary).build();
+
+        String ambiguousText = """
+                # extended: true
+                @Owner
+                Feature: F
+                  Scenario: S
+                    Given a step
+                """;
+        List<Diagnostic> diagnostics = language.diagnostics(language.parse(ambiguousText));
+        assertThat(diagnostics).singleElement().satisfies(diag -> {
+            assertThat(diag.problem()).isEqualTo(Problem.META_TAG_AMBIGUOUS);
+            assertThat(diag.severity()).isEqualTo(Diagnostic.Severity.ERROR);
+            assertThat(diag.arguments()).containsEntry("tag", "Owner").containsEntry("types", "a.Owner,b.Owner");
+            assertThat(diag.message()).contains("a.Owner, b.Owner");
+        });
+
+        String cleanText = "Feature: Clean\n  Scenario: S\n    Given a step\n";
+        assertThat(language.diagnostics(language.parse(cleanText))).isEmpty();
     }
 }
