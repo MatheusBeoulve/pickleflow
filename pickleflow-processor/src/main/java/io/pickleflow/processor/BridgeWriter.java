@@ -1,5 +1,7 @@
 package io.pickleflow.processor;
 
+import com.palantir.javapoet.AnnotationSpec;
+import com.palantir.javapoet.ArrayTypeName;
 import com.palantir.javapoet.ClassName;
 import com.palantir.javapoet.CodeBlock;
 import com.palantir.javapoet.FieldSpec;
@@ -10,22 +12,43 @@ import com.palantir.javapoet.TypeName;
 import com.palantir.javapoet.TypeSpec;
 import com.palantir.javapoet.WildcardTypeName;
 import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.processor.GlueReader.Conversion;
+import io.pickleflow.processor.GlueReader.Converter;
+import io.pickleflow.processor.GlueReader.DocConversion;
+import io.pickleflow.processor.GlueReader.GlueStep;
+import io.pickleflow.processor.GlueReader.TableConversion;
+import org.jspecify.annotations.Nullable;
 
 import javax.lang.model.element.Element;
+import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.PackageElement;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.TypeMirror;
+import javax.lang.model.util.Types;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 
 /**
- * Writes the bridge of a glue class: a public class in the glue's package whose static methods take a step's
- * captured values as text, convert them, and call the step method on the glue object of the lifetime they are given.
- * Glue methods and classes may be package-private; only the bridge is public.
+ * Writes the bridge of a glue class: a public class in the glue's package whose static methods call its step methods,
+ * converting a step's captured values (given as text) and its table or DocString, and its converter methods, for the
+ * bridges of other glue. Each runs on the glue object of the lifetime it is given. Glue methods and classes may be
+ * package-private; only the bridge is public.
  */
 final class BridgeWriter {
 
-    private BridgeWriter() {}
+    private static final ClassName DATA_TABLE = ClassName.bestGuess(GlueReader.DATA_TABLE);
+    private static final ClassName DOC_STRING = ClassName.bestGuess(GlueReader.DOC_STRING);
+
+    private final Types types;
+
+    BridgeWriter(Types types) {
+        this.types = types;
+    }
 
     /**
      * @param owner the glue class
@@ -43,16 +66,18 @@ final class BridgeWriter {
     }
 
     /**
-     * @param owner the glue class
-     * @param steps its step definitions
+     * @param owner      the glue class
+     * @param steps      its step definitions
+     * @param converters its converters
      * @return the bridge's source
      */
-    static JavaFile write(TypeElement owner, List<GlueReader.GlueStep> steps) {
+    JavaFile write(TypeElement owner, List<GlueStep> steps, List<Converter> converters) {
         ClassName bridge = bridgeName(owner);
         ClassName glue = ClassName.get(owner);
         TypeSpec.Builder type = TypeSpec.classBuilder(bridge)
                 .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addJavadoc("Calls the step methods of {@link $T}, for the specifications PickleFlow generates.\n", glue)
+                .addJavadoc("Calls the glue methods of {@link $T}, for the specifications PickleFlow generates.\n",
+                        glue)
                 .addOriginatingElement(owner)
                 .addField(FieldSpec.builder(ParameterizedTypeName.get(ClassName.get(Class.class),
                                 WildcardTypeName.subtypeOf(Object.class)), "GLUE",
@@ -61,8 +86,42 @@ final class BridgeWriter {
                         .initializer("$T.class", glue)
                         .build())
                 .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
-        for (GlueReader.GlueStep step : steps) {
-            type.addMethod(method(glue, step));
+        for (Converter converter : converters) {
+            type.addMethod(converter(glue, converter));
+        }
+        boolean parameterTypes = false;
+        for (GlueStep step : steps) {
+            if (step.needsParameterTypes()) {
+                parameterTypes = true;
+                type.addField(FieldSpec.builder(ArrayTypeName.of(Type.class), typesField(step),
+                                Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
+                        .initializer("parameterTypes($T.class, $S$L)", glue, step.method().getSimpleName(),
+                                erasures(step.method()))
+                        .build());
+            }
+            switch (step.block()) {
+                case NONE -> type.addMethod(step(glue, step, null));
+                case DATA_TABLE -> type.addMethod(step(glue, step, DATA_TABLE));
+                case DOC_STRING -> type.addMethod(step(glue, step, DOC_STRING));
+                case ANY -> type.addMethod(step(glue, step, DATA_TABLE)).addMethod(step(glue, step, DOC_STRING));
+            }
+        }
+        if (parameterTypes) {
+            type.addMethod(MethodSpec.methodBuilder("parameterTypes")
+                    .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                    .returns(ArrayTypeName.of(Type.class))
+                    .addParameter(ParameterizedTypeName.get(ClassName.get(Class.class),
+                            WildcardTypeName.subtypeOf(Object.class)), "owner")
+                    .addParameter(String.class, "name")
+                    .addParameter(ArrayTypeName.of(ParameterizedTypeName.get(ClassName.get(Class.class),
+                            WildcardTypeName.subtypeOf(Object.class))), "parameters")
+                    .varargs()
+                    .beginControlFlow("try")
+                    .addStatement("return owner.getDeclaredMethod(name, parameters).getGenericParameterTypes()")
+                    .nextControlFlow("catch ($T e)", NoSuchMethodException.class)
+                    .addStatement("throw new $T(e)", IllegalStateException.class)
+                    .endControlFlow()
+                    .build());
         }
         return JavaFile.builder(bridge.packageName(), type.build())
                 .addFileComment("Generated by PickleFlow; do not edit.")
@@ -70,29 +129,106 @@ final class BridgeWriter {
                 .build();
     }
 
-    private static MethodSpec method(ClassName glue, GlueReader.GlueStep step) {
+    // ------------------------------------------------------------------------------------------------
+    // Converters
+    // ------------------------------------------------------------------------------------------------
+
+    private MethodSpec converter(ClassName glue, Converter converter) {
+        MethodSpec.Builder method = MethodSpec.methodBuilder(converter.bridgeMethod())
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+                .addException(Throwable.class)
+                .returns(typeName(converter.type()))
+                .addParameter(Lifetime.class, "lifetime");
+        String argument = switch (converter.kind()) {
+            case PARAMETER_TYPE -> {
+                method.addParameter(String.class, "value");
+                yield "value";
+            }
+            case DATA_TABLE_TYPE -> {
+                method.addParameter(DATA_TABLE, "table");
+                yield "table";
+            }
+            case DOC_STRING_TYPE -> {
+                method.addParameter(String.class, "body");
+                yield "body";
+            }
+            case DEFAULT -> {
+                method.addParameter(Object.class, "from").addParameter(Type.class, "to");
+                yield "from, to";
+            }
+        };
+        String name = converter.method().getSimpleName().toString();
+        if (converter.isStatic()) {
+            method.addStatement("return $T.$N($L)", glue, name, argument);
+        } else {
+            method.addStatement("return lifetime.getInstance($T.class).$N($L)", glue, name, argument);
+        }
+        return method.build();
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Steps
+    // ------------------------------------------------------------------------------------------------
+
+    /** The bridge method of {@code step} taking {@code block}, the table or DocString class, or nothing. */
+    private MethodSpec step(ClassName glue, GlueStep step, @Nullable ClassName block) {
         MethodSpec.Builder method = MethodSpec.methodBuilder(step.bridgeMethod())
                 .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
                 .addException(Throwable.class)
                 .addParameter(Lifetime.class, "lifetime");
+        List<? extends VariableElement> parameters = step.method().getParameters();
         List<CodeBlock> arguments = new ArrayList<>();
+        boolean unchecked = false;
         for (int i = 0; i < step.conversions().size(); i++) {
-            String name = "value" + i;
-            method.addParameter(String.class, name);
-            arguments.add(CodeBlock.of("$L", step.conversions().get(i).apply(name)));
+            String value = "value" + i;
+            method.addParameter(String.class, value);
+            Conversion conversion = step.conversions().get(i);
+            TypeMirror type = parameters.get(i).asType();
+            unchecked |= conversion instanceof Conversion.Defaulted;
+            arguments.add(switch (conversion) {
+                case Conversion.Raw raw -> CodeBlock.of("$N", value);
+                case Conversion.Parsed parsed -> CodeBlock.of("$L($N)", parsed.call(), value);
+                case Conversion.Converted converted -> CodeBlock.of("$T.$N(lifetime, $N)",
+                        bridgeName(converted.converter().owner()), converted.converter().bridgeMethod(), value);
+                case Conversion.Defaulted defaulted -> defaulted(defaulted.converter(), CodeBlock.of("$N", value),
+                        type, step, defaulted.parameter());
+            });
         }
-        switch (step.block()) {
-            case DATA_TABLE -> {
-                method.addParameter(ClassName.bestGuess(GlueReader.DATA_TABLE), "table");
-                arguments.add(CodeBlock.of("table"));
+        if (block != null) {
+            int last = parameters.size() - 1;
+            TypeMirror type = parameters.get(last).asType();
+            if (block.equals(DATA_TABLE)) {
+                method.addParameter(DATA_TABLE, "table");
+                TableConversion table = step.table();
+                Converter converter = table != null ? table.converter() : null;
+                Converter defaultConverter = table != null ? table.defaultConverter() : null;
+                CodeBlock source = table != null && table.transpose() ? CodeBlock.of("table.transpose()")
+                        : CodeBlock.of("table");
+                if (converter != null) {
+                    arguments.add(CodeBlock.of("$T.$N(lifetime, $L)", bridgeName(converter.owner()),
+                            converter.bridgeMethod(), source));
+                } else if (defaultConverter != null) {
+                    unchecked = true;
+                    arguments.add(defaulted(defaultConverter, source, type, step, last));
+                } else {
+                    arguments.add(source);
+                }
+            } else {
+                method.addParameter(DOC_STRING, "docString");
+                DocConversion docString = step.docString();
+                if (docString == null || docString.asIs()) {
+                    arguments.add(CodeBlock.of("docString"));
+                } else {
+                    unchecked |= docString.defaultConverter() != null;
+                    method.addCode(docStringConversion(docString, type, step, last));
+                    arguments.add(CodeBlock.of("converted"));
+                }
             }
-            case DOC_STRING -> {
-                method.addParameter(ClassName.bestGuess(GlueReader.DOC_STRING), "docString");
-                arguments.add(CodeBlock.of("docString"));
-            }
-            case NONE -> {
-                // nothing after the captures
-            }
+        }
+        if (unchecked) {
+            method.addAnnotation(AnnotationSpec.builder(SuppressWarnings.class)
+                    .addMember("value", "$S", "unchecked")
+                    .build());
         }
         CodeBlock call = CodeBlock.join(arguments, ", ");
         String name = step.method().getSimpleName().toString();
@@ -101,6 +237,69 @@ final class BridgeWriter {
         } else {
             method.addStatement("lifetime.getInstance($T.class).$N($L)", glue, name, call);
         }
-        return method.returns(TypeName.VOID).build();
+        return method.build();
+    }
+
+    /**
+     * Declares {@code converted}: the DocString's body through the {@code @DocStringType} of its content type, else
+     * the DocString through the default converter, else an {@link IllegalArgumentException}.
+     */
+    private CodeBlock docStringConversion(DocConversion docString, TypeMirror type, GlueStep step, int parameter) {
+        CodeBlock.Builder code = CodeBlock.builder().addStatement("$T converted", typeName(type));
+        Converter defaultConverter = docString.defaultConverter();
+        if (docString.converters().isEmpty()) {
+            return code.addStatement("converted = $L", defaulted(Objects.requireNonNull(defaultConverter),
+                    CodeBlock.of("docString"), type, step, parameter)).build();
+        }
+        code.addStatement("$T contentType = docString.contentType() == null ? \"\" : "
+                + "docString.contentType().strip()", String.class);
+        boolean first = true;
+        for (Converter converter : docString.converters()) {
+            CodeBlock condition = converter.contentTypes().isEmpty() ? CodeBlock.of("contentType.isEmpty()")
+                    : CodeBlock.join(converter.contentTypes().stream()
+                    .map(contentType -> CodeBlock.of("contentType.equalsIgnoreCase($S)", contentType))
+                    .toList(), " || ");
+            if (first) {
+                code.beginControlFlow("if ($L)", condition);
+                first = false;
+            } else {
+                code.nextControlFlow("else if ($L)", condition);
+            }
+            code.addStatement("converted = $T.$N(lifetime, docString.content())", bridgeName(converter.owner()),
+                    converter.bridgeMethod());
+        }
+        code.nextControlFlow("else");
+        if (defaultConverter != null) {
+            code.addStatement("converted = $L",
+                    defaulted(defaultConverter, CodeBlock.of("docString"), type, step, parameter));
+        } else {
+            code.addStatement("throw new $T($S + contentType + $S)", IllegalArgumentException.class,
+                    "no @DocStringType converts a DocString of type '", "' into " + type);
+        }
+        return code.endControlFlow().build();
+    }
+
+    /** {@code from} through the default converter into the step method's parameter {@code parameter}. */
+    private CodeBlock defaulted(Converter converter, CodeBlock from, TypeMirror type, GlueStep step, int parameter) {
+        return CodeBlock.of("($T) $T.$N(lifetime, $L, $N[$L])", typeName(type), bridgeName(converter.owner()),
+                converter.bridgeMethod(), from, typesField(step), parameter);
+    }
+
+    private static String typesField(GlueStep step) {
+        return step.bridgeMethod().toUpperCase(Locale.ROOT) + "_TYPES";
+    }
+
+    /** The class literals of {@code method}'s parameter types, erased, each after a comma. */
+    private CodeBlock erasures(ExecutableElement method) {
+        CodeBlock.Builder code = CodeBlock.builder();
+        for (VariableElement parameter : method.getParameters()) {
+            code.add(", $T.class", TypeName.get(types.erasure(parameter.asType())));
+        }
+        return code.build();
+    }
+
+    /** The name generated code writes {@code type} with: erased when it holds a type variable it cannot write. */
+    private TypeName typeName(TypeMirror type) {
+        return TypeName.get(GlueReader.hasTypeVariable(type) ? types.erasure(type) : type);
     }
 }

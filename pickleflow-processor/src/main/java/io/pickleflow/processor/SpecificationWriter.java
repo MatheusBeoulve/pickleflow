@@ -58,16 +58,19 @@ final class SpecificationWriter {
      * What a feature file generated.
      *
      * @param file    the specification
-     * @param glue    the glue classes it registers: those of the instance step methods its steps run
-     * @param bridged the glue classes whose bridges its steps call
+     * @param glue    the glue classes it registers: those of the instance methods its steps run, converters included
+     * @param bridged the glue classes whose bridges its steps call, the converters' included
      */
     record Written(JavaFile file, Set<TypeElement> glue, Set<TypeElement> bridged) {}
 
-    /** A step two definitions match; the file is not generated. */
-    static final class AmbiguousStep extends Exception {
+    /**
+     * A step that cannot run as written, located in its feature file: more than one step definition matches it, or its
+     * definition cannot take its table or DocString. The file is not generated.
+     */
+    static final class StepError extends Exception {
         private static final long serialVersionUID = 1L;
 
-        AmbiguousStep(String message) {
+        StepError(String message) {
             super(message, null, false, false);
         }
     }
@@ -108,10 +111,10 @@ final class SpecificationWriter {
      * @param matcher  matches its steps to the step definitions
      * @param steps    the step definitions, by {@link StepType#id()}
      * @return the specification, and the glue classes its steps run on
-     * @throws AmbiguousStep if a step, an outline's row included, matches more than one step definition
+     * @throws StepError if a step, an outline's row included, cannot run as written
      */
     static Written write(String path, URI uri, ClassName name, List<Feature> features, StepMatcher matcher,
-                         Map<String, GlueReader.GlueStep> steps) throws AmbiguousStep {
+                         Map<String, GlueReader.GlueStep> steps) throws StepError {
         SpecificationWriter writer = new SpecificationWriter(path, name, matcher, steps);
         List<CodeBlock> roots = new ArrayList<>();
         for (Feature feature : features) {
@@ -161,7 +164,7 @@ final class SpecificationWriter {
     // Containers
     // ------------------------------------------------------------------------------------------------
 
-    private CodeBlock feature(Feature feature) throws AmbiguousStep {
+    private CodeBlock feature(Feature feature) throws StepError {
         List<Tag> tags = feature.tags();
         List<CodeBlock> children = new ArrayList<>();
         for (Scenario scenario : feature.scenarios()) {
@@ -175,7 +178,7 @@ final class SpecificationWriter {
     }
 
     private CodeBlock rule(Rule rule, List<Tag> featureTags, @Nullable Background featureBackground)
-            throws AmbiguousStep {
+            throws StepError {
         List<Tag> tags = concat(featureTags, rule.tags());
         List<CodeBlock> children = new ArrayList<>();
         for (Scenario scenario : rule.scenarios()) {
@@ -187,7 +190,7 @@ final class SpecificationWriter {
 
     private CodeBlock scenarioOrOutline(Scenario scenario, List<Tag> enclosingTags,
                                         @Nullable Background featureBackground, @Nullable Background ruleBackground)
-            throws AmbiguousStep {
+            throws StepError {
         if (!scenario.isOutline()) {
             return scenario(scenario, enclosingTags, featureBackground, ruleBackground);
         }
@@ -209,7 +212,7 @@ final class SpecificationWriter {
 
     /** A scenario, or a row of an outline, whose tags hold the outline's and the Examples'. */
     private CodeBlock scenario(Scenario scenario, List<Tag> enclosingTags, @Nullable Background featureBackground,
-                               @Nullable Background ruleBackground) throws AmbiguousStep {
+                               @Nullable Background ruleBackground) throws StepError {
         List<Tag> tags = concat(enclosingTags, scenario.tags());
         List<CodeBlock> children = new ArrayList<>();
         for (Background background : backgrounds(featureBackground, ruleBackground)) {
@@ -250,7 +253,7 @@ final class SpecificationWriter {
 
     /** Adds the leaves of {@code stepNodes}, run in {@code scenario}, their keywords continuing as Gherkin says. */
     private void steps(List<StepNode> stepNodes, Scenario scenario, List<Tag> tags, List<CodeBlock> leaves)
-            throws AmbiguousStep {
+            throws StepError {
         StepKeyword effective = null;
         for (StepNode step : stepNodes) {
             StepKeyword keyword = step.keyword();
@@ -264,7 +267,7 @@ final class SpecificationWriter {
     }
 
     private CodeBlock leaf(StepNode step, @Nullable StepKeyword keyword, Scenario scenario, List<Tag> tags)
-            throws AmbiguousStep {
+            throws StepError {
         String keywordText = step.rawKeyword() != null ? step.rawKeyword().strip() : step.keyword().getValue();
         String name = keywordText + " " + step.text();
         StepMatcher.Match match = match(step, keyword);
@@ -279,18 +282,20 @@ final class SpecificationWriter {
             if (!glueStep.isStatic()) {
                 glue.add(glueStep.owner());
             }
+            for (GlueReader.Converter converter : glueStep.converters()) {
+                bridged.add(converter.owner());
+                if (!converter.isStatic()) {
+                    glue.add(converter.owner());
+                }
+            }
             List<CodeBlock> arguments = new ArrayList<>();
             arguments.add(CodeBlock.of("lifetime"));
             for (StepMatcher.Argument argument : match.arguments()) {
                 String value = argument.valueIn(step.text());
                 arguments.add(value == null ? CodeBlock.of("null") : resolved(value));
             }
-            switch (glueStep.block()) {
-                case DATA_TABLE -> arguments.add(table(step.dataTable()));
-                case DOC_STRING -> arguments.add(docString(step.docString()));
-                case NONE -> {
-                    // no table or DocString
-                }
+            if (glueStep.block() != GlueReader.Block.NONE) {
+                arguments.add(block(step, glueStep));
             }
             action = CodeBlock.of("lifetime -> $T.$N($L)", BridgeWriter.bridgeName(glueStep.owner()),
                     glueStep.bridgeMethod(), CodeBlock.join(arguments, ", "));
@@ -311,7 +316,7 @@ final class SpecificationWriter {
      * The step definition {@code step} runs: the one its text matches, else, of several, the one taking what follows
      * the step (a table, a DocString or nothing); {@code null} when none matches.
      */
-    private StepMatcher.@Nullable Match match(StepNode step, @Nullable StepKeyword keyword) throws AmbiguousStep {
+    private StepMatcher.@Nullable Match match(StepNode step, @Nullable StepKeyword keyword) throws StepError {
         List<StepMatcher.Match> matches = matcher.match(keyword, step.text(), 0);
         if (matches.size() > 1) {
             StepType.Argument found = step.dataTable() != null ? StepType.Argument.DATA_TABLE
@@ -320,7 +325,7 @@ final class SpecificationWriter {
                     .filter(candidate -> candidate.stepType().argument() == found)
                     .toList();
             if (taking.size() != 1) {
-                throw new AmbiguousStep(path + ":" + step.line() + ": step '" + step.text()
+                throw new StepError(path + ":" + step.line() + ": step '" + step.text()
                         + "' matches more than one step definition: " + String.join(", ", matches.stream()
                         .map(candidate -> candidate.stepType().pattern()).toList()));
             }
@@ -329,14 +334,32 @@ final class SpecificationWriter {
         return matches.isEmpty() ? null : matches.get(0);
     }
 
+    /** The table or DocString {@code step} passes {@code glueStep}, which takes one. */
+    private CodeBlock block(StepNode step, GlueReader.GlueStep glueStep) throws StepError {
+        DataTable table = step.dataTable();
+        DocString docString = step.docString();
+        GlueReader.DocConversion conversion = glueStep.docString();
+        if (table != null && glueStep.table() != null) {
+            return table(table);
+        }
+        if (docString != null && conversion != null) {
+            if (!conversion.converts(docString.contentType())) {
+                throw new StepError(path + ":" + step.line() + ": step '" + step.text() + "' gives a DocString of "
+                        + "type '" + Objects.requireNonNullElse(docString.contentType(), "") + "', which no "
+                        + "@DocStringType of its definition converts");
+            }
+            return docString(docString);
+        }
+        throw new StepError(path + ":" + step.line() + ": step '" + step.text() + "' needs "
+                + (glueStep.block() == GlueReader.Block.DATA_TABLE ? "a table"
+                : glueStep.block() == GlueReader.Block.DOC_STRING ? "a DocString" : "a table or a DocString"));
+    }
+
     private static CodeBlock resolved(String raw) {
         return CodeBlock.of("resolved(lifetime, $S)", raw);
     }
 
-    private static CodeBlock table(@Nullable DataTable table) {
-        if (table == null) {
-            return CodeBlock.of("null");
-        }
+    private static CodeBlock table(DataTable table) {
         List<CodeBlock> rows = new ArrayList<>();
         for (List<String> row : table.rows()) {
             rows.add(CodeBlock.of("$T.of($L)", List.class,
@@ -345,10 +368,7 @@ final class SpecificationWriter {
         return CodeBlock.of("$T.of($T.of($L))", DataTable.class, List.class, CodeBlock.join(rows, ", "));
     }
 
-    private static CodeBlock docString(@Nullable DocString docString) {
-        if (docString == null) {
-            return CodeBlock.of("null");
-        }
+    private static CodeBlock docString(DocString docString) {
         return CodeBlock.of("new $T($S, $L, $S)", DocString.class, docString.contentType(),
                 resolved(docString.content()), docString.delimiter());
     }

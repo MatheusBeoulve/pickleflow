@@ -16,69 +16,111 @@ import javax.lang.model.element.Modifier;
 import javax.lang.model.element.NestingKind;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.ArrayType;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.PrimitiveType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
+import javax.lang.model.type.WildcardType;
 import javax.lang.model.util.ElementFilter;
 import javax.lang.model.util.Elements;
+import javax.lang.model.util.Types;
 import javax.tools.Diagnostic;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 /**
- * Reads the step definitions of a compilation's sources: methods annotated with {@code @Step}, {@code @Given},
- * {@code @When}, {@code @Then}, or another annotation composing {@code @Step}, whose {@code @AliasFor} attributes
- * override the {@code @Step} attributes they name when given another value than their default.
+ * Reads the glue of a compilation's sources: step definitions, methods annotated with {@code @Step}, {@code @Given},
+ * {@code @When}, {@code @Then}, or another annotation composing {@code @Step} (whose {@code @AliasFor} attributes
+ * override the {@code @Step} attributes they name when given another value than their default); and the converters
+ * their arguments go through, {@code @ParameterType}, {@code @DataTableType}, {@code @DocStringType} and
+ * {@code @DefaultConverter} methods. Glue that cannot be called is reported on its method.
  */
 final class GlueReader {
 
     static final String STEP = "io.pickleflow.glue.annotation.api.Step";
+    static final String PARAMETER_TYPE = "io.pickleflow.glue.annotation.api.ParameterType";
+    static final String DATA_TABLE_TYPE = "io.pickleflow.glue.annotation.api.DataTableType";
+    static final String DOC_STRING_TYPE = "io.pickleflow.glue.annotation.api.DocStringType";
+    static final String DEFAULT_CONVERTER = "io.pickleflow.glue.annotation.api.DefaultConverter";
+    static final String TRANSPOSE = "io.pickleflow.glue.annotation.api.Transpose";
     static final String ALIAS_FOR = "io.pickleflow.annotation.api.AliasFor";
     static final String DATA_TABLE = "io.pickleflow.gherkin.model.DataTable";
     static final String DOC_STRING = "io.pickleflow.gherkin.model.DocString";
 
-    /** How a captured value becomes a step method's argument. */
-    enum Conversion {
-        /** The value as it is. */
-        STRING(null),
-        INT("Integer.parseInt"),
-        INTEGER("Integer.valueOf"),
-        BYTE("Byte.parseByte"),
-        BYTE_OBJECT("Byte.valueOf"),
-        SHORT("Short.parseShort"),
-        SHORT_OBJECT("Short.valueOf"),
-        LONG("Long.parseLong"),
-        LONG_OBJECT("Long.valueOf"),
-        FLOAT("Float.parseFloat"),
-        FLOAT_OBJECT("Float.valueOf"),
-        DOUBLE("Double.parseDouble"),
-        DOUBLE_OBJECT("Double.valueOf"),
-        BIG_INTEGER("new java.math.BigInteger"),
-        BIG_DECIMAL("new java.math.BigDecimal");
+    /** What a converter method converts. */
+    enum ConverterKind { PARAMETER_TYPE, DATA_TABLE_TYPE, DOC_STRING_TYPE, DEFAULT }
 
-        private final @Nullable String call;
+    /**
+     * A converter method.
+     *
+     * @param owner        its glue class
+     * @param method       the method
+     * @param kind         what it converts
+     * @param bridgeMethod the name of the bridge method calling it
+     * @param type         the type it converts into: what it returns
+     * @param contentTypes for a {@code @DocStringType}, the DocString content types it converts, lower case; empty
+     *                     for those written without one
+     */
+    record Converter(TypeElement owner, ExecutableElement method, ConverterKind kind, String bridgeMethod,
+                     TypeMirror type, List<String> contentTypes) {
 
-        Conversion(@Nullable String call) {
-            this.call = call;
+        boolean isStatic() {
+            return method.getModifiers().contains(Modifier.STATIC);
         }
 
-        /**
-         * @param value an expression of a {@link String}
-         * @return an expression of the converted value
-         */
-        String apply(String value) {
-            return call == null ? value : call + "(" + value + ")";
+        /** Whether this {@code @DocStringType} converts a DocString of {@code contentType}. */
+        boolean converts(@Nullable String contentType) {
+            String type = contentType == null ? "" : contentType.strip().toLowerCase(Locale.ROOT);
+            return contentTypes.isEmpty() ? type.isEmpty() : contentTypes.contains(type);
         }
     }
 
+    /** How a captured value becomes a step method's argument. */
+    sealed interface Conversion {
+        /** The value as it is. */
+        record Raw() implements Conversion {}
+
+        /** A built-in parameter type's value, parsed: {@code call} applied to it, such as {@code Integer.parseInt}. */
+        record Parsed(String call) implements Conversion {}
+
+        /** Through a {@code @ParameterType} method. */
+        record Converted(Converter converter) implements Conversion {}
+
+        /** Through the {@code @DefaultConverter}, into the type of the step method's parameter {@code parameter}. */
+        record Defaulted(Converter converter, int parameter) implements Conversion {}
+    }
+
     /** What the step method takes after its captures. */
-    enum Block { NONE, DATA_TABLE, DOC_STRING }
+    enum Block { NONE, DATA_TABLE, DOC_STRING, ANY }
+
+    /**
+     * How a table becomes the trailing argument: transposed first when it says so, then through {@code converter}, else
+     * through {@code defaultConverter}, else as it is.
+     */
+    record TableConversion(boolean transpose, @Nullable Converter converter, @Nullable Converter defaultConverter) {}
+
+    /**
+     * How a DocString becomes the trailing argument: as it is, or its body through the first of {@code converters}
+     * converting its content type, else through {@code defaultConverter}, the DocString itself given to it.
+     */
+    record DocConversion(boolean asIs, List<Converter> converters, @Nullable Converter defaultConverter) {
+
+        /** Whether a DocString of {@code contentType} can become the argument. */
+        boolean converts(@Nullable String contentType) {
+            return asIs || defaultConverter != null
+                    || converters.stream().anyMatch(converter -> converter.converts(contentType));
+        }
+    }
 
     /**
      * A step definition: one binding of a glue method, as the vocabulary and the generated code see it.
@@ -88,40 +130,89 @@ final class GlueReader {
      * @param stepType     the step definition, its id unique in the compilation
      * @param conversions  how each capture becomes its argument, in order
      * @param block        what the method takes after its captures
+     * @param table        how a table becomes that argument, when it takes one
+     * @param docString    how a DocString becomes that argument, when it takes one
      * @param bridgeMethod the name of the bridge method calling it
      */
     record GlueStep(TypeElement owner, ExecutableElement method, StepType stepType, List<Conversion> conversions,
-                    Block block, String bridgeMethod) {
+                    Block block, @Nullable TableConversion table, @Nullable DocConversion docString,
+                    String bridgeMethod) {
 
         boolean isStatic() {
             return method.getModifiers().contains(Modifier.STATIC);
         }
-    }
 
-    private static final Map<String, Map<String, Conversion>> BY_PARAMETER_TYPE = Map.of(
-            "int", Map.of("int", Conversion.INT, "java.lang.Integer", Conversion.INTEGER),
-            "byte", Map.of("byte", Conversion.BYTE, "java.lang.Byte", Conversion.BYTE_OBJECT),
-            "short", Map.of("short", Conversion.SHORT, "java.lang.Short", Conversion.SHORT_OBJECT),
-            "long", Map.of("long", Conversion.LONG, "java.lang.Long", Conversion.LONG_OBJECT),
-            "float", Map.of("float", Conversion.FLOAT, "java.lang.Float", Conversion.FLOAT_OBJECT),
-            "double", Map.of("double", Conversion.DOUBLE, "java.lang.Double", Conversion.DOUBLE_OBJECT),
-            "BigInteger", Map.of("java.math.BigInteger", Conversion.BIG_INTEGER),
-            "BigDecimal", Map.of("java.math.BigDecimal", Conversion.BIG_DECIMAL));
+        /** The converters it may call. */
+        List<Converter> converters() {
+            Set<Converter> converters = new LinkedHashSet<>();
+            for (Conversion conversion : conversions) {
+                if (conversion instanceof Conversion.Converted converted) {
+                    converters.add(converted.converter());
+                } else if (conversion instanceof Conversion.Defaulted defaulted) {
+                    converters.add(defaulted.converter());
+                }
+            }
+            if (table != null) {
+                addIfPresent(converters, table.converter());
+                addIfPresent(converters, table.defaultConverter());
+            }
+            if (docString != null) {
+                converters.addAll(docString.converters());
+                addIfPresent(converters, docString.defaultConverter());
+            }
+            return List.copyOf(converters);
+        }
 
-    private final Elements elements;
-    private final Messager messager;
-    private final List<ParameterTypeSchema> parameterTypes;
-    private final Map<String, Boolean> carriers = new HashMap<>();
-    private boolean failed;
+        /** Whether it needs its method's generic parameter types, for the default converter. */
+        boolean needsParameterTypes() {
+            return conversions.stream().anyMatch(Conversion.Defaulted.class::isInstance)
+                    || (table != null && table.converter() == null && table.defaultConverter() != null)
+                    || (docString != null && docString.defaultConverter() != null);
+        }
 
-    GlueReader(Elements elements, Messager messager, List<ParameterTypeSchema> parameterTypes) {
-        this.elements = elements;
-        this.messager = messager;
-        this.parameterTypes = parameterTypes;
+        private static void addIfPresent(Set<Converter> converters, @Nullable Converter converter) {
+            if (converter != null) {
+                converters.add(converter);
+            }
+        }
     }
 
     /**
-     * @return whether a step definition had an error, reported on its method
+     * The glue of a compilation.
+     *
+     * @param steps          the step definitions, ordered by their glue class's name, then as declared
+     * @param converters     the converters, in the same order
+     * @param parameterTypes every parameter type steps may use: the built-in ones, replaced by those declared
+     * @param docStringTypes the DocString content types the {@code @DocStringType}s convert
+     */
+    record Glue(List<GlueStep> steps, List<Converter> converters, List<ParameterTypeSchema> parameterTypes,
+                List<String> docStringTypes) {}
+
+    private static final Map<String, Map<String, String>> PARSERS = Map.of(
+            "int", Map.of("int", "Integer.parseInt", "java.lang.Integer", "Integer.valueOf"),
+            "byte", Map.of("byte", "Byte.parseByte", "java.lang.Byte", "Byte.valueOf"),
+            "short", Map.of("short", "Short.parseShort", "java.lang.Short", "Short.valueOf"),
+            "long", Map.of("long", "Long.parseLong", "java.lang.Long", "Long.valueOf"),
+            "float", Map.of("float", "Float.parseFloat", "java.lang.Float", "Float.valueOf"),
+            "double", Map.of("double", "Double.parseDouble", "java.lang.Double", "Double.valueOf"),
+            "BigInteger", Map.of("java.math.BigInteger", "new java.math.BigInteger"),
+            "BigDecimal", Map.of("java.math.BigDecimal", "new java.math.BigDecimal"));
+
+    private final Elements elements;
+    private final Types types;
+    private final Messager messager;
+    private final Map<String, Boolean> carriers = new HashMap<>();
+    private final Map<TypeElement, Map<String, Integer>> bridgeNames = new HashMap<>();
+    private boolean failed;
+
+    GlueReader(Elements elements, Types types, Messager messager) {
+        this.elements = elements;
+        this.types = types;
+        this.messager = messager;
+    }
+
+    /**
+     * @return whether glue had an error, reported on its method
      */
     boolean failed() {
         return failed;
@@ -129,45 +220,188 @@ final class GlueReader {
 
     /**
      * @param round the round whose sources are read
-     * @return the step definitions, ordered by their glue class's name, then as declared
+     * @return the glue of its sources
      */
-    List<GlueStep> read(RoundEnvironment round) {
-        List<TypeElement> types = new ArrayList<>();
+    Glue read(RoundEnvironment round) {
+        List<TypeElement> glueTypes = new ArrayList<>();
         for (Element root : round.getRootElements()) {
-            collectTypes(root, types);
+            collectTypes(root, glueTypes);
         }
-        types.sort(Comparator.comparing(type -> type.getQualifiedName().toString()));
+        glueTypes.sort(Comparator.comparing(type -> type.getQualifiedName().toString()));
+
+        List<Converter> converters = new ArrayList<>();
+        Map<String, Converter> byPlaceholder = new HashMap<>();
+        Map<String, ParameterTypeSchema> parameterTypes = new LinkedHashMap<>();
+        for (ParameterTypeSchema builtIn : ParameterTypeSchema.defaults()) {
+            parameterTypes.put(builtIn.placeholder(), builtIn);
+        }
+        for (TypeElement type : glueTypes) {
+            for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
+                Converter converter = converter(type, method, converters, byPlaceholder, parameterTypes);
+                if (converter != null) {
+                    converters.add(converter);
+                }
+            }
+        }
+        List<ParameterTypeSchema> allParameterTypes = List.copyOf(parameterTypes.values());
+        Converter defaultConverter = converters.stream()
+                .filter(converter -> converter.kind() == ConverterKind.DEFAULT)
+                .findFirst()
+                .orElse(null);
+
         List<GlueStep> steps = new ArrayList<>();
-        for (TypeElement type : types) {
-            Map<String, Integer> names = new HashMap<>();
+        for (TypeElement type : glueTypes) {
             for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
                 List<Map<String, Object>> bindings = new ArrayList<>();
                 for (AnnotationMirror annotation : method.getAnnotationMirrors()) {
                     collect(annotation, bindings);
                 }
-                if (bindings.isEmpty() || !accessible(type, method)) {
+                if (bindings.isEmpty() || !callable(type, method, "step")) {
                     continue;
                 }
                 for (Map<String, Object> binding : bindings) {
-                    String name = method.getSimpleName().toString();
-                    int index = names.merge(name, 1, Integer::sum) - 1;
-                    GlueStep step = step(type, method, binding, name + "_" + index);
+                    GlueStep step = step(type, method, binding, converters, byPlaceholder, defaultConverter,
+                            allParameterTypes);
                     if (step != null) {
                         steps.add(step);
                     }
                 }
             }
         }
-        return steps;
+        Set<String> docStringTypes = new LinkedHashSet<>();
+        for (Converter converter : converters) {
+            docStringTypes.addAll(converter.contentTypes());
+        }
+        return new Glue(List.copyOf(steps), List.copyOf(converters), allParameterTypes, List.copyOf(docStringTypes));
     }
 
-    private static void collectTypes(Element element, List<TypeElement> types) {
+    private static void collectTypes(Element element, List<TypeElement> found) {
         if (element instanceof TypeElement type) {
-            types.add(type);
+            found.add(type);
             for (Element enclosed : type.getEnclosedElements()) {
-                collectTypes(enclosed, types);
+                collectTypes(enclosed, found);
             }
         }
+    }
+
+    private String bridgeName(TypeElement owner, ExecutableElement method) {
+        String name = method.getSimpleName().toString();
+        int index = bridgeNames.computeIfAbsent(owner, ignored -> new HashMap<>()).merge(name, 1, Integer::sum) - 1;
+        return name + "_" + index;
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Converters
+    // ------------------------------------------------------------------------------------------------
+
+    private @Nullable Converter converter(TypeElement owner, ExecutableElement method, List<Converter> known,
+                                          Map<String, Converter> byPlaceholder,
+                                          Map<String, ParameterTypeSchema> parameterTypes) {
+        AnnotationMirror parameterType = annotation(method, PARAMETER_TYPE);
+        AnnotationMirror dataTableType = annotation(method, DATA_TABLE_TYPE);
+        AnnotationMirror docStringType = annotation(method, DOC_STRING_TYPE);
+        AnnotationMirror defaultConverter = annotation(method, DEFAULT_CONVERTER);
+        int kinds = (parameterType != null ? 1 : 0) + (dataTableType != null ? 1 : 0)
+                + (docStringType != null ? 1 : 0) + (defaultConverter != null ? 1 : 0);
+        if (kinds == 0) {
+            return null;
+        }
+        if (kinds > 1) {
+            report(method, "a method converts one way: it cannot be more than one of @ParameterType, "
+                    + "@DataTableType, @DocStringType and @DefaultConverter");
+            return null;
+        }
+        if (!callable(owner, method, "converter")) {
+            return null;
+        }
+        TypeMirror returned = method.getReturnType();
+        if (returned.getKind() == TypeKind.VOID) {
+            report(method, "a converter returns what it converts into");
+            return null;
+        }
+        List<? extends VariableElement> parameters = method.getParameters();
+        if (parameterType != null) {
+            if (parameters.size() != 1 || !isType(parameters.get(0).asType(), "java.lang.String")) {
+                report(method, "a @ParameterType method takes the captured value, a String");
+                return null;
+            }
+            Map<String, Object> values = values(parameterType);
+            String placeholder = values.get("value") instanceof String text ? text : "";
+            Converter declared = byPlaceholder.get(placeholder);
+            if (declared != null) {
+                report(method, "parameter type " + placeholder + " is declared twice, also by "
+                        + declared.owner().getSimpleName() + "." + declared.method().getSimpleName());
+                return null;
+            }
+            ParameterTypeSchema schema;
+            try {
+                schema = new ParameterTypeSchema(placeholder, strings(values.get("regexps")),
+                        values.get("valueGroup") instanceof Integer group ? group : 0,
+                        values.get("escape") instanceof String escape ? escape : "", simpleType(returned),
+                        values.get("description") instanceof String description ? description : "");
+            } catch (IllegalArgumentException e) {
+                report(method, String.valueOf(e.getMessage()));
+                return null;
+            }
+            Converter converter = new Converter(owner, method, ConverterKind.PARAMETER_TYPE,
+                    bridgeName(owner, method), returned, List.of());
+            byPlaceholder.put(placeholder, converter);
+            parameterTypes.put(placeholder, schema);
+            return converter;
+        }
+        if (dataTableType != null) {
+            if (parameters.size() != 1 || !isType(parameters.get(0).asType(), DATA_TABLE)) {
+                report(method, "a @DataTableType method takes the DataTable");
+                return null;
+            }
+            for (Converter other : known) {
+                if (other.kind() == ConverterKind.DATA_TABLE_TYPE && types.isSameType(other.type(), returned)) {
+                    report(method, "two @DataTableType methods convert into " + returned + ", also "
+                            + other.owner().getSimpleName() + "." + other.method().getSimpleName());
+                    return null;
+                }
+            }
+            return new Converter(owner, method, ConverterKind.DATA_TABLE_TYPE, bridgeName(owner, method), returned,
+                    List.of());
+        }
+        if (docStringType != null) {
+            if (parameters.size() != 1 || !isType(parameters.get(0).asType(), "java.lang.String")) {
+                report(method, "a @DocStringType method takes the DocString's body, a String");
+                return null;
+            }
+            List<String> contentTypes = new ArrayList<>();
+            for (String contentType : strings(values(docStringType).get("value"))) {
+                String normalized = contentType.strip().toLowerCase(Locale.ROOT);
+                if (!normalized.isEmpty() && !contentTypes.contains(normalized)) {
+                    contentTypes.add(normalized);
+                }
+            }
+            for (Converter other : known) {
+                if (other.kind() == ConverterKind.DOC_STRING_TYPE && types.isSameType(other.type(), returned)
+                        && (contentTypes.isEmpty() ? other.contentTypes().isEmpty()
+                        : other.contentTypes().stream().anyMatch(contentTypes::contains))) {
+                    report(method, "two @DocStringType methods convert the same content type into " + returned
+                            + ", also " + other.owner().getSimpleName() + "." + other.method().getSimpleName());
+                    return null;
+                }
+            }
+            return new Converter(owner, method, ConverterKind.DOC_STRING_TYPE, bridgeName(owner, method), returned,
+                    List.copyOf(contentTypes));
+        }
+        if (parameters.size() != 2 || !isType(parameters.get(0).asType(), "java.lang.Object")
+                || !isType(parameters.get(1).asType(), "java.lang.reflect.Type")) {
+            report(method, "a @DefaultConverter method takes what it converts, an Object, and the "
+                    + "java.lang.reflect.Type wanted");
+            return null;
+        }
+        for (Converter other : known) {
+            if (other.kind() == ConverterKind.DEFAULT) {
+                report(method, "there is one @DefaultConverter, " + other.owner().getSimpleName() + "."
+                        + other.method().getSimpleName());
+                return null;
+            }
+        }
+        return new Converter(owner, method, ConverterKind.DEFAULT, bridgeName(owner, method), returned, List.of());
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -186,7 +420,7 @@ final class GlueReader {
                 applyAliases(type, annotation, merged);
                 bindings.add(merged);
             }
-        } else if (value(annotation, "value") instanceof List<?> list) {
+        } else if (rawValue(annotation, "value") instanceof List<?> list) {
             for (Object item : list) {
                 if (item instanceof AnnotationValue nested && nested.getValue() instanceof AnnotationMirror mirror) {
                     TypeElement nestedType = (TypeElement) mirror.getAnnotationType().asElement();
@@ -224,10 +458,9 @@ final class GlueReader {
         if (!visiting.add(type.getQualifiedName().toString())) {
             return null;
         }
-        for (AnnotationMirror annotation : type.getAnnotationMirrors()) {
-            if (((TypeElement) annotation.getAnnotationType().asElement()).getQualifiedName().contentEquals(STEP)) {
-                return values(annotation);
-            }
+        AnnotationMirror step = annotation(type, STEP);
+        if (step != null) {
+            return values(step);
         }
         Map<String, Object> nearest = null;
         int nearestDepth = Integer.MAX_VALUE;
@@ -285,11 +518,11 @@ final class GlueReader {
             if (alias == null || !given.containsKey(name)) {
                 continue;
             }
-            Object target = value(alias, "annotation");
+            Object target = values(alias).get("annotation");
             if (!(target instanceof TypeMirror targetType) || !targetType.toString().equals(STEP)) {
                 continue;
             }
-            Object targetAttribute = value(alias, "attribute");
+            Object targetAttribute = values(alias).get("attribute");
             String targetName = targetAttribute instanceof String text && !text.isEmpty() ? text : name;
             AnnotationValue defaultValue = attribute.getDefaultValue();
             Object value = given.get(name);
@@ -304,10 +537,12 @@ final class GlueReader {
     // ------------------------------------------------------------------------------------------------
 
     private @Nullable GlueStep step(TypeElement owner, ExecutableElement method, Map<String, Object> binding,
-                                    String bridgeMethod) {
+                                    List<Converter> converters, Map<String, Converter> byPlaceholder,
+                                    @Nullable Converter defaultConverter, List<ParameterTypeSchema> parameterTypes) {
         String pattern = binding.get("value") instanceof String text ? text.strip() : "";
         if (pattern.isEmpty()) {
-            return error(method, "a step definition needs a pattern");
+            report(method, "a step definition needs a pattern");
+            return null;
         }
         StepType.Kind kind = enumValue(StepType.Kind.class, binding.get("kind"), StepType.Kind.ANY);
         StepType.PatternKind patternKind =
@@ -317,42 +552,84 @@ final class GlueReader {
             captures = StepMatcher.captures(new StepType("probe", kind, pattern, patternKind, List.of(),
                     StepType.Argument.ANY, "", ""), parameterTypes);
         } catch (IllegalArgumentException e) {
-            return error(method, "the pattern \"" + pattern + "\" cannot be read: " + e.getMessage());
+            report(method, "the pattern \"" + pattern + "\" cannot be read: " + e.getMessage());
+            return null;
         }
         List<? extends VariableElement> parameters = method.getParameters();
-        Block block;
-        if (parameters.size() == captures.size()) {
-            block = Block.NONE;
-        } else if (parameters.size() == captures.size() + 1) {
-            String last = erased(parameters.get(parameters.size() - 1).asType());
-            if (last.equals(DATA_TABLE)) {
-                block = Block.DATA_TABLE;
-            } else if (last.equals(DOC_STRING)) {
-                block = Block.DOC_STRING;
-            } else {
-                return error(method, "its last parameter, of type " + last + ", is no capture of \"" + pattern
-                        + "\"; as a table or DocString it must be a DataTable or a DocString");
-            }
-        } else {
-            return error(method, "it takes " + parameters.size() + " parameters, but \"" + pattern + "\" captures "
+        if (parameters.size() != captures.size() && parameters.size() != captures.size() + 1) {
+            report(method, "it takes " + parameters.size() + " parameters, but \"" + pattern + "\" captures "
                     + captures.size());
+            return null;
         }
         List<Conversion> conversions = new ArrayList<>(captures.size());
         List<StepType.Parameter> stepParameters = new ArrayList<>(parameters.size());
         for (int i = 0; i < captures.size(); i++) {
             VariableElement parameter = parameters.get(i);
-            Conversion conversion = conversion(captures.get(i), parameter.asType());
+            Conversion conversion = conversion(captures.get(i), parameter.asType(), i, byPlaceholder,
+                    defaultConverter, parameterTypes);
             if (conversion == null) {
-                return error(method, "parameter '" + parameter.getSimpleName() + "' is " + parameter.asType()
-                        + ", which " + describe(captures.get(i)) + " cannot become");
+                report(method, "parameter '" + parameter.getSimpleName() + "' is " + parameter.asType()
+                        + ", which " + describe(captures.get(i)) + " cannot become without a @DefaultConverter");
+                return null;
             }
             conversions.add(conversion);
             stepParameters.add(StepType.Parameter.of(parameter.getSimpleName().toString(),
                     simpleType(parameter.asType())));
         }
-        if (block != Block.NONE) {
+        Block block = Block.NONE;
+        TableConversion table = null;
+        DocConversion docString = null;
+        if (parameters.size() == captures.size() + 1) {
             VariableElement last = parameters.get(parameters.size() - 1);
-            stepParameters.add(StepType.Parameter.of(last.getSimpleName().toString(), simpleType(last.asType())));
+            TypeMirror type = last.asType();
+            boolean transpose = annotation(last, TRANSPOSE) != null;
+            Converter tableConverter = converters.stream()
+                    .filter(converter -> converter.kind() == ConverterKind.DATA_TABLE_TYPE
+                            && types.isSameType(converter.type(), type))
+                    .findFirst()
+                    .orElse(null);
+            List<Converter> docConverters = converters.stream()
+                    .filter(converter -> converter.kind() == ConverterKind.DOC_STRING_TYPE
+                            && types.isSameType(converter.type(), type))
+                    .toList();
+            if (isType(type, DATA_TABLE)) {
+                block = Block.DATA_TABLE;
+                table = new TableConversion(transpose, null, null);
+            } else if (isType(type, DOC_STRING)) {
+                if (transpose) {
+                    report(method, "@Transpose transposes a DataTable, not a DocString");
+                    return null;
+                }
+                block = Block.DOC_STRING;
+                docString = new DocConversion(true, List.of(), null);
+            } else if (transpose) {
+                if (tableConverter == null && defaultConverter == null) {
+                    report(method, "its last parameter, of type " + type + ", takes a transposed DataTable, "
+                            + "which needs a @DataTableType or a @DefaultConverter");
+                    return null;
+                }
+                block = Block.DATA_TABLE;
+                table = new TableConversion(true, tableConverter, defaultConverter);
+            } else if (tableConverter != null || !docConverters.isEmpty()) {
+                if (tableConverter != null) {
+                    table = new TableConversion(false, tableConverter, defaultConverter);
+                }
+                if (!docConverters.isEmpty()) {
+                    docString = new DocConversion(false, docConverters, defaultConverter);
+                }
+                block = table != null && docString != null ? Block.ANY
+                        : table != null ? Block.DATA_TABLE : Block.DOC_STRING;
+            } else if (defaultConverter != null) {
+                block = Block.ANY;
+                table = new TableConversion(false, null, defaultConverter);
+                docString = new DocConversion(false, List.of(), defaultConverter);
+            } else {
+                report(method, "its last parameter, of type " + type + ", is no capture of \"" + pattern
+                        + "\"; as a table or DocString it needs a @DataTableType, a @DocStringType or a "
+                        + "@DefaultConverter, unless it is a DataTable or a DocString");
+                return null;
+            }
+            stepParameters.add(StepType.Parameter.of(last.getSimpleName().toString(), simpleType(type)));
         }
         String deprecated = binding.get("deprecated") instanceof String text ? text : "";
         if (deprecated.isEmpty() && elements.isDeprecated(method)) {
@@ -363,30 +640,58 @@ final class GlueReader {
             case NONE -> StepType.Argument.NONE;
             case DATA_TABLE -> StepType.Argument.DATA_TABLE;
             case DOC_STRING -> StepType.Argument.DOC_STRING;
+            case ANY -> StepType.Argument.ANY;
         };
+        String bridgeMethod = bridgeName(owner, method);
         String id = elements.getBinaryName(owner) + "#" + bridgeMethod;
         try {
             StepType stepType = new StepType(id, kind, pattern, patternKind, stepParameters, argument, description,
                     deprecated);
-            return new GlueStep(owner, method, stepType, List.copyOf(conversions), block, bridgeMethod);
+            return new GlueStep(owner, method, stepType, List.copyOf(conversions), block, table, docString,
+                    bridgeMethod);
         } catch (IllegalArgumentException e) {
-            return error(method, e.getMessage() == null ? e.toString() : e.getMessage());
+            report(method, String.valueOf(e.getMessage()));
+            return null;
         }
     }
 
-    /** The conversion of a capture of {@code placeholder} into {@code type}, or {@code null} when there is none. */
-    private @Nullable Conversion conversion(String placeholder, TypeMirror type) {
-        String name = erased(type);
-        if (name.equals("java.lang.String")) {
-            return Conversion.STRING;
+    /**
+     * How a capture of {@code placeholder} becomes the parameter {@code index}, of {@code type}: as it is into a
+     * String; through its {@code @ParameterType} method into what that returns; parsed into a built-in type's type;
+     * through the default converter into anything else. {@code null} when it cannot.
+     */
+    private @Nullable Conversion conversion(String placeholder, TypeMirror type, int index,
+                                            Map<String, Converter> byPlaceholder,
+                                            @Nullable Converter defaultConverter,
+                                            List<ParameterTypeSchema> parameterTypes) {
+        if (isType(type, "java.lang.String")) {
+            return new Conversion.Raw();
         }
-        String declared = parameterTypes.stream()
-                .filter(parameterType -> parameterType.placeholder().equals(placeholder))
-                .map(ParameterTypeSchema::type)
-                .findFirst()
-                .orElse("");
-        Map<String, Conversion> byType = BY_PARAMETER_TYPE.get(declared);
-        return byType != null ? byType.get(name) : null;
+        Converter declared = byPlaceholder.get(placeholder);
+        if (declared != null && sameOrBoxed(declared.type(), type)) {
+            return new Conversion.Converted(declared);
+        }
+        if (declared == null) {
+            String declaredType = parameterTypes.stream()
+                    .filter(parameterType -> parameterType.placeholder().equals(placeholder))
+                    .map(ParameterTypeSchema::type)
+                    .findFirst()
+                    .orElse("");
+            Map<String, String> parsers = PARSERS.get(declaredType);
+            String call = parsers != null ? parsers.get(erased(type)) : null;
+            if (call != null) {
+                return new Conversion.Parsed(call);
+            }
+        }
+        return defaultConverter != null ? new Conversion.Defaulted(defaultConverter, index) : null;
+    }
+
+    private boolean sameOrBoxed(TypeMirror converted, TypeMirror wanted) {
+        return types.isSameType(boxed(converted), boxed(wanted));
+    }
+
+    private TypeMirror boxed(TypeMirror type) {
+        return type instanceof PrimitiveType primitive ? types.boxedClass(primitive).asType() : type;
     }
 
     private static String describe(String placeholder) {
@@ -394,15 +699,15 @@ final class GlueReader {
     }
 
     /** Glue the generated code can call: not private, and for an instance method a class a framework constructs. */
-    private boolean accessible(TypeElement owner, ExecutableElement method) {
+    private boolean callable(TypeElement owner, ExecutableElement method, String what) {
         if (method.getModifiers().contains(Modifier.PRIVATE)) {
-            error(method, "a step method cannot be private");
+            report(method, "a " + what + " method cannot be private");
             return false;
         }
         for (Element enclosing = owner; enclosing instanceof TypeElement type;
              enclosing = enclosing.getEnclosingElement()) {
             if (type.getModifiers().contains(Modifier.PRIVATE)) {
-                error(method, "its class " + type.getSimpleName() + " cannot be private");
+                report(method, "its class " + type.getSimpleName() + " cannot be private");
                 return false;
             }
         }
@@ -410,7 +715,8 @@ final class GlueReader {
             boolean inner = owner.getNestingKind() != NestingKind.TOP_LEVEL
                     && !owner.getModifiers().contains(Modifier.STATIC);
             if (owner.getKind() != ElementKind.CLASS || owner.getModifiers().contains(Modifier.ABSTRACT) || inner) {
-                error(method, "an instance step method must be in a concrete top-level or static nested class");
+                report(method, "an instance " + what + " method must be in a concrete top-level or static nested "
+                        + "class");
                 return false;
             }
         }
@@ -418,7 +724,7 @@ final class GlueReader {
     }
 
     // ------------------------------------------------------------------------------------------------
-    // Annotation values
+    // Annotation values and types
     // ------------------------------------------------------------------------------------------------
 
     private Map<String, Object> values(AnnotationMirror annotation) {
@@ -428,18 +734,18 @@ final class GlueReader {
         return values;
     }
 
-    private @Nullable Object value(AnnotationMirror annotation, String name) {
+    /** The value of an attribute as the compiler gives it: a list of {@link AnnotationValue}s for an array. */
+    private @Nullable Object rawValue(AnnotationMirror annotation, String name) {
         for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry
                 : elements.getElementValuesWithDefaults(annotation).entrySet()) {
             if (entry.getKey().getSimpleName().contentEquals(name)) {
-                return name.equals("value") && entry.getValue().getValue() instanceof List<?> list
-                        ? list : plain(entry.getValue());
+                return entry.getValue().getValue();
             }
         }
         return null;
     }
 
-    /** A value as plain data: an enum constant as its name, a class as its name, an array as a list. */
+    /** A value as plain data: an enum constant as its name, a class as its type, an array as a list. */
     private static Object plain(AnnotationValue value) {
         Object raw = value.getValue();
         if (raw instanceof VariableElement constant) {
@@ -453,6 +759,20 @@ final class GlueReader {
             return items;
         }
         return raw;
+    }
+
+    private static List<String> strings(@Nullable Object value) {
+        List<String> strings = new ArrayList<>();
+        if (value instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof String text) {
+                    strings.add(text);
+                }
+            }
+        } else if (value instanceof String text) {
+            strings.add(text);
+        }
+        return strings;
     }
 
     private static @Nullable AnnotationMirror annotation(Element element, String type) {
@@ -481,8 +801,12 @@ final class GlueReader {
         return fallback;
     }
 
+    private static boolean isType(TypeMirror type, String name) {
+        return erased(type).equals(name);
+    }
+
     /** A type's name without its type arguments, such as {@code java.util.List} or {@code int}. */
-    private static String erased(TypeMirror type) {
+    static String erased(TypeMirror type) {
         String name = type.toString();
         int arguments = name.indexOf('<');
         return arguments < 0 ? name : name.substring(0, arguments);
@@ -496,9 +820,23 @@ final class GlueReader {
         return name.substring(name.lastIndexOf('.') + 1);
     }
 
-    private @Nullable GlueStep error(Element element, String message) {
+    /** Whether {@code type} names a type variable anywhere, so generated code cannot write it. */
+    static boolean hasTypeVariable(TypeMirror type) {
+        return switch (type.getKind()) {
+            case TYPEVAR, INTERSECTION, UNION -> true;
+            case ARRAY -> hasTypeVariable(((ArrayType) type).getComponentType());
+            case WILDCARD -> {
+                WildcardType wildcard = (WildcardType) type;
+                yield (wildcard.getExtendsBound() != null && hasTypeVariable(wildcard.getExtendsBound()))
+                        || (wildcard.getSuperBound() != null && hasTypeVariable(wildcard.getSuperBound()));
+            }
+            case DECLARED -> ((DeclaredType) type).getTypeArguments().stream().anyMatch(GlueReader::hasTypeVariable);
+            default -> false;
+        };
+    }
+
+    private void report(Element element, String message) {
         failed = true;
         messager.printMessage(Diagnostic.Kind.ERROR, "PickleFlow: " + message, element);
-        return null;
     }
 }

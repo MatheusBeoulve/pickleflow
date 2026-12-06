@@ -356,20 +356,30 @@ class DefaultEngineTest {
 
         @Test
         void stopWithParallelChildrenLetsRunningOnesFinishAndSuppressesTheirFailures() {
+            CountDownLatch secondStarted = new CountDownLatch(1);
             CountDownLatch unstartedSkipped = new CountDownLatch(1);
             EventListener listener = event -> {
                 events.on(event);
-                if (event instanceof Completed completed && completed.node().descriptor().id().equals("third")) {
+                String id = event.node().descriptor().id();
+                if (event instanceof Started && id.equals("second")) {
+                    secondStarted.countDown();
+                }
+                if (event instanceof Completed && id.equals("third")) {
                     unstartedSkipped.countDown();
                 }
             };
-            Action slowFailure = lifetime -> {
+            Action failOnceBothRun = lifetime -> {
+                assertThat(secondStarted.await(10, TimeUnit.SECONDS)).isTrue();
+                throw new AssertionError("first");
+            };
+            Action failOnceThirdSkipped = lifetime -> {
                 assertThat(unstartedSkipped.await(10, TimeUnit.SECONDS)).isTrue();
                 throw new AssertionError("later");
             };
 
             Result result = engine.run(container("scenario", null, 2, OnChildFailure.STOP,
-                    leaf("first", fail("first")), leaf("second", slowFailure), leaf("third", PASS)), run, listener);
+                    leaf("first", failOnceBothRun), leaf("second", failOnceThirdSkipped), leaf("third", PASS)), run,
+                    listener);
 
             assertThat(result.status()).isEqualTo(Status.FAILED);
             assertThat(result.failure()).hasMessage("first");

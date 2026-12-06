@@ -6,7 +6,6 @@ import io.avaje.spi.ServiceProvider;
 import io.pickleflow.gherkin.DefaultGherkin;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.GherkinException;
-import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
@@ -92,9 +91,9 @@ public final class PickleFlowProcessor extends AbstractProcessor {
     }
 
     private void generate(RoundEnvironment round, Messager messager) {
-        List<ParameterTypeSchema> parameterTypes = ParameterTypeSchema.defaults();
-        GlueReader reader = new GlueReader(processingEnv.getElementUtils(), messager, parameterTypes);
-        List<GlueStep> steps = reader.read(round);
+        GlueReader reader = new GlueReader(processingEnv.getElementUtils(), processingEnv.getTypeUtils(), messager);
+        GlueReader.Glue glue = reader.read(round);
+        List<GlueStep> steps = glue.steps();
         List<FeatureFile> files = new FeatureFiles(processingEnv.getFiler(), messager)
                 .find(processingEnv.getOptions().get(FeatureFiles.OPTION));
         if (files.isEmpty() || reader.failed()) {
@@ -107,6 +106,8 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         GherkinLanguage language = GherkinLanguage.builder()
                 .vocabulary(GherkinVocabulary.builder()
                         .stepTypes(steps.stream().map(GlueStep::stepType).toList())
+                        .replaceParameterTypes(glue.parameterTypes())
+                        .docStringTypes(glue.docStringTypes())
                         .build())
                 .build();
         DefaultGherkin gherkin = DefaultGherkin.standard();
@@ -133,7 +134,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             try {
                 written = SpecificationWriter.write(file.path(), file.uri(), name, features, language.stepMatcher(),
                         byId);
-            } catch (SpecificationWriter.AmbiguousStep e) {
+            } catch (SpecificationWriter.StepError e) {
                 messager.printMessage(Kind.ERROR, "PickleFlow: " + e.getMessage());
                 continue;
             }
@@ -141,12 +142,18 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             generated.add(name.canonicalName());
             bridges.addAll(written.bridged());
         }
-        Map<TypeElement, List<GlueStep>> byOwner = new HashMap<>();
+        Map<TypeElement, List<GlueStep>> stepsByOwner = new HashMap<>();
         for (GlueStep step : steps) {
-            byOwner.computeIfAbsent(step.owner(), owner -> new ArrayList<>()).add(step);
+            stepsByOwner.computeIfAbsent(step.owner(), owner -> new ArrayList<>()).add(step);
         }
+        Map<TypeElement, List<GlueReader.Converter>> convertersByOwner = new HashMap<>();
+        for (GlueReader.Converter converter : glue.converters()) {
+            convertersByOwner.computeIfAbsent(converter.owner(), owner -> new ArrayList<>()).add(converter);
+        }
+        BridgeWriter bridgeWriter = new BridgeWriter(processingEnv.getTypeUtils());
         for (TypeElement owner : bridges) {
-            write(BridgeWriter.write(owner, byOwner.getOrDefault(owner, List.of())));
+            write(bridgeWriter.write(owner, stepsByOwner.getOrDefault(owner, List.of()),
+                    convertersByOwner.getOrDefault(owner, List.of())));
         }
         if (!generated.isEmpty()) {
             services(generated);

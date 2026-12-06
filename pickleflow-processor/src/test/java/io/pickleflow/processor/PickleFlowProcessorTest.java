@@ -412,9 +412,11 @@ class PickleFlowProcessorTest {
         assertThat(compilation.success()).isFalse();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).containsExactly(
                 "PickleFlow: a step method cannot be private",
-                "PickleFlow: parameter 'things' is java.util.List<java.lang.String>, which {int} cannot become",
+                "PickleFlow: parameter 'things' is java.util.List<java.lang.String>, which {int} cannot become "
+                        + "without a @DefaultConverter",
                 "PickleFlow: its last parameter, of type int, is no capture of \"two {int} values\"; as a table or "
-                        + "DocString it must be a DataTable or a DocString",
+                        + "DocString it needs a @DataTableType, a @DocStringType or a @DefaultConverter, unless it is "
+                        + "a DataTable or a DocString",
                 "PickleFlow: a step definition needs a pattern");
     }
 
