@@ -24,8 +24,11 @@ import java.lang.annotation.Target;
  * }
  * }</pre>
  *
- * <p>The resource and access are read at compile time, so the attributes they come from must be written as constants.
- * </p>
+ * <p>The element holding the lock also takes the constraints of everything in it, which then runs one at a time: a
+ * lock on a feature runs its scenarios one after another, inside the feature's lock. The resource and access are read
+ * at compile time, so the attributes they come from must be written as constants.</p>
+ *
+ * @since 0.1.0
  */
 @Documented
 @Retention(RetentionPolicy.CLASS)

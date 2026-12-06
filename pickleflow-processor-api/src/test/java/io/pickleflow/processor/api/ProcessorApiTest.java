@@ -4,13 +4,17 @@ import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.platform.api.Execution;
+import io.pickleflow.platform.api.Lock;
 import io.pickleflow.platform.api.Middleware;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.Annotation;
+import java.lang.annotation.Documented;
+import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +77,29 @@ class ProcessorApiTest {
         }
         assertThat(Retry.class.isAnnotationPresent(Meta.class)).isTrue();
         assertThat(Browser.class.isAnnotationPresent(Meta.class)).isTrue();
+    }
+
+    @Test
+    void theAnnotationsDefaultToTheirDocumentedBehavior() throws NoSuchMethodException {
+        assertThat(Group.class.getMethod("value").getDefaultValue()).as("the pool named by the tag").isEqualTo("");
+        assertThat(Group.class.getMethod("strategy").getDefaultValue()).isEqualTo(Group.Strategy.SERIAL);
+        assertThat(Group.class.getMethod("concurrency").getDefaultValue()).isEqualTo(0);
+        assertThat(SharedResource.class.getMethod("value").getDefaultValue()).isEqualTo("");
+        assertThat(SharedResource.class.getMethod("access").getDefaultValue()).isEqualTo(Lock.Access.WRITE);
+        assertThat(SharedResource.class.getMethod("accessAttribute").getDefaultValue()).isEqualTo("");
+        assertThat(PolicyBy.class.getMethod("value").getDefaultValue()).as("a policy must be named").isNull();
+        assertThat(PolicyBy.class.getMethod("order").getDefaultValue()).isEqualTo(0);
+    }
+
+    @Test
+    void theAnnotationsGoOnTagAnnotationsAndStayInClassFiles() {
+        for (Class<? extends Annotation> annotation : List.of(PolicyBy.class, Group.class, SharedResource.class)) {
+            assertThat(annotation.getAnnotation(Target.class).value()).as("%s's targets", annotation)
+                    .containsExactly(ElementType.ANNOTATION_TYPE);
+            assertThat(annotation.getAnnotation(Retention.class).value()).as("%s's retention", annotation)
+                    .isEqualTo(RetentionPolicy.CLASS);
+            assertThat(annotation.isAnnotationPresent(Documented.class)).isTrue();
+        }
     }
 
     @Test

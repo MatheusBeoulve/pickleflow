@@ -133,6 +133,62 @@ class TagBehaviorTest {
     }
 
     @Test
+    void tagsNamingOnePoolMustGiveItOneSize() {
+        String pools = """
+                package tags;
+
+                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.processor.api.Group;
+                import java.lang.annotation.*;
+
+                public final class Pools {
+                    private Pools() {
+                    }
+
+                    @Meta
+                    @Group(value = "browsers", strategy = Group.Strategy.POOL, concurrency = 2)
+                    @Retention(RetentionPolicy.RUNTIME)
+                    public @interface Chrome {
+                    }
+
+                    @Meta
+                    @Group(value = "browsers", strategy = Group.Strategy.POOL, concurrency = %d)
+                    @Retention(RetentionPolicy.RUNTIME)
+                    public @interface Firefox {
+                    }
+                }
+                """;
+        String feature = """
+                Feature: Shop
+                  @Chrome
+                  Scenario: In Chrome
+                    Given a step
+
+                  @Firefox
+                  Scenario: In Firefox
+                    Given a step
+                """;
+
+        Compilation disagreeing = new Compilation(directory.resolve("disagreeing"))
+                .source("tags.Pools", pools.formatted(3))
+                .source("shop.Steps", STEPS)
+                .feature("features/shop.feature", feature)
+                .compile();
+        Compilation agreeing = new Compilation(directory.resolve("agreeing"))
+                .source("tags.Pools", pools.formatted(2))
+                .source("shop.Steps", STEPS)
+                .feature("features/shop.feature", feature)
+                .compile();
+
+        assertThat(disagreeing.success()).isFalse();
+        assertThat(disagreeing.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
+                .isEqualTo("PickleFlow: features/shop.feature:7: @Firefox gives pool 'browsers' 3 permits, but "
+                        + "@Chrome gave it 2; every @Group naming a pool must give it the same size");
+        assertThat(agreeing.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(agreeing.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+    }
+
+    @Test
     void aResourceWrittenAsAnExpressionFailsTheCompilation() {
         Compilation compilation = new Compilation(directory)
                 .source("tags.Tags", TAGS)

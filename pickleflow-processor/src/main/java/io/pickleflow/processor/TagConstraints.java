@@ -35,6 +35,9 @@ final class TagConstraints {
 
     private final Elements elements;
     private final Map<String, TagDeclaration> byName = new HashMap<>();
+    /** The size each pool was first given, and by which tag, across the compilation's features. */
+    private final Map<String, Permit> pools = new HashMap<>();
+    private final Map<String, String> poolTags = new HashMap<>();
 
     /**
      * @param elements the compilation's elements
@@ -77,6 +80,7 @@ final class TagConstraints {
             if (group != null) {
                 Permit permit = permit(tag, declaration.type(), group);
                 if (permit != null) {
+                    agree(permit, declaration.type());
                     constraints.add(permit);
                 }
             }
@@ -102,6 +106,19 @@ final class TagConstraints {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("@" + type.name() + " gives the access '" + access + "', not READ or "
                     + "WRITE", e);
+        }
+    }
+
+    /** Checks every tag naming a pool gives it one size, which the engine requires of a run. */
+    private void agree(Permit permit, TagType type) {
+        Permit first = pools.putIfAbsent(permit.pool(), permit);
+        if (first == null) {
+            poolTags.put(permit.pool(), type.name());
+        } else if (first.size() != permit.size()) {
+            throw new IllegalArgumentException("@" + type.name() + " gives pool '" + permit.pool() + "' "
+                    + permit.size() + (permit.size() == 1 ? " permit" : " permits") + ", but @"
+                    + poolTags.get(permit.pool()) + " gave it " + first.size() + "; every @Group naming a pool must "
+                    + "give it the same size");
         }
     }
 
