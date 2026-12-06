@@ -13,6 +13,7 @@ import io.pickleflow.platform.api.Result;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -65,13 +66,18 @@ public final class DefaultEngine implements Engine {
         Objects.requireNonNull(lifetime, "lifetime");
         Objects.requireNonNull(listener, "listener");
         Map<String, Integer> pools = new HashMap<>();
-        check(root, new HashSet<>(), pools);
-        return new EngineRun(resolvers, defaultParallelism, clock, listener, new ConstraintPool(pools))
+        IdentityHashMap<Node, Node> parents = new IdentityHashMap<>();
+        check(root, new HashSet<>(), pools, parents);
+        return new EngineRun(resolvers, defaultParallelism, clock, listener, new ConstraintPool(pools), parents)
                 .run(root, lifetime);
     }
 
-    /** Checks that ids are unique and that every permit of a pool declares the pool's size, collecting the sizes. */
-    private static void check(Node node, Set<String> ids, Map<String, Integer> pools) {
+    /**
+     * Checks that ids are unique and that every permit of a pool declares the pool's size, collecting the sizes and
+     * each node's parent.
+     */
+    private static void check(Node node, Set<String> ids, Map<String, Integer> pools,
+                              IdentityHashMap<Node, Node> parents) {
         String id = node.descriptor().id();
         if (!ids.add(id)) {
             throw new IllegalArgumentException("two nodes have the id '" + id + "'");
@@ -88,7 +94,8 @@ public final class DefaultEngine implements Engine {
         switch (node) {
             case Container container -> {
                 for (Node child : container.children()) {
-                    check(child, ids, pools);
+                    parents.put(child, container);
+                    check(child, ids, pools, parents);
                 }
             }
             case Leaf ignored -> {

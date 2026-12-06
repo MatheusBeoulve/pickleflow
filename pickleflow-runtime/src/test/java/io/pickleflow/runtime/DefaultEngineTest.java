@@ -86,7 +86,7 @@ class DefaultEngineTest {
             assertThat(run.log()).containsExactly("open feature", "open scenario", "open step", "close step",
                     "close scenario", "close feature");
             assertThat(seen).as("a node opening no lifetime runs in the nearest, with that node's resolver")
-                    .containsExactly("step own:x", "scenario scenario:x");
+                    .containsExactly("step feature/scenario/own:x", "scenario feature/scenario:x");
         }
 
         @Test
@@ -586,11 +586,13 @@ class DefaultEngineTest {
     // Trees, as generated code would build them, and what the run publishes
     // ------------------------------------------------------------------------------------------------
 
-    private static Resolver resolver(Node node, Lifetime lifetime) {
+    /** A resolver naming the path of the node it is bound to, such as {@code feature/scenario:raw}. */
+    private static Resolver resolver(List<Node> path) {
+        String bound = String.join("/", path.stream().map(node -> node.descriptor().id()).toList());
         return new Resolver() {
             @Override
             public String text(String raw) {
-                return node.descriptor().id() + ":" + raw;
+                return bound + ":" + raw;
             }
 
             @Override

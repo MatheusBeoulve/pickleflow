@@ -22,8 +22,10 @@ import org.jspecify.annotations.Nullable;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.IdentityHashMap;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,18 +48,21 @@ final class EngineRun {
     private final Clock clock;
     private final EventListener listener;
     private final ConstraintPool constraints;
+    /** Each node's parent, by identity; the root has none. */
+    private final IdentityHashMap<Node, Node> parents;
     private final Thread caller = Thread.currentThread();
     private final AtomicBoolean cancelled = new AtomicBoolean();
     /** The threads waiting for a semaphore, interrupted on cancellation; guarded by itself. */
     private final Set<Thread> waiting = new HashSet<>();
 
     EngineRun(ResolverFactory resolvers, int defaultParallelism, Clock clock, EventListener listener,
-              ConstraintPool constraints) {
+              ConstraintPool constraints, IdentityHashMap<Node, Node> parents) {
         this.resolvers = resolvers;
         this.defaultParallelism = defaultParallelism;
         this.clock = clock;
         this.listener = listener;
         this.constraints = constraints;
+        this.parents = parents;
     }
 
     Result run(Node root, Lifetime lifetime) {
@@ -197,7 +202,7 @@ final class EngineRun {
             String scope = node.descriptor().scope();
             if (scope != null) {
                 opened = parent.open(scope);
-                opened.addInstance(Resolver.class, resolvers.resolver(node, opened));
+                opened.addInstance(Resolver.class, resolvers.resolver(path(node)));
             }
             runAround(node, opened != null ? opened : parent, childrenSerial, attempt, 0, bodyRan);
         } catch (VirtualMachineError e) {
@@ -379,6 +384,16 @@ final class EngineRun {
     // ------------------------------------------------------------------------------------------------
     // Skipping, waiting, cancelling, publishing
     // ------------------------------------------------------------------------------------------------
+
+    /** The nodes from the root to {@code node}, {@code node} last. */
+    private List<Node> path(Node node) {
+        List<Node> path = new ArrayList<>();
+        for (Node at = node; at != null; at = parents.get(at)) {
+            path.add(at);
+        }
+        Collections.reverse(path);
+        return Collections.unmodifiableList(path);
+    }
 
     /** Completes a node that never started, and the nodes in it, {@link Status#SKIPPED} with no attempt. */
     private Result skip(Node node) {

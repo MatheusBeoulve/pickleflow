@@ -1,0 +1,176 @@
+package io.pickleflow.runtime;
+
+import io.pickleflow.expression.api.ExpressionContext;
+import io.pickleflow.expression.api.ExpressionEngine;
+import io.pickleflow.expression.api.ExpressionException;
+import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.gherkin.model.ValueSyntax;
+import io.pickleflow.gherkin.value.DefaultInterpolator;
+import io.pickleflow.platform.api.Container;
+import io.pickleflow.platform.api.Descriptor;
+import io.pickleflow.platform.api.Leaf;
+import io.pickleflow.platform.api.Node;
+import io.pickleflow.platform.api.OnChildFailure;
+import io.pickleflow.platform.api.Resolver;
+import io.pickleflow.platform.api.Result;
+import io.pickleflow.platform.api.Status;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class InterpolatingResolversTest {
+
+    /** The project's configuration. */
+    private static final ExpressionContext CONFIGURATION = context(Map.of("env.target", "staging", "retries", 3));
+
+    private final InterpolatingResolvers resolvers = new InterpolatingResolvers(
+            DefaultInterpolator.of(ValueSyntax.DEFAULT, new VariableEngine()), CONFIGURATION);
+
+    @Test
+    void placeholdersReadTheBaseContextWithTheirDefaults() {
+        Resolver resolver = resolvers.resolver(List.of(node("checkout", Descriptor.Kind.FEATURE, "Checkout")));
+
+        assertThat(resolver.text("Pays on ${env.target:local}")).isEqualTo("Pays on staging");
+        assertThat(resolver.text("Gateway ${gateway.url:https://sandbox}")).isEqualTo("Gateway https://sandbox");
+        assertThat(resolver.text("Unknown ${nothing}")).as("no value and no default: left as written")
+                .isEqualTo("Unknown ${nothing}");
+    }
+
+    @Test
+    void theElementsANodeIsInAreVariablesWithTheirResolvedNames() {
+        Node feature = node("checkout", Descriptor.Kind.FEATURE, "Checkout");
+        Node rule = node("refunds", Descriptor.Kind.RULE, "Refunds");
+        Node scenario = node("refund", Descriptor.Kind.SCENARIO, "Refund on ${env.target}");
+        Node step = node("step", Descriptor.Kind.STEP, "Given a refund");
+
+        Resolver resolver = resolvers.resolver(List.of(feature, rule, scenario, step));
+
+        assertThat(resolver.text("${scenario.name} / ${rule.name} / ${feature.name} / ${scenario.id}"))
+                .isEqualTo("Refund on staging / Refunds / Checkout / refund");
+        assertThat(resolver.text("#{#scenario.name} in #{#feature.name}")).isEqualTo("Refund on staging in Checkout");
+    }
+
+    @Test
+    void aNameSeesOnlyTheElementsAroundIt() {
+        Node feature = node("checkout", Descriptor.Kind.FEATURE, "Checkout ${feature.name:unnamed}");
+        Node rule = node("refunds", Descriptor.Kind.RULE, "${feature.name} rule ${rule.name:unnamed}");
+        Node scenario = node("refund", Descriptor.Kind.SCENARIO, "${rule.name}: ${scenario.name:unnamed}");
+
+        Resolver resolver = resolvers.resolver(List.of(feature, rule, scenario));
+
+        assertThat(resolver.text("${feature.name}")).isEqualTo("Checkout unnamed");
+        assertThat(resolver.text("${rule.name}")).isEqualTo("Checkout unnamed rule unnamed");
+        assertThat(resolver.text("${scenario.name}")).isEqualTo("Checkout unnamed rule unnamed: unnamed");
+    }
+
+    @Test
+    void outlinesAndExamplesBindNothingAndARuleIsOptional() {
+        Node feature = node("checkout", Descriptor.Kind.FEATURE, "Checkout");
+        Node outline = node("outline", Descriptor.Kind.OUTLINE, "Discount for <kind>");
+        Node examples = node("examples", Descriptor.Kind.EXAMPLES, "Members");
+        Node row = node("row", Descriptor.Kind.SCENARIO, "Discount for member");
+
+        Resolver resolver = resolvers.resolver(List.of(feature, outline, examples, row));
+
+        assertThat(resolver.text("${scenario.name} ${rule.name:no rule}")).isEqualTo("Discount for member no rule");
+    }
+
+    @Test
+    void theElementsHideTheBaseContextsVariablesOfTheSameName() {
+        InterpolatingResolvers shadowed = new InterpolatingResolvers(
+                DefaultInterpolator.of(ValueSyntax.DEFAULT, new VariableEngine()),
+                context(Map.of("feature", Map.of("name", "configured"))));
+
+        assertThat(shadowed.resolver(List.of(node("f", Descriptor.Kind.FEATURE, "Real"))).text("${feature.name}"))
+                .isEqualTo("Real");
+    }
+
+    @Test
+    void aLoneValueKeepsItsTypeAndMixedTextIsText() {
+        Resolver resolver = resolvers.resolver(List.of(node("checkout", Descriptor.Kind.FEATURE, "Checkout")));
+
+        assertThat(resolver.value("${retries}")).isEqualTo(3);
+        assertThat(resolver.value("#{#retries}")).isEqualTo(3);
+        assertThat(resolver.value("${retries} retries")).isEqualTo("3 retries");
+        assertThat(resolver.value("plain")).isEqualTo("plain");
+    }
+
+    @Test
+    void aNameThatDoesNotResolveFailsMakingTheResolver() {
+        Node feature = node("checkout", Descriptor.Kind.FEATURE, "Checkout #{#unknown}");
+
+        assertThatThrownBy(() -> resolvers.resolver(List.of(feature))).isInstanceOf(ExpressionException.class);
+    }
+
+    @Test
+    void theEngineGivesEachLifetimeTheResolverOfItsNode() {
+        List<String> seen = Collections.synchronizedList(new ArrayList<>());
+        Leaf step = new Leaf(descriptor("step", Descriptor.Kind.STEP, "Given a cart", null), List.of(), List.of(),
+                List.of(), lifetime -> seen.add(lifetime.getInstance(Resolver.class).text("${scenario.name}")));
+        Container scenario = new Container(descriptor("pay", Descriptor.Kind.SCENARIO, "Pays on ${env.target}",
+                "scenario"), 1, OnChildFailure.STOP, List.of(), List.of(), List.of(), List.of(step));
+        Container feature = new Container(descriptor("checkout", Descriptor.Kind.FEATURE, "Checkout", "feature"), 1,
+                OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(scenario));
+
+        Result result = new DefaultEngine(resolvers, 1, Clock.systemUTC())
+                .run(feature, TestLifetime.root(), event -> { });
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(seen).containsExactly("Pays on staging");
+    }
+
+    private static Node node(String id, Descriptor.Kind kind, String name) {
+        return new Leaf(descriptor(id, kind, name, null), List.of(), List.of(), List.of(), lifetime -> { });
+    }
+
+    private static Descriptor descriptor(String id, Descriptor.Kind kind, String name, @Nullable String scope) {
+        return new Descriptor(id, kind, name, scope, null, Location.UNKNOWN, List.of());
+    }
+
+    private static ExpressionContext context(Map<String, Object> variables) {
+        return new ExpressionContext() {
+            @Override
+            public Optional<Object> variable(String name) {
+                return Optional.ofNullable(variables.get(name));
+            }
+
+            @Override
+            public Optional<Object> bean(String name) {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean restricted() {
+                return false;
+            }
+        };
+    }
+
+    /** An expression language of one form: {@code #variable} or {@code #variable.key} of a map. */
+    private static final class VariableEngine implements ExpressionEngine {
+
+        @Override
+        public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
+            String body = expression.strip();
+            if (!body.startsWith("#")) {
+                throw new ExpressionException("not an expression this engine reads: " + expression);
+            }
+            String[] parts = body.substring(1).split("\\.", 2);
+            Object value = context.variable(parts[0])
+                    .orElseThrow(() -> new ExpressionException("no variable " + parts[0]));
+            if (parts.length == 2) {
+                value = value instanceof Map<?, ?> map ? map.get(parts[1]) : null;
+            }
+            return Optional.ofNullable(value).map(clazz::cast);
+        }
+    }
+}

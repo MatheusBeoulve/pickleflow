@@ -14,12 +14,21 @@
     <packaging>jar</packaging>
 
     <name>PickleFlow Runtime</name>
-    <description>Runs execution trees: the default engine of the platform API.</description>
+    <description>Runs execution trees: the default engine of the platform API and its resolvers.</description>
 
     <dependencies>
         <dependency>
             <groupId>io.pickleflow</groupId>
             <artifactId>pickleflow-platform-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin</artifactId>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
