@@ -34,6 +34,7 @@
         <module>pickleflow-glue-annotation-api</module>
         <module>pickleflow-processor-api</module>
         <module>pickleflow-runtime</module>
+        <module>pickleflow-processor</module>
         <module>pickleflow-editor-parent</module>
         <module>pickleflow-it-parent</module>
     </modules>
