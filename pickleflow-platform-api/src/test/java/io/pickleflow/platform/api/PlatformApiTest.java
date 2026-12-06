@@ -7,6 +7,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -37,7 +39,7 @@ class PlatformApiTest {
     private static final URI PRICING = URI.create("classpath:features/pricing.feature");
     private static final Tag DOMAIN = Tag.of("Domain", "Billing");
     private static final Tag LOCK = Tag.of("ResourceLock", "prices-db");
-    private static final Concurrency SERIAL = new Concurrency(Concurrency.Mode.SERIAL, 1);
+    private static final int SERIAL = 1;
 
     /** A glue class the steps are bound to. */
     static final class PricingSteps {
@@ -67,14 +69,14 @@ class PlatformApiTest {
     }
 
     @Test
-    void nodesCarryOrderConcurrencyConstraintsAndEffectiveTags() {
+    void nodesCarryOrderParallelismConstraintsAndEffectiveTags() {
         Container run = pricingRun();
         Container feature = (Container) run.children().getFirst();
         Container rule = (Container) feature.children().getFirst();
-        Container member = (Container) walk(run).filter(node -> node.descriptor().id().equals("pricing.feature:9"))
+        Container member = (Container) walk(run).filter(node -> node.descriptor().id().equals("features/pricing.feature:9"))
                 .findFirst().orElseThrow();
 
-        assertThat(run.concurrency()).isEqualTo(new Concurrency(Concurrency.Mode.PARALLEL, 4));
+        assertThat(run.parallelism()).isEqualTo(4);
         assertThat(feature.onChildFailure()).isEqualTo(OnChildFailure.CONTINUE);
         assertThat(rule.constraints()).containsExactly(new Lock("prices-db", Lock.Access.WRITE));
         assertThat(member.onChildFailure()).isEqualTo(OnChildFailure.STOP);
@@ -111,7 +113,51 @@ class PlatformApiTest {
         assertThat(pricingFile.features()).singleElement()
                 .satisfies(feature -> assertThat(feature.descriptor().kind()).isEqualTo(Descriptor.Kind.FEATURE));
         assertThat(pricingFile.glue()).containsExactly(PricingSteps.class);
+    }
+
+    @Test
+    void eventsCountAttemptsFromOne() {
+        Container run = pricingRun();
+        Instant now = Instant.parse("2026-12-06T12:00:00Z");
+        Result passed = new Result(Status.PASSED, null, Duration.ofMillis(15));
+
+        assertThat(new Started(run, 1, now).timestamp()).isEqualTo(now);
+        assertThat(new Finished(run, 1, passed, now.plusMillis(15)).result()).isEqualTo(passed);
+        assertThat(new Completed(run, 0, new Result(Status.SKIPPED, null, Duration.ZERO), now).attempts()).isZero();
+
+        assertThatThrownBy(() -> new Started(run, 0, now)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Started(run, 1, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new Finished(run, 0, passed, now)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Finished(run, 1, passed, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new Completed(run, -1, passed, now)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Completed(run, 0, passed, null)).isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void aResultEndsWithWhatItsStatusSays() {
+        AssertionError failure = new AssertionError("expected 90");
+        PendingException pending = new PendingException();
+
+        assertThat(new Result(Status.FAILED, failure, Duration.ZERO).failure()).isSameAs(failure);
+        assertThat(new Result(Status.PENDING, pending, Duration.ZERO).failure()).isSameAs(pending);
+
+        assertThatThrownBy(() -> new Result(Status.PASSED, failure, Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Result(Status.SKIPPED, failure, Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Result(Status.FAILED, null, Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Result(Status.PENDING, failure, Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Result(Status.PASSED, null, Duration.ofNanos(-1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new Result(null, null, Duration.ZERO)).isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void aPendingExceptionSaysWhatIsMissing() {
         assertThat(new PendingException()).hasMessage("not implemented yet");
+        assertThat(new PendingException("todo")).hasMessage("todo");
     }
 
     @Test
@@ -128,33 +174,39 @@ class PlatformApiTest {
                 OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), children);
         children.add(container);
         assertThat(container.children()).as("children are copied").isEmpty();
+
+        Descriptor rule = descriptor("a:2", Descriptor.Kind.RULE, "x", null, 2, 1);
+        assertThat(new Container(rule, 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of())
+                .parallelism()).as("0 leaves it to the runtime").isZero();
+        assertThatThrownBy(() -> new Container(rule, -1, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(),
+                List.of())).isInstanceOf(IllegalArgumentException.class);
     }
 
     // What generated code would look like: the feature's data as constants, lambdas only calling glue.
 
     private static Container pricingRun() {
         return new Container(new Descriptor("run", Descriptor.Kind.RUN, "pricing-suite", "run", null, Location.UNKNOWN,
-                List.of()), new Concurrency(Concurrency.Mode.PARALLEL, 4), OnChildFailure.CONTINUE,
+                List.of()), 4, OnChildFailure.CONTINUE,
                 List.of(), List.of(), List.of(), List.of(pricingFeature()));
     }
 
     private static Container pricingFeature() {
-        Container outline = container(descriptor("pricing.feature:5", Descriptor.Kind.OUTLINE, "Discount for <kind>",
-                null, 5, 5), List.of(), List.of(container(descriptor("pricing.feature:7", Descriptor.Kind.EXAMPLES,
+        Container outline = container(descriptor("features/pricing.feature:5", Descriptor.Kind.OUTLINE, "Discount for <kind>",
+                null, 5, 5), List.of(), List.of(container(descriptor("features/pricing.feature:7", Descriptor.Kind.EXAMPLES,
                 "", null, 7, 7), List.of(), List.of(
                         scenario(9, "member", 90),
                         scenario(10, "staff", 80)))));
-        Container rule = container(descriptor("pricing.feature:4", Descriptor.Kind.RULE, "Discounts stack", "rule", 4,
+        Container rule = container(descriptor("features/pricing.feature:4", Descriptor.Kind.RULE, "Discounts stack", "rule", 4,
                 3, DOMAIN, LOCK), List.of(new Lock("prices-db", Lock.Access.WRITE)), List.of(outline));
-        return container(descriptor("pricing.feature:2", Descriptor.Kind.FEATURE, "Pricing", "feature", 2, 1, DOMAIN),
+        return container(descriptor("features/pricing.feature:2", Descriptor.Kind.FEATURE, "Pricing", "feature", 2, 1, DOMAIN),
                 List.of(), List.of(rule));
     }
 
     private static Container scenario(int line, String kind, int total) {
-        Leaf step = new Leaf(descriptor("pricing.feature:6@" + line, Descriptor.Kind.STEP, "Then the total is " + total,
+        Leaf step = new Leaf(descriptor("features/pricing.feature:6@" + line, Descriptor.Kind.STEP, "Then the total is " + total,
                 "step", 6, 7, DOMAIN, LOCK), List.of(), List.of(), List.of(),
                 lifetime -> lifetime.getInstance(PricingSteps.class).totalIs(total));
-        return new Container(descriptor("pricing.feature:" + line, Descriptor.Kind.SCENARIO, "Discount for " + kind,
+        return new Container(descriptor("features/pricing.feature:" + line, Descriptor.Kind.SCENARIO, "Discount for " + kind,
                 "scenario", line, 11, DOMAIN, LOCK), SERIAL, OnChildFailure.STOP, List.of(), List.of(), List.of(),
                 List.of(step));
     }

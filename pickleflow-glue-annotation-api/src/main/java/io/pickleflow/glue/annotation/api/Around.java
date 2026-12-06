@@ -9,9 +9,9 @@ import java.lang.annotation.Target;
 
 /**
  * Runs the annotated glue method around each lifetime of a scope, such as each scenario: the method receives the
- * wrapped execution as a parameter, of the type the runtime passes, and decides when, how often or whether it
- * proceeds, so setup and teardown share one method (and one {@code try}/{@code finally}). The glue object it runs on
- * is the one of that same lifetime. Narrowed to some nodes with {@link Where} or
+ * wrapped execution as a parameter, of the type the runtime passes, and decides when or whether it proceeds, so setup
+ * and teardown share one method (and one {@code try}/{@code finally}). The glue object it runs on is the one of that
+ * same lifetime. Narrowed to some nodes with {@link Where} or
  * {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag annotations declared alongside it.
  *
  * <p>Can be meta-annotated, to compose a shorter annotation for a scope used often; leaving a composed

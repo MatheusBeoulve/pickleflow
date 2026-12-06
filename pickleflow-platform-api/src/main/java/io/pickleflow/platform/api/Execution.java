@@ -2,7 +2,11 @@ package io.pickleflow.platform.api;
 
 import io.pickleflow.injection.api.Lifetime;
 
-/** The run of a node, as a {@link Middleware} sees it. */
+/**
+ * The run of a node, as a {@link Middleware} sees it.
+ *
+ * @since 0.1.0
+ */
 public interface Execution {
 
     /**
@@ -11,20 +15,24 @@ public interface Execution {
     Node node();
 
     /**
-     * @return the lifetime the middleware runs in: the parent's for a policy, the node's own for an around
+     * @return the lifetime the middleware runs in: for a policy, the parent's, or for the root the one given to
+     *         {@link Engine#run}; for an around, the node's own, or the nearest enclosing one when the node opens none
      */
     Lifetime lifetime();
 
     /**
-     * @return which attempt this is, from {@code 1}; a policy proceeding again starts the next one
+     * @return for an around, the attempt it wraps; for a policy, the one its next {@link #proceed()} starts, that is
+     *         the node's attempts started so far plus one; attempts count from {@code 1}
      */
     int attempt();
 
     /**
-     * Runs what the middleware wraps: the next middleware, or the node itself. A policy may call it again to run the
-     * node again in a new lifetime.
+     * Runs what the middleware wraps: the next middleware, or the node itself; {@link Node} says how many times a
+     * policy and an around may call it.
      *
-     * @throws Throwable when what it wraps fails
+     * @throws IllegalStateException if an around calls it a second time
+     * @throws Throwable             the failure or {@link PendingException} that ended what it wraps, a stopping
+     *                               child's included (see {@link OnChildFailure#STOP})
      */
     void proceed() throws Throwable;
 }

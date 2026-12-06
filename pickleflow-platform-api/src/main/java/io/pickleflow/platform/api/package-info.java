@@ -1,9 +1,10 @@
 /**
  * The execution tree of Extended Gherkin specifications: {@link io.pickleflow.platform.api.Node}s mirroring the feature
- * files, each saying how its children run ({@link io.pickleflow.platform.api.Concurrency},
+ * files, each saying how its children run ({@link io.pickleflow.platform.api.Container#parallelism() parallelism},
  * {@link io.pickleflow.platform.api.OnChildFailure}), what wraps it ({@link io.pickleflow.platform.api.Middleware}),
- * what it must hold ({@link io.pickleflow.platform.api.Constraint}) and which lifetime it opens; and the
- * {@link io.pickleflow.platform.api.Engine} contract that runs it and publishes its
+ * what it must hold ({@link io.pickleflow.platform.api.Constraint}) and which lifetime it opens; the
+ * {@link io.pickleflow.platform.api.ExecutableSpecification} service the processor generates; and the
+ * {@link io.pickleflow.platform.api.Engine} contract that runs the tree and publishes its
  * {@link io.pickleflow.platform.api.Event}s (per attempt, and once per node with its final result).
  */
 @NullMarked

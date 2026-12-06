@@ -3,10 +3,14 @@ package io.pickleflow.platform.api;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Resolves the {@code ${...}} placeholders and {@code #{...}} expressions of text written in a feature file, such as a
- * step's text, a table cell or a tag attribute, for the node running now. The engine puts one in the lifetime of every
- * feature, rule and scenario, with that element bound ({@code #feature}, {@code #rule}, {@code #scenario}, and
- * {@code feature.name}-style placeholders); generated code gets it with {@code lifetime.getInstance(Resolver.class)}.
+ * Resolves the placeholders and expressions of text written in a feature file, such as a step's text, a table cell
+ * or a tag attribute, using the project's {@link io.pickleflow.gherkin.model.ValueSyntax ValueSyntax} ({@code ${...}}
+ * and {@code #{...}} by default), for the node running now.
+ *
+ * <p>The engine adds one, bound to the node, to every lifetime a node opens; generated code gets it with
+ * {@code lifetime.getInstance(Resolver.class)}.</p>
+ *
+ * @since 0.1.0
  */
 public interface Resolver {
 

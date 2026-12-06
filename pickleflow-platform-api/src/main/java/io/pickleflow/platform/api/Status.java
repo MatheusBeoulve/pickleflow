@@ -1,6 +1,10 @@
 package io.pickleflow.platform.api;
 
-/** How a node's run ended. */
+/**
+ * How a node's run ended.
+ *
+ * @since 0.1.0
+ */
 public enum Status {
     /** It ran and nothing failed. */
     PASSED,

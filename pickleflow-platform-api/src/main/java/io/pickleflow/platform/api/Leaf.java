@@ -11,6 +11,7 @@ import java.util.Objects;
  * @param arounds     what wraps its action from inside its lifetime, outermost first
  * @param constraints what must be held before it starts
  * @param action      what it does
+ * @since 0.1.0
  */
 public record Leaf(Descriptor descriptor, List<Middleware> policies, List<Middleware> arounds,
                    List<Constraint> constraints, Action action) implements Node {

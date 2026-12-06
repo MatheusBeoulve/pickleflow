@@ -2,7 +2,10 @@ package io.pickleflow.platform.api;
 
 /**
  * Thrown by a step, or anything it calls, that is not implemented yet: the node ends {@link Status#PENDING} instead of
- * {@link Status#FAILED}, and the rest of its scenario is skipped.
+ * {@link Status#FAILED}, and under {@link OnChildFailure#STOP} the remaining steps of its scenario are skipped and the
+ * scenario ends {@link Status#PENDING}.
+ *
+ * @since 0.1.0
  */
 public class PendingException extends RuntimeException {
 

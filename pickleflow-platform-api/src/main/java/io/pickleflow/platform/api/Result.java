@@ -9,16 +9,33 @@ import java.util.Objects;
  * How a node's run ended.
  *
  * @param status   how it ended
- * @param failure  why, when it failed or is pending; {@code null} otherwise
- * @param duration how long it took
+ * @param failure  what ended it: the failure for {@link Status#FAILED}, the {@link PendingException} for
+ *                 {@link Status#PENDING}, and {@code null} for {@link Status#PASSED} and {@link Status#SKIPPED}
+ * @param duration how long it took, non-negative
+ * @since 0.1.0
  */
 public record Result(Status status, @Nullable Throwable failure, Duration duration) {
 
     /**
-     * @throws NullPointerException if {@code status} or {@code duration} is {@code null}
+     * Validates the result.
+     *
+     * @throws NullPointerException     if {@code status} or {@code duration} is {@code null}
+     * @throws IllegalArgumentException if {@code failure} does not match {@code status}, or {@code duration} is
+     *                                  negative
      */
     public Result {
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(duration, "duration");
+        boolean matches = switch (status) {
+            case PASSED, SKIPPED -> failure == null;
+            case FAILED -> failure != null;
+            case PENDING -> failure instanceof PendingException;
+        };
+        if (!matches) {
+            throw new IllegalArgumentException(status + " cannot end with " + failure);
+        }
+        if (duration.isNegative()) {
+            throw new IllegalArgumentException("duration cannot be negative: " + duration);
+        }
     }
 }

@@ -2,7 +2,11 @@ package io.pickleflow.platform.api;
 
 import io.pickleflow.injection.api.Lifetime;
 
-/** What a {@link Leaf} does, such as calling the glue method a step is bound to. */
+/**
+ * What a {@link Leaf} does, such as calling the glue method a step is bound to.
+ *
+ * @since 0.1.0
+ */
 @FunctionalInterface
 public interface Action {
 
