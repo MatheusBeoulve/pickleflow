@@ -145,6 +145,9 @@ public final class Vocabularies {
         data.put("aliases", type.aliases());
         data.put("description", type.description());
         data.put("targets", type.targets().stream().map(MetaTarget::name).toList());
+        if (!type.required().isEmpty()) {
+            data.put("required", type.required().stream().map(MetaTarget::name).toList());
+        }
         data.put("repeatable", type.repeatable());
         data.put("deprecatedReason", type.deprecatedReason());
         data.put("attributes", type.attributes().stream().map(attribute -> {
@@ -406,20 +409,26 @@ public final class Vocabularies {
                     ? each(list(data, "aliases", path), path + ".aliases", (alias, where) -> text(alias, where))
                     : List.of();
             List<MetaTarget> targets = data.containsKey("targets")
-                    ? each(list(data, "targets", path), path + ".targets", (target, where) -> {
-                        String text = text(target, where);
-                        for (MetaTarget known : MetaTarget.values()) {
-                            if (known.name().equals(text)) {
-                                return known;
-                            }
-                        }
-                        throw problem(VocabularyProblem.Code.INVALID, where, "unknown target " + text);
-                    })
+                    ? each(list(data, "targets", path), path + ".targets", this::target)
                     : List.of(MetaTarget.values());
+            List<MetaTarget> required = data.containsKey("required")
+                    ? each(list(data, "required", path), path + ".required", this::target)
+                    : List.of();
             List<TagAttribute> attributes = data.containsKey("attributes")
                     ? each(list(data, "attributes", path), path + ".attributes", this::attribute) : List.of();
             return build(path, () -> new TagType(id, name, aliases, optionalText(data, "description", path, ""), targets,
-                    bool(data, "repeatable", path), optionalText(data, "deprecatedReason", path, ""), attributes));
+                    bool(data, "repeatable", path), optionalText(data, "deprecatedReason", path, ""), attributes,
+                    required));
+        }
+
+        private MetaTarget target(@Nullable Object item, String where) {
+            String text = text(item, where);
+            for (MetaTarget known : MetaTarget.values()) {
+                if (known.name().equals(text)) {
+                    return known;
+                }
+            }
+            throw problem(VocabularyProblem.Code.INVALID, where, "unknown target " + text);
         }
 
         private List<StepType> stepTypes(List<?> items) {

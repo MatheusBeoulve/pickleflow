@@ -68,6 +68,16 @@ public @interface Meta {
     };
 
     /**
+     * Gherkin AST elements that must carry this tag, every one of them: a {@code FEATURE} here makes the tag mandatory
+     * on every feature. A tag on an enclosing element counts, as tags are inherited: an {@code @Owner} on a feature
+     * satisfies a requirement on its rules, scenarios and Examples. Each required element must be one of
+     * {@link #targets()} or be enclosed by one, or the tag type is invalid. Defaults to none.
+     *
+     * @return the elements on which the tag is mandatory
+     */
+    MetaTarget[] required() default {};
+
+    /**
      * Indicates whether multiple instances of this tag can be placed on the same AST element.
      * Defaults to {@code false}.
      *

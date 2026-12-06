@@ -221,6 +221,38 @@ class VocabulariesTest {
     }
 
     @Test
+    void writesWhereATagIsRequiredOnlyWhenItIsAndReadsItBack() {
+        TagType owner = new TagType("demo.Owner", "Owner", List.of(), "", List.of(MetaTarget.FEATURE), false, "",
+                List.of(), List.of(MetaTarget.FEATURE));
+        GherkinVocabulary vocabulary = GherkinVocabulary.builder().tagTypes(List.of(RETRY, owner)).build();
+
+        Map<String, Object> data = Vocabularies.write(vocabulary);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> types = (List<Map<String, Object>>) data.get("tagTypes");
+
+        assertThat(types.get(0)).doesNotContainKey("required");
+        assertThat(types.get(1)).containsEntry("required", List.of("FEATURE"));
+        Vocabularies.Reading reading = Vocabularies.read(data);
+        assertThat(reading.problems()).isEmpty();
+        assertThat(reading.vocabulary().tagTypes()).containsExactly(RETRY, owner);
+    }
+
+    @Test
+    void leavesOutATagTypeRequiredWhereItCannotBe() {
+        Map<String, Object> unknown = new LinkedHashMap<>(Map.of("name", "Owner", "required", List.of("EVERYWHERE")));
+        Map<String, Object> unreachable = new LinkedHashMap<>(Map.of("name", "Risk", "targets", List.of("EXAMPLES"),
+                "required", List.of("SCENARIO")));
+
+        Vocabularies.Reading reading = Vocabularies.read(Map.of("format", Vocabularies.FORMAT,
+                "tagTypes", List.of(unknown, unreachable)));
+
+        assertThat(reading.vocabulary().tagTypes()).isEmpty();
+        assertThat(reading.problems()).extracting(VocabularyProblem::code, VocabularyProblem::path).containsExactly(
+                Tuple.tuple(VocabularyProblem.Code.INVALID, "tagTypes[0].required[0]"),
+                Tuple.tuple(VocabularyProblem.Code.INVALID, "tagTypes[1]"));
+    }
+
+    @Test
     void reportsTagTypesThatClash() {
         Map<String, Object> data = Vocabularies.write(VOCABULARY);
         @SuppressWarnings("unchecked")

@@ -80,16 +80,6 @@ final class JavaPsiStepReader {
 
     private JavaPsiStepReader() {}
 
-    static @NotNull Result scan(@NotNull Project project, @NotNull GlobalSearchScope scope) {
-        return scan(project, scope, null, null);
-    }
-
-    static @NotNull Result scan(@NotNull Project project,
-                                @NotNull GlobalSearchScope scope,
-                                @Nullable Module targetModule) {
-        return scan(project, scope, targetModule, null);
-    }
-
     static @NotNull Result scan(@NotNull Project project,
                                 @NotNull GlobalSearchScope scope,
                                 @Nullable Module targetModule,
@@ -378,7 +368,7 @@ final class JavaPsiStepReader {
             }
             PsiType result = method.getReturnType();
             if (result != null) {
-                String canonical = normalizedCanonicalType(result);
+                String canonical = result.getCanonicalText();
                 if (!canonical.isEmpty() && !IGNORED_RETURN_TYPES.contains(canonical)) {
                     returnTypes.add(canonical);
                 }
@@ -401,13 +391,6 @@ final class JavaPsiStepReader {
             }
         }
         return false;
-    }
-
-    static boolean isVisibleToModule(@Nullable PsiClass owner,
-                                     @NotNull JavaPsiFacade facade,
-                                     @Nullable Module targetModule,
-                                     @NotNull PsiConstantEvaluationHelper eval) {
-        return isVisible(owner, facade, targetModule, null, eval);
     }
 
     static boolean isVisible(@Nullable PsiClass owner,
@@ -536,7 +519,7 @@ final class JavaPsiStepReader {
         PsiParameter lastParam = params[params.length - 1];
         StepType.Argument argument = StepType.Argument.NONE;
         int captureCount = params.length;
-        String lastCanonical = normalizedCanonicalType(lastParam.getType());
+        String lastCanonical = lastParam.getType().getCanonicalText();
         if (lastParam.hasAnnotation(TRANSPOSE) || DATA_TABLE.equals(lastCanonical)) {
             argument = StepType.Argument.DATA_TABLE;
             captureCount--;
@@ -585,10 +568,6 @@ final class JavaPsiStepReader {
         }
     }
 
-    private static String normalizedCanonicalType(PsiType type) {
-        return type.getCanonicalText();
-    }
-
     private static StepType.Kind parseKind(@Nullable Object value) {
         if (value instanceof String s) {
             try {
@@ -623,9 +602,17 @@ final class JavaPsiStepReader {
         return base + "#" + suffix;
     }
 
+    /**
+     * Orders methods deterministically, overloads included, so a rescan gives every method the same step id.
+     */
     private static String methodKey(PsiMethod method) {
-        return classNameOf(method.getContainingClass()) + "#" + method.getName()
-                + "#" + method.getParameterList().getParametersCount();
+        StringBuilder key = new StringBuilder(classNameOf(method.getContainingClass()))
+                .append('#').append(method.getName()).append('(');
+        PsiParameter[] parameters = method.getParameterList().getParameters();
+        for (int i = 0; i < parameters.length; i++) {
+            key.append(i == 0 ? "" : ",").append(parameters[i].getType().getCanonicalText());
+        }
+        return key.append(')').toString();
     }
 
     private static String classNameOf(@Nullable PsiClass psiClass) {

@@ -1,10 +1,10 @@
 package io.pickleflow.editor.intellij.java;
 
-import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
 import com.intellij.psi.PsiAnnotationMemberValue;
 import com.intellij.psi.PsiAnnotationMethod;
 import com.intellij.psi.PsiArrayInitializerMemberValue;
+import com.intellij.psi.PsiArrayType;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiClassObjectAccessExpression;
 import com.intellij.psi.PsiConstantEvaluationHelper;
@@ -15,6 +15,7 @@ import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiModifier;
 import com.intellij.psi.PsiReferenceExpression;
 import com.intellij.psi.PsiType;
+import com.intellij.psi.PsiTypes;
 import com.intellij.psi.util.ClassUtil;
 import com.intellij.psi.util.PsiUtil;
 import io.pickleflow.annotation.api.AliasFor;
@@ -91,12 +92,8 @@ final class JavaPsiAnnotationHelper {
             if (resolved instanceof PsiEnumConstant enumConstant) {
                 return enumConstant.getName();
             }
-            Object constant = eval.computeConstantExpression(ref, false);
-            if (constant != null) {
-                return constant;
-            }
-            String refName = ref.getReferenceName();
-            return refName;
+            // Unresolved or non-constant: nothing, rather than the reference's name posing as a value.
+            return eval.computeConstantExpression(ref, false);
         }
         if (raw instanceof PsiClassObjectAccessExpression classAccess) {
             PsiType operandType = classAccess.getOperand().getType();
@@ -131,27 +128,45 @@ final class JavaPsiAnnotationHelper {
      */
     static Map<String, Object> readAnnotationAttributes(@NotNull PsiAnnotation usage,
                                                         @NotNull PsiConstantEvaluationHelper eval) {
-        Map<String, Object> values = new LinkedHashMap<>();
-        PsiClass annClass = usage.resolveAnnotationType();
-        if (annClass != null) {
-            for (PsiMethod method : annClass.getMethods()) {
-                if (method instanceof PsiAnnotationMethod annMethod
-                        && !method.hasModifierProperty(PsiModifier.STATIC)) {
-                    Object def = evaluate(annMethod.getDefaultValue(), eval);
-                    if (def != null) {
-                        values.put(method.getName(), def);
-                    }
+        Map<String, Object> values = defaultValues(usage.resolveAnnotationType(), eval);
+        values.putAll(explicitValues(usage, eval));
+        return values;
+    }
+
+    /**
+     * Evaluates the default values declared on {@code annClass}'s attributes, by attribute name.
+     */
+    private static Map<String, Object> defaultValues(@Nullable PsiClass annClass,
+                                                     @NotNull PsiConstantEvaluationHelper eval) {
+        Map<String, Object> defaults = new LinkedHashMap<>();
+        if (annClass == null) {
+            return defaults;
+        }
+        for (PsiMethod method : annClass.getMethods()) {
+            if (method instanceof PsiAnnotationMethod annMethod && !method.hasModifierProperty(PsiModifier.STATIC)) {
+                Object def = evaluate(annMethod.getDefaultValue(), eval);
+                if (def != null) {
+                    defaults.put(method.getName(), def);
                 }
             }
         }
+        return defaults;
+    }
+
+    /**
+     * Evaluates the attributes written on {@code usage}, by attribute name ({@code value} for the shorthand).
+     */
+    private static Map<String, Object> explicitValues(@NotNull PsiAnnotation usage,
+                                                      @NotNull PsiConstantEvaluationHelper eval) {
+        Map<String, Object> explicit = new LinkedHashMap<>();
         for (var attr : usage.getParameterList().getAttributes()) {
             String name = attr.getName() != null ? attr.getName() : "value";
             Object evaluated = evaluate(usage.findDeclaredAttributeValue(attr.getName()), eval);
             if (evaluated != null) {
-                values.put(name, evaluated);
+                explicit.put(name, evaluated);
             }
         }
-        return values;
+        return explicit;
     }
 
     /**
@@ -167,24 +182,8 @@ final class JavaPsiAnnotationHelper {
         if (annClass == null) {
             return;
         }
-        Map<String, Object> defaults = new LinkedHashMap<>();
-        for (PsiMethod method : annClass.getMethods()) {
-            if (method instanceof PsiAnnotationMethod annMethod
-                    && !method.hasModifierProperty(PsiModifier.STATIC)) {
-                Object def = evaluate(annMethod.getDefaultValue(), eval);
-                if (def != null) {
-                    defaults.put(method.getName(), def);
-                }
-            }
-        }
-        Map<String, Object> explicit = new LinkedHashMap<>();
-        for (var attr : usage.getParameterList().getAttributes()) {
-            String name = attr.getName() != null ? attr.getName() : "value";
-            Object evaluated = evaluate(usage.findDeclaredAttributeValue(attr.getName()), eval);
-            if (evaluated != null) {
-                explicit.put(name, evaluated);
-            }
-        }
+        Map<String, Object> defaults = defaultValues(annClass, eval);
+        Map<String, Object> explicit = explicitValues(usage, eval);
         for (PsiMethod method : annClass.getMethods()) {
             if (!(method instanceof PsiAnnotationMethod)) {
                 continue;
@@ -233,7 +232,7 @@ final class JavaPsiAnnotationHelper {
         if (evaluated == null) {
             return null;
         }
-        if (expectedType instanceof com.intellij.psi.PsiArrayType arrayType) {
+        if (expectedType instanceof PsiArrayType arrayType) {
             PsiType component = arrayType.getComponentType();
             if (evaluated instanceof List<?> list) {
                 List<Object> items = new ArrayList<>(list.size());
@@ -262,22 +261,22 @@ final class JavaPsiAnnotationHelper {
             return List.copyOf(items);
         }
         if (evaluated instanceof Number number && expectedType != null) {
-            if (com.intellij.psi.PsiTypes.byteType().equals(expectedType)) {
+            if (PsiTypes.byteType().equals(expectedType)) {
                 return number.byteValue();
             }
-            if (com.intellij.psi.PsiTypes.shortType().equals(expectedType)) {
+            if (PsiTypes.shortType().equals(expectedType)) {
                 return number.shortValue();
             }
-            if (com.intellij.psi.PsiTypes.intType().equals(expectedType)) {
+            if (PsiTypes.intType().equals(expectedType)) {
                 return number.intValue();
             }
-            if (com.intellij.psi.PsiTypes.longType().equals(expectedType)) {
+            if (PsiTypes.longType().equals(expectedType)) {
                 return number.longValue();
             }
-            if (com.intellij.psi.PsiTypes.floatType().equals(expectedType)) {
+            if (PsiTypes.floatType().equals(expectedType)) {
                 return number.floatValue();
             }
-            if (com.intellij.psi.PsiTypes.doubleType().equals(expectedType)) {
+            if (PsiTypes.doubleType().equals(expectedType)) {
                 return number.doubleValue();
             }
         }
@@ -302,11 +301,5 @@ final class JavaPsiAnnotationHelper {
             }
         }
         return types;
-    }
-
-    static @Nullable PsiClass resolveClass(@NotNull JavaPsiFacade facade,
-                                           @NotNull String fqn,
-                                           @NotNull com.intellij.psi.search.GlobalSearchScope scope) {
-        return facade.findClass(fqn, scope);
     }
 }

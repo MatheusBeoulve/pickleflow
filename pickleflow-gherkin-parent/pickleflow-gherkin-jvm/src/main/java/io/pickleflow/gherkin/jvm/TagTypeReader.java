@@ -225,20 +225,10 @@ final class TagTypeReader {
                 }
             }
         }
-        List<MetaTarget> targets = new ArrayList<>();
         Object rawTargets = meta != null ? meta.get("targets") : null;
-        if (rawTargets != null) {
-            Object plainTargets = model.plainValue(rawTargets);
-            if (plainTargets instanceof List<?> list) {
-                for (Object item : list) {
-                    if (item instanceof String enumName) {
-                        targets.add(MetaTarget.valueOf(enumName));
-                    }
-                }
-            }
-        } else {
-            targets.addAll(List.of(MetaTarget.values()));
-        }
+        List<MetaTarget> targets = rawTargets != null ? metaTargets(model, rawTargets) : List.of(MetaTarget.values());
+        Object rawRequired = meta != null ? meta.get("required") : null;
+        List<MetaTarget> required = rawRequired != null ? metaTargets(model, rawRequired) : List.of();
         List<Member> members = model.attributes(type);
         List<TagAttribute> attributes = new ArrayList<>(members.size());
         for (Member member : members) {
@@ -254,6 +244,19 @@ final class TagTypeReader {
         String description = meta != null && meta.get("description") instanceof String s ? s : "";
         boolean repeatable = meta != null && Boolean.TRUE.equals(meta.get("repeatable"));
         return new TagType(model.binaryName(type), name, aliases, description, targets, repeatable, deprecatedReason,
-                attributes);
+                attributes, required);
+    }
+
+    /** The {@link MetaTarget} constants a {@code MetaTarget[]} attribute value names. */
+    private static <T, U> List<MetaTarget> metaTargets(AnnotationModel<T, U> model, Object raw) {
+        List<MetaTarget> targets = new ArrayList<>();
+        if (model.plainValue(raw) instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof String enumName) {
+                    targets.add(MetaTarget.valueOf(enumName));
+                }
+            }
+        }
+        return targets;
     }
 }

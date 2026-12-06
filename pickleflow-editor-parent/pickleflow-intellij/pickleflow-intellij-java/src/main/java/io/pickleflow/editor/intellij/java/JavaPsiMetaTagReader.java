@@ -9,6 +9,7 @@ import com.intellij.psi.PsiArrayType;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiClassType;
 import com.intellij.psi.PsiConstantEvaluationHelper;
+import com.intellij.psi.PsiEnumConstant;
 import com.intellij.psi.PsiField;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiModifier;
@@ -148,6 +149,16 @@ final class JavaPsiMetaTagReader {
             if (targets.isEmpty() && (meta == null || meta.get("targets") == null)) {
                 targets.addAll(List.of(MetaTarget.values()));
             }
+            List<MetaTarget> required = new ArrayList<>();
+            if (meta != null) {
+                for (String t : JavaPsiAnnotationHelper.asStringList(meta.get("required"))) {
+                    try {
+                        required.add(MetaTarget.valueOf(t));
+                    } catch (IllegalArgumentException ignored) {
+                        // ignore unknown enum literal while user is typing
+                    }
+                }
+            }
 
             String description = meta != null ? JavaPsiAnnotationHelper.stringOrEmpty(meta.get("description")) : "";
             boolean repeatable = meta != null && JavaPsiAnnotationHelper.asBoolean(meta.get("repeatable"), false);
@@ -183,7 +194,7 @@ final class JavaPsiMetaTagReader {
 
             try {
                 TagType built = new TagType(
-                        id, name, aliases, description, targets, repeatable, deprecatedReason, attributes);
+                        id, name, aliases, description, targets, repeatable, deprecatedReason, attributes, required);
                 cache.put(id, built);
                 return built;
             } catch (IllegalArgumentException ignored) {
@@ -310,7 +321,7 @@ final class JavaPsiMetaTagReader {
             if (resolved.isEnum()) {
                 List<String> constants = new ArrayList<>();
                 for (PsiField field : resolved.getFields()) {
-                    if (field instanceof com.intellij.psi.PsiEnumConstant) {
+                    if (field instanceof PsiEnumConstant) {
                         constants.add(field.getName());
                     }
                 }

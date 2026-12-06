@@ -115,6 +115,9 @@ public enum Problem {
     META_TAG_ATTRIBUTE_INVALID,
     /** A tag whose {@code @Meta} type is deprecated. Arguments: {@code tag}, {@code reason}. */
     META_TAG_DEPRECATED(Severity.WARNING),
+    /** An element missing a tag its {@code @Meta} type requires on every element of its kind, neither on it nor on an
+     * enclosing element, at the element's keyword. Arguments: {@code tag}, and {@code target} (a {@code MetaTarget}). */
+    META_TAG_MISSING,
     /** DocString content its language cannot read. Arguments: {@code contentType}, and {@code reason}, what the
      * language said. */
     DOCSTRING_INVALID,
@@ -191,7 +194,7 @@ public enum Problem {
         return switch (this) {
             case META_TAG_UNKNOWN, META_TAG_AMBIGUOUS, META_TAG_UNKNOWN_ATTRIBUTE, META_TAG_NOT_ALLOWED_HERE,
                  META_TAG_REPEATED, META_TAG_INVALID, META_TAG_ATTRIBUTE_MISSING, META_TAG_ATTRIBUTE_INVALID,
-                 META_TAG_DEPRECATED ->
+                 META_TAG_DEPRECATED, META_TAG_MISSING ->
                     Group.META_TAG;
             case DOCSTRING_INVALID -> Group.DOCSTRING;
             case OUTLINE_UNKNOWN_PARAMETER -> Group.OUTLINE;
@@ -260,6 +263,7 @@ public enum Problem {
                     : "one of [" + String.join(", ", a.getOrDefault("allowed", "").split(",")) + "], not '"
                     + a.get("found") + "'");
             case META_TAG_DEPRECATED -> "@" + a.get("tag") + " is deprecated: " + a.get("reason");
+            case META_TAG_MISSING -> "@" + a.get("tag") + " is required on every " + element(a.get("target"));
             case DOCSTRING_INVALID -> String.valueOf(a.get("reason"));
             case OUTLINE_UNKNOWN_PARAMETER -> "<" + a.get("name") + "> names no column of the Examples";
             case STEP_UNIMPLEMENTED -> "No step definition matches '" + a.get("text") + "'";
@@ -284,6 +288,11 @@ public enum Problem {
                     ? "The scenario outline has no Examples"
                     : "Scenario outline '" + a.get("name") + "' has no Examples";
         };
+    }
+
+    /** A {@code MetaTarget} name as an element of a feature file. */
+    private static String element(@Nullable String target) {
+        return "EXAMPLES".equals(target) ? "Examples table" : String.valueOf(target).toLowerCase(Locale.ROOT);
     }
 
     private static String article(@Nullable String word) {

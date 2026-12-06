@@ -4,6 +4,8 @@
     <vendor url="https://github.com/pickleflow/pickleflow">PickleFlow</vendor>
 
     <depends>com.intellij.modules.platform</depends>
+    <!-- JetBrains' Gherkin plugin claims .feature files too; only one can own them. -->
+    <incompatible-with>gherkin</incompatible-with>
 
     <extensionPoints>
         <extensionPoint
@@ -59,7 +61,19 @@
         <psi.referenceContributor
                 language="ExtendedGherkin"
                 implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinReferenceContributor"/>
+        <notificationGroup id="Extended Gherkin" displayType="BALLOON"/>
+        <projectConfigurable
+                parentId="language"
+                instance="io.pickleflow.editor.intellij.gherkin.settings.ExtendedGherkinConfigurable"
+                id="io.pickleflow.intellij.gherkin.settings"
+                displayName="Extended Gherkin"/>
         <projectService
                 serviceImplementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService"/>
     </extensions>
+
+    <projectListeners>
+        <listener
+                class="io.pickleflow.editor.intellij.gherkin.settings.TagPolicyFileListener"
+                topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
+    </projectListeners>
 </idea-plugin>

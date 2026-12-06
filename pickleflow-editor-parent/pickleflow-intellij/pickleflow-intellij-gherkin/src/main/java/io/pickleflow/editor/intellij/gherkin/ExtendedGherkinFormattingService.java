@@ -28,6 +28,8 @@ public final class ExtendedGherkinFormattingService extends AsyncDocumentFormatt
         String text = request.getDocumentText();
         CodeStyleSettings codeStyle = request.getContext().getCodeStyleSettings();
         return new FormattingTask() {
+            private volatile boolean cancelled;
+
             @Override
             public void run() {
                 String formatted = ReadAction.compute(() -> {
@@ -46,11 +48,14 @@ public final class ExtendedGherkinFormattingService extends AsyncDocumentFormatt
                             ExtendedGherkinLanguageService.getInstance(file.getProject()).docStringLanguages();
                     return GherkinFormatter.format(tree, docStrings, options);
                 });
-                request.onTextReady(formatted);
+                if (!cancelled) {
+                    request.onTextReady(formatted);
+                }
             }
 
             @Override
             public boolean cancel() {
+                cancelled = true;
                 return true;
             }
         };

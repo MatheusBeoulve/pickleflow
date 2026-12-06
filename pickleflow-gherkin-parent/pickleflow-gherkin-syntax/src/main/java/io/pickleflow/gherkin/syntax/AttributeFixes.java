@@ -142,9 +142,29 @@ final class AttributeFixes {
         if (nested == null || depth >= MAX_PLACEHOLDER_DEPTH) {
             return "{}";
         }
+        List<String> requiredAssignments = requiredAssignments(nested, depth);
+        if (requiredAssignments.isEmpty()) {
+            return "{}";
+        }
+        return "{ " + String.join(", ", requiredAssignments) + " }";
+    }
+
+    /**
+     * @param type a tag type
+     * @return the tag as written with a placeholder for each required attribute, such as {@code @Owner(team = "")},
+     *         or {@code @Owner} when it requires none
+     */
+    static String requiredTagText(TagType type) {
+        List<String> requiredAssignments = requiredAssignments(type, 0);
+        return "@" + type.name()
+                + (requiredAssignments.isEmpty() ? "" : "(" + String.join(", ", requiredAssignments) + ")");
+    }
+
+    /** {@code name = placeholder} for each required attribute of {@code type}, an alias counting once. */
+    private static List<String> requiredAssignments(TagType type, int depth) {
         Set<String> covered = new HashSet<>();
         List<String> requiredAssignments = new ArrayList<>();
-        for (TagAttribute attr : nested.attributes()) {
+        for (TagAttribute attr : type.attributes()) {
             if (covered.contains(attr.name())) {
                 continue;
             }
@@ -154,10 +174,7 @@ final class AttributeFixes {
                 covered.addAll(attr.aliases());
             }
         }
-        if (requiredAssignments.isEmpty()) {
-            return "{}";
-        }
-        return "{ " + String.join(", ", requiredAssignments) + " }";
+        return requiredAssignments;
     }
 
     // ------------------------------------------------------------------------------------------------

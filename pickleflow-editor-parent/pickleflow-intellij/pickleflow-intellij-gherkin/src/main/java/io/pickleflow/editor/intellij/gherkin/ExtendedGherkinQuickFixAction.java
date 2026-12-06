@@ -6,6 +6,7 @@ import com.intellij.codeInspection.util.IntentionName;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.psi.PsiFile;
 import com.intellij.util.IncorrectOperationException;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
@@ -18,14 +19,21 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Wraps a data-driven {@link QuickFixes.Fix} as a native IntelliJ {@link IntentionAction}.
+ * Wraps a data-driven {@link QuickFixes.Fix} as a native IntelliJ {@link IntentionAction}. Its edits are offsets into
+ * the text it was computed from, so it is only available while the document still holds that text.
  */
 public final class ExtendedGherkinQuickFixAction implements IntentionAction {
 
     private final QuickFixes.Fix fix;
+    private final CharSequence analyzedText;
 
-    public ExtendedGherkinQuickFixAction(@NotNull QuickFixes.Fix fix) {
+    /**
+     * @param fix          the fix
+     * @param analyzedText the text the fix's edits were computed against
+     */
+    public ExtendedGherkinQuickFixAction(@NotNull QuickFixes.Fix fix, @NotNull CharSequence analyzedText) {
         this.fix = fix;
+        this.analyzedText = analyzedText;
     }
 
     @Override
@@ -40,19 +48,20 @@ public final class ExtendedGherkinQuickFixAction implements IntentionAction {
 
     @Override
     public boolean isAvailable(@NotNull Project project, Editor editor, PsiFile file) {
-        return editor != null && file instanceof ExtendedGherkinFile;
+        return editor != null && file instanceof ExtendedGherkinFile
+                && StringUtil.equals(editor.getDocument().getImmutableCharSequence(), analyzedText);
     }
 
     @Override
     public void invoke(@NotNull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
         Document document = editor.getDocument();
+        if (!StringUtil.equals(document.getImmutableCharSequence(), analyzedText)) {
+            return;
+        }
         List<TextEdit> edits = new ArrayList<>(fix.edits());
         edits.sort(Comparator.comparingInt(TextEdit::offset).reversed());
         for (TextEdit edit : edits) {
-            int len = document.getTextLength();
-            int start = Math.max(0, Math.min(edit.offset(), len));
-            int end = Math.max(start, Math.min(edit.end(), len));
-            document.replaceString(start, end, edit.replacement());
+            document.replaceString(edit.offset(), edit.end(), edit.replacement());
         }
     }
 

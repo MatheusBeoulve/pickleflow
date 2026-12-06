@@ -10,7 +10,8 @@ import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguage;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Replaces DocString body fragments by reparsing an updated DocString node cleanly via {@link PsiFileFactory}.
+ * Replaces DocString body fragments by reparsing an updated DocString node cleanly via {@link PsiFileFactory}, refusing
+ * content that would not stay inside the DocString, such as its own closing fence.
  */
 public final class ExtendedGherkinDocStringManipulator extends AbstractElementManipulator<ExtendedGherkinDocStringElement> {
 
@@ -28,8 +29,8 @@ public final class ExtendedGherkinDocStringManipulator extends AbstractElementMa
                 .createFileFromText("dummy.feature", ExtendedGherkinLanguage.INSTANCE, synthetic);
         ExtendedGherkinDocStringElement replacement =
                 PsiTreeUtil.findChildOfType(dummy, ExtendedGherkinDocStringElement.class);
-        if (replacement == null) {
-            return element;
+        if (replacement == null || !replacement.getText().equals(updatedDocString)) {
+            throw new IncorrectOperationException("The edit would not stay inside the DocString");
         }
         return (ExtendedGherkinDocStringElement) element.replace(replacement);
     }

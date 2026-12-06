@@ -30,141 +30,7 @@ import java.util.List;
 public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
 
     private void addPickleFlowApiAndGlueClasses() {
-        myFixture.addClass("""
-                package io.pickleflow.annotation.api;
-                import java.lang.annotation.*;
-                @Retention(RetentionPolicy.RUNTIME)
-                @Target(ElementType.METHOD)
-                public @interface AliasFor {
-                    Class<? extends Annotation> annotation() default Annotation.class;
-                    String attribute() default "";
-                }
-                """);
-        myFixture.addClass("""
-                package io.pickleflow.gherkin.model.tag;
-                public enum MetaTarget { FEATURE, RULE, SCENARIO, EXAMPLES }
-                """);
-        myFixture.addClass("""
-                package io.pickleflow.gherkin.model.tag;
-                import java.lang.annotation.*;
-                @Retention(RetentionPolicy.RUNTIME)
-                @Target(ElementType.ANNOTATION_TYPE)
-                public @interface Meta {
-                    String value() default "";
-                    String[] aliases() default {};
-                    String description() default "";
-                    MetaTarget[] targets() default {MetaTarget.FEATURE, MetaTarget.RULE, MetaTarget.SCENARIO, MetaTarget.EXAMPLES};
-                    boolean repeatable() default false;
-                    String deprecatedReason() default "";
-                }
-                """);
-        myFixture.addClass("""
-                package io.pickleflow.gherkin.model.step;
-                public final class StepType {
-                    public enum Kind { ANY, GIVEN, WHEN, THEN }
-                    public enum PatternKind { EXPRESSION, REGEX }
-                }
-                """);
-        myFixture.addClass("""
-                package io.pickleflow.glue.annotation.api;
-                import io.pickleflow.gherkin.model.step.StepType;
-                import java.lang.annotation.*;
-                @Retention(RetentionPolicy.RUNTIME)
-                @Target({ElementType.METHOD, ElementType.ANNOTATION_TYPE})
-                public @interface Step {
-                    String value() default "";
-                    StepType.PatternKind patternKind() default StepType.PatternKind.EXPRESSION;
-                    StepType.Kind kind() default StepType.Kind.ANY;
-                    String description() default "";
-                    String deprecated() default "";
-                }
-                """);
-        myFixture.addClass("""
-                package io.pickleflow.glue.annotation.api;
-                import io.pickleflow.annotation.api.AliasFor;
-                import io.pickleflow.gherkin.model.step.StepType;
-                import java.lang.annotation.*;
-                @Retention(RetentionPolicy.RUNTIME)
-                @Target(ElementType.METHOD)
-                @Step(kind = StepType.Kind.GIVEN)
-                public @interface Given {
-                    @AliasFor(annotation = Step.class) String value();
-                    @AliasFor(annotation = Step.class) String description() default "";
-                    @AliasFor(annotation = Step.class) String deprecated() default "";
-                }
-                """);
-        myFixture.addClass("""
-                package io.pickleflow.glue.annotation.api;
-                import io.pickleflow.annotation.api.AliasFor;
-                import io.pickleflow.gherkin.model.step.StepType;
-                import java.lang.annotation.*;
-                @Retention(RetentionPolicy.RUNTIME)
-                @Target(ElementType.METHOD)
-                @Step(kind = StepType.Kind.WHEN)
-                public @interface When {
-                    @AliasFor(annotation = Step.class) String value();
-                    @AliasFor(annotation = Step.class) String deprecated() default "";
-                }
-                """);
-        myFixture.addClass("""
-                package io.pickleflow.glue.annotation.api;
-                import java.lang.annotation.*;
-                @Retention(RetentionPolicy.RUNTIME)
-                @Target(ElementType.METHOD)
-                public @interface ParameterType {
-                    String value();
-                    String[] regexps();
-                    int valueGroup() default 0;
-                    String escape() default "";
-                    String description() default "";
-                }
-                """);
-
-        myFixture.addClass("""
-                package io.pickleflow.glue.annotation.api;
-                public @interface DefaultConverter {}
-                """);
-        myFixture.addClass("""
-                package io.pickleflow.glue.annotation.api;
-                import java.lang.annotation.*;
-                @Retention(RetentionPolicy.RUNTIME)
-                @Target(ElementType.PARAMETER)
-                public @interface Transpose {}
-                """);
-        myFixture.addClass("""
-                package io.pickleflow.glue.annotation.api;
-                import java.lang.annotation.*;
-                @Retention(RetentionPolicy.RUNTIME)
-                @Target(ElementType.METHOD)
-                public @interface DataTableType {}
-                """);
-        myFixture.addClass("""
-                package io.pickleflow.glue.annotation.api;
-                import java.lang.annotation.*;
-                @Retention(RetentionPolicy.RUNTIME)
-                @Target(ElementType.METHOD)
-                public @interface DocStringType {
-                    String[] value() default {};
-                }
-                """);
-        myFixture.addClass("""
-                package io.pickleflow.glue.annotation.api;
-                import java.lang.annotation.*;
-                @Retention(RetentionPolicy.RUNTIME)
-                @Target({ElementType.TYPE, ElementType.PACKAGE})
-                public @interface Glue {
-                    enum Visibility { PACKAGE, PROJECT, LIBRARY }
-                    Visibility visibility() default Visibility.PROJECT;
-                }
-                """);
-        myFixture.addClass("""
-                package io.pickleflow.gherkin.model;
-                public final class DataTable {}
-                """);
-        myFixture.addClass("""
-                package io.pickleflow.gherkin.model;
-                public final class DocString {}
-                """);
+        PickleFlowApiStubs.add(myFixture);
 
         // Uncompiled user @Meta tags and Java glue
         myFixture.addClass("""
@@ -438,7 +304,7 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
                 public class ProjectGlue {}
                 """);
         // Same module: PROJECT-scoped visible to getModule()
-        assertTrue(JavaPsiStepReader.isVisibleToModule(hiddenExternal, facade, getModule(),
+        assertTrue(JavaPsiStepReader.isVisible(hiddenExternal, facade, getModule(), null,
                 facade.getConstantEvaluationHelper()));
 
         myFixture.addFileToProject("libpkg/package-info.java", """
@@ -472,19 +338,19 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
                             }
                             return null;
                         });
-        assertFalse(JavaPsiStepReader.isVisibleToModule(hiddenExternal, facade, otherModule,
+        assertFalse(JavaPsiStepReader.isVisible(hiddenExternal, facade, otherModule, null,
                 facade.getConstantEvaluationHelper()));
-        assertFalse(JavaPsiStepReader.isVisibleToModule(projectGlueExternal, facade, otherModule,
+        assertFalse(JavaPsiStepReader.isVisible(projectGlueExternal, facade, otherModule, null,
                 facade.getConstantEvaluationHelper()));
-        assertTrue(JavaPsiStepReader.isVisibleToModule(libraryExternal, facade, otherModule,
+        assertTrue(JavaPsiStepReader.isVisible(libraryExternal, facade, otherModule, null,
                 facade.getConstantEvaluationHelper()));
         assertTrue(JavaPsiStepReader.isVisible(libraryExternal.findInnerClassByName("NestedInherited", false),
                 facade, otherModule, null, facade.getConstantEvaluationHelper()));
         assertFalse(JavaPsiStepReader.isVisible(libraryExternal.findInnerClassByName("NestedProject", false),
                 facade, otherModule, null, facade.getConstantEvaluationHelper()));
-        assertTrue(JavaPsiStepReader.isVisibleToModule(pkgLibGlue, facade, otherModule,
+        assertTrue(JavaPsiStepReader.isVisible(pkgLibGlue, facade, otherModule, null,
                 facade.getConstantEvaluationHelper()));
-        assertFalse(JavaPsiStepReader.isVisibleToModule(pkgOverriddenToProject, facade, otherModule,
+        assertFalse(JavaPsiStepReader.isVisible(pkgOverriddenToProject, facade, otherModule, null,
                 facade.getConstantEvaluationHelper()));
 
         // Private nested @Meta annotation is ignored (does not collide with public demo.Smoke)

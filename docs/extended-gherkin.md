@@ -95,6 +95,7 @@ A tag can be given a schema that defines what it means. A schema declares:
 * **A description**, shown while the specification is being written.
 * **Its attributes**: their names, their types, which are required, what their defaults are, and attribute aliases.
 * **Where it may appear**: on features, rules, scenarios, examples, or any combination of them. An empty `targets = {}` marks a tag meant only as a nested `{ ... }` object: it is rejected on features, rules, scenarios, and examples (`META_TAG_NOT_ALLOWED_HERE`) and excluded from top-level tag completion.
+* **Where it is required**: the elements that must carry it (`required` on `@Meta`), described under [Required tags](#required-tags).
 * **Whether it may be repeated** on the same element.
 * **Whether it is deprecated**, and why (`deprecatedReason` on `@Meta`, or Java `@Deprecated` on the annotation type when `deprecatedReason` is empty).
 
@@ -114,6 +115,32 @@ Declaring `@AliasFor` on one side suffices, and specifying both aliased attribut
 ### Strict tags
 
 By default, tags without a schema are ignored while known tags are validated. **Strict tags** is a flag that makes validation report non-provided tag information—unknown tag names (`META_TAG_UNKNOWN`) and undeclared attributes (`META_TAG_UNKNOWN_ATTRIBUTE`)—as either **warnings** or **errors**, depending on how the host or project configures strict mode. Hosts can also keep strict mode while still allowing plain bare marker flags (such as `@smoke`).
+
+In IntelliJ IDEA, strict tags are set under **Settings › Languages & Frameworks › Extended Gherkin**. The same page can read them from a properties file instead (by default `src/test/resources/junit-platform.properties`, relative to the project directory), which is read again whenever it is saved:
+
+```properties
+# off | warning | error
+pickleflow.tags.strict = error
+# whether plain flags such as @smoke stay allowed when strict
+pickleflow.tags.allow-flags = true
+```
+
+A key the file does not set, or sets to another value, keeps the value chosen on the settings page.
+
+### Required tags
+
+A schema can make its tag mandatory: `required` lists the elements that must carry it. Each such element missing the tag is an error at its keyword (`META_TAG_MISSING`), whether or not strict tags are on, with a quick fix that adds the tag (with placeholders for its required attributes) on a line above the innermost element that may carry it.
+
+```java
+@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO}, required = MetaTarget.FEATURE)
+public @interface Owner {
+    String team();
+}
+```
+
+Tags are inherited, so a tag on an enclosing element counts: with `required = MetaTarget.SCENARIO`, an `@Owner` on the feature or the scenario's rule covers the scenario. A tag can therefore be required on an element it may not annotate itself, as long as one of its `targets` encloses that element; requiring it where no target is or encloses the element is an invalid schema.
+
+Together, strict tags and required tags govern a project's tags: strict tags allow only the declared ones, and required tags make some of them mandatory.
 
 ---
 

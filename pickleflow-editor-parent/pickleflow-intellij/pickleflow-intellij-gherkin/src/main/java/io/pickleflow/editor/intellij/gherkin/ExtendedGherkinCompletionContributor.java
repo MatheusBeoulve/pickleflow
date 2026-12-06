@@ -15,7 +15,7 @@ import java.util.List;
 
 /**
  * Provides context-aware Gherkin completions (keywords, {@code @Meta} tags, attributes, enum/boolean values,
- * {@code <column>} outline parameters, variables, directives, DocString types, and Java step definitions).
+ * {@code <column>} outline parameters, variables, directives, DocString types, and contributed step definitions).
  */
 public final class ExtendedGherkinCompletionContributor extends CompletionContributor {
 
@@ -45,7 +45,7 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
 
         ExtendedGherkinLanguageService.ResolvedAnalysis analysis =
                 ExtendedGherkinLanguageService.getInstance(originalFile.getProject())
-                        .analyzeText(originalFile.getProject(), originalFile, cleanedText);
+                        .analyzeText(originalFile, cleanedText);
         List<Completions.Item> items = analysis.language().complete(analysis.tree(), caret);
         for (Completions.Item item : items) {
             int prefixStart = Math.max(0, Math.min(item.offset(), caret));

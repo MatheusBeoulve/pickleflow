@@ -34,6 +34,8 @@ import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinStructureViewFactory
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinDocStringElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
+import io.pickleflow.editor.intellij.gherkin.settings.ExtendedGherkinSettings;
+import io.pickleflow.editor.intellij.gherkin.settings.TagPolicy;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import org.jetbrains.annotations.NotNull;
 
@@ -311,14 +313,16 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
         assertThat(warningOrErrorHighlights(myFixture.doHighlighting())).isEmpty();
 
         // 5. strictTags toggle flags unknown plain tag @plain in standard-gherkin.feature
-        ExtendedGherkinLanguageService languageService = ExtendedGherkinLanguageService.getInstance(getProject());
-        languageService.setStrictTags(true);
+        ExtendedGherkinSettings settings = ExtendedGherkinSettings.getInstance(getProject());
+        settings.update(new TagPolicy(TagPolicy.Strictness.ERROR, false), false,
+                ExtendedGherkinSettings.DEFAULT_PROPERTIES_FILE);
         try {
             OpenedFixture strictStandard = openFixture("passing/standard-gherkin.feature");
             assertThat(codesOf(strictStandard.diagnostics())).containsExactly("META_TAG_UNKNOWN");
             assertThat(warningOrErrorHighlights(strictStandard.highlights())).hasSize(1);
         } finally {
-            languageService.setStrictTags(false);
+            settings.update(new TagPolicy(TagPolicy.Strictness.OFF, false), false,
+                    ExtendedGherkinSettings.DEFAULT_PROPERTIES_FILE);
         }
 
         // 6. Duplicate @Meta annotation names are surfaced in Problems (META_TAG_AMBIGUOUS)

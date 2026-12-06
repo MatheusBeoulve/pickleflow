@@ -16,7 +16,8 @@ import java.util.Set;
 /**
  * Portable, data-driven quick fixes for {@linkplain Diagnostic diagnostics} in Extended Gherkin: adding the
  * {@code # extended: true} header, separating adjacent tags, removing repeated or misplaced tags, inserting missing
- * required tag attributes, renaming or removing unknown tags and attributes, and adding missing Scenario Outline
+ * required tag attributes, adding required tags, renaming or removing unknown tags and attributes, and adding missing
+ * Scenario Outline
  * {@code Examples} columns.
  *
  * <p>Each fix carries a stable {@link Kind}, named {@code arguments} and surgical {@link TextEdit}s matching the host
@@ -44,7 +45,10 @@ public final class QuickFixes {
         /** Removes an unknown tag attribute. Arguments: {@code tag}, {@code attribute}. */
         REMOVE_ATTRIBUTE,
         /** Appends a missing {@code <column>} to the outline's {@code Examples}. Arguments: {@code column}. */
-        ADD_OUTLINE_COLUMN;
+        ADD_OUTLINE_COLUMN,
+        /** Adds a required {@code @Tag}, with placeholders for its required attributes, on a line of its own above the
+         * innermost element that may carry it: the one missing it, or an enclosing one. Arguments: {@code tag}. */
+        ADD_REQUIRED_TAG;
 
         /**
          * Returns an English title for this fix kind and arguments.
@@ -65,6 +69,7 @@ public final class QuickFixes {
                         "Rename attribute '" + a.get("from") + "' to '" + a.get("to") + "'";
                 case REMOVE_ATTRIBUTE -> "Remove attribute '" + a.get("attribute") + "'";
                 case ADD_OUTLINE_COLUMN -> "Add column '" + a.get("column") + "' to Examples";
+                case ADD_REQUIRED_TAG -> "Add @" + a.get("tag");
             };
         }
     }
@@ -163,6 +168,7 @@ public final class QuickFixes {
             case META_TAG_UNKNOWN_ATTRIBUTE -> AttributeFixes.fixUnknownAttribute(language, tree, diagnostic);
             case META_TAG_UNKNOWN -> fixUnknownTag(language, tree, diagnostic);
             case OUTLINE_UNKNOWN_PARAMETER -> addOutlineColumn(tree, diagnostic);
+            case META_TAG_MISSING -> addRequiredTag(language, tree, diagnostic);
             default -> List.of();
         };
     }
@@ -218,6 +224,80 @@ public final class QuickFixes {
             }
         }
         return found;
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // ADD_REQUIRED_TAG
+    // ------------------------------------------------------------------------------------------------
+
+    private static List<Fix> addRequiredTag(GherkinLanguage language, SyntaxTree tree, Diagnostic diagnostic) {
+        String tagName = diagnostic.arguments().get("tag");
+        MetaTarget target = metaTarget(diagnostic.arguments().get("target"));
+        TagType type = tagName != null ? language.tagType(tagName).orElse(null) : null;
+        if (type == null || target == null) {
+            return List.of();
+        }
+        // the innermost element that may carry the tag: the one missing it, then those enclosing it
+        SyntaxNode carrier = null;
+        for (MetaTarget candidate : selfAndEnclosing(target)) {
+            if (carrier == null && type.targets().contains(candidate)) {
+                carrier = findEnclosing(tree, diagnostic.offset(), nodeKind(candidate));
+            }
+        }
+        SyntaxToken keyword = carrier != null ? carrier.keyword() : null;
+        if (keyword == null) {
+            return List.of();
+        }
+        String text = tree.text();
+        int lineStart = tree.lineStart(tree.line(keyword.offset()));
+        if (!onlyHorizontalSpace(text, lineStart, keyword.offset())) {
+            return List.of();
+        }
+        String tag = AttributeFixes.requiredTagText(type);
+        String line = text.substring(lineStart, keyword.offset()) + tag + detectEol(text);
+        List<TextEdit> edits = new ArrayList<>(2);
+        SyntaxNode feature = findEnclosing(tree, diagnostic.offset(), NodeKind.FEATURE);
+        TextEdit header = tag.indexOf('(') >= 0 && feature != null && !tree.extended(feature)
+                ? promoteExtendedEdit(tree, feature) : null;
+        if (header != null && header.offset() == lineStart && header.end() == lineStart) {
+            // two insertions at one place: one edit, the header first
+            edits.add(TextEdit.insert(lineStart, header.replacement() + line));
+        } else {
+            if (header != null) {
+                edits.add(header);
+            }
+            edits.add(TextEdit.insert(lineStart, line));
+        }
+        return List.of(new Fix(Kind.ADD_REQUIRED_TAG, Diagnostic.argumentMap("tag", type.name()), diagnostic, edits,
+                true));
+    }
+
+    private static @Nullable MetaTarget metaTarget(@Nullable String name) {
+        for (MetaTarget target : MetaTarget.values()) {
+            if (target.name().equals(name)) {
+                return target;
+            }
+        }
+        return null;
+    }
+
+    /** {@code target}, then the kinds of element that may enclose it, innermost first. */
+    private static List<MetaTarget> selfAndEnclosing(MetaTarget target) {
+        return switch (target) {
+            case EXAMPLES -> List.of(MetaTarget.EXAMPLES, MetaTarget.SCENARIO, MetaTarget.RULE, MetaTarget.FEATURE);
+            case SCENARIO -> List.of(MetaTarget.SCENARIO, MetaTarget.RULE, MetaTarget.FEATURE);
+            case RULE -> List.of(MetaTarget.RULE, MetaTarget.FEATURE);
+            case FEATURE -> List.of(MetaTarget.FEATURE);
+        };
+    }
+
+    private static NodeKind nodeKind(MetaTarget target) {
+        return switch (target) {
+            case FEATURE -> NodeKind.FEATURE;
+            case RULE -> NodeKind.RULE;
+            case SCENARIO -> NodeKind.SCENARIO;
+            case EXAMPLES -> NodeKind.EXAMPLES;
+        };
     }
 
     // ------------------------------------------------------------------------------------------------

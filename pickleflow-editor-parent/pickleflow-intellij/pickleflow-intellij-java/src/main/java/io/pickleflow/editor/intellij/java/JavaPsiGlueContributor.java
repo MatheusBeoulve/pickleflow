@@ -1,10 +1,13 @@
 package io.pickleflow.editor.intellij.java;
 
+import com.intellij.lang.java.JavaLanguage;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.module.ModuleUtilCore;
 import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.roots.PackageIndex;
+import com.intellij.openapi.roots.ProjectRootManager;
+import com.intellij.openapi.util.ModificationTracker;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.JavaDirectoryService;
 import com.intellij.psi.PsiClass;
@@ -31,8 +34,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Contributes live IntelliJ Java PSI glue ({@code @Meta} tags, {@code @Step}s, {@code @ParameterType}s,
- * {@code @DataTableType}s, and {@code @DocStringType}s) to Extended Gherkin, cached per module/project modification count
- * and per feature package (for {@code @Glue(visibility = PACKAGE)}).
+ * {@code @DataTableType}s, and {@code @DocStringType}s) to Extended Gherkin, cached per module and per feature package
+ * (for {@code @Glue(visibility = PACKAGE)}) until Java code, the project's roots, or indexing change. Editing a
+ * feature file never rescans the glue.
  */
 public final class JavaPsiGlueContributor implements GherkinGlueContributor {
 
@@ -50,14 +54,31 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
                     CachedValueProvider.Result.create(
                             new ScopeCache(project,
                                     GlobalSearchScope.moduleWithDependenciesAndLibrariesScope(module, true), module),
-                            PsiModificationTracker.MODIFICATION_COUNT));
+                            glueTracker(project)));
         } else {
             cache = CachedValuesManager.getManager(project).getCachedValue(project, () ->
                     CachedValueProvider.Result.create(
                             new ScopeCache(project, GlobalSearchScope.allScope(project), null),
-                            PsiModificationTracker.MODIFICATION_COUNT));
+                            glueTracker(project)));
         }
         return cache.forPackage(featurePackage);
+    }
+
+    /**
+     * Changes with Java PSI, the project's roots (dependencies), and entering or leaving indexing, during which no
+     * glue is contributed.
+     */
+    @Override
+    public @NotNull ModificationTracker modificationTracker(@NotNull Project project) {
+        return glueTracker(project);
+    }
+
+    // Static, so the cached-value providers above capture no contributor instance.
+    private static ModificationTracker glueTracker(Project project) {
+        ModificationTracker java = PsiModificationTracker.getInstance(project).forLanguage(JavaLanguage.INSTANCE);
+        ModificationTracker roots = ProjectRootManager.getInstance(project);
+        ModificationTracker indexing = DumbService.getInstance(project).getModificationTracker();
+        return () -> java.getModificationCount() + roots.getModificationCount() + indexing.getModificationCount();
     }
 
     private static @Nullable String resolveFeaturePackage(@NotNull Project project, @NotNull PsiFile original) {

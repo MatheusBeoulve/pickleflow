@@ -31,7 +31,7 @@ public final class ExtendedGherkinExternalAnnotator
     public record DiagnosticEntry(@NotNull Diagnostic diagnostic, @NotNull List<QuickFixes.Fix> fixes) {}
 
     public record AnnotationResult(
-            int textLength,
+            @NotNull CharSequence text,
             @NotNull List<Highlights.Highlight> highlights,
             @NotNull List<DiagnosticEntry> diagnostics) {}
 
@@ -59,12 +59,12 @@ public final class ExtendedGherkinExternalAnnotator
         for (Diagnostic diagnostic : diagnostics) {
             entries.add(new DiagnosticEntry(diagnostic, QuickFixes.forDiagnostic(language, tree, diagnostic)));
         }
-        return new AnnotationResult(tree.text().length(), highlights, List.copyOf(entries));
+        return new AnnotationResult(tree.text(), highlights, List.copyOf(entries));
     }
 
     @Override
     public void apply(@NotNull PsiFile file, AnnotationResult result, @NotNull AnnotationHolder holder) {
-        int docLen = Math.min(result.textLength(), file.getTextLength());
+        int docLen = Math.min(result.text().length(), file.getTextLength());
         for (Highlights.Highlight highlight : result.highlights()) {
             TextAttributesKey key = ExtendedGherkinSyntaxHighlighter.overlayKeyFor(highlight.kind());
             if (key == null) {
@@ -97,7 +97,7 @@ public final class ExtendedGherkinExternalAnnotator
                 builder.range(TextRange.create(start, end));
             }
             for (QuickFixes.Fix fix : entry.fixes()) {
-                builder.withFix(new ExtendedGherkinQuickFixAction(fix));
+                builder.withFix(new ExtendedGherkinQuickFixAction(fix, result.text()));
             }
             builder.create();
         }

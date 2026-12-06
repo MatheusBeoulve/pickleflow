@@ -9,10 +9,12 @@ import java.net.URI;
  *
  * @param kind    what is wrong
  * @param tag     the tag's name, without {@code @}
- * @param target  the kind of element carrying it
+ * @param target  the kind of element carrying it, or missing it for {@link Kind#MISSING}
  * @param source  the file of that element, or {@code null} if unknown
- * @param line    the 1-based line of the tag's {@code @}, or of its element for a tag built in code
- * @param column  the 1-based column of the tag's {@code @}, or {@code 0} if unknown
+ * @param line    the 1-based line of the tag's {@code @}, or of its element for a tag built in code and for
+ *                {@link Kind#MISSING}
+ * @param column  the 1-based column of the tag's {@code @} (of the element's keyword for {@link Kind#MISSING}), or
+ *                {@code 0} if unknown
  * @param message a description of the problem
  * @since 0.1.0
  */
@@ -34,7 +36,10 @@ public record MetaTagViolation(Kind kind, String tag, MetaTarget target, @Nullab
         /** A tag whose attributes do not bind: a required attribute is missing or a value has the wrong type. */
         INVALID,
         /** A tag whose {@code @Meta} type is {@linkplain Meta#deprecatedReason() deprecated}. */
-        DEPRECATED
+        DEPRECATED,
+        /** A tag {@linkplain Meta#required() required} on an element that neither it nor an enclosing one carries; the
+         * violation is at the element. */
+        MISSING
     }
 
     @Override

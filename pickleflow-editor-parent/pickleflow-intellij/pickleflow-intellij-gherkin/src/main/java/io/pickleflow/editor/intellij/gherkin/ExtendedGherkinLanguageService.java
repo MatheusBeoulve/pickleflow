@@ -1,12 +1,22 @@
 package io.pickleflow.editor.intellij.gherkin;
 
+import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer;
+import com.intellij.openapi.Disposable;
+import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.project.ProjectUtil;
+import com.intellij.openapi.util.SimpleModificationTracker;
+import com.intellij.openapi.util.io.FileUtil;
+import com.intellij.openapi.vfs.LocalFileSystem;
+import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.util.CachedValueProvider;
 import com.intellij.psi.util.CachedValuesManager;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueContributor;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueSnapshot;
+import io.pickleflow.editor.intellij.gherkin.settings.ExtendedGherkinSettings;
+import io.pickleflow.editor.intellij.gherkin.settings.TagPolicy;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
@@ -17,8 +27,11 @@ import io.pickleflow.gherkin.syntax.SyntaxTree;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.ServiceLoader;
 import java.util.function.Function;
 
@@ -26,7 +39,7 @@ import java.util.function.Function;
  * Project service merging contributed {@link GherkinGlueSnapshot}s into an executable {@link GherkinLanguage} and
  * parsing feature texts in-process.
  */
-public final class ExtendedGherkinLanguageService {
+public final class ExtendedGherkinLanguageService implements Disposable {
 
     /**
      * Merged {@link GherkinLanguage}, parsed {@link SyntaxTree}, and target PSI resolvers for a feature file.
@@ -38,9 +51,22 @@ public final class ExtendedGherkinLanguageService {
             @NotNull Function<String, @Nullable PsiElement> tagResolver) {}
 
     private static final GherkinSyntaxParser SYNTAX_PARSER = new GherkinSyntaxParser(GherkinDialects.builtIn());
+    private static final Logger LOG = Logger.getInstance(ExtendedGherkinLanguageService.class);
 
+    private final Project project;
     private final DocStringLanguages docStringLanguages = discoverDocStringLanguages();
-    private volatile boolean strictTags;
+    /** Changes when the analysis inputs this service owns change: the contributor list and the {@link TagPolicy}. */
+    private final SimpleModificationTracker inputs = new SimpleModificationTracker();
+    /** The policy in effect, with the {@link #inputs} count it was read at; {@code null} until first read. */
+    private volatile @Nullable StampedPolicy tagPolicy;
+
+    /** A policy read while {@link #inputs} was at {@code stamp}; a later change makes it stale. */
+    private record StampedPolicy(long stamp, TagPolicy policy) {}
+
+    public ExtendedGherkinLanguageService(@NotNull Project project) {
+        this.project = project;
+        GherkinGlueContributor.EP_NAME.addChangeListener(inputs::incModificationCount, this);
+    }
 
     public static @NotNull ExtendedGherkinLanguageService getInstance(@NotNull Project project) {
         return project.getService(ExtendedGherkinLanguageService.class);
@@ -63,39 +89,129 @@ public final class ExtendedGherkinLanguageService {
         return docStringLanguages;
     }
 
-    public boolean isStrictTags() {
-        return strictTags;
+    /**
+     * The policy in effect: the {@linkplain ExtendedGherkinSettings settings}, overridden key by key by the properties
+     * file when the settings say to use one and it exists. The file is read as last saved.
+     *
+     * @return the policy in effect
+     */
+    public @NotNull TagPolicy tagPolicy() {
+        // stamp first: a change while reading leaves a stale stamp behind, so the next call reads again
+        long stamp = inputs.getModificationCount();
+        StampedPolicy current = tagPolicy;
+        if (current != null && current.stamp() == stamp) {
+            return current.policy();
+        }
+        TagPolicy read = readTagPolicy();
+        tagPolicy = new StampedPolicy(stamp, read);
+        return read;
     }
 
-    public void setStrictTags(boolean strictTags) {
-        this.strictTags = strictTags;
+    /**
+     * Forgets the policy in effect and reanalyzes the project's feature files, as after the settings or the properties
+     * file change.
+     */
+    public void tagPolicyChanged() {
+        inputs.incModificationCount();
+        DaemonCodeAnalyzer.getInstance(project).restart();
     }
 
+    /**
+     * @param path a changed file's path
+     * @return whether it may be the properties file the policy is read from: its name is the configured one
+     */
+    public boolean mayBeTagPolicyFile(@NotNull String path) {
+        ExtendedGherkinSettings settings = ExtendedGherkinSettings.getInstance(project);
+        if (!settings.usePropertiesFile()) {
+            return false;
+        }
+        String name = fileName(settings.propertiesFile());
+        return !name.isEmpty() && fileName(path).equals(name);
+    }
+
+    /**
+     * @return the configured properties file, or {@code null} if none is configured or found
+     */
+    public @Nullable VirtualFile tagPolicyFile() {
+        String configured = FileUtil.toSystemIndependentName(
+                ExtendedGherkinSettings.getInstance(project).propertiesFile().strip());
+        if (configured.isEmpty()) {
+            return null;
+        }
+        if (FileUtil.isAbsolute(configured)) {
+            return LocalFileSystem.getInstance().findFileByPath(configured);
+        }
+        VirtualFile projectDir = ProjectUtil.guessProjectDir(project);
+        return projectDir != null ? projectDir.findFileByRelativePath(configured) : null;
+    }
+
+    private TagPolicy readTagPolicy() {
+        ExtendedGherkinSettings settings = ExtendedGherkinSettings.getInstance(project);
+        TagPolicy configured = settings.tagPolicy();
+        if (!settings.usePropertiesFile()) {
+            return configured;
+        }
+        VirtualFile file = tagPolicyFile();
+        if (file == null || file.isDirectory()) {
+            return configured;
+        }
+        Properties properties = new Properties();
+        try {
+            properties.load(new ByteArrayInputStream(file.contentsToByteArray()));
+        } catch (IOException | IllegalArgumentException e) {
+            LOG.info("Cannot read the tag policy from " + file.getPath() + "; using the settings", e);
+            return configured;
+        }
+        return TagPolicy.fromProperties(properties, configured);
+    }
+
+    private static String fileName(String path) {
+        String normalized = FileUtil.toSystemIndependentName(path.strip());
+        return normalized.substring(normalized.lastIndexOf('/') + 1);
+    }
+
+    /**
+     * Analyzes {@code file} against the contributed glue, reusing the result until the file, a contributor's
+     * {@linkplain GherkinGlueContributor#modificationTracker tracker}, or the {@linkplain #tagPolicy() tag policy}
+     * changes.
+     */
     public @NotNull ResolvedAnalysis analyze(@NotNull PsiFile file) {
-        return analyzeText(file.getProject(), file, file.getText());
+        return CachedValuesManager.getCachedValue(file, () -> {
+            List<Object> dependencies = new ArrayList<>();
+            dependencies.add(file);
+            dependencies.add(inputs);
+            for (GherkinGlueContributor contributor : GherkinGlueContributor.EP_NAME.getExtensionList()) {
+                dependencies.add(contributor.modificationTracker(project));
+            }
+            return CachedValueProvider.Result.create(
+                    analyzeText(file, file.getText()), dependencies.toArray());
+        });
     }
 
-    public @NotNull ResolvedAnalysis analyzeText(@NotNull Project project,
-                                                 @NotNull PsiFile contextFile,
-                                                 @NotNull String text) {
-        List<GherkinGlueSnapshot> snapshots = collectSnapshots(project, contextFile);
+    /**
+     * Analyzes {@code text} as if it were the content of {@code contextFile}, without caching, such as the text being
+     * completed.
+     */
+    public @NotNull ResolvedAnalysis analyzeText(@NotNull PsiFile contextFile, @NotNull String text) {
+        List<GherkinGlueSnapshot> snapshots = collectSnapshots(contextFile);
         GherkinVocabulary vocabulary = GherkinVocabulary.merge(
                         snapshots.stream().map(GherkinGlueSnapshot::vocabulary).toList())
                 .toBuilder()
                 .dialects(GherkinDialects.builtIn())
                 .build();
-        GherkinLanguage.Builder builder = GherkinLanguage.builder()
-                .dialects(GherkinDialects.builtIn())
-                .vocabulary(vocabulary)
-                .docStringLanguages(docStringLanguages);
-        if (strictTags) {
-            builder.strictTags(false);
-        }
-        GherkinLanguage language = builder.build();
+        GherkinLanguage language = tagPolicy().applyTo(GherkinLanguage.builder()
+                        .dialects(GherkinDialects.builtIn())
+                        .vocabulary(vocabulary)
+                        .docStringLanguages(docStringLanguages))
+                .build();
         SyntaxTree tree = language.parse(text);
         Function<String, @Nullable PsiElement> stepResolver = id -> resolveFirst(snapshots, s -> s.stepResolver().apply(id));
         Function<String, @Nullable PsiElement> tagResolver = id -> resolveFirst(snapshots, s -> s.tagResolver().apply(id));
         return new ResolvedAnalysis(language, tree, stepResolver, tagResolver);
+    }
+
+    @Override
+    public void dispose() {
     }
 
     private static @Nullable PsiElement resolveFirst(List<GherkinGlueSnapshot> snapshots,
@@ -109,11 +225,8 @@ public final class ExtendedGherkinLanguageService {
         return null;
     }
 
-    private static List<GherkinGlueSnapshot> collectSnapshots(Project project, PsiFile file) {
+    private List<GherkinGlueSnapshot> collectSnapshots(PsiFile file) {
         List<GherkinGlueContributor> contributors = GherkinGlueContributor.EP_NAME.getExtensionList();
-        if (contributors.isEmpty()) {
-            return List.of();
-        }
         List<GherkinGlueSnapshot> result = new ArrayList<>(contributors.size());
         for (GherkinGlueContributor contributor : contributors) {
             result.add(contributor.contribute(project, file));

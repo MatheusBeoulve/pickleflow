@@ -2,6 +2,7 @@ package io.pickleflow.gherkin.model.tag;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -18,14 +19,18 @@ import java.util.Optional;
  * @param repeatable       whether an element may carry the tag more than once
  * @param deprecatedReason why the tag is deprecated; empty when it is not
  * @param attributes       the attributes, sorted by name (Java reflection knows no declaration order)
+ * @param required         the elements that must carry the tag, on themselves or on an enclosing element, in
+ *                         declaration order; empty when the tag is optional everywhere
  * @since 0.1.0
  */
 public record TagType(String id, String name, List<String> aliases, String description, List<MetaTarget> targets,
-                      boolean repeatable, String deprecatedReason, List<TagAttribute> attributes) {
+                      boolean repeatable, String deprecatedReason, List<TagAttribute> attributes,
+                      List<MetaTarget> required) {
 
     /**
      * @throws NullPointerException     if a component is {@code null}
-     * @throws IllegalArgumentException if {@code id} or {@code name} is blank, or two attributes share a name
+     * @throws IllegalArgumentException if {@code id} or {@code name} is blank, two attributes share a name, or the tag
+     *                                  is required on an element that no target is or encloses
      */
     public TagType {
         Objects.requireNonNull(id, "id");
@@ -44,6 +49,46 @@ public record TagType(String id, String name, List<String> aliases, String descr
         if (attributes.stream().map(TagAttribute::name).distinct().count() != attributes.size()) {
             throw new IllegalArgumentException("@" + name + " declares an attribute twice");
         }
+        required = List.copyOf(required);
+        for (MetaTarget element : required) {
+            if (targets.stream().noneMatch(target -> encloses(target, element))) {
+                throw new IllegalArgumentException("@" + name + " is required on every "
+                        + element.name().toLowerCase(Locale.ROOT) + " but may annotate none of them, nor what encloses"
+                        + " them");
+            }
+        }
+    }
+
+    /**
+     * A tag type optional everywhere.
+     *
+     * @param id               canonical identifier within a vocabulary
+     * @param name             the tag's name as feature files write it, without {@code @}
+     * @param aliases          further names the tag may be written with
+     * @param description      what the tag means; may be empty
+     * @param targets          the elements the tag may annotate
+     * @param repeatable       whether an element may carry the tag more than once
+     * @param deprecatedReason why the tag is deprecated; empty when it is not
+     * @param attributes       the attributes, sorted by name
+     * @throws NullPointerException     if a component is {@code null}
+     * @throws IllegalArgumentException if {@code id} or {@code name} is blank, or two attributes share a name
+     */
+    public TagType(String id, String name, List<String> aliases, String description, List<MetaTarget> targets,
+                   boolean repeatable, String deprecatedReason, List<TagAttribute> attributes) {
+        this(id, name, aliases, description, targets, repeatable, deprecatedReason, attributes, List.of());
+    }
+
+    /**
+     * Whether a tag on {@code outer} reaches {@code inner}: the same element, or one enclosing it (a feature encloses
+     * its rules, scenarios and Examples; a rule its scenarios and their Examples; a scenario its Examples).
+     */
+    private static boolean encloses(MetaTarget outer, MetaTarget inner) {
+        return switch (outer) {
+            case FEATURE -> true;
+            case RULE -> inner != MetaTarget.FEATURE;
+            case SCENARIO -> inner == MetaTarget.SCENARIO || inner == MetaTarget.EXAMPLES;
+            case EXAMPLES -> inner == MetaTarget.EXAMPLES;
+        };
     }
 
     /**
@@ -63,6 +108,14 @@ public record TagType(String id, String name, List<String> aliases, String descr
     public Optional<TagAttribute> attribute(String attribute) {
         Objects.requireNonNull(attribute, "attribute");
         return attributes.stream().filter(candidate -> candidate.name().equals(attribute)).findFirst();
+    }
+
+    /**
+     * @param element a kind of element
+     * @return whether every element of that kind must carry the tag
+     */
+    public boolean requiredOn(MetaTarget element) {
+        return required.contains(Objects.requireNonNull(element, "element"));
     }
 
     /**

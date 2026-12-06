@@ -17,12 +17,32 @@ plugins {
 
 val mavenRoot = rootDir.resolve("../..")
 
-fun builtModuleJar(relativeTargetDir: String): FileCollection = files(
-    fileTree(mavenRoot.resolve(relativeTargetDir)) {
-        include("*.jar")
-        exclude("*-sources.jar", "*-javadoc.jar", "original-*.jar")
+/**
+ * The jar Maven built for the module whose `target` directory is [relativeTargetDir]. Resolved lazily, when a task
+ * needs it, and refused unless there is exactly one and it is newer than the module's `pom.xml` and `src/main`, so a
+ * forgotten `./mvnw install` fails the build instead of shipping old code.
+ */
+fun builtModuleJar(relativeTargetDir: String): FileCollection = files(provider {
+    val targetDir = mavenRoot.resolve(relativeTargetDir).normalize()
+    val moduleDir = targetDir.parentFile
+    val jars = targetDir.listFiles { file ->
+        file.isFile && file.name.endsWith(".jar")
+            && !file.name.endsWith("-sources.jar")
+            && !file.name.endsWith("-javadoc.jar")
+            && !file.name.startsWith("original-")
+    }.orEmpty().toList()
+    val jar = jars.singleOrNull() ?: throw GradleException(
+        "Expected exactly one built jar in $targetDir, found ${jars.map { it.name }}. " +
+            "Run ./mvnw install from the repository root (after ./mvnw clean if old versions are left)."
+    )
+    val newestSource = (moduleDir.resolve("src/main").walkTopDown().filter { it.isFile } + moduleDir.resolve("pom.xml"))
+        .filter { it.exists() }
+        .maxOfOrNull { it.lastModified() } ?: 0L
+    if (newestSource > jar.lastModified()) {
+        throw GradleException("${jar.name} is older than the sources of $moduleDir. Run ./mvnw install from the repository root.")
     }
-)
+    jar
+})
 
 extra["pickleflowGherkinJars"] = files(
     builtModuleJar("pickleflow-gherkin-parent/pickleflow-gherkin-syntax/target"),

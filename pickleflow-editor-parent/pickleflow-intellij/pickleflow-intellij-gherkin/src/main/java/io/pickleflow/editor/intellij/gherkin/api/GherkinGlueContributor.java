@@ -2,6 +2,7 @@ package io.pickleflow.editor.intellij.gherkin.api;
 
 import com.intellij.openapi.extensions.ExtensionPointName;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.ModificationTracker;
 import com.intellij.psi.PsiFile;
 import org.jetbrains.annotations.NotNull;
 
@@ -19,4 +20,10 @@ public interface GherkinGlueContributor {
      * an IntelliJ read action.
      */
     @NotNull GherkinGlueSnapshot contribute(@NotNull Project project, @NotNull PsiFile file);
+
+    /**
+     * What the snapshots of {@code project} depend on: a feature file's analysis is reused until the file or this
+     * tracker changes, so it must change whenever {@link #contribute} could return different glue.
+     */
+    @NotNull ModificationTracker modificationTracker(@NotNull Project project);
 }

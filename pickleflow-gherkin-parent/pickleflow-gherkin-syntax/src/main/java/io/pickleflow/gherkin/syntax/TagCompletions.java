@@ -430,6 +430,16 @@ final class TagCompletions {
             }
             out.append(']');
         }
+        if (!type.required().isEmpty()) {
+            out.append(" required on [");
+            for (int i = 0; i < type.required().size(); i++) {
+                if (i > 0) {
+                    out.append(", ");
+                }
+                out.append(type.required().get(i).name());
+            }
+            out.append(']');
+        }
         return out.toString();
     }
 

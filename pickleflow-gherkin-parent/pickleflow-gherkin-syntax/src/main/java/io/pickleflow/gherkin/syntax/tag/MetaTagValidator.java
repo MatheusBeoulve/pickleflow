@@ -45,6 +45,9 @@ import java.util.stream.Collectors;
  * List<MetaTagViolation> problems = MetaTagValidator.of(vocabulary.tagTypes()).validate(features);
  * }</pre>
  *
+ * <p>A tag type {@linkplain TagType#required() required} on a kind of element is reported on every such element that
+ * neither carries it nor is enclosed by one that does ({@link Problem#META_TAG_MISSING}).</p>
+ *
  * <p>A tag is found by any of its type's {@linkplain TagType#names() names} (its aliases included) and by the names
  * {@linkplain #alias(String, TagType) added} to the validator, such as translations.
  * Tags no type declares are ignored, unless the validator is {@linkplain #strict() strict}: then only tags with a
@@ -239,13 +242,17 @@ public final class MetaTagValidator {
         List<MetaTagViolation> violations = new ArrayList<>();
         URI source = feature.sourceUri();
         check(feature.tags(), MetaTarget.FEATURE, source, feature.line(), violations);
+        List<String> featureTags = names(List.of(), feature.tags());
+        checkRequired(featureTags, MetaTarget.FEATURE, source, feature.line(), feature.column(), violations);
         for (Scenario scenario : feature.scenarios()) {
-            check(scenario, source, violations);
+            check(scenario, source, featureTags, violations);
         }
         for (Rule rule : feature.rules()) {
             check(rule.tags(), MetaTarget.RULE, source, rule.line(), violations);
+            List<String> ruleTags = names(featureTags, rule.tags());
+            checkRequired(ruleTags, MetaTarget.RULE, source, rule.line(), rule.column(), violations);
             for (Scenario scenario : rule.scenarios()) {
-                check(scenario, source, violations);
+                check(scenario, source, ruleTags, violations);
             }
         }
         return violations;
@@ -264,12 +271,16 @@ public final class MetaTagValidator {
             return List.of();
         }
         List<Diagnostic> diagnostics = new ArrayList<>();
-        check(tree, tree.root(), diagnostics);
+        check(tree, tree.root(), List.of(), diagnostics);
         diagnostics.sort(Comparator.comparingInt(Diagnostic::offset));
         return diagnostics;
     }
 
-    private void check(SyntaxTree tree, SyntaxNode node, List<Diagnostic> diagnostics) {
+    /**
+     * Checks the tags of {@code node} and of the elements in it; {@code inherited} names the tags in effect from the
+     * elements enclosing it.
+     */
+    private void check(SyntaxTree tree, SyntaxNode node, List<String> inherited, List<Diagnostic> diagnostics) {
         MetaTarget target = switch (node.kind()) {
             case FEATURE -> MetaTarget.FEATURE;
             case RULE -> MetaTarget.RULE;
@@ -300,10 +311,31 @@ public final class MetaTagValidator {
                         List.of(), finding.severity()));
             }
         }
+        List<String> inEffect = inherited;
+        if (target != null) {
+            List<String> own = new ArrayList<>();
+            for (SyntaxNode block : node.nodes(NodeKind.TAGS)) {
+                for (SyntaxNode tag : block.nodes(NodeKind.TAG)) {
+                    SyntaxToken name = tag.token(TokenKind.TAG);
+                    if (name != null) {
+                        own.add(name.text());
+                    }
+                }
+            }
+            inEffect = concat(inherited, own);
+            SyntaxToken keyword = node.keyword();
+            if (keyword != null) {
+                for (TagType type : missing(inEffect, target)) {
+                    diagnostics.add(new Diagnostic(Problem.META_TAG_MISSING,
+                            Diagnostic.argumentMap("tag", type.name(), "target", target.name()), keyword.offset(),
+                            keyword.end(), List.of(), Problem.META_TAG_MISSING.severity()));
+                }
+            }
+        }
         switch (node.kind()) {
             case FILE, FEATURE, RULE, SCENARIO, ERROR -> {
                 for (SyntaxNode child : node.nodes()) {
-                    check(tree, child, diagnostics);
+                    check(tree, child, inEffect, diagnostics);
                 }
             }
             default -> {
@@ -342,12 +374,71 @@ public final class MetaTagValidator {
         return null;
     }
 
-    private void check(Scenario scenario, @Nullable URI featureSource, List<MetaTagViolation> violations) {
+    private void check(Scenario scenario, @Nullable URI featureSource, List<String> inherited,
+                       List<MetaTagViolation> violations) {
         URI source = scenario.sourceUri() != null ? scenario.sourceUri() : featureSource;
         check(scenario.tags(), MetaTarget.SCENARIO, source, scenario.line(), violations);
+        List<String> scenarioTags = names(inherited, scenario.tags());
+        checkRequired(scenarioTags, MetaTarget.SCENARIO, source, scenario.line(), scenario.column(), violations);
         for (Examples examples : scenario.examples()) {
             check(examples.tags(), MetaTarget.EXAMPLES, source, examples.line(), violations);
+            checkRequired(names(scenarioTags, examples.tags()), MetaTarget.EXAMPLES, source, examples.line(),
+                    examples.column(), violations);
         }
+    }
+
+    /** Reports, at the element, each tag type required on {@code target} that none of {@code inEffect} names. */
+    private void checkRequired(List<String> inEffect, MetaTarget target, @Nullable URI source, int line, int column,
+                               List<MetaTagViolation> violations) {
+        for (TagType type : missing(inEffect, target)) {
+            String message = Problem.META_TAG_MISSING.message(
+                    Diagnostic.argumentMap("tag", type.name(), "target", target.name()));
+            violations.add(new MetaTagViolation(MetaTagViolation.Kind.MISSING, type.name(), target, source, line,
+                    column, message));
+        }
+    }
+
+    /**
+     * The tag types required on {@code target} that none of {@code inEffect}, the names of the tags in effect for an
+     * element, finds; ordered by name. A name finding several types counts for each of them.
+     */
+    private List<TagType> missing(List<String> inEffect, MetaTarget target) {
+        Set<TagType> required = new HashSet<>();
+        for (List<TagType> named : types.values()) {
+            for (TagType type : named) {
+                if (type.requiredOn(target)) {
+                    required.add(type);
+                }
+            }
+        }
+        if (required.isEmpty()) {
+            return List.of();
+        }
+        for (String name : inEffect) {
+            List<TagType> found = types.get(key(name));
+            if (found != null) {
+                found.forEach(required::remove);
+            }
+        }
+        return required.stream().sorted(Comparator.comparing(TagType::name).thenComparing(TagType::id)).toList();
+    }
+
+    /** {@code inherited} followed by the names of {@code tags}. */
+    private static List<String> names(List<String> inherited, List<Tag> tags) {
+        List<String> names = new ArrayList<>(inherited);
+        for (Tag tag : tags) {
+            names.add(tag.nameWithoutPrefix());
+        }
+        return names;
+    }
+
+    private static List<String> concat(List<String> first, List<String> second) {
+        if (second.isEmpty()) {
+            return first;
+        }
+        List<String> all = new ArrayList<>(first);
+        all.addAll(second);
+        return all;
     }
 
     private void check(List<Tag> tags, MetaTarget target, @Nullable URI source, int elementLine,

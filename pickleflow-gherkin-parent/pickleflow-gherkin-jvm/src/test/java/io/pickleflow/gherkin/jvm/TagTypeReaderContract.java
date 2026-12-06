@@ -123,6 +123,11 @@ public abstract class TagTypeReaderContract {
         int[] numbers() default {1, 2};
     }
 
+    /** A tag mandatory on every feature, allowed on features and scenarios. */
+    @Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO}, required = MetaTarget.FEATURE)
+    @Retention(RetentionPolicy.RUNTIME)
+    public @interface Governed {}
+
     /** A {@code @Meta} whose attribute overrides {@code @Meta}'s name where it is used. */
     @Meta
     @Retention(RetentionPolicy.RUNTIME)
@@ -180,6 +185,13 @@ public abstract class TagTypeReaderContract {
     }
 
     @Test
+    void readsWhereTheTagIsRequired() {
+        assertThat(read(Governed.class)).isEqualTo(new TagType(Governed.class.getName(), "Governed", List.of(), "",
+                List.of(MetaTarget.FEATURE, MetaTarget.SCENARIO), false, "", List.of(), List.of(MetaTarget.FEATURE)));
+        assertThat(read(Retry.class).required()).isEmpty();
+    }
+
+    @Test
     void readsDeprecation() {
         assertThat(read(OldOwner.class).deprecatedReason()).isEqualTo("use @Owner");
     }
@@ -217,7 +229,7 @@ public abstract class TagTypeReaderContract {
     @Test
     void readsTagTypesThatSurviveVocabularyData() {
         List<TagType> types = List.of(read(Retry.class), read(Owner.class), read(OldOwner.class), read(Lock.class),
-                read(Issues.class), read(Audit.class), read(Composed.class));
+                read(Issues.class), read(Audit.class), read(Composed.class), read(Governed.class));
         GherkinVocabulary vocabulary = GherkinVocabulary.builder().tagTypes(types).build();
 
         Vocabularies.Reading reading = Vocabularies.read(Vocabularies.write(vocabulary));
