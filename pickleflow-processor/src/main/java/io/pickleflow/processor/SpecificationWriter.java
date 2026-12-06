@@ -51,11 +51,19 @@ import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -111,6 +119,7 @@ final class SpecificationWriter {
     private final List<GlueReader.GlueAround> arounds;
     private final TagConstraints constraints;
     private final TagImplementations implementations;
+    private final @Nullable String text;
     private final boolean unchecked;
     private boolean readsTagValues;
     private final List<String> warnings = new ArrayList<>();
@@ -120,7 +129,7 @@ final class SpecificationWriter {
     private @Nullable Feature feature;
     private @Nullable Rule rule;
 
-    private SpecificationWriter(String path, ClassName name, boolean unchecked, StepMatcher matcher,
+    private SpecificationWriter(String path, ClassName name, @Nullable String text, StepMatcher matcher,
                                 Map<String, GlueReader.GlueStep> steps, List<GlueReader.GlueAround> arounds,
                                 TagConstraints constraints, TagImplementations implementations) {
         this.path = path;
@@ -129,7 +138,8 @@ final class SpecificationWriter {
         this.arounds = arounds;
         this.constraints = constraints;
         this.implementations = implementations;
-        this.unchecked = unchecked;
+        this.text = text;
+        this.unchecked = text == null;
         this.type = TypeSpec.classBuilder(name)
                 .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
                 .addSuperinterface(ExecutableSpecification.class);
@@ -140,8 +150,9 @@ final class SpecificationWriter {
      * @param uri      where it was read
      * @param name     the specification's class
      * @param features its features
-     * @param unchecked whether its steps were not checked as editors check them, so that the steps no definition
-     *                  matches are warned of here
+     * @param text     its text, which its specification checks is still the text it can read when it runs;
+     *                 {@code null} for features a {@code FeatureSource} read, which were not checked as editors check
+     *                 them, so that the steps no definition matches are warned of here
      * @param matcher  matches its steps to the step definitions
      * @param steps       the step definitions, by {@link StepType#id()}
      * @param arounds     the around methods
@@ -151,11 +162,11 @@ final class SpecificationWriter {
      * @throws StepError if a step, an outline's row included, cannot run as written, or a tag's constraint cannot
      *                   be read
      */
-    static Written write(String path, URI uri, ClassName name, List<Feature> features, boolean unchecked,
+    static Written write(String path, URI uri, ClassName name, List<Feature> features, @Nullable String text,
                          StepMatcher matcher, Map<String, GlueReader.GlueStep> steps,
                          List<GlueReader.GlueAround> arounds, TagConstraints constraints,
                          TagImplementations implementations) throws StepError {
-        SpecificationWriter writer = new SpecificationWriter(path, name, unchecked, matcher, steps, arounds,
+        SpecificationWriter writer = new SpecificationWriter(path, name, text, matcher, steps, arounds,
                 constraints, implementations);
         List<CodeBlock> roots = new ArrayList<>();
         for (Feature feature : features) {
@@ -173,8 +184,12 @@ final class SpecificationWriter {
                         .addAnnotation(Override.class)
                         .addModifiers(Modifier.PUBLIC)
                         .returns(ParameterizedTypeName.get(LIST, CONTAINER))
+                        .addCode(text != null ? CodeBlock.of("checkSource();\n") : CodeBlock.of(""))
                         .addStatement("return $T.of($L)", LIST, CodeBlock.join(roots, ", "))
                         .build());
+        if (text != null) {
+            addSourceCheck(name, text);
+        }
         List<CodeBlock> glueClasses = new ArrayList<>();
         for (TypeElement owner : glue) {
             glueClasses.add(CodeBlock.of("$T.GLUE", BridgeWriter.bridgeName(owner)));
@@ -218,6 +233,63 @@ final class SpecificationWriter {
                 .skipJavaLangImports(true)
                 .build();
         return new Written(file, glue, List.copyOf(warnings));
+    }
+
+    /**
+     * Adds {@code checkSource()}: whether the feature file the specification can read when it runs, as a class path
+     * resource or a file, is still the text it was generated from. A build tool that recompiles only when Java sources
+     * change, such as Maven, otherwise runs the old specification of a feature edited since, silently.
+     */
+    private void addSourceCheck(ClassName name, String source) {
+        type.addField(FieldSpec.builder(String.class, "SOURCE_SHA256", Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
+                        .initializer("$S", sha256(source))
+                        .build())
+                .addMethod(MethodSpec.methodBuilder("checkSource")
+                        .addJavadoc("Fails when the feature file it can read has changed since it was generated from "
+                                + "it.\n")
+                        .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                        .addStatement("$T bytes", byte[].class)
+                        .beginControlFlow("try")
+                        .beginControlFlow("if ($S.equals(SOURCE.getScheme()))", "classpath")
+                        .beginControlFlow("try ($T in = $T.class.getClassLoader().getResourceAsStream("
+                                + "SOURCE.getSchemeSpecificPart()))", InputStream.class, name)
+                        .beginControlFlow("if (in == null)")
+                        .addStatement("return")
+                        .endControlFlow()
+                        .addStatement("bytes = in.readAllBytes()")
+                        .endControlFlow()
+                        .nextControlFlow("else if ($S.equals(SOURCE.getScheme()) && $T.isRegularFile($T.of(SOURCE)))",
+                                "file", Files.class, Path.class)
+                        .addStatement("bytes = $T.readAllBytes($T.of(SOURCE))", Files.class, Path.class)
+                        .nextControlFlow("else")
+                        .addStatement("return")
+                        .endControlFlow()
+                        .nextControlFlow("catch ($T e)", IOException.class)
+                        .addStatement("return")
+                        .endControlFlow()
+                        .addStatement("$T text = new $T(bytes, $T.UTF_8)", String.class, String.class,
+                                StandardCharsets.class)
+                        .beginControlFlow("try")
+                        .addStatement("byte[] digest = $T.getInstance($S).digest(text.getBytes($T.UTF_8))",
+                                MessageDigest.class, "SHA-256", StandardCharsets.class)
+                        .beginControlFlow("if (!$T.of().formatHex(digest).equals(SOURCE_SHA256))", HexFormat.class)
+                        .addStatement("throw new $T(SOURCE + $S)", IllegalStateException.class,
+                                " has changed since PickleFlow generated its specification from it: compile again, "
+                                        + "such as with a clean build, so that it runs as it is now")
+                        .endControlFlow()
+                        .nextControlFlow("catch ($T e)", NoSuchAlgorithmException.class)
+                        .addStatement("throw new $T(e)", IllegalStateException.class)
+                        .endControlFlow()
+                        .build());
+    }
+
+    private static String sha256(String text) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is in every Java runtime", e);
+        }
     }
 
     // ------------------------------------------------------------------------------------------------

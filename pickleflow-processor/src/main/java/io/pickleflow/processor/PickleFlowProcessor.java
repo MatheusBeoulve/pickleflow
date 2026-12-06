@@ -59,7 +59,20 @@ import java.util.TreeSet;
  * <p>Features are read where the {@value FeatureFiles#OPTION} option says, separated by commas: {@code classpath:x}
  * for {@code x} under the class output, a {@code file:} URI or a path for a directory (a relative path counts from
  * the working directory), or another URI a {@link io.pickleflow.processor.api.FeatureSource} reads. Without the
- * option, they are read from the class output, where Maven copies resources before compiling.</p>
+ * option, they are read where the build tool keeps them: under Gradle, from the source set's resources
+ * ({@code src/test/resources} for {@code build/classes/java/test}); otherwise from the class output, where Maven
+ * copies resources before compiling.</p>
+ *
+ * <p>Build tools recompile when Java sources change, not when only a feature file does. A specification generated
+ * from a feature file's text therefore checks, when its features are read, that the file it can read is still that
+ * text, and fails the run when it is not, rather than running the feature as it was. To have Gradle compile again
+ * when a feature changes, declare the features an input of compiling:</p>
+ *
+ * <pre>{@code
+ * tasks.named("compileTestJava") { inputs.dir("src/test/resources/features") }
+ * }</pre>
+ *
+ * <p>Maven compiles again when it is run with {@code clean}.</p>
  *
  * <p>Each feature file is checked as editors check it, with the step definitions its package sees, but for the tags
  * features must carry, which builds do not check yet: its errors are compilation errors, and the file is then not
@@ -175,7 +188,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             }
             SpecificationWriter.Written written;
             try {
-                written = SpecificationWriter.write(file.path(), file.uri(), name, features, file.text() == null,
+                written = SpecificationWriter.write(file.path(), file.uri(), name, features, file.text(),
                         language.stepMatcher(),
                         byId, glue.arounds().stream().filter(around -> around.reach().reaches(featurePackage))
                                 .toList(), constraints, implementations);

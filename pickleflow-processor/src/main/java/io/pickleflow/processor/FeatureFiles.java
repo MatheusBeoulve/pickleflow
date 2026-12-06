@@ -22,8 +22,11 @@ import java.util.ServiceLoader;
 import java.util.stream.Stream;
 
 /**
- * Finds the feature files of a compilation, at the locations {@value #OPTION} lists, or else in the class output
- * (where build tools such as Maven copy resources before compiling).
+ * Finds the feature files of a compilation, at the locations {@value #OPTION} lists, or else where the build tool
+ * keeps them: for Gradle, whose class output is {@code <project>/build/classes/<language>/<sourceSet>}, the source set's
+ * resources {@code <project>/src/<sourceSet>/resources} (Gradle copies them to the class path in a task that may run
+ * after compiling); otherwise the class output, where Maven copies resources before compiling. Either way a file is
+ * named by its path there, as the class path resource it is when the specifications run.
  */
 final class FeatureFiles {
 
@@ -60,6 +63,13 @@ final class FeatureFiles {
             if (output == null) {
                 messager.printMessage(Diagnostic.Kind.NOTE, "PickleFlow: the class output is not a directory; give "
                         + "the feature locations with -A" + OPTION);
+                return found;
+            }
+            Path resources = gradleResources(output);
+            if (resources != null) {
+                if (Files.isDirectory(resources)) {
+                    directory(resources, "", "classpath:", found);
+                }
             } else if (Files.isDirectory(output)) {
                 directory(output, "", "classpath:", found);
             }
@@ -155,6 +165,27 @@ final class FeatureFiles {
             }
         }
         error("no FeatureSource reads " + uri);
+    }
+
+    /**
+     * @param output a class output directory
+     * @return for Gradle's {@code <project>/build/classes/<language>/<sourceSet>}, the source set's resources
+     *         {@code <project>/src/<sourceSet>/resources}; otherwise {@code null}
+     */
+    static @Nullable Path gradleResources(Path output) {
+        Path normalized = output.toAbsolutePath().normalize();
+        int count = normalized.getNameCount();
+        if (count < 5 || !normalized.getName(count - 3).toString().equals("classes")
+                || !normalized.getName(count - 4).toString().equals("build")) {
+            return null;
+        }
+        Path root = normalized.getRoot();
+        if (root == null) {
+            return null;
+        }
+        // <project>/build/classes/<language>/<sourceSet>: the project is all but the last four names
+        Path project = root.resolve(normalized.subpath(0, count - 4));
+        return project.resolve("src").resolve(normalized.getName(count - 1).toString()).resolve("resources");
     }
 
     /** The class output directory, or {@code null} when the compiler does not write to one. */

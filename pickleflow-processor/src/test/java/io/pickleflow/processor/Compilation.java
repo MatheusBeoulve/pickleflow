@@ -49,17 +49,37 @@ final class Compilation {
     private final Map<String, String> features = new LinkedHashMap<>();
     private final List<String> options = new ArrayList<>();
     private final List<Path> dependencies = new ArrayList<>();
+    private Path classes;
     private final List<Diagnostic<? extends JavaFileObject>> diagnostics = new ArrayList<>();
     private boolean success;
 
     Compilation(Path directory) {
         this.directory = directory;
+        this.classes = directory.resolve("classes");
+    }
+
+    /** Compiles into {@code relative} below the directory, as a build tool's layout would, not {@code classes}. */
+    Compilation classesAt(String relative) {
+        this.classes = directory.resolve(relative);
+        return this;
     }
 
     /** Adds a source, named by its class, such as {@code shop.CartSteps}. */
     Compilation source(String className, String text) {
         sources.put(className, text);
         return this;
+    }
+
+    /** Writes a file at {@code relative} below the directory now, such as a feature in a source set's resources. */
+    Compilation file(String relative, String text) {
+        try {
+            Path file = directory.resolve(relative);
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, text, StandardCharsets.UTF_8);
+            return this;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** Puts a feature file in the class output, at its resource path. */
@@ -80,7 +100,7 @@ final class Compilation {
     }
 
     Path classes() {
-        return directory.resolve("classes");
+        return classes;
     }
 
     Compilation compile() {
