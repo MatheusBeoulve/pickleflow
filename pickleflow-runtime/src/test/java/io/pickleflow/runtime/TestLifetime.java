@@ -32,8 +32,12 @@ final class TestLifetime implements Lifetime {
 
     /** The lifetime a run is given, of the scope {@code run}. */
     static TestLifetime root() {
-        return new TestLifetime("run", null, Collections.synchronizedList(new ArrayList<>()),
-                ConcurrentHashMap.newKeySet());
+        return opened("run", Collections.synchronizedList(new ArrayList<>()), ConcurrentHashMap.newKeySet());
+    }
+
+    /** An outermost lifetime of {@code scope}, logging to {@code log} and failing to close {@code failingScopes}. */
+    static TestLifetime opened(String scope, List<String> log, Set<String> failingScopes) {
+        return new TestLifetime(scope, null, log, failingScopes);
     }
 
     String scope() {
