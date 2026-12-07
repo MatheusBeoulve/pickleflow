@@ -24,6 +24,7 @@
 
     <modules>
         <module>pickleflow-it-fixtures</module>
+        <module>pickleflow-execution-it</module>
         <module>pickleflow-intellij-it</module>
     </modules>
 </project>

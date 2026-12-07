@@ -40,6 +40,21 @@
             <scope>provided</scope>
         </dependency>
         <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-platform-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-processor-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-injection-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
             <groupId>io.pickleflow.it</groupId>
             <artifactId>pickleflow-it-fixtures</artifactId>
             <version>${project.version}</version>

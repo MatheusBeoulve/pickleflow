@@ -1,0 +1,54 @@
+package payments;
+
+import io.pickleflow.gherkin.model.DataTable;
+import io.pickleflow.glue.annotation.api.DataTableType;
+import io.pickleflow.glue.annotation.api.DocStringType;
+import io.pickleflow.glue.annotation.api.Given;
+import io.pickleflow.glue.annotation.api.ParameterType;
+import io.pickleflow.glue.annotation.api.Then;
+import io.pickleflow.glue.annotation.api.When;
+
+public class PaymentGlue {
+
+    public record Money(String formatted) {}
+
+    public record LedgerEntry(String kind, String detail) {}
+
+    public record Confirmation(String body) {}
+
+    private String lastMoney = "";
+    private String lastEntry = "";
+
+    @ParameterType(value = "{money}", regexps = "\\$\\d+")
+    public Money money(String raw) {
+        return new Money("PAY:" + raw);
+    }
+
+    @DataTableType
+    public LedgerEntry ledger(DataTable table) {
+        return new LedgerEntry("PAY-TABLE", table.cell(0, 0));
+    }
+
+    @DocStringType("json")
+    public Confirmation confirmation(String raw) {
+        return new Confirmation("PAY-DOC:" + raw.strip());
+    }
+
+    @Given("a payment of {money}")
+    public void payment(Money money) {
+        this.lastMoney = money.formatted();
+    }
+
+    @When("a payment ledger entry:")
+    public void entry(LedgerEntry entry) {
+        this.lastEntry = entry.kind() + "=" + entry.detail();
+    }
+
+    @Then("a payment confirmation:")
+    public void confirm(Confirmation confirmation) {
+        if (!lastMoney.startsWith("PAY:") || !lastEntry.startsWith("PAY-TABLE=")
+                || !confirmation.body().startsWith("PAY-DOC:")) {
+            throw new AssertionError("Unexpected payment state: " + lastMoney + " / " + lastEntry);
+        }
+    }
+}

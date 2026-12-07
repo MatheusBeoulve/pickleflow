@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.pickleflow.it</groupId>
+        <artifactId>pickleflow-it-parent</artifactId>
+        <version>${revision}${changelist}</version>
+    </parent>
+
+    <artifactId>pickleflow-execution-it</artifactId>
+    <packaging>jar</packaging>
+
+    <name>PickleFlow Execution Integration Tests</name>
+    <description>End-to-end Maven compilation, execution, and cross-tooling fixture alignment tests (never published).</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-glue-annotation-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-processor-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-platform-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-runtime</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin-syntax</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin-jvm</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow</groupId>
+            <artifactId>pickleflow-processor</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow.it</groupId>
+            <artifactId>pickleflow-it-fixtures</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <proc>full</proc>
+                    <annotationProcessorPaths combine.self="override"/>
+                    <compilerArgs combine.self="override">
+                        <arg>-XDcompilePolicy=simple</arg>
+                        <arg>-Xlint:${javac.lint}</arg>
+                        <arg>-Xmaxwarns</arg>
+                        <arg>10000</arg>
+                    </compilerArgs>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>default-testCompile</id>
+                        <configuration>
+                            <compilerArgs combine.self="override">
+                                <arg>-XDcompilePolicy=simple</arg>
+                                <arg>-Xlint:${javac.lint.test}</arg>
+                                <arg>-Xmaxwarns</arg>
+                                <arg>10000</arg>
+                            </compilerArgs>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <useModulePath>false</useModulePath>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>
