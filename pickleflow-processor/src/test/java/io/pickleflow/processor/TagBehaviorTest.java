@@ -431,4 +431,81 @@ class TagBehaviorTest {
                 "PickleFlow: an around method takes the wrapped run, an io.pickleflow.platform.api.Execution");
         assertThat(errors.get(2)).startsWith("PickleFlow: @Where(\"@a and\") cannot be read");
     }
+
+    @Test
+    void featuresMissingRequiredMetaTagFailCompilation() {
+        Compilation compilation = new Compilation(directory)
+                .source("tags.Owner", """
+                        package tags;
+
+                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.gherkin.model.tag.MetaTarget;
+                        import java.lang.annotation.*;
+
+                        @Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO}, required = MetaTarget.FEATURE)
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface Owner {
+                            String value();
+                        }
+                        """)
+                .source("shop.Steps", STEPS)
+                .feature("features/shop.feature", """
+                        # extended: true
+                        Feature: Shop
+                          Scenario: Pay
+                            Given a step
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
+                .contains("features/shop.feature:2:", "@Owner is required on every feature", "[META_TAG_MISSING]");
+        assertThat(compilation.generated()).doesNotContain("features.ShopSpecification");
+    }
+
+    @Test
+    void scenarioRequiredMetaTagCanBeCarriedOrInherited() {
+        String priority = """
+                package tags;
+
+                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.model.tag.MetaTarget;
+                import java.lang.annotation.*;
+
+                @Meta(required = MetaTarget.SCENARIO)
+                @Retention(RetentionPolicy.RUNTIME)
+                public @interface Priority {
+                }
+                """;
+        Compilation missing = new Compilation(directory.resolve("missing"))
+                .source("tags.Priority", priority)
+                .source("shop.Steps", STEPS)
+                .feature("features/shop.feature", """
+                        Feature: Shop
+                          Scenario: Pay
+                            Given a step
+                        """)
+                .compile();
+        Compilation inherited = new Compilation(directory.resolve("inherited"))
+                .source("tags.Priority", priority)
+                .source("shop.Steps", STEPS)
+                .feature("features/shop.feature", """
+                        Feature: Shop
+                          @Priority
+                          Rule: Payments
+                            Scenario: Inherited
+                              Given a step
+
+                          @Priority
+                          Scenario: Direct
+                            Given a step
+                        """)
+                .compile();
+
+        assertThat(missing.success()).isFalse();
+        assertThat(missing.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
+                .contains("features/shop.feature:2:", "@Priority is required on every scenario", "[META_TAG_MISSING]");
+        assertThat(inherited.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(inherited.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+    }
 }

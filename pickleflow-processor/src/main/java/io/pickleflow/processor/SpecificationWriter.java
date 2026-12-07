@@ -8,6 +8,7 @@ import com.palantir.javapoet.MethodSpec;
 import com.palantir.javapoet.ParameterizedTypeName;
 import com.palantir.javapoet.TypeName;
 import com.palantir.javapoet.TypeSpec;
+import com.palantir.javapoet.TypeVariableName;
 import com.palantir.javapoet.WildcardTypeName;
 import io.pickleflow.gherkin.Outlines;
 import io.pickleflow.gherkin.model.Background;
@@ -28,6 +29,7 @@ import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.query.QueryTarget;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTagException;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
@@ -54,18 +56,21 @@ import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Enumeration;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -128,6 +133,7 @@ final class SpecificationWriter {
     private final List<String> warnings = new ArrayList<>();
     private final TypeSpec.Builder type;
     private final Set<TypeElement> glue = new LinkedHashSet<>();
+    private final Map<String, Integer> idCounts = new HashMap<>();
     private int methods;
     private @Nullable Feature feature;
     private @Nullable Rule rule;
@@ -213,6 +219,8 @@ final class SpecificationWriter {
                         .addStatement("return lifetime.getInstance($T.class).text(raw)", Resolver.class)
                         .build());
         if (readsTagValues) {
+            TypeVariableName enumType = TypeVariableName.get("E",
+                    ParameterizedTypeName.get(ClassName.get(Enum.class), TypeVariableName.get("E")));
             type.addMethod(MethodSpec.methodBuilder("tagValue")
                             .addJavadoc("A tag's value written as a placeholder or expression, read when its policy runs.\n")
                             .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
@@ -229,6 +237,48 @@ final class SpecificationWriter {
                             .addParameter(Object.class, "value")
                             .addStatement("return value instanceof $T number ? number : new $T($T.valueOf(value))",
                                     Number.class, BigDecimal.class, String.class)
+                            .build())
+                    .addMethod(MethodSpec.methodBuilder("tagChar")
+                            .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                            .returns(TypeName.CHAR)
+                            .addParameter(Object.class, "value")
+                            .beginControlFlow("if (value instanceof $T character)", Character.class)
+                            .addStatement("return character")
+                            .endControlFlow()
+                            .addStatement("$T text = $T.valueOf(value)", String.class, String.class)
+                            .beginControlFlow("if (text.length() == 1)")
+                            .addStatement("return text.charAt(0)")
+                            .endControlFlow()
+                            .addStatement("throw new $T($S + text + $S)", IllegalArgumentException.class,
+                                    "Expected single character, got '", "'")
+                            .build())
+                    .addMethod(MethodSpec.methodBuilder("tagEnum")
+                            .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                            .addTypeVariable(enumType)
+                            .returns(enumType)
+                            .addParameter(ParameterizedTypeName.get(ClassName.get(Class.class), enumType), "enumType")
+                            .addParameter(Object.class, "value")
+                            .beginControlFlow("if (enumType.isInstance(value))")
+                            .addStatement("return enumType.cast(value)")
+                            .endControlFlow()
+                            .addStatement("$T text = $T.valueOf(value).strip()", String.class, String.class)
+                            .addStatement("int dot = text.lastIndexOf('.')")
+                            .addStatement("$T constant = text.substring(dot + 1)", String.class)
+                            .beginControlFlow("if (dot >= 0)")
+                            .addStatement("$T qualifier = text.substring(0, dot)", String.class)
+                            .addStatement("$T simple = enumType.getSimpleName()", String.class)
+                            .beginControlFlow("if (!qualifier.equals(simple) && !qualifier.endsWith($S + simple))", ".")
+                            .addStatement("throw new $T($S + simple + $S + constant + $S + qualifier)",
+                                    IllegalArgumentException.class, "No enum constant ", ".", " in ")
+                            .endControlFlow()
+                            .endControlFlow()
+                            .beginControlFlow("for ($T declared : enumType.getEnumConstants())", enumType)
+                            .beginControlFlow("if (declared.name().equalsIgnoreCase(constant))")
+                            .addStatement("return declared")
+                            .endControlFlow()
+                            .endControlFlow()
+                            .addStatement("throw new $T($S + enumType.getSimpleName() + $S + constant)",
+                                    IllegalArgumentException.class, "No enum constant ", ".")
                             .build());
         }
         JavaFile file = JavaFile.builder(name.packageName(), type.build())
@@ -275,8 +325,11 @@ final class SpecificationWriter {
                         .addStatement("return")
                         .endControlFlow()
                         .endControlFlow()
+                        .nextControlFlow("catch ($T ignored)", NoSuchFileException.class)
+                        .addComment("missing feature file cannot be checked")
                         .nextControlFlow("catch ($T e)", IOException.class)
-                        .addStatement("return")
+                        .addStatement("throw new $T($S + SOURCE, e)", UncheckedIOException.class,
+                                "Cannot verify feature source ")
                         .endControlFlow()
                         .beginControlFlow("if (found)")
                         .addStatement(failure)
@@ -436,18 +489,56 @@ final class SpecificationWriter {
             if (raw == null) {
                 continue;
             }
-            if (raw instanceof String text && !ValueSyntax.DEFAULT.find(text).isEmpty()) {
-                values.put(attribute.name(), text);
-            } else {
-                try {
-                    values.put(attribute.name(), TagValues.plain(raw, attribute.type()));
-                } catch (IllegalArgumentException e) {
-                    throw new IllegalArgumentException("@" + type.name() + "'s '" + attribute.name() + "' cannot be "
-                            + raw + ": " + e.getMessage(), e);
-                }
+            try {
+                values.put(attribute.name(), policyValue(raw, attribute.type()));
+            } catch (MetaTagException e) {
+                throw e;
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("@" + type.name() + "'s '" + attribute.name() + "' cannot be "
+                        + raw + ": " + e.getMessage(), e);
             }
         }
         return values;
+    }
+
+    private static Object policyValue(Object raw, AttributeType attributeType) {
+        if (raw instanceof String text && !ValueSyntax.DEFAULT.find(text).isEmpty()) {
+            return text;
+        }
+        if (attributeType.array()) {
+            List<?> items = raw instanceof List<?> list ? list : List.of(raw);
+            AttributeType elementType = new AttributeType(attributeType.kind(), false, attributeType.name(),
+                    attributeType.constants(), attributeType.nested());
+            List<Object> mapped = new ArrayList<>(items.size());
+            for (Object item : items) {
+                mapped.add(policyValue(Objects.requireNonNull(item, "an array holds no null"), elementType));
+            }
+            return List.copyOf(mapped);
+        }
+        if (attributeType.kind() == AttributeType.Kind.TAG && raw instanceof Map<?, ?> map) {
+            TagType nested = Objects.requireNonNull(attributeType.nested(), "a TAG type has its tag type");
+            Map<String, Object> attrs = new LinkedHashMap<>(map.size());
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (!(entry.getKey() instanceof String key)) {
+                    throw new IllegalArgumentException("expected String attribute name in @" + nested.name()
+                            + " object");
+                }
+                Object item = entry.getValue();
+                if (item == null) {
+                    throw new IllegalArgumentException("attribute '" + key + "' of @" + nested.name()
+                            + " cannot be null");
+                }
+                attrs.put(key, item);
+            }
+            Tag nestedTag = new Tag(nested.name(), attrs);
+            List<String> unknown = TagValues.unknownAttributes(nested, nestedTag);
+            if (!unknown.isEmpty()) {
+                throw new MetaTagException("Meta tag @" + nested.name() + " has no attribute"
+                        + (unknown.size() > 1 ? "s " : " ") + String.join(", ", unknown));
+            }
+            return policyValues(nested, nestedTag);
+        }
+        return TagValues.plain(raw, attributeType);
     }
 
     /** A tag value written as a placeholder or expression, read when the policy runs, as {@code type}. */
@@ -455,7 +546,7 @@ final class SpecificationWriter {
         CodeBlock value = CodeBlock.of("tagValue(execution, $S)", raw);
         return switch (type.getKind()) {
             case BOOLEAN -> CodeBlock.of("Boolean.parseBoolean(String.valueOf($L))", value);
-            case CHAR -> CodeBlock.of("String.valueOf($L).charAt(0)", value);
+            case CHAR -> CodeBlock.of("tagChar($L)", value);
             case BYTE -> CodeBlock.of("number($L).byteValue()", value);
             case SHORT -> CodeBlock.of("number($L).shortValue()", value);
             case INT -> CodeBlock.of("number($L).intValue()", value);
@@ -465,7 +556,7 @@ final class SpecificationWriter {
             default -> {
                 TypeElement element = (TypeElement) ((DeclaredType) type).asElement();
                 yield element.getKind() == ElementKind.ENUM
-                        ? CodeBlock.of("$T.valueOf(String.valueOf($L))", ClassName.get(element), value)
+                        ? CodeBlock.of("tagEnum($T.class, $L)", ClassName.get(element), value)
                         : CodeBlock.of("String.valueOf($L)", value);
             }
         };
@@ -528,7 +619,7 @@ final class SpecificationWriter {
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .returns(CONTAINER)
                 .addStatement("return new $T($L, 1, $T.$L, $T.<$T>of($L), $T.<$T>of($L), $T.<$T>of($L), $T.of($L))",
-                        CONTAINER, descriptor(path + ":" + line, kind, name, scope, line, column, tags),
+                        CONTAINER, descriptor(uniqueId(path + ":" + line), kind, name, scope, line, column, tags),
                         ON_CHILD_FAILURE, onChildFailure.name(), LIST, Middleware.class,
                         CodeBlock.join(policies, ", "), LIST, Middleware.class, CodeBlock.join(aroundCode, ", "), LIST,
                         Constraint.class, CodeBlock.join(constraintCode, ", "), LIST, CodeBlock.join(children, ", "))
@@ -606,7 +697,7 @@ final class SpecificationWriter {
                     glueStep.bridgeMethod(), CodeBlock.join(arguments, ", "));
         }
         String method = "node" + methods++;
-        String id = path + ":" + step.line() + "@" + scenario.line();
+        String id = uniqueId(path + ":" + step.line() + "@" + scenario.line());
         type.addMethod(MethodSpec.methodBuilder(method)
                 .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
                 .returns(LEAF)
@@ -642,7 +733,9 @@ final class SpecificationWriter {
             StepType.Argument found = step.dataTable() != null ? StepType.Argument.DATA_TABLE
                     : step.docString() != null ? StepType.Argument.DOC_STRING : StepType.Argument.NONE;
             List<StepMatcher.Match> taking = matches.stream()
-                    .filter(candidate -> candidate.stepType().argument() == found)
+                    .filter(candidate -> candidate.stepType().argument() == found
+                            || (candidate.stepType().argument() == StepType.Argument.ANY
+                            && found != StepType.Argument.NONE))
                     .toList();
             if (taking.size() != 1) {
                 throw new StepError(path + ":" + step.line() + ": step '" + step.text()
@@ -743,6 +836,12 @@ final class SpecificationWriter {
             default -> throw new IllegalArgumentException("a tag value PickleFlow cannot write: " + value
                     + " (" + value.getClass().getName() + ")");
         };
+    }
+
+    private String uniqueId(String base) {
+        int seen = idCounts.getOrDefault(base, 0) + 1;
+        idCounts.put(base, seen);
+        return seen == 1 ? base : base + "#" + seen;
     }
 
     private static List<Tag> concat(List<Tag> first, List<Tag> second) {

@@ -477,4 +477,46 @@ class ConversionsTest {
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("pays 300");
     }
+
+    @Test
+    void optionalRegexCaptureGroupsPassNullAndScalarWideningWorksWithoutDefaultConverter() {
+        Compilation compilation = new Compilation(directory)
+                .source("shop.OptionalSteps", """
+                        package shop;
+
+                        import io.pickleflow.gherkin.model.step.StepType;
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.processor.Calls;
+                        import org.jspecify.annotations.Nullable;
+                        import java.math.BigDecimal;
+
+                        class OptionalSteps {
+                            @When(value = "^buy(?: (\\\\d+))? items(?: at (\\\\d+\\\\.\\\\d+))?$",
+                                    patternKind = StepType.PatternKind.REGEX)
+                            void buy(@Nullable Integer count, @Nullable BigDecimal price) {
+                                Calls.add(count + "@" + price);
+                            }
+
+                            @When("pay {float} at {int}")
+                            void pay(double amount, long count) {
+                                Calls.add(amount + ":" + count);
+                            }
+                        }
+                        """)
+                .feature("features/optional.feature", """
+                        Feature: Optional
+                          Scenario: Missing and present captures
+                            When buy items
+                            And buy 3 items at 12.50
+                            And pay 2.5 at 4
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.generatedSource("shop.OptionalSteps__PickleFlow"))
+                .contains("value0 == null ? null : Integer.valueOf(value0)")
+                .contains("value1 == null ? null : new java.math.BigDecimal(value1)");
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("null@null", "3@12.50", "2.5:4");
+    }
 }

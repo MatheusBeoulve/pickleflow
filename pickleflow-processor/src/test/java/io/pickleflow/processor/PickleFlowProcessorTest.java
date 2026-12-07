@@ -588,4 +588,282 @@ class PickleFlowProcessorTest {
                         + "no step");
     }
 
+    @Test
+    void builtInNonEnglishDialectsCompileAndRun() {
+        Compilation compilation = new Compilation(directory)
+                .source("shop.CartSteps", CART_STEPS)
+                .feature("features/pt.feature", """
+                        # language: pt
+                        Funcionalidade: Carrinho
+                          Cenário: Adicionar item
+                            Dado a cart with 2 items
+                            Quando the shopper adds "cafe" at 3
+                            Então the cart has 3 items
+                        """)
+                .feature("features/es.feature", """
+                        # language: es
+                        Característica: Carrito
+                          Escenario: Agregar artículo
+                            Dado a cart with 1 items
+                            Cuando the shopper adds "te" at 2
+                            Entonces the cart has 2 items
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("cart 1", "add te 2", "total 2", "cart 2", "add cafe 3", "total 3");
+    }
+
+    @Test
+    void disambiguatesBetweenNoBlockAndAnyBlockArgument() {
+        Compilation compilation = new Compilation(directory)
+                .source("orders.OrderSteps", """
+                        package orders;
+
+                        import io.pickleflow.gherkin.model.DataTable;
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.processor.Calls;
+
+                        class OrderSteps {
+                            record Payload(String kind, String value) {}
+
+                            @DataTableType
+                            Payload table(DataTable table) {
+                                return new Payload("table", table.cell(0, 0));
+                            }
+
+                            @DocStringType("json")
+                            Payload json(String body) {
+                                return new Payload("json", body);
+                            }
+
+                            @Given("send payload")
+                            void empty() {
+                                Calls.add("none");
+                            }
+
+                            @Given("send payload")
+                            void withPayload(Payload payload) {
+                                Calls.add(payload.kind() + ":" + payload.value());
+                            }
+                        }
+                        """)
+                .feature("features/orders.feature", """
+                        Feature: Orders
+                          Scenario: Payloads
+                            Given send payload
+                            Given send payload
+                              | row |
+                            Given send payload
+                              \"\"\"json
+                              ok
+                              \"\"\"
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("none", "table:row", "json:ok");
+    }
+
+    @Test
+    void packageAndAttributeMetaTagsAndComposedWhereAndDiamondStepAndLaterMetaWorkAsDesigned() {
+        Compilation compilation = new Compilation(directory)
+                .processor(new GeneratingProcessor("tags.LaterTag", """
+                        package tags;
+
+                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import java.lang.annotation.*;
+
+                        @Meta
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface LaterTag {}
+                        """))
+                .source("tags.Env", """
+                        package tags;
+
+                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import java.lang.annotation.*;
+
+                        @Meta
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface Env {
+                            String value();
+                        }
+                        """)
+                .source("prod.package-info", """
+                        @tags.Env("prod")
+                        package prod;
+                        """)
+                .source("dev.package-info", """
+                        @tags.Env("dev")
+                        package dev;
+                        """)
+                .source("shop.BaseStep", """
+                        package shop;
+
+                        import io.pickleflow.annotation.api.AliasFor;
+                        import io.pickleflow.gherkin.model.step.StepType;
+                        import io.pickleflow.glue.annotation.api.Step;
+                        import java.lang.annotation.*;
+
+                        @Step(value = "base", kind = StepType.Kind.GIVEN)
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface BaseStep {
+                            @AliasFor(annotation = Step.class, attribute = "value")
+                            String value() default "base";
+                        }
+                        """)
+                .source("shop.MidStep", """
+                        package shop;
+
+                        import java.lang.annotation.*;
+
+                        @BaseStep("mid")
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface MidStep {}
+                        """)
+                .source("shop.TwoHopStep", """
+                        package shop;
+
+                        import java.lang.annotation.*;
+
+                        @MidStep
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface TwoHopStep {}
+                        """)
+                .source("shop.DiamondCarrier", """
+                        package shop;
+
+                        import io.pickleflow.annotation.api.AliasFor;
+                        import io.pickleflow.glue.annotation.api.Step;
+                        import java.lang.annotation.*;
+
+                        @MidStep
+                        @BaseStep("diamond-wins")
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface DiamondCarrier {
+                            @AliasFor(annotation = Step.class, attribute = "value")
+                            String value() default "diamond-wins";
+                        }
+                        """)
+                .source("shop.OuterStep", """
+                        package shop;
+
+                        import io.pickleflow.annotation.api.AliasFor;
+                        import io.pickleflow.glue.annotation.api.Step;
+                        import java.lang.annotation.*;
+
+                        @TwoHopStep
+                        @DiamondCarrier("diamond-wins")
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface OuterStep {
+                            @AliasFor(annotation = Step.class, attribute = "value")
+                            String value() default "diamond-wins";
+                        }
+                        """)
+                .source("prod.ProdSteps", """
+                        package prod;
+
+                        import io.pickleflow.processor.Calls;
+
+                        class ProdSteps {
+                            @shop.OuterStep("pkg step")
+                            void matched() {
+                                Calls.add("prod-pkg");
+                            }
+                        }
+                        """)
+                .source("dev.DevSteps", """
+                        package dev;
+
+                        import io.pickleflow.glue.annotation.api.Given;
+                        import io.pickleflow.processor.Calls;
+
+                        class DevSteps {
+                            @Given("pkg step")
+                            void matched() {
+                                Calls.add("dev-pkg");
+                            }
+                        }
+                        """)
+                .source("shop.EnvSteps", """
+                        package shop;
+
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.processor.Calls;
+                        import tags.Env;
+
+                        class EnvSteps {
+                            @Env("dev")
+                            @Given("env step")
+                            void dev() {
+                                Calls.add("dev");
+                            }
+
+                            @Env("prod")
+                            @Given("env step")
+                            void prod() {
+                                Calls.add("prod");
+                            }
+                        }
+                        """)
+                .feature("features/meta.feature", """
+                        # extended: true
+                        Feature: Meta
+                          @Env("prod")
+                          Scenario: Prod
+                            Given pkg step
+                            Given env step
+
+                          @Env("dev")
+                          Scenario: Dev
+                            Given pkg step
+                            Given env step
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
+                .contains("tags.LaterTag", "@Meta tag");
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("prod-pkg", "prod", "dev-pkg", "dev");
+
+        Compilation invalidHooks = new Compilation(directory.resolve("invalid"))
+                .source("hooks.SmokeWhere", """
+                        package hooks;
+
+                        import io.pickleflow.glue.annotation.api.Where;
+                        import java.lang.annotation.*;
+
+                        @Where("@smoke")
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface SmokeWhere {}
+                        """)
+                .source("hooks.BadHooks", """
+                        package hooks;
+
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.platform.api.Event;
+                        import io.pickleflow.platform.api.Execution;
+
+                        class BadHooks {
+                            @SmokeWhere
+                            @Observer
+                            void obs(Event event) { }
+
+                            @SmokeWhere
+                            @Around(scope = "run")
+                            void run(Execution exec) { }
+                        }
+                        """)
+                .compile();
+
+        assertThat(invalidHooks.success()).isFalse();
+        assertThat(invalidHooks.messages(Diagnostic.Kind.ERROR)).containsExactly(
+                "PickleFlow: a run around wraps the whole run: @Where does not apply to it",
+                "PickleFlow: an observer sees the whole run: @Where does not apply to it");
+    }
+
 }

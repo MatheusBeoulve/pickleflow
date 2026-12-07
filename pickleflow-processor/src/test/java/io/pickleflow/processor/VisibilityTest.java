@@ -281,4 +281,150 @@ class VisibilityTest {
                 .isEqualTo(Status.PENDING);
         assertThat(Calls.take()).containsExactly("payments Pay", "pay", "refund's payment");
     }
+
+    @Test
+    void packageConvertersDoNotClashOrLeakAcrossPackages() {
+        Compilation compilation = new Compilation(directory)
+                .source("features.payments.PaymentConverters", """
+                        package features.payments;
+
+                        import io.pickleflow.gherkin.model.DataTable;
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.processor.Calls;
+                        import java.lang.reflect.Type;
+
+                        @Glue(visibility = Glue.Visibility.PACKAGE)
+                        class PaymentConverters {
+                            record Amount(String value) {}
+                            record Entry(String value) {}
+                            record Payload(String body) {}
+
+                            @ParameterType(value = "{amount}", regexps = "\\\\d+")
+                            Amount amount(String raw) {
+                                return new Amount("pay:" + raw);
+                            }
+
+                            @DataTableType
+                            Entry entry(DataTable table) {
+                                return new Entry("pay:" + table.cell(0, 0));
+                            }
+
+                            @DocStringType("json")
+                            Payload json(String body) {
+                                return new Payload("pay:" + body);
+                            }
+
+                            @DefaultConverter
+                            Object any(Object value, Type wanted) {
+                                return "pay:" + value;
+                            }
+
+                            @Given("an amount {amount}")
+                            void givenAmount(Amount amount) {
+                                Calls.add(amount.value());
+                            }
+
+                            @When("an entry:")
+                            void whenEntry(Entry entry) {
+                                Calls.add(entry.value());
+                            }
+
+                            @Then("a payload:")
+                            void thenPayload(Payload payload) {
+                                Calls.add(payload.body());
+                            }
+
+                            @Then("a defaulted {word}")
+                            void thenDefaulted(CharSequence text) {
+                                Calls.add(text.toString());
+                            }
+                        }
+                        """)
+                .source("features.refunds.RefundConverters", """
+                        package features.refunds;
+
+                        import io.pickleflow.gherkin.model.DataTable;
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.processor.Calls;
+                        import java.lang.reflect.Type;
+
+                        @Glue(visibility = Glue.Visibility.PACKAGE)
+                        class RefundConverters {
+                            record Amount(String value) {}
+                            record Entry(String value) {}
+                            record Payload(String body) {}
+
+                            @ParameterType(value = "{amount}", regexps = "[A-Z]+")
+                            Amount amount(String raw) {
+                                return new Amount("refund:" + raw);
+                            }
+
+                            @DataTableType
+                            Entry entry(DataTable table) {
+                                return new Entry("refund:" + table.cell(0, 0));
+                            }
+
+                            @DocStringType("json")
+                            Payload json(String body) {
+                                return new Payload("refund:" + body);
+                            }
+
+                            @DefaultConverter
+                            Object any(Object value, Type wanted) {
+                                return "refund:" + value;
+                            }
+
+                            @Given("an amount {amount}")
+                            void givenAmount(Amount amount) {
+                                Calls.add(amount.value());
+                            }
+
+                            @When("an entry:")
+                            void whenEntry(Entry entry) {
+                                Calls.add(entry.value());
+                            }
+
+                            @Then("a payload:")
+                            void thenPayload(Payload payload) {
+                                Calls.add(payload.body());
+                            }
+
+                            @Then("a defaulted {word}")
+                            void thenDefaulted(CharSequence text) {
+                                Calls.add(text.toString());
+                            }
+                        }
+                        """)
+                .feature("features/payments/pay.feature", """
+                        Feature: Pay
+                          Scenario: Converted
+                            Given an amount 42
+                            When an entry:
+                              | card |
+                            Then a payload:
+                              \"\"\"json
+                              ok
+                              \"\"\"
+                            And a defaulted note
+                        """)
+                .feature("features/refunds/refund.feature", """
+                        Feature: Refund
+                          Scenario: Converted
+                            Given an amount USD
+                            When an entry:
+                              | cash |
+                            Then a payload:
+                              \"\"\"json
+                              done
+                              \"\"\"
+                            And a defaulted memo
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly(
+                "pay:42", "pay:card", "pay:ok", "pay:note",
+                "refund:USD", "refund:cash", "refund:done", "refund:memo");
+    }
 }

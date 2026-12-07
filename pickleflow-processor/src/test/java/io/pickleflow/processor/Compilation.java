@@ -162,6 +162,10 @@ final class Compilation {
         List<String> entries = new ArrayList<>();
         dependencies.forEach(dependency -> entries.add(dependency.toString()));
         entries.add(System.getProperty("java.class.path"));
+        String modulePath = System.getProperty("jdk.module.path");
+        if (modulePath != null && !modulePath.isBlank()) {
+            entries.add(modulePath);
+        }
         return String.join(File.pathSeparator, entries);
     }
 

@@ -182,7 +182,7 @@ final class BridgeWriter {
         method.addParameter(Event.class, "event");
         String name = observer.method().getSimpleName().toString();
         CodeBlock target = observer.isStatic() ? CodeBlock.of("$T", glue) : CodeBlock.of("glue");
-        String eventType = GlueReader.erased(observer.event());
+        String eventType = ElementAnnotations.erased(observer.event());
         if (eventType.equals(Object.class.getName()) || eventType.equals(Event.class.getName())) {
             method.addStatement("$L.$N(event)", target, name);
         } else {
@@ -277,7 +277,9 @@ final class BridgeWriter {
             unchecked |= conversion instanceof Conversion.Defaulted;
             arguments.add(switch (conversion) {
                 case Conversion.Raw raw -> CodeBlock.of("$N", value);
-                case Conversion.Parsed parsed -> CodeBlock.of("$L($N)", parsed.call(), value);
+                case Conversion.Parsed parsed -> type.getKind().isPrimitive()
+                        ? CodeBlock.of("$L($N)", parsed.call(), value)
+                        : CodeBlock.of("$N == null ? null : $L($N)", value, parsed.call(), value);
                 case Conversion.Converted converted -> CodeBlock.of("$T.$N(lifetime, $N)",
                         bridgeName(converted.converter().owner()), converted.converter().bridgeMethod(), value);
                 case Conversion.Defaulted defaulted -> defaulted(defaulted.converter(), CodeBlock.of("$N", value),
@@ -390,6 +392,6 @@ final class BridgeWriter {
 
     /** The name generated code writes {@code type} with: erased when it holds a type variable it cannot write. */
     private TypeName typeName(TypeMirror type) {
-        return TypeName.get(GlueReader.hasTypeVariable(type) ? types.erasure(type) : type);
+        return TypeName.get(ElementAnnotations.hasTypeVariable(type) ? types.erasure(type) : type);
     }
 }

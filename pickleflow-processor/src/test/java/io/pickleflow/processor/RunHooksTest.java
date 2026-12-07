@@ -101,7 +101,7 @@ class RunHooksTest {
                         """)
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.generatedWithIndex()).anySatisfy(name -> assertThat(name).startsWith("pickleflow.run."));
+        assertThat(compilation.generatedWithIndex()).anySatisfy(name -> assertThat(name).startsWith("pickleflow.run.r"));
 
         assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         // run, 2 features, 2 scenarios, 2 steps: each started, finished and completed
@@ -188,5 +188,78 @@ class RunHooksTest {
                         + " or a type of one",
                 "PickleFlow: an observer sees the whole run: @Where does not apply to it",
                 "PickleFlow: a glue method is a converter, a step, an around or an observer, not more than one");
+    }
+
+    @Test
+    void runHooksAcrossCompilationsRunInGlobalOrderAndHaveDistinctPackages() {
+        Compilation library = new Compilation(directory.resolve("library"))
+                .source("lib.LibHooks", """
+                        package lib;
+
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.platform.api.Completed;
+                        import io.pickleflow.platform.api.Descriptor;
+                        import io.pickleflow.platform.api.Execution;
+                        import io.pickleflow.processor.Calls;
+
+                        @Glue(visibility = Glue.Visibility.LIBRARY)
+                        public class LibHooks {
+                            @Around(scope = "run", order = 10)
+                            void lateAround(Execution run) throws Throwable {
+                                Calls.add("late around");
+                                run.proceed();
+                            }
+
+                            @Observer(order = 10)
+                            void lateObserver(Completed event) {
+                                if (event.node().descriptor().kind() == Descriptor.Kind.RUN) {
+                                    Calls.add("late observer");
+                                }
+                            }
+                        }
+                        """)
+                .feature("features/lib.feature", "Feature: Lib\n")
+                .compile();
+        Compilation app = new Compilation(directory.resolve("app"))
+                .dependsOn(library)
+                .source("app.AppHooks", """
+                        package app;
+
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.platform.api.Completed;
+                        import io.pickleflow.platform.api.Descriptor;
+                        import io.pickleflow.platform.api.Execution;
+                        import io.pickleflow.processor.Calls;
+
+                        class AppHooks {
+                            @Around(scope = "run", order = -5)
+                            void earlyAround(Execution run) throws Throwable {
+                                Calls.add("early around");
+                                run.proceed();
+                            }
+
+                            @Observer(order = -5)
+                            void earlyObserver(Completed event) {
+                                if (event.node().descriptor().kind() == Descriptor.Kind.RUN) {
+                                    Calls.add("early observer");
+                                }
+                            }
+                        }
+                        """)
+                .feature("features/app.feature", "Feature: App\n")
+                .compile();
+
+        assertThat(library.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(app.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        List<String> libRunHooks = library.generatedWithIndex().stream()
+                .filter(name -> name.startsWith(RunHooksWriter.PACKAGE + ".")).toList();
+        List<String> appRunHooks = app.generatedWithIndex().stream()
+                .filter(name -> name.startsWith(RunHooksWriter.PACKAGE + ".")).toList();
+        assertThat(libRunHooks).singleElement().asString().startsWith("pickleflow.run.r").endsWith(".RunHooks");
+        assertThat(appRunHooks).singleElement().asString().startsWith("pickleflow.run.r").endsWith(".RunHooks");
+        assertThat(libRunHooks).isNotEqualTo(appRunHooks);
+
+        assertThat(app.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("early around", "late around", "early observer", "late observer");
     }
 }

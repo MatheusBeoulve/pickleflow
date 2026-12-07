@@ -278,23 +278,207 @@ class PoliciesTest {
     }
 
     @Test
-    void anArrayValueWrittenAsAPlaceholderFailsTheCompilation() {
+    void dynamicExpressionsWorkInArrayAndNestedAnnotationAttributes() {
         Compilation compilation = new Compilation(directory)
-                .source("policy.Retry", RETRY)
-                .source("policy.RetryPolicy", RETRY_POLICY)
-                .source("shop.FlakySteps", FLAKY_STEPS)
-                .feature("features/flaky.feature", """
+                .source("policy.Outer", """
+                        package policy;
+
+                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.platform.api.Execution;
+                        import io.pickleflow.platform.api.Middleware;
+                        import io.pickleflow.processor.Calls;
+                        import io.pickleflow.processor.api.PolicyBy;
+                        import java.lang.annotation.*;
+
+                        @Meta
+                        @PolicyBy(Outer.Policy.class)
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface Outer {
+                            String[] labels() default {};
+
+                            Inner detail() default @Inner(name = "none");
+
+                            @Meta
+                            @Retention(RetentionPolicy.RUNTIME)
+                            @interface Inner {
+                                String name();
+                            }
+
+                            final class Policy implements Middleware {
+                                private final Outer outer;
+
+                                public Policy(Outer outer) {
+                                    this.outer = outer;
+                                }
+
+                                @Override
+                                public void execute(Execution execution) throws Throwable {
+                                    Calls.add(String.join(",", outer.labels()) + " " + outer.detail().name());
+                                    execution.proceed();
+                                }
+                            }
+                        }
+                        """)
+                .source("shop.FlakySteps", FLAKY_STEPS.replace("runs++ == 0", "false"))
+                .feature("features/dynamic.feature", """
                         # extended: true
-                        Feature: Flaky
-                          @Retry(labels = "${labels}")
+                        Feature: Dynamic
+                          @Outer(labels = ["${env}", "fixed"], detail = { name = "${target}" })
                           Scenario: Configured
                             Given a flaky step
                         """)
                 .compile();
 
-        assertThat(compilation.success()).isFalse();
-        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
-                .contains("features/flaky.feature:3", "labels", "must be a constant");
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.run(Map.of("env", "prod", "target", "eu"), new ArrayList<>()).status())
+                .isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("prod,fixed eu", "passed");
+    }
+
+    @Test
+    void dynamicEnumValuesNormalizeAndInvalidDynamicCharsFailAtRuntime() {
+        Compilation compilation = new Compilation(directory)
+                .source("policy.Level", """
+                        package policy;
+
+                        public enum Level { LOW, WARN, HIGH }
+                        """)
+                .source("policy.Alert", """
+                        package policy;
+
+                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.platform.api.Execution;
+                        import io.pickleflow.platform.api.Middleware;
+                        import io.pickleflow.processor.Calls;
+                        import io.pickleflow.processor.api.PolicyBy;
+                        import java.lang.annotation.*;
+
+                        @Meta
+                        @PolicyBy(Alert.Policy.class)
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface Alert {
+                            Level level();
+
+                            char mark() default '!';
+
+                            final class Policy implements Middleware {
+                                private final Alert alert;
+
+                                public Policy(Alert alert) {
+                                    this.alert = alert;
+                                }
+
+                                @Override
+                                public void execute(Execution execution) throws Throwable {
+                                    Calls.add(alert.mark() + ":" + alert.level());
+                                    execution.proceed();
+                                }
+                            }
+                        }
+                        """)
+                .source("shop.FlakySteps", FLAKY_STEPS.replace("runs++ == 0", "false"))
+                .feature("features/alert.feature", """
+                        # extended: true
+                        Feature: Alert
+                          @Alert(level = "${lvl}", mark = "${mark}")
+                          Scenario: One
+                            Given a flaky step
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.run(Map.of("lvl", "warn", "mark", "*"), new ArrayList<>()).status())
+                .isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("*:WARN", "passed");
+
+        assertThat(compilation.run(Map.of("lvl", "Level.HIGH", "mark", "?"), new ArrayList<>()).status())
+                .isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("?:HIGH", "passed");
+
+        Result badChar = compilation.run(Map.of("lvl", "HIGH", "mark", "ab"), new ArrayList<>());
+        assertThat(badChar.status()).isEqualTo(Status.FAILED);
+        assertThat(badChar.failure()).hasCauseInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void markerAnnotationsAndPrimitiveAndArrayClassAttributesCompileAndRun() {
+        Compilation compilation = new Compilation(directory)
+                .source("policy.Marker", """
+                        package policy;
+
+                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.platform.api.Execution;
+                        import io.pickleflow.platform.api.Middleware;
+                        import io.pickleflow.processor.Calls;
+                        import io.pickleflow.processor.api.PolicyBy;
+                        import java.lang.annotation.*;
+
+                        @Meta
+                        @PolicyBy(Marker.Policy.class)
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface Marker {
+                            final class Policy implements Middleware {
+                                private final Marker marker;
+
+                                public Policy(Marker marker) {
+                                    this.marker = marker;
+                                }
+
+                                @Override
+                                public void execute(Execution execution) throws Throwable {
+                                    Calls.add("marker " + marker.equals(marker));
+                                    execution.proceed();
+                                }
+                            }
+                        }
+                        """)
+                .source("policy.TypesTag", """
+                        package policy;
+
+                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.platform.api.Execution;
+                        import io.pickleflow.platform.api.Middleware;
+                        import io.pickleflow.processor.Calls;
+                        import io.pickleflow.processor.api.PolicyBy;
+                        import java.lang.annotation.*;
+
+                        @Meta
+                        @PolicyBy(TypesTag.Policy.class)
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface TypesTag {
+                            Class<?> primitive();
+
+                            Class<?> array();
+
+                            final class Policy implements Middleware {
+                                private final TypesTag tag;
+
+                                public Policy(TypesTag tag) {
+                                    this.tag = tag;
+                                }
+
+                                @Override
+                                public void execute(Execution execution) throws Throwable {
+                                    Calls.add(tag.primitive().getName() + " " + tag.array().isArray());
+                                    execution.proceed();
+                                }
+                            }
+                        }
+                        """)
+                .source("shop.FlakySteps", FLAKY_STEPS.replace("runs++ == 0", "false"))
+                .feature("features/types.feature", """
+                        # extended: true
+                        Feature: Types
+                          @Marker
+                          @TypesTag(primitive = "int", array = "java.lang.String[]")
+                          Scenario: Tagged
+                            Given a flaky step
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactlyInAnyOrder("marker true", "int true", "passed");
     }
 
     @Test

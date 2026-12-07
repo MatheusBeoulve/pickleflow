@@ -1,5 +1,9 @@
 package io.pickleflow.processor;
 
+import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.Scenario;
+import io.pickleflow.gherkin.model.StepKeyword;
+import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.platform.api.Status;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -8,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 import javax.tools.Diagnostic;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -129,5 +134,55 @@ class FeatureSourcesTest {
         assertThat(compilation.success()).isFalse();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
                 .startsWith("PickleFlow: cannot read the location file:/a b%: ");
+    }
+
+    @Test
+    void featuresWithoutLineNumbersGetUniqueNodeIdsAtRuntime() {
+        StepNode step = new StepNode(StepKeyword.GIVEN, "a step", null, null);
+        Scenario first = new Scenario("First", "", List.of(), List.of(step), List.of());
+        Scenario second = new Scenario("Second", "", List.of(), List.of(step), List.of());
+        Feature feature = new Feature("en", "No lines", "", List.of(), null, List.of(first, second), List.of(),
+                List.of(), null);
+        TestFeatureSource.putFeatures("features/noline", List.of(feature));
+
+        Compilation compilation = new Compilation(directory)
+                .option("-Apickleflow.features=test:features/noline")
+                .source("shop.Steps", GLUE)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("step", "step");
+    }
+
+    @Test
+    void featuresFromASourceMissingRequiredMetaTagFailCompilation() {
+        TestFeatureSource.put("features/required", """
+                Feature: Missing Owner
+                  Scenario: Buy
+                    Given a step
+                """);
+        Compilation compilation = new Compilation(directory)
+                .option("-Apickleflow.features=test:features/required")
+                .source("shop.Steps", GLUE)
+                .source("shop.Owner", """
+                        package shop;
+
+                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.gherkin.model.tag.MetaTarget;
+                        import java.lang.annotation.*;
+
+                        @Meta(required = MetaTarget.FEATURE)
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface Owner {
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
+                .startsWith("PickleFlow: features/required:1:")
+                .contains("@Owner", "[MISSING]");
+        assertThat(compilation.generated()).doesNotContain("features.RequiredSpecification");
     }
 }

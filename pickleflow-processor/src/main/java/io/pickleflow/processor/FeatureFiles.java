@@ -96,9 +96,19 @@ final class FeatureFiles {
                 error("cannot read " + location + ": the class output is not a directory");
                 return;
             }
-            Path root = prefix.isEmpty() ? output : output.resolve(prefix);
+            Path resources = gradleResources(output);
+            Path candidate = resources != null
+                    ? (prefix.isEmpty() ? resources : resources.resolve(prefix))
+                    : (prefix.isEmpty() ? output : output.resolve(prefix));
+            Path root = candidate;
+            if (!Files.isDirectory(root) && resources != null) {
+                Path fallback = prefix.isEmpty() ? output : output.resolve(prefix);
+                if (Files.isDirectory(fallback)) {
+                    root = fallback;
+                }
+            }
             if (!Files.isDirectory(root)) {
-                error("no directory " + root + " for " + location);
+                error("no directory " + candidate + " for " + location);
                 return;
             }
             directory(root, prefix.isEmpty() ? "" : prefix + "/", "classpath:", found);

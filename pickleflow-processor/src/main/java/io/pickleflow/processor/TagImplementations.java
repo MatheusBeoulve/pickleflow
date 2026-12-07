@@ -1,5 +1,6 @@
 package io.pickleflow.processor;
 
+import com.palantir.javapoet.ArrayTypeName;
 import com.palantir.javapoet.ClassName;
 import com.palantir.javapoet.CodeBlock;
 import com.palantir.javapoet.FieldSpec;
@@ -134,7 +135,7 @@ final class TagImplementations {
             List<CodeBlock> elements = new ArrayList<>();
             for (Object item : items) {
                 // an array's attribute type keeps its elements' nested tag type
-                elements.add(value(array.getComponentType(), item, attribute, null, what));
+                elements.add(value(array.getComponentType(), item, attribute, dynamic, what));
             }
             return CodeBlock.of("new $T {$L}", TypeName.get(type), CodeBlock.join(elements, ", "));
         }
@@ -154,23 +155,19 @@ final class TagImplementations {
                 // a number, not a '\\uXXXX' literal, which javac decodes before parsing: '\\u0027' would be '''
                 yield CodeBlock.of("(char) $L", (int) text.charAt(0));
             }
-            case DECLARED -> declared((DeclaredType) type, value, text, attribute, what);
+            case DECLARED -> declared((DeclaredType) type, value, text, attribute, dynamic, what);
             default -> throw new IllegalArgumentException(what + " has a type PickleFlow cannot write: " + type);
         };
     }
 
     private CodeBlock declared(DeclaredType type, Object value, String text, @Nullable AttributeType attribute,
-                               String what) {
+                               @Nullable Dynamic dynamic, String what) {
         TypeElement element = (TypeElement) type.asElement();
         if (element.getQualifiedName().contentEquals("java.lang.String")) {
             return CodeBlock.of("$S", text);
         }
         if (element.getQualifiedName().contentEquals("java.lang.Class")) {
-            TypeElement named = elements.getTypeElement(text.replace('$', '.'));
-            if (named == null) {
-                throw new IllegalArgumentException(what + " names no class the compilation knows: " + text);
-            }
-            return CodeBlock.of("$T.class", ClassName.get(named));
+            return classLiteral(text, what);
         }
         if (element.getKind() == ElementKind.ENUM) {
             String constant = text.substring(text.lastIndexOf('.') + 1);
@@ -189,9 +186,39 @@ final class TagImplementations {
             }
             LinkedHashMap<String, Object> values = new LinkedHashMap<>();
             map.forEach((key, item) -> values.put(String.valueOf(key), item));
-            return instance(element, nested, values, null);
+            return instance(element, nested, values, dynamic);
         }
         throw new IllegalArgumentException(what + " cannot be " + value);
+    }
+
+    private CodeBlock classLiteral(String text, String what) {
+        String base = text.strip();
+        int dims = 0;
+        while (base.endsWith("[]")) {
+            dims++;
+            base = base.substring(0, base.length() - 2).stripTrailing();
+        }
+        TypeName element = dims == 0 && "void".equals(base) ? TypeName.VOID : switch (base) {
+            case "boolean" -> TypeName.BOOLEAN;
+            case "byte" -> TypeName.BYTE;
+            case "short" -> TypeName.SHORT;
+            case "int" -> TypeName.INT;
+            case "long" -> TypeName.LONG;
+            case "char" -> TypeName.CHAR;
+            case "float" -> TypeName.FLOAT;
+            case "double" -> TypeName.DOUBLE;
+            default -> {
+                TypeElement named = elements.getTypeElement(base.replace('$', '.'));
+                if (named == null) {
+                    throw new IllegalArgumentException(what + " names no class the compilation knows: " + text);
+                }
+                yield ClassName.get(named);
+            }
+        };
+        for (int i = 0; i < dims; i++) {
+            element = ArrayTypeName.of(element);
+        }
+        return CodeBlock.of("$T.class", element);
     }
 
     private static Number number(Object value, String what) {
@@ -261,6 +288,16 @@ final class TagImplementations {
             text.add(CodeBlock.of("$S + $L", field + "=", array ? CodeBlock.of("$T.toString($N)", Arrays.class, field)
                     : CodeBlock.of("$N", field)));
         }
+        MethodSpec.Builder equalsMethod = MethodSpec.methodBuilder("equals")
+                .addAnnotation(Override.class)
+                .addModifiers(Modifier.PUBLIC)
+                .returns(TypeName.BOOLEAN)
+                .addParameter(Object.class, "other");
+        if (members.isEmpty()) {
+            equalsMethod.addStatement("return other instanceof $T", type);
+        } else {
+            equalsMethod.addStatement("return other instanceof $T that$L", type, equals.build());
+        }
         implementation.addMethod(constructor(members))
                 .addMethod(MethodSpec.methodBuilder("annotationType")
                         .addAnnotation(Override.class)
@@ -269,13 +306,7 @@ final class TagImplementations {
                                 WildcardTypeName.subtypeOf(Annotation.class)))
                         .addStatement("return $T.class", type)
                         .build())
-                .addMethod(MethodSpec.methodBuilder("equals")
-                        .addAnnotation(Override.class)
-                        .addModifiers(Modifier.PUBLIC)
-                        .returns(TypeName.BOOLEAN)
-                        .addParameter(Object.class, "other")
-                        .addStatement("return other instanceof $T that$L", type, equals.build())
-                        .build())
+                .addMethod(equalsMethod.build())
                 .addMethod(MethodSpec.methodBuilder("hashCode")
                         .addAnnotation(Override.class)
                         .addModifiers(Modifier.PUBLIC)

@@ -6,6 +6,7 @@ import io.avaje.spi.ServiceProvider;
 import io.pickleflow.gherkin.DefaultGherkin;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.GherkinException;
+import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.syntax.Diagnostic;
@@ -75,11 +76,10 @@ import java.util.TreeSet;
  *
  * <p>Maven compiles again when it is run with {@code clean}.</p>
  *
- * <p>Each feature file is checked as editors check it, with the step definitions its package sees, but for the tags
- * features must carry, which builds do not check yet: its errors are compilation errors, and the file is then not
- * generated; its warnings, such as a step no definition matches, are compilation warnings. Features a
- * {@code FeatureSource} reads have no text: their tags are checked on the model, and their unmatched steps warned
- * of.</p>
+ * <p>Each feature file is checked as editors check it, with the step definitions its package sees: its errors (including
+ * missing required {@code @Meta} tags) are compilation errors, and the file is then not generated; its warnings, such as
+ * a step no definition matches, are compilation warnings. Features a {@code FeatureSource} reads have no text: their tags
+ * are checked on the model, and their unmatched steps warned of.</p>
  *
  * <p>The glue is read in the first round of annotation processing: glue another processor generates later is warned
  * of, not bound, since the specifications bind the glue of all features at once.</p>
@@ -100,6 +100,9 @@ public final class PickleFlowProcessor extends AbstractProcessor {
     static final String PROJECT_OPTION = "pickleflow.project";
 
     private boolean done;
+
+    /** Creates a new processor instance for {@link java.util.ServiceLoader}. */
+    public PickleFlowProcessor() {}
 
     @Override
     public Set<String> getSupportedAnnotationTypes() {
@@ -150,6 +153,10 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                 processingEnv.getMessager().printMessage(Kind.WARNING, "PickleFlow: " + type.getQualifiedName()
                         + " is glue another annotation processor generated after PickleFlow read the glue, in the "
                         + "first round of annotation processing; its methods bind no step", type);
+            } else if (reader.declaresTag(type)) {
+                processingEnv.getMessager().printMessage(Kind.WARNING, "PickleFlow: " + type.getQualifiedName()
+                        + " is a @Meta tag another annotation processor generated after PickleFlow read the glue, "
+                        + "in the first round of annotation processing; it is not bound or indexed", type);
             }
         }
     }
@@ -177,7 +184,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             byId.put(step.stepType().id(), step);
         }
         Map<String, GherkinLanguage> languages = new HashMap<>();
-        DefaultGherkin gherkin = DefaultGherkin.standard();
+        DefaultGherkin gherkin = DefaultGherkin.builder().dialects(GherkinDialects.builtIn()).build();
         TagConstraints constraints = new TagConstraints(processingEnv.getElementUtils(), glue.tags());
         TagImplementations implementations = new TagImplementations(processingEnv.getElementUtils());
         Set<String> classNames = new HashSet<>();
@@ -188,7 +195,8 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             String featurePackage = name.packageName();
             // PACKAGE glue reaches the features of its package only: each package has the steps it sees
             List<GlueStep> reaching = steps.stream().filter(step -> step.reach().reaches(featurePackage)).toList();
-            GherkinLanguage language = languages.computeIfAbsent(featurePackage, ignored -> language(glue, reaching));
+            GherkinLanguage language = languages.computeIfAbsent(featurePackage,
+                    pkg -> language(glue, pkg, reaching));
             // the editor applies no @Where: when a step is narrowed, which definition runs is decided per scenario
             boolean narrowed = reaching.stream().anyMatch(step -> step.filter() != null);
             List<Feature> features;
@@ -281,13 +289,15 @@ public final class PickleFlowProcessor extends AbstractProcessor {
     }
 
     /** The language of the features a package holds: the glue reaching it, and every tag type. */
-    private static GherkinLanguage language(GlueReader.Glue glue, List<GlueStep> steps) {
+    private static GherkinLanguage language(GlueReader.Glue glue, String featurePackage, List<GlueStep> steps) {
         return GherkinLanguage.builder()
                 .vocabulary(GherkinVocabulary.builder()
-                        .stepTypes(steps.stream().map(GlueStep::stepType).toList())
+                        .dialects(GherkinDialects.builtIn())
+                        // SpecificationWriter checks @Where / @Meta filters per scenario and reports its own diagnostics
+                        .stepTypes(steps.stream().map(step -> step.stepType().withWhere("")).toList())
                         .tagTypes(glue.tags().stream().map(GlueReader.TagDeclaration::type).toList())
-                        .replaceParameterTypes(glue.parameterTypes())
-                        .docStringTypes(glue.docStringTypes())
+                        .replaceParameterTypes(glue.parameterTypes(featurePackage))
+                        .docStringTypes(glue.docStringTypes(featurePackage))
                         .build())
                 .build();
     }
@@ -320,9 +330,8 @@ public final class PickleFlowProcessor extends AbstractProcessor {
     }
 
     /**
-     * Reports what is wrong in a feature file, as editors would, but whether every feature carries its required tags,
-     * which builds do not check yet, and, when steps are narrowed, whether a step matches more than one definition,
-     * which the specification writer decides per scenario.
+     * Reports what is wrong in a feature file, as editors would, except when steps are narrowed whether a step matches
+     * more than one definition (which the specification writer decides per scenario).
      *
      * @return whether the file has no error
      */
@@ -330,8 +339,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                                  Messager messager) {
         boolean clean = true;
         for (Diagnostic diagnostic : language.diagnostics(tree)) {
-            if (diagnostic.problem() == Problem.META_TAG_MISSING
-                    || (narrowed && diagnostic.problem() == Problem.STEP_AMBIGUOUS)) {
+            if (narrowed && diagnostic.problem() == Problem.STEP_AMBIGUOUS) {
                 continue;
             }
             boolean error = diagnostic.severity() == Diagnostic.Severity.ERROR;
@@ -344,8 +352,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
     }
 
     /**
-     * Reports what is wrong with the tags of features read from a model, as {@link #check} does for a file's text:
-     * but whether every feature carries its required tags, which builds do not check yet.
+     * Reports what is wrong with the tags of features read from a model, as {@link #check} does for a file's text.
      *
      * @return whether they have no error
      */
@@ -357,9 +364,6 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                 .valueSyntax(language.valueSyntax());
         boolean clean = true;
         for (MetaTagViolation violation : validator.validate(features)) {
-            if (violation.kind() == MetaTagViolation.Kind.MISSING) {
-                continue;
-            }
             boolean error = violation.kind() != MetaTagViolation.Kind.DEPRECATED;
             clean &= !error;
             messager.printMessage(error ? Kind.ERROR : Kind.WARNING, "PickleFlow: " + path + ":" + violation.line()

@@ -118,6 +118,21 @@ class BuildToolsTest {
     }
 
     @Test
+    void underGradleExplicitClasspathOptionReadsFromSourceSetsResources() {
+        Compilation compilation = new Compilation(directory.resolve("shop"))
+                .classesAt("build/classes/java/test")
+                .option("-Apickleflow.features=classpath:features")
+                .source("shop.Steps", STEPS)
+                .file("src/test/resources/features/shop.feature", FEATURE)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.generated()).contains("features.ShopSpecification");
+        assertThat(compilation.generatedSource("features.ShopSpecification"))
+                .contains("URI.create(\"classpath:features/shop.feature\")");
+    }
+
+    @Test
     void underIntelliJTheMainAndTestOutputsOfAModuleAreOneProject() {
         assertThat(Index.project(null, Path.of("/work/shop/out/production/shop-core")))
                 .isEqualTo(Index.project(null, Path.of("/work/shop/out/test/shop-core")))
