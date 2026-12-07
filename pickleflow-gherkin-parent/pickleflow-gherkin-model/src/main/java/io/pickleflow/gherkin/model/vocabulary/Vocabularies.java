@@ -176,6 +176,9 @@ public final class Vocabularies {
         data.put("argument", step.argument().name());
         data.put("description", step.description());
         data.put("deprecatedReason", step.deprecatedReason());
+        if (!step.where().isEmpty()) {
+            data.put("where", step.where());
+        }
         return data;
     }
 
@@ -469,8 +472,9 @@ public final class Vocabularies {
                     "step argument");
             String description = optionalText(data, "description", path, "");
             String deprecatedReason = optionalText(data, "deprecatedReason", path, "");
+            String where = optionalText(data, "where", path, "");
             return build(path, () -> new StepType(id, kind, pattern, patternKind, parameters, argument, description,
-                    deprecatedReason));
+                    deprecatedReason, where));
         }
 
         private StepType.Parameter stepParameter(@Nullable Object item, String path) {

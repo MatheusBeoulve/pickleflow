@@ -18,10 +18,12 @@ import java.util.Objects;
  * @param argument         expected trailing DataTable or DocString argument
  * @param description      human-readable explanation for completions and hovers; may be empty
  * @param deprecatedReason non-empty deprecation notice when deprecated; empty otherwise
+ * @param where            optional PickleFlow Query Language filter narrowing where the step applies; empty when
+ *                         unconditional
  * @since 0.1.0
  */
 public record StepType(String id, Kind kind, String pattern, PatternKind patternKind, List<Parameter> parameters,
-                       Argument argument, String description, String deprecatedReason) {
+                       Argument argument, String description, String deprecatedReason, String where) {
 
     /** Which Gherkin step keyword kind a step definition accepts. */
     public enum Kind {
@@ -74,7 +76,48 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
         /** Expects a trailing DocString. */
         DOC_STRING,
         /** Accepts any or no block argument. */
-        ANY
+        ANY;
+
+        /**
+         * Classifies the expected trailing block argument of a step method's extra parameter from its type and
+         * available converters. Returns {@code null} when the parameter is incompatible (such as {@code @Transpose}
+         * on a {@code DocString}, or a parameter with no applicable converter).
+         *
+         * @param isDataTable           whether the parameter is directly a {@code DataTable}
+         * @param isDocString           whether the parameter is directly a {@code DocString}
+         * @param transposed            whether the parameter carries {@code @Transpose}
+         * @param hasTableConverter     whether a {@code @DataTableType} converter matches the parameter type
+         * @param hasDocStringConverter whether a {@code @DocStringType} converter matches the parameter type
+         * @param hasDefaultConverter   whether a visible {@code @DefaultConverter} is present
+         * @return the resolved trailing {@link Argument}, or {@code null} if invalid
+         * @since 0.1.0
+         */
+        public static @Nullable Argument resolve(boolean isDataTable,
+                                                 boolean isDocString,
+                                                 boolean transposed,
+                                                 boolean hasTableConverter,
+                                                 boolean hasDocStringConverter,
+                                                 boolean hasDefaultConverter) {
+            if (isDataTable) {
+                return DATA_TABLE;
+            }
+            if (isDocString) {
+                return transposed ? null : DOC_STRING;
+            }
+            if (transposed) {
+                return (hasTableConverter || hasDefaultConverter) ? DATA_TABLE : null;
+            }
+            if (hasTableConverter && hasDocStringConverter) {
+                return ANY;
+            }
+            if (hasTableConverter) {
+                return DATA_TABLE;
+            }
+            if (hasDocStringConverter) {
+                return DOC_STRING;
+            }
+            return hasDefaultConverter ? ANY : null;
+        }
     }
 
     /**
@@ -129,6 +172,34 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
         Objects.requireNonNull(argument, "argument");
         Objects.requireNonNull(description, "description");
         Objects.requireNonNull(deprecatedReason, "deprecatedReason");
+        where = Objects.requireNonNull(where, "where").strip();
+    }
+
+    /**
+     * Creates a step definition schema with no {@link #where()} restriction.
+     *
+     * @param id               unique step id
+     * @param kind             accepted keyword kind
+     * @param pattern          step pattern text
+     * @param patternKind      pattern syntax kind
+     * @param parameters       parameter metadata in capture order
+     * @param argument         expected trailing block argument
+     * @param description      human-readable description
+     * @param deprecatedReason deprecation notice, or empty string
+     */
+    public StepType(String id, Kind kind, String pattern, PatternKind patternKind, List<Parameter> parameters,
+                    Argument argument, String description, String deprecatedReason) {
+        this(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, "");
+    }
+
+    /**
+     * Returns a copy of this step definition with its {@link #where()} filter set.
+     *
+     * @param where PickleFlow Query Language filter, or empty string for none
+     * @return the updated step type
+     */
+    public StepType withWhere(String where) {
+        return new StepType(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where);
     }
 
     /**

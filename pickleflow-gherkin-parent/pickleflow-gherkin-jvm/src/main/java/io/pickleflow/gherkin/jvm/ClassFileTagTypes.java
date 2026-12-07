@@ -17,6 +17,7 @@ import io.pickleflow.annotation.api.AliasFor;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.tag.TagTypeReader;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Array;
@@ -250,7 +251,7 @@ public final class ClassFileTagTypes {
         @Override
         public AttributeType attributeType(ClassInfo type,
                                            TagTypeReader.Member member,
-                                           Function<ClassInfo, TagType> nestedTagType) {
+                                           Function<ClassInfo, @Nullable TagType> nestedTagType) {
             MethodInfo method = findMethod(type, member.name());
             return attributeType(method.getTypeSignatureOrTypeDescriptor().getResultType(), nestedTagType);
         }
@@ -309,7 +310,7 @@ public final class ClassFileTagTypes {
             return values;
         }
 
-        private AttributeType attributeType(TypeSignature signature, Function<ClassInfo, TagType> nestedTagType) {
+        private AttributeType attributeType(TypeSignature signature, Function<ClassInfo, @Nullable TagType> nestedTagType) {
             return switch (signature) {
                 case ArrayTypeSignature array -> {
                     AttributeType element = attributeType(array.getElementTypeSignature(), nestedTagType);
@@ -331,7 +332,7 @@ public final class ClassFileTagTypes {
             };
         }
 
-        private AttributeType classType(ClassRefTypeSignature ref, Function<ClassInfo, TagType> nestedTagType) {
+        private AttributeType classType(ClassRefTypeSignature ref, Function<ClassInfo, @Nullable TagType> nestedTagType) {
             String name = ref.getFullyQualifiedClassName();
             if (name.equals("java.lang.String")) {
                 return AttributeType.of(AttributeType.Kind.STRING);
@@ -351,7 +352,8 @@ public final class ClassFileTagTypes {
                 return AttributeType.enumOf(info.getSimpleName(), constants);
             }
             if (info.isAnnotation()) {
-                return AttributeType.tagOf(info.getSimpleName(), nestedTagType.apply(info));
+                return AttributeType.tagOf(info.getSimpleName(),
+                        Objects.requireNonNull(nestedTagType.apply(info), name));
             }
             throw new IllegalArgumentException("unsupported attribute type " + name);
         }

@@ -3,6 +3,7 @@ package io.pickleflow.gherkin.jvm;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.tag.TagTypeReader;
 import org.jspecify.annotations.Nullable;
 
 import javax.lang.model.element.AnnotationMirror;
@@ -166,7 +167,7 @@ public final class ElementTagTypes {
 
         @Override
         public AttributeType attributeType(TypeElement type, TagTypeReader.Member member,
-                                           Function<TypeElement, TagType> nestedTagType) {
+                                           Function<TypeElement, @Nullable TagType> nestedTagType) {
             return attributeType(method(type, member.name()).getReturnType(), nestedTagType);
         }
 
@@ -220,7 +221,7 @@ public final class ElementTagTypes {
             throw new IllegalStateException("Missing attribute method '" + name + "' on " + type);
         }
 
-        private AttributeType attributeType(TypeMirror type, Function<TypeElement, TagType> nestedTagType) {
+        private AttributeType attributeType(TypeMirror type, Function<TypeElement, @Nullable TagType> nestedTagType) {
             return switch (type.getKind()) {
                 case BOOLEAN -> AttributeType.of(AttributeType.Kind.BOOLEAN);
                 case CHAR -> AttributeType.of(AttributeType.Kind.CHAR);
@@ -236,7 +237,7 @@ public final class ElementTagTypes {
             };
         }
 
-        private AttributeType declaredType(TypeElement element, Function<TypeElement, TagType> nestedTagType) {
+        private AttributeType declaredType(TypeElement element, Function<TypeElement, @Nullable TagType> nestedTagType) {
             String name = element.getQualifiedName().toString();
             if (name.equals("java.lang.String")) {
                 return AttributeType.of(AttributeType.Kind.STRING);
@@ -254,7 +255,8 @@ public final class ElementTagTypes {
                 return AttributeType.enumOf(element.getSimpleName().toString(), constants);
             }
             if (element.getKind() == ElementKind.ANNOTATION_TYPE) {
-                return AttributeType.tagOf(element.getSimpleName().toString(), nestedTagType.apply(element));
+                return AttributeType.tagOf(element.getSimpleName().toString(),
+                        Objects.requireNonNull(nestedTagType.apply(element), name));
             }
             throw new IllegalArgumentException("unsupported attribute type " + name);
         }

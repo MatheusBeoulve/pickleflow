@@ -49,7 +49,8 @@ class VocabulariesTest {
     private static final StepType WHEN_PAY = new StepType("PaySteps#pay", StepType.Kind.WHEN,
             "^I pay (\\d+) dollars$", StepType.PatternKind.REGEX,
             List.of(StepType.Parameter.of("amount", "int")),
-            StepType.Argument.NONE, "Submits payment", "");
+            StepType.Argument.NONE, "Submits payment", "")
+            .withWhere("@Env(\"prod\")");
 
     private static final GherkinVocabulary VOCABULARY = GherkinVocabulary.builder()
             .dialects(GherkinDialects.builtIn().with(GherkinDialect.builder("tlh", "Klingon", "tlhIngan")

@@ -1,0 +1,80 @@
+package io.pickleflow.gherkin.syntax;
+
+import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.tag.AttributeType;
+import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagAttribute;
+import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class StepAnalysisWhereTest {
+
+    private static final TagType ENV = new TagType(
+            "com.acme.Env",
+            "Env",
+            List.of(),
+            "Target environment",
+            List.of(MetaTarget.values()),
+            false,
+            "",
+            List.of(TagAttribute.of("value", AttributeType.of(AttributeType.Kind.STRING), null))
+    );
+
+    @Test
+    void narrowsStepsByWhereFilterPerScenarioExamplesAndBackground() {
+        GherkinLanguage language = GherkinLanguage.builder()
+                .vocabulary(GherkinVocabulary.builder()
+                        .tagType(ENV)
+                        .stepType(StepType.of("EnvSteps#verifyProd", StepType.Kind.WHEN,
+                                "the deployment verification runs").withWhere("@Env(\"prod\")"))
+                        .stepType(StepType.of("EnvSteps#verifyDev", StepType.Kind.WHEN,
+                                "the deployment verification runs").withWhere("@Env(\"dev\")"))
+                        .build())
+                .build();
+
+        String validText = """
+                # extended: true
+                Feature: Environment Narrowing
+
+                  Background:
+                    When the deployment verification runs
+
+                  @Env("prod")
+                  Scenario: Production check
+                    When the deployment verification runs
+
+                  @Env("dev")
+                  Scenario: Development check
+                    When the deployment verification runs
+                """;
+
+        SyntaxTree validTree = language.parse(validText);
+        assertThat(language.diagnostics(validTree)).isEmpty();
+        assertThat(language.matchedStepAt(validTree, validText.indexOf("When the deployment verification runs",
+                validText.indexOf("Production check")))
+                .map(match -> match.stepType().id()))
+                .contains("EnvSteps#verifyProd");
+        assertThat(language.matchedStepAt(validTree, validText.indexOf("When the deployment verification runs",
+                validText.indexOf("Development check")))
+                .map(match -> match.stepType().id()))
+                .contains("EnvSteps#verifyDev");
+
+        String missingText = """
+                # extended: true
+                Feature: Missing Environment
+
+                  @Env("qa")
+                  Scenario: QA check
+                    When the deployment verification runs
+                """;
+        SyntaxTree missingTree = language.parse(missingText);
+        assertThat(language.diagnostics(missingTree))
+                .extracting(Diagnostic::problem)
+                .containsExactly(Problem.STEP_UNIMPLEMENTED);
+    }
+}

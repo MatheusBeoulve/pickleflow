@@ -1,8 +1,19 @@
 package io.pickleflow.gherkin.syntax;
 
+import io.pickleflow.gherkin.model.Examples;
+import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.Rule;
+import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepKeyword;
+import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.query.ModelQueryTarget;
+import io.pickleflow.gherkin.model.query.Queries;
+import io.pickleflow.gherkin.model.query.QueryExpression;
+import io.pickleflow.gherkin.model.query.QuerySyntaxException;
+import io.pickleflow.gherkin.model.query.QueryTarget;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.syntax.tag.TagNodes;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -17,7 +28,8 @@ import java.util.Map;
  * wrong argument; the spans of their arguments, for highlighting; and the match of each step, for hovers. A step of a
  * Scenario Outline that matches nothing as written is matched as each row of its Examples fills it in: it is
  * unimplemented only when a row's step matches no definition, such as a regular expression's that cannot take
- * {@code <count>} for {@code (\d+)}.
+ * {@code <count>} for {@code (\d+)}. Step definitions declaring {@link StepType#where()} are narrowed against the
+ * enclosing feature, rule, scenario, and Examples tags.
  *
  * @param diagnostics   the step problems, in document order
  * @param arguments     the spans of the matched steps' arguments
@@ -27,6 +39,8 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                     Map<SyntaxNode, StepMatcher.Match> matchesByStep) {
 
     static final StepAnalysis EMPTY = new StepAnalysis(List.of(), List.of(), Map.of());
+    private static final QueryExpression NON_MATCHING = target -> false;
+    private static final Scenario EMPTY_SCENARIO = new Scenario("", "", List.of(), List.of(), List.of());
 
     /**
      * @param matcher the step definitions to match
@@ -40,7 +54,8 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
         List<Diagnostic> diagnostics = new ArrayList<>();
         List<StepMatcher.Span> arguments = new ArrayList<>();
         IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep = new IdentityHashMap<>();
-        collect(matcher, tree, tree.root(), diagnostics, arguments, matchesByStep);
+        Map<String, @Nullable QueryExpression> filterCache = new HashMap<>();
+        collect(matcher, tree, tree.root(), null, null, diagnostics, arguments, matchesByStep, filterCache);
         if (diagnostics.isEmpty() && arguments.isEmpty() && matchesByStep.isEmpty()) {
             return StepAnalysis.EMPTY;
         }
@@ -50,16 +65,41 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                 matchesByStep.isEmpty() ? Map.of() : Collections.unmodifiableMap(matchesByStep));
     }
 
-    private static void collect(StepMatcher matcher, SyntaxTree tree, SyntaxNode node, List<Diagnostic> diagnostics,
+    private static void collect(StepMatcher matcher,
+                                SyntaxTree tree,
+                                SyntaxNode node,
+                                @Nullable Feature currentFeature,
+                                @Nullable Rule currentRule,
+                                List<Diagnostic> diagnostics,
                                 List<StepMatcher.Span> arguments,
-                                     IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep) {
+                                IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep,
+                                Map<String, @Nullable QueryExpression> filterCache) {
         for (SyntaxElement child : node.rawChildren()) {
             if (!(child instanceof SyntaxNode inner)) {
                 continue;
             }
             switch (inner.kind()) {
-                case FILE, FEATURE, RULE -> collect(matcher, tree, inner, diagnostics, arguments, matchesByStep);
-                case BACKGROUND, SCENARIO -> analyzeSteps(matcher, tree, inner, diagnostics, arguments, matchesByStep);
+                case FILE -> collect(matcher, tree, inner, currentFeature, currentRule,
+                        diagnostics, arguments, matchesByStep, filterCache);
+                case FEATURE -> {
+                    Feature feature = buildFeature(tree, inner);
+                    collect(matcher, tree, inner, feature, null,
+                            diagnostics, arguments, matchesByStep, filterCache);
+                }
+                case RULE -> {
+                    Rule rule = buildRule(tree, inner);
+                    collect(matcher, tree, inner, currentFeature, rule,
+                            diagnostics, arguments, matchesByStep, filterCache);
+                }
+                case BACKGROUND -> {
+                    List<QueryTarget> targets = backgroundTargets(tree, node, currentFeature, currentRule);
+                    analyzeSteps(matcher, tree, inner, targets, true, diagnostics, arguments, matchesByStep, filterCache);
+                }
+                case SCENARIO -> {
+                    List<QueryTarget> targets = scenarioTargets(tree, currentFeature, currentRule, inner);
+                    analyzeSteps(matcher, tree, inner, targets, false, diagnostics, arguments, matchesByStep,
+                            filterCache);
+                }
                 default -> {
                     // skip ERROR, TAGS, DESCRIPTION, etc.
                 }
@@ -67,10 +107,15 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
         }
     }
 
-    private static void analyzeSteps(StepMatcher matcher, SyntaxTree tree, SyntaxNode container,
+    private static void analyzeSteps(StepMatcher matcher,
+                                     SyntaxTree tree,
+                                     SyntaxNode container,
+                                     List<QueryTarget> targets,
+                                     boolean background,
                                      List<Diagnostic> diagnostics,
                                      List<StepMatcher.Span> arguments,
-                                         IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep) {
+                                     IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep,
+                                     Map<String, @Nullable QueryExpression> filterCache) {
         StepKeyword effective = null;
         boolean outline = ScenarioOutlines.isOutline(container);
         List<Map<String, String>> rows = null;
@@ -100,18 +145,11 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                     : (docStringNode != null ? StepType.Argument.DOC_STRING : StepType.Argument.NONE);
             SyntaxNode attachmentNode = tableNode != null ? tableNode : docStringNode;
 
-            List<StepMatcher.Match> matches = matcher.match(passedKeyword, stepText.text(), stepText.offset(),
-                    outline);
-            if (matches.size() > 1) {
-                List<StepMatcher.Match> disambiguated = new ArrayList<>();
-                for (StepMatcher.Match candidate : matches) {
-                    if (acceptsArgument(candidate.stepType().argument(), foundArg)) {
-                        disambiguated.add(candidate);
-                    }
-                }
-                if (disambiguated.size() == 1) {
-                    matches = disambiguated;
-                }
+            List<StepMatcher.Match> matches = filterMatches(
+                    matcher.match(passedKeyword, stepText.text(), stepText.offset(), outline),
+                    targets, filterCache);
+            if (matches.size() > 1 && !background) {
+                matches = disambiguateByArgument(matches, foundArg);
             }
 
             if (matches.isEmpty()) {
@@ -120,7 +158,7 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                     if (rows == null) {
                         rows = exampleRows(tree, container);
                     }
-                    unmatched = unmatchedExpansion(matcher, passedKeyword, unmatched, rows);
+                    unmatched = unmatchedExpansion(matcher, passedKeyword, unmatched, rows, targets, filterCache);
                 }
                 if (unmatched != null) {
                     diagnostics.add(Diagnostic.of(Problem.STEP_UNIMPLEMENTED, stepText.offset(), stepText.end(),
@@ -129,6 +167,11 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                 continue;
             }
             if (matches.size() > 1) {
+                if (background && !targets.isEmpty() && eachTargetMatchesAtMostOne(matches, foundArg, targets,
+                        filterCache)) {
+                    recordMatched(stepNode, matches.get(0), arguments, matchesByStep);
+                    continue;
+                }
                 List<String> patterns = new ArrayList<>(matches.size());
                 for (StepMatcher.Match match : matches) {
                     patterns.add(match.stepType().pattern());
@@ -139,13 +182,7 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
             }
 
             StepMatcher.Match matched = matches.get(0);
-            matchesByStep.put(stepNode, matched);
-            for (StepMatcher.Argument arg : matched.arguments()) {
-                StepMatcher.Span argText = arg.text();
-                if (argText != null && argText.offset() < argText.end()) {
-                    arguments.add(argText);
-                }
-            }
+            recordMatched(stepNode, matched, arguments, matchesByStep);
             StepType stepType = matched.stepType();
             if (!acceptsArgument(stepType.argument(), foundArg)) {
                 int start = attachmentNode != null ? attachmentNode.offset() : stepText.offset();
@@ -163,12 +200,217 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
         }
     }
 
+    private static void recordMatched(SyntaxNode stepNode,
+                                      StepMatcher.Match matched,
+                                      List<StepMatcher.Span> arguments,
+                                      IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep) {
+        matchesByStep.put(stepNode, matched);
+        for (StepMatcher.Argument arg : matched.arguments()) {
+            StepMatcher.Span argText = arg.text();
+            if (argText != null && argText.offset() < argText.end()) {
+                arguments.add(argText);
+            }
+        }
+    }
+
+    private static List<StepMatcher.Match> disambiguateByArgument(List<StepMatcher.Match> matches,
+                                                                    StepType.Argument foundArg) {
+        if (matches.size() <= 1) {
+            return matches;
+        }
+        List<StepMatcher.Match> exact = new ArrayList<>();
+        List<StepMatcher.Match> compatible = new ArrayList<>();
+        for (StepMatcher.Match candidate : matches) {
+            if (candidate.stepType().argument() == foundArg) {
+                exact.add(candidate);
+            }
+            if (acceptsArgument(candidate.stepType().argument(), foundArg)) {
+                compatible.add(candidate);
+            }
+        }
+        if (foundArg == StepType.Argument.NONE && exact.size() == 1) {
+            return exact;
+        }
+        if (compatible.size() == 1) {
+            return compatible;
+        }
+        return matches;
+    }
+
+    private static boolean eachTargetMatchesAtMostOne(List<StepMatcher.Match> matches,
+                                                      StepType.Argument foundArg,
+                                                      List<QueryTarget> targets,
+                                                      Map<String, @Nullable QueryExpression> filterCache) {
+        for (QueryTarget target : targets) {
+            List<StepMatcher.Match> forTarget = disambiguateByArgument(
+                    filterMatches(matches, List.of(target), filterCache), foundArg);
+            if (forTarget.size() > 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<StepMatcher.Match> filterMatches(List<StepMatcher.Match> matches,
+                                                         List<QueryTarget> targets,
+                                                         Map<String, @Nullable QueryExpression> filterCache) {
+        if (matches.isEmpty()) {
+            return matches;
+        }
+        boolean anyFiltered = false;
+        for (StepMatcher.Match match : matches) {
+            if (!match.stepType().where().isEmpty()) {
+                anyFiltered = true;
+                break;
+            }
+        }
+        if (!anyFiltered) {
+            return matches;
+        }
+        List<StepMatcher.Match> kept = new ArrayList<>(matches.size());
+        for (StepMatcher.Match match : matches) {
+            QueryExpression filter = compileFilter(match.stepType(), filterCache);
+            if (filter == null || matchesAnyTarget(filter, targets)) {
+                kept.add(match);
+            }
+        }
+        return kept;
+    }
+
+    private static boolean matchesAnyTarget(QueryExpression filter, List<QueryTarget> targets) {
+        if (targets.isEmpty()) {
+            return true;
+        }
+        for (QueryTarget target : targets) {
+            if (filter.matches(target)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static @Nullable QueryExpression compileFilter(StepType stepType,
+                                                           Map<String, @Nullable QueryExpression> filterCache) {
+        String where = stepType.where();
+        if (where.isEmpty()) {
+            return null;
+        }
+        String key = stepType.id();
+        if (filterCache.containsKey(key)) {
+            return filterCache.get(key);
+        }
+        QueryExpression parsed;
+        try {
+            parsed = Queries.parse(where);
+        } catch (QuerySyntaxException e) {
+            parsed = NON_MATCHING;
+        }
+        filterCache.put(key, parsed);
+        return parsed;
+    }
+
+    private static Feature buildFeature(SyntaxTree tree, SyntaxNode featureNode) {
+        return new Feature("en", false, nameOf(featureNode), "", tagsOf(tree, featureNode),
+                null, List.of(), List.of(), List.of(), null, 1, 0);
+    }
+
+    private static Rule buildRule(SyntaxTree tree, SyntaxNode ruleNode) {
+        return new Rule(nameOf(ruleNode), "", tagsOf(tree, ruleNode), null, List.of());
+    }
+
+    private static List<QueryTarget> scenarioTargets(SyntaxTree tree,
+                                                     @Nullable Feature feature,
+                                                     @Nullable Rule rule,
+                                                     SyntaxNode scenarioNode) {
+        if (feature == null) {
+            return List.of();
+        }
+        List<Tag> scenarioTags = tagsOf(tree, scenarioNode);
+        String name = nameOf(scenarioNode);
+        List<Examples> examples = new ArrayList<>();
+        for (SyntaxElement child : scenarioNode.rawChildren()) {
+            if (child instanceof SyntaxNode exNode && exNode.kind() == NodeKind.EXAMPLES) {
+                examples.add(new Examples(nameOf(exNode), "", tagsOf(tree, exNode),
+                        List.of(), List.of(), List.of(), null, 1, 0));
+            }
+        }
+        if (examples.isEmpty()) {
+            Scenario scenario = new Scenario(name, "", scenarioTags, List.of(), List.of());
+            return List.of(ModelQueryTarget.of(feature, rule, scenario));
+        }
+        List<QueryTarget> targets = new ArrayList<>(examples.size());
+        for (Examples example : examples) {
+            Scenario scenario = new Scenario(name, "", scenarioTags, List.of(), List.of(example));
+            targets.add(ModelQueryTarget.of(feature, rule, scenario));
+        }
+        return targets;
+    }
+
+    private static List<QueryTarget> backgroundTargets(SyntaxTree tree,
+                                                       SyntaxNode containerNode,
+                                                       @Nullable Feature feature,
+                                                       @Nullable Rule rule) {
+        if (feature == null) {
+            return List.of();
+        }
+        List<QueryTarget> targets = new ArrayList<>();
+        for (SyntaxElement child : containerNode.rawChildren()) {
+            if (child instanceof SyntaxNode inner && inner.kind() == NodeKind.SCENARIO) {
+                targets.addAll(scenarioTargets(tree, feature, rule, inner));
+            }
+        }
+        if (containerNode.kind() == NodeKind.FEATURE) {
+            for (SyntaxElement child : containerNode.rawChildren()) {
+                if (child instanceof SyntaxNode inner && inner.kind() == NodeKind.RULE) {
+                    Rule innerRule = buildRule(tree, inner);
+                    for (SyntaxElement ruleChild : inner.rawChildren()) {
+                        if (ruleChild instanceof SyntaxNode scenNode && scenNode.kind() == NodeKind.SCENARIO) {
+                            targets.addAll(scenarioTargets(tree, feature, innerRule, scenNode));
+                        }
+                    }
+                }
+            }
+        }
+        if (targets.isEmpty()) {
+            return rule != null
+                    ? List.of(ModelQueryTarget.of(feature, rule, EMPTY_SCENARIO))
+                    : List.of(ModelQueryTarget.of(feature));
+        }
+        return targets;
+    }
+
+    private static List<Tag> tagsOf(SyntaxTree tree, SyntaxNode node) {
+        List<Tag> tags = new ArrayList<>();
+        for (SyntaxNode block : node.nodes(NodeKind.TAGS)) {
+            for (SyntaxNode tagNode : block.nodes(NodeKind.TAG)) {
+                if (TagNodes.hasError(tagNode)) {
+                    continue;
+                }
+                try {
+                    tags.add(TagNodes.tag(tree, tagNode));
+                } catch (Literals.LiteralException ignored) {
+                    // leave malformed literals to syntax errors
+                }
+            }
+        }
+        return tags;
+    }
+
+    private static String nameOf(SyntaxNode node) {
+        SyntaxToken token = node.token(TokenKind.NAME);
+        return token != null ? token.text() : "";
+    }
+
     /**
      * The first of {@code text} as the rows fill it in that matches no definition, {@code null} when each matches one;
      * {@code text} itself when it has no parameters or there are no rows to fill them in.
      */
-    private static @Nullable String unmatchedExpansion(StepMatcher matcher, @Nullable StepKeyword keyword, String text,
-                                                       List<Map<String, String>> rows) {
+    private static @Nullable String unmatchedExpansion(StepMatcher matcher,
+                                                       @Nullable StepKeyword keyword,
+                                                       String text,
+                                                       List<Map<String, String>> rows,
+                                                       List<QueryTarget> targets,
+                                                       Map<String, @Nullable QueryExpression> filterCache) {
         List<OutlineParameter> parameters = OutlineParameter.find(text);
         if (parameters.isEmpty() || rows.isEmpty()) {
             return text;
@@ -184,7 +426,9 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                 }
             }
             String filled = expanded.append(text, at, text.length()).toString();
-            if (matcher.match(keyword, filled, 0).isEmpty()) {
+            List<StepMatcher.Match> expandedMatches = filterMatches(
+                    matcher.match(keyword, filled, 0), targets, filterCache);
+            if (expandedMatches.isEmpty()) {
                 return filled;
             }
         }

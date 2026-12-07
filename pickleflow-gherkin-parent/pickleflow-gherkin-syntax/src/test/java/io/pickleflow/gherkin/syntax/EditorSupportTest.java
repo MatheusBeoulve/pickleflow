@@ -1450,5 +1450,28 @@ class EditorSupportTest {
             assertThat(StepType.Kind.GIVEN.matches(null)).isTrue();
             assertThat(StepType.Kind.ANY.matches(StepKeyword.THEN)).isTrue();
         }
+
+        @Test
+        void disambiguatesNoneAgainstAnyAcrossNoneDataTableAndDocString() {
+            GherkinLanguage language = GherkinLanguage.builder().stepTypes(List.of(
+                    new StepType("none", StepType.Kind.GIVEN, "send payload", StepType.PatternKind.EXPRESSION,
+                            List.of(), StepType.Argument.NONE, "", ""),
+                    new StepType("any", StepType.Kind.GIVEN, "send payload", StepType.PatternKind.EXPRESSION,
+                            List.of(), StepType.Argument.ANY, "", "")))
+                    .build();
+            String source = """
+                    Feature: Disambiguate
+                      Scenario: All three shapes
+                        Given send payload
+                        Given send payload
+                          | cell |
+                        Given send payload
+                          \"\"\"json
+                          {}
+                          \"\"\"
+                    """;
+
+            assertThat(language.diagnostics(language.parse(source))).isEmpty();
+        }
     }
 }

@@ -4,6 +4,7 @@ import io.pickleflow.annotation.api.AliasFor;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.tag.TagTypeReader;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.Annotation;
@@ -93,7 +94,7 @@ final class AnnotationSupport {
                 @Override
                 public AttributeType attributeType(Class<? extends Annotation> type,
                                                    TagTypeReader.Member member,
-                                                   Function<Class<? extends Annotation>, TagType> nestedTagType) {
+                                                   Function<Class<? extends Annotation>, @Nullable TagType> nestedTagType) {
                     Attribute attr = Objects.requireNonNull(attribute(type, member.name()), member.name());
                     return TagTypes.attributeType(attr.type());
                 }
