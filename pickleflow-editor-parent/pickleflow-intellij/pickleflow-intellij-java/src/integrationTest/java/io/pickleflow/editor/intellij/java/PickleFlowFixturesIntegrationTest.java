@@ -60,13 +60,18 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
     private static final List<String> GLUE_FIXTURE_FILES = List.of(
             "Smoke.java",
             "Retry.java",
+            "RetryPolicy.java",
+            "ResourceLock.java",
+            "BrowserPool.java",
+            "ShopHooks.java",
             "LegacyTag.java",
             "Issue.java",
             "OldJavaTag.java",
             "Contact.java",
             "Owner.java",
             "Arrange.java",
-            "ShopGlue.java");
+            "ShopGlue.java",
+            "ConversionsGlue.java");
 
     private static final LightProjectDescriptor PROJECT_DESCRIPTOR = new DefaultLightProjectDescriptor() {
         @Override
@@ -165,6 +170,61 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
         assertPassing(openFixture("passing/nested-meta-tags-and-composed-steps.feature"));
         assertPassing(openFixture("passing/rule-backgrounds-and-comments.feature"));
         assertPassing(openFixture("passing/unicode-and-single-quoted-tags.feature"));
+
+        OpenedFixture hooksPolicies = openFixture("passing/hooks-policies-and-constraints.feature");
+        assertPassing(hooksPolicies);
+        ExtendedGherkinTagElement lockTag = PsiTreeUtil.findChildrenOfType(
+                        hooksPolicies.file(), ExtendedGherkinTagElement.class)
+                .stream()
+                .filter(tag -> tag.getText().startsWith("@ResourceLock"))
+                .findFirst()
+                .orElse(null);
+        assertThat(lockTag).isNotNull();
+        PsiElement resolvedLock = firstResolved(lockTag.getReferences());
+        assertThat(resolvedLock).isInstanceOf(PsiClass.class);
+        assertThat(((PsiClass) resolvedLock).getQualifiedName()).isEqualTo("demo.ResourceLock");
+
+        OpenedFixture conversions = openFixture("passing/conversions-and-disambiguation.feature");
+        assertPassing(conversions);
+        ExtendedGherkinStepElement profileStep = PsiTreeUtil.findChildrenOfType(
+                        conversions.file(), ExtendedGherkinStepElement.class)
+                .stream()
+                .filter(step -> step.getText().contains("account profile"))
+                .findFirst()
+                .orElse(null);
+        assertThat(profileStep).isNotNull();
+        PsiElement resolvedProfile = firstResolved(profileStep.getReferences());
+        assertThat(resolvedProfile).isInstanceOf(PsiMethod.class);
+        assertThat(((PsiMethod) resolvedProfile).getName()).isEqualTo("accountProfile");
+
+        myFixture.addFileToProject("payments/package-info.java",
+                readResource("fixtures/glue/payments/package-info.java"));
+        myFixture.addFileToProject("payments/PaymentGlue.java",
+                readResource("fixtures/glue/payments/PaymentGlue.java"));
+        myFixture.addFileToProject("refunds/package-info.java",
+                readResource("fixtures/glue/refunds/package-info.java"));
+        myFixture.addFileToProject("refunds/RefundGlue.java",
+                readResource("fixtures/glue/refunds/RefundGlue.java"));
+        OpenedFixture pkgPayments = openProjectFixture("payments/package-payments.feature",
+                "fixtures/features/passing/payments/package-payments.feature");
+        assertPassing(pkgPayments);
+        ExtendedGherkinStepElement payStep =
+                PsiTreeUtil.findChildOfType(pkgPayments.file(), ExtendedGherkinStepElement.class);
+        assertThat(payStep).isNotNull();
+        PsiElement resolvedPay = firstResolved(payStep.getReferences());
+        assertThat(resolvedPay).isInstanceOf(PsiMethod.class);
+        assertThat(((PsiMethod) resolvedPay).getContainingClass().getQualifiedName())
+                .isEqualTo("payments.PaymentGlue");
+        OpenedFixture pkgRefunds = openProjectFixture("refunds/package-refunds.feature",
+                "fixtures/features/passing/refunds/package-refunds.feature");
+        assertPassing(pkgRefunds);
+        ExtendedGherkinStepElement refundStep =
+                PsiTreeUtil.findChildOfType(pkgRefunds.file(), ExtendedGherkinStepElement.class);
+        assertThat(refundStep).isNotNull();
+        PsiElement resolvedRefund = firstResolved(refundStep.getReferences());
+        assertThat(resolvedRefund).isInstanceOf(PsiMethod.class);
+        assertThat(((PsiMethod) resolvedRefund).getContainingClass().getQualifiedName())
+                .isEqualTo("refunds.RefundGlue");
 
         // 2. Warning fixtures
         OpenedFixture deprecated = openFixture("warnings/deprecated-usage.feature");
@@ -286,6 +346,12 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
                 "STEP_ARGUMENT_MISMATCH");
         assertHasErrorHighlights(crossMismatch);
 
+        OpenedFixture tagBehaviorErr = openFixture("failing/tag-behavior-errors.feature");
+        assertErrorsOnly(tagBehaviorErr,
+                "META_TAG_ATTRIBUTE_MISSING",
+                "META_TAG_ATTRIBUTE_INVALID",
+                "META_TAG_ATTRIBUTE_INVALID");
+
         OpenedFixture invalidJson = openFixture("failing/invalid-docstring-json.feature");
         assertThat(invalidJson.diagnostics()).isEmpty();
         ExtendedGherkinDocStringElement jsonHost =
@@ -343,6 +409,15 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
     private OpenedFixture openFixture(String relative) throws IOException {
         String content = readResource("fixtures/features/" + relative);
         PsiFile file = myFixture.configureByText(relative.replace('/', '-'), content);
+        List<HighlightInfo> highlights = myFixture.doHighlighting();
+        List<Diagnostic> diagnostics = analyzeDiagnostics(file);
+        return new OpenedFixture(file, highlights, diagnostics);
+    }
+
+    private OpenedFixture openProjectFixture(String projectRelative, String resourcePath) throws IOException {
+        String content = readResource(resourcePath);
+        PsiFile file = myFixture.addFileToProject(projectRelative, content);
+        myFixture.configureFromExistingVirtualFile(file.getVirtualFile());
         List<HighlightInfo> highlights = myFixture.doHighlighting();
         List<Diagnostic> diagnostics = analyzeDiagnostics(file);
         return new OpenedFixture(file, highlights, diagnostics);

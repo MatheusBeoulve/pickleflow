@@ -56,7 +56,14 @@ extra["pickleflowAnnotationJars"] = files(
     builtModuleJar("pickleflow-glue-annotation-api/target")
 )
 
+extra["pickleflowItApiJars"] = files(
+    builtModuleJar("pickleflow-platform-api/target"),
+    builtModuleJar("pickleflow-processor-api/target"),
+    builtModuleJar("pickleflow-injection-api/target")
+)
+
 extra["pickleflowItFixturesDir"] = mavenRoot.resolve("pickleflow-it-parent/pickleflow-it-fixtures/src/main/resources")
+extra["pickleflowExecutionItDir"] = mavenRoot.resolve("pickleflow-it-parent/pickleflow-execution-it")
 
 subprojects {
     apply(plugin = "java")

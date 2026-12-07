@@ -8,6 +8,7 @@ import com.intellij.ide.plugins.PluginManagerCore;
 import com.intellij.ide.structureView.StructureViewBuilder;
 import com.intellij.ide.structureView.StructureViewModel;
 import com.intellij.ide.structureView.TreeBasedStructureViewBuilder;
+import com.intellij.lang.Language;
 import com.intellij.lang.annotation.HighlightSeverity;
 import com.intellij.lang.injection.InjectedLanguageManager;
 import com.intellij.openapi.command.WriteCommandAction;
@@ -15,6 +16,7 @@ import com.intellij.openapi.extensions.PluginId;
 import com.intellij.openapi.util.Pair;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiErrorElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.codeStyle.CodeStyleManager;
@@ -163,5 +165,47 @@ public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
         PsiFile indentFile = myFixture.configureByText("indent.feature", "Feature: AutoIndent\n  Scenario: One\n");
         assertEquals("    ", new ExtendedGherkinLineIndentProvider().getLineIndent(
                 getProject(), myFixture.getEditor(), ExtendedGherkinLanguage.INSTANCE, indentFile.getTextLength()));
+
+        // 6. JSON DocString masks unquoted expressions & outline parameters while preserving real JSON error checks
+        if (Language.findLanguageByID("JSON") != null) {
+            PsiFile jsonExpressions = myFixture.configureByText("json-expr.feature", """
+                    Feature: JSON Expressions
+                      Scenario Outline: Payload
+                        When payload:
+                          \"\"\"json
+                          {"sum": #{1 + 2}, "qty": <qty>, "feature": "#{#feature.name}"}
+                          \"\"\"
+                        Examples:
+                          | qty |
+                          | 3   |
+                    """);
+            ExtendedGherkinDocStringElement exprHost =
+                    PsiTreeUtil.findChildOfType(jsonExpressions, ExtendedGherkinDocStringElement.class);
+            assertNotNull(exprHost);
+            List<Pair<PsiElement, TextRange>> injectedExpr =
+                    InjectedLanguageManager.getInstance(getProject()).getInjectedPsiFiles(exprHost);
+            assertNotNull(injectedExpr);
+            assertFalse(injectedExpr.isEmpty());
+            PsiElement validJson = injectedExpr.get(0).first;
+            assertEquals("{\"sum\": 0, \"qty\": 0, \"feature\": \"#{#feature.name}\"}", validJson.getText());
+            assertTrue(PsiTreeUtil.findChildrenOfType(validJson, PsiErrorElement.class).isEmpty());
+
+            PsiFile brokenJson = myFixture.configureByText("json-broken.feature", """
+                    Feature: Broken JSON
+                      Scenario: Broken
+                        When payload:
+                          \"\"\"json
+                          { "broken": }
+                          \"\"\"
+                    """);
+            ExtendedGherkinDocStringElement brokenHost =
+                    PsiTreeUtil.findChildOfType(brokenJson, ExtendedGherkinDocStringElement.class);
+            assertNotNull(brokenHost);
+            List<Pair<PsiElement, TextRange>> injectedBroken =
+                    InjectedLanguageManager.getInstance(getProject()).getInjectedPsiFiles(brokenHost);
+            assertNotNull(injectedBroken);
+            assertFalse(injectedBroken.isEmpty());
+            assertFalse(PsiTreeUtil.findChildrenOfType(injectedBroken.get(0).first, PsiErrorElement.class).isEmpty());
+        }
     }
 }

@@ -6,8 +6,10 @@ import com.intellij.openapi.module.ModuleUtilCore;
 import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.roots.PackageIndex;
+import com.intellij.openapi.roots.ProjectFileIndex;
 import com.intellij.openapi.roots.ProjectRootManager;
 import com.intellij.openapi.util.ModificationTracker;
+import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.JavaDirectoryService;
 import com.intellij.psi.PsiClass;
@@ -85,16 +87,49 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
         PsiDirectory dir = original.getContainingDirectory();
         if (dir != null) {
             PsiPackage pkg = JavaDirectoryService.getInstance().getPackage(dir);
-            if (pkg != null) {
+            if (pkg != null && !pkg.getQualifiedName().isEmpty()) {
                 return pkg.getQualifiedName();
             }
-            return PackageIndex.getInstance(project).getPackageNameByDirectory(dir.getVirtualFile());
+            String byDir = PackageIndex.getInstance(project).getPackageNameByDirectory(dir.getVirtualFile());
+            if (byDir != null && !byDir.isEmpty()) {
+                return byDir;
+            }
         }
         VirtualFile vfile = original.getVirtualFile();
         if (vfile != null && vfile.getParent() != null) {
-            return PackageIndex.getInstance(project).getPackageNameByDirectory(vfile.getParent());
+            String byDir = PackageIndex.getInstance(project).getPackageNameByDirectory(vfile.getParent());
+            if (byDir != null && !byDir.isEmpty()) {
+                return byDir;
+            }
+            VirtualFile sourceRoot = ProjectFileIndex.getInstance(project).getSourceRootForFile(vfile);
+            if (sourceRoot != null && !sourceRoot.equals(vfile.getParent())) {
+                String rel = VfsUtilCore.getRelativePath(vfile.getParent(), sourceRoot, '/');
+                if (rel != null && !rel.isEmpty()) {
+                    return toJavaPackage(rel);
+                }
+            }
         }
-        return null;
+        return "";
+    }
+
+    private static String toJavaPackage(String relativeDir) {
+        StringBuilder out = new StringBuilder();
+        for (String segment : relativeDir.split("/")) {
+            if (segment.isEmpty()) {
+                continue;
+            }
+            if (!out.isEmpty()) {
+                out.append('.');
+            }
+            for (int i = 0; i < segment.length(); i++) {
+                char c = segment.charAt(i);
+                if (i == 0 && !Character.isJavaIdentifierStart(c)) {
+                    out.append('_');
+                }
+                out.append(Character.isJavaIdentifierPart(c) ? c : '_');
+            }
+        }
+        return out.toString();
     }
 
     private static final class ScopeCache {
@@ -129,7 +164,8 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
         }
 
         private GherkinGlueSnapshot buildSnapshot(@Nullable String featurePackage) {
-            JavaPsiStepReader.Result steps = JavaPsiStepReader.scan(project, scope, module, featurePackage);
+            JavaPsiStepReader.Result steps = JavaPsiStepReader.scan(
+                    project, scope, module, featurePackage, tags.tagTypes());
 
             GherkinVocabulary vocabulary = GherkinVocabulary.builder()
                     .tagTypes(tags.tagTypes())

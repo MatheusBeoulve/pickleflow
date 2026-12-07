@@ -26,7 +26,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Shared utilities for extracting constant values, arrays, enums, and {@code @AliasFor} overrides from IntelliJ
@@ -156,8 +155,8 @@ final class JavaPsiAnnotationHelper {
     /**
      * Evaluates the attributes written on {@code usage}, by attribute name ({@code value} for the shorthand).
      */
-    private static Map<String, Object> explicitValues(@NotNull PsiAnnotation usage,
-                                                      @NotNull PsiConstantEvaluationHelper eval) {
+    static Map<String, Object> explicitValues(@NotNull PsiAnnotation usage,
+                                              @NotNull PsiConstantEvaluationHelper eval) {
         Map<String, Object> explicit = new LinkedHashMap<>();
         for (var attr : usage.getParameterList().getAttributes()) {
             String name = attr.getName() != null ? attr.getName() : "value";
@@ -167,47 +166,6 @@ final class JavaPsiAnnotationHelper {
             }
         }
         return explicit;
-    }
-
-    /**
-     * Applies {@code @AliasFor(annotation = targetFqn)} attribute overrides declared on {@code usage}'s annotation type
-     * onto {@code targetValues}, preserving inherited values when an alias attribute is left at its default (matching
-     * {@code AnnotationSupport} and {@code ClassFileTagTypes}).
-     */
-    static void applyAliasForOverrides(@NotNull PsiAnnotation usage,
-                                       @NotNull String targetFqn,
-                                       @NotNull Map<String, Object> targetValues,
-                                       @NotNull PsiConstantEvaluationHelper eval) {
-        PsiClass annClass = usage.resolveAnnotationType();
-        if (annClass == null) {
-            return;
-        }
-        Map<String, Object> defaults = defaultValues(annClass, eval);
-        Map<String, Object> explicit = explicitValues(usage, eval);
-        for (PsiMethod method : annClass.getMethods()) {
-            if (!(method instanceof PsiAnnotationMethod)) {
-                continue;
-            }
-            PsiAnnotation aliasFor = method.getAnnotation(ALIAS_FOR);
-            if (aliasFor == null) {
-                continue;
-            }
-            Object targetAnn = evaluate(aliasFor.findAttributeValue("annotation"), eval);
-            if (!(targetAnn instanceof String annName) || !annName.equals(targetFqn)) {
-                continue;
-            }
-            Object explicitAttr = evaluate(aliasFor.findAttributeValue("attribute"), eval);
-            String targetAttr = explicitAttr instanceof String s && !s.isEmpty() ? s : method.getName();
-            String attrName = method.getName();
-            if (!explicit.containsKey(attrName)) {
-                continue;
-            }
-            Object given = explicit.get(attrName);
-            boolean hasDefault = defaults.containsKey(attrName);
-            if (!hasDefault || !Objects.deepEquals(given, defaults.get(attrName))) {
-                targetValues.put(targetAttr, given);
-            }
-        }
     }
 
     static @Nullable Map<String, Object> plainAnnotationMap(@NotNull PsiAnnotation nested,
@@ -287,7 +245,7 @@ final class JavaPsiAnnotationHelper {
         return null;
     }
 
-    private static Map<String, PsiType> annotationAttributeTypes(@Nullable PsiClass annClass) {
+    static Map<String, PsiType> annotationAttributeTypes(@Nullable PsiClass annClass) {
         if (annClass == null) {
             return Map.of();
         }
