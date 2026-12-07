@@ -4,7 +4,10 @@ import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Reads Gherkin text into a {@link SyntaxTree} that holds every character of it, and never fails: what is out of
@@ -50,6 +53,40 @@ public final class GherkinSyntaxParser {
         this.dialects = Objects.requireNonNull(dialects, "dialects");
         this.defaultDialect = GherkinLexer.defaultDialectOf(dialects);
         this.tables = GherkinLexer.buildTables(dialects, defaultDialect);
+    }
+
+    /**
+     * The languages {@code text}'s {@code # language:} headers name, for a host to find their dialects before parsing,
+     * as only English is built in. Every such comment counts, wherever it is: a code named in vain is only looked up.
+     *
+     * @param text Gherkin text
+     * @return the codes named, in order, each once
+     */
+    public static Set<String> languages(CharSequence text) {
+        Objects.requireNonNull(text, "text");
+        Set<String> languages = new LinkedHashSet<>();
+        int length = text.length();
+        int lineStart = 0;
+        while (lineStart < length) {
+            int lineEnd = lineStart;
+            while (lineEnd < length && text.charAt(lineEnd) != '\n' && text.charAt(lineEnd) != '\r') {
+                lineEnd++;
+            }
+            int start = lineStart;
+            int end = lineEnd;
+            while (start < end && Character.isWhitespace(text.charAt(start))) {
+                start++;
+            }
+            while (end > start && Character.isWhitespace(text.charAt(end - 1))) {
+                end--;
+            }
+            String language = Directives.language(text, start, end);
+            if (language != null) {
+                languages.add(language);
+            }
+            lineStart = lineEnd + 1;
+        }
+        return Collections.unmodifiableSet(languages);
     }
 
     /**

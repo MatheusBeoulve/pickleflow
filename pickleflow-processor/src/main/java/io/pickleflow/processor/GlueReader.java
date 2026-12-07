@@ -1,12 +1,12 @@
 package io.pickleflow.processor;
 
 import io.pickleflow.gherkin.jvm.ElementTagTypes;
-import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagTypeReader;
+import io.pickleflow.platform.api.GlueFilter;
 import org.jspecify.annotations.Nullable;
 
 import javax.annotation.processing.Messager;
@@ -154,12 +154,12 @@ final class GlueReader {
      * @param docString    how a DocString becomes that argument, when it takes one
      * @param bridgeMethod the name of the bridge method calling it
      * @param filter       the scenarios it binds in, from {@code @Where} and {@code @Meta} tag annotations on it, its
-     *                     classes and its package; {@code null} for all of them
+     *                     classes and its package
      * @param reach        the features it applies to
      */
     record GlueStep(TypeElement owner, ExecutableElement method, StepType stepType, List<Conversion> conversions,
                     Block block, @Nullable TableConversion table, @Nullable DocConversion docString,
-                    String bridgeMethod, @Nullable QueryExpression filter, Reach reach) {
+                    String bridgeMethod, GlueFilter filter, Reach reach) {
 
         boolean isStatic() {
             return method.getModifiers().contains(Modifier.STATIC);
@@ -264,11 +264,11 @@ final class GlueReader {
      * @param scope        the scope whose lifetimes it wraps
      * @param order        lower wraps outermost
      * @param bridgeMethod the name of the bridge method calling it
-     * @param filter       the nodes it wraps, as for {@link GlueStep#filter()}; {@code null} for all of them
+     * @param filter       the nodes it wraps, as for {@link GlueStep#filter()}
      * @param reach        the features it applies to
      */
     record GlueAround(TypeElement owner, ExecutableElement method, String scope, int order, String bridgeMethod,
-                      @Nullable QueryExpression filter, Reach reach) {
+                      GlueFilter filter, Reach reach) {
 
         boolean isStatic() {
             return method.getModifiers().contains(Modifier.STATIC);
@@ -602,14 +602,14 @@ final class GlueReader {
                 report(method, "a run around wraps the whole run: @Where does not apply to it");
                 return null;
             }
-            return new GlueAround(owner, method, scope, order, bridgeName(owner, method), null,
+            return new GlueAround(owner, method, scope, order, bridgeName(owner, method), GlueFilter.NONE,
                     annotations.reach(owner));
         }
         GlueFilterReader.Filter filter = filters.filter(owner, method);
         if (filter.failed()) {
             return null;
         }
-        return new GlueAround(owner, method, scope, order, bridgeName(owner, method), filter.expression(),
+        return new GlueAround(owner, method, scope, order, bridgeName(owner, method), filter.data(),
                 annotations.reach(owner));
     }
 
@@ -713,7 +713,7 @@ final class GlueReader {
             StepType stepType = new StepType(id, kind, pattern, patternKind, stepParameters, argument, description,
                     deprecated, filter.where());
             return new GlueStep(owner, method, stepType, List.copyOf(conversions), block, table, docString,
-                    bridgeMethod, filter.expression(), stepReach);
+                    bridgeMethod, filter.data(), stepReach);
         } catch (IllegalArgumentException e) {
             report(method, String.valueOf(e.getMessage()));
             return null;

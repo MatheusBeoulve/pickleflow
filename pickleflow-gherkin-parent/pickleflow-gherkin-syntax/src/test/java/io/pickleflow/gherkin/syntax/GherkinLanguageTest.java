@@ -12,7 +12,6 @@ import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.Retention;
@@ -79,7 +78,7 @@ class GherkinLanguageTest {
     void readsMetaTypesFromClassPathWithExplicitDialectsAndValueSyntax() {
         GherkinLanguage language = GherkinLanguage.builder()
                 .vocabulary(ClasspathVocabulary.scan().vocabulary())
-                .dialects(GherkinDialects.builtIn().with(KLINGON, "klingon"))
+                .dialects(TestDialects.all().with(KLINGON, "klingon"))
                 .valueSyntax(MUSTACHE)
                 .build();
 

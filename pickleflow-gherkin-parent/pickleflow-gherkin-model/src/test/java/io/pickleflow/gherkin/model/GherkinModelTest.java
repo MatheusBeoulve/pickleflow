@@ -1,6 +1,6 @@
 package io.pickleflow.gherkin.model;
 
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.pickleflow.gherkin.model.dialect.TestDialects;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
@@ -90,7 +90,7 @@ class GherkinModelTest {
         ParameterTypeSchema paramType = new ParameterTypeSchema("{sku}", List.of("[A-Z]+-\\d+"), 0, "", "String", "");
 
         GherkinVocabulary vocabulary = GherkinVocabulary.standard().toBuilder()
-                .dialects(GherkinDialects.builtIn())
+                .dialects(TestDialects.all())
                 .tagType(criticalType)
                 .stepType(stepType)
                 .parameterType(paramType)

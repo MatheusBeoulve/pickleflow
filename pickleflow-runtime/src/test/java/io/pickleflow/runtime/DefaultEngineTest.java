@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Timeout;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -37,6 +38,7 @@ import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -304,6 +306,42 @@ class DefaultEngineTest {
         }
 
         @Test
+        void aFailureEscapingAParallelChildFailsItVisibly() {
+            AtomicInteger callsOnB = new AtomicInteger();
+            AtomicBoolean thrown = new AtomicBoolean();
+            Clock failingOnce = new Clock() {
+                @Override
+                public ZoneOffset getZone() {
+                    return ZoneOffset.UTC;
+                }
+
+                @Override
+                public Clock withZone(ZoneId zone) {
+                    return this;
+                }
+
+                @Override
+                public Instant instant() {
+                    // b's thread stamps Started, Finished, then Completed: failing there is past the node's handling
+                    if (Thread.currentThread().getName().equals("pickleflow-b") && callsOnB.incrementAndGet() == 3
+                            && thrown.compareAndSet(false, true)) {
+                        throw new IllegalStateException("clock");
+                    }
+                    return CLOCK.instant();
+                }
+            };
+            DefaultEngine failing = new DefaultEngine(DefaultEngineTest::resolver, 4, failingOnce);
+
+            Result result = failing.run(container("scenario", null, 2, OnChildFailure.STOP, leaf("a", PASS),
+                    leaf("b", PASS)), run, events);
+
+            assertThat(thrown).isTrue();
+            assertThat(result.status()).isEqualTo(Status.FAILED);
+            assertThat(result.failure()).hasMessage("clock");
+            assertThat(events.completed("b").result().status()).isEqualTo(Status.FAILED);
+        }
+
+        @Test
         void virtualMachineErrorsPropagate() {
             assertThatThrownBy(() -> engine.run(leaf("step", lifetime -> {
                 throw new StackOverflowError("deep");
@@ -494,6 +532,63 @@ class DefaultEngineTest {
             assertThat(concurrency.max()).isEqualTo(1);
             assertThat(ConstraintPool.subtree(feature)).containsExactly(new Lock("db", Lock.Access.WRITE),
                     new Permit("browsers", 1));
+        }
+
+        @Test
+        void aNodeHoldingOnlyReadLocksLetsItsSubtreeRunSideBySide() {
+            CyclicBarrier together = new CyclicBarrier(3);
+            Action step = lifetime -> together.await(10, TimeUnit.SECONDS);
+            Lock read = new Lock("db", Lock.Access.READ);
+            Node feature = constrained(container("feature", null, 4, OnChildFailure.CONTINUE,
+                    constrained(leaf("a", step), read),
+                    container("rule", null, 2, OnChildFailure.CONTINUE, leaf("b", step), leaf("c", step))), read);
+
+            Result result = engine.run(feature, run, events);
+
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+            assertThat(events.statuses()).as("all three met at the barrier, so they ran at once")
+                    .containsOnly(Status.PASSED);
+        }
+
+        @Test
+        void aWriterWaitsForAReadingSubtreeWithoutDeadlockingIt() {
+            AtomicInteger readers = new AtomicInteger();
+            AtomicInteger writers = new AtomicInteger();
+            List<String> overlaps = Collections.synchronizedList(new ArrayList<>());
+            Lock read = new Lock("db", Lock.Access.READ);
+            Lock write = new Lock("db", Lock.Access.WRITE);
+            Action reading = lifetime -> {
+                readers.incrementAndGet();
+                try {
+                    Thread.sleep(Duration.ofMillis(30));
+                    if (writers.get() > 0) {
+                        overlaps.add("reader saw a writer");
+                    }
+                } finally {
+                    readers.decrementAndGet();
+                }
+            };
+            Action writing = lifetime -> {
+                writers.incrementAndGet();
+                try {
+                    if (readers.get() > 0) {
+                        overlaps.add("writer saw a reader");
+                    }
+                    Thread.sleep(Duration.ofMillis(10));
+                } finally {
+                    writers.decrementAndGet();
+                }
+            };
+
+            for (int round = 0; round < 10; round++) {
+                // the children declare the lock their feature holds: they must not queue for it behind the writer
+                Node feature = constrained(container("feature", null, 2, OnChildFailure.CONTINUE,
+                        constrained(leaf("a", reading), read), constrained(leaf("b", reading), read)), read);
+                Result result = engine.run(container("run" + round, null, 2, OnChildFailure.CONTINUE, feature,
+                        constrained(leaf("writer", writing), write)), run, new Recorder());
+                assertThat(result.status()).isEqualTo(Status.PASSED);
+            }
+            assertThat(overlaps).isEmpty();
         }
 
         @Test

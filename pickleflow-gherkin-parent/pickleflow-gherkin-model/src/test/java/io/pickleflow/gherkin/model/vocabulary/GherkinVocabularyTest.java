@@ -3,6 +3,7 @@ package io.pickleflow.gherkin.model.vocabulary;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.pickleflow.gherkin.model.dialect.TestDialects;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
@@ -42,7 +43,7 @@ class GherkinVocabularyTest {
         ParameterTypeSchema customMoney = new ParameterTypeSchema("{money}", List.of("\\$(\\d+)"), 1, "", "Money", "");
 
         GherkinVocabulary first = GherkinVocabulary.builder()
-                .dialects(GherkinDialects.standard().with(GherkinDialect.SPANISH, "espanol"))
+                .dialects(GherkinDialects.standard().with(TestDialects.SPANISH, "espanol"))
                 .tagTypes(List.of(firstRetry))
                 .stepTypes(List.of(firstStep))
                 .docStringTypes(List.of("JSON", "sql"))
@@ -51,7 +52,7 @@ class GherkinVocabularyTest {
                 .build();
 
         GherkinVocabulary second = GherkinVocabulary.builder()
-                .dialects(GherkinDialects.builtIn())
+                .dialects(TestDialects.all())
                 .tagTypes(List.of(duplicateIdRetry, collidingNameRetry))
                 .stepTypes(List.of(duplicateIdStep, secondStep))
                 .parameterType(customIntFirst)
@@ -71,9 +72,9 @@ class GherkinVocabularyTest {
         GherkinVocabulary merged = GherkinVocabulary.merge(List.of(first, second, third));
 
         assertThat(merged.origin()).isNull();
-        assertThat(merged.dialects().find("espanol")).contains(GherkinDialect.SPANISH);
-        assertThat(merged.dialects().find("pt")).contains(GherkinDialect.PORTUGUESE);
-        assertThat(merged.dialects().aliases(GherkinDialect.SPANISH)).containsExactly("espanol");
+        assertThat(merged.dialects().find("espanol")).contains(TestDialects.SPANISH);
+        assertThat(merged.dialects().find("pt")).contains(TestDialects.PORTUGUESE);
+        assertThat(merged.dialects().aliases(TestDialects.SPANISH)).containsExactly("espanol");
         assertThat(merged.dialects().find("en")).contains(GherkinDialect.ENGLISH);
 
         assertThat(merged.tagTypes()).containsExactly(firstRetry, collidingNameRetry);

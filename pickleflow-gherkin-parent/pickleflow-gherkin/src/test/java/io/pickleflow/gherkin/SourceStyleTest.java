@@ -9,7 +9,6 @@ import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.Word;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.tag.TagSyntax;
 import org.junit.jupiter.api.Test;
@@ -28,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class SourceStyleTest {
 
     private static final Gherkin STANDARD = DefaultGherkin.standard();
-    private static final Gherkin BUILT_IN = DefaultGherkin.builder().dialects(GherkinDialects.builtIn()).build();
+    private static final Gherkin BUILT_IN = DefaultGherkin.builder().dialects(TestDialects.all()).build();
 
     @Test
     void writesTheCanonicalKeywordsOfEveryDialect() {

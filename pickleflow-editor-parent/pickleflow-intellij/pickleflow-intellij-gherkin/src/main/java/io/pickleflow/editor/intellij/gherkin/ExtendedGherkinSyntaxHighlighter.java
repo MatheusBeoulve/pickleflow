@@ -5,6 +5,7 @@ import com.intellij.openapi.editor.DefaultLanguageHighlighterColors;
 import com.intellij.openapi.editor.colors.TextAttributesKey;
 import com.intellij.openapi.fileTypes.SyntaxHighlighterBase;
 import com.intellij.psi.tree.IElementType;
+import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.syntax.Highlights;
 import io.pickleflow.gherkin.syntax.TokenKind;
 import org.jetbrains.annotations.NotNull;
@@ -19,6 +20,20 @@ import static com.intellij.openapi.editor.colors.TextAttributesKey.createTextAtt
  * Maps Extended Gherkin lexer tokens and semantic highlight runs onto customizable {@link TextAttributesKey}s.
  */
 public final class ExtendedGherkinSyntaxHighlighter extends SyntaxHighlighterBase {
+
+    private final GherkinDialects dialects;
+
+    /** A highlighter of English, the only built-in dialect, as outside a project. */
+    public ExtendedGherkinSyntaxHighlighter() {
+        this(GherkinDialects.standard());
+    }
+
+    /**
+     * @param dialects the dialects a {@code # language:} header may name, such as a project's
+     */
+    public ExtendedGherkinSyntaxHighlighter(@NotNull GherkinDialects dialects) {
+        this.dialects = dialects;
+    }
 
     public static final TextAttributesKey KEYWORD = createTextAttributesKey(
             "PICKLEFLOW_KEYWORD", DefaultLanguageHighlighterColors.KEYWORD);
@@ -72,7 +87,7 @@ public final class ExtendedGherkinSyntaxHighlighter extends SyntaxHighlighterBas
 
     @Override
     public @NotNull Lexer getHighlightingLexer() {
-        return new ExtendedGherkinLexerAdapter();
+        return new ExtendedGherkinLexerAdapter(dialects);
     }
 
     @Override

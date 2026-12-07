@@ -28,6 +28,16 @@
         <dependency>
             <groupId>io.pickleflow.gherkin</groupId>
             <artifactId>pickleflow-gherkin</artifactId>
+        </dependency>
+        <dependency>
+            <!-- the dialects on the class path, and the tag binding generated tag definitions use -->
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin-jvm</artifactId>
+        </dependency>
+        <dependency>
+            <!-- a dialect jar on the class path, as a project adds one -->
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin-dialect-pt</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

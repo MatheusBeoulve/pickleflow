@@ -66,7 +66,7 @@ public final class GherkinWriter {
     private final GherkinSyntaxParser syntaxParser;
 
     /**
-     * Writes English, printing DocStrings as written; see {@link GherkinDialects#builtIn()} for Spanish and Portuguese.
+     * Writes English, printing DocStrings as written.
      */
     public GherkinWriter() {
         this(GherkinDialects.standard());

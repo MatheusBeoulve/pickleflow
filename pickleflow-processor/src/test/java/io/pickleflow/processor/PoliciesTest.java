@@ -1,5 +1,6 @@
 package io.pickleflow.processor;
 
+import io.pickleflow.gherkin.model.tag.MetaTagException;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.Result;
@@ -397,7 +398,8 @@ class PoliciesTest {
 
         Result badChar = compilation.run(Map.of("lvl", "HIGH", "mark", "ab"), new ArrayList<>());
         assertThat(badChar.status()).isEqualTo(Status.FAILED);
-        assertThat(badChar.failure()).hasCauseInstanceOf(IllegalArgumentException.class);
+        assertThat(badChar.failure().getCause()).isInstanceOf(MetaTagException.class)
+                .hasMessageContaining("expected single character, got 'ab'");
     }
 
     @Test

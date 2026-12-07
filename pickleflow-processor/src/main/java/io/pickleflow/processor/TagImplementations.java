@@ -1,6 +1,6 @@
 package io.pickleflow.processor;
 
-import com.palantir.javapoet.ArrayTypeName;
+import com.palantir.javapoet.AnnotationSpec;
 import com.palantir.javapoet.ClassName;
 import com.palantir.javapoet.CodeBlock;
 import com.palantir.javapoet.FieldSpec;
@@ -10,9 +10,6 @@ import com.palantir.javapoet.ParameterizedTypeName;
 import com.palantir.javapoet.TypeName;
 import com.palantir.javapoet.TypeSpec;
 import com.palantir.javapoet.WildcardTypeName;
-import io.pickleflow.gherkin.model.ValueSyntax;
-import io.pickleflow.gherkin.model.Word;
-import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import org.jspecify.annotations.Nullable;
@@ -28,34 +25,43 @@ import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
-import javax.lang.model.util.Elements;
+import javax.lang.model.util.Types;
 import java.lang.annotation.Annotation;
-import java.math.BigDecimal;
+import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
- * The classes implementing tag annotations, so that generated code constructs a tag as an instance of its annotation
- * without reflection: {@code Retry__Tag implements Retry}, in the annotation's package, with the members, equality,
- * hash code and text {@link Annotation} specifies.
+ * The classes implementing tag annotations, so that a tag becomes an instance of its annotation without reflection:
+ * {@code Retry__Tag implements Retry}, in the annotation's package, with the members, equality, hash code and text
+ * {@link Annotation} specifies, and {@code Retry__Tag.of(values)} making one from a tag's plain values (as
+ * {@code TagValues.values} reads them), its omitted attributes at their defaults.
  */
 final class TagImplementations {
 
-    private final Elements elements;
+    private final Types types;
+    private final Function<TypeElement, @Nullable TagType> tagTypes;
     private final Set<TypeElement> needed = new LinkedHashSet<>();
+    /** Whether the implementation being written makes a {@code Class} from its name. */
+    private boolean namesClasses;
 
-    TagImplementations(Elements elements) {
-        this.elements = elements;
+    /**
+     * @param types    the compilation's types
+     * @param tagTypes the tag type of an annotation type, for its attributes' defaults
+     */
+    TagImplementations(Types types, Function<TypeElement, @Nullable TagType> tagTypes) {
+        this.types = types;
+        this.tagTypes = tagTypes;
     }
 
     /**
-     * @return the annotation types whose implementations the instances made so far construct
+     * @return the annotation types whose implementations the code generated so far constructs
      */
     Set<TypeElement> needed() {
         return needed;
@@ -77,168 +83,160 @@ final class TagImplementations {
     }
 
     /**
-     * An expression constructing {@code annotation}'s implementation with a tag's values.
+     * An expression making {@code annotation}'s instance from {@code values}, the plain values of a tag, needing its
+     * implementation and those of the annotations nested in it.
      *
      * @param annotation the annotation type
-     * @param type       its tag type, for the attributes' defaults and nested types
-     * @param values     the values the tag gives, as plain data, by attribute name
-     * @param dynamic    how to read a value written as a placeholder or expression when the tag is used, given its
-     *                   text and the member's type; {@code null} when such values cannot be read
+     * @param values     an expression of the values, a {@code Map<String, Object>}
      * @return the expression
-     * @throws IllegalArgumentException with the reason, when a value cannot be written or is missing
      */
-    CodeBlock instance(TypeElement annotation, TagType type, Map<String, Object> values, @Nullable Dynamic dynamic) {
-        needed.add(annotation);
-        List<CodeBlock> arguments = new ArrayList<>();
+    CodeBlock instance(TypeElement annotation, CodeBlock values) {
+        need(annotation);
+        return CodeBlock.of("$T.of($L)", implementationName(annotation), values);
+    }
+
+    private void need(TypeElement annotation) {
+        if (!needed.add(annotation)) {
+            return;
+        }
         for (ExecutableElement member : members(annotation)) {
-            String name = member.getSimpleName().toString();
-            TagAttribute attribute = type.attribute(name).orElse(null);
-            Object value = values.get(name);
-            if (value == null && attribute != null) {
-                for (String alias : attribute.aliases()) {
-                    value = value != null ? value : values.get(alias);
-                }
-                value = value != null ? value : attribute.defaultValue();
+            TypeMirror type = member.getReturnType();
+            TypeMirror element = type instanceof ArrayType array ? array.getComponentType() : type;
+            if (isAnnotation(element)) {
+                need((TypeElement) ((DeclaredType) element).asElement());
             }
-            if (value == null) {
-                throw new IllegalArgumentException("@" + type.name() + " gives no value for '" + name + "'");
-            }
-            arguments.add(value(member.getReturnType(), value, attribute != null ? attribute.type() : null, dynamic,
-                    "@" + type.name() + "'s '" + name + "'"));
         }
-        return CodeBlock.of("new $T($L)", implementationName(annotation), CodeBlock.join(arguments, ", "));
     }
 
-    /** Reads a value written as a placeholder or expression, when the tag is used. */
-    @FunctionalInterface
-    interface Dynamic {
-        /**
-         * @param raw  the value as written
-         * @param type the member's type: a primitive, {@code String} or enum
-         * @return an expression of the value, of that type
-         */
-        CodeBlock read(String raw, TypeMirror type);
+    /** {@code of(values)}: each member from its plain value, else its default, else as a missing value says. */
+    private MethodSpec of(TypeElement annotation, ClassName name) {
+        TagType tagType = tagTypes.apply(annotation);
+        MethodSpec.Builder method = MethodSpec.methodBuilder("of")
+                .addJavadoc("@param values a tag's plain values, by attribute name\n@return the annotation they make\n")
+                .addAnnotation(AnnotationSpec.builder(SuppressWarnings.class)
+                        .addMember("value", "{$S, $S}", "unchecked", "rawtypes").build())
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+                .returns(ClassName.get(annotation))
+                .addParameter(ParameterizedTypeName.get(ClassName.get(Map.class), ClassName.get(String.class),
+                        ClassName.get(Object.class)), "values");
+        List<CodeBlock> arguments = new ArrayList<>();
+        int n = 0;
+        for (ExecutableElement member : members(annotation)) {
+            String attribute = member.getSimpleName().toString();
+            TagAttribute declared = tagType == null ? null : tagType.attribute(attribute).orElse(null);
+            Object fallback = declared == null ? null : declared.defaultValue();
+            String value = "v" + n;
+            if (fallback != null) {
+                method.addStatement("$T $N = values.containsKey($S) ? values.get($S) : $L", Object.class, value,
+                        attribute, attribute, ModelLiterals.literal(fallback));
+            } else {
+                method.addStatement("$T $N = $T.requireNonNull(values.get($S), $S)", Object.class, value,
+                        Objects.class, attribute, "@" + annotation.getSimpleName() + " gives no value for '"
+                                + attribute + "'");
+            }
+            TypeMirror type = member.getReturnType();
+            if (type instanceof ArrayType array) {
+                String items = "items" + n;
+                String converted = "a" + n;
+                method.addStatement("$T<?> $N = $N instanceof $T<?> list ? list : $T.of($N)", List.class, items, value,
+                        List.class, List.class, value)
+                        .addStatement("$T $N = new $T[$N.size()]", TypeName.get(types.erasure(type)), converted,
+                                TypeName.get(types.erasure(array.getComponentType())), items)
+                        .beginControlFlow("for (int i = 0; i < $N.length; i++)", converted)
+                        .addStatement("$N[i] = $L", converted, converted(array.getComponentType(),
+                                CodeBlock.of("$N.get(i)", items)))
+                        .endControlFlow();
+                arguments.add(CodeBlock.of("$N", converted));
+            } else {
+                arguments.add(converted(type, CodeBlock.of("$N", value)));
+            }
+            n++;
+        }
+        return method.addStatement("return new $T($L)", name, CodeBlock.join(arguments, ", ")).build();
     }
 
-    private CodeBlock value(TypeMirror type, Object value, @Nullable AttributeType attribute,
-                            @Nullable Dynamic dynamic, String what) {
-        if (value instanceof String text && !ValueSyntax.DEFAULT.find(text).isEmpty()
-                && type.getKind() != TypeKind.ARRAY && !isAnnotation(type) && !isClass(type)) {
-            if (dynamic == null) {
-                throw new IllegalArgumentException(what + " is read when compiling, so it must be a constant, not '"
-                        + text + "'");
-            }
-            return dynamic.read(text, type);
-        }
-        if (type instanceof ArrayType array) {
-            List<?> items = value instanceof List<?> list ? list : List.of(value);
-            List<CodeBlock> elements = new ArrayList<>();
-            for (Object item : items) {
-                // an array's attribute type keeps its elements' nested tag type
-                elements.add(value(array.getComponentType(), item, attribute, dynamic, what));
-            }
-            return CodeBlock.of("new $T {$L}", TypeName.get(type), CodeBlock.join(elements, ", "));
-        }
-        String text = value instanceof Word word ? word.text() : String.valueOf(value);
+    /**
+     * {@code type(name)}: the class a tag names, such as {@code int}, {@code java.util.List[]} or
+     * {@code com.acme.Outer.Inner}, through the loader of the annotation's implementation.
+     */
+    private static MethodSpec typeMethod() {
+        return MethodSpec.methodBuilder("type")
+                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                .returns(ParameterizedTypeName.get(ClassName.get(Class.class), WildcardTypeName.subtypeOf(Object.class)))
+                .addParameter(String.class, "written")
+                .addStatement("$T base = written.strip()", String.class)
+                .addStatement("int dims = 0")
+                .beginControlFlow("while (base.endsWith($S))", "[]")
+                .addStatement("dims++")
+                .addStatement("base = base.substring(0, base.length() - 2).strip()")
+                .endControlFlow()
+                .addStatement("$T<?> type = switch (base) {\n$>"
+                        + "case \"boolean\" -> boolean.class;\ncase \"byte\" -> byte.class;\n"
+                        + "case \"short\" -> short.class;\ncase \"int\" -> int.class;\ncase \"long\" -> long.class;\n"
+                        + "case \"char\" -> char.class;\ncase \"float\" -> float.class;\n"
+                        + "case \"double\" -> double.class;\ncase \"void\" -> void.class;\n"
+                        + "default -> named(base);\n$<}", Class.class)
+                .beginControlFlow("for (int i = 0; i < dims; i++)")
+                .addStatement("type = $T.newInstance(type, 0).getClass()", Array.class)
+                .endControlFlow()
+                .addStatement("return type")
+                .build();
+    }
+
+    /** {@code named(name)}: the class of a source name, a nested class's {@code .} read as {@code $}. */
+    private static MethodSpec namedMethod(TypeElement annotation) {
+        ClassName name = implementationName(annotation);
+        return MethodSpec.methodBuilder("named")
+                .addModifiers(Modifier.PRIVATE, Modifier.STATIC)
+                .returns(ParameterizedTypeName.get(ClassName.get(Class.class), WildcardTypeName.subtypeOf(Object.class)))
+                .addParameter(String.class, "name")
+                .addStatement("$T binary = name", String.class)
+                .beginControlFlow("while (true)")
+                .beginControlFlow("try")
+                .addStatement("return $T.forName(binary, false, $T.class.getClassLoader())", Class.class, name)
+                .nextControlFlow("catch ($T e)", ClassNotFoundException.class)
+                .addStatement("int dot = binary.lastIndexOf('.')")
+                .beginControlFlow("if (dot < 0)")
+                .addStatement("throw new $T($S + name, e)", IllegalArgumentException.class, "no class ")
+                .endControlFlow()
+                .addStatement("binary = binary.substring(0, dot) + '$$' + binary.substring(dot + 1)")
+                .endControlFlow()
+                .endControlFlow()
+                .build();
+    }
+
+    /** {@code value}, a plain value, as a value of {@code type}. */
+    private CodeBlock converted(TypeMirror type, CodeBlock value) {
         return switch (type.getKind()) {
-            case BOOLEAN -> CodeBlock.of("$L", Boolean.parseBoolean(text));
-            case BYTE -> CodeBlock.of("(byte) $L", number(value, what).intValue());
-            case SHORT -> CodeBlock.of("(short) $L", number(value, what).intValue());
-            case INT -> CodeBlock.of("$L", number(value, what).intValue());
-            case LONG -> CodeBlock.of("$LL", number(value, what).longValue());
-            case FLOAT -> CodeBlock.of("$Lf", number(value, what).floatValue());
-            case DOUBLE -> CodeBlock.of("$Ld", number(value, what).doubleValue());
-            case CHAR -> {
-                if (text.length() != 1) {
-                    throw new IllegalArgumentException(what + " takes one character, not '" + text + "'");
-                }
-                // a number, not a '\\uXXXX' literal, which javac decodes before parsing: '\\u0027' would be '''
-                yield CodeBlock.of("(char) $L", (int) text.charAt(0));
-            }
-            case DECLARED -> declared((DeclaredType) type, value, text, attribute, dynamic, what);
-            default -> throw new IllegalArgumentException(what + " has a type PickleFlow cannot write: " + type);
-        };
-    }
-
-    private CodeBlock declared(DeclaredType type, Object value, String text, @Nullable AttributeType attribute,
-                               @Nullable Dynamic dynamic, String what) {
-        TypeElement element = (TypeElement) type.asElement();
-        if (element.getQualifiedName().contentEquals("java.lang.String")) {
-            return CodeBlock.of("$S", text);
-        }
-        if (element.getQualifiedName().contentEquals("java.lang.Class")) {
-            return classLiteral(text, what);
-        }
-        if (element.getKind() == ElementKind.ENUM) {
-            String constant = text.substring(text.lastIndexOf('.') + 1);
-            boolean known = element.getEnclosedElements().stream().anyMatch(enclosed ->
-                    enclosed.getKind() == ElementKind.ENUM_CONSTANT && enclosed.getSimpleName().contentEquals(constant));
-            if (!known) {
-                throw new IllegalArgumentException(what + " is no constant of " + element.getSimpleName() + ": "
-                        + text);
-            }
-            return CodeBlock.of("$T.$L", ClassName.get(element), constant);
-        }
-        if (element.getKind() == ElementKind.ANNOTATION_TYPE && value instanceof Map<?, ?> map) {
-            TagType nested = attribute != null ? attribute.nested() : null;
-            if (nested == null) {
-                throw new IllegalArgumentException(what + " is an annotation PickleFlow does not know");
-            }
-            LinkedHashMap<String, Object> values = new LinkedHashMap<>();
-            map.forEach((key, item) -> values.put(String.valueOf(key), item));
-            return instance(element, nested, values, dynamic);
-        }
-        throw new IllegalArgumentException(what + " cannot be " + value);
-    }
-
-    private CodeBlock classLiteral(String text, String what) {
-        String base = text.strip();
-        int dims = 0;
-        while (base.endsWith("[]")) {
-            dims++;
-            base = base.substring(0, base.length() - 2).stripTrailing();
-        }
-        TypeName element = dims == 0 && "void".equals(base) ? TypeName.VOID : switch (base) {
-            case "boolean" -> TypeName.BOOLEAN;
-            case "byte" -> TypeName.BYTE;
-            case "short" -> TypeName.SHORT;
-            case "int" -> TypeName.INT;
-            case "long" -> TypeName.LONG;
-            case "char" -> TypeName.CHAR;
-            case "float" -> TypeName.FLOAT;
-            case "double" -> TypeName.DOUBLE;
+            case BOOLEAN -> CodeBlock.of("($T) $L", Boolean.class, value);
+            case CHAR -> CodeBlock.of("($T) $L", Character.class, value);
+            case BYTE -> CodeBlock.of("(($T) $L).byteValue()", Number.class, value);
+            case SHORT -> CodeBlock.of("(($T) $L).shortValue()", Number.class, value);
+            case INT -> CodeBlock.of("(($T) $L).intValue()", Number.class, value);
+            case LONG -> CodeBlock.of("(($T) $L).longValue()", Number.class, value);
+            case FLOAT -> CodeBlock.of("(($T) $L).floatValue()", Number.class, value);
+            case DOUBLE -> CodeBlock.of("(($T) $L).doubleValue()", Number.class, value);
             default -> {
-                TypeElement named = elements.getTypeElement(base.replace('$', '.'));
-                if (named == null) {
-                    throw new IllegalArgumentException(what + " names no class the compilation knows: " + text);
+                TypeElement element = (TypeElement) ((DeclaredType) type).asElement();
+                if (element.getQualifiedName().contentEquals("java.lang.Class")) {
+                    namesClasses = true;
+                    yield CodeBlock.of("type($T.valueOf($L))", String.class, value);
                 }
-                yield ClassName.get(named);
+                if (element.getKind() == ElementKind.ENUM) {
+                    yield CodeBlock.of("$T.valueOf($T.valueOf($L))", ClassName.get(element), String.class, value);
+                }
+                if (element.getKind() == ElementKind.ANNOTATION_TYPE) {
+                    need(element);
+                    yield CodeBlock.of("$T.of(($T<$T, $T>) $L)", implementationName(element), Map.class,
+                            String.class, Object.class, value);
+                }
+                yield CodeBlock.of("$T.valueOf($L)", String.class, value);
             }
         };
-        for (int i = 0; i < dims; i++) {
-            element = ArrayTypeName.of(element);
-        }
-        return CodeBlock.of("$T.class", element);
-    }
-
-    private static Number number(Object value, String what) {
-        if (value instanceof Number number) {
-            return number;
-        }
-        try {
-            return new BigDecimal(String.valueOf(value));
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException(what + " takes a number, not '" + value + "'", e);
-        }
     }
 
     private static boolean isAnnotation(TypeMirror type) {
         return type instanceof DeclaredType declared && declared.asElement().getKind() == ElementKind.ANNOTATION_TYPE;
-    }
-
-    private static boolean isClass(TypeMirror type) {
-        return type instanceof DeclaredType declared
-                && ((TypeElement) declared.asElement()).getQualifiedName().contentEquals("java.lang.Class");
     }
 
     private static List<ExecutableElement> members(TypeElement annotation) {
@@ -297,6 +295,11 @@ final class TagImplementations {
             equalsMethod.addStatement("return other instanceof $T", type);
         } else {
             equalsMethod.addStatement("return other instanceof $T that$L", type, equals.build());
+        }
+        namesClasses = false;
+        implementation.addMethod(of(annotation, name));
+        if (namesClasses) {
+            implementation.addMethod(typeMethod()).addMethod(namedMethod(annotation));
         }
         implementation.addMethod(constructor(members))
                 .addMethod(MethodSpec.methodBuilder("annotationType")

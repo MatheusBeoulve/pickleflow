@@ -11,7 +11,6 @@ import io.pickleflow.gherkin.model.ValueSpan;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.Word;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
@@ -167,7 +166,7 @@ class ExtendedGherkinSyntaxDocTest {
     }
 
     private static final GherkinLanguage LANGUAGE = GherkinLanguage.builder()
-            .dialects(GherkinDialects.builtIn())
+            .dialects(TestDialects.all())
             .tagTypes(SCHEMAS.stream().map(TagTypes::of).toList()).docStringLanguages(DocStringLanguages.of(
                     new TestLanguage("JSON", Set.of("json", "application/json")),
                     new TestLanguage("XML", Set.of("xml", "html", "application/xml", "text/xml")),
@@ -509,7 +508,7 @@ class ExtendedGherkinSyntaxDocTest {
         List<SyntaxNode> features = tree.root().nodes(NodeKind.FEATURE);
         assertThat(features).extracting(feature -> feature.token(TokenKind.NAME).text())
                 .containsExactly("Account Registration", "Recuperação de senha");
-        assertThat(features).extracting(tree::dialect).containsExactly(GherkinDialect.ENGLISH, GherkinDialect.PORTUGUESE);
+        assertThat(features).extracting(tree::dialect).containsExactly(GherkinDialect.ENGLISH, TestDialects.PORTUGUESE);
         assertThat(features).extracting(tree::extended).containsExactly(true, true);
         assertThat(features.get(0).node(NodeKind.BACKGROUND)).isNotNull();
         assertThat(features.get(1).node(NodeKind.BACKGROUND)).isNull();
@@ -658,7 +657,7 @@ class ExtendedGherkinSyntaxDocTest {
                 """;
         SyntaxTree tree = parse(portuguese);
         SyntaxNode step = feature(tree).node(NodeKind.SCENARIO).node(NodeKind.STEP);
-        assertThat(tree.dialect(feature(tree))).isEqualTo(GherkinDialect.PORTUGUESE);
+        assertThat(tree.dialect(feature(tree))).isEqualTo(TestDialects.PORTUGUESE);
         assertThat(step.tokens().get(0).kind().stepKeyword()).isEqualTo(StepKeyword.GIVEN);
         GherkinLanguage strict = LANGUAGE.toBuilder().strictTags(true).build();
         assertThat(strict.diagnostics(strict.parse(portuguese))).isEmpty();
@@ -673,7 +672,7 @@ class ExtendedGherkinSyntaxDocTest {
                     Dado un carrito
                     Entonces se paga
                 """);
-        assertThat(spanish.dialect(feature(spanish))).isEqualTo(GherkinDialect.SPANISH);
+        assertThat(spanish.dialect(feature(spanish))).isEqualTo(TestDialects.SPANISH);
         assertThat(strict.diagnostics(spanish)).isEmpty();
     }
 

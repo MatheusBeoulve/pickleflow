@@ -8,8 +8,8 @@ import org.jspecify.annotations.Nullable;
  * and {@code #{...}} by default), for the node running now.
  *
  * <p>The engine adds one, bound to the node, to every lifetime a node opens, and the runtime adds one bound to the
- * run's node to the run's lifetime, which opens none, before anything runs in it, so that {@link RunHooks} read
- * configuration too. Generated code gets it with {@code lifetime.getInstance(Resolver.class)}.</p>
+ * run's node to the run's lifetime, which opens none, before anything runs in it, so that run arounds and observers
+ * read configuration too. Glue gets it with {@code lifetime.getInstance(Resolver.class)}.</p>
  *
  * @since 0.1.0
  */

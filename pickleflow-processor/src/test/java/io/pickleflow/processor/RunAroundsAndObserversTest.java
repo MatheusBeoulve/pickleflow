@@ -15,9 +15,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Run-wide hooks: {@code @Around(scope = "run")} wraps the whole run once, and {@code @Observer} methods see its
- * events, through the {@code RunHooks} a compilation generates.
+ * events, through the specification a compilation generates.
  */
-class RunHooksTest {
+class RunAroundsAndObserversTest {
 
     private static final String HOOKS = """
             package hooks;
@@ -101,7 +101,8 @@ class RunHooksTest {
                         """)
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.generatedWithIndex()).anySatisfy(name -> assertThat(name).startsWith("pickleflow.run.r"));
+        assertThat(compilation.generatedSource(compilation.specification()))
+                .as("the run around as the instance its bridge holds").contains("Hooks__PickleFlow.HOOK_");
 
         assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         // run, 2 features, 2 scenarios, 2 steps: each started, finished and completed
@@ -251,13 +252,15 @@ class RunHooksTest {
 
         assertThat(library.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(app.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        List<String> libRunHooks = library.generatedWithIndex().stream()
-                .filter(name -> name.startsWith(RunHooksWriter.PACKAGE + ".")).toList();
-        List<String> appRunHooks = app.generatedWithIndex().stream()
-                .filter(name -> name.startsWith(RunHooksWriter.PACKAGE + ".")).toList();
-        assertThat(libRunHooks).singleElement().asString().startsWith("pickleflow.run.r").endsWith(".RunHooks");
-        assertThat(appRunHooks).singleElement().asString().startsWith("pickleflow.run.r").endsWith(".RunHooks");
-        assertThat(libRunHooks).isNotEqualTo(appRunHooks);
+        List<String> librarySpecification = library.generatedWithIndex().stream()
+                .filter(name -> name.startsWith(SpecificationWriter.PACKAGE + ".")).toList();
+        List<String> appSpecification = app.generatedWithIndex().stream()
+                .filter(name -> name.startsWith(SpecificationWriter.PACKAGE + ".")).toList();
+        assertThat(librarySpecification).as("each compilation's in a package of its own")
+                .singleElement().asString().startsWith("pickleflow.specification.s").endsWith(".Specification");
+        assertThat(appSpecification).singleElement().asString()
+                .startsWith("pickleflow.specification.s").endsWith(".Specification");
+        assertThat(librarySpecification).isNotEqualTo(appSpecification);
 
         assertThat(app.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("early around", "late around", "early observer", "late observer");

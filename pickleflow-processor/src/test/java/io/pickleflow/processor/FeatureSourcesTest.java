@@ -77,7 +77,7 @@ class FeatureSourcesTest {
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
                 .contains("features/shop:6", "no step definition matches 'an unknown step'");
-        assertThat(compilation.generated()).contains("features.ShopSpecification");
+        assertThat(compilation.specification()).startsWith(SpecificationWriter.PACKAGE + ".");
         assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).as("its unknown step is pending")
                 .isEqualTo(Status.PENDING);
         assertThat(Calls.take()).containsExactly("step");
@@ -108,7 +108,7 @@ class FeatureSourcesTest {
                         .contains("@Smoke", "speed", "[UNKNOWN_ATTRIBUTE]"),
                 second -> assertThat(second).startsWith("PickleFlow: features/tags:7:")
                         .contains("@Smoke", "[INVALID]"));
-        assertThat(compilation.generated()).doesNotContain("features.TagsSpecification");
+        assertThat(compilation.generated()).noneMatch(name -> name.startsWith(SpecificationWriter.PACKAGE + "."));
     }
 
     @Test
@@ -183,6 +183,6 @@ class FeatureSourcesTest {
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
                 .startsWith("PickleFlow: features/required:1:")
                 .contains("@Owner", "[MISSING]");
-        assertThat(compilation.generated()).doesNotContain("features.RequiredSpecification");
+        assertThat(compilation.generated()).noneMatch(name -> name.startsWith(SpecificationWriter.PACKAGE + "."));
     }
 }

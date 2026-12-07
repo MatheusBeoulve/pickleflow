@@ -1,7 +1,6 @@
 package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
@@ -81,7 +80,7 @@ class RobustnessTest {
                         TagAttribute.of("delayMs", AttributeType.of(AttributeType.Kind.INT), 100),
                         TagAttribute.of("maxAttempts", AttributeType.of(AttributeType.Kind.INT), 3)));
         GherkinLanguage language = GherkinLanguage.builder()
-                .dialects(GherkinDialects.builtIn())
+                .dialects(TestDialects.all())
                 .tagTypes(List.of(owner, retry))
                 .parameterType(new ParameterTypeSchema("{item}", List.of("[a-z]+"), 0, "", "String", ""))
                 .stepTypes(List.of(
@@ -95,7 +94,7 @@ class RobustnessTest {
                         StepType.regex("fuzz.refund", StepType.Kind.ANY, "^a (refund)$")))
                 .strictTags(true)
                 .build();
-        GherkinLexer lexer = new GherkinLexer(GherkinDialects.builtIn());
+        GherkinLexer lexer = new GherkinLexer(TestDialects.all());
         for (int round = 0; round < ROUNDS; round++) {
             String text = edit(SAMPLE, random);
             SyntaxTree tree = language.parse(text);

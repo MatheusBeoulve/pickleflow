@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "dialects": [
+    {
+      "code": "es",
+      "name": "Spanish",
+      "nativeName": "español",
+      "aliases": ["espanol", "español", "spanish"],
+      "keywords": {
+        "feature": ["Característica", "Caracteristica", "Necesidad del negocio", "Requisito"],
+        "rule": ["Regla"],
+        "background": ["Antecedentes", "Contexto"],
+        "scenario": ["Escenario", "Ejemplo"],
+        "scenarioOutline": ["Esquema del escenario"],
+        "examples": ["Ejemplos", "Escenarios"],
+        "given": ["Dado", "Dada", "Dados", "Dadas"],
+        "when": ["Cuando"],
+        "then": ["Entonces"],
+        "and": ["Y", "E"],
+        "but": ["Pero"]
+      }
+    }
+  ]
+}

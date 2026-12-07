@@ -1,14 +1,13 @@
 package io.pickleflow.processor;
 
-import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.query.Queries;
-import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.query.QueryText;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagTypeReader;
 import io.pickleflow.gherkin.model.tag.TagValues;
+import io.pickleflow.platform.api.GlueFilter;
 import org.jspecify.annotations.Nullable;
 
 import javax.lang.model.element.AnnotationMirror;
@@ -21,23 +20,19 @@ import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.Elements;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 import java.util.function.Function;
 
 /**
  * Reads {@code @Where} and {@code @Meta} tag narrowing conditions on step and around methods, their enclosing types,
- * and their package, building both runtime {@link QueryExpression} predicates and editor-facing Query Language text.
+ * and their package, as both the {@link GlueFilter} the runtime evaluates and editor-facing Query Language text.
  */
 final class GlueFilterReader {
 
-    /** A filter, its Query Language text, or whether one of its expressions could not be read. */
-    record Filter(@Nullable QueryExpression expression, String where, boolean failed) {}
+    /** A filter, as data, its Query Language text, or whether one of its conditions could not be read. */
+    record Filter(GlueFilter data, String where, boolean failed) {}
 
     private final Elements elements;
     private final ElementAnnotations annotations;
@@ -60,23 +55,22 @@ final class GlueFilterReader {
      * classes or its package.
      */
     Filter filter(TypeElement owner, ExecutableElement method) {
-        List<QueryExpression> expressions = new ArrayList<>();
+        List<String> queries = new ArrayList<>();
+        List<GlueFilter.TagCondition> tags = new ArrayList<>();
         List<String> whereParts = new ArrayList<>();
-        boolean failed = !conditions(method, expressions, whereParts);
+        boolean failed = !conditions(method, queries, tags, whereParts);
         for (Element enclosing = owner; enclosing instanceof TypeElement type;
              enclosing = enclosing.getEnclosingElement()) {
-            failed |= !conditions(type, expressions, whereParts);
+            failed |= !conditions(type, queries, tags, whereParts);
         }
         PackageElement pkg = elements.getPackageOf(owner);
         if (pkg != null) {
-            failed |= !conditions(pkg, expressions, whereParts);
+            failed |= !conditions(pkg, queries, tags, whereParts);
         }
-        if (expressions.isEmpty()) {
-            return new Filter(null, "", failed);
+        if (queries.isEmpty() && tags.isEmpty()) {
+            return new Filter(GlueFilter.NONE, "", failed);
         }
-        List<QueryExpression> all = List.copyOf(expressions);
-        return new Filter(target -> all.stream().allMatch(expression -> expression.matches(target)),
-                QueryText.andAll(whereParts), failed);
+        return new Filter(new GlueFilter(queries, tags), QueryText.andAll(whereParts), failed);
     }
 
     boolean hasWhere(Element element) {
@@ -89,13 +83,15 @@ final class GlueFilterReader {
     }
 
     /** Adds the conditions of {@code element}'s annotations; whether all could be read. */
-    private boolean conditions(Element element, List<QueryExpression> expressions, List<String> whereParts) {
+    private boolean conditions(Element element, List<String> queries, List<GlueFilter.TagCondition> tags,
+                               List<String> whereParts) {
         boolean read = true;
         for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
             TypeElement type = (TypeElement) annotation.getAnnotationType().asElement();
             for (String query : whereQueries(annotation)) {
                 try {
-                    expressions.add(Queries.parse(query));
+                    Queries.parse(query);
+                    queries.add(query);
                     String parenthesized = QueryText.parenthesize(query);
                     if (!parenthesized.isEmpty()) {
                         whereParts.add(parenthesized);
@@ -107,18 +103,13 @@ final class GlueFilterReader {
             }
             TagType tagType = !type.getQualifiedName().contentEquals(GlueReader.WHERE) ? tagTypes.apply(type) : null;
             if (tagType != null) {
-                Set<String> names = new HashSet<>();
-                for (String name : tagType.names()) {
-                    names.add(name.toLowerCase(Locale.ROOT));
-                }
                 Map<TagAttribute, Object> expected = expectedAttributes(element, annotation, tagType);
                 if (expected == null) {
                     read = false;
                 } else {
-                    expressions.add(target -> target.tags().stream()
-                            .anyMatch(tag -> matchesTag(tag, names, tagType, expected)));
                     Map<String, Object> explicitByName = new LinkedHashMap<>();
                     expected.forEach((attribute, val) -> explicitByName.put(attribute.name(), val));
+                    tags.add(new GlueFilter.TagCondition(tagType, explicitByName));
                     whereParts.add(QueryText.tagQuery(tagType, explicitByName));
                 }
             }
@@ -157,44 +148,6 @@ final class GlueFilterReader {
             }
         }
         return expected;
-    }
-
-    private static boolean matchesTag(Tag tag, Set<String> names, TagType tagType,
-                                      Map<TagAttribute, Object> expected) {
-        if (!names.contains(tag.nameWithoutPrefix().toLowerCase(Locale.ROOT))) {
-            return false;
-        }
-        for (Map.Entry<TagAttribute, Object> entry : expected.entrySet()) {
-            TagAttribute attribute = entry.getKey();
-            Object actual = actualAttribute(tag, tagType, attribute);
-            if (actual == null || !Objects.deepEquals(entry.getValue(), actual)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static @Nullable Object actualAttribute(Tag tag, TagType tagType, TagAttribute attribute) {
-        Object raw = tag.attributes().get(attribute.name());
-        if (raw == null && tagType.attributes().size() == 1) {
-            raw = tag.attributes().get("value");
-        }
-        if (raw == null) {
-            for (String alias : attribute.aliases()) {
-                raw = tag.attributes().get(alias);
-                if (raw != null) {
-                    break;
-                }
-            }
-        }
-        if (raw == null) {
-            return attribute.defaultValue();
-        }
-        try {
-            return TagValues.plain(raw, attribute.type());
-        } catch (RuntimeException e) {
-            return null;
-        }
     }
 
     private static Object annotationPlain(AnnotationValue value) {

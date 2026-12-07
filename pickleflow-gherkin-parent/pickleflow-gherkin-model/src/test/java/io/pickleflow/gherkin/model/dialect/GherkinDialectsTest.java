@@ -11,14 +11,20 @@ class GherkinDialectsTest {
             .featureKeywords("Funcionalidade").givenKeywords("Dado").build();
 
     @Test
-    void holdsSpanishAndPortugueseAmongTheBuiltInDialects() {
+    void englishIsTheOnlyBuiltInDialect() {
         assertThat(GherkinDialects.standard().find("es")).isEmpty();
+        assertThat(GherkinDialects.standard().find("pt")).isEmpty();
         assertThat(GherkinDialects.standard().dialects()).containsExactly(GherkinDialect.ENGLISH);
-        GherkinDialects standard = GherkinDialects.builtIn();
-        assertThat(standard.find("es-ES")).contains(GherkinDialect.SPANISH);
-        assertThat(standard.find("español")).contains(GherkinDialect.SPANISH);
-        assertThat(standard.find("pt_BR")).contains(GherkinDialect.PORTUGUESE);
-        assertThat(standard.find("Portuguese")).contains(GherkinDialect.PORTUGUESE);
+    }
+
+    @Test
+    void findsAddedDialectsByRegionalCodesAndAliases() {
+        GherkinDialects dialects = TestDialects.all();
+
+        assertThat(dialects.find("es-ES")).contains(TestDialects.SPANISH);
+        assertThat(dialects.find("español")).contains(TestDialects.SPANISH);
+        assertThat(dialects.find("pt_BR")).contains(TestDialects.PORTUGUESE);
+        assertThat(dialects.find("Portuguese")).contains(TestDialects.PORTUGUESE);
     }
 
     @Test

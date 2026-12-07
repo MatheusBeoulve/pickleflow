@@ -1,6 +1,7 @@
 package io.pickleflow.processor;
 
 import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.platform.api.FeatureLocation;
 import io.pickleflow.processor.api.FeatureSource;
 import org.jspecify.annotations.Nullable;
 
@@ -44,6 +45,14 @@ final class FeatureFiles {
      */
     record FeatureFile(String path, URI uri, @Nullable String text, List<Feature> features) {}
 
+    /**
+     * The feature files found, and where they are, for the runtime to read them again when a run starts.
+     *
+     * @param files     the files
+     * @param locations where they are
+     */
+    record Found(List<FeatureFile> files, List<FeatureLocation> locations) {}
+
     private final Filer filer;
     private final Messager messager;
 
@@ -54,41 +63,49 @@ final class FeatureFiles {
 
     /**
      * @param option the {@value #OPTION} option, or {@code null} when it is not given
-     * @return the feature files found, each location's in path order
+     * @return the feature files found, each location's in path order, and their locations
      */
-    List<FeatureFile> find(@Nullable String option) {
+    Found find(@Nullable String option) {
         List<FeatureFile> found = new ArrayList<>();
+        List<FeatureLocation> locations = new ArrayList<>();
         if (option == null || option.isBlank()) {
             Path output = classOutput();
             if (output == null) {
                 messager.printMessage(Diagnostic.Kind.NOTE, "PickleFlow: the class output is not a directory; give "
                         + "the feature locations with -A" + OPTION);
-                return found;
+                return new Found(found, locations);
             }
             Path resources = gradleResources(output);
             if (resources != null) {
                 if (Files.isDirectory(resources)) {
-                    directory(resources, "", "classpath:", found);
+                    classpath("", directory(resources, "", "classpath:", found), locations);
                 }
             } else if (Files.isDirectory(output)) {
-                directory(output, "", "classpath:", found);
+                classpath("", directory(output, "", "classpath:", found), locations);
             }
-            return found;
+            return new Found(found, locations);
         }
         for (String entry : option.split(",", -1)) {
             String location = entry.strip();
             if (!location.isEmpty()) {
                 try {
-                    location(location, found);
+                    location(location, found, locations);
                 } catch (IllegalArgumentException e) { // a malformed URI or path, such as InvalidPathException
                     error("cannot read the location " + location + ": " + e.getMessage());
                 }
             }
         }
-        return found;
+        return new Found(found, locations);
     }
 
-    private void location(String location, List<FeatureFile> found) {
+    /** Adds a class path location, when it holds files: the runtime reads it in the entries holding them. */
+    private static void classpath(String directory, List<FeatureFile> files, List<FeatureLocation> locations) {
+        if (!files.isEmpty()) {
+            locations.add(new FeatureLocation.Classpath(directory, files.stream().map(FeatureFile::path).toList()));
+        }
+    }
+
+    private void location(String location, List<FeatureFile> found, List<FeatureLocation> locations) {
         if (location.startsWith("classpath:")) {
             String prefix = trimSlashes(location.substring("classpath:".length()));
             Path output = classOutput();
@@ -111,26 +128,27 @@ final class FeatureFiles {
                 error("no directory " + candidate + " for " + location);
                 return;
             }
-            directory(root, prefix.isEmpty() ? "" : prefix + "/", "classpath:", found);
+            classpath(prefix, directory(root, prefix.isEmpty() ? "" : prefix + "/", "classpath:", found), locations);
             return;
         }
         if (location.startsWith("file:")) {
-            directoryAt(Path.of(URI.create(location)), location, found);
+            directoryAt(Path.of(URI.create(location)), location, found, locations);
             return;
         }
         if (location.matches("[A-Za-z][A-Za-z0-9+.-]+:.*") && !location.matches("[A-Za-z]:[\\\\/].*")) {
-            fromSource(URI.create(location), found);
+            fromSource(URI.create(location), found, locations);
             return;
         }
-        directoryAt(Path.of(location).toAbsolutePath(), location, found);
+        directoryAt(Path.of(location).toAbsolutePath(), location, found, locations);
     }
 
-    private void directoryAt(Path root, String location, List<FeatureFile> found) {
+    private void directoryAt(Path root, String location, List<FeatureFile> found, List<FeatureLocation> locations) {
         if (!Files.isDirectory(root)) {
             error("no directory " + root + " for " + location);
             return;
         }
         directory(root, "", null, found);
+        locations.add(new FeatureLocation.Directory(root.toAbsolutePath().normalize().toUri()));
     }
 
     /**
@@ -138,8 +156,10 @@ final class FeatureFiles {
      *
      * @param pathPrefix  what comes before each file's path below {@code root} in its resource path
      * @param uriScheme   {@code classpath:} to name files by their resource path, or {@code null} for their file URI
+     * @return the files read
      */
-    private void directory(Path root, String pathPrefix, @Nullable String uriScheme, List<FeatureFile> found) {
+    private List<FeatureFile> directory(Path root, String pathPrefix, @Nullable String uriScheme,
+                                        List<FeatureFile> found) {
         List<Path> files;
         try (Stream<Path> walk = Files.walk(root)) {
             files = walk.filter(file -> Files.isRegularFile(file) && file.getFileName().toString().endsWith(".feature"))
@@ -148,18 +168,21 @@ final class FeatureFiles {
         } catch (IOException e) {
             throw new UncheckedIOException("cannot list the features under " + root, e);
         }
+        List<FeatureFile> read = new ArrayList<>(files.size());
         for (Path file : files) {
             String path = pathPrefix + root.relativize(file).toString().replace(file.getFileSystem().getSeparator(), "/");
             URI uri = uriScheme != null ? URI.create(uriScheme + encodePath(path)) : file.toUri();
             try {
-                found.add(new FeatureFile(path, uri, Files.readString(file, StandardCharsets.UTF_8), List.of()));
+                read.add(new FeatureFile(path, uri, Files.readString(file, StandardCharsets.UTF_8), List.of()));
             } catch (IOException e) {
                 throw new UncheckedIOException("cannot read " + file, e);
             }
         }
+        found.addAll(read);
+        return read;
     }
 
-    private void fromSource(URI uri, List<FeatureFile> found) {
+    private void fromSource(URI uri, List<FeatureFile> found, List<FeatureLocation> locations) {
         for (FeatureSource source : ServiceLoader.load(FeatureSource.class, FeatureFiles.class.getClassLoader())) {
             if (source.accepts(uri)) {
                 List<Feature> features;
@@ -170,7 +193,9 @@ final class FeatureFiles {
                     return;
                 }
                 String path = trimSlashes(uri.getSchemeSpecificPart());
-                found.add(new FeatureFile(path.isEmpty() ? "features" : path, uri, null, List.copyOf(features)));
+                FeatureFile file = new FeatureFile(path.isEmpty() ? "features" : path, uri, null, List.copyOf(features));
+                found.add(file);
+                locations.add(new FeatureLocation.Read(file.path(), uri, file.features()));
                 return;
             }
         }

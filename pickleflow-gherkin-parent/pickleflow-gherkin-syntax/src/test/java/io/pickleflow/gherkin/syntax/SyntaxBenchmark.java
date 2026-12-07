@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.jvm.TagTypes;
@@ -43,7 +42,7 @@ public final class SyntaxBenchmark {
 
     static GherkinLanguage benchmarkLanguage() {
         return GherkinLanguage.builder()
-                .dialects(GherkinDialects.builtIn())
+                .dialects(TestDialects.all())
                 .tagTypes(List.of(TagTypes.of(Epic.class), TagTypes.of(Retry.class)))
                 .build();
     }

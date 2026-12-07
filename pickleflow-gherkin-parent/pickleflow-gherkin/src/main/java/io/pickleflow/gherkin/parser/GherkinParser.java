@@ -26,7 +26,7 @@ import java.util.function.Predicate;
  * Reads Extended Gherkin text into {@link Feature}s.
  *
  * <p>A file may hold several features, and switch dialect with a {@code # language:} header before any of them;
- * English is the default; Spanish and Portuguese are built in ({@link GherkinDialects#builtIn()}). Tags follow the
+ * English is the default and the only built-in dialect; others are given in the {@link GherkinDialects}. Tags follow the
  * annotation-like syntax of {@link io.pickleflow.gherkin.tag.TagSyntax}. Comments are kept, so
  * {@link io.pickleflow.gherkin.writer.GherkinWriter} prints a file back as it was read. The text is read into a
  * {@link SyntaxTree} by {@link GherkinSyntaxParser}, which editors use too; when it has errors, one
@@ -41,7 +41,7 @@ public final class GherkinParser {
     private final GherkinSyntaxParser syntax;
 
     /**
-     * A parser of English features; see {@link GherkinDialects#builtIn()} for Spanish and Portuguese.
+     * A parser of English features.
      */
     public GherkinParser() {
         this(GherkinDialects.standard());
@@ -93,8 +93,20 @@ public final class GherkinParser {
      * @throws GherkinSyntaxException if the text is not valid Gherkin, with every problem of it
      */
     public List<Feature> read(String text, @Nullable URI source) {
-        Objects.requireNonNull(text, "text");
-        SyntaxTree tree = syntax.parse(text);
+        return features(syntax.parse(Objects.requireNonNull(text, "text")), source);
+    }
+
+    /**
+     * Assembles the features of a tree already parsed, such as one a tool parsed to report diagnostics: the model then
+     * comes from the very parse those diagnostics were reported on, in the dialects it was parsed in.
+     *
+     * @param tree   the tree of Gherkin text, as {@link GherkinSyntaxParser} or a language over it parses it
+     * @param source where the text was read from, recorded in the features and errors; {@code null} if unknown
+     * @return its features, in order
+     * @throws GherkinSyntaxException if the tree has syntax errors, with every one of them
+     */
+    public static List<Feature> features(SyntaxTree tree, @Nullable URI source) {
+        Objects.requireNonNull(tree, "tree");
         if (!tree.errors().isEmpty()) {
             List<GherkinSyntaxException.Issue> issues = new ArrayList<>();
             for (Diagnostic error : tree.errors()) {

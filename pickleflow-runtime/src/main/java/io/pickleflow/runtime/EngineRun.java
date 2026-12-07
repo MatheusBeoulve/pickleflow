@@ -9,6 +9,7 @@ import io.pickleflow.platform.api.EventListener;
 import io.pickleflow.platform.api.Execution;
 import io.pickleflow.platform.api.Finished;
 import io.pickleflow.platform.api.Leaf;
+import io.pickleflow.platform.api.Lock;
 import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.OnChildFailure;
@@ -67,7 +68,7 @@ final class EngineRun {
 
     Result run(Node root, Lifetime lifetime) {
         try {
-            return runNode(root, lifetime, null, false);
+            return runNode(root, lifetime, null, Hold.NONE);
         } finally {
             if (cancelled.get()) {
                 Thread.currentThread().interrupt();
@@ -79,17 +80,38 @@ final class EngineRun {
     // A node: constraints, policies, Completed
     // ------------------------------------------------------------------------------------------------
 
+    /** What an ancestor of a node holds for it: the constraints of the ancestor's subtree, the node's included. */
+    enum Hold {
+        /** Nothing: the node takes its own subtree's constraints. */
+        NONE,
+        /** Read locks only: the node takes none, and children may run side by side, readers sharing them. */
+        SHARED,
+        /** A write lock or a permit: the node takes none, and children run one at a time, as their holder does. */
+        EXCLUSIVE;
+
+        /** What the children of a node holding {@code taken} hold, when nothing above it held anything. */
+        static Hold of(List<Constraint> taken) {
+            if (taken.isEmpty()) {
+                return NONE;
+            }
+            boolean readsOnly = taken.stream()
+                    .allMatch(constraint -> constraint instanceof Lock lock && lock.access() == Lock.Access.READ);
+            return readsOnly ? SHARED : EXCLUSIVE;
+        }
+    }
+
     /**
      * Runs {@code node} in {@code parent}, publishing its events.
      *
-     * @param serial whether an ancestor took constraints: then this node takes none, and children run one at a time
+     * @param hold what an ancestor holds for it: when anything, the node takes no constraint of its own
      * @return how it ended after its policies
      */
-    private Result runNode(Node node, Lifetime parent, @Nullable Resolver parentResolver, boolean serial) {
+    private Result runNode(Node node, Lifetime parent, @Nullable Resolver parentResolver, Hold hold) {
         if (cancelled()) {
             return skip(node);
         }
-        List<Constraint> take = serial || node.constraints().isEmpty() ? List.of() : ConstraintPool.subtree(node);
+        List<Constraint> take = hold != Hold.NONE || node.constraints().isEmpty() ? List.of()
+                : ConstraintPool.subtree(node);
         ConstraintPool.Held held = constraints.take(take, this::await);
         if (held == null) {
             return skip(node);
@@ -97,13 +119,13 @@ final class EngineRun {
         // the node's time starts once it holds its constraints: waiting for a resource is not its own time
         long start = System.nanoTime();
         try {
-            boolean childrenSerial = serial || !take.isEmpty();
+            Hold childrenHold = hold != Hold.NONE ? hold : Hold.of(take);
             AtomicInteger attempts = new AtomicInteger();
             AtomicReference<@Nullable Result> last = new AtomicReference<>();
             AtomicBoolean attemptCancelled = new AtomicBoolean();
             Throwable failure = null;
             try {
-                runPolicy(node, parent, parentResolver, childrenSerial, 0, attempts, last, attemptCancelled);
+                runPolicy(node, parent, parentResolver, childrenHold, 0, attempts, last, attemptCancelled);
             } catch (VirtualMachineError e) {
                 throw e;
             } catch (Throwable e) {
@@ -136,12 +158,12 @@ final class EngineRun {
         return new Result(last.status() == Status.SKIPPED ? Status.SKIPPED : Status.PASSED, null, took);
     }
 
-    private void runPolicy(Node node, Lifetime parent, @Nullable Resolver parentResolver, boolean childrenSerial,
+    private void runPolicy(Node node, Lifetime parent, @Nullable Resolver parentResolver, Hold childrenHold,
                            int index, AtomicInteger attempts, AtomicReference<@Nullable Result> last,
                            AtomicBoolean attemptCancelled) throws Throwable {
         List<Middleware> policies = node.policies();
         if (index < policies.size()) {
-            policies.get(index).execute(new PolicyExecution(node, parent, parentResolver, childrenSerial, index,
+            policies.get(index).execute(new PolicyExecution(node, parent, parentResolver, childrenHold, index,
                     attempts, last, attemptCancelled));
             return;
         }
@@ -149,7 +171,7 @@ final class EngineRun {
             attemptCancelled.set(true);
             return; // no further attempt starts
         }
-        Result result = runAttempt(node, parent, parentResolver, childrenSerial, attempts.incrementAndGet());
+        Result result = runAttempt(node, parent, parentResolver, childrenHold, attempts.incrementAndGet());
         last.set(result);
         Throwable failure = result.failure();
         if (failure != null) {
@@ -162,19 +184,19 @@ final class EngineRun {
         private final Node node;
         private final Lifetime parent;
         private final @Nullable Resolver parentResolver;
-        private final boolean childrenSerial;
+        private final Hold childrenHold;
         private final int index;
         private final AtomicInteger attempts;
         private final AtomicReference<@Nullable Result> last;
         private final AtomicBoolean attemptCancelled;
 
-        PolicyExecution(Node node, Lifetime parent, @Nullable Resolver parentResolver, boolean childrenSerial,
+        PolicyExecution(Node node, Lifetime parent, @Nullable Resolver parentResolver, Hold childrenHold,
                         int index, AtomicInteger attempts, AtomicReference<@Nullable Result> last,
                         AtomicBoolean attemptCancelled) {
             this.node = node;
             this.parent = parent;
             this.parentResolver = parentResolver;
-            this.childrenSerial = childrenSerial;
+            this.childrenHold = childrenHold;
             this.index = index;
             this.attempts = attempts;
             this.last = last;
@@ -198,7 +220,7 @@ final class EngineRun {
 
         @Override
         public void proceed() throws Throwable {
-            runPolicy(node, parent, parentResolver, childrenSerial, index + 1, attempts, last, attemptCancelled);
+            runPolicy(node, parent, parentResolver, childrenHold, index + 1, attempts, last, attemptCancelled);
         }
     }
 
@@ -206,7 +228,7 @@ final class EngineRun {
     // An attempt: Started, lifetime, arounds, body, Finished
     // ------------------------------------------------------------------------------------------------
 
-    private Result runAttempt(Node node, Lifetime parent, @Nullable Resolver parentResolver, boolean childrenSerial,
+    private Result runAttempt(Node node, Lifetime parent, @Nullable Resolver parentResolver, Hold childrenHold,
                               int attempt) {
         publish(new Started(node, attempt, clock.instant()));
         long start = System.nanoTime();
@@ -221,7 +243,7 @@ final class EngineRun {
                 currentResolver = resolvers.resolver(path(node), parentResolver);
                 opened.addInstance(Resolver.class, currentResolver);
             }
-            runAround(node, opened != null ? opened : parent, currentResolver, childrenSerial, attempt, 0, bodyRan);
+            runAround(node, opened != null ? opened : parent, currentResolver, childrenHold, attempt, 0, bodyRan);
         } catch (VirtualMachineError e) {
             throw e;
         } catch (Throwable e) {
@@ -250,18 +272,18 @@ final class EngineRun {
         return result;
     }
 
-    private void runAround(Node node, Lifetime lifetime, @Nullable Resolver resolver, boolean childrenSerial,
+    private void runAround(Node node, Lifetime lifetime, @Nullable Resolver resolver, Hold childrenHold,
                            int attempt, int index, AtomicBoolean bodyRan) throws Throwable {
         List<Middleware> arounds = node.arounds();
         if (index < arounds.size()) {
             arounds.get(index).execute(
-                    new AroundExecution(node, lifetime, resolver, childrenSerial, attempt, index, bodyRan));
+                    new AroundExecution(node, lifetime, resolver, childrenHold, attempt, index, bodyRan));
             return;
         }
         bodyRan.set(true);
         switch (node) {
             case Leaf leaf -> leaf.action().run(lifetime);
-            case Container container -> runChildren(container, lifetime, resolver, childrenSerial);
+            case Container container -> runChildren(container, lifetime, resolver, childrenHold);
         }
     }
 
@@ -270,18 +292,18 @@ final class EngineRun {
         private final Node node;
         private final Lifetime lifetime;
         private final @Nullable Resolver resolver;
-        private final boolean childrenSerial;
+        private final Hold childrenHold;
         private final int attempt;
         private final int index;
         private final AtomicBoolean bodyRan;
         private final AtomicBoolean proceeded = new AtomicBoolean();
 
-        AroundExecution(Node node, Lifetime lifetime, @Nullable Resolver resolver, boolean childrenSerial, int attempt,
+        AroundExecution(Node node, Lifetime lifetime, @Nullable Resolver resolver, Hold childrenHold, int attempt,
                         int index, AtomicBoolean bodyRan) {
             this.node = node;
             this.lifetime = lifetime;
             this.resolver = resolver;
-            this.childrenSerial = childrenSerial;
+            this.childrenHold = childrenHold;
             this.attempt = attempt;
             this.index = index;
             this.bodyRan = bodyRan;
@@ -307,7 +329,7 @@ final class EngineRun {
             if (!proceeded.compareAndSet(false, true)) {
                 throw new IllegalStateException("an around of '" + node.descriptor().id() + "' proceeded twice");
             }
-            runAround(node, lifetime, resolver, childrenSerial, attempt, index + 1, bodyRan);
+            runAround(node, lifetime, resolver, childrenHold, attempt, index + 1, bodyRan);
         }
     }
 
@@ -316,16 +338,16 @@ final class EngineRun {
     // ------------------------------------------------------------------------------------------------
 
     private void runChildren(Container container, Lifetime lifetime, @Nullable Resolver resolver,
-                             boolean serial) throws Throwable {
+                             Hold hold) throws Throwable {
         boolean stop = container.onChildFailure() == OnChildFailure.STOP;
         ChildFailures failures = new ChildFailures();
-        int limit = serial ? 1 : container.parallelism() == 0 ? defaultParallelism : container.parallelism();
+        int limit = hold == Hold.EXCLUSIVE ? 1 : container.parallelism() == 0 ? defaultParallelism : container.parallelism();
         if (limit == 1) {
             for (Node child : container.children()) {
                 if (stop && failures.any()) {
                     skip(child);
                 } else {
-                    failures.record(runNode(child, lifetime, resolver, serial));
+                    failures.record(runNode(child, lifetime, resolver, hold));
                 }
             }
         } else {
@@ -341,9 +363,12 @@ final class EngineRun {
                 } else {
                     threads.add(Thread.ofVirtual().name("pickleflow-" + child.descriptor().id()).start(() -> {
                         try {
-                            failures.record(runNode(child, lifetime, resolver, false));
+                            failures.record(runNode(child, lifetime, resolver, hold));
                         } catch (VirtualMachineError e) {
                             fatal.compareAndSet(null, e);
+                        } catch (Throwable e) {
+                            // a defect of the engine's own, not of the node: still the child fails, visibly
+                            failures.record(escaped(child, e));
                         } finally {
                             slots.release();
                         }
@@ -413,6 +438,24 @@ final class EngineRun {
         }
         Collections.reverse(path);
         return Collections.unmodifiableList(path);
+    }
+
+    /**
+     * Fails a node whose run threw past its own handling, on a thread of its own where nothing else would see it,
+     * publishing its {@link Completed} so that listeners count it. Publishing may fail as well, the throwable possibly
+     * coming from there: it is then logged.
+     */
+    private Result escaped(Node node, Throwable failure) {
+        Result failed = new Result(Status.FAILED, failure, Duration.ZERO);
+        try {
+            publish(new Completed(node, 0, failed, clock.instant()));
+        } catch (VirtualMachineError e) {
+            throw e;
+        } catch (Throwable e) {
+            suppress(failure, e);
+            LOG.log(System.Logger.Level.ERROR, "Node '" + node.descriptor().id() + "' failed unreported", failure);
+        }
+        return failed;
     }
 
     /** Completes a node that never started, and the nodes in it, {@link Status#SKIPPED} with no attempt. */

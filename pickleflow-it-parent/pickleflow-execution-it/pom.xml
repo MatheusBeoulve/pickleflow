@@ -57,6 +57,17 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- the localized features: dialect jars on the class path, as a project adds them -->
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin-dialect-es</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin-dialect-pt</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>

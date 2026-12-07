@@ -202,6 +202,16 @@ final class Compilation {
         }
     }
 
+    /** The name of the specification it generated. */
+    String specification() {
+        return generated().stream()
+                .filter(name -> name.startsWith(SpecificationWriter.PACKAGE + "."))
+                .reduce((first, second) -> {
+                    throw new AssertionError("two specifications: " + first + ", " + second);
+                })
+                .orElseThrow(() -> new AssertionError("no specification in " + generated()));
+    }
+
     String generatedSource(String className) {
         try {
             return Files.readString(directory.resolve("generated").resolve(className.replace('.', '/') + ".java"));

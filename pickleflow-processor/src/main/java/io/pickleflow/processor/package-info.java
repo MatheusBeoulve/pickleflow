@@ -1,5 +1,6 @@
 /**
- * The PickleFlow annotation processor: an executable specification per feature file, bound to the compilation's glue.
+ * The PickleFlow annotation processor: the executable specification of a compilation, where its features are and the
+ * glue they bind to, its features checked as the runtime will bind them.
  */
 @NullMarked
 package io.pickleflow.processor;

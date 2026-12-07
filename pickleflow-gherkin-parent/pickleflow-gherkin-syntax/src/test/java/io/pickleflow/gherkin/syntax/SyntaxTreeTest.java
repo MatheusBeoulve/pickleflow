@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.syntax.tag.TagContext;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -13,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SyntaxTreeTest {
 
-    private static final GherkinSyntaxParser PARSER = new GherkinSyntaxParser(GherkinDialects.builtIn());
+    private static final GherkinSyntaxParser PARSER = new GherkinSyntaxParser(TestDialects.all());
 
     @Test
     void syntaxTokenEnforcesBoundsAndSliceEquality() {

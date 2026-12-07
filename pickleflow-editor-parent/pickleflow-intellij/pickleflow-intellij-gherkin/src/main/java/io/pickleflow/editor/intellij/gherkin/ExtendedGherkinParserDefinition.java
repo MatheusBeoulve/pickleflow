@@ -26,7 +26,7 @@ public final class ExtendedGherkinParserDefinition implements ParserDefinition {
 
     @Override
     public @NotNull Lexer createLexer(Project project) {
-        return new ExtendedGherkinLexerAdapter();
+        return new ExtendedGherkinLexerAdapter(ExtendedGherkinDialects.of(project));
     }
 
     @Override

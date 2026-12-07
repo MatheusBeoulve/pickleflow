@@ -1,0 +1,724 @@
+package io.pickleflow.runtime;
+
+import io.pickleflow.gherkin.Outlines;
+import io.pickleflow.gherkin.model.Background;
+import io.pickleflow.gherkin.model.DataTable;
+import io.pickleflow.gherkin.model.DocString;
+import io.pickleflow.gherkin.model.Examples;
+import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.gherkin.model.Rule;
+import io.pickleflow.gherkin.model.Scenario;
+import io.pickleflow.gherkin.model.StepKeyword;
+import io.pickleflow.gherkin.model.StepNode;
+import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.ValueSyntax;
+import io.pickleflow.gherkin.model.query.ModelQueryTarget;
+import io.pickleflow.gherkin.model.query.Queries;
+import io.pickleflow.gherkin.model.query.QueryExpression;
+import io.pickleflow.gherkin.model.query.QuerySyntaxException;
+import io.pickleflow.gherkin.model.query.QueryTarget;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
+import io.pickleflow.gherkin.model.step.StepMatcher;
+import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.tag.MetaTagException;
+import io.pickleflow.gherkin.model.tag.TagAttribute;
+import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.tag.TagValues;
+import io.pickleflow.platform.api.Action;
+import io.pickleflow.platform.api.AroundDefinition;
+import io.pickleflow.platform.api.Constraint;
+import io.pickleflow.platform.api.Container;
+import io.pickleflow.platform.api.Descriptor;
+import io.pickleflow.platform.api.GlueFilter;
+import io.pickleflow.platform.api.Leaf;
+import io.pickleflow.platform.api.Lock;
+import io.pickleflow.platform.api.Middleware;
+import io.pickleflow.platform.api.Node;
+import io.pickleflow.platform.api.OnChildFailure;
+import io.pickleflow.platform.api.ParameterTypeDefinition;
+import io.pickleflow.platform.api.PendingException;
+import io.pickleflow.platform.api.Permit;
+import io.pickleflow.platform.api.Resolver;
+import io.pickleflow.platform.api.StepDefinition;
+import io.pickleflow.platform.api.TagDefinition;
+import org.jspecify.annotations.Nullable;
+
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Builds the execution tree of feature files from the glue of their compilation, as the runtime does when a run starts
+ * and the processor does to report, when compiling, what would not run.
+ *
+ * <p>A feature, rule and scenario open the lifetimes of the scopes {@code feature}, {@code rule} and {@code scenario};
+ * an outline holds one container per Examples table, which holds one scenario per row; a background's steps run first
+ * in each scenario of its feature or rule. A step runs the step definition it matches, its captured values, table
+ * cells and DocString resolved by the lifetime's {@link Resolver}; a step no definition matches is pending. A node's
+ * own tags give its constraints; the tags in effect in a scenario its policies; the arounds of a scope wrap the
+ * lifetimes of that scope their filter matches.</p>
+ *
+ * <p>A builder remembers the size each pool was first given, across the files it builds, so that every tag naming a
+ * pool gives it one size.</p>
+ */
+public final class TreeBuilder {
+
+    /**
+     * What a feature file builds.
+     *
+     * @param features its features, each a {@link Descriptor.Kind#FEATURE FEATURE} container; none when it has errors
+     * @param glue     the glue classes its steps and arounds run on
+     * @param errors   why it cannot run, located in it
+     * @param warnings what does not stop it from running, such as a step only narrowed definitions match
+     */
+    public record Built(List<Container> features, Set<Class<?>> glue, List<String> errors, List<String> warnings) {
+
+        /**
+         * @throws NullPointerException if a component or element is {@code null}
+         */
+        public Built {
+            features = List.copyOf(features);
+            glue = Set.copyOf(glue);
+            errors = List.copyOf(errors);
+            warnings = List.copyOf(warnings);
+        }
+    }
+
+    /** A step or tag that cannot run as written: the file is not built. */
+    private static final class BuildError extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        BuildError(String message) {
+            super(message, null, false, false);
+        }
+    }
+
+    private final List<StepDefinition> steps;
+    private final Map<String, StepDefinition> byId = new HashMap<>();
+    private final List<ParameterTypeDefinition> parameterTypes;
+    private final List<AroundDefinition> arounds;
+    private final Map<String, TagDefinition> tags = new HashMap<>();
+    private final Map<String, StepMatcher> matchers = new ConcurrentHashMap<>();
+    private final Map<String, QueryExpression> queries = new ConcurrentHashMap<>();
+    /** The size each pool was first given, and by which tag, across the files built. */
+    private final Map<String, Permit> pools = new HashMap<>();
+    private final Map<String, String> poolTags = new HashMap<>();
+
+    /**
+     * @param steps          the step definitions
+     * @param parameterTypes the parameter types their patterns may name
+     * @param arounds        the arounds; those of the run's scope are left to the run
+     * @param tags           the tags that constrain or give policies
+     */
+    public TreeBuilder(List<StepDefinition> steps, List<ParameterTypeDefinition> parameterTypes,
+                       List<AroundDefinition> arounds, List<TagDefinition> tags) {
+        this.steps = List.copyOf(steps);
+        for (StepDefinition step : this.steps) {
+            byId.putIfAbsent(step.type().id(), step);
+        }
+        this.parameterTypes = List.copyOf(parameterTypes);
+        this.arounds = arounds.stream().filter(around -> !around.scope().equals("run")).toList();
+        for (TagDefinition tag : tags) {
+            for (String name : tag.type().names()) {
+                this.tags.putIfAbsent(key(name), tag);
+            }
+        }
+    }
+
+    /**
+     * @param path     the file's path, such as {@code features/checkout.feature}, which its node ids start with
+     * @param uri      where it was read, its nodes' {@code uri}
+     * @param features its features
+     * @param checked  whether its text was checked as editors check it; when not, as for features read by a
+     *                 {@code FeatureSource}, the steps no definition matches are warned of here
+     * @return its tree, or why it cannot run
+     */
+    public synchronized Built build(String path, URI uri, List<Feature> features, boolean checked) {
+        FileBuild file = new FileBuild(path, uri, FeaturePaths.packageOf(path), checked);
+        List<Container> built = new ArrayList<>();
+        try {
+            for (Feature feature : features) {
+                built.add(file.feature(feature));
+            }
+        } catch (BuildError e) {
+            return new Built(List.of(), Set.of(), List.of(Objects.requireNonNull(e.getMessage())), file.warnings);
+        }
+        return new Built(built, file.glue, List.of(), file.warnings);
+    }
+
+    /** The step matcher of the features of {@code featurePackage}: the definitions and parameter types reaching it. */
+    private StepMatcher matcher(String featurePackage) {
+        return matchers.computeIfAbsent(featurePackage, pkg -> {
+            Map<String, ParameterTypeSchema> schemas = new LinkedHashMap<>();
+            for (ParameterTypeSchema builtIn : ParameterTypeSchema.defaults()) {
+                schemas.put(builtIn.placeholder(), builtIn);
+            }
+            for (ParameterTypeDefinition definition : parameterTypes) {
+                if (reaches(definition.featurePackage(), pkg)) {
+                    schemas.put(definition.schema().placeholder(), definition.schema());
+                }
+            }
+            List<StepType> types = steps.stream()
+                    .filter(step -> reaches(step.featurePackage(), pkg))
+                    .map(StepDefinition::type)
+                    .toList();
+            return StepMatcher.of(types, List.copyOf(schemas.values()));
+        });
+    }
+
+    private static boolean reaches(@Nullable String gluePackage, String featurePackage) {
+        return gluePackage == null || gluePackage.equals(featurePackage);
+    }
+
+    /** Whether {@code filter} matches {@code target}. */
+    private boolean matches(GlueFilter filter, QueryTarget target) throws BuildError {
+        for (String query : filter.queries()) {
+            QueryExpression expression = queries.get(query);
+            if (expression == null) {
+                try {
+                    expression = Queries.parse(query);
+                } catch (QuerySyntaxException e) {
+                    throw new BuildError("@Where(\"" + query + "\") cannot be read: " + e.getMessage());
+                }
+                queries.put(query, expression);
+            }
+            if (!expression.matches(target)) {
+                return false;
+            }
+        }
+        for (GlueFilter.TagCondition condition : filter.conditions()) {
+            if (target.tags().stream().noneMatch(tag -> carries(tag, condition))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether {@code tag} is of the condition's type, with its attribute values. */
+    private static boolean carries(Tag tag, GlueFilter.TagCondition condition) {
+        TagType type = condition.type();
+        String name = tag.nameWithoutPrefix().toLowerCase(Locale.ROOT);
+        if (type.names().stream().noneMatch(known -> known.toLowerCase(Locale.ROOT).equals(name))) {
+            return false;
+        }
+        for (Map.Entry<String, Object> expected : condition.attributes().entrySet()) {
+            TagAttribute attribute = type.attribute(expected.getKey()).orElse(null);
+            Object actual = attribute == null ? null : actualAttribute(tag, type, attribute);
+            if (actual == null || !Objects.deepEquals(expected.getValue(), actual)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static @Nullable Object actualAttribute(Tag tag, TagType type, TagAttribute attribute) {
+        Object raw = tag.attributes().get(attribute.name());
+        if (raw == null && type.attributes().size() == 1) {
+            raw = tag.attributes().get("value");
+        }
+        if (raw == null) {
+            for (String alias : attribute.aliases()) {
+                raw = tag.attributes().get(alias);
+                if (raw != null) {
+                    break;
+                }
+            }
+        }
+        if (raw == null) {
+            return attribute.defaultValue();
+        }
+        try {
+            return TagValues.plain(raw, attribute.type());
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private @Nullable TagDefinition definition(Tag tag) {
+        return tags.get(key(tag.name()));
+    }
+
+    private static String key(String name) {
+        return (name.startsWith("@") ? name.substring(1) : name).toLowerCase(Locale.ROOT);
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // Constraints
+    // ------------------------------------------------------------------------------------------------
+
+    /** The constraints a node's own tags give it, in their order. */
+    private List<Constraint> constraints(List<Tag> ownTags, String where) throws BuildError {
+        List<Constraint> constraints = new ArrayList<>();
+        for (Tag tag : ownTags) {
+            TagDefinition definition = definition(tag);
+            if (definition == null) {
+                continue;
+            }
+            try {
+                TagDefinition.Resource resource = definition.resource();
+                if (resource != null) {
+                    constraints.add(lock(tag, definition.type(), resource));
+                }
+                TagDefinition.Pool pool = definition.pool();
+                if (pool != null) {
+                    Permit permit = permit(tag, definition.type(), pool);
+                    agree(permit, definition.type());
+                    constraints.add(permit);
+                }
+            } catch (IllegalArgumentException e) {
+                throw new BuildError(where + ": " + e.getMessage());
+            }
+        }
+        return constraints;
+    }
+
+    private static Lock lock(Tag tag, TagType type, TagDefinition.Resource resource) {
+        String name = resource.name();
+        if (name.isEmpty()) {
+            name = text(constant(tag, type, "value"));
+        }
+        if (name.isBlank()) {
+            throw new IllegalArgumentException("@" + type.name() + " names no shared resource: give @SharedResource "
+                    + "a value, or the tag a value");
+        }
+        String access = resource.accessAttribute().isEmpty() ? resource.access().name()
+                : text(constant(tag, type, resource.accessAttribute())).toUpperCase(Locale.ROOT);
+        try {
+            return new Lock(name, Lock.Access.valueOf(access));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("@" + type.name() + " gives the access '" + access + "', not READ or "
+                    + "WRITE", e);
+        }
+    }
+
+    private static Permit permit(Tag tag, TagType type, TagDefinition.Pool pool) {
+        String name = pool.name();
+        if (name.isEmpty() && type.attribute("value").isPresent()) {
+            name = text(constant(tag, type, "value"));
+        }
+        if (name.isBlank()) {
+            name = type.name();
+        }
+        return new Permit(name, pool.size());
+    }
+
+    /** Checks every tag naming a pool gives it one size, which the engine requires of a run. */
+    private void agree(Permit permit, TagType type) {
+        Permit first = pools.putIfAbsent(permit.pool(), permit);
+        if (first == null) {
+            poolTags.put(permit.pool(), type.name());
+        } else if (first.size() != permit.size()) {
+            throw new IllegalArgumentException("@" + type.name() + " gives pool '" + permit.pool() + "' "
+                    + permit.size() + (permit.size() == 1 ? " permit" : " permits") + ", but @"
+                    + poolTags.get(permit.pool()) + " gave it " + first.size() + "; every @Group naming a pool must "
+                    + "give it the same size");
+        }
+    }
+
+    /** The value {@code tag} gives {@code attribute}, else its default; it must be written as a constant. */
+    private static @Nullable Object constant(Tag tag, TagType type, String attribute) {
+        Map<String, Object> values;
+        try {
+            values = TagValues.values(type, tag);
+        } catch (MetaTagException e) {
+            throw new IllegalArgumentException(e.getMessage(), e);
+        }
+        Object value = values.get(attribute);
+        if (value == null) {
+            value = type.attribute(attribute).map(TagAttribute::defaultValue).orElse(null);
+        }
+        if (value instanceof String text && !ValueSyntax.DEFAULT.find(text).isEmpty()) {
+            throw new IllegalArgumentException("@" + type.name() + "'s attribute '" + attribute + "' gives a "
+                    + "constraint, read before anything runs, so it must be a constant, not '" + text + "'");
+        }
+        return value;
+    }
+
+    private static String text(@Nullable Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // One file
+    // ------------------------------------------------------------------------------------------------
+
+    /** The build of one file. */
+    private final class FileBuild {
+
+        private final String path;
+        private final URI uri;
+        private final String featurePackage;
+        private final boolean checked;
+        private final Set<Class<?>> glue = new LinkedHashSet<>();
+        private final List<String> warnings = new ArrayList<>();
+        private final Map<String, Integer> idCounts = new HashMap<>();
+        private @Nullable Feature feature;
+        private @Nullable Rule rule;
+
+        FileBuild(String path, URI uri, String featurePackage, boolean checked) {
+            this.path = path;
+            this.uri = uri;
+            this.featurePackage = featurePackage;
+            this.checked = checked;
+        }
+
+        Container feature(Feature feature) throws BuildError {
+            this.feature = feature;
+            List<Tag> tags = feature.tags();
+            List<Node> children = new ArrayList<>();
+            for (Scenario scenario : feature.scenarios()) {
+                children.add(scenarioOrOutline(scenario, tags, feature.background(), null));
+            }
+            for (Rule rule : feature.rules()) {
+                children.add(rule(rule, tags, feature.background()));
+            }
+            return container(Descriptor.Kind.FEATURE, feature.name(), "feature", feature.line(), feature.column(),
+                    tags, feature.tags(), ModelQueryTarget.of(feature), List.of(), OnChildFailure.CONTINUE, children);
+        }
+
+        private Container rule(Rule rule, List<Tag> featureTags, @Nullable Background featureBackground)
+                throws BuildError {
+            List<Tag> tags = concat(featureTags, rule.tags());
+            this.rule = rule;
+            List<Node> children = new ArrayList<>();
+            for (Scenario scenario : rule.scenarios()) {
+                children.add(scenarioOrOutline(scenario, tags, featureBackground, rule.background()));
+            }
+            this.rule = null;
+            return container(Descriptor.Kind.RULE, rule.name(), "rule", rule.line(), rule.column(), tags, rule.tags(),
+                    new RuleTarget(currentFeature(), rule, tags), List.of(), OnChildFailure.CONTINUE, children);
+        }
+
+        private Container scenarioOrOutline(Scenario scenario, List<Tag> enclosingTags,
+                                            @Nullable Background featureBackground,
+                                            @Nullable Background ruleBackground) throws BuildError {
+            if (!scenario.isOutline()) {
+                return scenario(scenario, enclosingTags, featureBackground, ruleBackground);
+            }
+            List<Tag> outlineTags = concat(enclosingTags, scenario.tags());
+            List<Scenario> rows = Outlines.expand(scenario);
+            List<Node> tables = new ArrayList<>();
+            int row = 0;
+            for (Examples examples : scenario.examples()) {
+                List<Node> scenarios = new ArrayList<>();
+                for (int i = 0; i < examples.rows().size(); i++, row++) {
+                    scenarios.add(scenario(rows.get(row), enclosingTags, featureBackground, ruleBackground));
+                }
+                tables.add(container(Descriptor.Kind.EXAMPLES, examples.name(), null, examples.line(),
+                        examples.column(), concat(outlineTags, examples.tags()), examples.tags(), null, List.of(),
+                        OnChildFailure.CONTINUE, scenarios));
+            }
+            return container(Descriptor.Kind.OUTLINE, scenario.name(), null, scenario.line(), scenario.column(),
+                    outlineTags, scenario.tags(), null, List.of(), OnChildFailure.CONTINUE, tables);
+        }
+
+        /** A scenario, or a row of an outline, whose tags hold the outline's and the Examples'. */
+        private Container scenario(Scenario scenario, List<Tag> enclosingTags, @Nullable Background featureBackground,
+                                   @Nullable Background ruleBackground) throws BuildError {
+            List<Tag> tags = concat(enclosingTags, scenario.tags());
+            QueryTarget target = ModelQueryTarget.of(currentFeature(), rule, scenario);
+            List<Node> children = new ArrayList<>();
+            if (featureBackground != null) {
+                steps(featureBackground.steps(), scenario, target, tags, children);
+            }
+            if (ruleBackground != null) {
+                steps(ruleBackground.steps(), scenario, target, tags, children);
+            }
+            steps(scenario.steps(), scenario, target, tags, children);
+            // an outline's row carries no tags of its own: the outline's and the Examples' constrain their nodes
+            return container(Descriptor.Kind.SCENARIO, scenario.name(), "scenario", scenario.line(),
+                    scenario.column(), tags, scenario.origin() != null ? List.of() : scenario.tags(), target,
+                    policies(tags, scenario), OnChildFailure.STOP, children);
+        }
+
+        /**
+         * The policies of a scenario: one per tag in effect whose definition has a policy, made from the tag,
+         * ordered by their {@code order}, then as the tags are. A tag that is not repeatable counts once, as the node
+         * nearest the scenario writes it: a scenario's {@code @Retry} overrides its feature's. A tag value written as
+         * a placeholder or expression is read when the policy runs, through the lifetime it runs in.
+         */
+        private List<Middleware> policies(List<Tag> tags, Scenario scenario) throws BuildError {
+            record Ordered(int order, Middleware middleware) {}
+
+            // the tags run from the feature's to the scenario's: a later one of a non-repeatable type replaces one
+            Map<Object, Tag> inEffect = new LinkedHashMap<>();
+            for (Tag tag : tags) {
+                TagDefinition definition = definition(tag);
+                if (definition == null || definition.policy() == null) {
+                    continue;
+                }
+                Object key = definition.type().repeatable() ? new Object() : definition;
+                inEffect.remove(key);
+                inEffect.put(key, tag);
+            }
+            List<Ordered> policies = new ArrayList<>();
+            for (Tag tag : inEffect.values()) {
+                TagDefinition definition = Objects.requireNonNull(definition(tag));
+                TagDefinition.Policy policy = Objects.requireNonNull(definition.policy());
+                Middleware middleware;
+                if (hasDynamicValues(tag)) {
+                    middleware = execution -> policy.factory()
+                            .apply(resolved(tag, execution.lifetime().getInstance(Resolver.class)))
+                            .execute(execution);
+                } else {
+                    try {
+                        middleware = Objects.requireNonNull(policy.factory().apply(tag),
+                                "the policy of @" + definition.type().name());
+                    } catch (RuntimeException e) {
+                        throw new BuildError(path + ":" + (tag.line() > 0 ? tag.line() : scenario.line()) + ": "
+                                + e.getMessage());
+                    }
+                }
+                policies.add(new Ordered(policy.order(), middleware));
+            }
+            policies.sort(Comparator.comparingInt(Ordered::order));
+            return policies.stream().map(Ordered::middleware).toList();
+        }
+
+        /**
+         * A container node.
+         *
+         * @param tags    its effective tags
+         * @param ownTags the tags written on it, which give its constraints
+         * @param target  what its arounds' filters are evaluated against, when it opens a scope
+         */
+        private Container container(Descriptor.Kind kind, String name, @Nullable String scope, int line, int column,
+                                    List<Tag> tags, List<Tag> ownTags, @Nullable QueryTarget target,
+                                    List<Middleware> policies, OnChildFailure onChildFailure,
+                                    List<Node> children) throws BuildError {
+            List<Constraint> constraints = constraints(ownTags, path + ":" + line);
+            List<Middleware> wrapping = new ArrayList<>();
+            if (scope != null && target != null) {
+                List<AroundDefinition> matching = new ArrayList<>();
+                for (AroundDefinition around : arounds) {
+                    if (around.scope().equals(scope) && reaches(around.featurePackage(), featurePackage)
+                            && matches(around.filter(), target)) {
+                        matching.add(around);
+                    }
+                }
+                matching.sort(Comparator.comparingInt(AroundDefinition::order));
+                for (AroundDefinition around : matching) {
+                    glue.addAll(around.glue());
+                    wrapping.add(around.middleware());
+                }
+            }
+            return new Container(descriptor(uniqueId(path + ":" + line), kind, name, scope, line, column, tags), 1,
+                    onChildFailure, policies, wrapping, constraints, children);
+        }
+
+        /** Adds the leaves of {@code stepNodes}, run in {@code scenario}, their keywords continuing as Gherkin says. */
+        private void steps(List<StepNode> stepNodes, Scenario scenario, QueryTarget target, List<Tag> tags,
+                           List<Node> leaves) throws BuildError {
+            StepKeyword effective = null;
+            for (StepNode step : stepNodes) {
+                StepKeyword keyword = step.keyword();
+                if (keyword == StepKeyword.GIVEN || keyword == StepKeyword.WHEN || keyword == StepKeyword.THEN) {
+                    effective = keyword;
+                }
+                StepKeyword passed = keyword == StepKeyword.AND || keyword == StepKeyword.BUT ? effective
+                        : keyword == StepKeyword.STAR ? null : keyword;
+                leaves.add(leaf(step, passed, scenario, target, tags));
+            }
+        }
+
+        private Leaf leaf(StepNode step, @Nullable StepKeyword keyword, Scenario scenario, QueryTarget target,
+                          List<Tag> tags) throws BuildError {
+            String keywordText = step.rawKeyword() != null ? step.rawKeyword().strip() : step.keyword().getValue();
+            String name = keywordText + " " + step.text();
+            StepMatcher.Match match = match(step, keyword, target);
+            Action action;
+            if (match == null) {
+                String message = "No step definition matches '" + step.text() + "'";
+                action = lifetime -> {
+                    throw new PendingException(message);
+                };
+            } else {
+                StepDefinition definition = Objects.requireNonNull(byId.get(match.stepType().id()),
+                        match.stepType().id());
+                glue.addAll(definition.glue());
+                List<@Nullable String> raw = new ArrayList<>();
+                for (StepMatcher.Argument argument : match.arguments()) {
+                    raw.add(argument.valueIn(step.text()));
+                }
+                Object block = definition.type().argument() == StepType.Argument.NONE ? null
+                        : block(step, definition);
+                action = lifetime -> {
+                    Resolver resolver = lifetime.getInstance(Resolver.class);
+                    List<@Nullable String> values = new ArrayList<>(raw.size());
+                    for (String value : raw) {
+                        values.add(value == null ? null : resolver.text(value));
+                    }
+                    definition.action().run(lifetime, values, resolvedBlock(block, resolver));
+                };
+            }
+            String id = uniqueId(path + ":" + step.line() + "@" + scenario.line());
+            return new Leaf(descriptor(id, Descriptor.Kind.STEP, name, null, step.line(), step.column(), tags),
+                    List.of(), List.of(), List.of(), action);
+        }
+
+        /**
+         * The step definition {@code step} runs: the one its text matches, else, of several, the one taking what
+         * follows the step (a table, a DocString or nothing); {@code null} when none matches.
+         */
+        private StepMatcher.@Nullable Match match(StepNode step, @Nullable StepKeyword keyword, QueryTarget target)
+                throws BuildError {
+            List<StepMatcher.Match> all = matcher(featurePackage).match(keyword, step.text(), 0);
+            List<StepMatcher.Match> matches = new ArrayList<>();
+            for (StepMatcher.Match candidate : all) {
+                StepDefinition definition = Objects.requireNonNull(byId.get(candidate.stepType().id()));
+                if (matches(definition.filter(), target)) {
+                    matches.add(candidate);
+                }
+            }
+            if (all.isEmpty() && !checked) {
+                warnings.add(path + ":" + step.line() + ": no step definition matches '" + step.text()
+                        + "'; it runs as pending");
+            }
+            if (matches.isEmpty() && !all.isEmpty()) {
+                warnings.add(path + ":" + step.line() + ": step '" + step.text() + "' matches only step definitions "
+                        + "whose @Where or tags leave out its scenario; it runs as pending");
+            }
+            if (matches.size() > 1) {
+                StepType.Argument found = step.dataTable() != null ? StepType.Argument.DATA_TABLE
+                        : step.docString() != null ? StepType.Argument.DOC_STRING : StepType.Argument.NONE;
+                List<StepMatcher.Match> taking = matches.stream()
+                        .filter(candidate -> candidate.stepType().argument() == found
+                                || (candidate.stepType().argument() == StepType.Argument.ANY
+                                && found != StepType.Argument.NONE))
+                        .toList();
+                if (taking.size() != 1) {
+                    throw new BuildError(path + ":" + step.line() + ": step '" + step.text()
+                            + "' matches more than one step definition: " + String.join(", ", matches.stream()
+                            .map(candidate -> candidate.stepType().pattern()).toList()));
+                }
+                return taking.get(0);
+            }
+            return matches.isEmpty() ? null : matches.get(0);
+        }
+
+        /** The table or DocString {@code step} passes {@code definition}, which takes one, as written. */
+        private Object block(StepNode step, StepDefinition definition) throws BuildError {
+            DataTable table = step.dataTable();
+            DocString docString = step.docString();
+            StepType.Argument argument = definition.type().argument();
+            if (table != null && (argument == StepType.Argument.DATA_TABLE || argument == StepType.Argument.ANY)) {
+                return table;
+            }
+            if (docString != null && (argument == StepType.Argument.DOC_STRING
+                    || argument == StepType.Argument.ANY)) {
+                List<String> types = definition.docStringTypes();
+                String contentType = docString.contentType() == null ? ""
+                        : docString.contentType().strip().toLowerCase(Locale.ROOT);
+                if (types != null && !types.contains(contentType)) {
+                    throw new BuildError(path + ":" + step.line() + ": step '" + step.text() + "' gives a DocString "
+                            + "of type '" + Objects.requireNonNullElse(docString.contentType(), "") + "', which no "
+                            + "@DocStringType of its definition converts");
+                }
+                return docString;
+            }
+            throw new BuildError(path + ":" + step.line() + ": step '" + step.text() + "' needs "
+                    + (argument == StepType.Argument.DATA_TABLE ? "a table"
+                    : argument == StepType.Argument.DOC_STRING ? "a DocString" : "a table or a DocString"));
+        }
+
+        private Descriptor descriptor(String id, Descriptor.Kind kind, String name, @Nullable String scope, int line,
+                                      int column, List<Tag> tags) {
+            Location location = line > 0 ? new Location(line, Math.max(column, 0)) : Location.UNKNOWN;
+            return new Descriptor(id, kind, name, scope, uri, location, tags);
+        }
+
+        private Feature currentFeature() {
+            return Objects.requireNonNull(feature, "a node outside a feature");
+        }
+
+        private String uniqueId(String base) {
+            int seen = idCounts.merge(base, 1, Integer::sum);
+            return seen == 1 ? base : base + "#" + seen;
+        }
+    }
+
+    /** A table's cells or a DocString's body, their placeholders and expressions resolved. */
+    private static @Nullable Object resolvedBlock(@Nullable Object block, Resolver resolver) {
+        return switch (block) {
+            case null -> null;
+            case DataTable table -> {
+                List<List<String>> rows = new ArrayList<>(table.rows().size());
+                for (List<String> row : table.rows()) {
+                    rows.add(row.stream().map(resolver::text).toList());
+                }
+                yield DataTable.of(rows);
+            }
+            case DocString docString -> new DocString(docString.contentType(), resolver.text(docString.content()),
+                    docString.delimiter());
+            default -> block;
+        };
+    }
+
+    /** Whether a value of {@code tag} is written as a placeholder or expression, read when its policy runs. */
+    private static boolean hasDynamicValues(Tag tag) {
+        return tag.attributes().values().stream().anyMatch(TreeBuilder::dynamic);
+    }
+
+    private static boolean dynamic(Object value) {
+        return switch (value) {
+            case String text -> !ValueSyntax.DEFAULT.find(text).isEmpty();
+            case List<?> list -> list.stream().anyMatch(item -> item != null && dynamic(item));
+            case Map<?, ?> map -> map.values().stream().anyMatch(item -> item != null && dynamic(item));
+            default -> false;
+        };
+    }
+
+    /** {@code tag} with the values written as placeholders or expressions read through {@code resolver}. */
+    private static Tag resolved(Tag tag, Resolver resolver) {
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        tag.attributes().forEach((name, value) -> attributes.put(name, resolvedValue(value, resolver)));
+        return new Tag(tag.name(), attributes, tag.line(), tag.column());
+    }
+
+    private static Object resolvedValue(Object value, Resolver resolver) {
+        return switch (value) {
+            case String text when !ValueSyntax.DEFAULT.find(text).isEmpty() ->
+                    Objects.requireNonNull(resolver.value(text), text);
+            case List<?> list -> list.stream().map(item -> resolvedValue(Objects.requireNonNull(item), resolver))
+                    .toList();
+            case Map<?, ?> map -> {
+                Map<String, Object> resolved = new LinkedHashMap<>();
+                map.forEach((key, item) -> resolved.put(String.valueOf(key),
+                        resolvedValue(Objects.requireNonNull(item), resolver)));
+                yield resolved;
+            }
+            default -> value;
+        };
+    }
+
+    private static List<Tag> concat(List<Tag> first, List<Tag> second) {
+        List<Tag> all = new ArrayList<>(first);
+        all.addAll(second);
+        return all;
+    }
+
+    /** A rule, as filters see it: its feature, itself, and their tags. */
+    private record RuleTarget(Feature feature, Rule evaluated, List<Tag> tags) implements QueryTarget {
+
+        @Override
+        public Optional<Rule> rule() {
+            return Optional.of(evaluated);
+        }
+
+        @Override
+        public Optional<Scenario> scenario() {
+            return Optional.empty();
+        }
+    }
+}

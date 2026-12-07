@@ -33,7 +33,7 @@ public final class ExtendedGherkinFormattingService extends AsyncDocumentFormatt
             @Override
             public void run() {
                 String formatted = ReadAction.compute(() -> {
-                    SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(text);
+                    SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(text, file.getProject());
                     CommonCodeStyleSettings.IndentOptions indentOptions = codeStyle.getIndentOptionsByFile(file);
                     String indent = indentOptions.USE_TAB_CHARACTER
                             ? "\t"

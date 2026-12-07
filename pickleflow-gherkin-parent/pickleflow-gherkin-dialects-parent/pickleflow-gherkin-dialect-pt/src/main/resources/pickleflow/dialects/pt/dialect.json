@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "dialects": [
+    {
+      "code": "pt",
+      "name": "Portuguese",
+      "nativeName": "português",
+      "aliases": ["portugues", "portuguese", "português"],
+      "keywords": {
+        "feature": ["Funcionalidade", "Característica", "Caracteristica", "Necessidade do Negócio", "Necessidade do Negocio"],
+        "rule": ["Regra"],
+        "background": ["Contexto", "Cenário de Fundo", "Cenario de Fundo", "Fundo"],
+        "scenario": ["Cenário", "Cenario", "Exemplo"],
+        "scenarioOutline": ["Esquema do Cenário", "Esquema do Cenario", "Delineação do Cenário", "Delineacao do Cenario"],
+        "examples": ["Exemplos", "Cenários", "Cenarios"],
+        "given": ["Dado", "Dada", "Dados", "Dadas"],
+        "when": ["Quando"],
+        "then": ["Então", "Entao"],
+        "and": ["E"],
+        "but": ["Mas"]
+      }
+    }
+  ]
+}

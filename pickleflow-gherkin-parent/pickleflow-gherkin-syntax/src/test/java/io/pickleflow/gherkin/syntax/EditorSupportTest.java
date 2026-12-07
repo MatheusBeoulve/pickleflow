@@ -1,7 +1,6 @@
 package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.StepKeyword;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
@@ -51,7 +50,7 @@ class EditorSupportTest {
     }
 
     /** Portuguese and Spanish are opt-in; these tests use them. */
-    private static final GherkinLanguage LANGUAGE = GherkinLanguage.builder().dialects(GherkinDialects.builtIn())
+    private static final GherkinLanguage LANGUAGE = GherkinLanguage.builder().dialects(TestDialects.all())
             .tagTypes(List.of(TagTypes.of(Owner.class), TagTypes.of(Lock.class), TagTypes.of(Timeout.class))).build();
 
     private static List<String> marked(String text, List<Diagnostic> diagnostics) {
@@ -415,7 +414,7 @@ class EditorSupportTest {
         }
 
         private final GherkinLanguage richLanguage = GherkinLanguage.builder()
-                .dialects(GherkinDialects.builtIn())
+                .dialects(TestDialects.all())
                 .docStringTypes(List.of("json", "sql", "xml"))
                 .variable("gateway.url", "Payment gateway URL")
                 .tagTypes(List.of(

@@ -1,5 +1,6 @@
 package io.pickleflow.gherkin.parser;
 
+import io.pickleflow.gherkin.TestDialects;
 import io.pickleflow.gherkin.api.GherkinSyntaxException;
 import io.pickleflow.gherkin.model.Comment;
 import io.pickleflow.gherkin.model.Examples;
@@ -11,6 +12,8 @@ import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
+import io.pickleflow.gherkin.syntax.SyntaxTree;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 
@@ -220,6 +223,25 @@ public class GherkinParserTest {
         });
     }
 
+    @Test
+    void assemblesATreeAlreadyParsedAsItReadsTheText() {
+        SyntaxTree tree = new GherkinSyntaxParser(DIALECTS).parse(CHECKOUT);
+
+        assertThat(GherkinParser.features(tree, URI.create("inline:checkout")))
+                .isEqualTo(parser.read(CHECKOUT, URI.create("inline:checkout")));
+    }
+
+    @Test
+    void refusesATreeWithSyntaxErrorsWithEveryOne() {
+        SyntaxTree tree = new GherkinSyntaxParser(DIALECTS)
+                .parse("Feature: F\n  Scenario: S\n    Given a\n      | a | b |\n      | c |\n    loose words\n");
+
+        assertThatThrownBy(() -> GherkinParser.features(tree, null))
+                .isInstanceOfSatisfying(GherkinSyntaxException.class, e -> assertThat(e.issues())
+                        .extracting(GherkinSyntaxException.Issue::code)
+                        .containsExactly("ROW_WIDTH", "UNEXPECTED_TEXT"));
+    }
+
     private void fails(String text, int line) {
         assertThatThrownBy(() -> parser.read(text, null))
                 .isInstanceOfSatisfying(GherkinSyntaxException.class, e -> assertThat(e.line()).as(text).isEqualTo(line));
@@ -267,7 +289,7 @@ public class GherkinParserTest {
 
         assertThatThrownBy(() -> new GherkinParser().read(portuguese))
                 .isInstanceOfSatisfying(GherkinSyntaxException.class, e -> assertThat(e.line()).isEqualTo(1));
-        assertThat(new GherkinParser(GherkinDialects.builtIn()).read(portuguese))
+        assertThat(new GherkinParser(TestDialects.all()).read(portuguese))
                 .singleElement().extracting(Feature::language, Feature::name)
                 .containsExactly("pt", "Pagamento");
     }

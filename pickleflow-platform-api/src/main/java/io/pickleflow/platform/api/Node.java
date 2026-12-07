@@ -10,9 +10,11 @@ import java.util.List;
  *   <li>When it declares {@link #constraints()} and no ancestor took any, take them together with those of all its
  *       descendants, at once and in an order that is the same for every node: one {@link Lock} per resource, for
  *       {@link Lock.Access#WRITE WRITE} if any of them writes it, else for {@link Lock.Access#READ READ}, and one
- *       {@link Permit} per pool. Its descendants take none, and the children of every container in its subtree run
- *       one after another, whatever their {@link Container#parallelism() parallelism}. So a node never waits for a
- *       constraint while an ancestor holds one, and no two nodes wait for each other.</li>
+ *       {@link Permit} per pool. Its descendants take none. When what it took is only {@code READ} locks, the
+ *       containers in its subtree run their children as their {@link Container#parallelism() parallelism} says, the
+ *       readers sharing the locks; otherwise (a {@code WRITE} lock or a permit) they run them one after another,
+ *       whatever their parallelism. So a node never waits for a constraint while an ancestor holds one, and no two
+ *       nodes wait for each other.</li>
  *   <li>Run its {@link #policies()}, outermost first, in the parent's lifetime, or for the root the one given to
  *       {@link Engine#run}. A policy decides when, whether and how many times the node runs: each
  *       {@link Execution#proceed()} it calls starts a new attempt, and returning without proceeding ends the node

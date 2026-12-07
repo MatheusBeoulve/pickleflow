@@ -1,6 +1,7 @@
 package io.pickleflow.gherkin.edit;
 
 import io.pickleflow.gherkin.DefaultGherkin;
+import io.pickleflow.gherkin.TestDialects;
 import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.model.Background;
 import io.pickleflow.gherkin.model.DataTable;
@@ -12,7 +13,6 @@ import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagType;
@@ -375,7 +375,7 @@ class GherkinDocumentTest {
     @Test
     void addsAndRemovesFeaturesAndHandlesDialects() {
         Gherkin gherkin = DefaultGherkin.builder()
-                .dialects(GherkinDialects.builtIn())
+                .dialects(TestDialects.all())
                 .build();
 
         GherkinDocument doc = GherkinDocument.parse("", gherkin)

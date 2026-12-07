@@ -73,7 +73,7 @@ class PortableBuilderTest {
     @Test
     void toBuilderStartsFromTheInstancesParts() {
         GherkinVocabulary vocabulary = GherkinVocabulary.builder()
-                .dialects(GherkinDialects.builtIn())
+                .dialects(TestDialects.all())
                 .build();
         DefaultGherkin gherkin = DefaultGherkin.builder()
                 .vocabulary(vocabulary)
@@ -83,7 +83,7 @@ class PortableBuilderTest {
 
         assertThat(gherkin.vocabulary()).isEqualTo(vocabulary);
         assertThat(derived.vocabulary()).isEqualTo(vocabulary);
-        assertThat(derived.dialects()).isEqualTo(GherkinDialects.builtIn());
+        assertThat(derived.dialects()).isEqualTo(TestDialects.all());
         assertThat(derived.parse(TEXT, null)).isEqualTo(gherkin.parse(TEXT, null));
         Feature resolved = derived.interpolator().resolve(
                 derived.expand(derived.parse(TEXT, null).get(0)),
@@ -99,7 +99,7 @@ class PortableBuilderTest {
                 .placeholderDefault("|")
                 .build();
         GherkinVocabulary vocabulary = GherkinVocabulary.builder()
-                .dialects(GherkinDialects.builtIn())
+                .dialects(TestDialects.all())
                 .valueSyntax(mustache)
                 .build();
         Gherkin gherkin = DefaultGherkin.builder()
@@ -114,7 +114,7 @@ class PortableBuilderTest {
                 """;
         Feature parsed = gherkin.parse(portuguese, null).get(0);
 
-        assertThat(gherkin.dialects()).isEqualTo(GherkinDialects.builtIn());
+        assertThat(gherkin.dialects()).isEqualTo(TestDialects.all());
         assertThat(parsed.language()).isEqualTo("pt");
         Feature resolved = gherkin.interpolator().resolve(parsed, context(Map.of(), Map.of(), false));
         assertThat(resolved.scenarios().get(0).name()).isEqualTo("Paga cartão");

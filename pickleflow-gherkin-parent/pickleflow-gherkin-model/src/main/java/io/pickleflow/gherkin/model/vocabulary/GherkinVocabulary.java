@@ -130,8 +130,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
     }
 
     /**
-     * @return English only ({@link GherkinDialects#standard()}; other dialects are opt-in, such as
-     *         {@link GherkinDialects#builtIn()}), no tag types, no step/parameter types, no DocString types,
+     * @return English only ({@link GherkinDialects#standard()}, the only built-in
+     *         dialect), no tag types, no step/parameter types, no DocString types,
      *         {@link ValueSyntax#DEFAULT} and no variables
      */
     public static GherkinVocabulary standard() {

@@ -7,6 +7,7 @@ plugins {
 val pickleflowGherkinJars = rootProject.extra["pickleflowGherkinJars"] as FileCollection
 val pickleflowAnnotationJars = rootProject.extra["pickleflowAnnotationJars"] as FileCollection
 val pickleflowItApiJars = rootProject.extra["pickleflowItApiJars"] as FileCollection
+val pickleflowDialectDataJars = rootProject.extra["pickleflowDialectDataJars"] as FileCollection
 val pickleflowItFixturesDir = rootProject.extra["pickleflowItFixturesDir"] as File
 val pickleflowExecutionItDir = rootProject.extra["pickleflowExecutionItDir"] as File
 
@@ -70,7 +71,7 @@ intellijPlatformTesting.testIde.register("integrationTest") {
         classpath += integrationTestSourceSet.runtimeClasspath
         systemProperty(
             "pickleflow.api.jars",
-            (pickleflowGherkinJars + pickleflowAnnotationJars + pickleflowItApiJars)
+            (pickleflowGherkinJars + pickleflowAnnotationJars + pickleflowItApiJars + pickleflowDialectDataJars)
                 .files.joinToString(File.pathSeparator) { it.absolutePath }
         )
         systemProperty("pickleflow.execution.it.dir", pickleflowExecutionItDir.absolutePath)

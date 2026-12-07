@@ -80,7 +80,7 @@ class PickleFlowProcessorTest {
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).isEmpty();
         assertThat(compilation.success()).isTrue();
-        assertThat(compilation.generated()).containsExactly("features.shop.CartSpecification",
+        assertThat(compilation.generated()).containsExactly(compilation.specification(),
                 "shop.CartSteps__PickleFlow");
         List<Event> events = new ArrayList<>();
         Result result = compilation.run(Map.of(), events);
@@ -149,7 +149,7 @@ class PickleFlowProcessorTest {
         assertThat(row.children()).allMatch(Leaf.class::isInstance);
         assertThat(Files.readString(compilation.classes().resolve(
                 "META-INF/services/io.pickleflow.platform.api.ExecutableSpecification")))
-                .isEqualTo("features.shop.CartSpecification\n");
+                .isEqualTo(compilation.specification() + "\n");
     }
 
     @Test
@@ -437,7 +437,7 @@ class PickleFlowProcessorTest {
                 .compile();
 
         assertThat(compilation.success()).isTrue();
-        assertThat(compilation.generated()).containsExactly("my_flows.CheckOutSpecification",
+        assertThat(compilation.generated()).containsExactly(compilation.specification(),
                 "shop.CartSteps__PickleFlow");
         Container feature = (Container) compilation.plan().children().get(0);
         assertThat(feature.descriptor().id()).isEqualTo("my-flows/check-out.feature:1");
@@ -454,8 +454,10 @@ class PickleFlowProcessorTest {
                 .compile();
 
         assertThat(compilation.success()).isTrue();
-        assertThat(compilation.generated()).containsExactly("features.a.CartSpecification",
+        assertThat(compilation.generated()).containsExactly(compilation.specification(),
                 "shop.CartSteps__PickleFlow");
+        assertThat(compilation.plan().children()).extracting(node -> node.descriptor().id())
+                .as("only the location's features").containsExactly("features/a/cart.feature:1");
     }
 
     @Test
@@ -492,7 +494,7 @@ class PickleFlowProcessorTest {
                 .feature("features/clock.feature", "Feature: Clock\n  Scenario: Noon\n    Given the time is 12:30\n")
                 .compile();
 
-        assertThat(compilation.generatedSource("features.ClockSpecification")).contains("return List.of();");
+        assertThat(compilation.launcher(Map.of(), new ArrayList<>()).glue()).isEmpty();
         Result result = compilation.run(Map.of(), new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
@@ -589,7 +591,8 @@ class PickleFlowProcessorTest {
     }
 
     @Test
-    void builtInNonEnglishDialectsCompileAndRun() {
+    void featuresInTheDialectsOfTheClassPathsDialectJarsCompileAndRun() {
+        // the test class path holds pickleflow-gherkin-dialect-pt and -es, as a project adding them does
         Compilation compilation = new Compilation(directory)
                 .source("shop.CartSteps", CART_STEPS)
                 .feature("features/pt.feature", """
@@ -613,6 +616,21 @@ class PickleFlowProcessorTest {
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("cart 1", "add te 2", "total 2", "cart 2", "add cafe 3", "total 3");
+    }
+
+    @Test
+    void aLanguageNoDialectJarHoldsIsAnError() {
+        Compilation compilation = new Compilation(directory)
+                .source("shop.CartSteps", CART_STEPS)
+                .feature("features/fr.feature", """
+                        # language: fr
+                        Fonctionnalité: Panier
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).anySatisfy(message ->
+                assertThat(message).contains("features/fr.feature:1:", "UNKNOWN_LANGUAGE"));
     }
 
     @Test

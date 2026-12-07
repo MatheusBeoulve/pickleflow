@@ -1,6 +1,7 @@
 package io.pickleflow.gherkin.edit;
 
 import io.pickleflow.gherkin.DefaultGherkin;
+import io.pickleflow.gherkin.TestDialects;
 import io.pickleflow.gherkin.model.DocString;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.GherkinException;
@@ -9,7 +10,6 @@ import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -419,7 +419,7 @@ class GherkinDocumentEditsTest {
             assertThat(GherkinDocument.parse("Feature: A\n  Scenario: S\n    Given a\n").addFeature(extended).text())
                     .endsWith("\n\n# extended: true\n@Retry(2)\nFeature: Ext\n\n  Scenario: S\n    Given x\n");
             String portuguese = "# language: pt\nFuncionalidade: A\n  Cenário: S\n    Dado a\n";
-            GherkinDocument mixed = GherkinDocument.parse(portuguese, GherkinDialects.builtIn()).addFeature(english);
+            GherkinDocument mixed = GherkinDocument.parse(portuguese, TestDialects.all()).addFeature(english);
             assertThat(mixed.text()).isEqualTo(portuguese
                     + "\n# language: en\nFeature: New\n\n  Scenario: S\n    Given x\n");
             assertThat(mixed.errors()).isEmpty();

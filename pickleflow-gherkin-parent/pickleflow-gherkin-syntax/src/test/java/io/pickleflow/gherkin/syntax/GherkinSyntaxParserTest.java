@@ -1,7 +1,6 @@
 package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 
@@ -12,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class GherkinSyntaxParserTest {
 
-    private final GherkinSyntaxParser parser = new GherkinSyntaxParser(GherkinDialects.builtIn());
+    private final GherkinSyntaxParser parser = new GherkinSyntaxParser(TestDialects.all());
 
     @Test
     void buildsTheTreeOfAValidText() {
@@ -152,7 +151,7 @@ class GherkinSyntaxParserTest {
                 Funcionalidade: Dois
                 """);
         List<SyntaxNode> features = tree.root().nodes(NodeKind.FEATURE);
-        assertThat(features).extracting(tree::dialect).containsExactly(GherkinDialect.SPANISH, GherkinDialect.PORTUGUESE);
+        assertThat(features).extracting(tree::dialect).containsExactly(TestDialects.SPANISH, TestDialects.PORTUGUESE);
         assertThat(features).extracting(tree::extended).containsExactly(true, true);
     }
 

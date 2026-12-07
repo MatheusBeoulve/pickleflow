@@ -9,7 +9,7 @@ import java.util.Objects;
  * @param descriptor     what the node is
  * @param parallelism    how many children run at once: {@code 1} for one after another in declaration order,
  *                       {@code 0} for as many as the runtime decides, or at most that many; one after another, whatever
- *                       it says, in the subtree of a node holding constraints (see {@link Node})
+ *                       it says, in the subtree of a node holding a write lock or a permit (see {@link Node})
  * @param onChildFailure what a failing child does to the rest and to this node
  * @param policies       what wraps it from outside, outermost first
  * @param arounds        what wraps its children from inside its lifetime, outermost first

@@ -14,6 +14,6 @@ public final class ExtendedGherkinSyntaxHighlighterFactory extends SyntaxHighlig
 
     @Override
     public @NotNull SyntaxHighlighter getSyntaxHighlighter(@Nullable Project project, @Nullable VirtualFile virtualFile) {
-        return new ExtendedGherkinSyntaxHighlighter();
+        return new ExtendedGherkinSyntaxHighlighter(ExtendedGherkinDialects.of(project));
     }
 }

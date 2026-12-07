@@ -14,8 +14,9 @@
     <packaging>jar</packaging>
 
     <name>PickleFlow Processor</name>
-    <description>The annotation processor generating an executable specification per feature file, bound to the glue it
-        finds in the compilation.</description>
+    <description>The annotation processor generating a compilation's executable specification: where its features are
+        and the glue they bind to, which the runtime reads when a run starts; it checks the features as they will
+        bind.</description>
 
     <properties>
         <javac.lint>all,-processing,-requires-automatic</javac.lint>
@@ -49,7 +50,18 @@
         </dependency>
         <dependency>
             <groupId>io.pickleflow</groupId>
+            <!-- binds the features when compiling as the runtime binds them when they run -->
             <artifactId>pickleflow-runtime</artifactId>
+        </dependency>
+        <dependency>
+            <!-- dialect jars on the class path of the compilations the tests make -->
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin-dialect-es</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.pickleflow.gherkin</groupId>
+            <artifactId>pickleflow-gherkin-dialect-pt</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

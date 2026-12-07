@@ -16,7 +16,6 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * How the processor fits the build tools: features edited without recompiling, Gradle's and IntelliJ's layouts, and
@@ -53,7 +52,7 @@ class BuildToolsTest {
     }
 
     @Test
-    void aFeatureEditedSinceCompilingFailsTheRunInsteadOfRunningAsItWas() throws IOException {
+    void aFeatureEditedSinceCompilingRunsAsItIsNow() throws IOException {
         Compilation compilation = new Compilation(directory)
                 .source("shop.Steps", STEPS)
                 .feature("features/shop.feature", FEATURE)
@@ -65,10 +64,10 @@ class BuildToolsTest {
         Files.writeString(compilation.classes().resolve("features/shop.feature"),
                 FEATURE + "\n  Scenario: Sell\n    Given a step\n", StandardCharsets.UTF_8);
 
-        assertThatThrownBy(compilation::plan)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("classpath:features/shop.feature has changed since PickleFlow generated its specification "
-                        + "from it: compile again, such as with a clean build, so that it runs as it is now");
+        Calls.take();
+
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).as("both scenarios, the one added since compiling too").containsExactly("step", "step");
     }
 
     @Test
@@ -88,7 +87,7 @@ class BuildToolsTest {
     }
 
     @Test
-    void aFeatureTheRunCannotReadIsNotChecked() throws IOException {
+    void aFeatureDeletedSinceCompilingNoLongerRuns() throws IOException {
         Compilation compilation = new Compilation(directory)
                 .source("shop.Steps", STEPS)
                 .feature("features/shop.feature", FEATURE)
@@ -97,7 +96,7 @@ class BuildToolsTest {
         Files.delete(compilation.classes().resolve("features/shop.feature"));
 
         assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
-        assertThat(Calls.take()).containsExactly("step");
+        assertThat(Calls.take()).isEmpty();
     }
 
     @Test
@@ -109,9 +108,8 @@ class BuildToolsTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.generated()).contains("features.ShopSpecification");
-        assertThat(compilation.generatedSource("features.ShopSpecification"))
-                .contains("URI.create(\"classpath:features/shop.feature\")");
+        assertThat(compilation.generatedSource(compilation.specification()))
+                .contains("new FeatureLocation.Classpath(\"\", List.of(\"features/shop.feature\"))");
         assertThat(FeatureFiles.gradleResources(Path.of("/work/shop/build/classes/kotlin/main")))
                 .isEqualTo(Path.of("/work/shop/src/main/resources"));
         assertThat(FeatureFiles.gradleResources(Path.of("/work/shop/target/test-classes"))).isNull();
@@ -127,9 +125,8 @@ class BuildToolsTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.generated()).contains("features.ShopSpecification");
-        assertThat(compilation.generatedSource("features.ShopSpecification"))
-                .contains("URI.create(\"classpath:features/shop.feature\")");
+        assertThat(compilation.generatedSource(compilation.specification()))
+                .contains("new FeatureLocation.Classpath(\"features\", List.of(\"features/shop.feature\"))");
     }
 
     @Test

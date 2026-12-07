@@ -13,9 +13,9 @@ import java.util.Objects;
  * Immutable specification of a Gherkin spoken language dialect (keywords for Feature, Rule,
  * Background, Scenario, Scenario Outline, Examples, and Given/When/Then/And/But/* steps).
  *
- * <p>{@link #ENGLISH}, {@link #SPANISH} and {@link #PORTUGUESE} are built in, and English is the default. Dialects
- * are given to a {@link GherkinDialects} set ({@link GherkinDialects#builtIn()} holds the three), which the parser
- * and writer read keywords from. A project adds its own by building a {@link GherkinDialects} set that holds them.</p>
+ * <p>{@link #ENGLISH} is the only built-in dialect, and the default. Others are data, such as the dialect jars a
+ * project puts on its class path; dialects are given to a {@link GherkinDialects} set, which the parser and writer read
+ * keywords from.</p>
  *
  * <p>Keywords keep the order they are declared in. The first of a kind (other than {@code *}) is its canonical
  * keyword, which the writer prints ({@link #defaultFeatureKeyword()}, ...); the parser matches every keyword, the
@@ -162,38 +162,6 @@ public record GherkinDialect(
             .thenKeywords("Then")
             .andKeywords("And")
             .butKeywords("But")
-            .build();
-
-    /** Spanish ({@code # language: es}). */
-    public static final GherkinDialect SPANISH = builder("es", "Spanish", "español")
-            .featureKeywords("Característica", "Caracteristica", "Necesidad del negocio", "Requisito")
-            .ruleKeywords("Regla")
-            .backgroundKeywords("Antecedentes", "Contexto")
-            .scenarioKeywords("Escenario", "Ejemplo")
-            .scenarioOutlineKeywords("Esquema del escenario")
-            .examplesKeywords("Ejemplos", "Escenarios")
-            .givenKeywords("Dado", "Dada", "Dados", "Dadas")
-            .whenKeywords("Cuando")
-            .thenKeywords("Entonces")
-            .andKeywords("Y", "E")
-            .butKeywords("Pero")
-            .build();
-
-    /** Portuguese ({@code # language: pt}). */
-    public static final GherkinDialect PORTUGUESE = builder("pt", "Portuguese", "português")
-            .featureKeywords("Funcionalidade", "Característica", "Caracteristica", "Necessidade do Negócio",
-                    "Necessidade do Negocio")
-            .ruleKeywords("Regra")
-            .backgroundKeywords("Contexto", "Cenário de Fundo", "Cenario de Fundo", "Fundo")
-            .scenarioKeywords("Cenário", "Cenario", "Exemplo")
-            .scenarioOutlineKeywords("Esquema do Cenário", "Esquema do Cenario", "Delineação do Cenário",
-                    "Delineacao do Cenario")
-            .examplesKeywords("Exemplos", "Cenários", "Cenarios")
-            .givenKeywords("Dado", "Dada", "Dados", "Dadas")
-            .whenKeywords("Quando")
-            .thenKeywords("Então", "Entao")
-            .andKeywords("E")
-            .butKeywords("Mas")
             .build();
 
     // ── Builder ─────────────────────────────────────────────────────────────

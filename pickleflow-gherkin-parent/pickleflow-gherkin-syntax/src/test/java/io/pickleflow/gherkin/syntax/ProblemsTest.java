@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -18,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Every syntax problem a tool can act on: its code, the text its range marks, its arguments and related range. */
 class ProblemsTest {
 
-    private static final GherkinSyntaxParser PARSER = new GherkinSyntaxParser(GherkinDialects.builtIn());
+    private static final GherkinSyntaxParser PARSER = new GherkinSyntaxParser(TestDialects.all());
 
     /**
      * A text with one problem.

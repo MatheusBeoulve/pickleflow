@@ -5,6 +5,7 @@ plugins {
 }
 
 val pickleflowGherkinJars = rootProject.extra["pickleflowGherkinJars"] as FileCollection
+val pickleflowDialectJars = rootProject.extra["pickleflowDialectJars"] as FileCollection
 
 sourceSets {
     create("integrationTest") {
@@ -27,6 +28,9 @@ dependencies {
     }
 
     implementation(pickleflowGherkinJars)
+    implementation(pickleflowDialectJars)
+    implementation("jakarta.json:jakarta.json-api:2.1.3")
+    runtimeOnly("org.eclipse.parsson:parsson:1.1.7")
     implementation("org.jspecify:jspecify:1.0.1")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")

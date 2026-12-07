@@ -98,8 +98,8 @@ public final class GherkinLanguage {
     }
 
     /**
-     * @return English only ({@link GherkinDialects#standard()}; other dialects are opt-in, such as
-     *         {@link GherkinDialects#builtIn()}), no DocString language, no tag type, and the default value syntax
+     * @return English only ({@link GherkinDialects#standard()}, the only built-in
+     *         dialect), no DocString language, no tag type, and the default value syntax
      */
     public static GherkinLanguage standard() {
         return STANDARD;

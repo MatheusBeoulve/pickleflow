@@ -376,7 +376,17 @@ Either kind can also be turned off, such as expressions for projects that only w
 
 ## Localized dialects
 
-`# language:` selects the language of the keywords. English, Spanish and Portuguese are built in, and any tag schema can define translated tag aliases (such as `@Reintentar` and `@TentarNovamente` for `@Retry`).
+`# language:` selects the language of the keywords. English is built in; every other dialect is data a jar on the class path carries, such as `pickleflow-gherkin-dialect-es` and `pickleflow-gherkin-dialect-pt`, which the processor, the runtime and the IntelliJ plugin find by the code the header names. Any tag schema can define translated tag aliases (such as `@Reintentar` and `@TentarNovamente` for `@Retry`).
+
+```xml
+<dependency>
+    <groupId>io.pickleflow.gherkin</groupId>
+    <artifactId>pickleflow-gherkin-dialect-pt</artifactId>
+    <scope>test</scope>
+</dependency>
+```
+
+A dialect jar holds one file, `pickleflow/dialects/<code>/dialect.json` (a regional code such as `pt-BR` writes its directory `pt_br`), in the vocabulary format: a project can add a dialect of its own the same way.
 
 ```gherkin
 # extended: true

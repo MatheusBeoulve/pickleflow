@@ -4,7 +4,8 @@ import java.util.Objects;
 
 /**
  * A lock on a named resource: nodes reading it run side by side, a node writing it runs alone. The node taking it
- * takes its descendants' constraints with it, and they run one after another (see {@link Node}).
+ * takes its descendants' constraints with it; they run one after another under a writer, and side by side under a node
+ * holding only read locks (see {@link Node}).
  *
  * @param resource the resource's name, non-blank
  * @param access   whether the node reads or writes it

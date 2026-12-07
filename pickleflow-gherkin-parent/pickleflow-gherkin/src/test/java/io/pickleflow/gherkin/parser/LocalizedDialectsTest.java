@@ -1,13 +1,13 @@
 package io.pickleflow.gherkin.parser;
 
 import io.pickleflow.gherkin.DefaultGherkin;
+import io.pickleflow.gherkin.TestDialects;
 import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.api.GherkinSyntaxException;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class LocalizedDialectsTest {
 
-    private static final Gherkin BUILT_IN = DefaultGherkin.builder().dialects(GherkinDialects.builtIn()).build();
+    private static final Gherkin BUILT_IN = DefaultGherkin.builder().dialects(TestDialects.all()).build();
 
     @Test
     void readsOnlyEnglishByDefault() {

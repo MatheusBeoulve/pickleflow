@@ -2,7 +2,7 @@ package io.pickleflow.gherkin.model.vocabulary;
 
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.pickleflow.gherkin.model.dialect.TestDialects;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
@@ -53,7 +53,7 @@ class VocabulariesTest {
             .withWhere("@Env(\"prod\")");
 
     private static final GherkinVocabulary VOCABULARY = GherkinVocabulary.builder()
-            .dialects(GherkinDialects.builtIn().with(GherkinDialect.builder("tlh", "Klingon", "tlhIngan")
+            .dialects(TestDialects.all().with(GherkinDialect.builder("tlh", "Klingon", "tlhIngan")
                     .featureKeywords("Qap").scenarioKeywords("lut").givenKeywords("ghu'").build(), "klingon"))
             .tagType(RETRY).tagType(ISSUE)
             .stepType(GIVEN_CART).stepType(WHEN_PAY)

@@ -4,6 +4,7 @@ import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.roots.ProjectRootModificationTracker;
 import com.intellij.openapi.project.ProjectUtil;
 import com.intellij.openapi.util.SimpleModificationTracker;
 import com.intellij.openapi.util.io.FileUtil;
@@ -50,7 +51,6 @@ public final class ExtendedGherkinLanguageService implements Disposable {
             @NotNull Function<String, @Nullable PsiElement> stepResolver,
             @NotNull Function<String, @Nullable PsiElement> tagResolver) {}
 
-    private static final GherkinSyntaxParser SYNTAX_PARSER = new GherkinSyntaxParser(GherkinDialects.builtIn());
     private static final Logger LOG = Logger.getInstance(ExtendedGherkinLanguageService.class);
 
     private final Project project;
@@ -74,15 +74,18 @@ public final class ExtendedGherkinLanguageService implements Disposable {
 
     /**
      * Parses Gherkin syntax without loading project glue contributors (safe for syntax-only features such as folding
-     * and structure view).
+     * and structure view), in the project's dialects.
+     *
+     * @param project the project the text is of, or {@code null} for English only
      */
-    public static @NotNull SyntaxTree parseSyntaxOnly(@NotNull CharSequence text) {
-        return SYNTAX_PARSER.parse(text);
+    public static @NotNull SyntaxTree parseSyntaxOnly(@NotNull CharSequence text, @Nullable Project project) {
+        return new GherkinSyntaxParser(ExtendedGherkinDialects.of(project)).parse(text);
     }
 
     public static @NotNull SyntaxTree parseSyntaxOnly(@NotNull PsiFile file) {
-        return CachedValuesManager.getCachedValue(file, () ->
-                CachedValueProvider.Result.create(SYNTAX_PARSER.parse(file.getText()), file));
+        return CachedValuesManager.getCachedValue(file, () -> CachedValueProvider.Result.create(
+                parseSyntaxOnly(file.getText(), file.getProject()), file,
+                ProjectRootModificationTracker.getInstance(file.getProject())));
     }
 
     public @NotNull DocStringLanguages docStringLanguages() {
@@ -197,10 +200,10 @@ public final class ExtendedGherkinLanguageService implements Disposable {
         GherkinVocabulary vocabulary = GherkinVocabulary.merge(
                         snapshots.stream().map(GherkinGlueSnapshot::vocabulary).toList())
                 .toBuilder()
-                .dialects(GherkinDialects.builtIn())
+                .dialects(ExtendedGherkinDialects.of(project))
                 .build();
         GherkinLanguage language = tagPolicy().applyTo(GherkinLanguage.builder()
-                        .dialects(GherkinDialects.builtIn())
+                        .dialects(vocabulary.dialects())
                         .vocabulary(vocabulary)
                         .docStringLanguages(docStringLanguages))
                 .build();

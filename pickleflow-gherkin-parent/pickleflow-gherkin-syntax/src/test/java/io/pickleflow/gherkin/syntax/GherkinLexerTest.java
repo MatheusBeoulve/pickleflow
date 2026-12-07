@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class GherkinLexerTest {
 
-    private static final GherkinDialects DIALECTS = GherkinDialects.builtIn();
+    private static final GherkinDialects DIALECTS = TestDialects.all();
 
     static Stream<String> texts() {
         return Stream.of(
@@ -115,7 +115,7 @@ class GherkinLexerTest {
                 keywordDialects.add(lexer.dialect());
             }
         }
-        assertThat(keywordDialects).containsExactly(GherkinDialect.PORTUGUESE, GherkinDialect.PORTUGUESE);
+        assertThat(keywordDialects).containsExactly(TestDialects.PORTUGUESE, TestDialects.PORTUGUESE);
     }
 
     @Test

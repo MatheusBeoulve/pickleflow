@@ -2,7 +2,6 @@ package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GherkinFormatterTest {
 
-    private static final GherkinSyntaxParser PARSER = new GherkinSyntaxParser(GherkinDialects.builtIn());
+    private static final GherkinSyntaxParser PARSER = new GherkinSyntaxParser(TestDialects.all());
 
     @Test
     void textEditAppliesOutOfOrderAndRejectsOverlaps() {
@@ -121,7 +120,7 @@ class GherkinFormatterTest {
             }
         };
         GherkinLanguage language = GherkinLanguage.builder()
-                .dialects(GherkinDialects.builtIn())
+                .dialects(TestDialects.all())
                 .docStringLanguages(DocStringLanguages.of(List.of(json)))
                 .build();
         GherkinFormatter.Options options = GherkinFormatter.Options.preservingLineSeparator(raw)

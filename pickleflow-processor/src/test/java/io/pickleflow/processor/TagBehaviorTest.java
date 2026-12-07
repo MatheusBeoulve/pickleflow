@@ -460,7 +460,7 @@ class TagBehaviorTest {
         assertThat(compilation.success()).isFalse();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
                 .contains("features/shop.feature:2:", "@Owner is required on every feature", "[META_TAG_MISSING]");
-        assertThat(compilation.generated()).doesNotContain("features.ShopSpecification");
+        assertThat(compilation.generated()).noneMatch(name -> name.startsWith(SpecificationWriter.PACKAGE + "."));
     }
 
     @Test

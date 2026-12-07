@@ -1,7 +1,6 @@
 package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -16,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TreeSinkTest {
 
-    private final GherkinSyntaxParser parser = new GherkinSyntaxParser(GherkinDialects.builtIn());
+    private final GherkinSyntaxParser parser = new GherkinSyntaxParser(TestDialects.all());
 
     @Test
     void streamsEmptyAndTriviaOnlyInputs() {
@@ -133,7 +132,7 @@ class TreeSinkTest {
 
     @Test
     void forwardsLanguageSinkAndRejectsNullArguments() {
-        GherkinLanguage language = GherkinLanguage.builder().dialects(GherkinDialects.builtIn()).build();
+        GherkinLanguage language = GherkinLanguage.builder().dialects(TestDialects.all()).build();
         String text = "# language: pt\nFuncionalidade: Pix\n  Cenário: Envia\n    Dado saldo\n";
         MarkerSink sink = new MarkerSink(text);
         language.parse(text, sink);

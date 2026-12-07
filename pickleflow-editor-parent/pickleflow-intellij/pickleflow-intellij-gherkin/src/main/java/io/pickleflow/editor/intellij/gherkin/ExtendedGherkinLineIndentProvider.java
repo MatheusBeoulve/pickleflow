@@ -28,7 +28,8 @@ public final class ExtendedGherkinLineIndentProvider implements LineIndentProvid
         Document document = editor.getDocument();
         int clamped = Math.max(0, Math.min(offset, document.getTextLength()));
         int zeroBasedLine = document.getLineNumber(clamped);
-        SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(document.getCharsSequence());
+        SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(document.getCharsSequence(),
+                project);
 
         int oneBasedLine = zeroBasedLine + 1;
         int level;

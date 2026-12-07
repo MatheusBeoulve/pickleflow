@@ -3,6 +3,7 @@ package com.acme.shop;
 import com.acme.shop.support.SimpleExpressionEngine;
 import com.acme.shop.support.SimpleObjectContainer;
 import io.pickleflow.expression.api.ExpressionContext;
+import io.pickleflow.gherkin.jvm.ClasspathDialects;
 import io.pickleflow.gherkin.jvm.ClasspathVocabulary;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
@@ -44,12 +45,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 class SharedFixturesAlignmentTest {
+
+    /** The dialects of the dialect jars on the class path, which the localized fixtures are written in. */
+    private static final GherkinDialects DIALECTS = ClasspathDialects.find(Set.of("es", "pt"),
+            SharedFixturesAlignmentTest.class.getClassLoader()).dialects();
 
     private static final Pattern CODE_SUFFIX = Pattern.compile("\\[([A-Z0-9_]+)]\\s*$");
 
@@ -117,7 +123,7 @@ class SharedFixturesAlignmentTest {
         Assertions.assertThat(scan.problems()).isEmpty();
 
         GherkinLanguage syntax = GherkinLanguage.builder()
-                .dialects(GherkinDialects.builtIn())
+                .dialects(DIALECTS)
                 .tagTypes(scan.vocabulary().tagTypes())
                 .build();
         for (Map.Entry<String, String> entry : features.entrySet()) {
@@ -264,7 +270,7 @@ class SharedFixturesAlignmentTest {
 
         ClasspathVocabulary.Scan scan = ClasspathVocabulary.scan(List.of(compiled.classesDir()));
         GherkinLanguage syntax = GherkinLanguage.builder()
-                .dialects(GherkinDialects.builtIn())
+                .dialects(DIALECTS)
                 .tagTypes(scan.vocabulary().tagTypes())
                 .build();
         Assertions.assertThat(syntax.diagnostics(syntax.parse(invalidJsonText))).isEmpty();
@@ -381,7 +387,7 @@ class SharedFixturesAlignmentTest {
 
         ClasspathVocabulary.Scan scan = ClasspathVocabulary.scan(List.of(compiled.classesDir()));
         GherkinLanguage syntax = GherkinLanguage.builder()
-                .dialects(GherkinDialects.builtIn())
+                .dialects(DIALECTS)
                 .tagTypes(scan.vocabulary().tagTypes())
                 .build();
         List<String> syntaxCodes = syntax.diagnostics(syntax.parse(text)).stream()

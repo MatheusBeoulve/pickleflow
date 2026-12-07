@@ -9,11 +9,23 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Wraps {@link GherkinLexer} as an incremental IntelliJ {@link com.intellij.lexer.Lexer}.
+ * Wraps {@link GherkinLexer} as an incremental IntelliJ {@link com.intellij.lexer.Lexer}, in the dialects of a project.
  */
 public final class ExtendedGherkinLexerAdapter extends LexerBase {
 
-    private final GherkinLexer delegate = new GherkinLexer(GherkinDialects.builtIn());
+    private final GherkinLexer delegate;
+
+    /** A lexer of English, the only built-in dialect, as outside a project. */
+    public ExtendedGherkinLexerAdapter() {
+        this(GherkinDialects.standard());
+    }
+
+    /**
+     * @param dialects the dialects a {@code # language:} header may name, such as a project's
+     */
+    public ExtendedGherkinLexerAdapter(@NotNull GherkinDialects dialects) {
+        this.delegate = new GherkinLexer(dialects);
+    }
     private CharSequence buffer = "";
     private int endOffset;
 

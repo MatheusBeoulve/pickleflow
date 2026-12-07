@@ -1,8 +1,14 @@
 package io.pickleflow.runtime;
 
+import io.pickleflow.gherkin.jvm.ClasspathDialects;
+import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.GherkinException;
 import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.gherkin.parser.GherkinParser;
+import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
+import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
@@ -10,16 +16,20 @@ import io.pickleflow.platform.api.Engine;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.EventListener;
 import io.pickleflow.platform.api.ExecutableSpecification;
+import io.pickleflow.platform.api.Leaf;
 import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.Node;
+import io.pickleflow.platform.api.ObserverDefinition;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
-import io.pickleflow.platform.api.RunHooks;
 import io.pickleflow.platform.api.Status;
 import org.jspecify.annotations.Nullable;
 
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -34,10 +44,10 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * Assembles and runs a run: puts the selected features of the {@link ExecutableSpecification}s under a
- * {@link Descriptor.Kind#RUN RUN} node wrapped in the arounds of the {@link RunHooks}, registers their glue, opens the
- * run's lifetime, makes the hooks' observers from it, runs the tree with an {@link Engine}, and closes the lifetime
- * after the run's last event.
+ * Assembles and runs a run: reads the features of the {@link ExecutableSpecification}s where they are now, builds
+ * their execution trees from the glue of their compilations, puts the selected features under a
+ * {@link Descriptor.Kind#RUN RUN} node wrapped in the run arounds, registers the glue, opens the run's lifetime, makes
+ * the observers from it, runs the tree with an {@link Engine}, and closes the lifetime after the run's last event.
  *
  * <pre>{@code
  * Result result = Launcher.builder(engine, objects, resolvers)
@@ -48,10 +58,16 @@ import java.util.function.Predicate;
  *         .run();
  * }</pre>
  *
+ * <p>A feature file is read in the dialect its {@code # language:} header names, from the dialect jars on the class
+ * path that loaded its specification; English is built in. A file that cannot be read or bound, such as one edited
+ * since compiling into a step matching two definitions, runs as a node failing with why.</p>
+ *
  * <p>A launcher runs its plan each time {@link #run()} is called; an {@link ObjectContainer} accepts glue only before
  * its first lifetime, so a launcher over one container runs once.</p>
  */
 public final class Launcher {
+
+    private static final System.Logger LOG = System.getLogger(Launcher.class.getName());
 
     /** The {@link Descriptor#id() id} of the run's node. */
     public static final String RUN_ID = "run";
@@ -71,44 +87,135 @@ public final class Launcher {
         this.resolvers = builder.resolvers;
         this.scope = builder.scope;
         Set<Class<?>> glue = new LinkedHashSet<>(builder.glue);
-        // a hook reaching several compilations is the same instance in each: it runs once
-        Map<Middleware, Integer> hookArounds = new LinkedHashMap<>();
-        Map<Function<Lifetime, EventListener>, Integer> hookObservers = new LinkedHashMap<>();
-        for (RunHooks hooks : builder.hooks) {
-            glue.addAll(hooks.glue());
-            for (RunHooks.Ordered<Middleware> around : hooks.arounds()) {
-                hookArounds.putIfAbsent(around.value(), around.order());
-            }
-            for (RunHooks.Ordered<Function<Lifetime, EventListener>> observer : hooks.observers()) {
-                hookObservers.putIfAbsent(observer.value(), observer.order());
+        // a run hook reaching several compilations is the same instance in each: it runs once
+        Map<Middleware, Integer> runArounds = new LinkedHashMap<>();
+        Map<Function<Lifetime, EventListener>, Integer> runObservers = new LinkedHashMap<>();
+        List<Node> features = new ArrayList<>();
+        for (Node feature : builder.features) {
+            Node selected = select(feature, builder.selection);
+            if (selected != null) {
+                features.add(selected);
             }
         }
-        List<Middleware> arounds = new ArrayList<>(builder.arounds);
-        hookArounds.entrySet().stream()
-                .sorted(Comparator.comparingInt(Map.Entry::getValue))
-                .map(Map.Entry::getKey)
-                .forEach(arounds::add);
-        List<Node> features = new ArrayList<>();
         for (ExecutableSpecification specification : builder.specifications) {
-            glue.addAll(specification.glue());
-            for (Container feature : specification.features()) {
+            Assembled assembled = assemble(specification, builder.loader);
+            for (Node feature : assembled.features()) {
                 Node selected = select(feature, builder.selection);
                 if (selected != null) {
                     features.add(selected);
                 }
             }
+            glue.addAll(assembled.glue());
+            for (AroundDefinition around : specification.arounds()) {
+                if (around.scope().equals(RUN_ID) && reachesAny(around.featurePackage(), assembled.packages())
+                        && runArounds.putIfAbsent(around.middleware(), around.order()) == null) {
+                    glue.addAll(around.glue());
+                }
+            }
+            for (ObserverDefinition observer : specification.observers()) {
+                if (reachesAny(observer.featurePackage(), assembled.packages())
+                        && runObservers.putIfAbsent(observer.observer(), observer.order()) == null) {
+                    glue.addAll(observer.glue());
+                }
+            }
         }
+        List<Middleware> arounds = new ArrayList<>(builder.arounds);
+        runArounds.entrySet().stream()
+                .sorted(Comparator.comparingInt(Map.Entry::getValue))
+                .map(Map.Entry::getKey)
+                .forEach(arounds::add);
         this.glue = List.copyOf(glue);
         this.plan = new Container(new Descriptor(RUN_ID, Descriptor.Kind.RUN, builder.name, null, null,
                 Location.UNKNOWN, List.of()), builder.parallelism, OnChildFailure.CONTINUE, List.of(),
                 arounds, List.of(), features);
         this.listeners = List.copyOf(builder.listeners);
         List<Function<Lifetime, EventListener>> observers = new ArrayList<>(builder.observers);
-        hookObservers.entrySet().stream()
+        runObservers.entrySet().stream()
                 .sorted(Comparator.comparingInt(Map.Entry::getValue))
                 .map(Map.Entry::getKey)
                 .forEach(observers::add);
         this.observers = List.copyOf(observers);
+    }
+
+    /**
+     * What a specification's features build.
+     *
+     * @param features the features, a file that cannot run as a node failing with why
+     * @param glue     the glue classes their steps and arounds run on
+     * @param packages the packages of the files
+     */
+    private record Assembled(List<Node> features, Set<Class<?>> glue, Set<String> packages) {}
+
+    private static Assembled assemble(ExecutableSpecification specification, @Nullable ClassLoader given) {
+        ClassLoader loader = given != null ? given : loaderOf(specification);
+        List<FeatureReader.Source> sources = FeatureReader.read(specification.features(), loader,
+                entryOf(specification));
+        Set<String> languages = new LinkedHashSet<>();
+        for (FeatureReader.Source source : sources) {
+            if (source.text() != null) {
+                languages.addAll(GherkinSyntaxParser.languages(source.text()));
+            }
+        }
+        ClasspathDialects.Found dialects = ClasspathDialects.find(languages, loader);
+        for (String problem : dialects.problems()) {
+            LOG.log(System.Logger.Level.WARNING, "A dialect file cannot be read: " + problem);
+        }
+        GherkinParser parser = new GherkinParser(dialects.dialects());
+        TreeBuilder builder = new TreeBuilder(specification.steps(), specification.parameterTypes(),
+                specification.arounds(), specification.tags());
+        List<Node> features = new ArrayList<>();
+        Set<Class<?>> glue = new LinkedHashSet<>();
+        Set<String> packages = new LinkedHashSet<>();
+        for (FeatureReader.Source source : sources) {
+            packages.add(FeaturePaths.packageOf(source.path()));
+            List<Feature> read;
+            if (source.text() == null) {
+                read = source.features();
+            } else {
+                try {
+                    read = parser.read(source.text(), source.uri());
+                } catch (GherkinException e) {
+                    features.add(failing(source, "cannot be read: " + e.getMessage()));
+                    continue;
+                }
+            }
+            TreeBuilder.Built built = builder.build(source.path(), source.uri(), read, source.text() != null);
+            if (!built.errors().isEmpty()) {
+                features.add(failing(source, "cannot run: " + String.join("; ", built.errors())));
+                continue;
+            }
+            features.addAll(built.features());
+            glue.addAll(built.glue());
+        }
+        return new Assembled(features, glue, packages);
+    }
+
+    /** The class path entry the specification's class was loaded from, if known. */
+    private static @Nullable URI entryOf(ExecutableSpecification specification) {
+        try {
+            CodeSource source = specification.getClass().getProtectionDomain().getCodeSource();
+            return source == null || source.getLocation() == null ? null : source.getLocation().toURI();
+        } catch (URISyntaxException | SecurityException e) {
+            return null;
+        }
+    }
+
+    private static ClassLoader loaderOf(ExecutableSpecification specification) {
+        ClassLoader loader = specification.getClass().getClassLoader();
+        return loader != null ? loader : ClassLoader.getSystemClassLoader();
+    }
+
+    /** A feature file that cannot run: a node failing with why, named by the file. */
+    private static Node failing(FeatureReader.Source source, String why) {
+        String message = source.path() + " " + why;
+        return new Leaf(new Descriptor(source.path(), Descriptor.Kind.FEATURE, source.path(), null, source.uri(),
+                Location.UNKNOWN, List.of()), List.of(), List.of(), List.of(), lifetime -> {
+                    throw new AssertionError(message);
+                });
+    }
+
+    private static boolean reachesAny(@Nullable String featurePackage, Set<String> packages) {
+        return featurePackage == null || packages.contains(featurePackage);
     }
 
     /**
@@ -124,16 +231,16 @@ public final class Launcher {
     }
 
     /**
-     * @return the tree a run runs: the {@link Descriptor.Kind#RUN RUN} node, with the selected features in the order
-     *         of their specifications
+     * @return the tree a run runs: the {@link Descriptor.Kind#RUN RUN} node, with the selected features: those built
+     *         already, then those of the specifications, in their order
      */
     public Container plan() {
         return plan;
     }
 
     /**
-     * @return the glue classes registered before the run's lifetime opens: those added to the builder, then each run
-     *         hooks', then each specification's, without repeats
+     * @return the glue classes registered before the run's lifetime opens: those added to the builder, then those the
+     *         specifications' selected and unselected features, run arounds and observers run on, without repeats
      */
     public List<Class<?>> glue() {
         return glue;
@@ -302,7 +409,8 @@ public final class Launcher {
         private final ObjectContainer objects;
         private final ResolverFactory resolvers;
         private final List<ExecutableSpecification> specifications = new ArrayList<>();
-        private final List<RunHooks> hooks = new ArrayList<>();
+        private final List<Node> features = new ArrayList<>();
+        private @Nullable ClassLoader loader;
         private final List<Class<?>> glue = new ArrayList<>();
         private final List<Middleware> arounds = new ArrayList<>();
         private final List<EventListener> listeners = new ArrayList<>();
@@ -319,7 +427,9 @@ public final class Launcher {
         }
 
         /**
-         * @param specifications specifications to run, after those added before
+         * @param specifications specifications to run, after those added before; unless {@link #discover} gives a
+         *                       class loader, their class path features and dialects are read through the loader of
+         *                       their class
          * @return this builder
          */
         public Builder specifications(Iterable<? extends ExecutableSpecification> specifications) {
@@ -330,28 +440,26 @@ public final class Launcher {
         }
 
         /**
-         * @param hooks run-wide hooks, after those added before: their arounds wrap inside the {@link #around arounds}
-         *              of the builder, and their observers' listeners receive events after its
-         *              {@link #observer observers'}; a hook instance listed more than once is used once
+         * @param features trees built already, such as by a tool or a test, to run before the specifications'
+         *                 features, after those added before; their glue is added with {@link #glue}
          * @return this builder
          */
-        public Builder hooks(Iterable<? extends RunHooks> hooks) {
-            for (RunHooks hook : hooks) {
-                this.hooks.add(Objects.requireNonNull(hook, "hooks"));
+        public Builder features(Iterable<? extends Node> features) {
+            for (Node feature : features) {
+                this.features.add(Objects.requireNonNull(feature, "feature"));
             }
             return this;
         }
 
         /**
-         * Adds the specifications and run hooks {@link ServiceLoader} finds with {@code classLoader}, as the processor
-         * lists them.
+         * Adds the specifications {@link ServiceLoader} finds with {@code classLoader}, as the processor lists them,
+         * whose class path features and dialects are then read through {@code classLoader}.
          *
          * @param classLoader where to look
          * @return this builder
          */
         public Builder discover(ClassLoader classLoader) {
-            Objects.requireNonNull(classLoader, "classLoader");
-            hooks(ServiceLoader.load(RunHooks.class, classLoader));
+            this.loader = Objects.requireNonNull(classLoader, "classLoader");
             return specifications(ServiceLoader.load(ExecutableSpecification.class, classLoader));
         }
 
@@ -382,7 +490,7 @@ public final class Launcher {
 
         /**
          * @param around middleware wrapping the run's children from inside the run's lifetime, after those added
-         *               before (so inside them)
+         *               before (so inside them), and outside the specifications' run arounds
          * @return this builder
          */
         public Builder around(Middleware around) {
@@ -401,7 +509,8 @@ public final class Launcher {
 
         /**
          * @param observer makes a listener from the run's lifetime once it opens, such as glue observing the run; its
-         *                 listener receives the events after the plain {@link #listener listeners}
+         *                 listener receives the events after the plain {@link #listener listeners}, and before the
+         *                 specifications' observers'
          * @return this builder
          */
         public Builder observer(Function<Lifetime, EventListener> observer) {

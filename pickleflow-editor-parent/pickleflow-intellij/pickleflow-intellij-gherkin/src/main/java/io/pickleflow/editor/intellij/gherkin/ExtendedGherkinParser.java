@@ -17,7 +17,8 @@ public final class ExtendedGherkinParser implements PsiParser {
 
     @Override
     public @NotNull ASTNode parse(@NotNull IElementType root, @NotNull PsiBuilder builder) {
-        SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(builder.getOriginalText());
+        SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(builder.getOriginalText(),
+                builder.getProject());
         PsiBuilder.Marker rootMarker = builder.mark();
         emitChildren(builder, tree.root());
         while (!builder.eof()) {

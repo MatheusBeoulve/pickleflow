@@ -51,6 +51,17 @@ extra["pickleflowGherkinJars"] = files(
     builtModuleJar("pickleflow-expression-api/target")
 )
 
+// The dialect files of a project are JSON, which gherkin-jvm's ClasspathDialects reads with Jakarta JSON
+extra["pickleflowDialectJars"] = files(
+    builtModuleJar("pickleflow-gherkin-parent/pickleflow-gherkin-jvm/target")
+)
+
+// The dialect jars a project adds for features in Spanish and Portuguese, libraries of the integration tests' projects
+extra["pickleflowDialectDataJars"] = files(
+    builtModuleJar("pickleflow-gherkin-parent/pickleflow-gherkin-dialects-parent/pickleflow-gherkin-dialect-es/target"),
+    builtModuleJar("pickleflow-gherkin-parent/pickleflow-gherkin-dialects-parent/pickleflow-gherkin-dialect-pt/target")
+)
+
 extra["pickleflowAnnotationJars"] = files(
     builtModuleJar("pickleflow-annotation-api/target"),
     builtModuleJar("pickleflow-glue-annotation-api/target")

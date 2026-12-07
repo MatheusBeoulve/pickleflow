@@ -3,26 +3,46 @@ package io.pickleflow.platform.api;
 import java.util.List;
 
 /**
- * The execution tree of one feature file, as the processor generates it: one implementation per file, listed for
- * {@link java.util.ServiceLoader}. The runtime finds them, selects what to run, and puts the features it keeps under
- * the run's {@link Descriptor.Kind#RUN RUN} node, so selection and run-wide parallelism stay runtime choices.
+ * The features of one compilation and the glue they bind to, as the processor generates it: one implementation per
+ * compilation holding features, listed for {@link java.util.ServiceLoader}. The runtime reads the features where
+ * {@link #features()} says when a run starts, as they are then, binds their steps, hooks and tags to the glue, and
+ * puts the features it keeps under the run's {@link Descriptor.Kind#RUN RUN} node.
+ *
+ * <p>Glue reaches the features of every package, or, when it names a {@code featurePackage}, those of that package
+ * only: the package a feature file's directory names, each directory made a Java identifier, such as
+ * {@code features.shop} for {@code features/shop/cart.feature}.</p>
  *
  * @since 0.1.0
  */
 public interface ExecutableSpecification {
 
     /**
-     * @return the file's features, in declaration order, each a {@link Descriptor.Kind#FEATURE FEATURE}
-     *         {@link Container}
-     * @throws IllegalStateException if the features cannot be what the feature file says now: a specification
-     *                               generated from a file's text throws it when the file it can read has changed since,
-     *                               rather than running the features as they were
+     * @return where the compilation's features are
      */
-    List<Container> features();
+    List<FeatureLocation> features();
 
     /**
-     * @return the glue classes the features' steps and hooks are bound to, for the run to add to its
-     *         {@link io.pickleflow.injection.api.ObjectContainer}
+     * @return the step definitions the features' steps may run
      */
-    List<Class<?>> glue();
+    List<StepDefinition> steps();
+
+    /**
+     * @return the parameter types the step definitions' patterns name, besides the built-in ones they replace
+     */
+    List<ParameterTypeDefinition> parameterTypes();
+
+    /**
+     * @return the arounds wrapping the lifetimes of the run, the features, rules and scenarios
+     */
+    List<AroundDefinition> arounds();
+
+    /**
+     * @return the observers of the run's events
+     */
+    List<ObserverDefinition> observers();
+
+    /**
+     * @return the tags that constrain the nodes carrying them or give their scenarios a policy
+     */
+    List<TagDefinition> tags();
 }

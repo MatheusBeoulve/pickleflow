@@ -16,7 +16,6 @@ import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.Word;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.tag.EffectiveTags;
@@ -464,7 +463,7 @@ class ExtendedGherkinDocTest {
                     .extracting(Scenario::steps, InstanceOfAssertFactories.LIST).hasSize(3);
         });
 
-        List<Feature> switched = DefaultGherkin.builder().dialects(GherkinDialects.builtIn()).build().parse("""
+        List<Feature> switched = DefaultGherkin.builder().dialects(TestDialects.all()).build().parse("""
                 # extended: true
                 Feature: Account Registration
                   Background:
@@ -806,7 +805,7 @@ class ExtendedGherkinDocTest {
     @Test
     @DisplayName("Localized dialects")
     void localizedDialects() {
-        Gherkin localized = DefaultGherkin.builder().dialects(GherkinDialects.builtIn()).build();
+        Gherkin localized = DefaultGherkin.builder().dialects(TestDialects.all()).build();
         Feature feature = localized.parse("""
                 # extended: true
                 # language: pt

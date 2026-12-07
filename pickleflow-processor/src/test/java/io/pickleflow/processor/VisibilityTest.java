@@ -129,7 +129,7 @@ class VisibilityTest {
         assertThat(application.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(application.messages(Diagnostic.Kind.WARNING)).isEmpty();
         assertThat(application.generated()).as("the library's bridge is the library's")
-                .containsExactly("features.ShopSpecification");
+                .containsExactly(application.specification());
 
         assertThat(application.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("browser", "open /home");

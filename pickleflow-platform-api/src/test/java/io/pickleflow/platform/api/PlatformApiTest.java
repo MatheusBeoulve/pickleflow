@@ -2,6 +2,7 @@ package io.pickleflow.platform.api;
 
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.injection.api.Lifetime;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -11,7 +12,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -98,22 +98,51 @@ class PlatformApiTest {
     }
 
     @Test
-    void anExecutableSpecificationHoldsTheFeaturesOfOneFile() {
-        ExecutableSpecification pricingFile = new ExecutableSpecification() {
+    void anExecutableSpecificationSaysWhereItsFeaturesAreAndWhatGlueTheyBindTo() throws Throwable {
+        List<String> ran = new ArrayList<>();
+        StepDefinition total = new StepDefinition(
+                new StepType("PricingSteps#total", StepType.Kind.THEN, "the total is {int}",
+                        StepType.PatternKind.EXPRESSION, List.of(), StepType.Argument.NONE, "", "", ""),
+                GlueFilter.NONE, null, null, (lifetime, values, argument) -> ran.add("total " + values.get(0)),
+                List.of(PricingSteps.class));
+        ExecutableSpecification pricing = new ExecutableSpecification() {
             @Override
-            public List<Container> features() {
-                return List.of(pricingFeature());
+            public List<FeatureLocation> features() {
+                return List.of(new FeatureLocation.Classpath("features", List.of("features/pricing.feature")));
             }
 
             @Override
-            public List<Class<?>> glue() {
-                return List.of(PricingSteps.class);
+            public List<StepDefinition> steps() {
+                return List.of(total);
+            }
+
+            @Override
+            public List<ParameterTypeDefinition> parameterTypes() {
+                return List.of();
+            }
+
+            @Override
+            public List<AroundDefinition> arounds() {
+                return List.of();
+            }
+
+            @Override
+            public List<ObserverDefinition> observers() {
+                return List.of();
+            }
+
+            @Override
+            public List<TagDefinition> tags() {
+                return List.of();
             }
         };
 
-        assertThat(pricingFile.features()).singleElement()
-                .satisfies(feature -> assertThat(feature.descriptor().kind()).isEqualTo(Descriptor.Kind.FEATURE));
-        assertThat(pricingFile.glue()).containsExactly(PricingSteps.class);
+        pricing.steps().get(0).action().run(new SingleObjectLifetime(new PricingSteps()), List.of("90"), null);
+
+        assertThat(pricing.features()).containsExactly(
+                new FeatureLocation.Classpath("features", List.of("features/pricing.feature")));
+        assertThat(ran).containsExactly("total 90");
+        assertThat(total.glue()).containsExactly(PricingSteps.class);
     }
 
     @Test
@@ -171,37 +200,24 @@ class PlatformApiTest {
     }
 
     @Test
-    void runHooksAreTheRunWideAroundsAndObserversOfACompilation() throws Throwable {
-        Middleware timing = execution -> execution.proceed();
-        RunHooks hooks = new RunHooks() {
-            @Override
-            public List<Ordered<Middleware>> arounds() {
-                return List.of(new Ordered<>(timing, 0));
-            }
-
-            @Override
-            public List<Ordered<Function<Lifetime, EventListener>>> observers() {
-                return List.of(new Ordered<>(lifetime -> {
-                    RunReport report = lifetime.getInstance(RunReport.class);
-                    return event -> report.seen.add(event.getClass().getSimpleName() + " "
-                            + event.node().descriptor().id());
-                }, 0));
-            }
-
-            @Override
-            public List<Class<?>> glue() {
-                return List.of(RunReport.class);
-            }
-        };
+    void anObserverMakesItsListenerFromTheRunsLifetime() {
+        ObserverDefinition observer = new ObserverDefinition(0, null, lifetime -> {
+            RunReport report = lifetime.getInstance(RunReport.class);
+            return event -> report.seen.add(event.getClass().getSimpleName() + " " + event.node().descriptor().id());
+        }, List.of(RunReport.class));
         RunReport report = new RunReport();
         Container run = pricingRun();
 
-        EventListener listener = hooks.observers().get(0).value().apply(new SingleObjectLifetime(report));
+        EventListener listener = observer.observer().apply(new SingleObjectLifetime(report));
         listener.on(new Started(run, 1, Instant.parse("2026-12-06T12:00:00Z")));
 
-        assertThat(hooks.arounds()).containsExactly(new RunHooks.Ordered<>(timing, 0));
-        assertThat(hooks.glue()).containsExactly(RunReport.class);
+        assertThat(observer.glue()).containsExactly(RunReport.class);
         assertThat(report.seen).containsExactly("Started " + run.descriptor().id());
+    }
+
+    @Test
+    void tagDefinitionsRefuseAnEmptyPool() {
+        assertThatThrownBy(() -> new TagDefinition.Pool("browsers", 0)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
