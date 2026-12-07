@@ -33,6 +33,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
@@ -645,6 +646,94 @@ class DefaultEngineTest {
             assertThat(flagAfter.get()).isTrue();
             assertThat(events.completed("holder").result().status()).isEqualTo(Status.PASSED);
             assertThat(events.completed("waiter").attempts()).isZero();
+            assertThat(events.completed("waiter").result().status()).isEqualTo(Status.SKIPPED);
+        }
+
+        @Test
+        void aCancelledRetryPreservesTheLastFailureStatusInsteadOfPassing() {
+            CountDownLatch firstAttemptDone = new CountDownLatch(1);
+            AtomicReference<Thread> callerThread = new AtomicReference<>();
+            Middleware retry = execution -> {
+                try {
+                    execution.proceed();
+                } catch (AssertionError failure) {
+                    callerThread.get().interrupt();
+                    execution.proceed();
+                }
+            };
+            Leaf flaky = leaf("flaky", lifetime -> {
+                firstAttemptDone.countDown();
+                throw new AssertionError("boom");
+            });
+
+            try {
+                callerThread.set(Thread.currentThread());
+                Result result = engine.run(withPolicies(flaky, retry), run, events);
+
+                assertThat(firstAttemptDone.getCount()).isZero();
+                assertThat(result.status()).isEqualTo(Status.FAILED);
+                assertThat(result.failure()).isInstanceOf(AssertionError.class).hasMessage("boom");
+                assertThat(events.completed("flaky").result().status()).isEqualTo(Status.FAILED);
+            } finally {
+                Thread.interrupted(); // clear interrupt flag set by EngineRun when returning
+            }
+        }
+
+        @Test
+        void interruptingAWorkerThreadDoesNotCancelTheRun() throws InterruptedException {
+            Constraint write = new Lock("db", Lock.Access.WRITE);
+            CountDownLatch holding = new CountDownLatch(1);
+            CountDownLatch releaseHolder = new CountDownLatch(1);
+            CountDownLatch waiterProceeding = new CountDownLatch(1);
+            CountDownLatch waiterCompleted = new CountDownLatch(1);
+            CountDownLatch releaseWaiter = new CountDownLatch(1);
+            AtomicReference<@Nullable Thread> waiterThread = new AtomicReference<>();
+
+            Leaf holder = leaf("holder", lifetime -> {
+                holding.countDown();
+                releaseHolder.await();
+            });
+            Leaf waiter = leaf("waiter", lifetime -> { });
+            Node guardedWaiter = withPolicies(
+                    container("waiter-group", null, 1, OnChildFailure.STOP, constrained(waiter, write)),
+                    execution -> {
+                        holding.await();
+                        waiterThread.set(Thread.currentThread());
+                        waiterProceeding.countDown();
+                        execution.proceed();
+                    });
+            Leaf sibling = leaf("sibling", lifetime -> releaseWaiter.await());
+            Container root = container("run", null, 4, OnChildFailure.CONTINUE,
+                    constrained(holder, write), guardedWaiter, sibling);
+
+            EventListener listener = event -> {
+                events.on(event);
+                if (event instanceof Completed completed && completed.node().descriptor().id().equals("waiter")) {
+                    waiterCompleted.countDown();
+                }
+            };
+            AtomicReference<@Nullable Result> runResult = new AtomicReference<>();
+            Thread runner = new Thread(() -> runResult.set(engine.run(root, run, listener)));
+            runner.start();
+
+            assertThat(waiterProceeding.await(10, TimeUnit.SECONDS)).isTrue();
+            Thread thread = Objects.requireNonNull(waiterThread.get());
+            while (thread.getState() == Thread.State.RUNNABLE) {
+                Thread.onSpinWait();
+            }
+            thread.interrupt();
+            assertThat(waiterCompleted.await(10, TimeUnit.SECONDS)).isTrue();
+
+            // release sibling and holder; neither caller nor sibling should be cancelled
+            releaseWaiter.countDown();
+            releaseHolder.countDown();
+            runner.join(Duration.ofSeconds(10));
+
+            assertThat(runner.isInterrupted()).isFalse();
+            Result actual = Objects.requireNonNull(runResult.get());
+            assertThat(actual.status()).isEqualTo(Status.PASSED);
+            assertThat(events.completed("holder").result().status()).isEqualTo(Status.PASSED);
+            assertThat(events.completed("sibling").result().status()).isEqualTo(Status.PASSED);
             assertThat(events.completed("waiter").result().status()).isEqualTo(Status.SKIPPED);
         }
     }

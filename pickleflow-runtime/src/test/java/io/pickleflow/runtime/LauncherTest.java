@@ -2,6 +2,7 @@ package io.pickleflow.runtime;
 
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.injection.api.ObjectContainer;
 import io.pickleflow.platform.api.Action;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Container;
@@ -159,12 +160,14 @@ class LauncherTest {
                 }
             };
         };
-        RunHooks hooks = hooks(List.of(hookAround), List.of(hookObserver), List.of(Report.class));
+        RunHooks hooks = hooks(List.of(new RunHooks.Ordered<>(hookAround, 0)),
+                List.of(new RunHooks.Ordered<>(hookObserver, 0)), List.of(Report.class));
 
         Launcher launcher = Launcher.builder(engine, objects, resolvers)
                 .specifications(List.of(specification(List.of(CheckoutSteps.class), feature("checkout", "pay"))))
                 .around(outer)
-                .hooks(List.of(hooks, hooks(List.of(hookAround), List.of(hookObserver), List.of(Report.class))))
+                .hooks(List.of(hooks, hooks(List.of(new RunHooks.Ordered<>(hookAround, 0)),
+                        List.of(new RunHooks.Ordered<>(hookObserver, 0)), List.of(Report.class))))
                 .build();
         Result result = launcher.run();
 
@@ -427,12 +430,113 @@ class LauncherTest {
         Middleware hook = execution -> execution.proceed();
         Launcher launcher = Launcher.builder(engine, objects, resolvers)
                 .specifications(List.of(specification(List.of(), feature("checkout", "pay", "refund"))))
-                .hooks(List.of(hooks(List.of(hook), List.of(), List.of())))
+                .hooks(List.of(hooks(List.of(new RunHooks.Ordered<>(hook, 0)), List.of(), List.of())))
                 .select(node -> node.descriptor().id().equals("refund"))
                 .build();
 
         assertThat(launcher.plan().arounds()).containsExactly(hook);
         assertThat(ids(launcher.plan())).containsExactly("run", "checkout", "refund", "refund-step");
+    }
+
+    @Test
+    void runHooksAcrossCompilationsAreSortedByOrder() {
+        List<String> calls = Collections.synchronizedList(new ArrayList<>());
+        Middleware secondAround = execution -> {
+            calls.add("around 2");
+            execution.proceed();
+        };
+        Middleware firstAround = execution -> {
+            calls.add("around 1");
+            execution.proceed();
+        };
+        Function<Lifetime, EventListener> secondObserver = lifetime -> event -> {
+            if (event instanceof Started && event.node().descriptor().kind() == Descriptor.Kind.RUN) {
+                calls.add("observer 2");
+            }
+        };
+        Function<Lifetime, EventListener> firstObserver = lifetime -> event -> {
+            if (event instanceof Started && event.node().descriptor().kind() == Descriptor.Kind.RUN) {
+                calls.add("observer 1");
+            }
+        };
+
+        Result result = Launcher.builder(engine, objects, resolvers)
+                .specifications(List.of(specification(List.of(), feature("checkout", "pay"))))
+                .hooks(List.of(
+                        hooks(List.of(new RunHooks.Ordered<>(secondAround, 10)),
+                                List.of(new RunHooks.Ordered<>(secondObserver, 10)), List.of()),
+                        hooks(List.of(new RunHooks.Ordered<>(firstAround, -5)),
+                                List.of(new RunHooks.Ordered<>(firstObserver, -5)), List.of())))
+                .build()
+                .run();
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(calls).containsExactly("observer 1", "observer 2", "around 1", "around 2");
+    }
+
+    @Test
+    void anAssertionErrorFromClosingTheRunLifetimeFailsAPassingRun() {
+        ObjectContainer failingObjects = failingCloseObjects(new AssertionError("mock not verified"));
+
+        Result result = Launcher.builder(engine, failingObjects, resolvers)
+                .specifications(List.of(specification(List.of(), feature("checkout", "pay"))))
+                .build()
+                .run();
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.failure()).isInstanceOf(AssertionError.class).hasMessage("mock not verified");
+    }
+
+    @Test
+    void anAssertionErrorFromClosingTheRunLifetimeIsSuppressedInAFailingRun() {
+        ObjectContainer failingObjects = failingCloseObjects(new AssertionError("closing run error"));
+
+        Result result = Launcher.builder(engine, failingObjects, resolvers)
+                .specifications(List.of(specification(List.of(), feature("checkout", "pay"))))
+                .around(execution -> {
+                    throw new IllegalStateException("run hook");
+                })
+                .build()
+                .run();
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.failure()).hasMessage("run hook");
+        assertThat(result.failure().getSuppressed())
+                .anySatisfy(error -> assertThat(error).isInstanceOf(AssertionError.class)
+                        .hasMessage("closing run error"));
+    }
+
+    private static ObjectContainer failingCloseObjects(Error error) {
+        return new ObjectContainer() {
+            @Override
+            public void addClass(Class<?> glueClass) { }
+
+            @Override
+            public <T> void addInstance(Class<T> type, T instance) { }
+
+            @Override
+            public Lifetime open(String scope) {
+                return new Lifetime() {
+                    @Override
+                    public <T> T getInstance(Class<T> type) {
+                        throw new UnsupportedOperationException();
+                    }
+
+                    @Override
+                    public <T> void addInstance(Class<T> type, T instance) { }
+
+                    @Override
+                    public Lifetime open(String nested) {
+                        return this;
+                    }
+
+                    @Override
+                    public void close() {
+                        throw error;
+                    }
+                };
+            }
+        };
     }
 
     @Test
@@ -459,16 +563,17 @@ class LauncherTest {
         };
     }
 
-    private static RunHooks hooks(List<Middleware> arounds, List<Function<Lifetime, EventListener>> observers,
+    private static RunHooks hooks(List<RunHooks.Ordered<Middleware>> arounds,
+                                  List<RunHooks.Ordered<Function<Lifetime, EventListener>>> observers,
                                   List<Class<?>> glue) {
         return new RunHooks() {
             @Override
-            public List<Middleware> arounds() {
+            public List<Ordered<Middleware>> arounds() {
                 return arounds;
             }
 
             @Override
-            public List<Function<Lifetime, EventListener>> observers() {
+            public List<Ordered<Function<Lifetime, EventListener>>> observers() {
                 return observers;
             }
 

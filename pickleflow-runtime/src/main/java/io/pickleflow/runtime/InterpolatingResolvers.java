@@ -28,8 +28,9 @@ import java.util.Optional;
  * reads the running scenario's name. They hide the base context's variables of the same names.</p>
  *
  * <p>Names are resolved outermost first, each seeing only the elements around it: a feature's name sees none of the
- * three, a rule's sees {@code feature}, a scenario's sees {@code feature} and {@code rule}. They are resolved each time
- * a resolver is made, that is each time a node opens a lifetime.</p>
+ * three, a rule's sees {@code feature}, a scenario's sees {@code feature} and {@code rule}. When a descendant lifetime
+ * inherits its parent lifetime's resolver, ancestor names already resolved for that lifetime are reused rather than
+ * re-evaluated.</p>
  */
 public final class InterpolatingResolvers implements ResolverFactory {
 
@@ -51,8 +52,28 @@ public final class InterpolatingResolvers implements ResolverFactory {
      */
     @Override
     public Resolver resolver(List<Node> path) {
+        return resolver(path, null);
+    }
+
+    /**
+     * @throws io.pickleflow.expression.api.ExpressionException if the name of an element on the path does not resolve
+     */
+    @Override
+    @SuppressWarnings("ReferenceEquality") // exact tree node and interpolator identity, not structural Node equality
+    public Resolver resolver(List<Node> path, @Nullable Resolver parent) {
         ExpressionContext context = base;
-        for (Node node : path) {
+        int start = 0;
+        if (parent instanceof Bound bound && bound.interpolator == interpolator && bound.anchor != null) {
+            for (int i = path.size() - 1; i >= 0; i--) {
+                if (path.get(i) == bound.anchor) {
+                    context = bound.context;
+                    start = i + 1;
+                    break;
+                }
+            }
+        }
+        for (int i = start; i < path.size(); i++) {
+            Node node = path.get(i);
             Descriptor descriptor = node.descriptor();
             String variable = switch (descriptor.kind()) {
                 case FEATURE -> "feature";
@@ -65,7 +86,7 @@ public final class InterpolatingResolvers implements ResolverFactory {
                 context = bind(context, variable, Map.of("name", name, "id", descriptor.id()));
             }
         }
-        return new Bound(interpolator, context);
+        return new Bound(interpolator, context, path.isEmpty() ? null : path.get(path.size() - 1));
     }
 
     private static ExpressionContext bind(ExpressionContext parent, String variable, Object value) {
@@ -88,7 +109,8 @@ public final class InterpolatingResolvers implements ResolverFactory {
     }
 
     /** A resolver evaluating against one context. */
-    private record Bound(Interpolator interpolator, ExpressionContext context) implements Resolver {
+    private record Bound(Interpolator interpolator, ExpressionContext context,
+                         @Nullable Node anchor) implements Resolver {
 
         @Override
         public String text(String raw) {

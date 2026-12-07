@@ -21,7 +21,9 @@ import io.pickleflow.platform.api.Status;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -70,15 +72,22 @@ public final class Launcher {
         this.scope = builder.scope;
         Set<Class<?>> glue = new LinkedHashSet<>(builder.glue);
         // a hook reaching several compilations is the same instance in each: it runs once
-        Set<Middleware> hookArounds = new LinkedHashSet<>();
-        Set<Function<Lifetime, EventListener>> hookObservers = new LinkedHashSet<>();
+        Map<Middleware, Integer> hookArounds = new LinkedHashMap<>();
+        Map<Function<Lifetime, EventListener>, Integer> hookObservers = new LinkedHashMap<>();
         for (RunHooks hooks : builder.hooks) {
             glue.addAll(hooks.glue());
-            hookArounds.addAll(hooks.arounds());
-            hookObservers.addAll(hooks.observers());
+            for (RunHooks.Ordered<Middleware> around : hooks.arounds()) {
+                hookArounds.putIfAbsent(around.value(), around.order());
+            }
+            for (RunHooks.Ordered<Function<Lifetime, EventListener>> observer : hooks.observers()) {
+                hookObservers.putIfAbsent(observer.value(), observer.order());
+            }
         }
         List<Middleware> arounds = new ArrayList<>(builder.arounds);
-        arounds.addAll(hookArounds);
+        hookArounds.entrySet().stream()
+                .sorted(Comparator.comparingInt(Map.Entry::getValue))
+                .map(Map.Entry::getKey)
+                .forEach(arounds::add);
         List<Node> features = new ArrayList<>();
         for (ExecutableSpecification specification : builder.specifications) {
             glue.addAll(specification.glue());
@@ -95,7 +104,10 @@ public final class Launcher {
                 arounds, List.of(), features);
         this.listeners = List.copyOf(builder.listeners);
         List<Function<Lifetime, EventListener>> observers = new ArrayList<>(builder.observers);
-        observers.addAll(hookObservers);
+        hookObservers.entrySet().stream()
+                .sorted(Comparator.comparingInt(Map.Entry::getValue))
+                .map(Map.Entry::getKey)
+                .forEach(observers::add);
         this.observers = List.copyOf(observers);
     }
 
@@ -162,21 +174,32 @@ public final class Launcher {
         } catch (RuntimeException | Error e) {
             try {
                 lifetime.close();
-            } catch (RuntimeException closing) {
-                e.addSuppressed(closing);
+            } catch (VirtualMachineError closing) {
+                throw closing;
+            } catch (Throwable closing) {
+                suppress(e, closing);
             }
             throw e;
         }
         try {
             lifetime.close();
-        } catch (RuntimeException closing) {
+        } catch (VirtualMachineError closing) {
+            throw closing;
+        } catch (Throwable closing) {
             Throwable failure = result.failure();
             if (failure == null) {
                 return new Result(Status.FAILED, closing, result.duration());
             }
-            failure.addSuppressed(closing);
+            suppress(failure, closing);
         }
         return result.status() == Status.FAILED ? result : outcomes.of(result);
+    }
+
+    @SuppressWarnings("ReferenceEquality") // addSuppressed refuses the very same throwable, not an equal one
+    private static void suppress(Throwable into, Throwable suppressed) {
+        if (into != suppressed) {
+            into.addSuppressed(suppressed);
+        }
     }
 
     /** The ids of the nodes whose outcome no node above takes in: those directly in a container that continues. */

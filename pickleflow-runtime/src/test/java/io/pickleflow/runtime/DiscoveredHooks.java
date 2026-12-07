@@ -18,15 +18,15 @@ public final class DiscoveredHooks implements RunHooks {
     static final String PROPERTY = "pickleflow.test.discovered.around";
 
     @Override
-    public List<Middleware> arounds() {
-        return List.of(execution -> {
+    public List<Ordered<Middleware>> arounds() {
+        return List.of(new Ordered<>(execution -> {
             System.setProperty(PROPERTY, execution.node().descriptor().kind().name());
             execution.proceed();
-        });
+        }, 0));
     }
 
     @Override
-    public List<Function<Lifetime, EventListener>> observers() {
+    public List<Ordered<Function<Lifetime, EventListener>>> observers() {
         return List.of();
     }
 

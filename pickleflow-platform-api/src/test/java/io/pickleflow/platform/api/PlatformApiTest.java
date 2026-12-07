@@ -175,17 +175,17 @@ class PlatformApiTest {
         Middleware timing = execution -> execution.proceed();
         RunHooks hooks = new RunHooks() {
             @Override
-            public List<Middleware> arounds() {
-                return List.of(timing);
+            public List<Ordered<Middleware>> arounds() {
+                return List.of(new Ordered<>(timing, 0));
             }
 
             @Override
-            public List<Function<Lifetime, EventListener>> observers() {
-                return List.of(lifetime -> {
+            public List<Ordered<Function<Lifetime, EventListener>>> observers() {
+                return List.of(new Ordered<>(lifetime -> {
                     RunReport report = lifetime.getInstance(RunReport.class);
                     return event -> report.seen.add(event.getClass().getSimpleName() + " "
                             + event.node().descriptor().id());
-                });
+                }, 0));
             }
 
             @Override
@@ -196,10 +196,10 @@ class PlatformApiTest {
         RunReport report = new RunReport();
         Container run = pricingRun();
 
-        EventListener listener = hooks.observers().get(0).apply(new SingleObjectLifetime(report));
+        EventListener listener = hooks.observers().get(0).value().apply(new SingleObjectLifetime(report));
         listener.on(new Started(run, 1, Instant.parse("2026-12-06T12:00:00Z")));
 
-        assertThat(hooks.arounds()).containsExactly(timing);
+        assertThat(hooks.arounds()).containsExactly(new RunHooks.Ordered<>(timing, 0));
         assertThat(hooks.glue()).containsExactly(RunReport.class);
         assertThat(report.seen).containsExactly("Started " + run.descriptor().id());
     }

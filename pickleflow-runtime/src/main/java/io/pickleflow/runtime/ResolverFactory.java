@@ -2,6 +2,7 @@ package io.pickleflow.runtime;
 
 import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.Resolver;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -16,4 +17,16 @@ public interface ResolverFactory {
      * @return the resolver bound to that node
      */
     Resolver resolver(List<Node> path);
+
+    /**
+     * Makes a resolver for {@code path}, optionally reusing an enclosing ancestor's already-resolved {@code parent}
+     * resolver so ancestor names are not re-evaluated on descendant lifetimes.
+     *
+     * @param path   the nodes from the root of the run to the node that opened the lifetime, that node last
+     * @param parent the enclosing lifetime's resolver, or {@code null}
+     * @return the resolver bound to that node
+     */
+    default Resolver resolver(List<Node> path, @Nullable Resolver parent) {
+        return resolver(path);
+    }
 }

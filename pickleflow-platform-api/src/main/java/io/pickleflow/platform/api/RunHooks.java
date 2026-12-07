@@ -3,6 +3,7 @@ package io.pickleflow.platform.api;
 import io.pickleflow.injection.api.Lifetime;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Function;
 
 /**
@@ -11,22 +12,40 @@ import java.util.function.Function;
  * {@link java.util.ServiceLoader}. The runtime wraps the run's children in the arounds, inside the run's lifetime, and
  * makes the observers' listeners from that lifetime; that lifetime holds the run's {@link Resolver}.
  *
- * <p>A hook reaching several compilations is listed by each of them as the same instance, which a run uses once.</p>
+ * <p>A hook reaching several compilations is listed by each of them as the same instance, which a run uses once;
+ * hooks across compilations are sorted by their {@link Ordered#order() order}.</p>
  *
  * @since 0.1.0
  */
 public interface RunHooks {
 
     /**
-     * @return the middleware wrapping the run's children, outermost first
+     * A hook with its order: lower wraps outermost (arounds) or observes first (observers).
+     *
+     * @param <T>   the hook type
+     * @param value the hook instance
+     * @param order lower wraps outermost or observes first
      */
-    List<Middleware> arounds();
+    record Ordered<T>(T value, int order) {
+
+        /**
+         * @throws NullPointerException if {@code value} is {@code null}
+         */
+        public Ordered {
+            Objects.requireNonNull(value, "value");
+        }
+    }
 
     /**
-     * @return the factories of the listeners observing the run, each given the run's lifetime once it opens, in the
-     *         order they receive an event
+     * @return the middleware wrapping the run's children, with their orders
      */
-    List<Function<Lifetime, EventListener>> observers();
+    List<Ordered<Middleware>> arounds();
+
+    /**
+     * @return the factories of the listeners observing the run, each given the run's lifetime once it opens, with their
+     *         orders
+     */
+    List<Ordered<Function<Lifetime, EventListener>>> observers();
 
     /**
      * @return the glue classes the hooks run on, for the run to add to its

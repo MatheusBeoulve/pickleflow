@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -126,6 +127,41 @@ class InterpolatingResolversTest {
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(seen).containsExactly("Pays on staging");
+    }
+
+    @Test
+    void ancestorNamesAreEvaluatedOncePerAncestorLifetimeNotPerDescendant() {
+        AtomicInteger evaluations = new AtomicInteger();
+        ExpressionEngine countingEngine = new ExpressionEngine() {
+            @Override
+            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
+                Object value = expression.strip().equals("#next") ? "run-" + evaluations.incrementAndGet() : "";
+                return Optional.of(clazz.cast(value));
+            }
+        };
+        InterpolatingResolvers countingResolvers = new InterpolatingResolvers(
+                DefaultInterpolator.of(ValueSyntax.DEFAULT, countingEngine), context(Map.of()));
+        List<String> seen = Collections.synchronizedList(new ArrayList<>());
+
+        Leaf step1 = new Leaf(descriptor("step-1", Descriptor.Kind.STEP, "Given step 1", null), List.of(),
+                List.of(), List.of(),
+                lifetime -> seen.add(lifetime.getInstance(Resolver.class).text("${feature.name}")));
+        Leaf step2 = new Leaf(descriptor("step-2", Descriptor.Kind.STEP, "Given step 2", null), List.of(),
+                List.of(), List.of(),
+                lifetime -> seen.add(lifetime.getInstance(Resolver.class).text("${feature.name}")));
+        Container s1 = new Container(descriptor("s1", Descriptor.Kind.SCENARIO, "First", "scenario"), 1,
+                OnChildFailure.STOP, List.of(), List.of(), List.of(), List.of(step1));
+        Container s2 = new Container(descriptor("s2", Descriptor.Kind.SCENARIO, "Second", "scenario"), 1,
+                OnChildFailure.STOP, List.of(), List.of(), List.of(), List.of(step2));
+        Container feature = new Container(descriptor("f", Descriptor.Kind.FEATURE, "Feature #{#next}", "feature"), 1,
+                OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(s1, s2));
+
+        Result result = new DefaultEngine(countingResolvers, 1, Clock.systemUTC())
+                .run(feature, TestLifetime.root(), event -> { });
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(evaluations.get()).isEqualTo(1);
+        assertThat(seen).containsExactly("Feature run-1", "Feature run-1");
     }
 
     private static Node node(String id, Descriptor.Kind kind, String name) {
