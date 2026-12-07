@@ -4,8 +4,11 @@ import io.pickleflow.gherkin.jvm.ClasspathDialects;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.GherkinException;
 import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.gherkin.model.ValueSyntax;
+import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.parser.GherkinParser;
 import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
+import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
 import io.pickleflow.platform.api.AroundDefinition;
@@ -25,6 +28,7 @@ import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
+import io.pickleflow.platform.api.TagDefinition;
 import org.jspecify.annotations.Nullable;
 
 import java.net.URI;
@@ -97,8 +101,9 @@ public final class Launcher {
                 features.add(selected);
             }
         }
+        ValueSyntax valueSyntax = builder.valueSyntax != null ? builder.valueSyntax : builder.resolvers.valueSyntax();
         for (ExecutableSpecification specification : builder.specifications) {
-            Assembled assembled = assemble(specification, builder.loader);
+            Assembled assembled = assemble(specification, builder.loader, valueSyntax);
             for (Node feature : assembled.features()) {
                 Node selected = select(feature, builder.selection);
                 if (selected != null) {
@@ -146,7 +151,9 @@ public final class Launcher {
      */
     private record Assembled(List<Node> features, Set<Class<?>> glue, Set<String> packages) {}
 
-    private static Assembled assemble(ExecutableSpecification specification, @Nullable ClassLoader given) {
+    private static Assembled assemble(ExecutableSpecification specification,
+                                      @Nullable ClassLoader given,
+                                      ValueSyntax valueSyntax) {
         ClassLoader loader = given != null ? given : loaderOf(specification);
         List<FeatureReader.Source> sources = FeatureReader.read(specification.features(), loader,
                 entryOf(specification));
@@ -161,8 +168,11 @@ public final class Launcher {
             LOG.log(System.Logger.Level.WARNING, "A dialect file cannot be read: " + problem);
         }
         GherkinParser parser = new GherkinParser(dialects.dialects());
+        MetaTagValidator tagValidator = MetaTagValidator.of(
+                        specification.tags().stream().map(TagDefinition::type).toList())
+                .valueSyntax(valueSyntax);
         TreeBuilder builder = new TreeBuilder(specification.steps(), specification.parameterTypes(),
-                specification.arounds(), specification.tags());
+                specification.arounds(), specification.tags(), valueSyntax);
         List<Node> features = new ArrayList<>();
         Set<Class<?>> glue = new LinkedHashSet<>();
         Set<String> packages = new LinkedHashSet<>();
@@ -178,6 +188,21 @@ public final class Launcher {
                     features.add(failing(source, "cannot be read: " + e.getMessage()));
                     continue;
                 }
+            }
+            List<String> tagErrors = new ArrayList<>();
+            for (MetaTagViolation violation : tagValidator.validate(read)) {
+                String formatted = source.path() + ":" + violation.line()
+                        + (violation.column() > 0 ? ":" + violation.column() : "")
+                        + ": @" + violation.tag() + ": " + violation.message() + " [" + violation.kind() + "]";
+                if (violation.kind() == MetaTagViolation.Kind.DEPRECATED) {
+                    LOG.log(System.Logger.Level.WARNING, formatted);
+                } else {
+                    tagErrors.add(formatted);
+                }
+            }
+            if (!tagErrors.isEmpty()) {
+                features.add(failing(source, "cannot run: " + String.join("; ", tagErrors)));
+                continue;
             }
             TreeBuilder.Built built = builder.build(source.path(), source.uri(), read, source.text() != null);
             if (!built.errors().isEmpty()) {
@@ -419,6 +444,7 @@ public final class Launcher {
         private String name = "PickleFlow";
         private String scope = "run";
         private int parallelism;
+        private @Nullable ValueSyntax valueSyntax;
 
         private Builder(Engine engine, ObjectContainer objects, ResolverFactory resolvers) {
             this.engine = Objects.requireNonNull(engine, "engine");
@@ -551,6 +577,16 @@ public final class Launcher {
                 throw new IllegalArgumentException("the run's scope needs a name");
             }
             this.scope = scope;
+            return this;
+        }
+
+        /**
+         * @param valueSyntax placeholder and expression syntax used for constraints, dynamic tag attributes, and tag
+         *                    validation; defaults to {@link ResolverFactory#valueSyntax()}
+         * @return this builder
+         */
+        public Builder valueSyntax(ValueSyntax valueSyntax) {
+            this.valueSyntax = Objects.requireNonNull(valueSyntax, "valueSyntax");
             return this;
         }
 

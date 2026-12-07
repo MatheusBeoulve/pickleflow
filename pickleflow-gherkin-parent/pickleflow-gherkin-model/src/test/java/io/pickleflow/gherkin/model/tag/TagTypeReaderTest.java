@@ -1,5 +1,7 @@
 package io.pickleflow.gherkin.model.tag;
 
+import io.pickleflow.gherkin.model.annotation.AnnotationModel;
+import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -14,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TagTypeReaderTest {
 
     private record FakeType(String fqn, String simple, List<FakeUsage> annotations,
-                            List<TagTypeReader.Member> members,
+                            List<AnnotationModel.Member> members,
                             Map<String, AttributeType> memberTypes) {}
 
     private record FakeUsage(String fqn, @Nullable FakeType type, Map<String, Object> values,
@@ -25,7 +27,7 @@ class TagTypeReaderTest {
         }
     }
 
-    private static final class FakeModel implements TagTypeReader.AnnotationModel<FakeType, FakeUsage> {
+    private static final class FakeModel implements TagTypeReader.TagAnnotationModel<FakeType, FakeUsage> {
 
         private final Map<String, FakeType> types = new HashMap<>();
 
@@ -64,7 +66,7 @@ class TagTypeReaderTest {
         }
 
         @Override
-        public List<TagTypeReader.Member> attributes(FakeType type) {
+        public List<AnnotationModel.Member> attributes(FakeType type) {
             return type.members();
         }
 
@@ -79,7 +81,7 @@ class TagTypeReaderTest {
         }
 
         @Override
-        public @Nullable AttributeType attributeType(FakeType type, TagTypeReader.Member member,
+        public @Nullable AttributeType attributeType(FakeType type, AnnotationModel.Member member,
                                                       Function<FakeType, @Nullable TagType> nestedTagType) {
             return type.memberTypes().get(member.name());
         }
@@ -95,8 +97,8 @@ class TagTypeReaderTest {
                 "io.pickleflow.glue.annotation.api.Given",
                 "Given",
                 List.of(new FakeUsage(stepFqn, null, Map.of("value", "", "kind", "GIVEN"))),
-                List.of(new TagTypeReader.Member("value", "Given.value()", "", true,
-                        new TagTypeReader.AliasMeta(stepFqn, "value"))),
+                List.of(new AnnotationModel.Member("value", "Given.value()", "", true,
+                        new AnnotationModel.AliasMeta(stepFqn, "value"))),
                 Map.of());
         model.register(givenType);
 
@@ -114,8 +116,8 @@ class TagTypeReaderTest {
                 new FakeUsage(stepFqn, null, Map.of("value", "b", "kind", "WHEN"))));
 
         List<Map<String, Object>> bindings = new ArrayList<>();
-        TagTypeReader.collectBindings(model, direct, stepFqn, bindings);
-        TagTypeReader.collectBindings(model, repeated, stepFqn, bindings);
+        ComposedAnnotations.collectBindings(model, direct, stepFqn, bindings);
+        ComposedAnnotations.collectBindings(model, repeated, stepFqn, bindings);
 
         assertThat(bindings).containsExactly(
                 Map.of("value", "user logs in", "kind", "GIVEN"),
@@ -123,7 +125,7 @@ class TagTypeReaderTest {
                 Map.of("value", "b", "kind", "WHEN"));
 
         List<FakeUsage> whereUsages = new ArrayList<>();
-        TagTypeReader.collectTargetAnnotations(model, new FakeUsage(customWhere.fqn(), customWhere, Map.of()),
+        ComposedAnnotations.collectTargetAnnotations(model, new FakeUsage(customWhere.fqn(), customWhere, Map.of()),
                 whereFqn, whereUsages);
         assertThat(whereUsages).singleElement()
                 .extracting(usage -> usage.values().get("value")).isEqualTo("@billing");
@@ -140,8 +142,8 @@ class TagTypeReaderTest {
                         "targets", List.of("SCENARIO", "UNKNOWN_WHILE_TYPING"),
                         "required", "SCENARIO"))),
                 List.of(
-                        new TagTypeReader.Member("regions", "Env.regions()", "us-east", true, null),
-                        new TagTypeReader.Member("incomplete", "Env.incomplete()", null, false, null)),
+                        new AnnotationModel.Member("regions", "Env.regions()", "us-east", true, null),
+                        new AnnotationModel.Member("incomplete", "Env.incomplete()", null, false, null)),
                 Map.of("regions", AttributeType.of(AttributeType.Kind.STRING).arrayOf()));
         model.register(tag);
 

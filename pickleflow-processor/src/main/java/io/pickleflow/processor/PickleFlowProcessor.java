@@ -186,14 +186,14 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                 implementations.instance(tag.annotation(), CodeBlock.of("values"));
             }
         }
+        Path classOutput = featureFiles.classOutput();
         FeatureFiles.Found found = featureFiles.find(processingEnv.getOptions().get(FeatureFiles.OPTION));
         List<FeatureFile> files = found.files();
         if (!files.isEmpty() && check(files, glue, tags, messager)) {
-            ClassName name = SpecificationWriter.name(project, files.stream().map(FeatureFile::path).toList());
+            ClassName name = SpecificationWriter.name(project, classOutput, found.locations());
             write(SpecificationWriter.write(name, project, found.locations(), glue, tags, implementations));
             services(SERVICES, Set.of(name.canonicalName()));
         }
-        Path classOutput = featureFiles.classOutput();
         for (TypeElement annotation : implementations.needed()) {
             if (glue.localTags().contains(annotation)
                     || !compiledElsewhere(TagImplementations.implementationName(annotation), classOutput)) {
@@ -281,7 +281,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         return found.dialects();
     }
 
-    /** The tags that constrain or give a policy, ordered as the glue's. */
+    /** All {@code @Meta} tag types known to the compilation, with any constraints or policy they declare. */
     private List<SpecificationWriter.Tag> tags(GlueReader.Glue glue, Messager messager) {
         TagConstraints constraints = new TagConstraints(processingEnv.getElementUtils());
         List<SpecificationWriter.Tag> tags = new ArrayList<>();
@@ -296,10 +296,8 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                 }
                 continue;
             }
-            if (resource != null || pool != null || declaration.policy() != null) {
-                tags.add(new SpecificationWriter.Tag(declaration.type(), declaration.element(), resource, pool,
-                        declaration.policy()));
-            }
+            tags.add(new SpecificationWriter.Tag(declaration.type(), declaration.element(), resource, pool,
+                    declaration.policy()));
         }
         return tags;
     }
@@ -394,7 +392,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         return GherkinLanguage.builder()
                 .vocabulary(GherkinVocabulary.builder()
                         .dialects(dialects)
-                        // SpecificationWriter checks @Where / @Meta filters per scenario and reports its own diagnostics
+                        // TreeBuilder checks @Where / @Meta filters per scenario and reports its own diagnostics
                         .stepTypes(steps.stream().map(step -> step.stepType().withWhere("")).toList())
                         .tagTypes(glue.tags().stream().map(GlueReader.TagDeclaration::type).toList())
                         .replaceParameterTypes(glue.parameterTypes(featurePackage))
@@ -432,7 +430,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
 
     /**
      * Reports what is wrong in a feature file, as editors would, except when steps are narrowed whether a step matches
-     * more than one definition (which the specification writer decides per scenario).
+     * more than one definition (which {@link TreeBuilder} decides per scenario).
      *
      * @return whether the file has no error
      */

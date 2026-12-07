@@ -1,21 +1,34 @@
 package io.pickleflow.runtime;
 
+import io.pickleflow.expression.api.ExpressionContext;
+import io.pickleflow.expression.api.ExpressionEngine;
+import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.tag.AttributeType;
+import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagAttribute;
+import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.parser.GherkinParser;
+import io.pickleflow.gherkin.value.DefaultInterpolator;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.platform.api.FeatureLocation;
 import io.pickleflow.platform.api.GlueFilter;
 import io.pickleflow.platform.api.Leaf;
+import io.pickleflow.platform.api.Lock;
 import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.StepAction;
 import io.pickleflow.platform.api.StepDefinition;
+import io.pickleflow.platform.api.TagDefinition;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.net.URI;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +38,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -156,6 +170,170 @@ class SpecificationsTest {
         assertThat(events).filteredOn(event -> event instanceof Completed && event.node() instanceof Leaf)
                 .extracting(event -> ((Completed) event).result().status())
                 .containsExactlyInAnyOrder(Status.PASSED, Status.PENDING);
+    }
+
+    @Test
+    void aRunValidatesMetaTagsOfLiveFeaturesIncludingRequiredAndPlainTags() throws IOException {
+        write("features/missing.feature", """
+                # extended: true
+                Feature: Missing
+                  Scenario: S
+                    Given ok
+                """);
+        write("features/badattr.feature", """
+                # extended: true
+                @Owner("team") @Priority("high")
+                Feature: Bad attribute
+                  Scenario: S
+                    Given ok
+                """);
+        write("features/valid.feature", """
+                # extended: true
+                @Owner("team") @Priority(2)
+                Feature: Valid
+                  Scenario: S
+                    Given ok
+                """);
+        TagType owner = new TagType("tags.Owner", "Owner", List.of(), "",
+                List.of(MetaTarget.FEATURE), false, "",
+                List.of(TagAttribute.of("value", AttributeType.of(AttributeType.Kind.STRING), null)),
+                List.of(MetaTarget.FEATURE));
+        TagType priority = new TagType("tags.Priority", "Priority", List.of(), "",
+                List.of(MetaTarget.FEATURE, MetaTarget.SCENARIO), false, "",
+                List.of(TagAttribute.of("value", AttributeType.of(AttributeType.Kind.INT), 1)),
+                List.of());
+        ExecutableSpecification specification = new LauncherTest.Specification(
+                List.of(location()),
+                List.of(step("ok", (lifetime, values, argument) -> ran.add("ok"))),
+                List.of(),
+                List.of(),
+                List.of(
+                        new TagDefinition(owner, null, null, null),
+                        new TagDefinition(priority, null, null, null)));
+        List<Event> events = Collections.synchronizedList(new ArrayList<>());
+
+        Result result = launcher(specification).listener(events::add).build().run();
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(ran).containsExactly("ok");
+        assertThat(completed(events, "features/missing.feature").result().failure())
+                .hasMessageContaining("@Owner", "[MISSING]");
+        assertThat(completed(events, "features/badattr.feature").result().failure())
+                .hasMessageContaining("@Priority", "[INVALID]");
+    }
+
+    @Test
+    void treeBuilderAccumulatesMultipleErrorsInOneFeatureFile() {
+        List<Feature> features = new GherkinParser().read("""
+                Feature: Many errors
+                  Scenario: First
+                    Given ambiguous 1
+                  Scenario: Second
+                    Given needs table
+                """, URI.create("classpath:features/many.feature"));
+        StepDefinition one = new StepDefinition(type("ambiguous {int}"), GlueFilter.NONE, null, null,
+                (lifetime, values, argument) -> { }, List.of());
+        StepDefinition two = new StepDefinition(type("ambiguous {}"), GlueFilter.NONE, null, null,
+                (lifetime, values, argument) -> { }, List.of());
+        StepType tableType = new StepType("Glue#table", StepType.Kind.ANY, "needs table",
+                StepType.PatternKind.EXPRESSION, List.of(), StepType.Argument.DATA_TABLE, "", "", "");
+        StepDefinition tableStep = new StepDefinition(tableType, GlueFilter.NONE, null, null,
+                (lifetime, values, argument) -> { }, List.of());
+        TreeBuilder builder = new TreeBuilder(List.of(one, two, tableStep), List.of(), List.of(), List.of());
+
+        TreeBuilder.Built built = builder.build("features/many.feature",
+                URI.create("classpath:features/many.feature"), features, true);
+
+        assertThat(built.features()).isEmpty();
+        assertThat(built.errors()).hasSize(2);
+        assertThat(built.errors().get(0)).contains("ambiguous 1", "matches more than one step definition");
+        assertThat(built.errors().get(1)).contains("needs table", "needs a table");
+    }
+
+    @Test
+    void customValueSyntaxFromResolversAppliesToDynamicTagsAndConstraintChecks() throws IOException {
+        ValueSyntax custom = ValueSyntax.builder()
+                .placeholder("[[", "]]")
+                .placeholderDefault("|")
+                .expression("%(", ")")
+                .build();
+        InterpolatingResolvers customResolvers = new InterpolatingResolvers(
+                DefaultInterpolator.of(custom, new ExpressionEngine() {
+                    @Override
+                    public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
+                        return Optional.of(clazz.cast(expression));
+                    }
+                }),
+                new ExpressionContext() {
+                    @Override
+                    public Optional<Object> variable(String name) {
+                        return "env".equals(name) ? Optional.of("staging") : Optional.empty();
+                    }
+
+                    @Override
+                    public Optional<Object> bean(String name) {
+                        return Optional.empty();
+                    }
+
+                    @Override
+                    public boolean restricted() {
+                        return false;
+                    }
+                });
+        write("features/custom.feature", """
+                # extended: true
+                Feature: Custom syntax
+                  @Policy("[[env]]")
+                  Scenario: Uses custom placeholder
+                    Given ok
+                """);
+        TagType policyType = new TagType("tags.Policy", "Policy", List.of(), "",
+                List.of(MetaTarget.SCENARIO), false, "",
+                List.of(TagAttribute.of("value", AttributeType.of(AttributeType.Kind.STRING), null)));
+        TagType lockType = new TagType("tags.Lock", "Lock", List.of(), "",
+                List.of(MetaTarget.SCENARIO), false, "",
+                List.of(TagAttribute.of("value", AttributeType.of(AttributeType.Kind.STRING), null)));
+        TagDefinition policyTag = new TagDefinition(policyType, null, null,
+                new TagDefinition.Policy(0, tag -> execution -> {
+                    ran.add("policy:" + tag.attributes().get("value"));
+                    execution.proceed();
+                }));
+        ExecutableSpecification specification = new LauncherTest.Specification(
+                List.of(location()),
+                List.of(step("ok", (lifetime, values, argument) -> ran.add("ok"))),
+                List.of(),
+                List.of(),
+                List.of(policyTag));
+        URLClassLoader loader = new URLClassLoader(new URL[]{classes.toUri().toURL()}, getClass().getClassLoader());
+        Result policyResult = Launcher.builder(
+                        new DefaultEngine(customResolvers, 1, Clock.systemUTC()),
+                        new TestObjectContainer(),
+                        customResolvers)
+                .discover(loader)
+                .specifications(List.of(specification))
+                .build()
+                .run();
+
+        assertThat(policyResult.status()).isEqualTo(Status.PASSED);
+        assertThat(ran).containsExactly("policy:staging", "ok");
+
+        List<Feature> dynamicLock = new GherkinParser().read("""
+                # extended: true
+                Feature: Dynamic lock
+                  @Lock("[[db]]")
+                  Scenario: Fails
+                    Given ok
+                """, URI.create("classpath:features/lock.feature"));
+        TreeBuilder builder = new TreeBuilder(
+                List.of(step("ok", (lifetime, values, argument) -> { })),
+                List.of(),
+                List.of(),
+                List.of(new TagDefinition(lockType,
+                        new TagDefinition.Resource("", Lock.Access.WRITE, ""), null, null)),
+                custom);
+        TreeBuilder.Built built = builder.build("features/lock.feature",
+                URI.create("classpath:features/lock.feature"), dynamicLock, true);
+        assertThat(built.errors()).singleElement().asString().contains("must be a constant", "[[db]]");
     }
 
     private Result run(ExecutableSpecification specification) {

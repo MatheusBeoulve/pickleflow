@@ -71,13 +71,18 @@ final class FeatureReader {
         String directory = trimSlashes(location.directory());
         String prefix = directory.isEmpty() ? "" : directory + "/";
         List<Source> chosen = List.of();
+        List<Source> ownEntry = null;
         long most = 0;
         try {
             for (URL root : Collections.list(loader.getResources(directory))) {
                 List<Source> found = entry(root, prefix);
                 long known = found.stream().filter(source -> location.files().contains(source.path())).count();
-                if (known > 0 && own != null && isEntry(root, directory, own)) {
-                    return found;
+                boolean isOwn = own != null && isEntry(root, directory, own);
+                if (isOwn) {
+                    if (known > 0) {
+                        return found;
+                    }
+                    ownEntry = found;
                 }
                 if (known > most) {
                     most = known;
@@ -87,7 +92,7 @@ final class FeatureReader {
         } catch (IOException e) {
             throw new UncheckedIOException("cannot list the features under classpath:" + directory, e);
         }
-        return chosen;
+        return most > 0 ? chosen : (ownEntry != null ? ownEntry : List.of());
     }
 
     /** Whether {@code root}, a class path directory, is {@code directory} of the entry {@code own}. */

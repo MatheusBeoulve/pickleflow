@@ -14,6 +14,7 @@ import com.intellij.psi.PsiModifier;
 import com.intellij.psi.PsiType;
 import com.intellij.psi.PsiTypes;
 import com.intellij.psi.util.ClassUtil;
+import io.pickleflow.gherkin.model.annotation.AnnotationModel;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagTypeReader;
@@ -27,10 +28,10 @@ import java.util.Map;
 import java.util.function.Function;
 
 /**
- * Thin IntelliJ PSI adapter implementing {@link TagTypeReader.AnnotationModel} over uncompiled Java sources and
+ * Thin IntelliJ PSI adapter implementing {@link TagTypeReader.TagAnnotationModel} over uncompiled Java sources and
  * library dependencies.
  */
-final class JavaPsiAnnotationModel implements TagTypeReader.AnnotationModel<PsiClass, PsiAnnotation> {
+final class JavaPsiAnnotationModel implements TagTypeReader.TagAnnotationModel<PsiClass, PsiAnnotation> {
 
     private final @NotNull PsiConstantEvaluationHelper eval;
 
@@ -75,7 +76,7 @@ final class JavaPsiAnnotationModel implements TagTypeReader.AnnotationModel<PsiC
     }
 
     @Override
-    public @NotNull List<TagTypeReader.Member> attributes(@NotNull PsiClass type) {
+    public @NotNull List<AnnotationModel.Member> attributes(@NotNull PsiClass type) {
         List<PsiMethod> methods = new ArrayList<>();
         for (PsiMethod method : type.getMethods()) {
             if (method instanceof PsiAnnotationMethod
@@ -87,11 +88,11 @@ final class JavaPsiAnnotationModel implements TagTypeReader.AnnotationModel<PsiC
         methods.sort(Comparator.comparing(PsiMethod::getName));
         String typeBinaryName = binaryName(type);
         String typeQName = type.getQualifiedName();
-        List<TagTypeReader.Member> members = new ArrayList<>(methods.size());
+        List<AnnotationModel.Member> members = new ArrayList<>(methods.size());
         for (PsiMethod method : methods) {
             PsiAnnotationMethod annMethod = (PsiAnnotationMethod) method;
             PsiAnnotation aliasFor = annMethod.getAnnotation(JavaPsiAnnotationHelper.ALIAS_FOR);
-            TagTypeReader.AliasMeta aliasMeta = null;
+            AnnotationModel.AliasMeta aliasMeta = null;
             if (aliasFor != null) {
                 Object targetAnn = JavaPsiAnnotationHelper.evaluate(aliasFor.findAttributeValue("annotation"), eval);
                 String targetAnnotation = targetAnn instanceof String s ? s : "";
@@ -102,11 +103,11 @@ final class JavaPsiAnnotationModel implements TagTypeReader.AnnotationModel<PsiC
                 Object targetAttrObj = JavaPsiAnnotationHelper.evaluate(
                         aliasFor.findAttributeValue("attribute"), eval);
                 String targetAttribute = targetAttrObj instanceof String a ? a : "";
-                aliasMeta = new TagTypeReader.AliasMeta(targetAnnotation, targetAttribute);
+                aliasMeta = new AnnotationModel.AliasMeta(targetAnnotation, targetAttribute);
             }
             PsiAnnotationMemberValue defaultVal = annMethod.getDefaultValue();
             Object rawDefault = defaultVal != null ? JavaPsiAnnotationHelper.evaluate(defaultVal, eval) : null;
-            members.add(new TagTypeReader.Member(
+            members.add(new AnnotationModel.Member(
                     annMethod.getName(),
                     typeBinaryName + "." + annMethod.getName() + "()",
                     rawDefault,
@@ -123,7 +124,7 @@ final class JavaPsiAnnotationModel implements TagTypeReader.AnnotationModel<PsiC
 
     @Override
     public @Nullable Object plainDefaultValue(@NotNull PsiClass type,
-                                              TagTypeReader.@NotNull Member member,
+                                              AnnotationModel.@NotNull Member member,
                                               @NotNull AttributeType attributeType) {
         PsiAnnotationMethod method = findAttributeMethod(type, member.name());
         PsiType psiType = method != null ? method.getReturnType() : null;
@@ -150,8 +151,8 @@ final class JavaPsiAnnotationModel implements TagTypeReader.AnnotationModel<PsiC
 
     @Override
     public @Nullable AttributeType attributeType(@NotNull PsiClass type,
-                                                 TagTypeReader.@NotNull Member member,
-                                                 @NotNull Function<PsiClass, TagType> nestedTagType) {
+                                                 AnnotationModel.@NotNull Member member,
+                                                 @NotNull Function<PsiClass, @Nullable TagType> nestedTagType) {
         PsiAnnotationMethod method = findAttributeMethod(type, member.name());
         return toAttributeType(method != null ? method.getReturnType() : null, nestedTagType);
     }
@@ -182,7 +183,7 @@ final class JavaPsiAnnotationModel implements TagTypeReader.AnnotationModel<PsiC
     }
 
     private @Nullable AttributeType toAttributeType(@Nullable PsiType psiType,
-                                                    @NotNull Function<PsiClass, TagType> nestedTagType) {
+                                                    @NotNull Function<PsiClass, @Nullable TagType> nestedTagType) {
         if (psiType == null) {
             return null;
         }

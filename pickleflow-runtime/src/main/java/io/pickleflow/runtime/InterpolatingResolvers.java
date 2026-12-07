@@ -2,6 +2,7 @@ package io.pickleflow.runtime;
 
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.gherkin.api.value.Interpolator;
+import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.Resolver;
@@ -87,6 +88,11 @@ public final class InterpolatingResolvers implements ResolverFactory {
             }
         }
         return new Bound(interpolator, context, path.isEmpty() ? null : path.get(path.size() - 1));
+    }
+
+    @Override
+    public ValueSyntax valueSyntax() {
+        return interpolator.syntax();
     }
 
     private static ExpressionContext bind(ExpressionContext parent, String variable, Object value) {

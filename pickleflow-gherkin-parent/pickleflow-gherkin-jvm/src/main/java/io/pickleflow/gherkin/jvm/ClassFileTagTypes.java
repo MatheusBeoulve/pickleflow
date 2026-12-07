@@ -14,6 +14,8 @@ import io.github.classgraph.MethodInfo;
 import io.github.classgraph.ScanResult;
 import io.github.classgraph.TypeSignature;
 import io.pickleflow.annotation.api.AliasFor;
+import io.pickleflow.gherkin.model.annotation.AnnotationModel;
+import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.TagType;
@@ -161,7 +163,7 @@ public final class ClassFileTagTypes {
         return Optional.ofNullable(byClass.get(Objects.requireNonNull(className, "className")));
     }
 
-    private static final class Reader implements TagTypeReader.AnnotationModel<ClassInfo, AnnotationInfo> {
+    private static final class Reader implements TagTypeReader.TagAnnotationModel<ClassInfo, AnnotationInfo> {
 
         private final Map<String, TagType> types = new HashMap<>();
 
@@ -217,7 +219,7 @@ public final class ClassFileTagTypes {
         }
 
         @Override
-        public List<TagTypeReader.Member> attributes(ClassInfo type) {
+        public List<AnnotationModel.Member> attributes(ClassInfo type) {
             Map<String, Object> defaults = new HashMap<>();
             for (AnnotationParameterValue parameter : type.getAnnotationDefaultParameterValues()) {
                 defaults.put(parameter.getName(), parameter.getValue());
@@ -226,19 +228,19 @@ public final class ClassFileTagTypes {
             methods.removeIf(method -> method.isStatic() || method.isSynthetic()
                     || method.getParameterInfo().length > 0 || method.getName().startsWith("<"));
             methods.sort(Comparator.comparing(MethodInfo::getName));
-            List<TagTypeReader.Member> members = new ArrayList<>(methods.size());
+            List<AnnotationModel.Member> members = new ArrayList<>(methods.size());
             for (MethodInfo method : methods) {
-                AnnotationInfo alias = method.getAnnotationInfo(TagTypeReader.ALIAS_FOR);
-                TagTypeReader.AliasMeta aliasMeta = null;
+                AnnotationInfo alias = method.getAnnotationInfo(ComposedAnnotations.ALIAS_FOR);
+                AnnotationModel.AliasMeta aliasMeta = null;
                 if (alias != null) {
                     Map<String, Object> aliasValues = values(alias);
                     String targetAnnotation = aliasValues.get("annotation") instanceof AnnotationClassRef ref
                             ? ref.getName() : "";
                     String targetAttribute = aliasValues.get("attribute") instanceof String attr ? attr : "";
-                    aliasMeta = new TagTypeReader.AliasMeta(targetAnnotation, targetAttribute);
+                    aliasMeta = new AnnotationModel.AliasMeta(targetAnnotation, targetAttribute);
                 }
                 boolean hasDefault = defaults.containsKey(method.getName());
-                members.add(new TagTypeReader.Member(
+                members.add(new AnnotationModel.Member(
                         method.getName(),
                         type.getName() + "." + method.getName() + "()",
                         hasDefault ? defaults.get(method.getName()) : null,
@@ -250,7 +252,7 @@ public final class ClassFileTagTypes {
 
         @Override
         public AttributeType attributeType(ClassInfo type,
-                                           TagTypeReader.Member member,
+                                           AnnotationModel.Member member,
                                            Function<ClassInfo, @Nullable TagType> nestedTagType) {
             MethodInfo method = findMethod(type, member.name());
             return attributeType(method.getTypeSignatureOrTypeDescriptor().getResultType(), nestedTagType);
@@ -263,12 +265,12 @@ public final class ClassFileTagTypes {
 
         @Override
         public boolean isDirectlyDeprecated(ClassInfo type) {
-            return directAnnotation(type, TagTypeReader.DEPRECATED) != null;
+            return directAnnotation(type, ComposedAnnotations.DEPRECATED) != null;
         }
 
         @Override
         public void validateMetaOverrideType(ClassInfo type,
-                                             TagTypeReader.Member member,
+                                             AnnotationModel.Member member,
                                              String targetMetaAttr,
                                              Class<?> expectedType) {
             MethodInfo method = findMethod(type, member.name());

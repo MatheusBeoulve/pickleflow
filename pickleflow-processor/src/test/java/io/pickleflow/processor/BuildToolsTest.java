@@ -100,6 +100,70 @@ class BuildToolsTest {
     }
 
     @Test
+    void renamingTheSoleFeatureWithoutRecompilingStillRunsIt() throws IOException {
+        Compilation compilation = new Compilation(directory)
+                .source("shop.Steps", STEPS)
+                .feature("features/shop.feature", FEATURE)
+                .compile();
+
+        Files.delete(compilation.classes().resolve("features/shop.feature"));
+        Files.writeString(compilation.classes().resolve("features/checkout.feature"),
+                FEATURE.replace("Shop", "Checkout"), StandardCharsets.UTF_8);
+
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("step");
+    }
+
+    @Test
+    void recompilingAfterRenamingAFeatureKeepsTheSameSpecificationClassName() throws IOException {
+        Compilation first = new Compilation(directory)
+                .source("shop.Steps", STEPS)
+                .feature("features/shop.feature", FEATURE)
+                .compile();
+        String firstSpec = first.specification();
+
+        Files.delete(first.classes().resolve("features/shop.feature"));
+        Compilation second = new Compilation(directory)
+                .source("shop.Steps", STEPS)
+                .feature("features/checkout.feature", FEATURE)
+                .compile();
+
+        assertThat(second.specification()).isEqualTo(firstSpec);
+    }
+
+    @Test
+    void editingAFeatureToDropARequiredMetaTagFailsAtRuntimeToo() throws IOException {
+        Compilation compilation = new Compilation(directory)
+                .source("shop.Owner", """
+                        package shop;
+
+                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.gherkin.model.tag.MetaTarget;
+                        import java.lang.annotation.*;
+
+                        @Meta(targets = MetaTarget.FEATURE, required = MetaTarget.FEATURE)
+                        @Retention(RetentionPolicy.RUNTIME)
+                        public @interface Owner {
+                        }
+                        """)
+                .source("shop.Steps", STEPS)
+                .feature("features/shop.feature", """
+                        @Owner
+                        Feature: Shop
+                          Scenario: Buy
+                            Given a step
+                        """)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+
+        Files.writeString(compilation.classes().resolve("features/shop.feature"), FEATURE, StandardCharsets.UTF_8);
+
+        var result = compilation.run(Map.of(), new ArrayList<>());
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.failure()).hasStackTraceContaining("@Owner").hasStackTraceContaining("[MISSING]");
+    }
+
+    @Test
     void underGradleTheFeaturesAreReadFromTheSourceSetsResources() {
         Compilation compilation = new Compilation(directory.resolve("shop"))
                 .classesAt("build/classes/java/test")

@@ -23,13 +23,13 @@ import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.search.searches.AnnotatedElementsSearch;
 import io.pickleflow.gherkin.model.DataTable;
 import io.pickleflow.gherkin.model.DocString;
+import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.gherkin.model.query.QueryText;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
-import io.pickleflow.gherkin.model.tag.TagTypeReader;
 import io.pickleflow.glue.annotation.api.DataTableType;
 import io.pickleflow.glue.annotation.api.DefaultConverter;
 import io.pickleflow.glue.annotation.api.DocStringType;
@@ -211,7 +211,7 @@ final class JavaPsiStepReader {
     private static List<Map<String, Object>> stepBindings(PsiMethod method, JavaPsiAnnotationModel model) {
         List<Map<String, Object>> bindings = new ArrayList<>();
         for (PsiAnnotation ann : method.getAnnotations()) {
-            TagTypeReader.collectBindings(model, ann, STEP, bindings);
+            ComposedAnnotations.collectBindings(model, ann, STEP, bindings);
         }
         return bindings;
     }
@@ -581,7 +581,7 @@ final class JavaPsiStepReader {
                                                 List<String> parts) {
         for (PsiAnnotation ann : annotations) {
             List<PsiAnnotation> whereAnns = new ArrayList<>();
-            TagTypeReader.collectTargetAnnotations(model, ann, WHERE, whereAnns);
+            ComposedAnnotations.collectTargetAnnotations(model, ann, WHERE, whereAnns);
             for (PsiAnnotation whereAnn : whereAnns) {
                 Object val = JavaPsiAnnotationHelper.evaluate(whereAnn.findAttributeValue("value"), eval);
                 if (val instanceof String query) {

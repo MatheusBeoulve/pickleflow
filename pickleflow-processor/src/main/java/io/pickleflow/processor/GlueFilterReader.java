@@ -1,11 +1,11 @@
 package io.pickleflow.processor;
 
+import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.query.QueryText;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
-import io.pickleflow.gherkin.model.tag.TagTypeReader;
 import io.pickleflow.gherkin.model.tag.TagValues;
 import io.pickleflow.platform.api.GlueFilter;
 import org.jspecify.annotations.Nullable;
@@ -119,7 +119,7 @@ final class GlueFilterReader {
 
     private List<String> whereQueries(AnnotationMirror annotation) {
         List<AnnotationMirror> found = new ArrayList<>();
-        TagTypeReader.collectTargetAnnotations(annotations, annotation, GlueReader.WHERE, found);
+        ComposedAnnotations.collectTargetAnnotations(annotations, annotation, GlueReader.WHERE, found);
         List<String> queries = new ArrayList<>(found.size());
         for (AnnotationMirror where : found) {
             if (annotations.values(where).get("value") instanceof String query) {

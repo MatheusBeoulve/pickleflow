@@ -1,6 +1,7 @@
 package io.pickleflow.processor;
 
-import io.pickleflow.gherkin.model.tag.TagTypeReader;
+import io.pickleflow.gherkin.model.annotation.AnnotationModel;
+import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.processor.GlueReader.Reach;
 import org.jspecify.annotations.Nullable;
 
@@ -31,10 +32,10 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Compiler-element adapter implementing {@link TagTypeReader.AnnotationModel} over {@link Elements} and {@link Types},
- * plus shared annotation-value, visibility, and type helpers for {@link GlueReader} and its collaborators.
+ * Compiler-element adapter implementing {@link AnnotationModel} over {@link Elements} and {@link Types}, plus shared
+ * annotation-value, visibility, and type helpers for {@link GlueReader} and its collaborators.
  */
-final class ElementAnnotations implements TagTypeReader.AnnotationModel<TypeElement, AnnotationMirror> {
+final class ElementAnnotations implements AnnotationModel<TypeElement, AnnotationMirror> {
 
     /** Diagnostic callback for reporting errors tied to an element. */
     @FunctionalInterface
@@ -84,7 +85,7 @@ final class ElementAnnotations implements TagTypeReader.AnnotationModel<TypeElem
     }
 
     @Override
-    public List<TagTypeReader.Member> attributes(TypeElement type) {
+    public List<AnnotationModel.Member> attributes(TypeElement type) {
         List<ExecutableElement> methods = new ArrayList<>();
         for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
             if (!method.getModifiers().contains(Modifier.STATIC) && method.getParameters().isEmpty()) {
@@ -92,11 +93,11 @@ final class ElementAnnotations implements TagTypeReader.AnnotationModel<TypeElem
             }
         }
         methods.sort(Comparator.comparing(method -> method.getSimpleName().toString()));
-        List<TagTypeReader.Member> members = new ArrayList<>(methods.size());
+        List<AnnotationModel.Member> members = new ArrayList<>(methods.size());
         String ownerName = binaryName(type);
         for (ExecutableElement method : methods) {
-            AnnotationMirror alias = annotation(method, TagTypeReader.ALIAS_FOR);
-            TagTypeReader.AliasMeta aliasMeta = null;
+            AnnotationMirror alias = annotation(method, ComposedAnnotations.ALIAS_FOR);
+            AnnotationModel.AliasMeta aliasMeta = null;
             if (alias != null) {
                 Map<String, Object> aliasValues = values(alias);
                 Object aliased = aliasValues.get("annotation");
@@ -104,11 +105,11 @@ final class ElementAnnotations implements TagTypeReader.AnnotationModel<TypeElem
                         ? mirrorBinaryName(mirror)
                         : (aliased instanceof String s ? s : "");
                 String targetAttribute = aliasValues.get("attribute") instanceof String text ? text : "";
-                aliasMeta = new TagTypeReader.AliasMeta(targetAnnotation, targetAttribute);
+                aliasMeta = new AnnotationModel.AliasMeta(targetAnnotation, targetAttribute);
             }
             AnnotationValue defaultValue = method.getDefaultValue();
             String name = method.getSimpleName().toString();
-            members.add(new TagTypeReader.Member(
+            members.add(new AnnotationModel.Member(
                     name,
                     ownerName + "." + name + "()",
                     defaultValue != null ? plain(defaultValue) : null,
@@ -231,9 +232,11 @@ final class ElementAnnotations implements TagTypeReader.AnnotationModel<TypeElem
         return strings;
     }
 
-    static @Nullable AnnotationMirror annotation(Element element, String type) {
+    @Nullable AnnotationMirror annotation(Element element, String type) {
         for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
-            if (((TypeElement) annotation.getAnnotationType().asElement()).getQualifiedName().contentEquals(type)) {
+            Element annElement = annotation.getAnnotationType().asElement();
+            if (annElement instanceof TypeElement annType
+                    && (binaryName(annType).equals(type) || annType.getQualifiedName().contentEquals(type))) {
                 return annotation;
             }
         }

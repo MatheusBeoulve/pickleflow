@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * A tag type that gives the nodes carrying it a constraint, or their scenarios a policy.
+ * A {@code @Meta} tag type known to a compilation, with any constraints or policy it declares.
  *
  * @param type     the tag type
  * @param resource the lock a node carrying it takes, if any

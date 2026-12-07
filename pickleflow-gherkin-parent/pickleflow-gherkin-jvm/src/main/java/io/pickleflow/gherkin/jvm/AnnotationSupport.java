@@ -1,6 +1,7 @@
 package io.pickleflow.gherkin.jvm;
 
 import io.pickleflow.annotation.api.AliasFor;
+import io.pickleflow.gherkin.model.annotation.AnnotationModel;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.TagType;
@@ -31,8 +32,8 @@ import java.util.function.Function;
 final class AnnotationSupport {
 
     /** Reflection backend for {@link TagTypeReader}. */
-    static final TagTypeReader.AnnotationModel<Class<? extends Annotation>, Annotation> REFLECTION_MODEL =
-            new TagTypeReader.AnnotationModel<>() {
+    static final TagTypeReader.TagAnnotationModel<Class<? extends Annotation>, Annotation> REFLECTION_MODEL =
+            new TagTypeReader.TagAnnotationModel<>() {
                 @Override
                 public String binaryName(Class<? extends Annotation> type) {
                     return type.getName();
@@ -76,16 +77,16 @@ final class AnnotationSupport {
                 }
 
                 @Override
-                public List<TagTypeReader.Member> attributes(Class<? extends Annotation> type) {
+                public List<AnnotationModel.Member> attributes(Class<? extends Annotation> type) {
                     List<Attribute> attrs = AnnotationSupport.attributes(type);
-                    List<TagTypeReader.Member> members = new ArrayList<>(attrs.size());
+                    List<AnnotationModel.Member> members = new ArrayList<>(attrs.size());
                     for (Attribute attr : attrs) {
                         AliasFor alias = attr.accessor().getAnnotation(AliasFor.class);
-                        TagTypeReader.AliasMeta aliasMeta = alias != null
-                                ? new TagTypeReader.AliasMeta(alias.annotation().getName(), alias.attribute())
+                        AnnotationModel.AliasMeta aliasMeta = alias != null
+                                ? new AnnotationModel.AliasMeta(alias.annotation().getName(), alias.attribute())
                                 : null;
                         Object def = attr.defaultValue();
-                        members.add(new TagTypeReader.Member(attr.name(), attr.accessor().toString(),
+                        members.add(new AnnotationModel.Member(attr.name(), attr.accessor().toString(),
                                 def, def != null, aliasMeta));
                     }
                     return members;
@@ -93,7 +94,7 @@ final class AnnotationSupport {
 
                 @Override
                 public AttributeType attributeType(Class<? extends Annotation> type,
-                                                   TagTypeReader.Member member,
+                                                   AnnotationModel.Member member,
                                                    Function<Class<? extends Annotation>, @Nullable TagType> nestedTagType) {
                     Attribute attr = Objects.requireNonNull(attribute(type, member.name()), member.name());
                     return TagTypes.attributeType(attr.type());
@@ -111,7 +112,7 @@ final class AnnotationSupport {
 
                 @Override
                 public void validateMetaOverrideType(Class<? extends Annotation> type,
-                                                     TagTypeReader.Member member,
+                                                     AnnotationModel.Member member,
                                                      String targetMetaAttr,
                                                      Class<?> expectedType) {
                     Attribute attr = Objects.requireNonNull(attribute(type, member.name()), member.name());

@@ -1,11 +1,11 @@
 package io.pickleflow.processor;
 
 import io.pickleflow.gherkin.jvm.ElementTagTypes;
+import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
-import io.pickleflow.gherkin.model.tag.TagTypeReader;
 import io.pickleflow.platform.api.GlueFilter;
 import org.jspecify.annotations.Nullable;
 
@@ -418,7 +418,7 @@ final class GlueReader {
         for (TypeElement type : glueTypes) {
             TagType tagType = tagType(type);
             if (tagType != null) {
-                AnnotationMirror policyBy = ElementAnnotations.annotation(type, POLICY_BY);
+                AnnotationMirror policyBy = annotations.annotation(type, POLICY_BY);
                 Policy policy = policyBy != null ? policy(type, policyBy) : null;
                 if (policyBy == null || policy != null) {
                     tags.add(new TagDeclaration(tagType, type, policy));
@@ -454,7 +454,7 @@ final class GlueReader {
             for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
                 List<Map<String, Object>> collected = new ArrayList<>();
                 for (AnnotationMirror annotation : method.getAnnotationMirrors()) {
-                    TagTypeReader.collectBindings(annotations, annotation, STEP, collected);
+                    ComposedAnnotations.collectBindings(annotations, annotation, STEP, collected);
                 }
                 if (collected.isEmpty() || !ElementAnnotations.callable(type, method, "step", this::report)
                         || !onlyOneKind(method)) {
@@ -481,7 +481,7 @@ final class GlueReader {
             for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
                 List<Map<String, Object>> collected = new ArrayList<>();
                 for (AnnotationMirror annotation : method.getAnnotationMirrors()) {
-                    TagTypeReader.collectBindings(annotations, annotation, AROUND, collected);
+                    ComposedAnnotations.collectBindings(annotations, annotation, AROUND, collected);
                 }
                 if (collected.isEmpty() || !ElementAnnotations.callable(type, method, "around", this::report)
                         || !onlyOneKind(method)) {
@@ -506,7 +506,7 @@ final class GlueReader {
                 continue;
             }
             for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
-                AnnotationMirror observer = ElementAnnotations.annotation(method, OBSERVER);
+                AnnotationMirror observer = annotations.annotation(method, OBSERVER);
                 if (observer == null || !ElementAnnotations.callable(type, method, "observer", this::report)
                         || !onlyOneKind(method)) {
                     continue;
@@ -547,14 +547,14 @@ final class GlueReader {
             for (ExecutableElement method : ElementFilter.methodsIn(candidate.getEnclosedElements())) {
                 List<Map<String, Object>> collected = new ArrayList<>();
                 for (AnnotationMirror annotation : method.getAnnotationMirrors()) {
-                    TagTypeReader.collectBindings(annotations, annotation, STEP, collected);
-                    TagTypeReader.collectBindings(annotations, annotation, AROUND, collected);
+                    ComposedAnnotations.collectBindings(annotations, annotation, STEP, collected);
+                    ComposedAnnotations.collectBindings(annotations, annotation, AROUND, collected);
                 }
-                if (!collected.isEmpty() || ElementAnnotations.annotation(method, OBSERVER) != null
-                        || ElementAnnotations.annotation(method, PARAMETER_TYPE) != null
-                        || ElementAnnotations.annotation(method, DATA_TABLE_TYPE) != null
-                        || ElementAnnotations.annotation(method, DOC_STRING_TYPE) != null
-                        || ElementAnnotations.annotation(method, DEFAULT_CONVERTER) != null) {
+                if (!collected.isEmpty() || annotations.annotation(method, OBSERVER) != null
+                        || annotations.annotation(method, PARAMETER_TYPE) != null
+                        || annotations.annotation(method, DATA_TABLE_TYPE) != null
+                        || annotations.annotation(method, DOC_STRING_TYPE) != null
+                        || annotations.annotation(method, DEFAULT_CONVERTER) != null) {
                     return true;
                 }
             }

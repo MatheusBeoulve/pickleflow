@@ -42,7 +42,7 @@ public interface ExecutableSpecification {
     List<ObserverDefinition> observers();
 
     /**
-     * @return the tags that constrain the nodes carrying them or give their scenarios a policy
+     * @return the {@code @Meta} tag types known to the compilation, with any constraints or policies they declare
      */
     List<TagDefinition> tags();
 }

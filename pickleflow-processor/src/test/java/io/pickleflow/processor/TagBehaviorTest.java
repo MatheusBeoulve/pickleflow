@@ -508,4 +508,36 @@ class TagBehaviorTest {
         assertThat(inherited.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(inherited.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
     }
+
+    @Test
+    void reportsMultipleRuntimeBindingErrorsInASingleCompilation() {
+        Compilation compilation = new Compilation(directory)
+                .source("tags.Tags", TAGS)
+                .source("shop.Steps", """
+                        package shop;
+
+                        import io.pickleflow.glue.annotation.api.*;
+
+                        class Steps {
+                            @Given("first")
+                            void first() {
+                            }
+                        }
+                        """)
+                .feature("features/shop.feature", """
+                        # extended: true
+                        Feature: Errors
+                          @ResourceLock("${bad_lock}")
+                          Scenario: Dynamic lock
+                            Given first
+
+                          @ResourceLock("${bad_lock_2}")
+                          Scenario: Second dynamic lock
+                            Given first
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).hasSize(2);
+    }
 }

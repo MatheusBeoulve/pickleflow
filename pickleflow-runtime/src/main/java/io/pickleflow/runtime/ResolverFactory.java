@@ -1,5 +1,6 @@
 package io.pickleflow.runtime;
 
+import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.Resolver;
 import org.jspecify.annotations.Nullable;
@@ -28,5 +29,12 @@ public interface ResolverFactory {
      */
     default Resolver resolver(List<Node> path, @Nullable Resolver parent) {
         return resolver(path);
+    }
+
+    /**
+     * @return placeholder and expression syntax used by resolvers this factory creates
+     */
+    default ValueSyntax valueSyntax() {
+        return ValueSyntax.DEFAULT;
     }
 }

@@ -27,6 +27,7 @@ import org.jspecify.annotations.Nullable;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -80,12 +81,28 @@ final class SpecificationWriter {
     }
 
     /**
-     * @param project the project being compiled
-     * @param paths   the paths of its feature files
-     * @return the specification's class, in a unique package per compilation
+     * @param project     the project being compiled
+     * @param classOutput the compilation's class output directory, or {@code null} when none
+     * @param locations   the feature locations configured for the compilation
+     * @return the specification's class, in a unique package per compilation, stable across feature renames
      */
-    static ClassName name(String project, List<String> paths) {
-        return ClassName.get(PACKAGE + ".s" + hash(project + "\n" + String.join("\n", paths)), "Specification");
+    static ClassName name(String project, @Nullable Path classOutput, List<FeatureLocation> locations) {
+        String key = classOutput != null
+                ? classOutput.toAbsolutePath().normalize().toString()
+                : project + "\n" + locationKeys(locations);
+        return ClassName.get(PACKAGE + ".s" + hash(key), "Specification");
+    }
+
+    private static String locationKeys(List<FeatureLocation> locations) {
+        List<String> keys = new ArrayList<>(locations.size());
+        for (FeatureLocation location : locations) {
+            keys.add(switch (location) {
+                case FeatureLocation.Classpath classpath -> "classpath:" + classpath.directory();
+                case FeatureLocation.Directory directory -> "dir:" + directory.directory();
+                case FeatureLocation.Read read -> "read:" + read.path();
+            });
+        }
+        return String.join("\n", keys);
     }
 
     /**

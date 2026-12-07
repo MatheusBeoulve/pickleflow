@@ -1,5 +1,7 @@
 package io.pickleflow.gherkin.jvm;
 
+import io.pickleflow.gherkin.model.annotation.AnnotationModel;
+import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.TagType;
@@ -78,7 +80,7 @@ public final class ElementTagTypes {
         }
     }
 
-    private static final class Reader implements TagTypeReader.AnnotationModel<TypeElement, AnnotationMirror> {
+    private static final class Reader implements TagTypeReader.TagAnnotationModel<TypeElement, AnnotationMirror> {
 
         private final Elements elements;
         private final Map<String, TagType> types = new HashMap<>();
@@ -145,28 +147,28 @@ public final class ElementTagTypes {
         }
 
         @Override
-        public List<TagTypeReader.Member> attributes(TypeElement type) {
+        public List<AnnotationModel.Member> attributes(TypeElement type) {
             List<ExecutableElement> methods = attributeMethods(type);
-            List<TagTypeReader.Member> members = new ArrayList<>(methods.size());
+            List<AnnotationModel.Member> members = new ArrayList<>(methods.size());
             for (ExecutableElement method : methods) {
-                TagTypeReader.AliasMeta alias = null;
-                AnnotationMirror aliasFor = annotation(method, TagTypeReader.ALIAS_FOR);
+                AnnotationModel.AliasMeta alias = null;
+                AnnotationMirror aliasFor = annotation(method, ComposedAnnotations.ALIAS_FOR);
                 if (aliasFor != null) {
                     Map<String, Object> aliasValues = annotationValues(aliasFor);
-                    alias = new TagTypeReader.AliasMeta(
+                    alias = new AnnotationModel.AliasMeta(
                             aliasValues.get("annotation") instanceof String annotation ? annotation : "",
                             aliasValues.get("attribute") instanceof String attribute ? attribute : "");
                 }
                 AnnotationValue defaultValue = method.getDefaultValue();
                 String name = method.getSimpleName().toString();
-                members.add(new TagTypeReader.Member(name, binaryName(type) + "." + name + "()",
+                members.add(new AnnotationModel.Member(name, binaryName(type) + "." + name + "()",
                         defaultValue != null ? plain(defaultValue.getValue()) : null, defaultValue != null, alias));
             }
             return members;
         }
 
         @Override
-        public AttributeType attributeType(TypeElement type, TagTypeReader.Member member,
+        public AttributeType attributeType(TypeElement type, AnnotationModel.Member member,
                                            Function<TypeElement, @Nullable TagType> nestedTagType) {
             return attributeType(method(type, member.name()).getReturnType(), nestedTagType);
         }
@@ -178,11 +180,11 @@ public final class ElementTagTypes {
 
         @Override
         public boolean isDirectlyDeprecated(TypeElement type) {
-            return directAnnotation(type, TagTypeReader.DEPRECATED) != null;
+            return directAnnotation(type, ComposedAnnotations.DEPRECATED) != null;
         }
 
         @Override
-        public void validateMetaOverrideType(TypeElement type, TagTypeReader.Member member, String targetMetaAttr,
+        public void validateMetaOverrideType(TypeElement type, AnnotationModel.Member member, String targetMetaAttr,
                                              Class<?> expectedType) {
             if (!matches(method(type, member.name()).getReturnType(), expectedType)) {
                 throw new IllegalStateException("@AliasFor on " + member.description() + " must return "

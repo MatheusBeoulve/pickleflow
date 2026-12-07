@@ -104,10 +104,10 @@ final class ConverterResolver {
                                       ExecutableElement method,
                                       List<Converter> known,
                                       Supplier<String> bridgeName) {
-        AnnotationMirror parameterType = ElementAnnotations.annotation(method, GlueReader.PARAMETER_TYPE);
-        AnnotationMirror dataTableType = ElementAnnotations.annotation(method, GlueReader.DATA_TABLE_TYPE);
-        AnnotationMirror docStringType = ElementAnnotations.annotation(method, GlueReader.DOC_STRING_TYPE);
-        AnnotationMirror defaultConverter = ElementAnnotations.annotation(method, GlueReader.DEFAULT_CONVERTER);
+        AnnotationMirror parameterType = annotations.annotation(method, GlueReader.PARAMETER_TYPE);
+        AnnotationMirror dataTableType = annotations.annotation(method, GlueReader.DATA_TABLE_TYPE);
+        AnnotationMirror docStringType = annotations.annotation(method, GlueReader.DOC_STRING_TYPE);
+        AnnotationMirror defaultConverter = annotations.annotation(method, GlueReader.DEFAULT_CONVERTER);
         int kinds = (parameterType != null ? 1 : 0) + (dataTableType != null ? 1 : 0)
                 + (docStringType != null ? 1 : 0) + (defaultConverter != null ? 1 : 0);
         if (kinds == 0) {
@@ -257,7 +257,7 @@ final class ConverterResolver {
         TypeMirror type = last.asType();
         boolean isDataTable = ElementAnnotations.isType(type, GlueReader.DATA_TABLE);
         boolean isDocString = ElementAnnotations.isType(type, GlueReader.DOC_STRING);
-        boolean transpose = ElementAnnotations.annotation(last, GlueReader.TRANSPOSE) != null;
+        boolean transpose = annotations.annotation(last, GlueReader.TRANSPOSE) != null;
         Converter tableConverter = converters.stream()
                 .filter(converter -> converter.kind() == ConverterKind.DATA_TABLE_TYPE
                         && types.isSameType(converter.type(), type))
