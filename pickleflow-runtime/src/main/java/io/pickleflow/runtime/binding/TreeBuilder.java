@@ -1,4 +1,4 @@
-package io.pickleflow.runtime;
+package io.pickleflow.runtime.binding;
 
 import io.pickleflow.gherkin.Outlines;
 import io.pickleflow.gherkin.model.Background;

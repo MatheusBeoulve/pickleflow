@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * A lifetime that logs what is opened and closed, finds instances in itself and then in the lifetimes enclosing it,
  * and fails to close the scopes it is told to.
  */
-final class TestLifetime implements Lifetime {
+public final class TestLifetime implements Lifetime {
 
     private final String scope;
     private final @Nullable TestLifetime parent;
@@ -31,7 +31,7 @@ final class TestLifetime implements Lifetime {
     }
 
     /** The lifetime a run is given, of the scope {@code run}. */
-    static TestLifetime root() {
+    public static TestLifetime root() {
         return opened("run", Collections.synchronizedList(new ArrayList<>()), ConcurrentHashMap.newKeySet());
     }
 

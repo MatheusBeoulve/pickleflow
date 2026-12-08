@@ -31,8 +31,8 @@ import io.pickleflow.platform.api.StepDefinition;
 import io.pickleflow.platform.api.TagDefinition;
 import io.pickleflow.processor.FeatureFiles.FeatureFile;
 import io.pickleflow.processor.GlueReader.GlueStep;
-import io.pickleflow.runtime.FeaturePaths;
-import io.pickleflow.runtime.TreeBuilder;
+import io.pickleflow.runtime.binding.FeaturePaths;
+import io.pickleflow.runtime.binding.TreeBuilder;
 import org.jspecify.annotations.Nullable;
 
 import javax.annotation.processing.AbstractProcessor;

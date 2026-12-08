@@ -6,6 +6,7 @@ import io.pickleflow.platform.api.ExecutableSpecification;
  * {@link io.pickleflow.platform.api.Engine} of the platform API, and the {@link io.pickleflow.platform.api.Resolver}s it
  * adds to lifetimes.
  */
+@SuppressWarnings("module") // the processor, which the binding package is exported to, depends on the runtime
 module io.pickleflow.runtime {
     requires transitive io.pickleflow.platform.api;
     requires transitive io.pickleflow.gherkin.api;
@@ -14,6 +15,8 @@ module io.pickleflow.runtime {
     requires transitive io.pickleflow.gherkin.jvm;
 
     exports io.pickleflow.runtime;
+    // internal: how features bind to glue, shared with the processor so it checks features as a run binds them
+    exports io.pickleflow.runtime.binding to io.pickleflow.processor;
 
     uses ExecutableSpecification;
 }

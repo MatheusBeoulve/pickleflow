@@ -24,6 +24,7 @@ import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.StepAction;
 import io.pickleflow.platform.api.StepDefinition;
 import io.pickleflow.platform.api.TagDefinition;
+import io.pickleflow.runtime.binding.TreeBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
