@@ -86,6 +86,14 @@ export function check(runtime, vocabularyData, featureText) {
       "a line or offset outside the text finds nothing there");
   passed.push("finds nothing outside the text");
 
+  expect(session.inlayHints(featureText).length >= 0
+      && session.proseRanges(featureText).length > 0
+      && session.analyzeQuery("@Owner").issues.length === 0
+      && session.matchingScenarios(featureText, "@Owner(team = payments)").length === 1
+      && session.stepSnippet(featureText, featureText.indexOf("carte")) === null,
+      "new editor/query WASM exports work in both hosts");
+  passed.push("exposes editor and query helpers");
+
   return passed;
 }
 

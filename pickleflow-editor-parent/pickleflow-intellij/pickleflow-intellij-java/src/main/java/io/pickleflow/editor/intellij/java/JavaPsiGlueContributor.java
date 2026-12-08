@@ -76,14 +76,14 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
     }
 
     // Static, so the cached-value providers above capture no contributor instance.
-    private static ModificationTracker glueTracker(Project project) {
+    static ModificationTracker glueTracker(Project project) {
         ModificationTracker java = PsiModificationTracker.getInstance(project).forLanguage(JavaLanguage.INSTANCE);
         ModificationTracker roots = ProjectRootManager.getInstance(project);
         ModificationTracker indexing = DumbService.getInstance(project).getModificationTracker();
         return () -> java.getModificationCount() + roots.getModificationCount() + indexing.getModificationCount();
     }
 
-    private static @Nullable String resolveFeaturePackage(@NotNull Project project, @NotNull PsiFile original) {
+    static @Nullable String resolveFeaturePackage(@NotNull Project project, @NotNull PsiFile original) {
         PsiDirectory dir = original.getContainingDirectory();
         if (dir != null) {
             PsiPackage pkg = JavaDirectoryService.getInstance().getPackage(dir);
@@ -180,6 +180,8 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
 
             return new GherkinGlueSnapshot(
                     vocabulary,
+                    steps.unavailableSteps(),
+                    steps.unavailableDocStringTypes(),
                     id -> resolvePointer(stepPointers.get(id)),
                     id -> resolvePointer(tagPointers.get(id)));
         }

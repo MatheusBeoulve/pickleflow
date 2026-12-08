@@ -9,11 +9,18 @@ import io.pickleflow.gherkin.syntax.DocStringInjection;
 import io.pickleflow.gherkin.syntax.DocumentOutline;
 import io.pickleflow.gherkin.syntax.Highlights;
 import io.pickleflow.gherkin.syntax.Hovers;
+import io.pickleflow.gherkin.syntax.InlayHints;
 import io.pickleflow.gherkin.syntax.OutlineParameter;
+import io.pickleflow.gherkin.syntax.ProseRanges;
+import io.pickleflow.gherkin.syntax.QueryAnalysis;
 import io.pickleflow.gherkin.syntax.QuickFixes;
 import io.pickleflow.gherkin.syntax.ScenarioOutlines;
+import io.pickleflow.gherkin.syntax.StepExpressionAnalysis;
+import io.pickleflow.gherkin.syntax.StepSnippets;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
+import io.pickleflow.gherkin.syntax.TableEdits;
+import io.pickleflow.gherkin.syntax.TextEdit;
 import io.pickleflow.gherkin.syntax.tag.TagContext;
 import org.jspecify.annotations.Nullable;
 import org.teavm.jso.core.JSArray;
@@ -105,7 +112,11 @@ final class SyntaxMapper {
         }
         JsData.put(result, "folds", jsFolds);
 
-        List<DocumentOutline.RunTarget> targets = DocumentOutline.runTargets(tree);
+        JsData.put(result, "runTargets", runTargets(DocumentOutline.runTargets(tree)));
+        return result;
+    }
+
+    static JSArray<@Nullable JSObject> runTargets(List<DocumentOutline.RunTarget> targets) {
         JSArray<@Nullable JSObject> jsTargets = JsData.array(targets.size());
         for (int i = 0; i < targets.size(); i++) {
             DocumentOutline.RunTarget target = targets.get(i);
@@ -117,8 +128,7 @@ final class SyntaxMapper {
             JsData.put(item, "end", target.end());
             jsTargets.set(i, item);
         }
-        JsData.put(result, "runTargets", jsTargets);
-        return result;
+        return jsTargets;
     }
 
     private static JSArray<@Nullable JSObject> mapSymbols(SyntaxTree tree, int textLength,
@@ -268,6 +278,191 @@ final class SyntaxMapper {
             JsData.put(obj, "preferred", fix.preferred());
             JsData.put(obj, "diagnostic", diagnostic(tree, textLength, fix.diagnostic()));
             JsData.put(obj, "edits", ModelMapper.textEdits(fix.edits()));
+            array.set(i, obj);
+        }
+        return array;
+    }
+
+    static JSArray<@Nullable JSObject> inlayHints(SyntaxTree tree, List<InlayHints.Hint> hints) {
+        int textLength = tree.text().length();
+        JSArray<@Nullable JSObject> array = JsData.array(hints.size());
+        for (int i = 0; i < hints.size(); i++) {
+            InlayHints.Hint hint = hints.get(i);
+            JSMapLike<@Nullable JSObject> obj = JsData.object();
+            JsData.put(obj, "kind", hint.kind().name());
+            int pos = clamp(hint.offset(), textLength);
+            JsData.put(obj, "offset", hint.offset());
+            JsData.put(obj, "line", tree.line(pos));
+            JsData.put(obj, "column", tree.column(pos));
+            JsData.put(obj, "label", hint.label());
+            JsData.put(obj, "tooltip", hint.tooltip());
+            array.set(i, obj);
+        }
+        return array;
+    }
+
+    static JSArray<@Nullable JSObject> proseRanges(SyntaxTree tree, List<ProseRanges.Range> ranges) {
+        int textLength = tree.text().length();
+        JSArray<@Nullable JSObject> array = JsData.array(ranges.size());
+        for (int i = 0; i < ranges.size(); i++) {
+            ProseRanges.Range range = ranges.get(i);
+            JSMapLike<@Nullable JSObject> obj = JsData.object();
+            putSpan(tree, textLength, obj, range.offset(), range.end());
+            array.set(i, obj);
+        }
+        return array;
+    }
+
+    static JSObject placeholderReferences(SyntaxTree tree, ScenarioOutlines.PlaceholderReferences refs) {
+        int textLength = tree.text().length();
+        JSMapLike<@Nullable JSObject> obj = JsData.object();
+        JsData.put(obj, "name", refs.name());
+
+        List<ScenarioOutlines.Column> decls = refs.declarations();
+        JSArray<@Nullable JSObject> jsDecls = JsData.array(decls.size());
+        for (int i = 0; i < decls.size(); i++) {
+            ScenarioOutlines.Column col = decls.get(i);
+            JSMapLike<@Nullable JSObject> entry = JsData.object();
+            JsData.put(entry, "name", col.name());
+            putSpan(tree, textLength, entry, col.offset(), col.end());
+            jsDecls.set(i, entry);
+        }
+        JsData.put(obj, "declarations", jsDecls);
+
+        List<OutlineParameter> usages = refs.usages();
+        JSArray<@Nullable JSObject> jsUsages = JsData.array(usages.size());
+        for (int i = 0; i < usages.size(); i++) {
+            OutlineParameter param = usages.get(i);
+            JSMapLike<@Nullable JSObject> entry = JsData.object();
+            JsData.put(entry, "name", param.name());
+            putSpan(tree, textLength, entry, param.offset(), param.end());
+            jsUsages.set(i, entry);
+        }
+        JsData.put(obj, "usages", jsUsages);
+        return obj;
+    }
+
+    static JSObject stepSkeleton(StepSnippets.Skeleton skeleton) {
+        JSMapLike<@Nullable JSObject> obj = JsData.object();
+        JsData.put(obj, "kind", skeleton.kind().name());
+        JsData.put(obj, "pattern", skeleton.pattern());
+        JsData.put(obj, "methodName", skeleton.methodName());
+        List<StepSnippets.Parameter> params = skeleton.parameters();
+        JSArray<@Nullable JSObject> jsParams = JsData.array(params.size());
+        for (int i = 0; i < params.size(); i++) {
+            StepSnippets.Parameter param = params.get(i);
+            JSMapLike<@Nullable JSObject> entry = JsData.object();
+            JsData.put(entry, "name", param.name());
+            JsData.put(entry, "kind", param.kind().name());
+            jsParams.set(i, entry);
+        }
+        JsData.put(obj, "parameters", jsParams);
+        return obj;
+    }
+
+    static JSObject cellPosition(SyntaxTree tree, TableEdits.CellPosition cell) {
+        int textLength = tree.text().length();
+        JSMapLike<@Nullable JSObject> obj = JsData.object();
+        JsData.put(obj, "row", cell.row());
+        JsData.put(obj, "column", cell.column());
+        JsData.put(obj, "offset", cell.offset());
+        JsData.put(obj, "end", cell.end());
+        JsData.put(obj, "line", tree.line(clamp(cell.offset(), textLength)));
+        return obj;
+    }
+
+    static JSObject textEdit(TextEdit edit) {
+        JSMapLike<@Nullable JSObject> obj = JsData.object();
+        JsData.put(obj, "offset", edit.offset());
+        JsData.put(obj, "end", edit.end());
+        JsData.put(obj, "replacement", edit.replacement());
+        return obj;
+    }
+
+    static JSObject stepExpressionAnalysis(List<StepExpressionAnalysis.Highlight> highlights,
+                                           List<StepExpressionAnalysis.Issue> issues) {
+        JSMapLike<@Nullable JSObject> out = JsData.object();
+        JSArray<@Nullable JSObject> jsHighlights = JsData.array(highlights.size());
+        for (int i = 0; i < highlights.size(); i++) {
+            StepExpressionAnalysis.Highlight h = highlights.get(i);
+            JSMapLike<@Nullable JSObject> obj = JsData.object();
+            JsData.put(obj, "kind", h.kind().name());
+            JsData.put(obj, "offset", h.offset());
+            JsData.put(obj, "end", h.end());
+            jsHighlights.set(i, obj);
+        }
+        JsData.put(out, "highlights", jsHighlights);
+
+        JSArray<@Nullable JSObject> jsIssues = JsData.array(issues.size());
+        for (int i = 0; i < issues.size(); i++) {
+            StepExpressionAnalysis.Issue issue = issues.get(i);
+            JSMapLike<@Nullable JSObject> obj = JsData.object();
+            JsData.put(obj, "severity", issue.severity().name());
+            JsData.put(obj, "code", issue.code());
+            JsData.put(obj, "message", issue.message());
+            JsData.put(obj, "offset", issue.offset());
+            JsData.put(obj, "end", issue.end());
+            jsIssues.set(i, obj);
+        }
+        JsData.put(out, "issues", jsIssues);
+        return out;
+    }
+
+    static JSArray<@Nullable JSObject> stepExpressionCompletions(List<StepExpressionAnalysis.Completion> items) {
+        JSArray<@Nullable JSObject> array = JsData.array(items.size());
+        for (int i = 0; i < items.size(); i++) {
+            StepExpressionAnalysis.Completion c = items.get(i);
+            JSMapLike<@Nullable JSObject> obj = JsData.object();
+            JsData.put(obj, "label", c.label());
+            JsData.put(obj, "insertText", c.insertText());
+            JsData.put(obj, "detail", c.detail());
+            JsData.put(obj, "documentation", c.documentation());
+            JsData.put(obj, "offset", c.offset());
+            JsData.put(obj, "end", c.end());
+            array.set(i, obj);
+        }
+        return array;
+    }
+
+    static JSObject queryAnalysis(List<QueryAnalysis.Highlight> highlights, List<QueryAnalysis.Issue> issues) {
+        JSMapLike<@Nullable JSObject> out = JsData.object();
+        JSArray<@Nullable JSObject> jsHighlights = JsData.array(highlights.size());
+        for (int i = 0; i < highlights.size(); i++) {
+            QueryAnalysis.Highlight h = highlights.get(i);
+            JSMapLike<@Nullable JSObject> obj = JsData.object();
+            JsData.put(obj, "kind", h.kind().name());
+            JsData.put(obj, "offset", h.offset());
+            JsData.put(obj, "end", h.end());
+            jsHighlights.set(i, obj);
+        }
+        JsData.put(out, "highlights", jsHighlights);
+
+        JSArray<@Nullable JSObject> jsIssues = JsData.array(issues.size());
+        for (int i = 0; i < issues.size(); i++) {
+            QueryAnalysis.Issue issue = issues.get(i);
+            JSMapLike<@Nullable JSObject> obj = JsData.object();
+            JsData.put(obj, "severity", issue.severity().name());
+            JsData.put(obj, "code", issue.code());
+            JsData.put(obj, "message", issue.message());
+            JsData.put(obj, "offset", issue.offset());
+            JsData.put(obj, "end", issue.end());
+            jsIssues.set(i, obj);
+        }
+        JsData.put(out, "issues", jsIssues);
+        return out;
+    }
+
+    static JSArray<@Nullable JSObject> queryCompletions(List<QueryAnalysis.Completion> items) {
+        JSArray<@Nullable JSObject> array = JsData.array(items.size());
+        for (int i = 0; i < items.size(); i++) {
+            QueryAnalysis.Completion c = items.get(i);
+            JSMapLike<@Nullable JSObject> obj = JsData.object();
+            JsData.put(obj, "label", c.label());
+            JsData.put(obj, "insertText", c.insertText());
+            JsData.put(obj, "detail", c.detail());
+            JsData.put(obj, "documentation", c.documentation());
+            JsData.put(obj, "offset", c.offset());
+            JsData.put(obj, "end", c.end());
             array.set(i, obj);
         }
         return array;

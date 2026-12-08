@@ -481,14 +481,19 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
                 """);
         myFixture.configureFromExistingVirtualFile(pkgBFeature.getVirtualFile());
         List<HighlightInfo> pkgBHighlights = myFixture.doHighlighting();
-        assertTrue(pkgBHighlights.stream().anyMatch(h ->
+        // the definitions exist but do not reach pkgB: said so, with why, rather than "no step definition"
+        assertTrue("Expected out-of-reach warning for 'only in pkgA', got: " + pkgBHighlights,
+                pkgBHighlights.stream().anyMatch(h ->
                 h.getSeverity() == HighlightSeverity.WARNING
                         && h.getDescription() != null
-                        && h.getDescription().contains("No step definition matches 'only in pkgA'")));
-        assertTrue(pkgBHighlights.stream().anyMatch(h ->
+                        && h.getDescription().contains("does not reach this feature: PkgAGlue.onlyA is PACKAGE glue "
+                        + "in package pkgA")));
+        assertTrue("Expected out-of-reach warning for 'hidden package default step', got: " + pkgBHighlights,
+                pkgBHighlights.stream().anyMatch(h ->
                 h.getSeverity() == HighlightSeverity.WARNING
                         && h.getDescription() != null
-                        && h.getDescription().contains("No step definition matches 'hidden package default step'")));
+                        && h.getDescription().contains("does not reach this feature: PkgScoped.hiddenPkg is PACKAGE "
+                        + "glue in package pkgpkg")));
         ExtendedGherkinStepElement pkgBStep = PsiTreeUtil.findChildOfType(pkgBFeature, ExtendedGherkinStepElement.class);
         assertNotNull(pkgBStep);
         PsiElement pkgBTarget = firstResolved(pkgBStep.getReferences());

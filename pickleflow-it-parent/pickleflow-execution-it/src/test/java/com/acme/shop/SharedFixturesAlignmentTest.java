@@ -422,7 +422,7 @@ class SharedFixturesAlignmentTest {
         return sources;
     }
 
-    private static CompilationResult compileFixtures(
+    static CompilationResult compileFixtures(
             Path workDir,
             String projectName,
             Map<String, String> javaSources,
@@ -486,9 +486,18 @@ class SharedFixturesAlignmentTest {
         List<String> errorCodes = new ArrayList<>();
         List<String> warningCodes = new ArrayList<>();
         List<String> allMessages = new ArrayList<>();
+        List<SourceError> sourceErrors = new ArrayList<>();
         for (javax.tools.Diagnostic<? extends JavaFileObject> diagnostic : diagnostics.getDiagnostics()) {
             String message = diagnostic.getMessage(Locale.ROOT);
             allMessages.add(diagnostic.getKind() + ": " + message);
+            if (diagnostic.getKind() == javax.tools.Diagnostic.Kind.ERROR && diagnostic.getSource() != null) {
+                Path source = Path.of(diagnostic.getSource().toUri()).toAbsolutePath().normalize();
+                Path root = javaDir.toAbsolutePath().normalize();
+                if (source.startsWith(root)) {
+                    sourceErrors.add(new SourceError(root.relativize(source).toString().replace(File.separatorChar, '/'),
+                            message));
+                }
+            }
             Matcher matcher = CODE_SUFFIX.matcher(message);
             if (!matcher.find()) {
                 continue;
@@ -502,7 +511,7 @@ class SharedFixturesAlignmentTest {
             }
         }
         return new CompilationResult(ok, classesDir, List.copyOf(errorCodes), List.copyOf(warningCodes),
-                List.copyOf(allMessages));
+                List.copyOf(allMessages), List.copyOf(sourceErrors));
     }
 
     private static @org.jspecify.annotations.Nullable Path testClassesRoot() {
@@ -568,11 +577,20 @@ class SharedFixturesAlignmentTest {
         };
     }
 
-    private record CompilationResult(
+    record CompilationResult(
             boolean succeeded,
             Path classesDir,
             List<String> errorCodes,
             List<String> warningCodes,
-            List<String> allMessages
+            List<String> allMessages,
+            List<SourceError> sourceErrors
     ) {}
+
+    /**
+     * An error the compiler reported on a source file.
+     *
+     * @param relativePath the file, relative to the compiled sources' root, with {@code /} separators
+     * @param message      what it reported
+     */
+    record SourceError(String relativePath, String message) {}
 }

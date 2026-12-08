@@ -1,0 +1,44 @@
+# @Glue visibility expectations, shared by the processor (pickleflow-execution-it) and the IntelliJ plugins
+# (pickleflow-intellij-java integration tests): both must agree line by line.
+#
+# Compilations, built in this order; each sees the classes of the ones it depends on:
+#   lib     visibility/lib/java                              (no features)
+#   app     visibility/app/java + visibility/app/features    depends on lib
+#   broken  visibility/broken/java + .../broken/features     (glue that cannot compile)
+#
+# A line is: <compilation> <path>[:<line>] <outcome>
+#   feature lines (path ends in .feature, 1-based line of a step or DocString fence):
+#     OK                         the step binds; no diagnostic on the line
+#     OUT_OF_REACH               a definition exists but its @Glue visibility does not reach the feature
+#                                (processor: STEP_UNIMPLEMENTED warning on the line)
+#     BROKEN                     a definition reaches the feature but its converters cannot serve it
+#                                (processor: the compilation fails on the glue, see the glue lines)
+#     CONTENT_TYPE_OUT_OF_REACH  the DocString content type is converted only by glue not reaching the feature
+#                                (processor: no diagnostic; content types are free text there)
+#   glue lines (path ends in .java):
+#     ERROR                      the processor reports an error on this file, the IDE an error highlight in it
+
+app shop/shop.feature:3 OK
+app shop/shop.feature:4 OK
+app shop/shop.feature:5 OK
+app shop/shop.feature:6 OK
+app shop/shop.feature:7 OUT_OF_REACH
+app shop/shop.feature:8 OUT_OF_REACH
+app shop/shop.feature:9 OK
+app shop/shop.feature:10 OK
+
+app shop/card/card.feature:3 OK
+app shop/card/card.feature:4 OUT_OF_REACH
+app shop/card/card.feature:5 OK
+
+app other/other.feature:3 OK
+app other/other.feature:4 OUT_OF_REACH
+app other/other.feature:5 OUT_OF_REACH
+app other/other.feature:6 OUT_OF_REACH
+app other/other.feature:7 CONTENT_TYPE_OUT_OF_REACH
+
+broken ledger/ledger.feature:3 BROKEN
+broken ledger/ledger.feature:4 BROKEN
+broken ledger/LedgerSteps.java ERROR
+broken ledger/LedgerTypes.java ERROR
+broken books/BookSteps.java ERROR

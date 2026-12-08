@@ -43,13 +43,15 @@ import java.util.function.Function;
 public final class ExtendedGherkinLanguageService implements Disposable {
 
     /**
-     * Merged {@link GherkinLanguage}, parsed {@link SyntaxTree}, and target PSI resolvers for a feature file.
+     * Merged {@link GherkinLanguage}, parsed {@link SyntaxTree}, target PSI resolvers, and the glue that exists but
+     * that the feature cannot use, for a feature file.
      */
     public record ResolvedAnalysis(
             @NotNull GherkinLanguage language,
             @NotNull SyntaxTree tree,
             @NotNull Function<String, @Nullable PsiElement> stepResolver,
-            @NotNull Function<String, @Nullable PsiElement> tagResolver) {}
+            @NotNull Function<String, @Nullable PsiElement> tagResolver,
+            @NotNull UnavailableGlue unavailable) {}
 
     private static final Logger LOG = Logger.getInstance(ExtendedGherkinLanguageService.class);
 
@@ -210,7 +212,10 @@ public final class ExtendedGherkinLanguageService implements Disposable {
         SyntaxTree tree = language.parse(text);
         Function<String, @Nullable PsiElement> stepResolver = id -> resolveFirst(snapshots, s -> s.stepResolver().apply(id));
         Function<String, @Nullable PsiElement> tagResolver = id -> resolveFirst(snapshots, s -> s.tagResolver().apply(id));
-        return new ResolvedAnalysis(language, tree, stepResolver, tagResolver);
+        UnavailableGlue unavailable = UnavailableGlue.of(language,
+                snapshots.stream().flatMap(snapshot -> snapshot.unavailableSteps().stream()).toList(),
+                snapshots.stream().flatMap(snapshot -> snapshot.unavailableDocStringTypes().stream()).toList());
+        return new ResolvedAnalysis(language, tree, stepResolver, tagResolver, unavailable);
     }
 
     @Override

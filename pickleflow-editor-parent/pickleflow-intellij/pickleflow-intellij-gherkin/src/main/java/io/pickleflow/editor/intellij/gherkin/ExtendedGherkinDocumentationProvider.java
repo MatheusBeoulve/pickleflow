@@ -5,6 +5,7 @@ import com.intellij.openapi.util.text.HtmlChunk;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueUnavailability;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.Hovers;
 import org.jetbrains.annotations.Nls;
@@ -41,7 +42,26 @@ public final class ExtendedGherkinDocumentationProvider extends AbstractDocument
         }
         ExtendedGherkinLanguageService.ResolvedAnalysis analysis =
                 ExtendedGherkinLanguageService.getInstance(file.getProject()).analyze(file);
-        return analysis.language().hover(analysis.tree(), target.getTextOffset());
+        int offset = target.getTextOffset();
+        Optional<Hovers.Hover> hover = analysis.language().hover(analysis.tree(), offset);
+        if (hover.isPresent() || analysis.language().matchedStepAt(analysis.tree(), offset).isPresent()) {
+            return hover;
+        }
+        return analysis.unavailable().stepAt(analysis.tree(), offset)
+                .map(match -> unavailableHover(match, offset));
+    }
+
+    /** Documents a step only a definition the feature cannot use matches: the definition, and why. */
+    private static Hovers.Hover unavailableHover(UnavailableGlue.StepMatch match, int offset) {
+        GherkinGlueUnavailability unavailability = match.unavailability();
+        String why = unavailability.kind() == GherkinGlueUnavailability.Kind.OUT_OF_REACH
+                ? "This definition does not reach this feature: "
+                : "This definition cannot be used: ";
+        String description = match.step().description().isEmpty()
+                ? why + unavailability.reason()
+                : match.step().description() + "\n\n" + why + unavailability.reason();
+        return new Hovers.Hover(Hovers.Kind.STEP, match.step().pattern(), match.step().kind().name(), description, "",
+                offset, offset);
     }
 
     private static @Nls String toHtml(@NotNull Hovers.Hover hover) {

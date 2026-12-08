@@ -357,6 +357,66 @@ function wrapSession(session) {
     },
     document(text) {
       return wrapDocument(session.document(requireText(text, "text")));
+    },
+    inlayHints(text) {
+      return session.inlayHints(requireText(text, "text"));
+    },
+    proseRanges(text) {
+      return session.proseRanges(requireText(text, "text"));
+    },
+    outlineReferences(text, offset) {
+      return session.outlineReferences(requireText(text, "text"), requireIndex(offset, "offset"));
+    },
+    renameOutlineColumn(text, offset, newName) {
+      return session.renameOutlineColumn(requireText(text, "text"), requireIndex(offset, "offset"),
+        requireText(newName, "newName"));
+    },
+    stepSnippet(text, offset) {
+      return session.stepSnippet(requireText(text, "text"), requireIndex(offset, "offset"));
+    },
+    formatTableAt(text, offset) {
+      return session.formatTableAt(requireText(text, "text"), requireIndex(offset, "offset"));
+    },
+    nextTableCell(text, offset) {
+      return session.nextTableCell(requireText(text, "text"), requireIndex(offset, "offset"));
+    },
+    previousTableCell(text, offset) {
+      return session.previousTableCell(requireText(text, "text"), requireIndex(offset, "offset"));
+    },
+    insertTableRow(text, offset) {
+      return session.insertTableRow(requireText(text, "text"), requireIndex(offset, "offset"));
+    },
+    insertTableColumn(text, offset, header) {
+      return session.insertTableColumn(requireText(text, "text"), requireIndex(offset, "offset"),
+        requireText(header, "header"));
+    },
+    convertToOutline(text, offset) {
+      return session.convertToOutline(requireText(text, "text"), requireIndex(offset, "offset"));
+    },
+    analyzeStepExpression(pattern, patternKind = "EXPRESSION", methodParameterCount = -1) {
+      const kind = patternKind === null ? "EXPRESSION" : requireText(patternKind, "patternKind");
+      return session.analyzeStepExpression(requireText(pattern, "pattern"), kind,
+        requireIndex(methodParameterCount, "methodParameterCount"));
+    },
+    completeStepExpression(pattern, offset) {
+      return session.completeStepExpression(requireText(pattern, "pattern"), requireIndex(offset, "offset"));
+    },
+    analyzeQuery(query) {
+      return session.analyzeQuery(requireText(query, "query"));
+    },
+    completeQuery(query, offset) {
+      return session.completeQuery(requireText(query, "query"), requireIndex(offset, "offset"));
+    },
+    matchingScenarios(text, query) {
+      return session.matchingScenarios(requireText(text, "text"), requireText(query, "query"));
+    },
+    renameTag(text, oldTagName, newTagName) {
+      return session.renameTag(requireText(text, "text"), requireText(oldTagName, "oldTagName"),
+        requireText(newTagName, "newTagName"));
+    },
+    renameTagAttribute(text, tagName, oldAttribute, newAttribute) {
+      return session.renameTagAttribute(requireText(text, "text"), requireText(tagName, "tagName"),
+        requireText(oldAttribute, "oldAttribute"), requireText(newAttribute, "newAttribute"));
     }
   };
 }

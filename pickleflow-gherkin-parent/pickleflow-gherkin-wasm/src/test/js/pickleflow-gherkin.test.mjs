@@ -779,3 +779,89 @@ test("supports stepTypes and parameterTypes as plain data for diagnostics, highl
   assert.match(hover.description, /count: int = 3/);
   assert.match(hover.description, /color: Color = green/);
 });
+
+test("exposes inlayHints, proseRanges, outlineReferences/rename, tables, snippets, expression/query analysis, and tag renames", () => {
+  const vocab = makeVocabulary();
+  vocab.stepTypes = [
+    {
+      id: "steps#add",
+      kind: "GIVEN",
+      pattern: "I add {int} items",
+      patternKind: "EXPRESSION",
+      parameters: [{ name: "qty", type: "int" }],
+      argument: "NONE",
+      description: "",
+      deprecatedReason: ""
+    }
+  ];
+  const session = runtime.create(vocab);
+  const feature = [
+    "# extended: true",
+    "@Owner(team = \"core\")",
+    "Feature: Bag ${env}",
+    "  @Retry(maxAttempts = 2)",
+    "  Scenario Outline: Put <sku>",
+    "    Given I add 4 items",
+    "    When selecting <sku> and 2 extras",
+    "      | key | val |",
+    "      | x | 100 |",
+    "",
+    "    Examples:",
+    "      | sku |",
+    "      | A1  |"
+  ].join("\n") + "\n";
+
+  const hints = session.inlayHints(feature);
+  assert.ok(hints.some(h => h.kind === "INHERITED_TAG" && h.label === "@Owner"));
+  assert.ok(hints.some(h => h.kind === "STEP_PARAMETER" && h.label === "qty:"));
+
+  const prose = session.proseRanges(feature).map(r => feature.slice(r.offset, r.end));
+  assert.ok(prose.includes("Bag"));
+  assert.ok(!prose.some(s => s.includes("${env}") || s.includes("<sku>")));
+
+  const refs = session.outlineReferences(feature, feature.indexOf("<sku>") + 1);
+  assert.equal(refs.name, "sku");
+  assert.equal(refs.declarations.length, 1);
+  assert.equal(refs.usages.length, 2);
+  const renamed = session.applyEdits(feature, session.renameOutlineColumn(feature, feature.indexOf("<sku>") + 1, "code"));
+  assert.ok(renamed.includes("<code"));
+  assert.ok(renamed.includes("| code |"));
+
+  const snippet = session.stepSnippet(feature, feature.indexOf("selecting"));
+  assert.equal(snippet.kind, "WHEN");
+  assert.equal(snippet.parameters[0].kind, "INT");
+  assert.equal(snippet.parameters[1].kind, "DATA_TABLE");
+
+  const next = session.nextTableCell(feature, feature.indexOf("key"));
+  assert.equal(next.row, 0);
+  assert.equal(next.column, 1);
+  const formatted = session.applyEdits(feature, [session.formatTableAt(feature, feature.indexOf("100"))]);
+  assert.ok(formatted.includes("| key | val |\n      | x   | 100 |"));
+
+  const rowInserted = session.applyEdits(feature, [session.insertTableRow(feature, feature.indexOf("key"))]);
+  assert.ok(rowInserted.includes("| key | val |\n      |  |  |"));
+
+  const colInserted = session.applyEdits(feature, [session.insertTableColumn(feature, feature.indexOf("key"), "note")]);
+  assert.ok(colInserted.includes("| key | note | val |"));
+
+  const plain = "Feature: Simple\n  Scenario: Pay\n    Given ready\n";
+  const outlined = session.applyEdits(plain, [session.convertToOutline(plain, plain.indexOf("Pay"))]);
+  assert.ok(outlined.includes("Scenario Outline: Pay") && outlined.includes("Examples:"));
+
+  const exprCheck = session.analyzeStepExpression("I have {int} {missing}", "EXPRESSION", 2);
+  assert.ok(exprCheck.highlights.some(h => h.kind === "PARAMETER"));
+  assert.equal(exprCheck.issues[0].code, "STEP_EXPRESSION_INVALID");
+  const exprComp = session.completeStepExpression("I have {in", 10);
+  assert.ok(exprComp.some(c => c.label === "{int}"));
+
+  const queryCheck = session.analyzeQuery("@Retry(unknownAttr = 1)");
+  assert.ok(queryCheck.highlights.some(h => h.kind === "TAG"));
+  assert.equal(queryCheck.issues[0].code, "QUERY_UNKNOWN_ATTRIBUTE");
+  assert.ok(session.completeQuery("@Re", 3).some(c => c.label === "@Retry"));
+  assert.equal(session.matchingScenarios(feature, "@Owner(team = core)").length, 1);
+
+  const tagRenamed = session.applyEdits(feature, session.renameTag(feature, "Owner", "Team"));
+  assert.ok(tagRenamed.includes("@Team(team = \"core\")"));
+  const attrRenamed = session.applyEdits(feature, session.renameTagAttribute(feature, "Retry", "maxAttempts", "tries"));
+  assert.ok(attrRenamed.includes("@Retry(tries = 2)"));
+});

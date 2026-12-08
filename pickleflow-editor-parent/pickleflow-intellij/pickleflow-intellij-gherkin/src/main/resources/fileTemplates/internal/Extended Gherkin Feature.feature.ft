@@ -1,0 +1,7 @@
+# extended: true
+Feature: ${NAME}
+
+  Scenario: Happy path
+    Given
+    When
+    Then

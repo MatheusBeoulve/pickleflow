@@ -1,0 +1,62 @@
+<templateSet group="Extended Gherkin">
+    <template name="feat"
+              value="# extended: true&#10;Feature: $NAME$&#10;&#10;  $END$"
+              description="Extended Gherkin Feature"
+              toReformat="false"
+              toShortenFQNames="false">
+        <variable name="NAME" expression="" defaultValue="&quot;Feature name&quot;" alwaysStopAt="true"/>
+        <context>
+            <option name="EXTENDED_GHERKIN" value="true"/>
+        </context>
+    </template>
+    <template name="scen"
+              value="Scenario: $NAME$&#10;  Given $END$"
+              description="Scenario"
+              toReformat="false"
+              toShortenFQNames="false">
+        <variable name="NAME" expression="" defaultValue="&quot;Scenario name&quot;" alwaysStopAt="true"/>
+        <context>
+            <option name="EXTENDED_GHERKIN" value="true"/>
+        </context>
+    </template>
+    <template name="sceno"
+              value="Scenario Outline: $NAME$&#10;  Given &lt;$COL$&gt;&#10;&#10;  Examples:&#10;    | $COL$ |&#10;    | $END$ |"
+              description="Scenario Outline with Examples"
+              toReformat="false"
+              toShortenFQNames="false">
+        <variable name="NAME" expression="" defaultValue="&quot;Outline name&quot;" alwaysStopAt="true"/>
+        <variable name="COL" expression="" defaultValue="&quot;value&quot;" alwaysStopAt="true"/>
+        <context>
+            <option name="EXTENDED_GHERKIN" value="true"/>
+        </context>
+    </template>
+    <template name="rule"
+              value="Rule: $NAME$&#10;  $END$"
+              description="Rule"
+              toReformat="false"
+              toShortenFQNames="false">
+        <variable name="NAME" expression="" defaultValue="&quot;Rule name&quot;" alwaysStopAt="true"/>
+        <context>
+            <option name="EXTENDED_GHERKIN" value="true"/>
+        </context>
+    </template>
+    <template name="bg"
+              value="Background:&#10;  Given $END$"
+              description="Background"
+              toReformat="false"
+              toShortenFQNames="false">
+        <context>
+            <option name="EXTENDED_GHERKIN" value="true"/>
+        </context>
+    </template>
+    <template name="ex"
+              value="Examples:&#10;  | $COL$ |&#10;  | $END$ |"
+              description="Examples table"
+              toReformat="false"
+              toShortenFQNames="false">
+        <variable name="COL" expression="" defaultValue="&quot;column&quot;" alwaysStopAt="true"/>
+        <context>
+            <option name="EXTENDED_GHERKIN" value="true"/>
+        </context>
+    </template>
+</templateSet>

@@ -75,6 +75,8 @@ public final class GherkinLanguage {
         volatile @Nullable List<OutlineParameter> parameters;
         volatile @Nullable List<Highlights.Highlight> highlights;
         volatile @Nullable List<QuickFixes.Fix> quickFixes;
+        volatile @Nullable List<InlayHints.Hint> inlayHints;
+        volatile @Nullable List<ProseRanges.Range> proseRanges;
         volatile @Nullable StepAnalysis steps;
     }
 
@@ -547,7 +549,7 @@ public final class GherkinLanguage {
         return null;
     }
 
-    private StepAnalysis stepAnalysis(SyntaxTree tree) {
+    StepAnalysis stepAnalysis(SyntaxTree tree) {
         Analysis analysis = analysis(tree);
         StepAnalysis cached = analysis.steps;
         if (cached == null) {
@@ -555,6 +557,72 @@ public final class GherkinLanguage {
             analysis.steps = cached;
         }
         return cached;
+    }
+
+    /**
+     * Returns portable editor inlay hints (step argument parameter names and inherited tags) for {@code tree}.
+     *
+     * @param tree a tree this language parsed
+     * @return inlay hints in document order
+     */
+    public List<InlayHints.Hint> inlayHints(SyntaxTree tree) {
+        Analysis analysis = analysis(tree);
+        List<InlayHints.Hint> cached = analysis.inlayHints;
+        if (cached == null) {
+            cached = InlayHints.of(this, tree);
+            analysis.inlayHints = cached;
+        }
+        return cached;
+    }
+
+    /**
+     * Returns spellcheckable natural-language prose ranges in {@code tree}.
+     *
+     * @param tree a tree this language parsed
+     * @return prose ranges in document order
+     */
+    public List<ProseRanges.Range> proseRanges(SyntaxTree tree) {
+        Analysis analysis = analysis(tree);
+        List<ProseRanges.Range> cached = analysis.proseRanges;
+        if (cached == null) {
+            cached = ProseRanges.of(tree, valueSyntax);
+            analysis.proseRanges = cached;
+        }
+        return cached;
+    }
+
+    /**
+     * Infers a language-neutral step skeleton for the step at {@code offset}, if any.
+     *
+     * @param tree   a tree this language parsed
+     * @param offset 0-based UTF-16 offset in {@code tree.text()}
+     * @return inferred skeleton, or empty when {@code offset} is not inside a step
+     */
+    public Optional<StepSnippets.Skeleton> stepSnippetAt(SyntaxTree tree, int offset) {
+        return StepSnippets.forStepAt(Objects.requireNonNull(tree, "tree"), offset);
+    }
+
+    /**
+     * Resolves Scenario Outline header declarations and {@code <placeholder>} usages at {@code offset}.
+     *
+     * @param tree   a tree this language parsed
+     * @param offset 0-based UTF-16 offset in {@code tree.text()}
+     * @return outline column references, or empty when none is at {@code offset}
+     */
+    public Optional<ScenarioOutlines.PlaceholderReferences> outlineReferencesAt(SyntaxTree tree, int offset) {
+        return ScenarioOutlines.referencesAt(Objects.requireNonNull(tree, "tree"), offset);
+    }
+
+    /**
+     * Evaluates a PickleFlow tag query against scenarios in {@code tree}.
+     *
+     * @param tree  a tree this language parsed
+     * @param query query text (blank matches all scenarios)
+     * @return matching scenario targets in document order
+     */
+    public List<DocumentOutline.RunTarget> matchingScenarios(SyntaxTree tree, String query) {
+        return QueryAnalysis.matchingScenarios(Objects.requireNonNull(tree, "tree"),
+                Objects.requireNonNull(query, "query"));
     }
 
     /**

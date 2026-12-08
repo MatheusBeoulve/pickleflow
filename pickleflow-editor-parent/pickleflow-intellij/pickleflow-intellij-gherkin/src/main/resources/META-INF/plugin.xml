@@ -12,6 +12,10 @@
                 name="glueContributor"
                 interface="io.pickleflow.editor.intellij.gherkin.api.GherkinGlueContributor"
                 dynamic="true"/>
+        <extensionPoint
+                name="stepCreator"
+                interface="io.pickleflow.editor.intellij.gherkin.api.GherkinStepCreator"
+                dynamic="true"/>
     </extensionPoints>
 
     <extensions defaultExtensionNs="com.intellij">
@@ -69,7 +73,54 @@
                 displayName="Extended Gherkin"/>
         <projectService
                 serviceImplementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService"/>
+        <lang.braceMatcher
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinBraceMatcher"/>
+        <typedHandler
+                implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinTypedHandler"/>
+        <breadcrumbsInfoProvider
+                implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinBreadcrumbsProvider"/>
+        <codeInsight.inlayProvider
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinInlayHintsProvider"/>
+        <spellchecker.support
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinSpellcheckingStrategy"/>
+        <intentionAction>
+            <language>ExtendedGherkin</language>
+            <className>io.pickleflow.editor.intellij.gherkin.RenameOutlineColumnIntention</className>
+        </intentionAction>
+        <intentionAction>
+            <language>ExtendedGherkin</language>
+            <className>io.pickleflow.editor.intellij.gherkin.FormatTableIntention</className>
+        </intentionAction>
+        <intentionAction>
+            <language>ExtendedGherkin</language>
+            <className>io.pickleflow.editor.intellij.gherkin.InsertTableRowIntention</className>
+        </intentionAction>
+        <intentionAction>
+            <language>ExtendedGherkin</language>
+            <className>io.pickleflow.editor.intellij.gherkin.ConvertToScenarioOutlineIntention</className>
+        </intentionAction>
+        <internalFileTemplate name="Extended Gherkin Feature"/>
+        <liveTemplateContext
+                contextId="EXTENDED_GHERKIN"
+                implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLiveTemplateContext"/>
+        <defaultLiveTemplates file="liveTemplates/ExtendedGherkin.xml"/>
+        <toolWindow
+                id="PickleFlow Query"
+                anchor="bottom"
+                factoryClass="io.pickleflow.editor.intellij.gherkin.TagQueryToolWindowFactory"/>
     </extensions>
+
+    <actions>
+        <action id="io.pickleflow.intellij.gherkin.NewFeatureFile"
+                class="io.pickleflow.editor.intellij.gherkin.NewExtendedGherkinFileAction"
+                text="Extended Gherkin Feature"
+                description="Create a new Extended Gherkin feature file">
+            <add-to-group group-id="NewGroup" anchor="before" relative-to-action="NewFile"/>
+        </action>
+    </actions>
 
     <projectListeners>
         <listener

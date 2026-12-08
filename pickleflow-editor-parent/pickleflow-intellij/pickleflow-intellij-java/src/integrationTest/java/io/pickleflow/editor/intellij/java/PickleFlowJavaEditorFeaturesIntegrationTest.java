@@ -1,0 +1,408 @@
+package io.pickleflow.editor.intellij.java;
+
+import com.intellij.codeInsight.daemon.impl.HighlightInfo;
+import com.intellij.codeInsight.daemon.GutterIconNavigationHandler;
+import com.intellij.codeInsight.daemon.GutterMark;
+import com.intellij.codeInsight.daemon.LineMarkerInfo;
+import com.intellij.codeInsight.lookup.LookupElement;
+import com.intellij.lang.annotation.HighlightSeverity;
+import com.intellij.openapi.ui.popup.JBPopup;
+import com.intellij.openapi.util.Disposer;
+import com.intellij.psi.PsiClass;
+import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiFile;
+import com.intellij.psi.PsiMethod;
+import com.intellij.psi.PsiReference;
+import com.intellij.psi.search.searches.ReferencesSearch;
+import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
+import com.intellij.ui.SimpleColoredComponent;
+import com.intellij.ui.UiInterceptors;
+import com.intellij.util.ui.UIUtil;
+import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
+import io.pickleflow.gherkin.syntax.StepSnippets;
+
+import org.jetbrains.annotations.NotNull;
+
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+
+/**
+ * End-to-end integration tests for Java glue adapters: implicit usage, step creation, reverse Find Usages &amp;
+ * gutter navigation, Java annotation string highlighting/completion, and cross-file {@code @Meta} rename.
+ */
+public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        PickleFlowApiStubs.add(myFixture);
+    }
+
+    public void testImplicitUsageCoversStepsHooksConvertersAndMetaAnnotations() {
+        PsiClass tagClass = myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                @Meta
+                public @interface Smoke {
+                    int priority() default 1;
+                }
+                """);
+        PsiClass glueClass = myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class HooksAndSteps {
+                    @Given("ready")
+                    public void ready() {}
+                    @Around
+                    public void wrap() {}
+                    @ParameterType(value = "{money}", regexps = "\\\\d+")
+                    public int money(String raw) { return Integer.parseInt(raw); }
+                }
+                """);
+
+        JavaGlueImplicitUsageProvider provider = new JavaGlueImplicitUsageProvider();
+        assertTrue(provider.isImplicitUsage(tagClass));
+        assertTrue(provider.isImplicitUsage(tagClass.getMethods()[0]));
+        assertTrue(provider.isImplicitUsage(glueClass));
+        for (PsiMethod method : glueClass.getMethods()) {
+            assertTrue("Expected implicit usage for " + method.getName(), provider.isImplicitUsage(method));
+        }
+    }
+
+    public void testCreateStepDefinitionGeneratesMethodInExistingGlueClass() {
+        PsiClass glue = myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class CartSteps {
+                    @Given("an empty cart")
+                    public void anEmptyCart() {}
+                }
+                """);
+        PsiFile feature = myFixture.configureByText("cart.feature", """
+                Feature: Cart
+                  Scenario: Pay
+                    Given an empty cart
+                    When customer pays 42 for "book"
+                """);
+
+        var analysis = ExtendedGherkinLanguageService.getInstance(getProject()).analyze(feature);
+        StepSnippets.Skeleton skeleton = analysis.language()
+                .stepSnippetAt(analysis.tree(), feature.getText().indexOf("pays"))
+                .orElseThrow();
+
+        PsiMethod created = JavaStepCreator.createStepMethod(getProject(), feature, skeleton);
+        assertNotNull(created);
+        assertTrue(glue.getText().contains("@When(\"customer pays {int} for {string}\")"));
+        assertTrue(glue.getText().contains("int arg1, String arg2"));
+    }
+
+    public void testReverseFindUsagesFromJavaMethodAndMetaTagToFeatureFile() {
+        PsiClass tag = myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                @Meta
+                public @interface Smoke {}
+                """);
+        PsiClass glue = myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class NavSteps {
+                    @Given("system is ready")
+                    public void ready() {}
+                }
+                """);
+        myFixture.configureByText("nav.feature", """
+                # extended: true
+                @Smoke
+                Feature: Navigation
+                  Scenario: Boot
+                    Given system is ready
+                """);
+
+        Collection<PsiReference> stepRefs = ReferencesSearch.search(glue.getMethods()[0]).findAll();
+        assertFalse("Expected Find Usages on step method to find feature usage", stepRefs.isEmpty());
+
+        Collection<PsiReference> tagRefs = ReferencesSearch.search(tag).findAll();
+        assertFalse("Expected Find Usages on @Meta tag to find feature usage", tagRefs.isEmpty());
+    }
+
+    public void testStepGutterPopupNamesTheFeatureAndScenarioOfEachTarget() {
+        myFixture.addFileToProject("checkout.feature", """
+                # extended: true
+                Feature: Checkout
+                  Scenario: Pay by card
+                    Given the cart is ready
+                """);
+        myFixture.addFileToProject("returns.feature", """
+                # extended: true
+                Feature: Returns
+                  Rule: Refunds
+                    Scenario: Refund to card
+                      Given the cart is ready
+                        | item |
+                        | book |
+                """);
+        myFixture.configureByText("CartSteps.java", """
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class CartSteps {
+                    @Given("the cart is ready")
+                    public void <caret>cartIsReady() {}
+                }
+                """);
+
+        List<String> rows = gutterPopupRows();
+        assertEquals(List.of(
+                "Given the cart is ready (Checkout › Pay by card · checkout.feature) | light_idea_test_case",
+                "Given the cart is ready (Returns › Refunds › Refund to card · returns.feature) | light_idea_test_case"), rows);
+    }
+
+    public void testMetaGutterPopupNamesTheFeatureAndScenarioOfEachTag() {
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                @Meta
+                public @interface Smoke {}
+                """);
+        myFixture.addFileToProject("boot.feature", """
+                # extended: true
+                @Smoke
+                Feature: Boot
+                  @Smoke
+                  Scenario: Cold start
+                    Given ok
+                """);
+        myFixture.configureByText("Smoke.java", """
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                @Meta
+                public @interface <caret>Smoke {}
+                """);
+
+        List<String> rows = gutterPopupRows();
+        assertEquals(List.of(
+                "@Smoke (Boot · boot.feature) | light_idea_test_case",
+                "@Smoke (Boot › Cold start · boot.feature) | light_idea_test_case"), rows);
+    }
+
+    /**
+     * Clicks the caret's gutter icon as the IDE does, intercepts the target popup the platform opens, and returns
+     * each row as the popup's own cell renderer draws it: every text fragment of the row, joined by {@code " | "}.
+     */
+    private List<String> gutterPopupRows() {
+        List<GutterMark> gutters = myFixture.findGuttersAtCaret();
+        LineMarkerInfo<?> info = gutters.stream()
+                .filter(LineMarkerInfo.LineMarkerGutterIconRenderer.class::isInstance)
+                .map(g -> ((LineMarkerInfo.LineMarkerGutterIconRenderer<?>) g).getLineMarkerInfo())
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("No line marker gutter at caret: " + gutters));
+
+        List<JBPopup> shown = new ArrayList<>();
+        UiInterceptors.register(new UiInterceptors.UiInterceptor<>(JBPopup.class) {
+            @Override
+            protected void doIntercept(@NotNull JBPopup popup) {
+                shown.add(popup);
+            }
+        });
+        JComponent editor = myFixture.getEditor().getContentComponent();
+        MouseEvent click = new MouseEvent(editor, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 0, 0, 1,
+                false, MouseEvent.BUTTON1);
+        @SuppressWarnings("unchecked")
+        GutterIconNavigationHandler<PsiElement> handler =
+                (GutterIconNavigationHandler<PsiElement>) info.getNavigationHandler();
+        assertNotNull("Gutter has no navigation handler", handler);
+        handler.navigate(click, info.getElement());
+        assertEquals("Expected the gutter click to open one target popup", 1, shown.size());
+
+        JBPopup popup = shown.get(0);
+        try {
+            JList<Object> list = UIUtil.findComponentOfType(popup.getContent(), JList.class);
+            assertNotNull("Target popup has no list", list);
+            List<String> rows = new ArrayList<>();
+            for (int i = 0; i < list.getModel().getSize(); i++) {
+                Component row = list.getCellRenderer().getListCellRendererComponent(
+                        list, list.getModel().getElementAt(i), i, false, false);
+                rows.add(String.join(" | ", visibleTexts(row)));
+            }
+            rows.sort(null);
+            return rows;
+        } finally {
+            Disposer.dispose(popup);
+        }
+    }
+
+    private static List<String> visibleTexts(Component component) {
+        List<String> texts = new ArrayList<>();
+        collectTexts(component, texts);
+        return texts;
+    }
+
+    private static void collectTexts(Component component, List<String> texts) {
+        String text = null;
+        if (component instanceof SimpleColoredComponent colored) {
+            text = colored.getCharSequence(false).toString();
+        } else if (component instanceof JLabel label) {
+            text = label.getText();
+        }
+        if (text != null && !text.isBlank()) {
+            texts.add(text.strip());
+        }
+        if (component instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                collectTexts(child, texts);
+            }
+        }
+    }
+
+    public void testJavaAnnotatorValidatesStepExpressionsAndWhereQueries() {
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                @Meta
+                public @interface Priority {
+                    int value() default 1;
+                }
+                """);
+        myFixture.configureByText("BadSteps.java", """
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class BadSteps {
+                    @Given("I have {missing}")
+                    public void unknownType() {}
+
+                    @Given("I have {int} items")
+                    public void wrongCount() {}
+
+                    @Where("@MissingTag")
+                    @Then("ok")
+                    public void badQuery() {}
+                }
+                """);
+
+        List<HighlightInfo> highlights = myFixture.doHighlighting();
+        assertTrue(highlights.stream().anyMatch(h -> h.getSeverity() == HighlightSeverity.ERROR
+                && h.getDescription() != null && h.getDescription().contains("Unknown parameter type")));
+        assertTrue(highlights.stream().anyMatch(h -> h.getSeverity() == HighlightSeverity.ERROR
+                && h.getDescription() != null && h.getDescription().contains("Pattern captures 1 argument")));
+        assertTrue(highlights.stream().anyMatch(h -> h.getSeverity() == HighlightSeverity.WARNING
+                && h.getDescription() != null && h.getDescription().contains("No @Meta annotation declares @MissingTag")));
+    }
+
+    public void testJavaAnnotatorAcceptsTrailingConvertedTableOrDocStringParameter() {
+        myFixture.configureByText("ConvertingSteps.java", """
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                import java.util.List;
+                public class ConvertingSteps {
+                    public record Item(String sku) {}
+                    public record Payload(String body) {}
+
+                    @DataTableType
+                    public List<Item> items(io.pickleflow.gherkin.model.DataTable table) { return List.of(); }
+
+                    @DocStringType("json")
+                    public Payload json(String raw) { return new Payload(raw); }
+
+                    @Given("the following catalog items:")
+                    public void catalog(List<Item> items) {}
+
+                    @When("submitting payload:")
+                    public void submit(Payload payload) {}
+
+                    @When("{int} copies of payload:")
+                    public void copies(int count, Payload payload) {}
+
+                    @When("the note is:")
+                    public void note(String docString) {}
+                }
+                """);
+
+        List<HighlightInfo> countErrors = myFixture.doHighlighting(HighlightSeverity.ERROR).stream()
+                .filter(h -> h.getDescription() != null && h.getDescription().contains("Pattern captures"))
+                .toList();
+        assertTrue("Expected no parameter count errors on steps taking a converted table or DocString, got "
+                + countErrors, countErrors.isEmpty());
+    }
+
+    public void testJavaAnnotatorRejectsMoreThanOneParameterBeyondTheCaptures() {
+        myFixture.configureByText("TooManySteps.java", """
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class TooManySteps {
+                    @When("I have {int} items")
+                    public void tooMany(int count, String first, String second) {}
+                }
+                """);
+
+        List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
+        assertTrue("Expected a parameter count error, got " + errors, errors.stream().anyMatch(h ->
+                h.getDescription() != null && h.getDescription().contains("Pattern captures 1 argument")));
+    }
+
+    public void testJavaCompletionInsideStepExpressionAndWhereQuery() {
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                @Meta
+                public @interface Smoke {}
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                @Meta
+                public @interface Slow {}
+                """);
+        myFixture.configureByText("CompleteSteps.java", """
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class CompleteSteps {
+                    @Given("I have {<caret>}")
+                    public void items(int count) {}
+                }
+                """);
+        LookupElement[] stepLookups = myFixture.completeBasic();
+        assertNotNull(stepLookups);
+        assertTrue(List.of(stepLookups).stream().anyMatch(el -> "{int}".equals(el.getLookupString())));
+
+        myFixture.configureByText("QuerySteps.java", """
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class QuerySteps {
+                    @Where("@S<caret>")
+                    @Given("ready")
+                    public void ready() {}
+                }
+                """);
+        LookupElement[] queryLookups = myFixture.completeBasic();
+        assertNotNull(queryLookups);
+        assertTrue(List.of(queryLookups).stream().anyMatch(el -> "@Smoke".equals(el.getLookupString())));
+        assertTrue(List.of(queryLookups).stream().anyMatch(el -> "@Slow".equals(el.getLookupString())));
+    }
+
+    public void testCrossFileMetaTagRenameUpdatesFeatureFiles() {
+        PsiClass metaTag = myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                @Meta
+                public @interface LegacyTag {}
+                """);
+        PsiFile feature = myFixture.addFileToProject("rename.feature", """
+                # extended: true
+                @LegacyTag
+                Feature: Rename
+                  Scenario: One
+                    Given ok
+                """);
+
+        myFixture.renameElement(metaTag, "ModernTag");
+        assertTrue(feature.getText().contains("@ModernTag"));
+        assertFalse(feature.getText().contains("@LegacyTag"));
+    }
+}

@@ -531,6 +531,84 @@ export interface GherkinDocument {
   editScenarios(query: string, fn: (scenario: ScenarioEdit) => ScenarioEdit): GherkinDocument;
 }
 
+export interface InlayHint {
+  kind: "STEP_PARAMETER" | "INHERITED_TAG";
+  offset: number;
+  line: number;
+  column: number;
+  label: string;
+  tooltip: string;
+}
+
+export interface OutlineDeclaration extends SpanRange {
+  name: string;
+}
+
+export interface PlaceholderReferences {
+  name: string;
+  declarations: OutlineDeclaration[];
+  usages: (OutlineParameter & SpanRange)[];
+}
+
+export interface StepSkeletonParameter {
+  name: string;
+  kind: "INT" | "DECIMAL" | "STRING" | "DATA_TABLE" | "DOC_STRING";
+}
+
+export interface StepSkeleton {
+  kind: "GIVEN" | "WHEN" | "THEN" | "ANY";
+  pattern: string;
+  methodName: string;
+  parameters: StepSkeletonParameter[];
+}
+
+export interface TableCellPosition {
+  row: number;
+  column: number;
+  offset: number;
+  end: number;
+  line: number;
+}
+
+export interface StepExpressionHighlight {
+  kind: "PARAMETER" | "OPTIONAL" | "ALTERNATIVE" | "ESCAPE";
+  offset: number;
+  end: number;
+}
+
+export interface TextIssue {
+  severity: "ERROR" | "WARNING";
+  code: string;
+  message: string;
+  offset: number;
+  end: number;
+}
+
+export interface TextCompletion {
+  label: string;
+  insertText: string;
+  detail: string;
+  documentation: string;
+  offset: number;
+  end: number;
+}
+
+export interface StepExpressionAnalysisResult {
+  highlights: StepExpressionHighlight[];
+  issues: TextIssue[];
+}
+
+export interface QueryHighlight {
+  kind: "TAG" | "ATTRIBUTE" | "OPERATOR" | "VALUE" | "KEYWORD" | "PUNCTUATION";
+  offset: number;
+  end: number;
+}
+
+export interface QueryAnalysisResult {
+  highlights: QueryHighlight[];
+  issues: TextIssue[];
+}
+
 /**
  * The language services for one vocabulary. A `text` that is not a string, and a `line` or `offset` that is not a whole
  * number in the range of a 32-bit int, throw `TypeError`; a line or offset outside the text finds nothing there: `0`
@@ -560,6 +638,28 @@ export interface GherkinSession {
   query(text: string, expression: string): Scenario[];
   applyEdits(text: string, edits: TextEdit[]): string;
   document(text: string): GherkinDocument;
+  inlayHints(text: string): InlayHint[];
+  proseRanges(text: string): SpanRange[];
+  outlineReferences(text: string, offset: number): PlaceholderReferences | null;
+  renameOutlineColumn(text: string, offset: number, newName: string): TextEdit[];
+  stepSnippet(text: string, offset: number): StepSkeleton | null;
+  formatTableAt(text: string, offset: number): TextEdit | null;
+  nextTableCell(text: string, offset: number): TableCellPosition | null;
+  previousTableCell(text: string, offset: number): TableCellPosition | null;
+  insertTableRow(text: string, offset: number): TextEdit | null;
+  insertTableColumn(text: string, offset: number, header: string): TextEdit | null;
+  convertToOutline(text: string, offset: number): TextEdit | null;
+  analyzeStepExpression(
+    pattern: string,
+    patternKind?: "EXPRESSION" | "REGEX" | null,
+    methodParameterCount?: number
+  ): StepExpressionAnalysisResult;
+  completeStepExpression(pattern: string, offset: number): TextCompletion[];
+  analyzeQuery(query: string): QueryAnalysisResult;
+  completeQuery(query: string, offset: number): TextCompletion[];
+  matchingScenarios(text: string, query: string): RunTarget[];
+  renameTag(text: string, oldTagName: string, newTagName: string): TextEdit[];
+  renameTagAttribute(text: string, tagName: string, oldAttribute: string, newAttribute: string): TextEdit[];
 }
 
 export interface PickleFlowWasmRuntime {

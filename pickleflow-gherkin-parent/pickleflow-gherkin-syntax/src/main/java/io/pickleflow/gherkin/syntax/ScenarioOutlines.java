@@ -40,6 +40,49 @@ public final class ScenarioOutlines {
         }
     }
 
+    /**
+     * All Examples header declarations and {@code <placeholder>} usages of a Scenario Outline column.
+     *
+     * @param name         the column name
+     * @param declarations matching header cells across the outline's Examples tables
+     * @param usages       matching {@code <name>} parameters in the outline
+     */
+    public record PlaceholderReferences(String name, List<Column> declarations, List<OutlineParameter> usages) {
+
+        /**
+         * @throws NullPointerException if any component is {@code null}
+         */
+        public PlaceholderReferences {
+            Objects.requireNonNull(name, "name");
+            declarations = List.copyOf(Objects.requireNonNull(declarations, "declarations"));
+            usages = List.copyOf(Objects.requireNonNull(usages, "usages"));
+        }
+
+        /**
+         * Returns non-overlapping edits renaming every declaration and {@code <placeholder>} usage to {@code newName}.
+         *
+         * @param newName replacement column name without {@code <}, {@code >}, {@code |}, or line breaks
+         * @return edits in document order
+         */
+        public List<TextEdit> renameEdits(String newName) {
+            Objects.requireNonNull(newName, "newName");
+            String trimmed = newName.strip();
+            if (trimmed.isEmpty() || trimmed.indexOf('\n') >= 0 || trimmed.indexOf('\r') >= 0
+                    || trimmed.indexOf('<') >= 0 || trimmed.indexOf('>') >= 0 || trimmed.indexOf('|') >= 0) {
+                throw new IllegalArgumentException("Invalid outline column name: " + newName);
+            }
+            List<TextEdit> edits = new ArrayList<>(declarations.size() + usages.size());
+            for (Column col : declarations) {
+                edits.add(TextEdit.replace(col.offset(), col.end(), trimmed));
+            }
+            for (OutlineParameter usage : usages) {
+                edits.add(TextEdit.replace(usage.offset() + 1, usage.end() - 1, trimmed));
+            }
+            edits.sort(Comparator.comparingInt(TextEdit::offset));
+            return List.copyOf(edits);
+        }
+    }
+
     private ScenarioOutlines() {}
 
     /**
@@ -152,6 +195,45 @@ public final class ScenarioOutlines {
      */
     public static List<Column> columns(SyntaxTree tree, SyntaxNode outline, String name) {
         return columns(tree, outline).stream().filter(column -> column.name().equals(name)).toList();
+    }
+
+    /**
+     * Resolves all header declarations and {@code <placeholder>} usages for the column or parameter at {@code offset}.
+     *
+     * @param tree   a syntax tree
+     * @param offset 0-based UTF-16 offset in {@code tree.text()}
+     * @return references for the parameter or column at {@code offset}, or empty when none is at that position
+     */
+    public static Optional<PlaceholderReferences> referencesAt(SyntaxTree tree, int offset) {
+        Objects.requireNonNull(tree, "tree");
+        Optional<SyntaxNode> outline = at(tree, offset);
+        if (outline.isEmpty()) {
+            return Optional.empty();
+        }
+        List<Column> allColumns = columns(tree, outline.get());
+        List<OutlineParameter> allParameters = parameters(tree, outline.get());
+        String targetName = null;
+        for (Column column : allColumns) {
+            if (offset >= column.offset() && offset <= column.end()) {
+                targetName = column.name();
+                break;
+            }
+        }
+        if (targetName == null) {
+            for (OutlineParameter parameter : allParameters) {
+                if (offset >= parameter.offset() && offset <= parameter.end()) {
+                    targetName = parameter.name();
+                    break;
+                }
+            }
+        }
+        if (targetName == null) {
+            return Optional.empty();
+        }
+        String wanted = targetName;
+        List<Column> declarations = allColumns.stream().filter(col -> col.name().equals(wanted)).toList();
+        List<OutlineParameter> usages = allParameters.stream().filter(param -> param.name().equals(wanted)).toList();
+        return Optional.of(new PlaceholderReferences(wanted, declarations, usages));
     }
 
     private static @Nullable SyntaxToken cellBetween(SyntaxNode row, int from, int to) {

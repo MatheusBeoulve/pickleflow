@@ -1,8 +1,10 @@
 package io.pickleflow.editor.intellij.gherkin;
 
 import com.intellij.lang.ASTNode;
+import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.patterns.PlatformPatterns;
+import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiElementResolveResult;
 import com.intellij.psi.PsiFile;
@@ -170,6 +172,23 @@ public final class ExtendedGherkinReferenceContributor extends PsiReferenceContr
                 }
             }
             return resolved.toArray(ResolveResult.EMPTY_ARRAY);
+        }
+
+        @Override
+        public @Nullable PsiElement handleElementRename(@NotNull String newElementName) {
+            ASTNode tagToken = myElement.getNode().findChildByType(
+                    ExtendedGherkinTokenTypes.tokenType(TokenKind.TAG));
+            if (tagToken != null) {
+                PsiFile file = myElement.getContainingFile();
+                Document doc = file != null
+                        ? PsiDocumentManager.getInstance(myElement.getProject()).getDocument(file)
+                        : null;
+                if (doc != null) {
+                    TextRange range = tagToken.getTextRange();
+                    doc.replaceString(range.getStartOffset(), range.getEndOffset(), "@" + newElementName);
+                }
+            }
+            return myElement;
         }
     }
 }

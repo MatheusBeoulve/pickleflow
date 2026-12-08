@@ -10,5 +10,29 @@
     <extensions defaultExtensionNs="io.pickleflow.intellij.gherkin">
         <glueContributor
                 implementation="io.pickleflow.editor.intellij.java.JavaPsiGlueContributor"/>
+        <stepCreator
+                implementation="io.pickleflow.editor.intellij.java.JavaStepCreator"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <implicitUsageProvider
+                implementation="io.pickleflow.editor.intellij.java.JavaGlueImplicitUsageProvider"/>
+        <codeInsight.lineMarkerProvider
+                language="JAVA"
+                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueLineMarkerProvider"/>
+        <referencesSearch
+                implementation="io.pickleflow.editor.intellij.java.JavaGlueReferencesSearch"/>
+        <annotator
+                language="JAVA"
+                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueAnnotationAnnotator"/>
+        <annotator
+                language="JAVA"
+                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueReachAnnotator"/>
+        <completion.contributor
+                language="JAVA"
+                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueAnnotationCompletionContributor"/>
+        <renamePsiElementProcessor
+                order="first"
+                implementation="io.pickleflow.editor.intellij.java.JavaMetaTagRenameProcessor"/>
     </extensions>
 </idea-plugin>

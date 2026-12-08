@@ -147,5 +147,44 @@ final class PickleFlowApiStubs {
                 package io.pickleflow.gherkin.model;
                 public final class DocString {}
                 """);
+        fixture.addClass("""
+                package io.pickleflow.glue.annotation.api;
+                import io.pickleflow.annotation.api.AliasFor;
+                import io.pickleflow.gherkin.model.step.StepType;
+                import java.lang.annotation.*;
+                @Retention(RetentionPolicy.RUNTIME)
+                @Target(ElementType.METHOD)
+                @Step(kind = StepType.Kind.THEN)
+                public @interface Then {
+                    @AliasFor(annotation = Step.class) String value();
+                    @AliasFor(annotation = Step.class) String description() default "";
+                    @AliasFor(annotation = Step.class) String deprecated() default "";
+                }
+                """);
+        fixture.addClass("""
+                package io.pickleflow.glue.annotation.api;
+                import java.lang.annotation.*;
+                @Retention(RetentionPolicy.RUNTIME)
+                @Target(ElementType.METHOD)
+                public @interface Around {
+                    String value() default "";
+                }
+                """);
+        fixture.addClass("""
+                package io.pickleflow.glue.annotation.api;
+                import java.lang.annotation.*;
+                @Retention(RetentionPolicy.RUNTIME)
+                @Target({ElementType.TYPE, ElementType.METHOD})
+                public @interface Observer {}
+                """);
+        fixture.addClass("""
+                package io.pickleflow.glue.annotation.api;
+                import java.lang.annotation.*;
+                @Retention(RetentionPolicy.RUNTIME)
+                @Target({ElementType.TYPE, ElementType.METHOD, ElementType.PACKAGE, ElementType.ANNOTATION_TYPE})
+                public @interface Where {
+                    String value();
+                }
+                """);
     }
 }
