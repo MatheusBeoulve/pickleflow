@@ -538,7 +538,7 @@ class EditorSupportTest {
             assertThat(onFeature).extracting(Completions.Item::label)
                     .containsExactlyInAnyOrder("@Owner", "@Lock", "@Severity", "@Legacy");
             Completions.Item owner = onFeature.stream().filter(i -> "@Owner".equals(i.label())).findFirst().orElseThrow();
-            assertThat(owner.insertText()).isEqualTo("@Owner(team = ");
+            assertThat(owner.insertText()).isEqualTo("@Owner(team = \"\")");
             assertThat(owner.kind()).isEqualTo(Completions.Kind.TAG);
 
             Completions.Item legacy = onFeature.stream().filter(i -> "@Legacy".equals(i.label())).findFirst().orElseThrow();
@@ -581,7 +581,7 @@ class EditorSupportTest {
             List<Completions.Item> remaining =
                     completeAt("# extended: true\nFeature: F\n  @Retry(attempts = 3, ^)\n  Scenario: S\n");
             assertThat(remaining).extracting(Completions.Item::label, Completions.Item::insertText)
-                    .containsExactly(tuple("strict", "strict = "));
+                    .containsExactly(tuple("strict", "strict = false"));
 
             // @Lock(^) suggests attributes (value: String, mode: Mode)
             assertThat(completeAt("# extended: true\n@Lock(^)\nFeature: F\n"))
@@ -606,7 +606,7 @@ class EditorSupportTest {
         void suggestsObjectLiteralsForNestedTagAttributes() {
             assertThat(completeAt("# extended: true\nFeature: F\n  @Audit(by = ^)\n  Scenario: S\n"))
                     .extracting(Completions.Item::kind, Completions.Item::label, Completions.Item::insertText)
-                    .containsExactly(tuple(Completions.Kind.VALUE, "{ ... }", "{ "));
+                    .containsExactly(tuple(Completions.Kind.VALUE, "{ ... }", "{ \"\" }"));
 
             assertThat(completeAt("# extended: true\nFeature: F\n  @Audit(by = @Us^)\n  Scenario: S\n"))
                     .isEmpty();
@@ -748,7 +748,7 @@ class EditorSupportTest {
             int attrCursor = attrDraft.indexOf(",  }") + 2;
             assertThat(objLang.complete(objLang.parse(attrDraft), attrCursor))
                     .extracting(Completions.Item::label, Completions.Item::insertText)
-                    .containsExactly(tuple("access", "access = "));
+                    .containsExactly(tuple("access", "access = LIMITED"));
 
             String valDraft = "# extended: true\n@Owners([{ name = Julia, access =  }])\nFeature: F\n";
             int valCursor = valDraft.indexOf("access =  }") + "access = ".length();

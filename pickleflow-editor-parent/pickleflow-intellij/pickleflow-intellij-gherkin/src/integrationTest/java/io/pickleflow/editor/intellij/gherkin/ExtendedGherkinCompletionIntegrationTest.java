@@ -3,6 +3,7 @@ package io.pickleflow.editor.intellij.gherkin;
 import com.intellij.codeInsight.completion.CompletionType;
 import com.intellij.codeInsight.lookup.Lookup;
 import com.intellij.codeInsight.lookup.LookupElement;
+import com.intellij.codeInsight.lookup.LookupElementPresentation;
 import com.intellij.codeInsight.template.impl.TemplateManagerImpl;
 import com.intellij.codeInsight.template.impl.TemplateState;
 import com.intellij.openapi.command.WriteCommandAction;
@@ -16,6 +17,10 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueContributor;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueSnapshot;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.tag.AttributeType;
+import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagAttribute;
+import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import org.jetbrains.annotations.NotNull;
 
@@ -24,7 +29,8 @@ import java.util.List;
 
 /**
  * Completion as the user sees it: only the keywords that fit where the caret is, in the order the syntax module
- * ranks them, matched ignoring case; and steps inserted with a value for each argument, filled in with Tab.
+ * ranks them, matched ignoring case; steps inserted with a value for each argument, filled in with Tab; and tags
+ * found by any part of their name, inserted with their required attributes to fill in.
  */
 public class ExtendedGherkinCompletionIntegrationTest extends BasePlatformTestCase {
 
@@ -40,8 +46,15 @@ public class ExtendedGherkinCompletionIntegrationTest extends BasePlatformTestCa
                 lookups("Feature: F\n  Scenario: S\n    <caret>\n"));
         assertEquals(List.of("Examples: ", "Scenarios: ", "Scenario: ", "Example: ", "Scenario Outline: ",
                         "Scenario Template: ", "Rule: "),
-                lookups("Feature: F\n  Scenario Outline: S\n    Given a <x>\n    Examples:\n      | x |\n"
-                        + "      | 1 |\n    <caret>\n"));
+                lookups("""
+                        Feature: F
+                          Scenario Outline: S
+                            Given a <x>
+                            Examples:
+                              | x |
+                              | 1 |
+                            <caret>
+                        """));
     }
 
     public void testABackgroundOffersItsContinuationsFirst() {
@@ -64,11 +77,22 @@ public class ExtendedGherkinCompletionIntegrationTest extends BasePlatformTestCa
     }
 
     public void testScenariosUnderABackgroundLearnTheirFirstStepApart() {
-        String source = "Feature: F\n  Background:\n    Given a shop\n"
-                + "  Scenario: A\n    When I buy\n    Then I own\n"
-                + "  Scenario: B\n    When I buy\n    Then I own\n"
-                + "  Scenario: C\n    When I sell\n    Then I lose\n"
-                + "  Scenario: D\n    <caret>\n";
+        String source = """
+                Feature: F
+                  Background:
+                    Given a shop
+                  Scenario: A
+                    When I buy
+                    Then I own
+                  Scenario: B
+                    When I buy
+                    Then I own
+                  Scenario: C
+                    When I sell
+                    Then I lose
+                  Scenario: D
+                    <caret>
+                """;
         assertEquals(List.of("When ", "Given ", "Then "), lookups(source).subList(0, 3));
         assertEquals("no scenario to learn from yet", List.of("Given ", "When ", "Then "),
                 lookups("Feature: F\n  Background:\n    Given a shop\n  Scenario: D\n    <caret>\n").subList(0, 3));
@@ -162,6 +186,48 @@ public class ExtendedGherkinCompletionIntegrationTest extends BasePlatformTestCa
                 myFixture.getEditor().getDocument().getText());
     }
 
+    public void testATagIsInsertedWithItsRequiredAttributesFilledInWithTab() {
+        registerTags();
+        myFixture.configureByText("owner.feature", "# extended: true\nFeature: F\n  @Own<caret>\n  Scenario: S\n");
+        myFixture.complete(CompletionType.BASIC);
+        assertEquals("# extended: true\nFeature: F\n  @Owner(team = \"\")\n  Scenario: S\n",
+                myFixture.getEditor().getDocument().getText());
+
+        TemplateState template = TemplateManagerImpl.getTemplateState(myFixture.getEditor());
+        assertNotNull("the attributes are a live template", template);
+        myFixture.type("core");
+        WriteCommandAction.runWriteCommandAction(getProject(), template::nextTab);
+        assertEquals("# extended: true\nFeature: F\n  @Owner(team = \"core\")\n  Scenario: S\n",
+                myFixture.getEditor().getDocument().getText());
+    }
+
+    public void testTagsAreFoundByAnyPartOfTheirNameAndShowTheirAttributes() {
+        registerTags();
+        assertEquals("a match inside the name is offered, not inserted outright", List.of("@RetryPolicy"),
+                lookups("# extended: true\nFeature: F\n  @pol<caret>\n  Scenario: S\n"));
+        myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR);
+        assertEquals("# extended: true\nFeature: F\n  @RetryPolicy\n  Scenario: S\n",
+                myFixture.getEditor().getDocument().getText());
+
+        myFixture.configureByText("all.feature", "# extended: true\nFeature: F\n  @<caret>\n  Scenario: S\n");
+        LookupElement[] elements = myFixture.complete(CompletionType.BASIC);
+        assertNotNull("a lookup opens", elements);
+        LookupElement retry = Arrays.stream(elements)
+                .filter(element -> element.getLookupString().equals("@RetryPolicy"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("(attempts: int = 2)", LookupElementPresentation.renderElement(retry).getTailText());
+    }
+
+    public void testATagKeepsTheArgumentsItHas() {
+        registerTags();
+        myFixture.configureByText("keep.feature",
+                "# extended: true\nFeature: F\n  @Ret<caret>ryPolicy(attempts = 3)\n  Scenario: S\n");
+        myFixture.complete(CompletionType.BASIC);
+        assertEquals("# extended: true\nFeature: F\n  @RetryPolicy(attempts = 3)\n  Scenario: S\n",
+                myFixture.getEditor().getDocument().getText());
+    }
+
     /** Opens the lookup and selects the item whose lookup string starts with {@code start}. */
     private void select(String start) {
         LookupElement[] elements = myFixture.completeBasic();
@@ -183,9 +249,22 @@ public class ExtendedGherkinCompletionIntegrationTest extends BasePlatformTestCa
     }
 
     private void register(StepType... steps) {
-        GherkinGlueSnapshot glue = new GherkinGlueSnapshot(
-                GherkinVocabulary.builder().stepTypes(List.of(steps)).build(), List.of(), List.of(),
-                id -> null, id -> null);
+        register(GherkinVocabulary.builder().stepTypes(List.of(steps)).build());
+    }
+
+    /** {@code @Owner(team: String)} on features and scenarios, {@code @RetryPolicy(attempts: int = 2)} on scenarios. */
+    private void registerTags() {
+        TagType owner = new TagType("demo.Owner", "Owner", List.of(), "Who owns it",
+                List.of(MetaTarget.FEATURE, MetaTarget.SCENARIO), false, "",
+                List.of(TagAttribute.of("team", AttributeType.of(AttributeType.Kind.STRING), null)));
+        TagType retry = new TagType("demo.RetryPolicy", "RetryPolicy", List.of(), "Retries a flaky scenario",
+                List.of(MetaTarget.SCENARIO), false, "",
+                List.of(TagAttribute.of("attempts", AttributeType.of(AttributeType.Kind.INT), 2)));
+        register(GherkinVocabulary.builder().tagTypes(List.of(owner, retry)).build());
+    }
+
+    private void register(GherkinVocabulary vocabulary) {
+        GherkinGlueSnapshot glue = new GherkinGlueSnapshot(vocabulary, List.of(), List.of(), id -> null, id -> null);
         ExtensionTestUtil.maskExtensions(GherkinGlueContributor.EP_NAME, List.of(new GherkinGlueContributor() {
             @Override
             public @NotNull GherkinGlueSnapshot contribute(@NotNull Project project, @NotNull PsiFile file) {

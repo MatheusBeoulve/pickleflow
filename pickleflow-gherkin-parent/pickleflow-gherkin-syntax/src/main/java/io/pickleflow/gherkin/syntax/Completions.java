@@ -59,9 +59,11 @@ public final class Completions {
      * @param end           end UTF-16 offset of the text replaced by {@code insertText}, exclusive
      * @param tabStops      the parts of {@code insertText} an editor lets the user fill in after inserting it, in
      *                      order, not overlapping; empty when the text is final
+     * @param tail          a short hint an editor shows right after the label, such as a tag's attributes
+     *                      {@code (team: String)} or {@code default}; empty when there is none
      */
     public record Item(Kind kind, String label, String insertText, String detail, String documentation,
-                       boolean deprecated, int offset, int end, List<TabStop> tabStops) {
+                       boolean deprecated, int offset, int end, List<TabStop> tabStops, String tail) {
 
         /**
          * @throws NullPointerException     if any object component is {@code null}
@@ -74,6 +76,7 @@ public final class Completions {
             Objects.requireNonNull(insertText, "insertText");
             Objects.requireNonNull(detail, "detail");
             Objects.requireNonNull(documentation, "documentation");
+            Objects.requireNonNull(tail, "tail");
             if (offset < 0 || end < offset) {
                 throw new IllegalArgumentException("Not a range: " + offset + ".." + end);
             }
@@ -86,6 +89,24 @@ public final class Completions {
                 }
                 previousEnd = stop.end();
             }
+        }
+
+        /**
+         * An item with no tail.
+         *
+         * @param kind          item kind
+         * @param label         short text displayed in the completion menu
+         * @param insertText    text spliced into {@code [offset, end)}
+         * @param detail        compact type or context summary
+         * @param documentation longer explanation, if any
+         * @param deprecated    whether the suggested item is deprecated
+         * @param offset        start UTF-16 offset of the replaced text, inclusive
+         * @param end           end UTF-16 offset of the replaced text, exclusive
+         * @param tabStops      the parts of {@code insertText} to fill in after inserting it, in order
+         */
+        public Item(Kind kind, String label, String insertText, String detail, String documentation,
+                    boolean deprecated, int offset, int end, List<TabStop> tabStops) {
+            this(kind, label, insertText, detail, documentation, deprecated, offset, end, tabStops, "");
         }
 
         /**
@@ -102,7 +123,7 @@ public final class Completions {
          */
         public Item(Kind kind, String label, String insertText, String detail, String documentation,
                     boolean deprecated, int offset, int end) {
-            this(kind, label, insertText, detail, documentation, deprecated, offset, end, List.of());
+            this(kind, label, insertText, detail, documentation, deprecated, offset, end, List.of(), "");
         }
 
         /**

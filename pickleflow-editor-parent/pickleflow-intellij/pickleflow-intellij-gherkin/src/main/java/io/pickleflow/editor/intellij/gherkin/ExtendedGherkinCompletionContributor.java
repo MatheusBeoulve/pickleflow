@@ -37,7 +37,9 @@ import java.util.Locale;
  * {@code <column>} outline parameters, variables, directives, DocString types, and contributed step definitions).
  *
  * <p>The shared syntax module decides which items fit and in what order; this keeps that order, matches typed text
- * ignoring case, and inserts a step as a live template whose arguments are tab stops.</p>
+ * ignoring case (tag names, attributes and values also by the starts of their words or, from two letters on, anywhere
+ * in them, as the syntax module does), and inserts an item with tab stops, such as a step or a tag with its required
+ * attributes, as a live template whose values are filled in with Tab.</p>
  */
 public final class ExtendedGherkinCompletionContributor extends CompletionContributor {
 
@@ -125,6 +127,10 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
                 .withStrikeoutness(item.deprecated());
         if (item.kind() == Completions.Kind.STEP && !presentable.equals(item.label())) {
             builder = builder.withTailText("  " + item.label(), true);
+        } else if (!item.tail().isEmpty()) {
+            builder = builder.withTailText(item.tail().startsWith("(") || item.tail().startsWith(":")
+                    ? item.tail()
+                    : "  " + item.tail(), true);
         }
         if (item.kind() == Completions.Kind.KEYWORD) {
             builder = builder.bold();
@@ -161,7 +167,7 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
             if (prefixStart < start && start <= document.getTextLength()) {
                 // IntelliJ replaces only the identifier it sees; the item replaces all it was asked for
                 String leftover = document.getText(new TextRange(prefixStart, start));
-                if (!leftover.isEmpty() && (item.kind() == Completions.Kind.STEP
+                if (!leftover.isEmpty() && (item.kind() == Completions.Kind.STEP || isTagPart(item)
                         || item.insertText().toLowerCase(Locale.ROOT).startsWith(leftover.toLowerCase(Locale.ROOT)))) {
                     document.deleteString(prefixStart, start);
                     start = prefixStart;
@@ -181,7 +187,7 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
         });
         PrefixMatcher matcher = item.kind() == Completions.Kind.STEP
                 ? new AnyPrefixMatcher(prefix)
-                : new CamelHumpMatcher(prefix, false);
+                : isTagPart(item) ? new TagPartMatcher(prefix) : new CamelHumpMatcher(prefix, false);
         result.withPrefixMatcher(matcher).addElement(PrioritizedLookupElement.withPriority(element, priority));
     }
 
@@ -214,9 +220,58 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
         manager.startTemplate(context.getEditor(), template);
     }
 
+    private static boolean isTagPart(Completions.Item item) {
+        return item.kind() == Completions.Kind.TAG || item.kind() == Completions.Kind.ATTRIBUTE
+                || item.kind() == Completions.Kind.VALUE;
+    }
+
     private static String firstLine(String text) {
         int newline = text.indexOf('\n');
         return newline < 0 ? text : text.substring(0, newline);
+    }
+
+    /**
+     * Matches a tag name, attribute or value as the syntax module does, so typing on keeps what it offered: by camel
+     * humps ({@code rp} for {@code @RetryPolicy}) or, from two letters on, anywhere in it ({@code pol}); a tag's
+     * {@code @} and a value's opening quote aside.
+     */
+    private static final class TagPartMatcher extends PrefixMatcher {
+
+        private final String bare;
+        private final CamelHumpMatcher camelHumps;
+
+        TagPartMatcher(String prefix) {
+            super(prefix);
+            this.bare = bare(prefix);
+            this.camelHumps = new CamelHumpMatcher(bare, false);
+        }
+
+        @Override
+        public boolean prefixMatches(@NotNull String name) {
+            String candidate = bare(name);
+            return camelHumps.prefixMatches(candidate) || (bare.length() >= 2
+                    && candidate.toLowerCase(Locale.ROOT).contains(bare.toLowerCase(Locale.ROOT)));
+        }
+
+        @Override
+        public boolean isStartMatch(String name) {
+            return camelHumps.isStartMatch(bare(name));
+        }
+
+        @Override
+        public int matchingDegree(String name) {
+            return camelHumps.matchingDegree(bare(name));
+        }
+
+        @Override
+        public @NotNull PrefixMatcher cloneWithPrefix(@NotNull String prefix) {
+            return new TagPartMatcher(prefix);
+        }
+
+        private static String bare(String text) {
+            String bare = text.startsWith("@") ? text.substring(1) : text;
+            return bare.startsWith("\"") || bare.startsWith("'") ? bare.substring(1) : bare;
+        }
     }
 
     /** Accepts every item: the syntax module already chose the steps that fit what was typed, values included. */

@@ -490,7 +490,12 @@ test("computes shared completions and hovers across tags, outlines, variables, d
 
   const attrDraft = "# extended: true\nFeature: F\n  @Severity(|)\n  Scenario: S\n";
   const attrItems = session.complete(attrDraft.replace("|", ""), attrDraft.indexOf("|"));
-  assert.ok(attrItems.some(i => i.kind === "ATTRIBUTE" && i.label === "level" && i.insertText === "level = "));
+  const level = attrItems.find(i => i.kind === "ATTRIBUTE" && i.label === "level");
+  assert.equal(level.insertText, "level = LOW");
+  assert.equal(level.tail, ": SeverityLevel");
+  assert.deepEqual(level.tabStops, [
+    { offset: 8, end: 11, name: "level", choices: ["LOW", "MEDIUM", "HIGH", "CRITICAL"] }
+  ]);
 
   const enumDraft = "# extended: true\nFeature: F\n  @Severity(level = HI|)\n  Scenario: S\n";
   const enumItems = session.complete(enumDraft.replace("|", ""), enumDraft.indexOf("|"));

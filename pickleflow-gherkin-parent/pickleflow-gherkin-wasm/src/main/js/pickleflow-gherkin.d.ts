@@ -306,6 +306,8 @@ export interface CompletionItem {
   end: number;
   /** Parts of insertText to fill in after inserting it, such as step arguments; empty when it is final. */
   tabStops: CompletionTabStop[];
+  /** A short hint shown right after the label, such as a tag's attributes or "default"; empty when there is none. */
+  tail: string;
 }
 
 export type HoverKind = "TAG" | "ATTRIBUTE" | "PARAMETER" | "VARIABLE" | "STEP";

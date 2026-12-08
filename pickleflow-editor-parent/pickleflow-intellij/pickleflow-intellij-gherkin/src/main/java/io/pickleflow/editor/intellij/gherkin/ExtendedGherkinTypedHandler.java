@@ -1,5 +1,6 @@
 package io.pickleflow.editor.intellij.gherkin;
 
+import com.intellij.codeInsight.AutoPopupController;
 import com.intellij.codeInsight.editorActions.TypedHandlerDelegate;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.Editor;
@@ -10,14 +11,47 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TableEdits;
 import io.pickleflow.gherkin.syntax.TextEdit;
+import io.pickleflow.gherkin.syntax.tag.TagContext;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Optional;
 
 /**
- * Auto-closes {@code """} DocString fences and aligns closed Gherkin tables when typing {@code |}.
+ * Auto-closes {@code """} DocString fences, aligns closed Gherkin tables when typing {@code |}, and opens completion
+ * inside tags: after {@code @}, and where an attribute or value goes ({@code (}, {@code =}, {@code ,}, {@code [},
+ * <code>&#123;</code> and a space after them).
  */
 public final class ExtendedGherkinTypedHandler extends TypedHandlerDelegate {
+
+    /** The characters after which a tag name, attribute or value may follow. */
+    private static final String TAG_POPUP_CHARS = "@(=,[{";
+
+    @Override
+    public @NotNull Result checkAutoPopup(char c, @NotNull Project project, @NotNull Editor editor,
+                                          @NotNull PsiFile file) {
+        if (!(file instanceof ExtendedGherkinFile) || !opensTagCompletion(editor, c)) {
+            return Result.CONTINUE;
+        }
+        Document document = editor.getDocument();
+        int caret = editor.getCaretModel().getOffset();
+        CharSequence chars = document.getCharsSequence();
+        String typed = chars.subSequence(0, caret) + String.valueOf(c) + chars.subSequence(caret, chars.length());
+        SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(typed, project);
+        if (TagContext.at(tree, caret + 1).isPresent()) {
+            AutoPopupController.getInstance(project).scheduleAutoPopup(editor);
+        }
+        return Result.CONTINUE;
+    }
+
+    /** Whether typing {@code c} may start a tag name, attribute or value; a space only right after one that does. */
+    private static boolean opensTagCompletion(Editor editor, char c) {
+        if (TAG_POPUP_CHARS.indexOf(c) >= 0) {
+            return true;
+        }
+        int caret = editor.getCaretModel().getOffset();
+        return c == ' ' && caret > 0
+                && "(=,[{".indexOf(editor.getDocument().getCharsSequence().charAt(caret - 1)) >= 0;
+    }
 
     @Override
     public @NotNull Result charTyped(char c, @NotNull Project project, @NotNull Editor editor, @NotNull PsiFile file) {

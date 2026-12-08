@@ -259,6 +259,7 @@ final class SyntaxMapper {
                 stops.set(s, jsStop);
             }
             JsData.put(obj, "tabStops", stops);
+            JsData.put(obj, "tail", entry.tail());
             array.set(i, obj);
         }
         return array;
