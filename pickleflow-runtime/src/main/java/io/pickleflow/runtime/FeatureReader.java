@@ -97,8 +97,8 @@ final class FeatureReader {
 
     /** Whether {@code root}, a class path directory, is {@code directory} of the entry {@code own}. */
     private static boolean isEntry(URL root, String directory, URI own) {
-        String found = root.toString();
-        String expected = own.toString();
+        String found = normalizeFileUri(root.toString());
+        String expected = normalizeFileUri(own.toString());
         if (!expected.endsWith("/")) {
             expected += "/";
         }
@@ -107,6 +107,17 @@ final class FeatureReader {
         }
         String wanted = directory.isEmpty() ? expected : expected + directory;
         return trimTrailingSlash(found).equals(trimTrailingSlash(wanted));
+    }
+
+    /** Aligns {@code Path.toUri()} ({@code file:///...}) with {@code URL}/{@code CodeSource} ({@code file:/...}). */
+    private static String normalizeFileUri(String uri) {
+        if (uri.startsWith("file:///")) {
+            return "file:/" + uri.substring("file:///".length());
+        }
+        if (uri.startsWith("jar:file:///")) {
+            return "jar:file:/" + uri.substring("jar:file:///".length());
+        }
+        return uri;
     }
 
     private static String trimTrailingSlash(String text) {
