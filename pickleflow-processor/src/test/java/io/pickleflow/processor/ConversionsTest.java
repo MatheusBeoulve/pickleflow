@@ -1,5 +1,7 @@
 package io.pickleflow.processor;
 
+import io.pickleflow.platform.api.Completed;
+import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import org.junit.jupiter.api.AfterEach;
@@ -9,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import javax.tools.Diagnostic;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -80,6 +83,95 @@ class ConversionsTest {
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("Product[code=tea] 42", "code mug");
+    }
+
+    @Test
+    void aValueItsParameterTypeRejectsIsNamedInTheWarningAndThePendingStep() {
+        Compilation compilation = new Compilation(directory)
+                .source("shop.Catalog", """
+                        package shop;
+
+                        import io.pickleflow.glue.annotation.api.*;
+
+                        class Catalog {
+                            record Product(String code) {}
+
+                            @ParameterType(value = "{sku}", regexps = "[A-Z]{3}-\\\\d{4}")
+                            Product sku(String code) {
+                                return new Product(code);
+                            }
+
+                            @Given("I add {sku} to the cart")
+                            void add(Product product) {
+                            }
+                        }
+                        """)
+                .feature("features/cart.feature", """
+                        Feature: Cart
+                          Scenario: Add
+                            Given I add ab-12 to the cart
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isTrue();
+        assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
+                .contains("features/cart.feature:3:", "STEP_ARGUMENT_INVALID",
+                        "'ab-12' is not a {sku}: expected text matching [A-Z]{3}-\\d{4}, such as AAA-1111");
+        List<Event> events = new ArrayList<>();
+        assertThat(compilation.run(Map.of(), events).status()).isEqualTo(Status.PENDING);
+        assertThat(events.stream().filter(Completed.class::isInstance).map(Completed.class::cast)
+                .map(completed -> completed.result().failure())
+                .filter(failure -> failure != null)
+                .map(Throwable::getMessage))
+                .contains("Step 'I add ab-12 to the cart' matches no step definition, but nearly matches 'I add {sku} to"
+                        + " the cart': 'ab-12' is not a {sku}, which matches [A-Z]{3}-\\d{4}");
+    }
+
+    @Test
+    void aParameterTypesExampleIsWhatAStepIsToldToWriteAndMustMatch() {
+        Compilation compilation = new Compilation(directory)
+                .source("shop.Catalog", """
+                        package shop;
+
+                        import io.pickleflow.glue.annotation.api.*;
+
+                        class Catalog {
+                            @ParameterType(value = "{sku}", regexps = "[A-Z]{3}-\\\\d{4}", example = "TEA-0042")
+                            String sku(String code) {
+                                return code;
+                            }
+
+                            @Given("I add {sku} to the cart")
+                            void add(String sku) {
+                            }
+                        }
+                        """)
+                .feature("features/cart.feature", """
+                        Feature: Cart
+                          Scenario: Add
+                            Given I add tea to the cart
+                        """)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
+                .contains("'tea' is not a {sku}: expected text matching [A-Z]{3}-\\d{4}, such as TEA-0042");
+
+        Compilation wrong = new Compilation(directory.resolve("wrong"))
+                .source("shop.Catalog", """
+                        package shop;
+
+                        import io.pickleflow.glue.annotation.api.*;
+
+                        class Catalog {
+                            @ParameterType(value = "{sku}", regexps = "[A-Z]{3}-\\\\d{4}", example = "tea")
+                            String sku(String code) {
+                                return code;
+                            }
+                        }
+                        """)
+                .compile();
+        assertThat(wrong.success()).isFalse();
+        assertThat(wrong.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
+                .contains("the example 'tea' of parameter type {sku} matches none of its regexps");
     }
 
     @Test

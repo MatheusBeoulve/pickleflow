@@ -18,6 +18,7 @@ import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import com.intellij.ui.SimpleColoredComponent;
 import com.intellij.ui.UiInterceptors;
 import com.intellij.util.ui.UIUtil;
+import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocumentationProvider;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.gherkin.syntax.StepSnippets;
 
@@ -101,6 +102,117 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
         assertNotNull(created);
         assertTrue(glue.getText().contains("@When(\"customer pays {int} for {string}\")"));
         assertTrue(glue.getText().contains("int arg1, String arg2"));
+    }
+
+    public void testAStepUnderAnotherKeywordWarnsAndItsFixMakesTheDefinitionMatchAnyKeyword() {
+        PsiClass glue = myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                import io.pickleflow.gherkin.model.step.StepType;
+                public class CartSteps {
+                    @Given(value = "an empty cart", description = "Clears the cart")
+                    public void anEmptyCart() {}
+                    @Step(value = "the cart is shown", kind = StepType.Kind.WHEN)
+                    public void shown() {}
+                }
+                """);
+        myFixture.configureByText("cart.feature", """
+                Feature: Cart
+                  Scenario: Reuse
+                    Then an empty cart
+                    And the cart is shown
+                """);
+
+        List<HighlightInfo> warnings = myFixture.doHighlighting(HighlightSeverity.WARNING);
+        assertEquals(List.of(
+                        "Step 'an empty cart' is for Given steps, but is used as a Then step",
+                        "Step 'the cart is shown' is for When steps, but is used as a Then step"),
+                warnings.stream().map(HighlightInfo::getDescription).toList());
+        assertTrue("a warning, not an error",
+                myFixture.doHighlighting(HighlightSeverity.ERROR).stream()
+                        .noneMatch(info -> info.getSeverity() == HighlightSeverity.ERROR));
+
+        myFixture.getEditor().getCaretModel().moveToOffset(warnings.get(0).getStartOffset());
+        myFixture.launchAction(myFixture.findSingleIntention("Change @Given to @Step to match steps under any keyword"));
+        myFixture.getEditor().getCaretModel().moveToOffset(myFixture.getFile().getText().indexOf("the cart is shown"));
+        myFixture.launchAction(
+                myFixture.findSingleIntention("Remove kind = WHEN from @Step to match steps under any keyword"));
+
+        String fixed = glue.getContainingFile().getText();
+        assertTrue(fixed, fixed.contains("@Step(value = \"an empty cart\", description = \"Clears the cart\")"));
+        assertTrue(fixed, fixed.contains("@Step(value = \"the cart is shown\")"));
+        assertTrue("no warning once both match any keyword",
+                myFixture.doHighlighting(HighlightSeverity.WARNING).isEmpty());
+    }
+
+    public void testAValueItsParameterTypeRejectsIsToldOfFixedAndDocumented() {
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class CartSteps {
+                    @ParameterType(value = "{sku}", regexps = "[A-Z]{3}-\\\\d{4}", description = "a stock keeping unit")
+                    public String sku(String raw) { return raw; }
+                    @Given("I add {sku} to the cart")
+                    public void add(String sku) {}
+                }
+                """);
+        PsiFile feature = myFixture.configureByText("cart.feature", """
+                Feature: Cart
+                  Scenario: Add
+                    Given I add ab-12 to the cart
+                """);
+
+        List<HighlightInfo> warnings = myFixture.doHighlighting(HighlightSeverity.WARNING);
+        assertEquals(List.of("'ab-12' is not a {sku} (a stock keeping unit): expected text matching "
+                        + "[A-Z]{3}-\\d{4}, such as AAA-1111"),
+                warnings.stream().map(HighlightInfo::getDescription).toList());
+        assertEquals("ab-12", feature.getText().substring(warnings.get(0).getStartOffset(),
+                warnings.get(0).getEndOffset()));
+
+        myFixture.getEditor().getCaretModel().moveToOffset(warnings.get(0).getStartOffset());
+        myFixture.launchAction(myFixture.findSingleIntention("Replace 'ab-12' with a sample {sku}: AAA-1111"));
+        assertTrue(myFixture.getEditor().getDocument().getText().contains("Given I add AAA-1111 to the cart"));
+        assertTrue(myFixture.doHighlighting(HighlightSeverity.WARNING).isEmpty());
+
+        int value = myFixture.getFile().getText().indexOf("AAA-1111") + 2;
+        PsiElement leaf = myFixture.getFile().findElementAt(value);
+        ExtendedGherkinDocumentationProvider docs = new ExtendedGherkinDocumentationProvider();
+        PsiElement part = docs.getCustomDocumentationElement(myFixture.getEditor(), myFixture.getFile(), leaf, value);
+        assertNotNull("the value under the caret has documentation of its own", part);
+        String doc = docs.generateDoc(part, leaf);
+        assertNotNull(doc);
+        assertTrue(doc, doc.contains("a stock keeping unit") && doc.contains("Matches [A-Z]{3}-\\d{4}"));
+    }
+
+    public void testAParameterTypesExampleIsCheckedAndShownToTheFeature() {
+        myFixture.configureByText("CartSteps.java", """
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class CartSteps {
+                    @ParameterType(value = "{sku}", regexps = "[A-Z]{3}-\\\\d{4}", example = "tea")
+                    public String sku(String raw) { return raw; }
+                    @ParameterType(value = "{code}", regexps = "[a-z]+", example = "mug")
+                    public String code(String raw) { return raw; }
+                    @Given("I add {sku} to the cart")
+                    public void add(String sku) {}
+                }
+                """);
+        List<String> errors = myFixture.doHighlighting(HighlightSeverity.ERROR).stream()
+                .filter(info -> info.getSeverity() == HighlightSeverity.ERROR)
+                .map(HighlightInfo::getDescription)
+                .filter(description -> description.startsWith("The example")).toList();
+        assertEquals("only the example its regexps do not match",
+                List.of("The example 'tea' of parameter type {sku} matches none of its regexps"), errors);
+
+        myFixture.configureByText("cart.feature", """
+                Feature: Cart
+                  Scenario: Add
+                    Given I add tea to the cart
+                """);
+        assertEquals("the type still serves its steps, its example left out",
+                List.of("'tea' is not a {sku}: expected text matching [A-Z]{3}-\\d{4}, such as AAA-1111"),
+                myFixture.doHighlighting(HighlightSeverity.WARNING).stream()
+                        .map(HighlightInfo::getDescription).toList());
     }
 
     public void testReverseFindUsagesFromJavaMethodAndMetaTagToFeatureFile() {
@@ -329,6 +441,83 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 .toList();
         assertTrue("Expected no parameter count errors on steps taking a converted table or DocString, got "
                 + countErrors, countErrors.isEmpty());
+    }
+
+    public void testATableStepCompletesWithTheHeaderOfTheRecordItConvertsTo() {
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                import io.pickleflow.gherkin.model.DataTable;
+                import java.util.List;
+                public class CustomerSteps {
+                    public record Customer(String name, String email) {}
+
+                    @DataTableType
+                    public List<Customer> customers(DataTable table) { return List.of(); }
+
+                    @DataTableType
+                    public Customer customer(DataTable table) { return null; }
+
+                    @Given("these customers")
+                    public void these(List<Customer> customers) {}
+
+                    @Given("that customer")
+                    public void that(@Transpose Customer customer) {}
+                }
+                """);
+        myFixture.configureByText("customers.feature", """
+                Feature: Customers
+                  Scenario: Known
+                    Given these<caret>
+                """);
+        myFixture.completeBasic();
+        assertEquals("""
+                Feature: Customers
+                  Scenario: Known
+                    Given these customers
+                      | name | email |
+                      | name | email |
+                """, myFixture.getEditor().getDocument().getText());
+
+        myFixture.configureByText("customer.feature", """
+                Feature: Customers
+                  Scenario: Known
+                    Given that<caret>
+                """);
+        myFixture.completeBasic();
+        assertEquals("""
+                Feature: Customers
+                  Scenario: Known
+                    Given that customer
+                      | name  | value |
+                      | email | value |
+                """, myFixture.getEditor().getDocument().getText());
+    }
+
+    public void testStepPatternsHighlightOnlyWhatTheMatcherReadsAsParameters() {
+        myFixture.configureByText("PatternSteps.java", """
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                import io.pickleflow.gherkin.model.step.StepType;
+                public class PatternSteps {
+                    @Given("I have {int} book(s)/item(s)")
+                    public void books(int count) {}
+
+                    @Step(value = "^I pay (\\\\d+) in (?:EUR|USD)$", kind = StepType.Kind.WHEN,
+                            patternKind = StepType.PatternKind.REGEX)
+                    public void pay(int amount) {}
+                }
+                """);
+        String text = myFixture.getEditor().getDocument().getText();
+        List<String> highlighted = myFixture.doHighlighting().stream()
+                .filter(h -> h.getSeverity() == HighlightSeverity.INFORMATION && h.forcedTextAttributesKey != null)
+                .map(h -> text.substring(h.getStartOffset(), h.getEndOffset()))
+                .toList();
+        assertTrue("highlighted: " + highlighted, highlighted.contains("{int}"));
+        assertTrue("highlighted: " + highlighted, highlighted.contains("(\\\\d+)"));
+        assertFalse("highlighted: " + highlighted, highlighted.contains("(s)"));
+        assertFalse("highlighted: " + highlighted, highlighted.contains("/"));
+        assertFalse("highlighted: " + highlighted, highlighted.contains("(?:EUR|USD)"));
     }
 
     public void testJavaAnnotatorRejectsMoreThanOneParameterBeyondTheCaptures() {

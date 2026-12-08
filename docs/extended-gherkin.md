@@ -441,6 +441,7 @@ A project can declare its own parameter types in place of the defaults, written 
 | `escape`      | The character that, in the value, stands before a character meant as itself                                 | None          |
 | `type`        | The type the value should become, or `any` to leave it to a later stage, such as the step method's parameter | `any`         |
 | `description` | What it stands for, shown in hovers and completions                                                         | Empty         |
+| `example`     | A text it matches, as a step writes it: completions fill it in, and a value it rejects is told to look like it; it must match one of `regexps` | A sample read from `regexps` |
 
 A `parameterTypes` list is the whole set. The defaults apply only when the list is left out, so a vocabulary that lists only `$int` and `$quoted` has no `{int}`. When nothing closes a placeholder, as with `$name`, the name reads whole: `$intx` is a mistake, not `$int` followed by `x`.
 

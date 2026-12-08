@@ -5,6 +5,7 @@ import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -19,14 +20,12 @@ public final class StepExpressionAnalysis {
 
     /** Highlight role within a step pattern. */
     public enum HighlightKind {
-        /** Parameter placeholder such as {@code {int}} or {@code {string}}. */
-        PARAMETER,
-        /** Optional text construct such as {@code (s)}. */
-        OPTIONAL,
-        /** Alternative separator {@code /}. */
-        ALTERNATIVE,
-        /** Backslash escape sequence. */
-        ESCAPE
+        /**
+         * A parameter: a placeholder of one of the vocabulary's parameter types, such as {@code {int}}, in a step
+         * expression, or an outermost capturing group in a regular expression. Step expressions have no other syntax:
+         * every other character, {@code (}, {@code /} and {@code \} included, matches itself.
+         */
+        PARAMETER
     }
 
     /**
@@ -107,43 +106,75 @@ public final class StepExpressionAnalysis {
     private StepExpressionAnalysis() {}
 
     /**
-     * Computes non-overlapping syntax highlights for a step pattern string.
+     * Computes the parameters of a step pattern, read the way {@link StepMatcher} reads it: in a step expression each
+     * placeholder of {@code parameterTypes}, the longest where several start at one place; in a regular expression
+     * each outermost capturing group.
      *
-     * @param pattern step pattern text
+     * @param pattern        step pattern text
+     * @param patternKind    whether {@code pattern} is a step expression or a regular expression
+     * @param parameterTypes the parameter types a step expression may use
      * @return highlight runs in ascending order
      */
-    public static List<Highlight> highlights(String pattern) {
+    public static List<Highlight> highlights(String pattern, StepType.PatternKind patternKind,
+                                             List<ParameterTypeSchema> parameterTypes) {
         Objects.requireNonNull(pattern, "pattern");
+        Objects.requireNonNull(patternKind, "patternKind");
+        Objects.requireNonNull(parameterTypes, "parameterTypes");
+        return patternKind == StepType.PatternKind.REGEX ? regexGroups(pattern)
+                : placeholderRuns(pattern, parameterTypes);
+    }
+
+    private static List<Highlight> placeholderRuns(String pattern, List<ParameterTypeSchema> parameterTypes) {
+        List<ParameterTypeSchema> longestFirst = new ArrayList<>(parameterTypes);
+        longestFirst.sort(Comparator.comparingInt((ParameterTypeSchema type) -> type.placeholder().length())
+                .reversed());
         List<Highlight> highlights = new ArrayList<>();
-        int len = pattern.length();
         int i = 0;
-        while (i < len) {
-            char c = pattern.charAt(i);
-            if (c == '\\' && i + 1 < len) {
-                highlights.add(new Highlight(HighlightKind.ESCAPE, i, i + 2));
-                i += 2;
+        while (i < pattern.length()) {
+            ParameterTypeSchema found = null;
+            for (ParameterTypeSchema type : longestFirst) {
+                if (pattern.startsWith(type.placeholder(), i)) {
+                    found = type;
+                    break;
+                }
+            }
+            if (found == null) {
+                i++;
                 continue;
             }
-            if (c == '{') {
-                int close = pattern.indexOf('}', i + 1);
-                if (close > i) {
-                    highlights.add(new Highlight(HighlightKind.PARAMETER, i, close + 1));
-                    i = close + 1;
-                    continue;
+            highlights.add(new Highlight(HighlightKind.PARAMETER, i, i + found.placeholder().length()));
+            i += found.placeholder().length();
+        }
+        return List.copyOf(highlights);
+    }
+
+    /** The outermost capturing groups of a regular expression, those {@link StepMatcher} passes as arguments. */
+    private static List<Highlight> regexGroups(String pattern) {
+        List<Highlight> highlights = new ArrayList<>();
+        int depth = 0;
+        int open = -1;
+        boolean inClass = false;
+        for (int i = 0; i < pattern.length(); i++) {
+            char c = pattern.charAt(i);
+            if (c == '\\') {
+                i++;
+            } else if (inClass) {
+                inClass = c != ']';
+            } else if (c == '[') {
+                inClass = true;
+            } else if (c == '(') {
+                boolean capturing = !pattern.startsWith("?", i + 1) || (pattern.startsWith("?<", i + 1)
+                        && !pattern.startsWith("?<=", i + 1) && !pattern.startsWith("?<!", i + 1));
+                if (depth == 0 && capturing) {
+                    open = i;
                 }
-            }
-            if (c == '(') {
-                int close = pattern.indexOf(')', i + 1);
-                if (close > i) {
-                    highlights.add(new Highlight(HighlightKind.OPTIONAL, i, close + 1));
-                    i = close + 1;
-                    continue;
+                if (depth > 0 || capturing) {
+                    depth++;
                 }
+            } else if (c == ')' && depth > 0 && --depth == 0 && open >= 0) {
+                highlights.add(new Highlight(HighlightKind.PARAMETER, open, i + 1));
+                open = -1;
             }
-            if (c == '/') {
-                highlights.add(new Highlight(HighlightKind.ALTERNATIVE, i, i + 1));
-            }
-            i++;
         }
         return List.copyOf(highlights);
     }

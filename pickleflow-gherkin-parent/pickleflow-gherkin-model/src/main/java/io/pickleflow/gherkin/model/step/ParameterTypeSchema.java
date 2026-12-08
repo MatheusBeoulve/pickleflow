@@ -14,6 +14,7 @@ import java.util.regex.PatternSyntaxException;
  *
  * <pre>{@code
  * new ParameterTypeSchema("$color", List.of("red|green|blue"), 0, "", "com.example.Color", "a paint color")
+ * new ParameterTypeSchema("{sku}", List.of("[A-Z]{3}-\\d{4}"), 0, "", "com.example.Sku", "a product", "ABC-1234")
  * new ParameterTypeSchema("$quoted", List.of("\"((?:[^\"\\\\]|\\\\.)*)\""), 1, "\\", ParameterTypeSchema.ANY, "")
  * }</pre>
  *
@@ -33,10 +34,13 @@ import java.util.regex.PatternSyntaxException;
  * @param type        the type its value is meant to become, such as {@code int} or {@code com.example.Color}, or
  *                    {@link #ANY}; blank reads as {@link #ANY}
  * @param description what it stands for, for hovers and completions; may be empty
+ * @param example     a text it matches, as a step writes it, such as {@code ABC-1234}, that completions fill in and
+ *                    problems show as what a value should look like; empty when none is given, and a sample read
+ *                    from its regular expressions is shown instead
  * @since 0.1.0
  */
 public record ParameterTypeSchema(String placeholder, List<String> regexps, int valueGroup, String escape,
-                                  String type, String description) {
+                                  String type, String description, String example) {
 
     /** The {@link #type()} of a value whose type a later stage decides, from the step's method say. */
     public static final String ANY = "any";
@@ -112,6 +116,27 @@ public record ParameterTypeSchema(String placeholder, List<String> regexps, int 
         Objects.requireNonNull(type, "type");
         type = type.isBlank() ? ANY : type;
         Objects.requireNonNull(description, "description");
+        Objects.requireNonNull(example, "example");
+        if (!example.isEmpty() && regexps.stream().noneMatch(regexp -> Pattern.matches(regexp, example))) {
+            throw new IllegalArgumentException("the example '" + example + "' of parameter type " + placeholder
+                    + " matches none of its regexps");
+        }
+    }
+
+    /**
+     * A parameter type with no {@link #example()}.
+     *
+     * @param placeholder how a step pattern writes it
+     * @param regexps     the regular expressions its text matches, as alternatives
+     * @param valueGroup  which capturing group holds the value; 0 for the whole match
+     * @param escape      the character escaping the next one in the value, or {@code ""}
+     * @param type        the type its value is meant to become, or {@link #ANY}
+     * @param description what it stands for; may be empty
+     * @throws IllegalArgumentException as the canonical constructor does
+     */
+    public ParameterTypeSchema(String placeholder, List<String> regexps, int valueGroup, String escape, String type,
+                               String description) {
+        this(placeholder, regexps, valueGroup, escape, type, description, "");
     }
 
     /**

@@ -1,0 +1,107 @@
+package io.pickleflow.editor.intellij.java;
+
+import com.intellij.codeInsight.FileModificationService;
+import com.intellij.codeInsight.intention.IntentionAction;
+import com.intellij.codeInsight.intention.PriorityAction;
+import com.intellij.openapi.command.WriteCommandAction;
+import com.intellij.openapi.editor.Editor;
+import com.intellij.openapi.project.Project;
+import com.intellij.psi.JavaPsiFacade;
+import com.intellij.psi.PsiAnnotation;
+import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiFile;
+import com.intellij.psi.SmartPointerManager;
+import com.intellij.psi.SmartPsiElementPointer;
+import com.intellij.psi.codeStyle.JavaCodeStyleManager;
+import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.glue.annotation.api.Step;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Makes the annotation binding a step definition for one keyword bind it for any keyword: replaces {@code @Given},
+ * {@code @When} or {@code @Then} with {@code @Step}, keeping its attributes, which {@code @Step} has too; or removes
+ * {@code kind} from {@code @Step(kind = ...)}.
+ */
+final class JavaStepAnyKeywordFix implements IntentionAction, PriorityAction {
+
+    private static final String STEP = Step.class.getName();
+
+    private final SmartPsiElementPointer<PsiAnnotation> target;
+    private final String text;
+    private final boolean replace;
+
+    private JavaStepAnyKeywordFix(SmartPsiElementPointer<PsiAnnotation> target, String text, boolean replace) {
+        this.target = target;
+        this.text = text;
+        this.replace = replace;
+    }
+
+    /** @return the fix replacing {@code annotation}, a {@code @Given}, {@code @When} or {@code @Then}, with {@code @Step} */
+    static @NotNull JavaStepAnyKeywordFix replaceWithStep(@NotNull PsiAnnotation annotation) {
+        String name = annotation.getNameReferenceElement() != null
+                ? annotation.getNameReferenceElement().getReferenceName() : "the annotation";
+        return new JavaStepAnyKeywordFix(SmartPointerManager.createPointer(annotation),
+                "Change @" + name + " to @Step to match steps under any keyword", true);
+    }
+
+    /** @return the fix removing {@code kind} from {@code step}, a {@code @Step} */
+    static @NotNull JavaStepAnyKeywordFix removeKind(@NotNull PsiAnnotation step, @NotNull StepType.Kind kind) {
+        return new JavaStepAnyKeywordFix(SmartPointerManager.createPointer(step),
+                "Remove kind = " + kind + " from @Step to match steps under any keyword", false);
+    }
+
+    @Override
+    public @NotNull String getText() {
+        return text;
+    }
+
+    @Override
+    public @NotNull String getFamilyName() {
+        return "Match steps under any keyword";
+    }
+
+    @Override
+    public @NotNull Priority getPriority() {
+        return Priority.HIGH;
+    }
+
+    @Override
+    public boolean isAvailable(@NotNull Project project, @Nullable Editor editor, @Nullable PsiFile file) {
+        PsiAnnotation annotation = target.getElement();
+        return annotation != null && annotation.isValid() && annotation.isWritable();
+    }
+
+    @Override
+    public @Nullable PsiElement getElementToMakeWritable(@NotNull PsiFile currentFile) {
+        return target.getElement();
+    }
+
+    @Override
+    public void invoke(@NotNull Project project, @Nullable Editor editor, @Nullable PsiFile file) {
+        PsiAnnotation annotation = target.getElement();
+        if (annotation == null || !FileModificationService.getInstance().preparePsiElementForWrite(annotation)) {
+            return;
+        }
+        WriteCommandAction.writeCommandAction(project, annotation.getContainingFile())
+                .withName(getText())
+                .run(() -> apply(annotation));
+    }
+
+    /** Changes {@code annotation}; runs in a write action. */
+    void apply(@NotNull PsiAnnotation annotation) {
+        if (!replace) {
+            annotation.setDeclaredAttributeValue("kind", null);
+            return;
+        }
+        PsiAnnotation step = JavaPsiFacade.getElementFactory(annotation.getProject())
+                .createAnnotationFromText("@" + STEP + annotation.getParameterList().getText(), annotation);
+        PsiElement replaced = annotation.replace(step);
+        JavaCodeStyleManager.getInstance(annotation.getProject()).shortenClassReferences(replaced);
+    }
+
+    @Override
+    public boolean startInWriteAction() {
+        return false;
+    }
+}

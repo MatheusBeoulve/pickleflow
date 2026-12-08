@@ -39,12 +39,13 @@ class VocabulariesTest {
             TagAttribute.of("weight", AttributeType.of(AttributeType.Kind.FLOAT), 1.5f)));
 
     private static final ParameterTypeSchema COLOR = new ParameterTypeSchema("$color",
-            List.of("(red)", "(green|blue)ish"), 1, "\\", "Color", "Supported palette color");
+            List.of("(red)", "(green|blue)ish"), 1, "\\", "Color", "Supported palette color", "blueish");
 
     private static final StepType GIVEN_CART = new StepType("CartSteps#items", StepType.Kind.GIVEN,
             "a cart with {int} $color items", StepType.PatternKind.EXPRESSION,
             List.of(StepType.Parameter.of("count", "int"), StepType.Parameter.of("color", "Color")),
-            StepType.Argument.DATA_TABLE, "Seeds the shopping cart", "Use @v2 step instead");
+            StepType.Argument.DATA_TABLE, "Seeds the shopping cart", "Use @v2 step instead")
+            .withTable(new StepType.TableHeader(List.of("sku", "quantity"), true));
 
     private static final StepType WHEN_PAY = new StepType("PaySteps#pay", StepType.Kind.WHEN,
             "^I pay (\\d+) dollars$", StepType.PatternKind.REGEX,

@@ -16,6 +16,10 @@
                 name="stepCreator"
                 interface="io.pickleflow.editor.intellij.gherkin.api.GherkinStepCreator"
                 dynamic="true"/>
+        <extensionPoint
+                name="stepKindFixer"
+                interface="io.pickleflow.editor.intellij.gherkin.api.GherkinStepKindFixer"
+                dynamic="true"/>
     </extensionPoints>
 
     <extensions defaultExtensionNs="com.intellij">

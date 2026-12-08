@@ -84,6 +84,26 @@ class FeatureSourcesTest {
     }
 
     @Test
+    void stepsFromASourceMatchingOnlyADefinitionForAnotherKeywordWarnAndRunWithIt() {
+        TestFeatureSource.put("features/shop", """
+                Feature: Shop
+                  Scenario: Buy
+                    When a step
+                """);
+        Compilation compilation = new Compilation(directory)
+                .option("-Apickleflow.features=test:features/shop")
+                .source("shop.Steps", GLUE)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
+                .contains("features/shop:3", "step 'a step' is a When step, but matches only 'a step', a step "
+                        + "definition for Given steps; it runs with it");
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("step");
+    }
+
+    @Test
     void theTagsOfFeaturesFromASourceAreChecked() {
         TestFeatureSource.put("features/tags", """
                 # extended: true

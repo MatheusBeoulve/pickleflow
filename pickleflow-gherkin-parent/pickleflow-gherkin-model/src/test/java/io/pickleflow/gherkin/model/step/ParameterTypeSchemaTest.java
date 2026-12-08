@@ -57,6 +57,19 @@ class ParameterTypeSchemaTest {
     }
 
     @Test
+    void anExampleMustMatchOneOfItsRegularExpressions() {
+        ParameterTypeSchema sku = new ParameterTypeSchema("{sku}", List.of("[A-Z]{3}-\\d{4}", "\\d{6}"), 0, "", "Sku",
+                "", "123456");
+        assertThat(sku.example()).isEqualTo("123456");
+        assertThat(new ParameterTypeSchema("{sku}", List.of("[A-Z]{3}"), 0, "", "Sku", "").example())
+                .as("none by default").isEmpty();
+        assertThatThrownBy(() -> new ParameterTypeSchema("{sku}", List.of("[A-Z]{3}-\\d{4}"), 0, "", "Sku", "",
+                "abc"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("the example 'abc' of parameter type {sku} matches none of its regexps");
+    }
+
+    @Test
     void itsRegularExpressionsAreCheckedWhenItIsMade() {
         assertThatThrownBy(() -> new ParameterTypeSchema("{bad}", List.of("[oops"), 0, "", "String", ""))
                 .isInstanceOf(IllegalArgumentException.class)

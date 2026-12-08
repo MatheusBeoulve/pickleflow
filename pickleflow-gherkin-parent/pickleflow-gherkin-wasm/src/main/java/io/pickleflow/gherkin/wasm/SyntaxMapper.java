@@ -248,6 +248,17 @@ final class SyntaxMapper {
             JsData.put(obj, "deprecated", entry.deprecated());
             JsData.put(obj, "offset", entry.offset());
             JsData.put(obj, "end", entry.end());
+            JSArray<@Nullable JSObject> stops = JsData.array(entry.tabStops().size());
+            for (int s = 0; s < entry.tabStops().size(); s++) {
+                Completions.TabStop stop = entry.tabStops().get(s);
+                JSMapLike<@Nullable JSObject> jsStop = JsData.object();
+                JsData.put(jsStop, "offset", stop.offset());
+                JsData.put(jsStop, "end", stop.end());
+                JsData.put(jsStop, "name", stop.name());
+                JsData.put(jsStop, "choices", JsData.toStringArray(stop.choices()));
+                stops.set(s, jsStop);
+            }
+            JsData.put(obj, "tabStops", stops);
             array.set(i, obj);
         }
         return array;

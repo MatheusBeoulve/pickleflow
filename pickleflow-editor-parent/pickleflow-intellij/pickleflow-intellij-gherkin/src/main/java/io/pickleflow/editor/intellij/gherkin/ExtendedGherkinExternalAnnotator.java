@@ -8,11 +8,15 @@ import com.intellij.lang.annotation.HighlightSeverity;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.editor.colors.TextAttributesKey;
 import com.intellij.openapi.util.TextRange;
+import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueUnavailability;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinStepCreator;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinStepKindFixer;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinUnavailableDocStringType;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
+import io.pickleflow.gherkin.model.step.StepMatcher;
+import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.DocStringInjection;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
@@ -34,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Applies semantic highlight overlays, syntax/semantic diagnostics, and quick fixes produced in-process by
@@ -47,21 +52,27 @@ public final class ExtendedGherkinExternalAnnotator
      * A diagnostic to show.
      *
      * @param unavailability when the step has no definition it can use but one exists, why it cannot use it
+     * @param otherKeyword   when the step matches a definition only under another keyword, that definition
      */
     public record DiagnosticEntry(
             @NotNull Diagnostic diagnostic,
             @NotNull List<QuickFixes.Fix> fixes,
             @Nullable StepSnippets.Skeleton stepSkeleton,
-            @Nullable GherkinGlueUnavailability unavailability) {}
+            @Nullable GherkinGlueUnavailability unavailability,
+            @Nullable StepType otherKeyword) {}
 
     /** A DocString content type that glue converts, but not for this feature. */
     public record UnavailableContentType(int offset, int end, @NotNull GherkinUnavailableDocStringType type) {}
 
+    /**
+     * @param stepResolver maps a {@code StepType.id()} to the definition's {@link PsiElement}, for the host's fixes
+     */
     public record AnnotationResult(
             @NotNull CharSequence text,
             @NotNull List<Highlights.Highlight> highlights,
             @NotNull List<DiagnosticEntry> diagnostics,
-            @NotNull List<UnavailableContentType> unavailableContentTypes) {}
+            @NotNull List<UnavailableContentType> unavailableContentTypes,
+            @NotNull Function<String, @Nullable PsiElement> stepResolver) {}
 
     @Override
     public @Nullable ExtendedGherkinLanguageService.ResolvedAnalysis collectInformation(@NotNull PsiFile file) {
@@ -96,8 +107,11 @@ public final class ExtendedGherkinExternalAnnotator
                     || unavailability.kind() == GherkinGlueUnavailability.Kind.OUT_OF_REACH)
                     ? language.stepSnippetAt(tree, diagnostic.offset()).orElse(null)
                     : null;
+            StepType otherKeyword = diagnostic.problem() == Problem.STEP_KEYWORD_MISMATCH
+                    ? language.matchedStepAt(tree, diagnostic.offset()).map(StepMatcher.Match::stepType).orElse(null)
+                    : null;
             entries.add(new DiagnosticEntry(diagnostic, QuickFixes.forDiagnostic(language, tree, diagnostic), skeleton,
-                    unavailability));
+                    unavailability, otherKeyword));
         }
         if (language.stepTypes().isEmpty() && !unavailable.isEmpty()) {
             // with no step definition it can use, the language checks no step; but definitions exist, which a step
@@ -115,12 +129,12 @@ public final class ExtendedGherkinExternalAnnotator
                             == GherkinGlueUnavailability.Kind.OUT_OF_REACH;
                     entries.add(new DiagnosticEntry(diagnostic, List.of(), outOfReach
                             ? language.stepSnippetAt(tree, step.offset()).orElse(null)
-                            : null, match.get().unavailability()));
+                            : null, match.get().unavailability(), null));
                 }
             }
         }
         return new AnnotationResult(tree.text(), highlights, List.copyOf(entries),
-                unavailableContentTypes(language, tree, unavailable));
+                unavailableContentTypes(language, tree, unavailable), analysis.stepResolver());
     }
 
     private static List<SyntaxNode> steps(SyntaxNode node, List<SyntaxNode> found) {
@@ -202,6 +216,15 @@ public final class ExtendedGherkinExternalAnnotator
             }
             for (QuickFixes.Fix fix : entry.fixes()) {
                 builder.withFix(new ExtendedGherkinQuickFixAction(fix, result.text()));
+            }
+            StepType otherKeyword = entry.otherKeyword();
+            PsiElement definition = otherKeyword != null ? result.stepResolver().apply(otherKeyword.id()) : null;
+            if (otherKeyword != null && definition != null) {
+                for (GherkinStepKindFixer fixer : GherkinStepKindFixer.EP_NAME.getExtensionList()) {
+                    for (IntentionAction fix : fixer.anyKeyword(definition, otherKeyword)) {
+                        builder.withFix(fix);
+                    }
+                }
             }
             if (entry.stepSkeleton() != null) {
                 for (GherkinStepCreator creator : GherkinStepCreator.EP_NAME.getExtensionList()) {

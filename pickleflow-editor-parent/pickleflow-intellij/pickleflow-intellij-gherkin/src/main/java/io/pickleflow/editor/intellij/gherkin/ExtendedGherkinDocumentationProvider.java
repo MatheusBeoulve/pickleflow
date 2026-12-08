@@ -1,10 +1,12 @@
 package io.pickleflow.editor.intellij.gherkin;
 
 import com.intellij.lang.documentation.AbstractDocumentationProvider;
+import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.util.text.HtmlChunk;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
+import com.intellij.psi.impl.FakePsiElement;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueUnavailability;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.Hovers;
@@ -34,8 +36,53 @@ public final class ExtendedGherkinDocumentationProvider extends AbstractDocument
         return hoverFor(element, originalElement).map(ExtendedGherkinDocumentationProvider::toHtml).orElse(null);
     }
 
+    /**
+     * A step's text is one leaf, so the offset documentation asks at is the step's start: a value or an outline
+     * parameter under the caret, which has documentation of its own, is pointed at here.
+     */
+    @Override
+    public @Nullable PsiElement getCustomDocumentationElement(@NotNull Editor editor, @NotNull PsiFile file,
+                                                              @Nullable PsiElement contextElement, int targetOffset) {
+        if (!(file instanceof ExtendedGherkinFile) || contextElement == null) {
+            return null;
+        }
+        ExtendedGherkinLanguageService.ResolvedAnalysis analysis =
+                ExtendedGherkinLanguageService.getInstance(file.getProject()).analyze(file);
+        return analysis.language().hover(analysis.tree(), targetOffset)
+                .filter(hover -> hover.kind() == Hovers.Kind.PARAMETER)
+                .map(hover -> (PsiElement) new StepPart(contextElement, hover.offset()))
+                .orElse(null);
+    }
+
+    /** A part of a step's text, such as a value, at {@code offset} in its leaf. */
+    static final class StepPart extends FakePsiElement {
+
+        private final PsiElement leaf;
+        private final int offset;
+
+        StepPart(PsiElement leaf, int offset) {
+            this.leaf = leaf;
+            this.offset = offset;
+        }
+
+        @Override
+        public PsiElement getParent() {
+            return leaf;
+        }
+
+        @Override
+        public int getTextOffset() {
+            return offset;
+        }
+
+        @Override
+        public boolean isValid() {
+            return leaf.isValid();
+        }
+    }
+
     private static Optional<Hovers.Hover> hoverFor(PsiElement element, @Nullable PsiElement originalElement) {
-        PsiElement target = originalElement != null ? originalElement : element;
+        PsiElement target = element instanceof StepPart || originalElement == null ? element : originalElement;
         PsiFile file = target.getContainingFile();
         if (!(file instanceof ExtendedGherkinFile)) {
             return Optional.empty();

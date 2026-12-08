@@ -172,7 +172,7 @@ final class JavaAnnotationStrings {
                 converter -> converter.reach().covers(stepReach)).parameterTypes();
         List<OutOfReachParameter> outOfReach = new ArrayList<>();
         if (kind == StepType.PatternKind.EXPRESSION) {
-            for (String placeholder : JavaPsiStepReader.placeholders(pattern)) {
+            for (String placeholder : JavaPsiStepReader.placeholders(pattern, converters)) {
                 if (serving.stream().anyMatch(type -> type.placeholder().equals(placeholder))) {
                     continue;
                 }

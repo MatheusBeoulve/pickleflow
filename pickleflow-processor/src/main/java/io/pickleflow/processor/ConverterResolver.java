@@ -149,7 +149,8 @@ final class ConverterResolver {
                         values.get("valueGroup") instanceof Integer group ? group : 0,
                         values.get("escape") instanceof String escape ? escape : "",
                         ElementAnnotations.simpleType(returned),
-                        values.get("description") instanceof String description ? description : "");
+                        values.get("description") instanceof String description ? description : "",
+                        values.get("example") instanceof String example ? example : "");
             } catch (IllegalArgumentException e) {
                 diagnostics.report(method, String.valueOf(e.getMessage()));
                 return null;

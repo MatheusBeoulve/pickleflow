@@ -172,24 +172,76 @@ public final class StepMatcher {
     }
 
     /**
+     * A step definition that a step's text matches but for the values of some of its parameters, which their parameter
+     * types do not accept, such as {@code I add ab-1} for {@code I add {sku}} whose {@code {sku}} takes
+     * {@code [A-Z]{3}-\d{4}}.
+     *
+     * @param stepType the step definition
+     * @param rejected the values its parameter types do not accept, in order; never empty
+     */
+    public record NearMiss(StepType stepType, List<Rejected> rejected) {
+
+        /**
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if {@code rejected} is empty
+         */
+        public NearMiss {
+            Objects.requireNonNull(stepType, "stepType");
+            rejected = List.copyOf(Objects.requireNonNull(rejected, "rejected"));
+            if (rejected.isEmpty()) {
+                throw new IllegalArgumentException("a near miss rejects at least one value");
+            }
+        }
+    }
+
+    /**
+     * A value of a step that its parameter's type does not accept.
+     *
+     * @param name          the parameter's name
+     * @param parameterType the parameter type, whose regular expressions the value does not match
+     * @param value         the value, as the step writes it
+     * @param text          where the value is, counted as the {@code stepTextOffset} given counts
+     */
+    public record Rejected(String name, ParameterTypeSchema parameterType, String value, Span text) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Rejected {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(parameterType, "parameterType");
+            Objects.requireNonNull(value, "value");
+            Objects.requireNonNull(text, "text");
+        }
+    }
+
+    /**
      * Where an argument's groups are in a compiled pattern: the group of its text, and the groups that may hold its
-     * value, one per regular expression alternative; none when the whole text is the value.
+     * value, one per regular expression alternative; none when the whole text is the value. A step expression's also
+     * has its parameter type, and the pattern of the texts that type accepts, for {@linkplain #nearMisses near
+     * misses}.
      */
     private record Capture(String name, String type, String parameterType, String escape, int group,
-                           List<Integer> valueGroups) {
+                           List<Integer> valueGroups, @Nullable ParameterTypeSchema parameter,
+                           @Nullable Pattern accepts) {
     }
 
     /**
      * A compiled step definition: {@code outline} also matches outline placeholders, {@code plain} does not. Both are
-     * {@code null} when it cannot compile, for {@code problem}.
+     * {@code null} when it cannot compile, for {@code problem}. {@code loose} matches its literal text with any value
+     * for each parameter, group per parameter, for {@linkplain #nearMisses near misses}; {@code null} for a regular
+     * expression, or a step expression with too little literal text to tell a near miss from another step.
      */
     private record CompiledStep(StepType stepType, @Nullable Pattern outline, @Nullable Pattern plain,
-                                List<Capture> captures, @Nullable String problem) {
+                                @Nullable Pattern loose, List<Capture> captures, @Nullable String problem) {
 
         static CompiledStep invalid(StepType stepType, String problem) {
-            return new CompiledStep(stepType, null, null, List.of(), problem);
+            return new CompiledStep(stepType, null, null, null, List.of(), problem);
         }
     }
+
+    /** How many letters and digits a step expression's literal text needs for its near misses to count. */
+    private static final int NEAR_MISS_LITERAL = 3;
 
     /** The step text, read through a budget of character reads, so a runaway regular expression gives up. */
     private static final class BudgetedText implements CharSequence {
@@ -451,6 +503,79 @@ public final class StepMatcher {
         return matches.isEmpty() ? List.of() : List.copyOf(matches);
     }
 
+    /**
+     * The step definitions {@code stepText} would match but for values their parameter types do not accept, for
+     * telling why a step that {@linkplain #match matches} no definition does not: those rejecting the fewest values, in
+     * declaration order. Under any keyword, as a step matches a definition for another keyword too; a regular
+     * expression is never a near miss, as nothing tells its parameters from its text, nor a step expression with
+     * fewer than {@value #NEAR_MISS_LITERAL} letters and digits outside its parameters, which would nearly match most
+     * steps. Outline placeholders such as {@code <count>} are accepted.
+     *
+     * @param stepText       step text after the keyword and separating space
+     * @param stepTextOffset 0-based UTF-16 offset where {@code stepText} begins in the document, or {@code 0} to count
+     *                       from the step text
+     * @return the near misses, empty when there is none
+     */
+    public List<NearMiss> nearMisses(String stepText, int stepTextOffset) {
+        Objects.requireNonNull(stepText, "stepText");
+        if (compiled.isEmpty() || stepTextOffset < 0) {
+            return List.of();
+        }
+        PreparedMatch prepared = prepareMatch(stepText, valueSyntax);
+        String candidate = prepared != null ? prepared.matchText() : stepText;
+        List<NearMiss> fewest = new ArrayList<>();
+        for (CompiledStep step : compiled) {
+            Pattern loose = step.loose();
+            if (loose == null) {
+                continue;
+            }
+            Matcher matcher = loose.matcher(new BudgetedText(candidate));
+            try {
+                if (!matcher.matches()) {
+                    continue;
+                }
+            } catch (OverBudget e) {
+                continue;
+            }
+            List<Rejected> rejected = new ArrayList<>();
+            for (int index = 0; index < step.captures().size(); index++) {
+                Capture capture = step.captures().get(index);
+                ParameterTypeSchema parameter = capture.parameter();
+                Pattern accepts = capture.accepts();
+                String value = matcher.group(index + 1);
+                if (parameter == null || accepts == null || acceptsWithin(accepts, value)) {
+                    continue;
+                }
+                int start = matcher.start(index + 1);
+                int end = matcher.end(index + 1);
+                int textStart = prepared != null ? prepared.startOffset(start) : start;
+                int textEnd = prepared != null ? prepared.endOffset(start, end) : end;
+                rejected.add(new Rejected(capture.name(), parameter, stepText.substring(textStart, textEnd),
+                        new Span(stepTextOffset + textStart, stepTextOffset + textEnd)));
+            }
+            if (rejected.isEmpty()) {
+                continue;
+            }
+            if (!fewest.isEmpty() && rejected.size() > fewest.get(0).rejected().size()) {
+                continue;
+            }
+            if (!fewest.isEmpty() && rejected.size() < fewest.get(0).rejected().size()) {
+                fewest.clear();
+            }
+            fewest.add(new NearMiss(step.stepType(), rejected));
+        }
+        return fewest.isEmpty() ? List.of() : List.copyOf(fewest);
+    }
+
+    /** Whether {@code accepts} matches {@code value} whole, within the match budget. */
+    private static boolean acceptsWithin(Pattern accepts, String value) {
+        try {
+            return accepts.matcher(new BudgetedText(value)).matches();
+        } catch (OverBudget e) {
+            return false;
+        }
+    }
+
     private static @Nullable PreparedMatch prepareMatch(String stepText, ValueSyntax valueSyntax) {
         if (stepText.indexOf(VALUE_SPAN_MARKER) >= 0) {
             return null;
@@ -579,9 +704,9 @@ public final class StepMatcher {
                     String name = index < declared.size() && !declared.get(index).name().isEmpty()
                             ? declared.get(index).name() : "arg" + index;
                     String type = index < declared.size() ? declared.get(index).type() : "";
-                    captures.add(new Capture(name, type, "", "", groups.get(index), List.of()));
+                    captures.add(new Capture(name, type, "", "", groups.get(index), List.of(), null, null));
                 }
-                return new CompiledStep(stepType, pattern, pattern, List.copyOf(captures), null);
+                return new CompiledStep(stepType, pattern, pattern, null, List.copyOf(captures), null);
             } catch (PatternSyntaxException e) {
                 return CompiledStep.invalid(stepType, "Invalid regular expression '" + stepType.pattern() + "': "
                         + e.getDescription());
@@ -594,6 +719,8 @@ public final class StepMatcher {
         String expr = stepType.pattern();
         StringBuilder regex = new StringBuilder(expr.length() * 2);
         StringBuilder plain = new StringBuilder(expr.length() * 2);
+        StringBuilder loose = new StringBuilder(expr.length() * 2);
+        int literal = 0;
         List<Capture> captures = new ArrayList<>();
         int groups = 0;
         int i = 0;
@@ -612,13 +739,19 @@ public final class StepMatcher {
                 }
                 appendRegexEscaped(regex, expr.charAt(i));
                 appendRegexEscaped(plain, expr.charAt(i));
+                appendRegexEscaped(loose, expr.charAt(i));
+                if (Character.isLetterOrDigit(expr.charAt(i))) {
+                    literal++;
+                }
                 i++;
                 continue;
             }
             int group = ++groups;
             List<Integer> valueGroups = new ArrayList<>();
+            StringBuilder accepts = new StringBuilder("(?:<[^>\r\n]+>|").append(VALUE_SPAN_MARKER);
             regex.append("((?:<[^>\r\n]+>|").append(VALUE_SPAN_MARKER);
             plain.append("((?:").append(VALUE_SPAN_MARKER);
+            loose.append("(.+?)");
             for (int a = 0; a < parameter.regexps().size(); a++) {
                 String alternative = parameter.regexps().get(a);
                 StringBuilder converted = new StringBuilder(alternative.length() + 8);
@@ -628,18 +761,28 @@ public final class StepMatcher {
                 }
                 regex.append("|(?:").append(converted).append(')');
                 plain.append("|(?:").append(converted).append(')');
+                accepts.append("|(?:").append(converted).append(')');
             }
             regex.append("))");
             plain.append("))");
+            accepts.append(')');
             int index = captures.size();
+            Pattern accepted;
+            try {
+                accepted = Pattern.compile(accepts.toString());
+            } catch (PatternSyntaxException e) {
+                accepted = null;
+            }
             captures.add(new Capture(resolveParamName(stepType, index, parameter.placeholder()),
                     resolveParamType(stepType, index, parameter.type()), parameter.placeholder(), parameter.escape(),
-                    group, List.copyOf(valueGroups)));
+                    group, List.copyOf(valueGroups), parameter, accepted));
             i += parameter.placeholder().length();
         }
         try {
+            Pattern loosePattern = captures.isEmpty() || literal < NEAR_MISS_LITERAL ? null
+                    : Pattern.compile(loose.toString());
             return new CompiledStep(stepType, Pattern.compile(regex.toString()), Pattern.compile(plain.toString()),
-                    List.copyOf(captures), null);
+                    loosePattern, List.copyOf(captures), null);
         } catch (PatternSyntaxException e) {
             return CompiledStep.invalid(stepType, "Invalid step expression '" + expr + "': " + e.getDescription());
         }

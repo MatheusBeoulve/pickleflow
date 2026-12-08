@@ -3,29 +3,61 @@ package io.pickleflow.editor.intellij.gherkin;
 import com.intellij.codeInsight.completion.CompletionContributor;
 import com.intellij.codeInsight.completion.CompletionParameters;
 import com.intellij.codeInsight.completion.CompletionResultSet;
-import com.intellij.codeInsight.completion.CompletionUtilCore;
+import com.intellij.codeInsight.completion.InsertionContext;
+import com.intellij.codeInsight.completion.PlainPrefixMatcher;
+import com.intellij.codeInsight.completion.PrefixMatcher;
 import com.intellij.codeInsight.completion.PrioritizedLookupElement;
+import com.intellij.codeInsight.completion.impl.CamelHumpMatcher;
+import com.intellij.codeInsight.lookup.Lookup;
 import com.intellij.codeInsight.lookup.LookupElementBuilder;
+import com.intellij.codeInsight.template.Expression;
+import com.intellij.codeInsight.template.Template;
+import com.intellij.codeInsight.template.TemplateManager;
+import com.intellij.codeInsight.template.impl.ConstantNode;
 import com.intellij.openapi.actionSystem.IdeActions;
+import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.keymap.KeymapUtil;
 import com.intellij.openapi.util.TextRange;
+import com.intellij.psi.PsiDocumentManager;
+import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
+import com.intellij.psi.tree.IElementType;
 import com.intellij.ui.JBColor;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueUnavailability;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.Completions;
+import io.pickleflow.gherkin.syntax.TokenKind;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Provides context-aware Gherkin completions (keywords, {@code @Meta} tags, attributes, enum/boolean values,
  * {@code <column>} outline parameters, variables, directives, DocString types, and contributed step definitions).
+ *
+ * <p>The shared syntax module decides which items fit and in what order; this keeps that order, matches typed text
+ * ignoring case, and inserts a step as a live template whose arguments are tab stops.</p>
  */
 public final class ExtendedGherkinCompletionContributor extends CompletionContributor {
 
     /** Below every other item: glue the feature cannot use comes last. */
     private static final double UNAVAILABLE_PRIORITY = -1_000;
+
+    /** Step completion pops up on its own after a step keyword and the space after it. */
+    @Override
+    public boolean invokeAutoPopup(@NotNull PsiElement position, char typeChar) {
+        if (typeChar != ' ' || !(position.getContainingFile() instanceof ExtendedGherkinFile)) {
+            return false;
+        }
+        IElementType type = position.getNode().getElementType();
+        for (TokenKind kind : TokenKind.values()) {
+            if (kind.stepKeyword() != null && ExtendedGherkinTokenTypes.tokenType(kind) == type) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     @Override
     public void fillCompletionVariants(@NotNull CompletionParameters parameters, @NotNull CompletionResultSet result) {
@@ -33,65 +65,70 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
         if (!(originalFile instanceof ExtendedGherkinFile)) {
             return;
         }
-        String copyText = parameters.getPosition().getContainingFile().getText();
-        int caret = parameters.getOffset();
-        String dummy = CompletionUtilCore.DUMMY_IDENTIFIER_TRIMMED;
-        String cleanedText;
-        if (caret >= 0 && caret + dummy.length() <= copyText.length() && copyText.startsWith(dummy, caret)) {
-            cleanedText = copyText.substring(0, caret) + copyText.substring(caret + dummy.length());
-        } else {
-            int dummyAt = copyText.indexOf(dummy);
-            if (dummyAt >= 0) {
-                cleanedText = copyText.substring(0, dummyAt) + copyText.substring(dummyAt + dummy.length());
-                if (caret > dummyAt) {
-                    caret = Math.max(dummyAt, caret - dummy.length());
-                }
-            } else {
-                cleanedText = copyText;
-            }
-        }
+        // the document as the user sees it, without the identifier completion slips into its copy
+        String text = parameters.getEditor().getDocument().getText();
+        int caret = Math.min(parameters.getOffset(), text.length());
 
         ExtendedGherkinLanguageService.ResolvedAnalysis analysis =
-                ExtendedGherkinLanguageService.getInstance(originalFile.getProject())
-                        .analyzeText(originalFile, cleanedText);
+                ExtendedGherkinLanguageService.getInstance(originalFile.getProject()).analyzeText(originalFile, text);
         List<Completions.Item> items = analysis.language().complete(analysis.tree(), caret);
-        for (Completions.Item item : items) {
-            add(result, item, cleanedText, caret, lookup(item), 0);
+        boolean steps = false;
+        for (int i = 0; i < items.size(); i++) {
+            Completions.Item item = items.get(i);
+            steps |= item.kind() == Completions.Kind.STEP;
+            add(result, item, text, caret, lookup(item), items.size() - i);
         }
 
         // glue that exists but that the feature cannot use: on a second completion, greyed and last
         UnavailableGlue unavailable = analysis.unavailable();
-        if (unavailable.isEmpty()) {
-            return;
+        if (!unavailable.isEmpty()) {
+            List<UnavailableGlue.StepCompletion> unavailableSteps = unavailable.completeSteps(analysis.tree(), caret);
+            List<UnavailableGlue.ContentTypeCompletion> contentTypes =
+                    unavailable.completeDocStringTypes(analysis.tree(), caret);
+            if (!unavailableSteps.isEmpty() || !contentTypes.isEmpty()) {
+                if (parameters.getInvocationCount() < 2) {
+                    String shortcut = KeymapUtil.getFirstKeyboardShortcutText(IdeActions.ACTION_CODE_COMPLETION);
+                    result.addLookupAdvertisement("Press " + (shortcut.isEmpty() ? "completion" : shortcut)
+                            + " again to also see glue that does not reach this feature");
+                } else {
+                    int rank = 0;
+                    for (UnavailableGlue.StepCompletion step : unavailableSteps) {
+                        steps = true;
+                        add(result, step.item(), text, caret,
+                                unavailableLookup(step.item(), step.unavailability()), UNAVAILABLE_PRIORITY - rank++);
+                    }
+                    for (UnavailableGlue.ContentTypeCompletion contentType : contentTypes) {
+                        add(result, contentType.item(), text, caret,
+                                unavailableLookup(contentType.item(), contentType.unavailability()),
+                                UNAVAILABLE_PRIORITY - rank++);
+                    }
+                }
+            }
         }
-        List<UnavailableGlue.StepCompletion> steps = unavailable.completeSteps(analysis.tree(), caret);
-        List<UnavailableGlue.ContentTypeCompletion> contentTypes =
-                unavailable.completeDocStringTypes(analysis.tree(), caret);
-        if (steps.isEmpty() && contentTypes.isEmpty()) {
-            return;
+        if (steps) {
+            // step text holds values the lookup strings do not, so the syntax module matches it on every keystroke
+            result.restartCompletionOnAnyPrefixChange();
         }
-        if (parameters.getInvocationCount() < 2) {
-            String shortcut = KeymapUtil.getFirstKeyboardShortcutText(IdeActions.ACTION_CODE_COMPLETION);
-            result.addLookupAdvertisement("Press " + (shortcut.isEmpty() ? "completion" : shortcut)
-                    + " again to also see glue that does not reach this feature");
-            return;
-        }
-        for (UnavailableGlue.StepCompletion step : steps) {
-            add(result, step.item(), cleanedText, caret, unavailableLookup(step.item(), step.unavailability()),
-                    UNAVAILABLE_PRIORITY);
-        }
-        for (UnavailableGlue.ContentTypeCompletion contentType : contentTypes) {
-            add(result, contentType.item(), cleanedText, caret,
-                    unavailableLookup(contentType.item(), contentType.unavailability()), UNAVAILABLE_PRIORITY);
-        }
+        result.stopHere();
     }
 
     private static LookupElementBuilder lookup(Completions.Item item) {
-        return LookupElementBuilder.create(item.insertText())
-                .withPresentableText(item.label())
+        String presentable = item.kind() == Completions.Kind.STEP && !item.tabStops().isEmpty()
+                ? firstLine(item.insertText())
+                : item.label();
+        LookupElementBuilder builder = LookupElementBuilder.create(item.insertText())
+                .withPresentableText(presentable)
                 .withLookupString(item.label())
+                .withLookupString(item.label().strip())
                 .withTypeText(item.detail(), true)
                 .withStrikeoutness(item.deprecated());
+        if (item.kind() == Completions.Kind.STEP && !presentable.equals(item.label())) {
+            builder = builder.withTailText("  " + item.label(), true);
+        }
+        if (item.kind() == Completions.Kind.KEYWORD) {
+            builder = builder.bold();
+        }
+        return builder;
     }
 
     /** An item of glue the feature cannot use: grey, saying why it is unavailable. */
@@ -105,30 +142,102 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
                 .withTypeText(unavailability.reason(), true);
     }
 
-    private static void add(CompletionResultSet result, Completions.Item item, String cleanedText, int caret,
+    private static void add(CompletionResultSet result, Completions.Item item, String text, int caret,
                             LookupElementBuilder lookup, double priority) {
         int prefixStart = Math.max(0, Math.min(item.offset(), caret));
-        String prefix = cleanedText.substring(prefixStart, caret);
+        String prefix = text.substring(prefixStart, caret);
         int tailDelta = Math.max(0, item.end() - caret);
         LookupElementBuilder element = lookup.withInsertHandler((context, ignored) -> {
+            Document document = context.getDocument();
             if (tailDelta > 0) {
                 int tail = context.getTailOffset();
-                int limit = Math.min(context.getDocument().getTextLength(), tail + tailDelta);
+                int limit = Math.min(document.getTextLength(), tail + tailDelta);
                 if (limit > tail) {
-                    context.getDocument().deleteString(tail, limit);
+                    document.deleteString(tail, limit);
                 }
             }
-            int startOffset = context.getStartOffset();
-            if (prefixStart >= 0 && prefixStart < startOffset
-                    && startOffset <= context.getDocument().getTextLength()) {
-                String leftover = context.getDocument().getText(new TextRange(prefixStart, startOffset));
-                if (!leftover.isEmpty() && item.insertText().startsWith(leftover)) {
-                    context.getDocument().deleteString(prefixStart, startOffset);
+            int start = context.getStartOffset();
+            if (prefixStart < start && start <= document.getTextLength()) {
+                // IntelliJ replaces only the identifier it sees; the item replaces all it was asked for
+                String leftover = document.getText(new TextRange(prefixStart, start));
+                if (!leftover.isEmpty() && (item.kind() == Completions.Kind.STEP
+                        || item.insertText().toLowerCase(Locale.ROOT).startsWith(leftover.toLowerCase(Locale.ROOT)))) {
+                    document.deleteString(prefixStart, start);
+                    start = prefixStart;
                 }
+            }
+            if (item.kind() == Completions.Kind.STEP && context.getCompletionChar() == Lookup.REPLACE_SELECT_CHAR) {
+                // Tab replaces: the step chosen takes the place of all of the step's text, not only what was typed
+                int tail = context.getTailOffset();
+                int lineEnd = document.getLineEndOffset(document.getLineNumber(tail));
+                if (lineEnd > tail) {
+                    document.deleteString(tail, lineEnd);
+                }
+            }
+            if (!item.tabStops().isEmpty()) {
+                startTemplate(context, item, start);
             }
         });
-        result.withPrefixMatcher(prefix).addElement(priority == 0
-                ? element
-                : PrioritizedLookupElement.withPriority(element, priority));
+        PrefixMatcher matcher = item.kind() == Completions.Kind.STEP
+                ? new AnyPrefixMatcher(prefix)
+                : new CamelHumpMatcher(prefix, false);
+        result.withPrefixMatcher(matcher).addElement(PrioritizedLookupElement.withPriority(element, priority));
+    }
+
+    /** Replaces the inserted text with a live template whose tab stops the user fills in, in order. */
+    private static void startTemplate(InsertionContext context, Completions.Item item, int start) {
+        Document document = context.getDocument();
+        int end = Math.min(document.getTextLength(), start + item.insertText().length());
+        document.deleteString(start, end);
+        context.getEditor().getCaretModel().moveToOffset(start);
+        PsiDocumentManager.getInstance(context.getProject()).doPostponedOperationsAndUnblockDocument(document);
+        context.setAddCompletionChar(false);
+
+        TemplateManager manager = TemplateManager.getInstance(context.getProject());
+        Template template = manager.createTemplate("", "");
+        template.setToReformat(false);
+        template.setToIndent(false);
+        String text = item.insertText();
+        int at = 0;
+        int index = 0;
+        for (Completions.TabStop stop : item.tabStops()) {
+            template.addTextSegment(text.substring(at, stop.offset()));
+            String value = text.substring(stop.offset(), stop.end());
+            ConstantNode node = new ConstantNode(value);
+            Expression expression = stop.choices().isEmpty() ? node : node.withLookupStrings(stop.choices());
+            template.addVariable("ARG" + index++, expression, expression, true);
+            at = stop.end();
+        }
+        template.addTextSegment(text.substring(at));
+        template.addEndVariable();
+        manager.startTemplate(context.getEditor(), template);
+    }
+
+    private static String firstLine(String text) {
+        int newline = text.indexOf('\n');
+        return newline < 0 ? text : text.substring(0, newline);
+    }
+
+    /** Accepts every item: the syntax module already chose the steps that fit what was typed, values included. */
+    private static final class AnyPrefixMatcher extends PlainPrefixMatcher {
+
+        AnyPrefixMatcher(String prefix) {
+            super(prefix);
+        }
+
+        @Override
+        public boolean prefixMatches(@NotNull String name) {
+            return true;
+        }
+
+        @Override
+        public boolean isStartMatch(String name) {
+            return true;
+        }
+
+        @Override
+        public @NotNull PrefixMatcher cloneWithPrefix(@NotNull String prefix) {
+            return new AnyPrefixMatcher(prefix);
+        }
     }
 }

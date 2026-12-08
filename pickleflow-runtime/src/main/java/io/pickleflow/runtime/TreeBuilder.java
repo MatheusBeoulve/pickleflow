@@ -550,7 +550,7 @@ public final class TreeBuilder {
             StepMatcher.Match match = match(step, keyword, target);
             Action action;
             if (match == null) {
-                String message = "No step definition matches '" + step.text() + "'";
+                String message = unmatched(step);
                 action = lifetime -> {
                     throw new PendingException(message);
                 };
@@ -583,17 +583,26 @@ public final class TreeBuilder {
          * follows the step (a table, a DocString or nothing); {@code null} when none matches or binding fails.
          */
         private StepMatcher.@Nullable Match match(StepNode step, @Nullable StepKeyword keyword, QueryTarget target) {
-            List<StepMatcher.Match> all = matcher(featurePackage).match(keyword, step.text(), 0);
-            List<StepMatcher.Match> matches = new ArrayList<>();
-            for (StepMatcher.Match candidate : all) {
-                StepDefinition definition = Objects.requireNonNull(byId.get(candidate.stepType().id()));
-                if (matches(definition.filter(), target)) {
-                    matches.add(candidate);
+            StepMatcher matcher = matcher(featurePackage);
+            List<StepMatcher.Match> all = matcher.match(keyword, step.text(), 0);
+            List<StepMatcher.Match> matches = reaching(all, target);
+            // a step no definition for its keyword matches runs with one for another keyword, with a warning
+            boolean otherKeyword = false;
+            if (matches.isEmpty() && keyword != null) {
+                List<StepMatcher.Match> anyKeyword = matcher.match(null, step.text(), 0);
+                List<StepMatcher.Match> reachingAny = reaching(anyKeyword, target);
+                if (!reachingAny.isEmpty()) {
+                    all = anyKeyword;
+                    matches = reachingAny;
+                    otherKeyword = true;
+                } else if (all.isEmpty()) {
+                    all = anyKeyword;
                 }
             }
             if (all.isEmpty() && !checked) {
-                warnings.add(path + ":" + step.line() + ": no step definition matches '" + step.text()
-                        + "'; it runs as pending");
+                String why = unmatched(step);
+                warnings.add(path + ":" + step.line() + ": " + Character.toLowerCase(why.charAt(0)) + why.substring(1)
+                        + "; it runs as pending");
             }
             if (matches.isEmpty() && !all.isEmpty()) {
                 warnings.add(path + ":" + step.line() + ": step '" + step.text() + "' matches only step definitions "
@@ -613,9 +622,56 @@ public final class TreeBuilder {
                             .map(candidate -> candidate.stepType().pattern()).toList()));
                     return null;
                 }
-                return taking.get(0);
+                return otherKeyword(step, keyword, taking.get(0), otherKeyword);
             }
-            return matches.isEmpty() ? null : matches.get(0);
+            return matches.isEmpty() ? null : otherKeyword(step, keyword, matches.get(0), otherKeyword);
+        }
+
+        /** The definitions of {@code candidates} whose {@code @Where} and tags take {@code target}. */
+        private List<StepMatcher.Match> reaching(List<StepMatcher.Match> candidates, QueryTarget target) {
+            List<StepMatcher.Match> kept = new ArrayList<>();
+            for (StepMatcher.Match candidate : candidates) {
+                StepDefinition definition = Objects.requireNonNull(byId.get(candidate.stepType().id()));
+                if (matches(definition.filter(), target)) {
+                    kept.add(candidate);
+                }
+            }
+            return kept;
+        }
+
+        /**
+         * Why {@code step} matches no definition: the values that the parameter types of a definition it nearly matches
+         * reject, or that none matches.
+         */
+        private String unmatched(StepNode step) {
+            List<StepMatcher.NearMiss> nearMisses = matcher(featurePackage).nearMisses(step.text(), 0);
+            if (nearMisses.isEmpty()) {
+                return "No step definition matches '" + step.text() + "'";
+            }
+            List<String> rejected = new ArrayList<>();
+            for (StepMatcher.Rejected value : nearMisses.get(0).rejected()) {
+                rejected.add("'" + value.value() + "' is not a " + value.parameterType().placeholder()
+                        + ", which matches " + String.join(" or ", value.parameterType().regexps()));
+            }
+            return "Step '" + step.text() + "' matches no step definition, but nearly matches '"
+                    + nearMisses.get(0).stepType().pattern() + "': " + String.join("; ", rejected);
+        }
+
+        /** {@code match}, warning, when it is for another keyword than the step's, that the step runs with it. */
+        private StepMatcher.Match otherKeyword(StepNode step, @Nullable StepKeyword keyword, StepMatcher.Match match,
+                                               boolean otherKeyword) {
+            if (otherKeyword && keyword != null && !checked) {
+                warnings.add(path + ":" + step.line() + ": step '" + step.text() + "' is a "
+                        + keywordName(keyword.name()) + " step, but matches only '"
+                        + match.stepType().pattern() + "', a step definition for "
+                        + keywordName(match.stepType().kind().name()) + " steps; it runs with it");
+            }
+            return match;
+        }
+
+        /** {@code GIVEN} as {@code Given}. */
+        private static String keywordName(String name) {
+            return name.charAt(0) + name.substring(1).toLowerCase(Locale.ROOT);
         }
 
         /** The table or DocString {@code step} passes {@code definition}, or {@code null} when incompatible. */

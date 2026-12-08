@@ -301,6 +301,43 @@ class StepMatcherTest {
         assertThat(noExpr.match(StepKeyword.GIVEN, "#{n} items", 0)).isEmpty();
     }
 
+    @Test
+    void aStepNearlyMatchingADefinitionTellsWhichValuesItsParameterTypesReject() {
+        List<ParameterTypeSchema> types = new ArrayList<>(DEFAULTS);
+        ParameterTypeSchema sku = new ParameterTypeSchema("{sku}", List.of("[A-Z]{3}-\\d{4}"), 0, "", "Sku", "");
+        types.add(sku);
+        StepMatcher matcher = StepMatcher.of(List.of(
+                StepType.of("add", StepType.Kind.WHEN, "I add {int} of {sku} to the cart"),
+                StepType.of("other", StepType.Kind.GIVEN, "I add {int} of {sku} to the basket")), types);
+        String text = "I add 2 of ab-12 to the cart";
+
+        assertThat(matcher.match(StepKeyword.WHEN, text, 4)).isEmpty();
+        assertThat(matcher.nearMisses(text, 4)).singleElement().satisfies(nearMiss -> {
+            assertThat(nearMiss.stepType().id()).isEqualTo("add");
+            assertThat(nearMiss.rejected())
+                    .extracting(StepMatcher.Rejected::name, StepMatcher.Rejected::parameterType,
+                            StepMatcher.Rejected::value, StepMatcher.Rejected::text)
+                    .containsExactly(tuple("{sku}", sku, "ab-12", new StepMatcher.Span(15, 20)));
+        });
+        assertThat(matcher.nearMisses("I add many of ab-12 to the cart", 0)).singleElement()
+                .extracting(nearMiss -> nearMiss.rejected().size()).isEqualTo(2);
+        assertThat(matcher.nearMisses("I add 2 of ABC-1234 to the cart", 0))
+                .as("a step that matches is no near miss").isEmpty();
+        assertThat(matcher.nearMisses("I remove 2 of ABC-1234", 0)).as("other literal text").isEmpty();
+        assertThat(matcher.nearMisses("I add 2 of <sku> to the cart", 0))
+                .as("an outline placeholder stands for any value").isEmpty();
+        assertThat(matcher.nearMisses("I add 2 of ${sku} to the cart", 0))
+                .as("a runtime placeholder stands for any value").isEmpty();
+    }
+
+    @Test
+    void aDefinitionNearlyMatchesOnlyWithEnoughLiteralTextAndNeverAsARegex() {
+        StepMatcher matcher = StepMatcher.of(List.of(step("I {int}"), regex("^I add (\\d+)$")), DEFAULTS);
+
+        assertThat(matcher.nearMisses("I wonder", 0)).isEmpty();
+        assertThat(matcher.nearMisses("I add some", 0)).isEmpty();
+    }
+
     private static List<String> texts(StepType stepType, List<ParameterTypeSchema> parameterTypes, String text) {
         return match(stepType, parameterTypes, text).arguments().stream()
                 .map(arg -> slice(text, arg.text())).toList();

@@ -11,6 +11,7 @@ import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.query.QueryTarget;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.syntax.tag.TagNodes;
@@ -21,15 +22,20 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
- * What the steps of a document match: the problems of those that match no step definition, more than one, or with the
- * wrong argument; the spans of their arguments, for highlighting; and the match of each step, for hovers. A step of a
- * Scenario Outline that matches nothing as written is matched as each row of its Examples fills it in: it is
- * unimplemented only when a row's step matches no definition, such as a regular expression's that cannot take
- * {@code <count>} for {@code (\d+)}. Step definitions declaring {@link StepType#where()} are narrowed against the
- * enclosing feature, rule, scenario, and Examples tags.
+ * What the steps of a document match: the problems of those that match no step definition, more than one, one only
+ * under another keyword, or with the wrong argument; the spans of their arguments, for highlighting; and the match of
+ * each step, for hovers. A step of a Scenario Outline that matches nothing as written is matched as each row of its
+ * Examples fills it in: it is unimplemented only when a row's step matches no definition, such as a regular
+ * expression's that cannot take {@code <count>} for {@code (\d+)}. A step that no definition for its keyword matches
+ * is matched against the definitions for the other keywords, and runs with the one it matches there, with a
+ * {@link Problem#STEP_KEYWORD_MISMATCH} warning. A step matching none, but a definition whose parameter types reject
+ * some of its values, has those values {@linkplain Problem#STEP_ARGUMENT_INVALID told of} rather than being
+ * unimplemented. Step definitions declaring {@link StepType#where()} are narrowed against the enclosing feature, rule,
+ * scenario, and Examples tags.
  *
  * @param diagnostics   the step problems, in document order
  * @param arguments     the spans of the matched steps' arguments
@@ -148,21 +154,38 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
             List<StepMatcher.Match> matches = filterMatches(
                     matcher.match(passedKeyword, stepText.text(), stepText.offset(), outline),
                     targets, filterCache);
+            // a step no definition for its keyword matches runs with one for another keyword, with a warning
+            boolean otherKeyword = false;
+            if (matches.isEmpty() && passedKeyword != null) {
+                matches = filterMatches(matcher.match(null, stepText.text(), stepText.offset(), outline),
+                        targets, filterCache);
+                otherKeyword = !matches.isEmpty();
+            }
             if (matches.size() > 1 && !background) {
                 matches = disambiguateByArgument(matches, foundArg);
             }
 
             if (matches.isEmpty()) {
-                String unmatched = stepText.text();
+                Expansion expansion = new Expansion(stepText.text(), null);
                 if (outline) {
                     if (rows == null) {
                         rows = exampleRows(tree, container);
                     }
-                    unmatched = unmatchedExpansion(matcher, passedKeyword, unmatched, rows, targets, filterCache);
+                    expansion = unmatchedExpansion(matcher, passedKeyword, stepText.text(), rows, targets,
+                            filterCache);
                 }
+                String unmatched = expansion.unmatched();
                 if (unmatched != null) {
-                    diagnostics.add(Diagnostic.of(Problem.STEP_UNIMPLEMENTED, stepText.offset(), stepText.end(),
-                            "text", unmatched));
+                    List<Diagnostic> invalid = invalidArguments(matcher, stepText, unmatched,
+                            !unmatched.equals(stepText.text()), targets, filterCache);
+                    if (invalid.isEmpty()) {
+                        diagnostics.add(Diagnostic.of(Problem.STEP_UNIMPLEMENTED, stepText.offset(), stepText.end(),
+                                "text", unmatched));
+                    } else {
+                        diagnostics.addAll(invalid);
+                    }
+                } else if (expansion.otherKeyword() != null && passedKeyword != null) {
+                    diagnostics.add(keywordMismatch(stepText, expansion.otherKeyword(), passedKeyword));
                 }
                 continue;
             }
@@ -184,6 +207,16 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
             StepMatcher.Match matched = matches.get(0);
             recordMatched(stepNode, matched, arguments, matchesByStep);
             StepType stepType = matched.stepType();
+            if (otherKeyword && passedKeyword != null) {
+                diagnostics.add(keywordMismatch(stepText, stepType, passedKeyword));
+            }
+            if (outline) {
+                // a step that matches as written, its <placeholders> standing for any value, may not as a row fills it
+                if (rows == null) {
+                    rows = exampleRows(tree, container);
+                }
+                diagnostics.addAll(rejectedRow(matcher, passedKeyword, stepText, rows, targets, filterCache));
+            }
             if (!acceptsArgument(stepType.argument(), foundArg)) {
                 int start = attachmentNode != null ? attachmentNode.offset() : stepText.offset();
                 int end = attachmentNode != null ? attachmentNode.end() : stepText.end();
@@ -198,6 +231,49 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                         "reason", stepType.deprecatedReason()));
             }
         }
+    }
+
+    /**
+     * The values of {@code text} that the parameter types of a definition it nearly matches reject, one problem each:
+     * at the value, or, when {@code filled} (an outline row filled {@code text} in), at the step.
+     */
+    private static List<Diagnostic> invalidArguments(StepMatcher matcher,
+                                                     SyntaxToken stepText,
+                                                     String text,
+                                                     boolean filled,
+                                                     List<QueryTarget> targets,
+                                                     Map<String, @Nullable QueryExpression> filterCache) {
+        for (StepMatcher.NearMiss nearMiss : matcher.nearMisses(text, filled ? 0 : stepText.offset())) {
+            QueryExpression filter = compileFilter(nearMiss.stepType(), filterCache);
+            if (filter != null && !matchesAnyTarget(filter, targets)) {
+                continue;
+            }
+            List<Diagnostic> invalid = new ArrayList<>(nearMiss.rejected().size());
+            for (StepMatcher.Rejected rejected : nearMiss.rejected()) {
+                ParameterTypeSchema parameterType = rejected.parameterType();
+                String sample = StepTemplates.sample(parameterType);
+                invalid.add(Diagnostic.of(Problem.STEP_ARGUMENT_INVALID,
+                        filled ? stepText.offset() : rejected.text().offset(),
+                        filled ? stepText.end() : rejected.text().end(),
+                        "text", text,
+                        "pattern", nearMiss.stepType().pattern(),
+                        "value", rejected.value(),
+                        "parameterType", parameterType.placeholder(),
+                        "regexps", String.join("\n", parameterType.regexps()),
+                        "sample", sample != null ? sample : "",
+                        "description", parameterType.description()));
+            }
+            return invalid;
+        }
+        return List.of();
+    }
+
+    private static Diagnostic keywordMismatch(SyntaxToken stepText, StepType stepType, StepKeyword keyword) {
+        return Diagnostic.of(Problem.STEP_KEYWORD_MISMATCH, stepText.offset(), stepText.end(),
+                "text", stepText.text(),
+                "pattern", stepType.pattern(),
+                "kind", stepType.kind().name().toLowerCase(Locale.ROOT),
+                "keyword", keyword.name().toLowerCase(Locale.ROOT));
     }
 
     private static void recordMatched(SyntaxNode stepNode,
@@ -402,37 +478,87 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
     }
 
     /**
-     * The first of {@code text} as the rows fill it in that matches no definition, {@code null} when each matches one;
-     * {@code text} itself when it has no parameters or there are no rows to fill them in.
+     * How the rows of an outline fill in a step's text: the first filled-in text that matches no definition, or, when
+     * each matches one, a definition one matches only under another keyword.
+     *
+     * @param unmatched    the first filled-in text matching no definition, {@code null} when each matches one
+     * @param otherKeyword the definition a filled-in text matches only under another keyword, if any
      */
-    private static @Nullable String unmatchedExpansion(StepMatcher matcher,
-                                                       @Nullable StepKeyword keyword,
-                                                       String text,
-                                                       List<Map<String, String>> rows,
-                                                       List<QueryTarget> targets,
-                                                       Map<String, @Nullable QueryExpression> filterCache) {
+    private record Expansion(@Nullable String unmatched, @Nullable StepType otherKeyword) {}
+
+    /**
+     * How the rows fill in {@code text}; {@code text} itself unmatched when it has no parameters or there are no rows
+     * to fill them in.
+     */
+    private static Expansion unmatchedExpansion(StepMatcher matcher,
+                                                @Nullable StepKeyword keyword,
+                                                String text,
+                                                List<Map<String, String>> rows,
+                                                List<QueryTarget> targets,
+                                                Map<String, @Nullable QueryExpression> filterCache) {
         List<OutlineParameter> parameters = OutlineParameter.find(text);
         if (parameters.isEmpty() || rows.isEmpty()) {
-            return text;
+            return new Expansion(text, null);
         }
+        StepType otherKeyword = null;
         for (Map<String, String> row : rows) {
-            StringBuilder expanded = new StringBuilder(text.length());
-            int at = 0;
-            for (OutlineParameter parameter : parameters) {
-                String value = row.get(parameter.name());
-                if (value != null) {
-                    expanded.append(text, at, parameter.offset()).append(value);
-                    at = parameter.end();
-                }
-            }
-            String filled = expanded.append(text, at, text.length()).toString();
+            String filled = fill(text, parameters, row);
             List<StepMatcher.Match> expandedMatches = filterMatches(
                     matcher.match(keyword, filled, 0), targets, filterCache);
+            if (expandedMatches.isEmpty() && keyword != null) {
+                expandedMatches = filterMatches(matcher.match(null, filled, 0), targets, filterCache);
+                if (!expandedMatches.isEmpty() && otherKeyword == null) {
+                    otherKeyword = expandedMatches.get(0).stepType();
+                }
+            }
             if (expandedMatches.isEmpty()) {
-                return filled;
+                return new Expansion(filled, null);
             }
         }
-        return null;
+        return new Expansion(null, otherKeyword);
+    }
+
+    /**
+     * The values of the first row whose filled-in {@code stepText} matches no definition, but nearly matches one whose
+     * parameter types reject them; none when each row's matches.
+     */
+    private static List<Diagnostic> rejectedRow(StepMatcher matcher,
+                                                @Nullable StepKeyword keyword,
+                                                SyntaxToken stepText,
+                                                List<Map<String, String>> rows,
+                                                List<QueryTarget> targets,
+                                                Map<String, @Nullable QueryExpression> filterCache) {
+        List<OutlineParameter> parameters = OutlineParameter.find(stepText.text());
+        if (parameters.isEmpty()) {
+            return List.of();
+        }
+        for (Map<String, String> row : rows) {
+            String filled = fill(stepText.text(), parameters, row);
+            if (!filterMatches(matcher.match(keyword, filled, 0), targets, filterCache).isEmpty()
+                    || (keyword != null && !filterMatches(matcher.match(null, filled, 0), targets, filterCache)
+                    .isEmpty())) {
+                continue;
+            }
+            List<Diagnostic> invalid = invalidArguments(matcher, stepText, filled, true, targets, filterCache);
+            if (!invalid.isEmpty()) {
+                return invalid;
+            }
+        }
+        return List.of();
+    }
+
+    /** {@code text} with the {@code <parameters>} the row has a value for filled in. */
+    private static String fill(String text, List<OutlineParameter> parameters, Map<String, String> row) {
+        StringBuilder expanded = new StringBuilder(text.length());
+        int at = 0;
+        for (OutlineParameter parameter : parameters) {
+            String value = row.get(parameter.name());
+            if (value != null) {
+                expanded.append(text, at, parameter.offset()).append(value);
+                at = parameter.end();
+            }
+        }
+        return expanded.append(text, at, text.length()).toString();
     }
 
     /** The rows of the Examples of {@code outline}, each a map of its table's column names to its cells. */

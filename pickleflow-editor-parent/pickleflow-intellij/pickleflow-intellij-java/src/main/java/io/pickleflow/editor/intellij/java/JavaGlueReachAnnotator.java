@@ -119,7 +119,7 @@ public final class JavaGlueReachAnnotator implements Annotator {
         if (patternKind != StepType.PatternKind.EXPRESSION) {
             return types;
         }
-        for (String placeholder : JavaPsiStepReader.placeholders(pattern)) {
+        for (String placeholder : JavaPsiStepReader.placeholders(pattern, converters)) {
             if (types.stream().anyMatch(type -> type.placeholder().equals(placeholder))) {
                 continue;
             }

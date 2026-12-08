@@ -6,6 +6,7 @@ import com.intellij.openapi.project.Project;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
 import com.intellij.psi.PsiClass;
+import com.intellij.psi.PsiClassType;
 import com.intellij.psi.PsiClassOwner;
 import com.intellij.psi.PsiConstantEvaluationHelper;
 import com.intellij.psi.PsiDirectory;
@@ -17,6 +18,7 @@ import com.intellij.psi.PsiModifierList;
 import com.intellij.psi.PsiPackage;
 import com.intellij.psi.PsiPackageStatement;
 import com.intellij.psi.PsiParameter;
+import com.intellij.psi.PsiRecordComponent;
 import com.intellij.psi.PsiType;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.search.searches.AnnotatedElementsSearch;
@@ -277,7 +279,7 @@ final class JavaPsiStepReader {
                 StepType stepType;
                 try {
                     stepType = new StepType(id, kind, pattern, patternKind, signature.parameters(),
-                            signature.argument(), description, deprecated, where);
+                            signature.argument(), description, deprecated, where, signature.table());
                 } catch (IllegalArgumentException ignored) {
                     // ignore incomplete/invalid step regex or expression while user edits Java source
                     continue;
@@ -383,13 +385,8 @@ final class JavaPsiStepReader {
                 return null;
             }
             String typeName = returned != null ? returned.getPresentableText() : ParameterTypeSchema.ANY;
-            try {
-                parameterType = new ParameterTypeSchema(placeholder, regexps,
-                        JavaPsiAnnotationHelper.asInt(values.get("valueGroup"), 0),
-                        JavaPsiAnnotationHelper.stringOrEmpty(values.get("escape")), typeName,
-                        JavaPsiAnnotationHelper.stringOrEmpty(values.get("description")));
-            } catch (IllegalArgumentException ignored) {
-                // ignore incomplete placeholder/regexp while editing Java source
+            parameterType = parameterTypeSchema(placeholder, regexps, values, typeName);
+            if (parameterType == null) {
                 return null;
             }
         } else if (kind == ConverterKind.DOC_STRING_TYPE) {
@@ -426,7 +423,7 @@ final class JavaPsiStepReader {
         Map<PsiClass, IntentionAction> fixes = new LinkedHashMap<>();
 
         if (patternKind == StepType.PatternKind.EXPRESSION) {
-            for (String placeholder : placeholders(pattern)) {
+            for (String placeholder : placeholders(pattern, all)) {
                 if (parameterTypes.containsKey(placeholder)) {
                     continue;
                 }
@@ -524,13 +521,21 @@ final class JavaPsiStepReader {
         return null;
     }
 
-    /** The {@code {placeholder}}s of a step expression, each once, in order. */
-    static @NotNull List<String> placeholders(@NotNull String pattern) {
-        Set<String> placeholders = new LinkedHashSet<>();
-        for (StepExpressionAnalysis.Highlight highlight : StepExpressionAnalysis.highlights(pattern)) {
-            if (highlight.kind() == StepExpressionAnalysis.HighlightKind.PARAMETER) {
-                placeholders.add(pattern.substring(highlight.offset(), highlight.end()));
+    /**
+     * The placeholders of a step expression, each once, in order, read with every parameter type of the project,
+     * those not serving the step included, as {@link io.pickleflow.gherkin.model.step.StepMatcher} would read them.
+     */
+    static @NotNull List<String> placeholders(@NotNull String pattern, @NotNull List<Converter> converters) {
+        List<ParameterTypeSchema> known = new ArrayList<>(ParameterTypeSchema.defaults());
+        for (Converter converter : converters) {
+            if (converter.parameterType() != null) {
+                known.add(converter.parameterType());
             }
+        }
+        Set<String> placeholders = new LinkedHashSet<>();
+        for (StepExpressionAnalysis.Highlight highlight : StepExpressionAnalysis.highlights(pattern,
+                StepType.PatternKind.EXPRESSION, known)) {
+            placeholders.add(pattern.substring(highlight.offset(), highlight.end()));
         }
         return List.copyOf(placeholders);
     }
@@ -600,6 +605,32 @@ final class JavaPsiStepReader {
         return carriers;
     }
 
+    /**
+     * The parameter type a {@code @ParameterType}'s attributes declare, or {@code null} while they are incomplete or
+     * invalid. An example its regular expressions do not match is left out, so the type still serves its steps; the
+     * annotator reports the example.
+     */
+    static @Nullable ParameterTypeSchema parameterTypeSchema(@NotNull String placeholder,
+                                                             @NotNull List<String> regexps,
+                                                             @NotNull Map<String, Object> values,
+                                                             @NotNull String typeName) {
+        int valueGroup = JavaPsiAnnotationHelper.asInt(values.get("valueGroup"), 0);
+        String escape = JavaPsiAnnotationHelper.stringOrEmpty(values.get("escape"));
+        String description = JavaPsiAnnotationHelper.stringOrEmpty(values.get("description"));
+        String example = JavaPsiAnnotationHelper.stringOrEmpty(values.get("example"));
+        try {
+            return new ParameterTypeSchema(placeholder, regexps, valueGroup, escape, typeName, description, example);
+        } catch (IllegalArgumentException invalid) {
+            try {
+                return example.isEmpty() ? null
+                        : new ParameterTypeSchema(placeholder, regexps, valueGroup, escape, typeName, description);
+            } catch (IllegalArgumentException incomplete) {
+                // ignore incomplete placeholder/regexp while editing Java source
+                return null;
+            }
+        }
+    }
+
     static List<Map<String, Object>> stepBindings(PsiMethod method, JavaPsiAnnotationModel model) {
         List<Map<String, Object>> bindings = new ArrayList<>();
         for (PsiAnnotation ann : method.getAnnotations()) {
@@ -619,7 +650,8 @@ final class JavaPsiStepReader {
         return JavaGlueReach.of(owner, facade, eval).reaches(targetModule, featurePackage);
     }
 
-    private record ArgumentSignature(List<StepType.Parameter> parameters, StepType.Argument argument) {}
+    private record ArgumentSignature(List<StepType.Parameter> parameters, StepType.Argument argument,
+                                     StepType.TableHeader table) {}
 
     private static ArgumentSignature extractSignature(PsiMethod method,
                                                       StepType.Kind kind,
@@ -631,7 +663,7 @@ final class JavaPsiStepReader {
                                                       boolean hasDefaultConverter) {
         PsiParameter[] params = method.getParameterList().getParameters();
         if (params.length == 0) {
-            return new ArgumentSignature(List.of(), StepType.Argument.NONE);
+            return new ArgumentSignature(List.of(), StepType.Argument.NONE, StepType.TableHeader.NONE);
         }
         int patternCaptures = patternCaptureCount(kind, pattern, patternKind, paramTypeList);
         PsiParameter lastParam = params[params.length - 1];
@@ -662,8 +694,46 @@ final class JavaPsiStepReader {
             String type = params[i].getType().getPresentableText();
             list.add(StepType.Parameter.of(name, type));
         }
-        return new ArgumentSignature(List.copyOf(list), argument);
+        StepType.TableHeader table = argument == StepType.Argument.DATA_TABLE || argument == StepType.Argument.ANY
+                ? tableHeader(lastParam) : StepType.TableHeader.NONE;
+        return new ArgumentSignature(List.copyOf(list), argument, table);
     }
+
+    /**
+     * The header a table converted into {@code parameter} is expected to have: the components of the record it is,
+     * or of the record a {@code List}, {@code Set}, {@code Collection} or {@code Iterable} of it holds, as an object
+     * mapper names columns; down the first column when the parameter says {@code @Transpose}.
+     */
+    static StepType.TableHeader tableHeader(PsiParameter parameter) {
+        PsiType type = parameter.getType();
+        if (type instanceof PsiClassType classType) {
+            PsiClass container = classType.resolve();
+            PsiType[] arguments = classType.getParameters();
+            // a container not resolved, with no JDK set up say, is known by its simple name
+            boolean collection = container != null ? COLLECTIONS.contains(container.getQualifiedName())
+                    : COLLECTIONS.stream().anyMatch(name -> name.endsWith("." + classType.getClassName()));
+            if (arguments.length == 1 && collection) {
+                type = arguments[0];
+            }
+        }
+        PsiClass element = type instanceof PsiClassType classType ? classType.resolve() : null;
+        if (element == null || !element.isRecord()) {
+            return StepType.TableHeader.NONE;
+        }
+        List<String> names = new ArrayList<>();
+        for (PsiRecordComponent component : element.getRecordComponents()) {
+            String name = component.getName();
+            if (name == null || name.isBlank()) {
+                return StepType.TableHeader.NONE;
+            }
+            names.add(name);
+        }
+        return new StepType.TableHeader(names, parameter.hasAnnotation(TRANSPOSE));
+    }
+
+    /** The containers a table of records converts into. */
+    private static final Set<String> COLLECTIONS = Set.of(List.class.getName(), Set.class.getName(),
+            Collection.class.getName(), Iterable.class.getName());
 
     private static int patternCaptureCount(StepType.Kind kind,
                                          String pattern,

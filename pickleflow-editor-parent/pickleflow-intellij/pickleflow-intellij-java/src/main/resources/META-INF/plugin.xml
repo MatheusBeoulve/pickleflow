@@ -12,6 +12,8 @@
                 implementation="io.pickleflow.editor.intellij.java.JavaPsiGlueContributor"/>
         <stepCreator
                 implementation="io.pickleflow.editor.intellij.java.JavaStepCreator"/>
+        <stepKindFixer
+                implementation="io.pickleflow.editor.intellij.java.JavaStepKindFixer"/>
     </extensions>
 
     <extensions defaultExtensionNs="com.intellij">

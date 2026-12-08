@@ -129,7 +129,8 @@ class ProblemsTest {
                 .isEqualTo("No dialect for language 'xx'; known: en, es");
         assertThat(Arrays.stream(Problem.values()).filter(p -> p.severity() == Diagnostic.Severity.WARNING).toList())
                 .containsExactlyInAnyOrder(Problem.META_TAG_DEPRECATED, Problem.OUTLINE_UNKNOWN_PARAMETER,
-                        Problem.STEP_UNIMPLEMENTED, Problem.STEP_DEPRECATED,
+                        Problem.STEP_UNIMPLEMENTED, Problem.STEP_DEPRECATED, Problem.STEP_KEYWORD_MISMATCH,
+                        Problem.STEP_ARGUMENT_INVALID,
                         Problem.EXTENDED_SYNTAX_WITHOUT_HEADER, Problem.NO_FEATURE, Problem.NAME_MISSING,
                         Problem.FEATURE_NAME_REPEATED, Problem.SCENARIO_WITHOUT_STEPS,
                         Problem.OUTLINE_WITHOUT_EXAMPLES);
@@ -149,6 +150,13 @@ class ProblemsTest {
                 .isEqualTo("Step 'x' takes no table or DocString, but a DocString was given");
         assertThat(Problem.STEP_DEPRECATED.message(Map.of("pattern", "x", "reason", "use y")))
                 .isEqualTo("Step 'x' is deprecated: use y");
+        assertThat(Problem.STEP_KEYWORD_MISMATCH.message(
+                Map.of("text", "y", "pattern", "x", "kind", "given", "keyword", "then")))
+                .isEqualTo("Step 'x' is for Given steps, but is used as a Then step");
+        assertThat(Problem.STEP_KEYWORD_MISMATCH.group()).isEqualTo(Problem.Group.STEP);
+        assertThat(Problem.STEP_ARGUMENT_INVALID.message(Map.of("value", "x", "parameterType", "{sku}",
+                "regexps", "[A-Z]+\n\\d+", "sample", "", "description", "")))
+                .isEqualTo("'x' is not a {sku}: expected text matching [A-Z]+ or \\d+");
         assertThat(Problem.META_TAG_AMBIGUOUS.group()).isEqualTo(Problem.Group.META_TAG);
         assertThat(Problem.META_TAG_AMBIGUOUS.message(Map.of("tag", "Owner", "types", "a.Owner,b.Owner")))
                 .isEqualTo("@Owner is ambiguous; declared by more than one @Meta annotation: a.Owner, b.Owner");

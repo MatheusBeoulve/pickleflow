@@ -236,7 +236,9 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
 
         LookupElement[] second = fixture.complete(CompletionType.BASIC, 2);
         assertThat(second).isNotNull();
-        assertThat(lookupStrings(second)).contains("the shop opens", "the shop charges {money}");
+        // a step with arguments is inserted filled in, and still found by its pattern
+        assertThat(java.util.Arrays.stream(second).flatMap(element -> element.getAllLookupStrings().stream()))
+                .contains("the shop opens", "the shop charges {money}");
         LookupElement open = java.util.Arrays.stream(second)
                 .filter(element -> element.getLookupString().equals("the shop opens"))
                 .findFirst()

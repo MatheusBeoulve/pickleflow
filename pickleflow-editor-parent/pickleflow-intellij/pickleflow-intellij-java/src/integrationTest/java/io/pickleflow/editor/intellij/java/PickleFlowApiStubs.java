@@ -99,6 +99,7 @@ final class PickleFlowApiStubs {
                     int valueGroup() default 0;
                     String escape() default "";
                     String description() default "";
+                    String example() default "";
                 }
                 """);
 

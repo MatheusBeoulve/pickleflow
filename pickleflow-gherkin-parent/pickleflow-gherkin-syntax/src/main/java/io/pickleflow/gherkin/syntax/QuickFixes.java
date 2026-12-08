@@ -16,9 +16,8 @@ import java.util.Set;
 /**
  * Portable, data-driven quick fixes for {@linkplain Diagnostic diagnostics} in Extended Gherkin: adding the
  * {@code # extended: true} header, separating adjacent tags, removing repeated or misplaced tags, inserting missing
- * required tag attributes, adding required tags, renaming or removing unknown tags and attributes, and adding missing
- * Scenario Outline
- * {@code Examples} columns.
+ * required tag attributes, adding required tags, renaming or removing unknown tags and attributes, adding missing
+ * Scenario Outline {@code Examples} columns, and replacing a step value its parameter type rejects with a sample.
  *
  * <p>Each fix carries a stable {@link Kind}, named {@code arguments} and surgical {@link TextEdit}s matching the host
  * file's line separator, with {@link Fix#title()} wording it in English (so an editor or language server can act on,
@@ -48,7 +47,10 @@ public final class QuickFixes {
         ADD_OUTLINE_COLUMN,
         /** Adds a required {@code @Tag}, with placeholders for its required attributes, on a line of its own above the
          * innermost element that may carry it: the one missing it, or an enclosing one. Arguments: {@code tag}. */
-        ADD_REQUIRED_TAG;
+        ADD_REQUIRED_TAG,
+        /** Replaces a step's value that its parameter type rejects with a sample it accepts. Arguments: {@code value},
+         * {@code parameterType}, {@code sample}. */
+        REPLACE_STEP_VALUE;
 
         /**
          * Returns an English title for this fix kind and arguments.
@@ -70,6 +72,8 @@ public final class QuickFixes {
                 case REMOVE_ATTRIBUTE -> "Remove attribute '" + a.get("attribute") + "'";
                 case ADD_OUTLINE_COLUMN -> "Add column '" + a.get("column") + "' to Examples";
                 case ADD_REQUIRED_TAG -> "Add @" + a.get("tag");
+                case REPLACE_STEP_VALUE ->
+                        "Replace '" + a.get("value") + "' with a sample " + a.get("parameterType") + ": " + a.get("sample");
             };
         }
     }
@@ -169,8 +173,29 @@ public final class QuickFixes {
             case META_TAG_UNKNOWN -> fixUnknownTag(language, tree, diagnostic);
             case OUTLINE_UNKNOWN_PARAMETER -> addOutlineColumn(tree, diagnostic);
             case META_TAG_MISSING -> addRequiredTag(language, tree, diagnostic);
+            case STEP_ARGUMENT_INVALID -> replaceStepValue(tree, diagnostic);
             default -> List.of();
         };
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // REPLACE_STEP_VALUE
+    // ------------------------------------------------------------------------------------------------
+
+    private static List<Fix> replaceStepValue(SyntaxTree tree, Diagnostic diagnostic) {
+        Map<String, String> a = diagnostic.arguments();
+        String value = a.getOrDefault("value", "");
+        String sample = a.getOrDefault("sample", "");
+        // an outline step's problem is at the step, for a row's value; that is fixed in the row
+        if (sample.isEmpty() || !tree.text().substring(diagnostic.offset(), diagnostic.end()).equals(value)) {
+            return List.of();
+        }
+        Map<String, String> arguments = new LinkedHashMap<>();
+        arguments.put("value", value);
+        arguments.put("parameterType", a.getOrDefault("parameterType", ""));
+        arguments.put("sample", sample);
+        return List.of(new Fix(Kind.REPLACE_STEP_VALUE, arguments, diagnostic,
+                List.of(TextEdit.replace(diagnostic.offset(), diagnostic.end(), sample)), false));
     }
 
     // ------------------------------------------------------------------------------------------------

@@ -12,12 +12,27 @@ class StepExpressionAnalysisTest {
 
     @Test
     void highlightsParametersAndCompletesInsideBraces() {
-        String pattern = "I have {int} book(s)/item(s)";
-        List<StepExpressionAnalysis.Highlight> highlights = StepExpressionAnalysis.highlights(pattern);
-        assertThat(highlights).extracting(StepExpressionAnalysis.Highlight::kind)
-                .contains(StepExpressionAnalysis.HighlightKind.PARAMETER,
-                        StepExpressionAnalysis.HighlightKind.OPTIONAL,
-                        StepExpressionAnalysis.HighlightKind.ALTERNATIVE);
+        // the matcher reads "(s)", "/" and "\\" as themselves, so only the known placeholders are parameters
+        String pattern = "I have {int} book(s)/item(s) \\{x} {unknown}";
+        assertThat(StepExpressionAnalysis.highlights(pattern, StepType.PatternKind.EXPRESSION,
+                ParameterTypeSchema.defaults()))
+                .extracting(h -> pattern.substring(h.offset(), h.end()))
+                .containsExactly("{int}");
+
+        // a vocabulary writing its parameters its own way is highlighted its own way, longest placeholder first
+        List<ParameterTypeSchema> dollar = List.of(
+                new ParameterTypeSchema("$int", List.of("-?\\d+"), 0, "", "int", ""),
+                new ParameterTypeSchema("$integer", List.of("-?\\d+"), 0, "", "int", ""));
+        String dollarPattern = "I have $integer or $int {int}";
+        assertThat(StepExpressionAnalysis.highlights(dollarPattern, StepType.PatternKind.EXPRESSION, dollar))
+                .extracting(h -> dollarPattern.substring(h.offset(), h.end()))
+                .containsExactly("$integer", "$int");
+
+        // a regular expression's parameters are its outermost capturing groups
+        String regex = "^I (?:really )?pay (\\d+(?:\\.\\d+)?) in (?<currency>[A-Z(]+)(?=!)$";
+        assertThat(StepExpressionAnalysis.highlights(regex, StepType.PatternKind.REGEX, List.of()))
+                .extracting(h -> regex.substring(h.offset(), h.end()))
+                .containsExactly("(\\d+(?:\\.\\d+)?)", "(?<currency>[A-Z(]+)");
 
         String typing = "I have {in";
         List<StepExpressionAnalysis.Completion> completions = StepExpressionAnalysis.completions(

@@ -97,6 +97,11 @@ export interface StepTypeData {
   argument?: "NONE" | "DATA_TABLE" | "DOC_STRING" | "ANY";
   description?: string;
   deprecatedReason?: string;
+  /**
+   * The header a DataTable argument is expected to have, for completions to write it: column names, or row names
+   * down the first column when `transposed`.
+   */
+  table?: { names: string[]; transposed?: boolean };
 }
 
 export interface ParameterTypeData {
@@ -111,6 +116,11 @@ export interface ParameterTypeData {
   /** The type the value should become; defaults to `"any"`. */
   type?: string;
   description?: string;
+  /**
+   * A text it matches, as a step writes it, that completions fill in and problems show as what a value should look
+   * like; must match one of `regexps`. Defaults to none, and a sample read from `regexps` is used.
+   */
+  example?: string;
 }
 
 export interface DelimitersData {
@@ -277,6 +287,14 @@ export type CompletionKind =
   | "DOCSTRING_TYPE"
   | "STEP";
 
+/** A part of a completion's insertText the user fills in, offsets relative to insertText. */
+export interface CompletionTabStop {
+  offset: number;
+  end: number;
+  name: string;
+  choices: string[];
+}
+
 export interface CompletionItem {
   kind: CompletionKind;
   label: string;
@@ -286,6 +304,8 @@ export interface CompletionItem {
   deprecated: boolean;
   offset: number;
   end: number;
+  /** Parts of insertText to fill in after inserting it, such as step arguments; empty when it is final. */
+  tabStops: CompletionTabStop[];
 }
 
 export type HoverKind = "TAG" | "ATTRIBUTE" | "PARAMETER" | "VARIABLE" | "STEP";
@@ -570,8 +590,9 @@ export interface TableCellPosition {
   line: number;
 }
 
+/** A parameter of a step pattern: a known placeholder in an expression, an outermost capturing group in a regex. */
 export interface StepExpressionHighlight {
-  kind: "PARAMETER" | "OPTIONAL" | "ALTERNATIVE" | "ESCAPE";
+  kind: "PARAMETER";
   offset: number;
   end: number;
 }

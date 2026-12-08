@@ -2,6 +2,7 @@ package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.ValueSpan;
 import io.pickleflow.gherkin.model.ValueSyntax;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
@@ -414,6 +415,10 @@ public final class Hovers {
         }
         StepMatcher.Match match = matchOpt.get();
         StepType stepType = match.stepType();
+        Optional<Hover> value = valueOfStepAt(language, match, cursor);
+        if (value.isPresent()) {
+            return value;
+        }
         String signature = stepSignature(stepType);
         String description = stepDescription(stepType, match, tree.text());
         return Optional.of(new Hover(
@@ -424,6 +429,51 @@ public final class Hovers {
                 stepType.deprecatedReason(),
                 stepText.offset(),
                 stepText.end()));
+    }
+
+    /**
+     * The hover on a step's value under {@code cursor}: its parameter type, the regular expressions that type accepts,
+     * its description, and a sample, so the value's format is known before it is wrong.
+     */
+    private static Optional<Hover> valueOfStepAt(GherkinLanguage language, StepMatcher.Match match, int cursor) {
+        if (match.stepType().patternKind() != StepType.PatternKind.EXPRESSION) {
+            return Optional.empty();
+        }
+        List<StepMatcher.Argument> arguments = match.arguments();
+        for (int i = 0; i < arguments.size(); i++) {
+            StepMatcher.Span text = arguments.get(i).text();
+            if (text == null || cursor < text.offset() || cursor >= text.end()) {
+                continue;
+            }
+            List<String> placeholders;
+            try {
+                placeholders = StepMatcher.captures(match.stepType(), language.parameterTypes());
+            } catch (IllegalArgumentException e) {
+                return Optional.empty();
+            }
+            if (i >= placeholders.size()) {
+                return Optional.empty();
+            }
+            for (ParameterTypeSchema parameterType : language.parameterTypes()) {
+                if (!parameterType.placeholder().equals(placeholders.get(i))) {
+                    continue;
+                }
+                StringBuilder description = new StringBuilder(parameterType.description());
+                if (!description.isEmpty()) {
+                    description.append("\n\n");
+                }
+                description.append("Matches ").append(String.join(" or ", parameterType.regexps()));
+                String sample = StepTemplates.sample(parameterType);
+                if (sample != null) {
+                    description.append(", such as ").append(sample);
+                }
+                return Optional.of(new Hover(Kind.PARAMETER, parameterType.placeholder(),
+                        arguments.get(i).name() + ": " + parameterType.placeholder(), description.toString(), "",
+                        text.offset(), text.end()));
+            }
+            return Optional.empty();
+        }
+        return Optional.empty();
     }
 
     private static String stepSignature(StepType stepType) {

@@ -179,6 +179,12 @@ public final class Vocabularies {
         if (!step.where().isEmpty()) {
             data.put("where", step.where());
         }
+        if (!step.table().isEmpty()) {
+            Map<String, Object> table = new LinkedHashMap<>();
+            table.put("names", step.table().names());
+            table.put("transposed", step.table().transposed());
+            data.put("table", table);
+        }
         return data;
     }
 
@@ -190,6 +196,9 @@ public final class Vocabularies {
         data.put("escape", parameter.escape());
         data.put("type", parameter.type());
         data.put("description", parameter.description());
+        if (!parameter.example().isEmpty()) {
+            data.put("example", parameter.example());
+        }
         return data;
     }
 
@@ -473,8 +482,19 @@ public final class Vocabularies {
             String description = optionalText(data, "description", path, "");
             String deprecatedReason = optionalText(data, "deprecatedReason", path, "");
             String where = optionalText(data, "where", path, "");
+            StepType.TableHeader table = data.get("table") == null ? StepType.TableHeader.NONE
+                    : tableHeader(data.get("table"), path + ".table");
             return build(path, () -> new StepType(id, kind, pattern, patternKind, parameters, argument, description,
-                    deprecatedReason, where));
+                    deprecatedReason, where, table));
+        }
+
+        private StepType.TableHeader tableHeader(@Nullable Object item, String path) {
+            Map<String, Object> data = object(item, path);
+            List<String> names = data.containsKey("names")
+                    ? each(list(data, "names", path), path + ".names", (name, where) -> text(name, where))
+                    : List.of();
+            boolean transposed = data.get("transposed") != null && bool(data, "transposed", path);
+            return build(path, () -> new StepType.TableHeader(names, transposed));
         }
 
         private StepType.Parameter stepParameter(@Nullable Object item, String path) {
@@ -512,8 +532,9 @@ public final class Vocabularies {
             String escape = optionalText(data, "escape", path, "");
             String type = optionalText(data, "type", path, ParameterTypeSchema.ANY);
             String description = optionalText(data, "description", path, "");
+            String example = optionalText(data, "example", path, "");
             return build(path, () -> new ParameterTypeSchema(placeholder, regexps, valueGroup, escape, type,
-                    description));
+                    description, example));
         }
 
         private <E extends Enum<E>> E enumValue(E[] values, String name, String path, String label) {

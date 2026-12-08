@@ -334,6 +334,28 @@ class PickleFlowProcessorTest {
     }
 
     @Test
+    void aStepMatchingOnlyADefinitionForAnotherKeywordWarnsAndRunsWithIt() {
+        Compilation compilation = new Compilation(directory)
+                .source("shop.CartSteps", CART_STEPS)
+                .feature("features/cart.feature", """
+                        Feature: Cart
+                          Scenario: Reused
+                            Given a cart with 1 items
+                            Then a cart with 2 items
+                            And the cart has 2 items
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isTrue();
+        assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
+                .contains("features/cart.feature:4:", "STEP_KEYWORD_MISMATCH",
+                        "is for Given steps, but is used as a Then step");
+        Result result = compilation.run(Map.of(), new ArrayList<>());
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("cart 1", "cart 2", "total 2");
+    }
+
+    @Test
     void anAmbiguousStepFailsTheCompilation() {
         Compilation compilation = new Compilation(directory)
                 .source("shop.CartSteps", CART_STEPS)

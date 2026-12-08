@@ -18,8 +18,6 @@ final class KeywordCompletions {
 
     private KeywordCompletions() {}
 
-    private enum Scope { BEFORE_FEATURE, IN_CONTAINER, IN_STEPS }
-
     static List<Item> completeKeywords(GherkinLanguage language, SyntaxTree tree, String text,
                                                  int lineStart, int cursor) {
         int prefixStart = Completions.skipHorizontalSpace(text, lineStart, cursor);
@@ -32,15 +30,17 @@ final class KeywordCompletions {
         }
 
         GherkinDialect dialect = activeDialectAt(language, tree, cursor);
-        Scope scope = detectScope(tree, cursor);
-        StepKeyword previousStep = scope == Scope.IN_STEPS ? previousStepKeyword(tree, lineStart) : null;
-        boolean inOutline = scope == Scope.IN_STEPS && isInOutlineBefore(tree, lineStart);
+        List<KeywordRole> roles = rolesAt(tree, lineStart, prefixStart, cursor);
 
         String lowerTyped = typed.toLowerCase(Locale.ROOT);
-        List<KeywordCandidate> candidates = collectCandidates(dialect);
+        List<KeywordCandidate> candidates = new ArrayList<>();
+        for (KeywordCandidate candidate : collectCandidates(dialect)) {
+            if (roles.contains(candidate.role)) {
+                candidates.add(candidate);
+            }
+        }
         candidates.sort((a, b) -> {
-            int rankCmp = Integer.compare(rankKeyword(a.role, scope, previousStep, inOutline),
-                    rankKeyword(b.role, scope, previousStep, inOutline));
+            int rankCmp = Integer.compare(roles.indexOf(a.role), roles.indexOf(b.role));
             return rankCmp != 0 ? rankCmp : Integer.compare(a.order, b.order);
         });
 
@@ -139,31 +139,80 @@ final class KeywordCompletions {
         return language.dialects().find("en").orElse(GherkinDialect.ENGLISH);
     }
 
-    private static Scope detectScope(SyntaxTree tree, int cursor) {
+    /**
+     * The keywords the grammar allows at the cursor, most likely first: only {@code Feature} before a feature; after
+     * it the sections a feature or rule holds; inside a Background or Scenario its steps ({@code And} and {@code But}
+     * only after a step), {@code Examples} only in an outline, and after an outline's Examples only more Examples and
+     * the next sections. A line dedented to its section's keyword puts the next sections first.
+     */
+    private static List<KeywordRole> rolesAt(SyntaxTree tree, int lineStart, int prefixStart, int cursor) {
         SyntaxNode feature = lastNodeStartingBefore(tree.root(), NodeKind.FEATURE, cursor);
         if (feature == null) {
-            return Scope.BEFORE_FEATURE;
+            return List.of(KeywordRole.FEATURE);
         }
         SyntaxToken featureKw = feature.keyword();
-        if (featureKw != null && cursor <= featureKw.end()) {
-            return Scope.BEFORE_FEATURE;
-        }
-        if (cursor > feature.end() && hasDirectiveBetween(tree.root(), feature.end(), cursor)) {
-            return Scope.BEFORE_FEATURE;
+        if ((featureKw != null && cursor <= featureKw.end())
+                || (cursor > feature.end() && hasDirectiveBetween(tree.root(), feature.end(), cursor))) {
+            return List.of(KeywordRole.FEATURE);
         }
         SyntaxNode rule = lastNodeStartingBefore(feature, NodeKind.RULE, cursor);
         SyntaxNode container = rule != null ? rule : feature;
         SyntaxNode background = lastNodeStartingBefore(container, NodeKind.BACKGROUND, cursor);
         SyntaxNode scenario = lastNodeStartingBefore(container, NodeKind.SCENARIO, cursor);
-        SyntaxNode stepHolder = latestOf(background, scenario);
-        if (stepHolder == null) {
-            return Scope.IN_CONTAINER;
+        SyntaxNode holder = latestOf(background, scenario);
+
+        List<KeywordRole> sections = new ArrayList<>();
+        sections.add(KeywordRole.SCENARIO);
+        sections.add(KeywordRole.SCENARIO_OUTLINE);
+        if (scenario == null && container.nodes(NodeKind.BACKGROUND).isEmpty()
+                && (rule != null || feature.nodes(NodeKind.RULE).isEmpty())) {
+            sections.add(KeywordRole.BACKGROUND);
         }
-        SyntaxToken holderKw = stepHolder.keyword();
-        if (holderKw != null && cursor <= holderKw.end()) {
-            return Scope.IN_CONTAINER;
+        sections.add(KeywordRole.RULE);
+        if (tree.extended(feature)) {
+            sections.add(KeywordRole.FEATURE);
         }
-        return Scope.IN_STEPS;
+        SyntaxToken holderKw = holder != null ? holder.keyword() : null;
+        if (holder == null || (holderKw != null && cursor <= holderKw.end())) {
+            return sections;
+        }
+
+        List<KeywordRole> body = new ArrayList<>();
+        SyntaxNode examples = holder == scenario ? lastNodeStartingBefore(holder, NodeKind.EXAMPLES, cursor) : null;
+        if (examples != null) {
+            body.add(KeywordRole.EXAMPLES);
+        } else {
+            body.addAll(stepRoles(holder, lineStart, previousStepKeyword(tree, lineStart)));
+            if (holder == scenario && ScenarioOutlines.isOutline(holder)) {
+                body.add(KeywordRole.EXAMPLES);
+            }
+        }
+        boolean dedented = holderKw != null && prefixStart - lineStart <= tree.column(holderKw.offset()) - 1;
+        List<KeywordRole> roles = new ArrayList<>(body.size() + sections.size());
+        roles.addAll(dedented ? sections : body);
+        roles.addAll(dedented ? body : sections);
+        return roles;
+    }
+
+    /** The step keywords that may come next in {@code holder}, by the keyword of the steps before. */
+    private static List<KeywordRole> stepRoles(SyntaxNode holder, int lineStart, @Nullable StepKeyword previous) {
+        boolean anyStepBefore = false;
+        for (SyntaxNode step : holder.nodes(NodeKind.STEP)) {
+            if (step.offset() < lineStart) {
+                anyStepBefore = true;
+                break;
+            }
+        }
+        if (!anyStepBefore) {
+            return List.of(KeywordRole.GIVEN, KeywordRole.WHEN, KeywordRole.THEN);
+        }
+        if (previous == StepKeyword.WHEN) {
+            return List.of(KeywordRole.THEN, KeywordRole.AND, KeywordRole.BUT, KeywordRole.WHEN, KeywordRole.GIVEN);
+        }
+        if (previous == StepKeyword.THEN) {
+            return List.of(KeywordRole.AND, KeywordRole.BUT, KeywordRole.THEN, KeywordRole.WHEN, KeywordRole.GIVEN);
+        }
+        return List.of(KeywordRole.WHEN, KeywordRole.AND, KeywordRole.THEN, KeywordRole.BUT, KeywordRole.GIVEN);
     }
 
     static @Nullable StepKeyword previousStepKeyword(SyntaxTree tree, int beforeOffset) {
@@ -198,16 +247,6 @@ final class KeywordCompletions {
             }
         }
         return null;
-    }
-
-    private static boolean isInOutlineBefore(SyntaxTree tree, int beforeOffset) {
-        SyntaxNode feature = lastNodeStartingBefore(tree.root(), NodeKind.FEATURE, beforeOffset);
-        if (feature == null) {
-            return false;
-        }
-        SyntaxNode rule = lastNodeStartingBefore(feature, NodeKind.RULE, beforeOffset);
-        SyntaxNode scenario = lastNodeStartingBefore(rule != null ? rule : feature, NodeKind.SCENARIO, beforeOffset);
-        return scenario != null && ScenarioOutlines.isOutline(scenario);
     }
 
     private static boolean hasDirectiveBetween(SyntaxNode root, int from, int to) {
@@ -295,102 +334,5 @@ final class KeywordCompletions {
                 list.add(new KeywordCandidate(role, order[0]++, trimmed, trimmed + " ", detail, doc));
             }
         }
-    }
-
-    private static int rankKeyword(KeywordRole role, Scope scope, @Nullable StepKeyword previousStep,
-                                   boolean inOutline) {
-        if (scope == Scope.BEFORE_FEATURE) {
-            return switch (role) {
-                case FEATURE -> 1;
-                case SCENARIO -> 2;
-                case RULE -> 3;
-                case BACKGROUND -> 4;
-                case SCENARIO_OUTLINE -> 5;
-                default -> fallbackRank(role);
-            };
-        }
-        if (scope == Scope.IN_CONTAINER) {
-            return switch (role) {
-                case BACKGROUND -> 1;
-                case SCENARIO -> 2;
-                case SCENARIO_OUTLINE -> 3;
-                case RULE -> 4;
-                case EXAMPLES -> 5;
-                case GIVEN -> 6;
-                case WHEN -> 7;
-                case THEN -> 8;
-                case AND -> 9;
-                case BUT -> 10;
-                case FEATURE -> 11;
-            };
-        }
-        if (previousStep == StepKeyword.GIVEN) {
-            return switch (role) {
-                case WHEN -> 1;
-                case AND -> 2;
-                case THEN -> 3;
-                case BUT -> 4;
-                case GIVEN -> 5;
-                case EXAMPLES -> inOutline ? 6 : 9;
-                case SCENARIO -> 7;
-                case SCENARIO_OUTLINE -> 8;
-                default -> fallbackRank(role);
-            };
-        }
-        if (previousStep == StepKeyword.WHEN) {
-            return switch (role) {
-                case THEN -> 1;
-                case AND -> 2;
-                case BUT -> 3;
-                case WHEN -> 4;
-                case GIVEN -> 5;
-                case EXAMPLES -> inOutline ? 6 : 9;
-                case SCENARIO -> 7;
-                case SCENARIO_OUTLINE -> 8;
-                default -> fallbackRank(role);
-            };
-        }
-        if (previousStep == StepKeyword.THEN) {
-            return switch (role) {
-                case AND -> 1;
-                case BUT -> 2;
-                case THEN -> 3;
-                case EXAMPLES -> inOutline ? 4 : 9;
-                case SCENARIO -> 5;
-                case SCENARIO_OUTLINE -> 6;
-                case WHEN -> 7;
-                case GIVEN -> 8;
-                default -> fallbackRank(role);
-            };
-        }
-        return switch (role) {
-            case GIVEN -> 1;
-            case WHEN -> 2;
-            case THEN -> 3;
-            case AND -> 4;
-            case BUT -> 5;
-            case EXAMPLES -> inOutline ? 6 : 10;
-            case SCENARIO -> 7;
-            case SCENARIO_OUTLINE -> 8;
-            case RULE -> 9;
-            case BACKGROUND -> 11;
-            case FEATURE -> 12;
-        };
-    }
-
-    private static int fallbackRank(KeywordRole role) {
-        return switch (role) {
-            case FEATURE -> 10;
-            case RULE -> 11;
-            case BACKGROUND -> 12;
-            case SCENARIO -> 13;
-            case SCENARIO_OUTLINE -> 14;
-            case EXAMPLES -> 15;
-            case GIVEN -> 16;
-            case WHEN -> 17;
-            case THEN -> 18;
-            case AND -> 19;
-            case BUT -> 20;
-        };
     }
 }

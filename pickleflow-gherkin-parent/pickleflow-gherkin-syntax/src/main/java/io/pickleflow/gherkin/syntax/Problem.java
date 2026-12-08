@@ -137,6 +137,18 @@ public enum Problem {
     STEP_ARGUMENT_MISMATCH,
     /** A step matching a deprecated step definition. Arguments: {@code pattern}, and {@code reason}. */
     STEP_DEPRECATED(Severity.WARNING),
+    /** A step matching a step definition only under another keyword, such as a {@code When} step matching a
+     * definition for {@code Given} steps: it runs with that definition. Arguments: {@code text}, {@code pattern}, the
+     * definition's, {@code kind}, the keyword the definition is for ({@code given}, {@code when} or {@code then}), and
+     * {@code keyword}, the one the step is under. */
+    STEP_KEYWORD_MISMATCH(Severity.WARNING),
+    /** A step matching no step definition but one whose parameter type does not accept one of its values, at the value;
+     * one per value (in an outline, at the step, for the first row that fills one in so). Like
+     * {@link #STEP_UNIMPLEMENTED}, the step runs as pending. Arguments: {@code text}, the step's, {@code pattern}, the
+     * definition's, {@code value}, {@code parameterType}, the type's placeholder, {@code regexps}, the regular
+     * expressions it accepts, separated by line breaks, {@code sample}, a value it accepts (empty when none was found),
+     * and {@code description}, the type's (possibly empty). */
+    STEP_ARGUMENT_INVALID(Severity.WARNING),
 
     // Lint: valid Gherkin that is probably not meant
 
@@ -198,7 +210,9 @@ public enum Problem {
                     Group.META_TAG;
             case DOCSTRING_INVALID -> Group.DOCSTRING;
             case OUTLINE_UNKNOWN_PARAMETER -> Group.OUTLINE;
-            case STEP_UNIMPLEMENTED, STEP_AMBIGUOUS, STEP_ARGUMENT_MISMATCH, STEP_DEPRECATED -> Group.STEP;
+            case STEP_UNIMPLEMENTED, STEP_AMBIGUOUS, STEP_ARGUMENT_MISMATCH, STEP_DEPRECATED, STEP_KEYWORD_MISMATCH,
+                 STEP_ARGUMENT_INVALID ->
+                    Group.STEP;
             case EXTENDED_SYNTAX_WITHOUT_HEADER, NO_FEATURE, NAME_MISSING, FEATURE_NAME_REPEATED, SCENARIO_WITHOUT_STEPS,
                  OUTLINE_WITHOUT_EXAMPLES ->
                     Group.LINT;
@@ -277,6 +291,13 @@ public enum Problem {
                     + ("none".equals(a.get("found")) ? ", but none was given"
                     : ", not a " + ("table".equals(a.get("found")) ? "table" : "DocString"));
             case STEP_DEPRECATED -> "Step '" + a.get("pattern") + "' is deprecated: " + a.get("reason");
+            case STEP_ARGUMENT_INVALID -> "'" + a.get("value") + "' is not " + article(a.get("parameterType")) + " "
+                    + a.get("parameterType")
+                    + (a.getOrDefault("description", "").isEmpty() ? "" : " (" + a.get("description") + ")")
+                    + ": expected text matching " + String.join(" or ", a.getOrDefault("regexps", "").split("\n"))
+                    + (a.getOrDefault("sample", "").isEmpty() ? "" : ", such as " + a.get("sample"));
+            case STEP_KEYWORD_MISMATCH -> "Step '" + a.get("pattern") + "' is for " + keyword(a.get("kind"))
+                    + " steps, but is used as " + article(a.get("keyword")) + " " + keyword(a.get("keyword")) + " step";
             case EXTENDED_SYNTAX_WITHOUT_HEADER ->
                     "Annotation tags need '# extended: true' before the feature; without it they are read as plain tags";
             case NO_FEATURE -> "The text holds no Feature";
@@ -293,6 +314,12 @@ public enum Problem {
     /** A {@code MetaTarget} name as an element of a feature file. */
     private static String element(@Nullable String target) {
         return "EXAMPLES".equals(target) ? "Examples table" : String.valueOf(target).toLowerCase(Locale.ROOT);
+    }
+
+    /** {@code given} as {@code Given}. */
+    private static String keyword(@Nullable String kind) {
+        String word = String.valueOf(kind);
+        return word.isEmpty() ? word : Character.toUpperCase(word.charAt(0)) + word.substring(1);
     }
 
     private static String article(@Nullable String word) {

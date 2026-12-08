@@ -1259,12 +1259,186 @@ class EditorSupportTest {
                     "Feature: F\n  Scenario: S\n    When I pay 10 in EUR\n")).get(0);
             assertThat(missingDoc.problem()).isEqualTo(Problem.STEP_ARGUMENT_MISMATCH);
             assertThat(missingDoc.arguments()).containsEntry("expected", "docString").containsEntry("found", "none");
+        }
 
-            // Keyword mismatch emits STEP_UNIMPLEMENTED
-            assertThat(stepLanguage.diagnostics(stepLanguage.parse(
-                    "Feature: F\n  Scenario: S\n    When the gateway is \"https://x\"\n")))
+        @Test
+        void aStepMatchingOnlyADefinitionForAnotherKeywordWarnsAndMatchesIt() {
+            String source = """
+                    Feature: F
+                      Scenario: S
+                        Given I pay 3 in EUR
+                          ```
+                          x
+                          ```
+                        When the gateway is "https://x"
+                        And the gateway is "https://y"
+                    """;
+            SyntaxTree tree = stepLanguage.parse(source);
+
+            assertThat(stepLanguage.diagnostics(tree))
+                    .extracting(Diagnostic::problem, Diagnostic::severity, d -> source.substring(d.offset(), d.end()),
+                            Diagnostic::message)
+                    .containsExactly(
+                            tuple(Problem.STEP_KEYWORD_MISMATCH, Diagnostic.Severity.WARNING, "I pay 3 in EUR",
+                                    "Step '^I pay (\\d+(?:\\.\\d+)?) in (\\w+)$' is for When steps, but is used as a"
+                                            + " Given step"),
+                            tuple(Problem.STEP_KEYWORD_MISMATCH, Diagnostic.Severity.WARNING,
+                                    "the gateway is \"https://x\"",
+                                    "Step 'the gateway is {string}' is for Given steps, but is used as a When step"),
+                            tuple(Problem.STEP_KEYWORD_MISMATCH, Diagnostic.Severity.WARNING,
+                                    "the gateway is \"https://y\"",
+                                    "Step 'the gateway is {string}' is for Given steps, but is used as a When step"));
+            assertThat(stepLanguage.matchedStepAt(tree, source.indexOf("gateway")))
+                    .as("the step runs with the definition, so it navigates and hovers as matched")
+                    .map(match -> match.stepType().id())
+                    .contains("s.gateway");
+        }
+
+        @Test
+        void aStepPrefersTheDefinitionForItsKeyword() {
+            GherkinLanguage language = GherkinLanguage.builder().stepTypes(List.of(
+                    StepType.of("given", StepType.Kind.GIVEN, "the cart is empty"),
+                    StepType.of("then", StepType.Kind.THEN, "the cart is empty"))).build();
+            String source = "Feature: F\n  Scenario: S\n    Then the cart is empty\n    When the cart is empty\n";
+            SyntaxTree tree = language.parse(source);
+
+            assertThat(language.matchedStepAt(tree, source.indexOf("Then") + 6))
+                    .map(match -> match.stepType().id()).contains("then");
+            assertThat(language.diagnostics(tree))
+                    .as("under a keyword neither is for, both match")
                     .extracting(Diagnostic::problem)
-                    .containsExactly(Problem.STEP_UNIMPLEMENTED);
+                    .containsExactly(Problem.STEP_AMBIGUOUS);
+        }
+
+        @Test
+        void anOutlineStepMatchingOnlyUnderAnotherKeywordWarns() {
+            GherkinLanguage language = GherkinLanguage.builder().stepTypes(List.of(
+                    StepType.regex("coins", StepType.Kind.GIVEN, "^I have (\\d+) coins$"))).build();
+            String source = """
+                    Feature: F
+                      Scenario Outline: S
+                        Then I have <count> coins
+
+                        Examples:
+                          | count |
+                          | 3     |
+                    """;
+
+            assertThat(language.diagnostics(language.parse(source)))
+                    .extracting(Diagnostic::problem, d -> d.arguments().get("kind"), d -> d.arguments().get("keyword"))
+                    .containsExactly(tuple(Problem.STEP_KEYWORD_MISMATCH, "given", "then"));
+        }
+
+        private final GherkinLanguage skuLanguage = GherkinLanguage.builder()
+                .parameterType(new ParameterTypeSchema("{sku}", List.of("[A-Z]{3}-\\d{4}"), 0, "", "Sku",
+                        "a stock keeping unit"))
+                .stepTypes(List.of(StepType.of("add", StepType.Kind.WHEN, "I add {int} of {sku} to the cart")))
+                .build();
+
+        @Test
+        void aValueItsParameterTypeRejectsIsToldOfInsteadOfAnUnimplementedStep() {
+            String source = "Feature: F\n  Scenario: S\n    When I add 2 of ab-12 to the cart\n";
+            SyntaxTree tree = skuLanguage.parse(source);
+
+            List<Diagnostic> diagnostics = skuLanguage.diagnostics(tree);
+            assertThat(diagnostics)
+                    .extracting(Diagnostic::problem, Diagnostic::severity, d -> source.substring(d.offset(), d.end()),
+                            Diagnostic::message)
+                    .containsExactly(tuple(Problem.STEP_ARGUMENT_INVALID, Diagnostic.Severity.WARNING, "ab-12",
+                            "'ab-12' is not a {sku} (a stock keeping unit): expected text matching [A-Z]{3}-\\d{4},"
+                                    + " such as AAA-1111"));
+
+            assertThat(skuLanguage.quickFixes(tree, diagnostics.get(0)))
+                    .singleElement()
+                    .satisfies(fix -> {
+                        assertThat(fix.kind()).isEqualTo(QuickFixes.Kind.REPLACE_STEP_VALUE);
+                        assertThat(fix.title()).isEqualTo("Replace 'ab-12' with a sample {sku}: AAA-1111");
+                        assertThat(TextEdit.apply(source, fix.edits()))
+                                .contains("When I add 2 of AAA-1111 to the cart");
+                    });
+        }
+
+        @Test
+        void anOutlineRowsValueItsParameterTypeRejectsIsToldOfAtTheStep() {
+            String source = """
+                    Feature: F
+                      Scenario Outline: S
+                        When I add 2 of <sku> to the cart
+
+                        Examples:
+                          | sku      |
+                          | ABC-1234 |
+                          | nope     |
+                    """;
+            SyntaxTree tree = skuLanguage.parse(source);
+
+            List<Diagnostic> diagnostics = skuLanguage.diagnostics(tree);
+            assertThat(diagnostics)
+                    .extracting(Diagnostic::problem, d -> d.arguments().get("value"),
+                            d -> source.substring(d.offset(), d.end()))
+                    .containsExactly(tuple(Problem.STEP_ARGUMENT_INVALID, "nope", "I add 2 of <sku> to the cart"));
+            assertThat(skuLanguage.quickFixes(tree, diagnostics.get(0))).as("the row is fixed, not the step").isEmpty();
+        }
+
+        @Test
+        void hoveringAStepsValueShowsWhatItsParameterTypeAccepts() {
+            String source = "Feature: F\n  Scenario: S\n    When I add 2 of ABC-1234 to the cart\n";
+            SyntaxTree tree = skuLanguage.parse(source);
+
+            Hovers.Hover hover = skuLanguage.hover(tree, source.indexOf("ABC") + 1).orElseThrow();
+            assertThat(hover.kind()).isEqualTo(Hovers.Kind.PARAMETER);
+            assertThat(hover.signature()).isEqualTo("{sku}: {sku}");
+            assertThat(hover.description())
+                    .isEqualTo("a stock keeping unit\n\nMatches [A-Z]{3}-\\d{4}, such as AAA-1111");
+            assertThat(source.substring(hover.offset(), hover.end())).isEqualTo("ABC-1234");
+            assertThat(skuLanguage.hover(tree, source.indexOf("cart")).orElseThrow().kind())
+                    .as("elsewhere on the step, the step's hover").isEqualTo(Hovers.Kind.STEP);
+        }
+
+        @Test
+        void completionFillsInASampleItsParameterTypeAccepts() {
+            String source = "Feature: F\n  Scenario: S\n    When I add";
+            assertThat(skuLanguage.complete(skuLanguage.parse(source), source.length()))
+                    .extracting(Completions.Item::insertText)
+                    .containsExactly("I add 1 of AAA-1111 to the cart");
+        }
+
+        @Test
+        void aParameterTypesExampleIsWhatCompletionMessagesAndFixesUse() {
+            GherkinLanguage language = GherkinLanguage.builder()
+                    .parameterType(new ParameterTypeSchema("{sku}", List.of("[A-Z]{3}-\\d{4}"), 0, "", "Sku", "",
+                            "TEA-0042"))
+                    .stepTypes(List.of(StepType.of("add", StepType.Kind.WHEN, "I add {sku} to the cart")))
+                    .build();
+            String draft = "Feature: F\n  Scenario: S\n    When I add";
+            assertThat(language.complete(language.parse(draft), draft.length()))
+                    .extracting(Completions.Item::insertText)
+                    .containsExactly("I add TEA-0042 to the cart");
+
+            String source = "Feature: F\n  Scenario: S\n    When I add tea to the cart\n";
+            SyntaxTree tree = language.parse(source);
+            Diagnostic invalid = language.diagnostics(tree).get(0);
+            assertThat(invalid.message())
+                    .isEqualTo("'tea' is not a {sku}: expected text matching [A-Z]{3}-\\d{4}, such as TEA-0042");
+            assertThat(language.quickFixes(tree, invalid)).extracting(QuickFixes.Fix::title)
+                    .containsExactly("Replace 'tea' with a sample {sku}: TEA-0042");
+        }
+
+        @Test
+        void completesStepsForOtherKeywordsAfterThoseForTheStepsKeyword() {
+            GherkinLanguage language = GherkinLanguage.builder().stepTypes(List.of(
+                    StepType.of("then", StepType.Kind.THEN, "the cart holds {int} items"),
+                    StepType.of("any", StepType.Kind.ANY, "the cart is shown"),
+                    StepType.of("given", StepType.Kind.GIVEN, "the cart is empty"))).build();
+            String source = "Feature: F\n  Scenario: S\n    Given the cart";
+            SyntaxTree tree = language.parse(source);
+
+            assertThat(language.complete(tree, source.length()))
+                    .extracting(Completions.Item::label, Completions.Item::detail)
+                    .containsExactly(
+                            tuple("the cart is shown", "ANY"),
+                            tuple("the cart is empty", "GIVEN"),
+                            tuple("the cart holds {int} items", "THEN"));
         }
 
         @Test
@@ -1330,7 +1504,12 @@ class EditorSupportTest {
             assertThat(whenItems)
                     .extracting(Completions.Item::label, Completions.Item::detail)
                     .containsExactly(tuple("^I pay (\\d+(?:\\.\\d+)?) in (\\w+)$", "WHEN [DocString]"));
-            assertThat(whenItems.get(0).insertText()).isEqualTo("I pay (\\d+(?:\\.\\d+)?) in (\\w+)");
+            // the regex reads as text with a sample per group, and the DocString it expects is opened after it
+            Completions.Item pay = whenItems.get(0);
+            assertThat(pay.insertText()).isEqualTo("I pay 1 in currency\n      \"\"\"\n      \n      \"\"\"");
+            assertThat(pay.tabStops())
+                    .extracting(stop -> pay.insertText().substring(stop.offset(), stop.end()), Completions.TabStop::name)
+                    .containsExactly(tuple("1", "amount"), tuple("currency", "currency"), tuple("", "content"));
 
             // After "Then rec" -> marks deprecated step
             List<Completions.Item> thenItems = stepLanguage.complete(draftTree, draft.indexOf("Then rec") + 8);

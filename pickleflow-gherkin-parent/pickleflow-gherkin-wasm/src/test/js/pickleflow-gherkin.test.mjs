@@ -771,7 +771,14 @@ test("supports stepTypes and parameterTypes as plain data for diagnostics, highl
 
   const draft = "Feature: F\n  Scenario: S\n    Given I have\n";
   const completions = session.complete(draft, draft.indexOf("I have") + 6);
-  assert.ok(completions.some(c => c.kind === "STEP" && c.label === "I have $int $color items"));
+  const seeds = completions.find(c => c.kind === "STEP" && c.label === "I have $int $color items");
+  assert.ok(seeds);
+  // each parameter gets a value its type matches, as a tab stop; an enumeration offers its constants
+  assert.equal(seeds.insertText, "I have 1 red items");
+  assert.deepEqual(seeds.tabStops, [
+    { offset: 7, end: 8, name: "count", choices: [] },
+    { offset: 9, end: 12, name: "color", choices: ["red", "green", "blue"] }
+  ]);
 
   const hover = session.hover(source, source.indexOf("I have 3") + 2);
   assert.equal(hover.kind, "STEP");
@@ -849,7 +856,12 @@ test("exposes inlayHints, proseRanges, outlineReferences/rename, tables, snippet
   assert.ok(outlined.includes("Scenario Outline: Pay") && outlined.includes("Examples:"));
 
   const exprCheck = session.analyzeStepExpression("I have {int} {missing}", "EXPRESSION", 2);
-  assert.ok(exprCheck.highlights.some(h => h.kind === "PARAMETER"));
+  // only placeholders the vocabulary knows are parameters; "(s)" and "/" are plain text, as the matcher reads them
+  assert.deepEqual(exprCheck.highlights.map(h => [h.kind, h.offset, h.end]), [["PARAMETER", 7, 12]]);
+  assert.deepEqual(session.analyzeStepExpression("{int} book(s)/item(s)", "EXPRESSION", 1).highlights
+    .map(h => [h.offset, h.end]), [[0, 5]]);
+  assert.deepEqual(session.analyzeStepExpression("^I pay (\\d+(?:\\.\\d+)?) in (\\w+)$", "REGEX", 2).highlights
+    .map(h => [h.offset, h.end]), [[7, 22], [26, 31]]);
   assert.equal(exprCheck.issues[0].code, "STEP_EXPRESSION_INVALID");
   const exprComp = session.completeStepExpression("I have {in", 10);
   assert.ok(exprComp.some(c => c.label === "{int}"));

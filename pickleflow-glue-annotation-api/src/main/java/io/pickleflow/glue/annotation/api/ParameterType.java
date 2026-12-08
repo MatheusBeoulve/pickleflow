@@ -28,7 +28,8 @@ import java.lang.annotation.Target;
  *
  * record Product(String code) {}
  *
- * @ParameterType(value = "{sku}", regexps = "SKU-(\\w+)", valueGroup = 1, description = "A product, as SKU-code")
+ * @ParameterType(value = "{sku}", regexps = "SKU-(\\w+)", valueGroup = 1, description = "A product, as SKU-code",
+ *                example = "SKU-tea")
  * Product sku(String code) {
  *     return new Product(code);
  * }
@@ -73,4 +74,11 @@ public @interface ParameterType {
      * @return a human-readable description of the parameter type
      */
     String description() default "";
+
+    /**
+     * @return a text the parameter type matches, as a step writes it, such as {@code ABC-1234}: completions fill it in,
+     *         and a step whose value the type rejects is told to write one like it. It must match one of
+     *         {@link #regexps()}. Empty, the default, for a sample read from the regular expressions
+     */
+    String example() default "";
 }

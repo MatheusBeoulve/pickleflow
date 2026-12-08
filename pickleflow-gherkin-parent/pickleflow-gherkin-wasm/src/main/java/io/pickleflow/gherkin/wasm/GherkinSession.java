@@ -503,7 +503,7 @@ public final class GherkinSession {
                 ? StepType.PatternKind.REGEX
                 : StepType.PatternKind.EXPRESSION;
         return SyntaxMapper.stepExpressionAnalysis(
-                StepExpressionAnalysis.highlights(source),
+                StepExpressionAnalysis.highlights(source, kind, language.parameterTypes()),
                 StepExpressionAnalysis.validate(source, kind, language.parameterTypes(), methodParameterCount));
     }
 

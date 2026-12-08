@@ -20,10 +20,13 @@ import java.util.Objects;
  * @param deprecatedReason non-empty deprecation notice when deprecated; empty otherwise
  * @param where            optional PickleFlow Query Language filter narrowing where the step applies; empty when
  *                         unconditional
+ * @param table            the header a DataTable argument is expected to have, for editors to write it;
+ *                         {@link TableHeader#NONE} when unknown. Matching never reads it
  * @since 0.1.0
  */
 public record StepType(String id, Kind kind, String pattern, PatternKind patternKind, List<Parameter> parameters,
-                       Argument argument, String description, String deprecatedReason, String where) {
+                       Argument argument, String description, String deprecatedReason, String where,
+                       TableHeader table) {
 
     /** Which Gherkin step keyword kind a step definition accepts. */
     public enum Kind {
@@ -152,6 +155,42 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
     }
 
     /**
+     * The header a step's DataTable is expected to have: the names of its columns, or of its rows when the table is
+     * {@code transposed} (each row then starts with a name). Glue readers fill it from what the step's table converts
+     * to, such as a record's components, so editors can write the table; matching and running never read it.
+     *
+     * @param names      the column names, or row names when transposed; empty when unknown
+     * @param transposed whether the names go down the first column instead of across the first row
+     */
+    public record TableHeader(List<String> names, boolean transposed) {
+
+        /** No known header. */
+        public static final TableHeader NONE = new TableHeader(List.of(), false);
+
+        /**
+         * Validates and copies the names.
+         *
+         * @throws NullPointerException     if {@code names} or a name is {@code null}
+         * @throws IllegalArgumentException if a name is blank or holds {@code |} or a line break
+         */
+        public TableHeader {
+            names = List.copyOf(Objects.requireNonNull(names, "names"));
+            for (String name : names) {
+                if (name.isBlank() || name.indexOf('|') >= 0 || name.indexOf('\n') >= 0 || name.indexOf('\r') >= 0) {
+                    throw new IllegalArgumentException("not a table header name: '" + name + "'");
+                }
+            }
+        }
+
+        /**
+         * @return whether no header is known
+         */
+        public boolean isEmpty() {
+            return names.isEmpty();
+        }
+    }
+
+    /**
      * Validates and defensively copies the step definition components.
      *
      * @throws NullPointerException     if any component is {@code null}
@@ -173,6 +212,26 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
         Objects.requireNonNull(description, "description");
         Objects.requireNonNull(deprecatedReason, "deprecatedReason");
         where = Objects.requireNonNull(where, "where").strip();
+        Objects.requireNonNull(table, "table");
+    }
+
+    /**
+     * Creates a step definition schema with no known {@link #table()} header.
+     *
+     * @param id               unique step id
+     * @param kind             accepted keyword kind
+     * @param pattern          step pattern text
+     * @param patternKind      pattern syntax kind
+     * @param parameters       parameter metadata in capture order
+     * @param argument         expected trailing block argument
+     * @param description      human-readable description
+     * @param deprecatedReason deprecation notice, or empty string
+     * @param where            PickleFlow Query Language filter, or empty string for none
+     */
+    public StepType(String id, Kind kind, String pattern, PatternKind patternKind, List<Parameter> parameters,
+                    Argument argument, String description, String deprecatedReason, String where) {
+        this(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where,
+                TableHeader.NONE);
     }
 
     /**
@@ -199,7 +258,19 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
      * @return the updated step type
      */
     public StepType withWhere(String where) {
-        return new StepType(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where);
+        return new StepType(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where,
+                table);
+    }
+
+    /**
+     * Returns a copy of this step definition with its DataTable {@link #table() header} set.
+     *
+     * @param table the expected header, or {@link TableHeader#NONE}
+     * @return the updated step type
+     */
+    public StepType withTable(TableHeader table) {
+        return new StepType(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where,
+                table);
     }
 
     /**
