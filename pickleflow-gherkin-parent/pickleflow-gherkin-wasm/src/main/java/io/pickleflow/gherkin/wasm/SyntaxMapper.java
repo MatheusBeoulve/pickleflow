@@ -23,479 +23,359 @@ import io.pickleflow.gherkin.syntax.TableEdits;
 import io.pickleflow.gherkin.syntax.TextEdit;
 import io.pickleflow.gherkin.syntax.tag.TagContext;
 import org.jspecify.annotations.Nullable;
-import org.teavm.jso.core.JSArray;
-import org.teavm.jso.core.JSMapLike;
-import org.teavm.jso.JSObject;
 
 import java.util.List;
+import java.util.Map;
 
 /**
- * Serializes {@code pickleflow-gherkin-syntax} trees and editor analyses into plain JS objects and arrays.
+ * Turns {@code pickleflow-gherkin-syntax} trees and editor analyses into the {@link Plain} values the JavaScript API
+ * returns, in the shapes {@code pickleflow-gherkin.d.ts} declares.
  */
 final class SyntaxMapper {
 
     private SyntaxMapper() {}
 
-    static JSArray<@Nullable JSObject> vocabularyProblems(List<VocabularyProblem> problems) {
-        JSArray<@Nullable JSObject> array = JsData.array(problems.size());
-        for (int i = 0; i < problems.size(); i++) {
-            VocabularyProblem problem = problems.get(i);
-            JSMapLike<@Nullable JSObject> entry = JsData.object();
-            JsData.put(entry, "code", problem.code().name());
-            JsData.put(entry, "path", problem.path());
-            JsData.put(entry, "message", problem.message());
-            array.set(i, entry);
-        }
-        return array;
+    static List<@Nullable Object> vocabularyProblems(List<VocabularyProblem> problems) {
+        return Plain.array(problems, problem -> {
+            Map<String, @Nullable Object> entry = Plain.object();
+            entry.put("code", problem.code().name());
+            entry.put("path", problem.path());
+            entry.put("message", problem.message());
+            return entry;
+        });
     }
 
-    static JSArray<@Nullable JSObject> diagnostics(SyntaxTree tree, List<Diagnostic> diagnostics) {
-        int textLength = tree.text().length();
-        JSArray<@Nullable JSObject> array = JsData.array(diagnostics.size());
-        for (int i = 0; i < diagnostics.size(); i++) {
-            array.set(i, diagnostic(tree, textLength, diagnostics.get(i)));
-        }
-        return array;
+    static List<@Nullable Object> diagnostics(SyntaxTree tree, List<Diagnostic> diagnostics) {
+        return Plain.array(diagnostics, diagnostic -> diagnostic(tree, diagnostic));
     }
 
-    private static JSObject diagnostic(SyntaxTree tree, int textLength, Diagnostic diagnostic) {
-        JSMapLike<@Nullable JSObject> item = JsData.object();
-        JsData.put(item, "code", diagnostic.problem().name());
-        JsData.put(item, "group", diagnostic.problem().group().name());
-        JsData.put(item, "severity", diagnostic.severity().name());
-        JsData.put(item, "message", diagnostic.message());
-        putSpan(tree, textLength, item, diagnostic.offset(), diagnostic.end());
-        JsData.put(item, "arguments", JsData.toJs(diagnostic.arguments()));
-        List<Diagnostic.Range> relatedList = diagnostic.related();
-        JSArray<@Nullable JSObject> related = JsData.array(relatedList.size());
-        for (int j = 0; j < relatedList.size(); j++) {
-            Diagnostic.Range range = relatedList.get(j);
-            JSMapLike<@Nullable JSObject> rel = JsData.object();
-            putSpan(tree, textLength, rel, range.offset(), range.end());
-            related.set(j, rel);
-        }
-        JsData.put(item, "related", related);
+    private static Map<String, @Nullable Object> diagnostic(SyntaxTree tree, Diagnostic diagnostic) {
+        Map<String, @Nullable Object> item = Plain.object();
+        item.put("code", diagnostic.problem().name());
+        item.put("group", diagnostic.problem().group().name());
+        item.put("severity", diagnostic.severity().name());
+        item.put("message", diagnostic.message());
+        putSpan(tree, item, diagnostic.offset(), diagnostic.end());
+        item.put("arguments", diagnostic.arguments());
+        item.put("related", Plain.array(diagnostic.related(), range -> {
+            Map<String, @Nullable Object> related = Plain.object();
+            putSpan(tree, related, range.offset(), range.end());
+            return related;
+        }));
         return item;
     }
 
-    static JSArray<@Nullable JSObject> highlights(List<Highlights.Highlight> highlights) {
-        JSArray<@Nullable JSObject> array = JsData.array(highlights.size());
-        for (int i = 0; i < highlights.size(); i++) {
-            Highlights.Highlight highlight = highlights.get(i);
-            JSMapLike<@Nullable JSObject> item = JsData.object();
-            JsData.put(item, "kind", highlight.kind().name());
-            JsData.put(item, "offset", highlight.offset());
-            JsData.put(item, "end", highlight.end());
-            array.set(i, item);
-        }
-        return array;
+    static List<@Nullable Object> highlights(List<Highlights.Highlight> highlights) {
+        return Plain.array(highlights, highlight -> range(highlight.kind().name(), highlight.offset(),
+                highlight.end()));
     }
 
-    static JSObject outline(SyntaxTree tree) {
-        int textLength = tree.text().length();
-        JSMapLike<@Nullable JSObject> result = JsData.object();
-
-        List<DocumentOutline.Symbol> symbols = DocumentOutline.symbols(tree);
-        JsData.put(result, "symbols", mapSymbols(tree, textLength, symbols));
-
-        List<DocumentOutline.Fold> folds = DocumentOutline.folds(tree);
-        JSArray<@Nullable JSObject> jsFolds = JsData.array(folds.size());
-        for (int i = 0; i < folds.size(); i++) {
-            DocumentOutline.Fold fold = folds.get(i);
-            JSMapLike<@Nullable JSObject> item = JsData.object();
-            JsData.put(item, "kind", fold.kind().name());
-            JsData.put(item, "offset", fold.offset());
-            JsData.put(item, "end", fold.end());
-            JsData.put(item, "startLine", tree.line(clamp(fold.offset(), textLength)));
-            JsData.put(item, "endLine", tree.line(clamp(fold.end(), textLength)));
-            jsFolds.set(i, item);
-        }
-        JsData.put(result, "folds", jsFolds);
-
-        JsData.put(result, "runTargets", runTargets(DocumentOutline.runTargets(tree)));
+    static Map<String, @Nullable Object> outline(SyntaxTree tree) {
+        Map<String, @Nullable Object> result = Plain.object();
+        result.put("symbols", symbols(tree, DocumentOutline.symbols(tree)));
+        result.put("folds", Plain.array(DocumentOutline.folds(tree), fold -> {
+            Map<String, @Nullable Object> item = range(fold.kind().name(), fold.offset(), fold.end());
+            item.put("startLine", tree.line(clamp(fold.offset(), tree)));
+            item.put("endLine", tree.line(clamp(fold.end(), tree)));
+            return item;
+        }));
+        result.put("runTargets", runTargets(DocumentOutline.runTargets(tree)));
         return result;
     }
 
-    static JSArray<@Nullable JSObject> runTargets(List<DocumentOutline.RunTarget> targets) {
-        JSArray<@Nullable JSObject> jsTargets = JsData.array(targets.size());
-        for (int i = 0; i < targets.size(); i++) {
-            DocumentOutline.RunTarget target = targets.get(i);
-            JSMapLike<@Nullable JSObject> item = JsData.object();
-            JsData.put(item, "kind", target.kind().name());
-            JsData.put(item, "name", target.name());
-            JsData.put(item, "line", target.line());
-            JsData.put(item, "offset", target.offset());
-            JsData.put(item, "end", target.end());
-            jsTargets.set(i, item);
-        }
-        return jsTargets;
+    static List<@Nullable Object> runTargets(List<DocumentOutline.RunTarget> targets) {
+        return Plain.array(targets, target -> {
+            Map<String, @Nullable Object> item = Plain.object();
+            item.put("kind", target.kind().name());
+            item.put("name", target.name());
+            item.put("line", target.line());
+            item.put("offset", target.offset());
+            item.put("end", target.end());
+            return item;
+        });
     }
 
-    private static JSArray<@Nullable JSObject> mapSymbols(SyntaxTree tree, int textLength,
-                                                          List<DocumentOutline.Symbol> symbols) {
-        JSArray<@Nullable JSObject> array = JsData.array(symbols.size());
-        for (int i = 0; i < symbols.size(); i++) {
-            DocumentOutline.Symbol symbol = symbols.get(i);
-            JSMapLike<@Nullable JSObject> item = JsData.object();
-            JsData.put(item, "kind", symbol.kind().name());
-            JsData.put(item, "keyword", symbol.keyword());
-            JsData.put(item, "name", symbol.name());
-            putSpan(tree, textLength, item, symbol.offset(), symbol.end());
-            JsData.put(item, "nameOffset", symbol.nameOffset());
-            JsData.put(item, "nameEnd", symbol.nameEnd());
-            JsData.put(item, "children", mapSymbols(tree, textLength, symbol.children()));
-            array.set(i, item);
-        }
-        return array;
+    private static List<@Nullable Object> symbols(SyntaxTree tree, List<DocumentOutline.Symbol> symbols) {
+        return Plain.array(symbols, symbol -> {
+            Map<String, @Nullable Object> item = Plain.object();
+            item.put("kind", symbol.kind().name());
+            item.put("keyword", symbol.keyword());
+            item.put("name", symbol.name());
+            putSpan(tree, item, symbol.offset(), symbol.end());
+            item.put("nameOffset", symbol.nameOffset());
+            item.put("nameEnd", symbol.nameEnd());
+            item.put("children", symbols(tree, symbol.children()));
+            return item;
+        });
     }
 
-    static JSArray<@Nullable JSObject> docStrings(List<DocStringInjection> injections) {
-        JSArray<@Nullable JSObject> array = JsData.array(injections.size());
-        for (int i = 0; i < injections.size(); i++) {
-            DocStringInjection injection = injections.get(i);
-            JSMapLike<@Nullable JSObject> item = JsData.object();
-            JsData.put(item, "fence", injection.fence());
-            JsData.put(item, "contentType", injection.contentType());
-            JsData.put(item, "content", injection.content());
-            JsData.put(item, "offset", injection.node().offset());
-            JsData.put(item, "end", injection.node().end());
-            List<DocStringInjection.Range> ranges = injection.ranges();
-            JSArray<@Nullable JSObject> jsRanges = JsData.array(ranges.size());
-            for (int j = 0; j < ranges.size(); j++) {
-                DocStringInjection.Range range = ranges.get(j);
-                JSMapLike<@Nullable JSObject> r = JsData.object();
-                JsData.put(r, "offset", range.offset());
-                JsData.put(r, "end", range.end());
-                JsData.put(r, "contentOffset", range.contentOffset());
-                jsRanges.set(j, r);
-            }
-            JsData.put(item, "ranges", jsRanges);
-            array.set(i, item);
-        }
-        return array;
+    static List<@Nullable Object> docStrings(List<DocStringInjection> injections) {
+        return Plain.array(injections, injection -> {
+            Map<String, @Nullable Object> item = Plain.object();
+            item.put("fence", injection.fence());
+            item.put("contentType", injection.contentType());
+            item.put("content", injection.content());
+            item.put("offset", injection.node().offset());
+            item.put("end", injection.node().end());
+            item.put("ranges", Plain.array(injection.ranges(), range -> {
+                Map<String, @Nullable Object> entry = Plain.object();
+                entry.put("offset", range.offset());
+                entry.put("end", range.end());
+                entry.put("contentOffset", range.contentOffset());
+                return entry;
+            }));
+            return item;
+        });
     }
 
-    static JSArray<@Nullable JSObject> values(List<ValueSpan> spans, ValueSyntax syntax) {
-        JSArray<@Nullable JSObject> array = JsData.array(spans.size());
-        for (int i = 0; i < spans.size(); i++) {
-            ValueSpan span = spans.get(i);
-            JSMapLike<@Nullable JSObject> item = JsData.object();
-            JsData.put(item, "kind", span.kind().name());
-            JsData.put(item, "key", span.key(syntax));
-            JsData.put(item, "body", span.body());
-            JsData.put(item, "offset", span.start());
-            JsData.put(item, "end", span.end());
-            JsData.put(item, "closed", span.closed());
-            array.set(i, item);
-        }
-        return array;
+    static List<@Nullable Object> values(List<ValueSpan> spans, ValueSyntax syntax) {
+        return Plain.array(spans, span -> {
+            Map<String, @Nullable Object> item = Plain.object();
+            item.put("kind", span.kind().name());
+            item.put("key", span.key(syntax));
+            item.put("body", span.body());
+            item.put("offset", span.start());
+            item.put("end", span.end());
+            item.put("closed", span.closed());
+            return item;
+        });
     }
 
-    static JSArray<@Nullable JSObject> parameters(List<OutlineParameter> parameters) {
-        JSArray<@Nullable JSObject> array = JsData.array(parameters.size());
-        for (int i = 0; i < parameters.size(); i++) {
-            OutlineParameter param = parameters.get(i);
-            JSMapLike<@Nullable JSObject> item = JsData.object();
-            JsData.put(item, "name", param.name());
-            JsData.put(item, "offset", param.offset());
-            JsData.put(item, "end", param.end());
-            array.set(i, item);
-        }
-        return array;
+    static List<@Nullable Object> parameters(List<OutlineParameter> parameters) {
+        return Plain.array(parameters, parameter -> named(parameter.name(), parameter.offset(), parameter.end()));
     }
 
-    static JSObject tagContext(TagContext context) {
-        JSMapLike<@Nullable JSObject> item = JsData.object();
-        JsData.put(item, "name", context.name());
-        JsData.put(item, "place", context.place().name());
-        JsData.put(item, "attribute", context.attribute());
-        JsData.put(item, "prefix", context.prefix());
-        JsData.put(item, "given", JsData.toStringArray(List.copyOf(context.given())));
-        JsData.put(item, "offset", context.tag().offset());
-        JsData.put(item, "end", context.tag().end());
+    static Map<String, @Nullable Object> tagContext(TagContext context) {
+        Map<String, @Nullable Object> item = Plain.object();
+        item.put("name", context.name());
+        item.put("place", context.place().name());
+        item.put("attribute", context.attribute());
+        item.put("prefix", context.prefix());
+        item.put("given", List.copyOf(context.given()));
+        item.put("offset", context.tag().offset());
+        item.put("end", context.tag().end());
         return item;
     }
 
-    static JSObject outlineContext(SyntaxTree tree, SyntaxNode outline) {
-        JSMapLike<@Nullable JSObject> item = JsData.object();
-        JsData.put(item, "offset", outline.offset());
-        JsData.put(item, "end", outline.end());
-        JsData.put(item, "parameters", parameters(ScenarioOutlines.parameters(tree, outline)));
-        List<ScenarioOutlines.Column> columns = ScenarioOutlines.columns(tree, outline);
-        JSArray<@Nullable JSObject> jsColumns = JsData.array(columns.size());
-        for (int i = 0; i < columns.size(); i++) {
-            ScenarioOutlines.Column column = columns.get(i);
-            JSMapLike<@Nullable JSObject> entry = JsData.object();
-            JsData.put(entry, "name", column.name());
-            JsData.put(entry, "offset", column.offset());
-            JsData.put(entry, "end", column.end());
-            jsColumns.set(i, entry);
-        }
-        JsData.put(item, "columns", jsColumns);
+    static Map<String, @Nullable Object> outlineContext(SyntaxTree tree, SyntaxNode outline) {
+        Map<String, @Nullable Object> item = Plain.object();
+        item.put("offset", outline.offset());
+        item.put("end", outline.end());
+        item.put("parameters", parameters(ScenarioOutlines.parameters(tree, outline)));
+        item.put("columns", Plain.array(ScenarioOutlines.columns(tree, outline),
+                column -> named(column.name(), column.offset(), column.end())));
         return item;
     }
 
-    static JSArray<@Nullable JSObject> completions(List<Completions.Item> items) {
-        JSArray<@Nullable JSObject> array = JsData.array(items.size());
-        for (int i = 0; i < items.size(); i++) {
-            Completions.Item entry = items.get(i);
-            JSMapLike<@Nullable JSObject> obj = JsData.object();
-            JsData.put(obj, "kind", entry.kind().name());
-            JsData.put(obj, "label", entry.label());
-            JsData.put(obj, "insertText", entry.insertText());
-            JsData.put(obj, "detail", entry.detail());
-            JsData.put(obj, "documentation", entry.documentation());
-            JsData.put(obj, "deprecated", entry.deprecated());
-            JsData.put(obj, "offset", entry.offset());
-            JsData.put(obj, "end", entry.end());
-            JSArray<@Nullable JSObject> stops = JsData.array(entry.tabStops().size());
-            for (int s = 0; s < entry.tabStops().size(); s++) {
-                Completions.TabStop stop = entry.tabStops().get(s);
-                JSMapLike<@Nullable JSObject> jsStop = JsData.object();
-                JsData.put(jsStop, "offset", stop.offset());
-                JsData.put(jsStop, "end", stop.end());
-                JsData.put(jsStop, "name", stop.name());
-                JsData.put(jsStop, "choices", JsData.toStringArray(stop.choices()));
-                stops.set(s, jsStop);
-            }
-            JsData.put(obj, "tabStops", stops);
-            JsData.put(obj, "tail", entry.tail());
-            array.set(i, obj);
-        }
-        return array;
+    static List<@Nullable Object> completions(List<Completions.Item> items) {
+        return Plain.array(items, entry -> {
+            Map<String, @Nullable Object> item = Plain.object();
+            item.put("kind", entry.kind().name());
+            item.put("label", entry.label());
+            item.put("insertText", entry.insertText());
+            item.put("detail", entry.detail());
+            item.put("documentation", entry.documentation());
+            item.put("deprecated", entry.deprecated());
+            item.put("offset", entry.offset());
+            item.put("end", entry.end());
+            item.put("tabStops", Plain.array(entry.tabStops(), stop -> {
+                Map<String, @Nullable Object> tabStop = Plain.object();
+                tabStop.put("offset", stop.offset());
+                tabStop.put("end", stop.end());
+                tabStop.put("name", stop.name());
+                tabStop.put("choices", stop.choices());
+                return tabStop;
+            }));
+            item.put("tail", entry.tail());
+            return item;
+        });
     }
 
-    static JSObject hover(SyntaxTree tree, Hovers.Hover hover) {
-        JSMapLike<@Nullable JSObject> obj = JsData.object();
-        JsData.put(obj, "kind", hover.kind().name());
-        JsData.put(obj, "title", hover.title());
-        JsData.put(obj, "signature", hover.signature());
-        JsData.put(obj, "description", hover.description());
-        JsData.put(obj, "deprecatedReason", hover.deprecatedReason());
-        JsData.put(obj, "deprecated", hover.deprecated());
-        JsData.put(obj, "markdown", hover.markdown());
-        putSpan(tree, tree.text().length(), obj, hover.offset(), hover.end());
-        return obj;
+    static Map<String, @Nullable Object> hover(SyntaxTree tree, Hovers.Hover hover) {
+        Map<String, @Nullable Object> item = Plain.object();
+        item.put("kind", hover.kind().name());
+        item.put("title", hover.title());
+        item.put("signature", hover.signature());
+        item.put("description", hover.description());
+        item.put("deprecatedReason", hover.deprecatedReason());
+        item.put("deprecated", hover.deprecated());
+        item.put("markdown", hover.markdown());
+        putSpan(tree, item, hover.offset(), hover.end());
+        return item;
     }
 
-    static JSArray<@Nullable JSObject> quickFixes(SyntaxTree tree, List<QuickFixes.Fix> fixes) {
-        int textLength = tree.text().length();
-        JSArray<@Nullable JSObject> array = JsData.array(fixes.size());
-        for (int i = 0; i < fixes.size(); i++) {
-            QuickFixes.Fix fix = fixes.get(i);
-            JSMapLike<@Nullable JSObject> obj = JsData.object();
-            JsData.put(obj, "kind", fix.kind().name());
-            JsData.put(obj, "title", fix.title());
-            JsData.put(obj, "arguments", JsData.toJs(fix.arguments()));
-            JsData.put(obj, "preferred", fix.preferred());
-            JsData.put(obj, "diagnostic", diagnostic(tree, textLength, fix.diagnostic()));
-            JsData.put(obj, "edits", ModelMapper.textEdits(fix.edits()));
-            array.set(i, obj);
-        }
-        return array;
+    static List<@Nullable Object> quickFixes(SyntaxTree tree, List<QuickFixes.Fix> fixes) {
+        return Plain.array(fixes, fix -> {
+            Map<String, @Nullable Object> item = Plain.object();
+            item.put("kind", fix.kind().name());
+            item.put("title", fix.title());
+            item.put("arguments", fix.arguments());
+            item.put("preferred", fix.preferred());
+            item.put("diagnostic", diagnostic(tree, fix.diagnostic()));
+            item.put("edits", textEdits(fix.edits()));
+            return item;
+        });
     }
 
-    static JSArray<@Nullable JSObject> inlayHints(SyntaxTree tree, List<InlayHints.Hint> hints) {
-        int textLength = tree.text().length();
-        JSArray<@Nullable JSObject> array = JsData.array(hints.size());
-        for (int i = 0; i < hints.size(); i++) {
-            InlayHints.Hint hint = hints.get(i);
-            JSMapLike<@Nullable JSObject> obj = JsData.object();
-            JsData.put(obj, "kind", hint.kind().name());
-            int pos = clamp(hint.offset(), textLength);
-            JsData.put(obj, "offset", hint.offset());
-            JsData.put(obj, "line", tree.line(pos));
-            JsData.put(obj, "column", tree.column(pos));
-            JsData.put(obj, "label", hint.label());
-            JsData.put(obj, "tooltip", hint.tooltip());
-            array.set(i, obj);
-        }
-        return array;
+    static List<@Nullable Object> inlayHints(SyntaxTree tree, List<InlayHints.Hint> hints) {
+        return Plain.array(hints, hint -> {
+            Map<String, @Nullable Object> item = Plain.object();
+            int position = clamp(hint.offset(), tree);
+            item.put("kind", hint.kind().name());
+            item.put("offset", hint.offset());
+            item.put("line", tree.line(position));
+            item.put("column", tree.column(position));
+            item.put("label", hint.label());
+            item.put("tooltip", hint.tooltip());
+            return item;
+        });
     }
 
-    static JSArray<@Nullable JSObject> proseRanges(SyntaxTree tree, List<ProseRanges.Range> ranges) {
-        int textLength = tree.text().length();
-        JSArray<@Nullable JSObject> array = JsData.array(ranges.size());
-        for (int i = 0; i < ranges.size(); i++) {
-            ProseRanges.Range range = ranges.get(i);
-            JSMapLike<@Nullable JSObject> obj = JsData.object();
-            putSpan(tree, textLength, obj, range.offset(), range.end());
-            array.set(i, obj);
-        }
-        return array;
+    static List<@Nullable Object> proseRanges(SyntaxTree tree, List<ProseRanges.Range> ranges) {
+        return Plain.array(ranges, range -> {
+            Map<String, @Nullable Object> item = Plain.object();
+            putSpan(tree, item, range.offset(), range.end());
+            return item;
+        });
     }
 
-    static JSObject placeholderReferences(SyntaxTree tree, ScenarioOutlines.PlaceholderReferences refs) {
-        int textLength = tree.text().length();
-        JSMapLike<@Nullable JSObject> obj = JsData.object();
-        JsData.put(obj, "name", refs.name());
-
-        List<ScenarioOutlines.Column> decls = refs.declarations();
-        JSArray<@Nullable JSObject> jsDecls = JsData.array(decls.size());
-        for (int i = 0; i < decls.size(); i++) {
-            ScenarioOutlines.Column col = decls.get(i);
-            JSMapLike<@Nullable JSObject> entry = JsData.object();
-            JsData.put(entry, "name", col.name());
-            putSpan(tree, textLength, entry, col.offset(), col.end());
-            jsDecls.set(i, entry);
-        }
-        JsData.put(obj, "declarations", jsDecls);
-
-        List<OutlineParameter> usages = refs.usages();
-        JSArray<@Nullable JSObject> jsUsages = JsData.array(usages.size());
-        for (int i = 0; i < usages.size(); i++) {
-            OutlineParameter param = usages.get(i);
-            JSMapLike<@Nullable JSObject> entry = JsData.object();
-            JsData.put(entry, "name", param.name());
-            putSpan(tree, textLength, entry, param.offset(), param.end());
-            jsUsages.set(i, entry);
-        }
-        JsData.put(obj, "usages", jsUsages);
-        return obj;
+    static Map<String, @Nullable Object> placeholderReferences(SyntaxTree tree,
+                                                               ScenarioOutlines.PlaceholderReferences references) {
+        Map<String, @Nullable Object> item = Plain.object();
+        item.put("name", references.name());
+        item.put("declarations", Plain.array(references.declarations(), column -> {
+            Map<String, @Nullable Object> entry = Plain.object();
+            entry.put("name", column.name());
+            putSpan(tree, entry, column.offset(), column.end());
+            return entry;
+        }));
+        item.put("usages", Plain.array(references.usages(), parameter -> {
+            Map<String, @Nullable Object> entry = Plain.object();
+            entry.put("name", parameter.name());
+            putSpan(tree, entry, parameter.offset(), parameter.end());
+            return entry;
+        }));
+        return item;
     }
 
-    static JSObject stepSkeleton(StepSnippets.Skeleton skeleton) {
-        JSMapLike<@Nullable JSObject> obj = JsData.object();
-        JsData.put(obj, "kind", skeleton.kind().name());
-        JsData.put(obj, "pattern", skeleton.pattern());
-        JsData.put(obj, "methodName", skeleton.methodName());
-        List<StepSnippets.Parameter> params = skeleton.parameters();
-        JSArray<@Nullable JSObject> jsParams = JsData.array(params.size());
-        for (int i = 0; i < params.size(); i++) {
-            StepSnippets.Parameter param = params.get(i);
-            JSMapLike<@Nullable JSObject> entry = JsData.object();
-            JsData.put(entry, "name", param.name());
-            JsData.put(entry, "kind", param.kind().name());
-            jsParams.set(i, entry);
-        }
-        JsData.put(obj, "parameters", jsParams);
-        return obj;
+    static Map<String, @Nullable Object> stepSkeleton(StepSnippets.Skeleton skeleton) {
+        Map<String, @Nullable Object> item = Plain.object();
+        item.put("kind", skeleton.kind().name());
+        item.put("pattern", skeleton.pattern());
+        item.put("methodName", skeleton.methodName());
+        item.put("parameters", Plain.array(skeleton.parameters(), parameter -> {
+            Map<String, @Nullable Object> entry = Plain.object();
+            entry.put("name", parameter.name());
+            entry.put("kind", parameter.kind().name());
+            return entry;
+        }));
+        return item;
     }
 
-    static JSObject cellPosition(SyntaxTree tree, TableEdits.CellPosition cell) {
-        int textLength = tree.text().length();
-        JSMapLike<@Nullable JSObject> obj = JsData.object();
-        JsData.put(obj, "row", cell.row());
-        JsData.put(obj, "column", cell.column());
-        JsData.put(obj, "offset", cell.offset());
-        JsData.put(obj, "end", cell.end());
-        JsData.put(obj, "line", tree.line(clamp(cell.offset(), textLength)));
-        return obj;
+    static Map<String, @Nullable Object> cellPosition(SyntaxTree tree, TableEdits.CellPosition cell) {
+        Map<String, @Nullable Object> item = Plain.object();
+        item.put("row", cell.row());
+        item.put("column", cell.column());
+        item.put("offset", cell.offset());
+        item.put("end", cell.end());
+        item.put("line", tree.line(clamp(cell.offset(), tree)));
+        return item;
     }
 
-    static JSObject textEdit(TextEdit edit) {
-        JSMapLike<@Nullable JSObject> obj = JsData.object();
-        JsData.put(obj, "offset", edit.offset());
-        JsData.put(obj, "end", edit.end());
-        JsData.put(obj, "replacement", edit.replacement());
-        return obj;
+    static Map<String, @Nullable Object> textEdit(TextEdit edit) {
+        Map<String, @Nullable Object> item = Plain.object();
+        item.put("offset", edit.offset());
+        item.put("end", edit.end());
+        item.put("replacement", edit.replacement());
+        return item;
     }
 
-    static JSObject stepExpressionAnalysis(List<StepExpressionAnalysis.Highlight> highlights,
-                                           List<StepExpressionAnalysis.Issue> issues) {
-        JSMapLike<@Nullable JSObject> out = JsData.object();
-        JSArray<@Nullable JSObject> jsHighlights = JsData.array(highlights.size());
-        for (int i = 0; i < highlights.size(); i++) {
-            StepExpressionAnalysis.Highlight h = highlights.get(i);
-            JSMapLike<@Nullable JSObject> obj = JsData.object();
-            JsData.put(obj, "kind", h.kind().name());
-            JsData.put(obj, "offset", h.offset());
-            JsData.put(obj, "end", h.end());
-            jsHighlights.set(i, obj);
-        }
-        JsData.put(out, "highlights", jsHighlights);
+    static List<@Nullable Object> textEdits(List<TextEdit> edits) {
+        return Plain.array(edits, SyntaxMapper::textEdit);
+    }
 
-        JSArray<@Nullable JSObject> jsIssues = JsData.array(issues.size());
-        for (int i = 0; i < issues.size(); i++) {
-            StepExpressionAnalysis.Issue issue = issues.get(i);
-            JSMapLike<@Nullable JSObject> obj = JsData.object();
-            JsData.put(obj, "severity", issue.severity().name());
-            JsData.put(obj, "code", issue.code());
-            JsData.put(obj, "message", issue.message());
-            JsData.put(obj, "offset", issue.offset());
-            JsData.put(obj, "end", issue.end());
-            jsIssues.set(i, obj);
-        }
-        JsData.put(out, "issues", jsIssues);
+    static Map<String, @Nullable Object> stepExpressionAnalysis(List<StepExpressionAnalysis.Highlight> highlights,
+                                                                List<StepExpressionAnalysis.Issue> issues) {
+        Map<String, @Nullable Object> out = Plain.object();
+        out.put("highlights", Plain.array(highlights, highlight -> range(highlight.kind().name(),
+                highlight.offset(), highlight.end())));
+        out.put("issues", Plain.array(issues, issue -> issue(issue.severity().name(), issue.code(),
+                issue.message(), issue.offset(), issue.end())));
         return out;
     }
 
-    static JSArray<@Nullable JSObject> stepExpressionCompletions(List<StepExpressionAnalysis.Completion> items) {
-        JSArray<@Nullable JSObject> array = JsData.array(items.size());
-        for (int i = 0; i < items.size(); i++) {
-            StepExpressionAnalysis.Completion c = items.get(i);
-            JSMapLike<@Nullable JSObject> obj = JsData.object();
-            JsData.put(obj, "label", c.label());
-            JsData.put(obj, "insertText", c.insertText());
-            JsData.put(obj, "detail", c.detail());
-            JsData.put(obj, "documentation", c.documentation());
-            JsData.put(obj, "offset", c.offset());
-            JsData.put(obj, "end", c.end());
-            array.set(i, obj);
-        }
-        return array;
+    static List<@Nullable Object> stepExpressionCompletions(List<StepExpressionAnalysis.Completion> items) {
+        return Plain.array(items, item -> completion(item.label(), item.insertText(), item.detail(),
+                item.documentation(), item.offset(), item.end()));
     }
 
-    static JSObject queryAnalysis(List<QueryAnalysis.Highlight> highlights, List<QueryAnalysis.Issue> issues) {
-        JSMapLike<@Nullable JSObject> out = JsData.object();
-        JSArray<@Nullable JSObject> jsHighlights = JsData.array(highlights.size());
-        for (int i = 0; i < highlights.size(); i++) {
-            QueryAnalysis.Highlight h = highlights.get(i);
-            JSMapLike<@Nullable JSObject> obj = JsData.object();
-            JsData.put(obj, "kind", h.kind().name());
-            JsData.put(obj, "offset", h.offset());
-            JsData.put(obj, "end", h.end());
-            jsHighlights.set(i, obj);
-        }
-        JsData.put(out, "highlights", jsHighlights);
-
-        JSArray<@Nullable JSObject> jsIssues = JsData.array(issues.size());
-        for (int i = 0; i < issues.size(); i++) {
-            QueryAnalysis.Issue issue = issues.get(i);
-            JSMapLike<@Nullable JSObject> obj = JsData.object();
-            JsData.put(obj, "severity", issue.severity().name());
-            JsData.put(obj, "code", issue.code());
-            JsData.put(obj, "message", issue.message());
-            JsData.put(obj, "offset", issue.offset());
-            JsData.put(obj, "end", issue.end());
-            jsIssues.set(i, obj);
-        }
-        JsData.put(out, "issues", jsIssues);
+    static Map<String, @Nullable Object> queryAnalysis(List<QueryAnalysis.Highlight> highlights,
+                                                       List<QueryAnalysis.Issue> issues) {
+        Map<String, @Nullable Object> out = Plain.object();
+        out.put("highlights", Plain.array(highlights, highlight -> range(highlight.kind().name(),
+                highlight.offset(), highlight.end())));
+        out.put("issues", Plain.array(issues, issue -> issue(issue.severity().name(), issue.code(),
+                issue.message(), issue.offset(), issue.end())));
         return out;
     }
 
-    static JSArray<@Nullable JSObject> queryCompletions(List<QueryAnalysis.Completion> items) {
-        JSArray<@Nullable JSObject> array = JsData.array(items.size());
-        for (int i = 0; i < items.size(); i++) {
-            QueryAnalysis.Completion c = items.get(i);
-            JSMapLike<@Nullable JSObject> obj = JsData.object();
-            JsData.put(obj, "label", c.label());
-            JsData.put(obj, "insertText", c.insertText());
-            JsData.put(obj, "detail", c.detail());
-            JsData.put(obj, "documentation", c.documentation());
-            JsData.put(obj, "offset", c.offset());
-            JsData.put(obj, "end", c.end());
-            array.set(i, obj);
-        }
-        return array;
+    static List<@Nullable Object> queryCompletions(List<QueryAnalysis.Completion> items) {
+        return Plain.array(items, item -> completion(item.label(), item.insertText(), item.detail(),
+                item.documentation(), item.offset(), item.end()));
     }
 
-    private static void putSpan(SyntaxTree tree, int textLength, JSMapLike<@Nullable JSObject> target, int offset,
-                                int end) {
-        int startPos = clamp(offset, textLength);
-        int endPos = clamp(end, textLength);
-        JsData.put(target, "offset", offset);
-        JsData.put(target, "end", end);
-        JsData.put(target, "line", tree.line(startPos));
-        JsData.put(target, "column", tree.column(startPos));
-        JsData.put(target, "endLine", tree.line(endPos));
-        JsData.put(target, "endColumn", tree.column(endPos));
+    private static Map<String, @Nullable Object> range(String kind, int offset, int end) {
+        Map<String, @Nullable Object> item = Plain.object();
+        item.put("kind", kind);
+        item.put("offset", offset);
+        item.put("end", end);
+        return item;
     }
 
-    private static int clamp(int offset, int textLength) {
-        if (offset < 0) {
-            return 0;
-        }
-        return Math.min(offset, textLength);
+    private static Map<String, @Nullable Object> named(String name, int offset, int end) {
+        Map<String, @Nullable Object> item = Plain.object();
+        item.put("name", name);
+        item.put("offset", offset);
+        item.put("end", end);
+        return item;
+    }
+
+    private static Map<String, @Nullable Object> issue(String severity, String code, String message, int offset,
+                                                       int end) {
+        Map<String, @Nullable Object> item = Plain.object();
+        item.put("severity", severity);
+        item.put("code", code);
+        item.put("message", message);
+        item.put("offset", offset);
+        item.put("end", end);
+        return item;
+    }
+
+    private static Map<String, @Nullable Object> completion(String label, String insertText, String detail,
+                                                            String documentation, int offset, int end) {
+        Map<String, @Nullable Object> item = Plain.object();
+        item.put("label", label);
+        item.put("insertText", insertText);
+        item.put("detail", detail);
+        item.put("documentation", documentation);
+        item.put("offset", offset);
+        item.put("end", end);
+        return item;
+    }
+
+    /** Puts {@code offset}, {@code end}, and the line and column of each, clamped into the text. */
+    private static void putSpan(SyntaxTree tree, Map<String, @Nullable Object> target, int offset, int end) {
+        int startPosition = clamp(offset, tree);
+        int endPosition = clamp(end, tree);
+        target.put("offset", offset);
+        target.put("end", end);
+        target.put("line", tree.line(startPosition));
+        target.put("column", tree.column(startPosition));
+        target.put("endLine", tree.line(endPosition));
+        target.put("endColumn", tree.column(endPosition));
+    }
+
+    private static int clamp(int offset, SyntaxTree tree) {
+        return Math.max(0, Math.min(offset, tree.text().length()));
     }
 }

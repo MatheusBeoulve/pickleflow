@@ -1,69 +1,26 @@
 package io.pickleflow.gherkin.wasm;
 
-import io.pickleflow.expression.api.ExpressionContext;
-import io.pickleflow.gherkin.DefaultGherkin;
-import io.pickleflow.gherkin.api.Gherkin;
-import io.pickleflow.gherkin.model.Feature;
-import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
-import io.pickleflow.gherkin.model.vocabulary.VocabularyProblem;
-import io.pickleflow.gherkin.edit.GherkinDocument;
-import io.pickleflow.gherkin.syntax.Diagnostic;
-import io.pickleflow.gherkin.syntax.GherkinFormatter;
-import io.pickleflow.gherkin.syntax.GherkinLanguage;
-import io.pickleflow.gherkin.syntax.Hovers;
-import io.pickleflow.gherkin.syntax.Indentation;
-import io.pickleflow.gherkin.syntax.QueryAnalysis;
-import io.pickleflow.gherkin.syntax.ScenarioOutlines;
-import io.pickleflow.gherkin.syntax.StepExpressionAnalysis;
-import io.pickleflow.gherkin.syntax.StepSnippets;
-import io.pickleflow.gherkin.syntax.SyntaxNode;
-import io.pickleflow.gherkin.syntax.SyntaxTree;
-import io.pickleflow.gherkin.syntax.TableEdits;
-import io.pickleflow.gherkin.syntax.TagRenames;
-import io.pickleflow.gherkin.syntax.TextEdit;
-import io.pickleflow.gherkin.syntax.tag.TagContext;
 import org.jspecify.annotations.Nullable;
 import org.teavm.jso.JSExport;
 import org.teavm.jso.JSObject;
 import org.teavm.jso.core.JSArray;
-import org.teavm.jso.core.JSMapLike;
-
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 
 /**
  * A stateless, immutable PickleFlow session bound to one {@link GherkinVocabulary}: safe to call on any number of open
- * files in any order.
+ * files in any order. It only converts JavaScript arguments and results; {@code PlainSession} does the work.
  *
  * @since 0.1.0
  */
 public final class GherkinSession {
 
-    private final GherkinVocabulary vocabulary;
-    private final List<VocabularyProblem> vocabularyProblems;
-    private final GherkinLanguage language;
-    private final Gherkin gherkin;
+    private final PlainSession core;
 
     GherkinSession(Vocabularies.Reading reading, boolean strictTags, boolean allowFlags,
                    @Nullable String strictTagsSeverity) {
-        this.vocabulary = reading.vocabulary();
-        this.vocabularyProblems = reading.problems();
-        GherkinLanguage.Builder langBuilder = GherkinLanguage.builder()
-                .vocabulary(vocabulary);
-        if (strictTags) {
-            Diagnostic.Severity severity = "WARNING".equalsIgnoreCase(strictTagsSeverity)
-                    ? Diagnostic.Severity.WARNING
-                    : Diagnostic.Severity.ERROR;
-            langBuilder.strictTags(allowFlags, severity);
-        }
-        this.language = langBuilder.build();
-        this.gherkin = DefaultGherkin.builder().vocabulary(vocabulary).build();
+        this.core = new PlainSession(reading, strictTags, allowFlags, strictTagsSeverity);
     }
 
     /**
@@ -71,7 +28,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> vocabularyProblems() {
-        return SyntaxMapper.vocabularyProblems(vocabularyProblems);
+        return JsData.toJsArray(core.vocabularyProblems());
     }
 
     /**
@@ -79,7 +36,7 @@ public final class GherkinSession {
      */
     @JSExport
     public @Nullable JSObject vocabulary() {
-        return JsData.toJs(Vocabularies.write(vocabulary));
+        return JsData.toJs(core.vocabulary());
     }
 
     /**
@@ -88,16 +45,7 @@ public final class GherkinSession {
      */
     @JSExport
     public @Nullable JSObject tagType(String name) {
-        TagType found = vocabulary.tagType(Objects.requireNonNull(name, "name")).orElse(null);
-        if (found == null) {
-            return null;
-        }
-        GherkinVocabulary single = GherkinVocabulary.builder().tagTypes(List.of(found)).build();
-        Object list = Vocabularies.write(single).get("tagTypes");
-        if (list instanceof List<?> tagTypes && !tagTypes.isEmpty()) {
-            return JsData.toJs(tagTypes.get(0));
-        }
-        return null;
+        return JsData.toJs(core.tagType(name));
     }
 
     /**
@@ -108,15 +56,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSObject analyze(String text) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        JSMapLike<@Nullable JSObject> out = JsData.object();
-        JsData.put(out, "diagnostics", SyntaxMapper.diagnostics(tree, language.diagnostics(tree)));
-        JsData.put(out, "highlights", SyntaxMapper.highlights(language.highlights(tree)));
-        JsData.put(out, "outline", SyntaxMapper.outline(tree));
-        JsData.put(out, "docStrings", SyntaxMapper.docStrings(language.docStrings(tree)));
-        JsData.put(out, "values", SyntaxMapper.values(language.values(tree), vocabulary.valueSyntax()));
-        JsData.put(out, "parameters", SyntaxMapper.parameters(language.parameters(tree)));
-        return out;
+        return JsData.toJsObject(core.analyze(text));
     }
 
     /**
@@ -125,8 +65,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> diagnostics(String text) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        return SyntaxMapper.diagnostics(tree, language.diagnostics(tree));
+        return JsData.toJsArray(core.diagnostics(text));
     }
 
     /**
@@ -135,8 +74,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> highlights(String text) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        return SyntaxMapper.highlights(language.highlights(tree));
+        return JsData.toJsArray(core.highlights(text));
     }
 
     /**
@@ -145,7 +83,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSObject outline(String text) {
-        return SyntaxMapper.outline(language.parse(Objects.requireNonNull(text, "text")));
+        return JsData.toJsObject(core.outline(text));
     }
 
     /**
@@ -154,8 +92,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> docStrings(String text) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        return SyntaxMapper.docStrings(language.docStrings(tree));
+        return JsData.toJsArray(core.docStrings(text));
     }
 
     /**
@@ -164,8 +101,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> values(String text) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        return SyntaxMapper.values(language.values(tree), vocabulary.valueSyntax());
+        return JsData.toJsArray(core.values(text));
     }
 
     /**
@@ -174,8 +110,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> parameters(String text) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        return SyntaxMapper.parameters(language.parameters(tree));
+        return JsData.toJsArray(core.parameters(text));
     }
 
     /**
@@ -185,7 +120,7 @@ public final class GherkinSession {
      */
     @JSExport
     public int indentOf(String text, int line) {
-        return Indentation.of(language.parse(Objects.requireNonNull(text, "text")), line);
+        return core.indentOf(text, line);
     }
 
     /**
@@ -195,7 +130,7 @@ public final class GherkinSession {
      */
     @JSExport
     public int indentAfter(String text, int line) {
-        return Indentation.after(language.parse(Objects.requireNonNull(text, "text")), line);
+        return core.indentAfter(text, line);
     }
 
     /**
@@ -205,9 +140,7 @@ public final class GherkinSession {
      */
     @JSExport
     public @Nullable JSObject tagContext(String text, int offset) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        TagContext context = TagContext.at(tree, offset).orElse(null);
-        return context != null ? SyntaxMapper.tagContext(context) : null;
+        return JsData.toJs(core.tagContext(text, offset));
     }
 
     /**
@@ -217,9 +150,7 @@ public final class GherkinSession {
      */
     @JSExport
     public @Nullable JSObject outlineContext(String text, int offset) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        SyntaxNode outline = ScenarioOutlines.at(tree, offset).orElse(null);
-        return outline != null ? SyntaxMapper.outlineContext(tree, outline) : null;
+        return JsData.toJs(core.outlineContext(text, offset));
     }
 
     /**
@@ -231,8 +162,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> complete(String text, int offset) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        return SyntaxMapper.completions(language.complete(tree, offset));
+        return JsData.toJsArray(core.complete(text, offset));
     }
 
     /**
@@ -244,9 +174,7 @@ public final class GherkinSession {
      */
     @JSExport
     public @Nullable JSObject hover(String text, int offset) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        Hovers.Hover found = language.hover(tree, offset).orElse(null);
-        return found != null ? SyntaxMapper.hover(tree, found) : null;
+        return JsData.toJs(core.hover(text, offset));
     }
 
     /**
@@ -257,8 +185,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> quickFixes(String text) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        return SyntaxMapper.quickFixes(tree, language.quickFixes(tree));
+        return JsData.toJsArray(core.quickFixes(text));
     }
 
     /**
@@ -268,9 +195,7 @@ public final class GherkinSession {
      */
     @JSExport
     public String format(String text, @Nullable JSObject options) {
-        String source = Objects.requireNonNull(text, "text");
-        GherkinFormatter.Options resolved = ModelMapper.parseFormatOptions(options, source);
-        return language.format(language.parse(source), resolved);
+        return core.format(text, JsData.argument(options));
     }
 
     /**
@@ -279,7 +204,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> parse(String text) {
-        return ModelMapper.features(gherkin.parse(Objects.requireNonNull(text, "text"), null));
+        return JsData.toJsArray(core.parseFeatures(text));
     }
 
     /**
@@ -291,37 +216,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> expand(String text, @Nullable JSObject variables) {
-        List<Feature> expanded = gherkin.parse(Objects.requireNonNull(text, "text"), null).stream()
-                .map(gherkin::expand)
-                .toList();
-        if (JsData.isPlainObject(variables)) {
-            Object raw = JsData.fromJs(variables);
-            if (raw instanceof Map<?, ?> map) {
-                Map<String, @Nullable Object> values = new LinkedHashMap<>();
-                map.forEach((key, value) -> values.put(String.valueOf(key), value));
-                ExpressionContext context = new ExpressionContext() {
-                    @Override
-                    public Optional<Object> variable(String name) {
-                        return Optional.ofNullable(values.get(name));
-                    }
-
-                    @Override
-                    public Optional<Object> bean(String name) {
-                        return Optional.empty();
-                    }
-
-                    @Override
-                    public boolean restricted() {
-                        return true;
-                    }
-                };
-                var interpolator = gherkin.interpolator();
-                expanded = expanded.stream()
-                        .map(feature -> interpolator.resolve(feature, context))
-                        .toList();
-            }
-        }
-        return ModelMapper.features(expanded);
+        return JsData.toJsArray(core.expand(text, JsData.argument(variables)));
     }
 
     /**
@@ -331,8 +226,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> query(String text, String expression) {
-        List<Feature> features = gherkin.parse(Objects.requireNonNull(text, "text"), null);
-        return ModelMapper.scenarios(gherkin.scenarios(features, Objects.requireNonNull(expression, "expression")));
+        return JsData.toJsArray(core.query(text, expression));
     }
 
     /**
@@ -342,7 +236,7 @@ public final class GherkinSession {
      */
     @JSExport
     public String applyEdits(String text, @Nullable JSObject edits) {
-        return ModelMapper.applyTextEdits(Objects.requireNonNull(text, "text"), edits);
+        return core.applyEdits(text, JsData.argument(edits));
     }
 
     /**
@@ -353,7 +247,7 @@ public final class GherkinSession {
      */
     @JSExport
     public WasmDocument document(String text) {
-        return new WasmDocument(GherkinDocument.parse(Objects.requireNonNull(text, "text"), gherkin));
+        return new WasmDocument(core.document(text));
     }
 
     /**
@@ -362,8 +256,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> inlayHints(String text) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        return SyntaxMapper.inlayHints(tree, language.inlayHints(tree));
+        return JsData.toJsArray(core.inlayHints(text));
     }
 
     /**
@@ -372,8 +265,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> proseRanges(String text) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        return SyntaxMapper.proseRanges(tree, language.proseRanges(tree));
+        return JsData.toJsArray(core.proseRanges(text));
     }
 
     /**
@@ -383,9 +275,7 @@ public final class GherkinSession {
      */
     @JSExport
     public @Nullable JSObject outlineReferences(String text, int offset) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        ScenarioOutlines.PlaceholderReferences refs = language.outlineReferencesAt(tree, offset).orElse(null);
-        return refs != null ? SyntaxMapper.placeholderReferences(tree, refs) : null;
+        return JsData.toJs(core.outlineReferences(text, offset));
     }
 
     /**
@@ -396,12 +286,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> renameOutlineColumn(String text, int offset, String newName) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        ScenarioOutlines.PlaceholderReferences refs = language.outlineReferencesAt(tree, offset).orElse(null);
-        if (refs == null) {
-            return JsData.array(0);
-        }
-        return ModelMapper.textEdits(refs.renameEdits(Objects.requireNonNull(newName, "newName")));
+        return JsData.toJsArray(core.renameOutlineColumn(text, offset, newName));
     }
 
     /**
@@ -411,9 +296,7 @@ public final class GherkinSession {
      */
     @JSExport
     public @Nullable JSObject stepSnippet(String text, int offset) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        StepSnippets.Skeleton skeleton = language.stepSnippetAt(tree, offset).orElse(null);
-        return skeleton != null ? SyntaxMapper.stepSkeleton(skeleton) : null;
+        return JsData.toJs(core.stepSnippet(text, offset));
     }
 
     /**
@@ -423,9 +306,7 @@ public final class GherkinSession {
      */
     @JSExport
     public @Nullable JSObject formatTableAt(String text, int offset) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        TextEdit edit = TableEdits.formatTableAt(tree, offset).orElse(null);
-        return edit != null ? SyntaxMapper.textEdit(edit) : null;
+        return JsData.toJs(core.formatTableAt(text, offset));
     }
 
     /**
@@ -435,9 +316,7 @@ public final class GherkinSession {
      */
     @JSExport
     public @Nullable JSObject nextTableCell(String text, int offset) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        TableEdits.CellPosition cell = TableEdits.nextCell(tree, offset).orElse(null);
-        return cell != null ? SyntaxMapper.cellPosition(tree, cell) : null;
+        return JsData.toJs(core.nextTableCell(text, offset));
     }
 
     /**
@@ -447,9 +326,7 @@ public final class GherkinSession {
      */
     @JSExport
     public @Nullable JSObject previousTableCell(String text, int offset) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        TableEdits.CellPosition cell = TableEdits.previousCell(tree, offset).orElse(null);
-        return cell != null ? SyntaxMapper.cellPosition(tree, cell) : null;
+        return JsData.toJs(core.previousTableCell(text, offset));
     }
 
     /**
@@ -459,9 +336,7 @@ public final class GherkinSession {
      */
     @JSExport
     public @Nullable JSObject insertTableRow(String text, int offset) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        TextEdit edit = TableEdits.insertRowAfter(tree, offset).orElse(null);
-        return edit != null ? SyntaxMapper.textEdit(edit) : null;
+        return JsData.toJs(core.insertTableRow(text, offset));
     }
 
     /**
@@ -472,10 +347,7 @@ public final class GherkinSession {
      */
     @JSExport
     public @Nullable JSObject insertTableColumn(String text, int offset, String header) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        TextEdit edit = TableEdits.insertColumnAfter(tree, offset, Objects.requireNonNull(header, "header"))
-                .orElse(null);
-        return edit != null ? SyntaxMapper.textEdit(edit) : null;
+        return JsData.toJs(core.insertTableColumn(text, offset, header));
     }
 
     /**
@@ -485,9 +357,7 @@ public final class GherkinSession {
      */
     @JSExport
     public @Nullable JSObject convertToOutline(String text, int offset) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        TextEdit edit = TableEdits.convertToOutline(tree, offset).orElse(null);
-        return edit != null ? SyntaxMapper.textEdit(edit) : null;
+        return JsData.toJs(core.convertToOutline(text, offset));
     }
 
     /**
@@ -498,13 +368,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSObject analyzeStepExpression(String pattern, @Nullable String patternKind, int methodParameterCount) {
-        String source = Objects.requireNonNull(pattern, "pattern");
-        StepType.PatternKind kind = "REGEX".equalsIgnoreCase(patternKind)
-                ? StepType.PatternKind.REGEX
-                : StepType.PatternKind.EXPRESSION;
-        return SyntaxMapper.stepExpressionAnalysis(
-                StepExpressionAnalysis.highlights(source, kind, language.parameterTypes()),
-                StepExpressionAnalysis.validate(source, kind, language.parameterTypes(), methodParameterCount));
+        return JsData.toJsObject(core.analyzeStepExpression(pattern, patternKind, methodParameterCount));
     }
 
     /**
@@ -514,8 +378,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> completeStepExpression(String pattern, int offset) {
-        return SyntaxMapper.stepExpressionCompletions(StepExpressionAnalysis.completions(
-                Objects.requireNonNull(pattern, "pattern"), offset, language.parameterTypes()));
+        return JsData.toJsArray(core.completeStepExpression(pattern, offset));
     }
 
     /**
@@ -524,10 +387,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSObject analyzeQuery(String query) {
-        String source = Objects.requireNonNull(query, "query");
-        return SyntaxMapper.queryAnalysis(
-                QueryAnalysis.highlights(source),
-                QueryAnalysis.validate(source, language.tagTypes()));
+        return JsData.toJsObject(core.analyzeQuery(query));
     }
 
     /**
@@ -537,8 +397,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> completeQuery(String query, int offset) {
-        return SyntaxMapper.queryCompletions(QueryAnalysis.completions(
-                Objects.requireNonNull(query, "query"), offset, language.tagTypes()));
+        return JsData.toJsArray(core.completeQuery(query, offset));
     }
 
     /**
@@ -548,8 +407,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> matchingScenarios(String text, String query) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        return SyntaxMapper.runTargets(language.matchingScenarios(tree, Objects.requireNonNull(query, "query")));
+        return JsData.toJsArray(core.matchingScenarios(text, query));
     }
 
     /**
@@ -560,10 +418,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> renameTag(String text, String oldTagName, String newTagName) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        return ModelMapper.textEdits(TagRenames.renameTag(tree,
-                Objects.requireNonNull(oldTagName, "oldTagName"),
-                Objects.requireNonNull(newTagName, "newTagName")));
+        return JsData.toJsArray(core.renameTag(text, oldTagName, newTagName));
     }
 
     /**
@@ -575,11 +430,7 @@ public final class GherkinSession {
      */
     @JSExport
     public JSArray<@Nullable JSObject> renameTagAttribute(String text, String tagName, String oldAttribute,
-                                                        String newAttribute) {
-        SyntaxTree tree = language.parse(Objects.requireNonNull(text, "text"));
-        return ModelMapper.textEdits(TagRenames.renameAttribute(tree,
-                Objects.requireNonNull(tagName, "tagName"),
-                Objects.requireNonNull(oldAttribute, "oldAttribute"),
-                Objects.requireNonNull(newAttribute, "newAttribute")));
+                                                          String newAttribute) {
+        return JsData.toJsArray(core.renameTagAttribute(text, tagName, oldAttribute, newAttribute));
     }
 }

@@ -15,9 +15,6 @@ import org.jspecify.annotations.Nullable;
 import org.teavm.jso.JSExport;
 import org.teavm.jso.JSObject;
 import org.teavm.jso.core.JSArray;
-import org.teavm.jso.core.JSNumber;
-import org.teavm.jso.core.JSObjects;
-import org.teavm.jso.core.JSString;
 
 import java.util.List;
 import java.util.Objects;
@@ -50,7 +47,7 @@ public final class WasmDocument {
      */
     @JSExport
     public JSArray<@Nullable JSObject> edits() {
-        return ModelMapper.textEdits(doc.edits());
+        return JsData.toJsArray(SyntaxMapper.textEdits(doc.edits()));
     }
 
     /**
@@ -59,7 +56,7 @@ public final class WasmDocument {
      */
     @JSExport
     public JSArray<@Nullable JSObject> matchingScenarios(String query) {
-        return ModelMapper.scenarioMatches(doc.matchingScenarios(Objects.requireNonNull(query, "query")));
+        return JsData.toJsArray(ModelMapper.scenarioMatches(doc.matchingScenarios(Objects.requireNonNull(query, "query"))));
     }
 
     // ── Selector resolution & validation ──────────────────────────────────────
@@ -189,8 +186,8 @@ public final class WasmDocument {
     @JSExport
     public WasmDocument addFeatureTag(int featureIndex, @Nullable JSObject tag) {
         return new WasmDocument(doc.editFeature(featureIndex, f -> {
-            String str = ModelMapper.asTagString(tag);
-            return str != null ? f.addTag(str) : f.addTag(ModelMapper.parseTagObject(tag));
+            Object raw = JsData.argument(tag);
+            return raw instanceof String text ? f.addTag(text) : f.addTag(ModelMapper.parseTagObject(raw));
         }));
     }
 
@@ -203,8 +200,8 @@ public final class WasmDocument {
     @JSExport
     public WasmDocument putFeatureTag(int featureIndex, @Nullable JSObject tag) {
         return new WasmDocument(doc.editFeature(featureIndex, f -> {
-            String str = ModelMapper.asTagString(tag);
-            return str != null ? f.putTag(str) : f.putTag(ModelMapper.parseTagObject(tag));
+            Object raw = JsData.argument(tag);
+            return raw instanceof String text ? f.putTag(text) : f.putTag(ModelMapper.parseTagObject(raw));
         }));
     }
 
@@ -256,8 +253,8 @@ public final class WasmDocument {
     @JSExport
     public WasmDocument addRuleTag(int featureIndex, int ruleIndex, @Nullable JSObject tag) {
         return editRuleAt(featureIndex, ruleIndex, r -> {
-            String str = ModelMapper.asTagString(tag);
-            return str != null ? r.addTag(str) : r.addTag(ModelMapper.parseTagObject(tag));
+            Object raw = JsData.argument(tag);
+            return raw instanceof String text ? r.addTag(text) : r.addTag(ModelMapper.parseTagObject(raw));
         });
     }
 
@@ -271,8 +268,8 @@ public final class WasmDocument {
     @JSExport
     public WasmDocument putRuleTag(int featureIndex, int ruleIndex, @Nullable JSObject tag) {
         return editRuleAt(featureIndex, ruleIndex, r -> {
-            String str = ModelMapper.asTagString(tag);
-            return str != null ? r.putTag(str) : r.putTag(ModelMapper.parseTagObject(tag));
+            Object raw = JsData.argument(tag);
+            return raw instanceof String text ? r.putTag(text) : r.putTag(ModelMapper.parseTagObject(raw));
         });
     }
 
@@ -314,7 +311,7 @@ public final class WasmDocument {
     public WasmDocument addBackgroundStep(int featureIndex, int ruleIndex, @Nullable JSObject stepOrKeyword,
                                           @Nullable String text) {
         return editBackgroundAt(featureIndex, ruleIndex,
-                b -> b.addStep(ModelMapper.parseStep(stepOrKeyword, text)));
+                b -> b.addStep(ModelMapper.parseStep(JsData.argument(stepOrKeyword), text)));
     }
 
     /**
@@ -372,8 +369,8 @@ public final class WasmDocument {
     @JSExport
     public WasmDocument addScenarioTag(int featureIndex, int ruleIndex, int scenarioIndex, @Nullable JSObject tag) {
         return editScenarioAt(featureIndex, ruleIndex, scenarioIndex, s -> {
-            String str = ModelMapper.asTagString(tag);
-            return str != null ? s.addTag(str) : s.addTag(ModelMapper.parseTagObject(tag));
+            Object raw = JsData.argument(tag);
+            return raw instanceof String text ? s.addTag(text) : s.addTag(ModelMapper.parseTagObject(raw));
         });
     }
 
@@ -388,8 +385,8 @@ public final class WasmDocument {
     @JSExport
     public WasmDocument putScenarioTag(int featureIndex, int ruleIndex, int scenarioIndex, @Nullable JSObject tag) {
         return editScenarioAt(featureIndex, ruleIndex, scenarioIndex, s -> {
-            String str = ModelMapper.asTagString(tag);
-            return str != null ? s.putTag(str) : s.putTag(ModelMapper.parseTagObject(tag));
+            Object raw = JsData.argument(tag);
+            return raw instanceof String text ? s.putTag(text) : s.putTag(ModelMapper.parseTagObject(raw));
         });
     }
 
@@ -419,7 +416,7 @@ public final class WasmDocument {
     public WasmDocument addScenarioStep(int featureIndex, int ruleIndex, int scenarioIndex,
                                         @Nullable JSObject stepOrKeyword, @Nullable String text) {
         return editScenarioAt(featureIndex, ruleIndex, scenarioIndex,
-                s -> s.addStep(ModelMapper.parseStep(stepOrKeyword, text)));
+                s -> s.addStep(ModelMapper.parseStep(JsData.argument(stepOrKeyword), text)));
     }
 
     /**
@@ -496,7 +493,7 @@ public final class WasmDocument {
     public WasmDocument addStepRow(int featureIndex, int ruleIndex, int scenarioIndex, int stepIndex,
                                    @Nullable JSObject cells) {
         return editStepAt(featureIndex, ruleIndex, scenarioIndex, stepIndex,
-                st -> st.addRow(JsData.asStringList(cells, "'cells'")));
+                st -> st.addRow(Plain.asStringList(JsData.argument(cells), "'cells'")));
     }
 
     /**
@@ -559,8 +556,8 @@ public final class WasmDocument {
     public WasmDocument addExamplesTag(int featureIndex, int ruleIndex, int scenarioIndex, int examplesIndex,
                                        @Nullable JSObject tag) {
         return editExamplesAt(featureIndex, ruleIndex, scenarioIndex, examplesIndex, ex -> {
-            String str = ModelMapper.asTagString(tag);
-            return str != null ? ex.addTag(str) : ex.addTag(ModelMapper.parseTagObject(tag));
+            Object raw = JsData.argument(tag);
+            return raw instanceof String text ? ex.addTag(text) : ex.addTag(ModelMapper.parseTagObject(raw));
         });
     }
 
@@ -577,8 +574,8 @@ public final class WasmDocument {
     public WasmDocument putExamplesTag(int featureIndex, int ruleIndex, int scenarioIndex, int examplesIndex,
                                        @Nullable JSObject tag) {
         return editExamplesAt(featureIndex, ruleIndex, scenarioIndex, examplesIndex, ex -> {
-            String str = ModelMapper.asTagString(tag);
-            return str != null ? ex.putTag(str) : ex.putTag(ModelMapper.parseTagObject(tag));
+            Object raw = JsData.argument(tag);
+            return raw instanceof String text ? ex.putTag(text) : ex.putTag(ModelMapper.parseTagObject(raw));
         });
     }
 
@@ -628,7 +625,7 @@ public final class WasmDocument {
     public WasmDocument addExamplesRow(int featureIndex, int ruleIndex, int scenarioIndex, int examplesIndex,
                                        @Nullable JSObject cells) {
         return editExamplesAt(featureIndex, ruleIndex, scenarioIndex, examplesIndex,
-                ex -> ex.addRow(JsData.asStringList(cells, "'cells'")));
+                ex -> ex.addRow(Plain.asStringList(JsData.argument(cells), "'cells'")));
     }
 
     /**
@@ -708,34 +705,10 @@ public final class WasmDocument {
     }
 
     private static int resolveIndex(List<SyntaxNode> nodes, @Nullable JSObject selector, String label) {
-        if (selector == null || JSObjects.isUndefined(selector)) {
-            throw new IllegalArgumentException("Missing required selector '" + label + "'");
-        }
-        String type = JSObjects.typeOf(selector);
-        if ("number".equals(type)) {
-            JSNumber num = selector.cast();
-            double d = num.doubleValue();
-            if (!Double.isFinite(d) || d != Math.rint(d) || d < Integer.MIN_VALUE || d > Integer.MAX_VALUE) {
-                throw new IllegalArgumentException("Expected integer index for '" + label + "'");
-            }
-            int index = (int) d;
-            if (index < 0 || index >= nodes.size()) {
-                throw new GherkinException("No " + label + " at index " + index);
-            }
-            return index;
-        }
-        if ("string".equals(type)) {
-            JSString str = selector.cast();
-            String name = str.stringValue();
-            for (int i = 0; i < nodes.size(); i++) {
-                SyntaxToken token = nodes.get(i).token(TokenKind.NAME);
-                String nodeName = token != null ? token.text() : "";
-                if (nodeName.equals(name)) {
-                    return i;
-                }
-            }
-            throw new GherkinException("No " + label + " named '" + name + "'");
-        }
-        throw new IllegalArgumentException("Expected number or string for '" + label + "'");
+        List<String> names = nodes.stream().map(node -> {
+            SyntaxToken token = node.token(TokenKind.NAME);
+            return token != null ? token.text() : "";
+        }).toList();
+        return ModelMapper.resolveIndex(names, JsData.argument(selector), label);
     }
 }
