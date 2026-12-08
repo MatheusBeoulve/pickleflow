@@ -238,6 +238,7 @@ final class JavaPsiStepReader {
         sortedMethods.sort(Comparator.comparing(JavaPsiStepReader::methodKey));
 
         record Available(StepType stepType, int closeness) {}
+
         List<Available> available = new ArrayList<>();
         List<GherkinUnavailableStep> unavailable = new ArrayList<>();
         Map<String, PsiMethod> targets = new LinkedHashMap<>();

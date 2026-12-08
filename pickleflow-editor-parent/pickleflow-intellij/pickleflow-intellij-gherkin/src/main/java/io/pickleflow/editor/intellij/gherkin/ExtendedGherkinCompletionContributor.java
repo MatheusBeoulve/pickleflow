@@ -45,6 +45,7 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
     private static final double UNAVAILABLE_PRIORITY = -1_000;
 
     /** Step completion pops up on its own after a step keyword and the space after it. */
+    @SuppressWarnings("deprecation") // IntelliJ 2024.3 still dispatches CompletionContributor.invokeAutoPopup
     @Override
     public boolean invokeAutoPopup(@NotNull PsiElement position, char typeChar) {
         if (typeChar != ' ' || !(position.getContainingFile() instanceof ExtendedGherkinFile)) {
@@ -52,7 +53,7 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
         }
         IElementType type = position.getNode().getElementType();
         for (TokenKind kind : TokenKind.values()) {
-            if (kind.stepKeyword() != null && ExtendedGherkinTokenTypes.tokenType(kind) == type) {
+            if (kind.stepKeyword() != null && type.equals(ExtendedGherkinTokenTypes.tokenType(kind))) {
                 return true;
             }
         }

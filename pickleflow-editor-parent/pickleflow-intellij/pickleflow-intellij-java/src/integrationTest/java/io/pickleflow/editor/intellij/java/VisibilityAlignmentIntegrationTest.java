@@ -35,6 +35,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,10 +75,11 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
             module.addContentRoot(fixture.getTempDirPath() + "/" + compilation).addSourceRoot("java");
             module.addJdk(System.getProperty("java.home"));
             int index = 0;
-            for (String entry : System.getProperty("pickleflow.api.jars", "").split(Pattern.quote(File.pathSeparator))) {
+            for (String entry : System.getProperty("pickleflow.api.jars", "")
+                    .split(Pattern.quote(File.pathSeparator), -1)) {
                 Path jar = entry.isBlank() ? null : Path.of(entry);
                 if (jar != null && Files.isRegularFile(jar)) {
-                    module.addLibraryJars("pickleflow-api-" + (index++), jar.getParent().toString(),
+                    module.addLibraryJars("pickleflow-api-" + index++, jar.getParent().toString(),
                             jar.getFileName().toString());
                 }
             }
@@ -127,12 +129,15 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
                     expectation.compilation() + "/features/" + expectation.path(), expectation.line());
             boolean matches = switch (expectation.outcome()) {
                 case "OK" -> onLine.isEmpty();
-                case "OUT_OF_REACH" -> onLine.stream().anyMatch(info -> info.getSeverity() == HighlightSeverity.WARNING
+                case "OUT_OF_REACH" -> onLine.stream()
+                        .anyMatch(info -> HighlightSeverity.WARNING.equals(info.getSeverity())
                         && describes(info, "does not reach this feature"));
-                case "BROKEN" -> onLine.stream().anyMatch(info -> info.getSeverity() == HighlightSeverity.ERROR
+                case "BROKEN" -> onLine.stream()
+                        .anyMatch(info -> HighlightSeverity.ERROR.equals(info.getSeverity())
                         && describes(info, "cannot be used"));
                 case "CONTENT_TYPE_OUT_OF_REACH" -> onLine.stream().anyMatch(info ->
-                        info.getSeverity() == HighlightSeverity.WARNING && describes(info, "DocString content type"));
+                        HighlightSeverity.WARNING.equals(info.getSeverity())
+                        && describes(info, "DocString content type"));
                 default -> false;
             };
             if (!matches) {
@@ -144,7 +149,7 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
             Set<String> withErrors = new TreeSet<>();
             for (String path : javaFiles(compilation)) {
                 List<HighlightInfo> errors = highlights(compilation + "/java/" + path).stream()
-                        .filter(info -> info.getSeverity() == HighlightSeverity.ERROR)
+                        .filter(info -> HighlightSeverity.ERROR.equals(info.getSeverity()))
                         .toList();
                 if (!errors.isEmpty()) {
                     withErrors.add(path);
@@ -190,7 +195,7 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
         });
 
         List<HighlightInfo> inJava = highlights("broken/java/ledger/LedgerSteps.java").stream()
-                .filter(info -> info.getSeverity() == HighlightSeverity.ERROR)
+                .filter(info -> HighlightSeverity.ERROR.equals(info.getSeverity()))
                 .toList();
         assertThat(inJava).extracting(HighlightInfo::getDescription).containsExactly(
                 "{amount} is converted by LedgerTypes.amount, which is PACKAGE glue in package ledger and cannot "
@@ -198,14 +203,14 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
         assertThat(inJava.get(0).getText()).isEqualTo("{amount}");
 
         List<HighlightInfo> overlap = highlights("broken/java/ledger/LedgerTypes.java").stream()
-                .filter(info -> info.getSeverity() == HighlightSeverity.ERROR)
+                .filter(info -> HighlightSeverity.ERROR.equals(info.getSeverity()))
                 .toList();
         assertThat(overlap).extracting(HighlightInfo::getDescription).containsExactly(
                 "parameter type {code} is declared twice, also by BookTypes.code (PROJECT glue in package books), "
                         + "whose reach overlaps this PACKAGE glue in package ledger");
 
         List<HighlightInfo> table = highlights("broken/java/books/BookSteps.java").stream()
-                .filter(info -> info.getSeverity() == HighlightSeverity.ERROR)
+                .filter(info -> HighlightSeverity.ERROR.equals(info.getSeverity()))
                 .toList();
         assertThat(table).extracting(HighlightInfo::getDescription).containsExactly(
                 "BookSteps.receive: its entry is converted by LedgerTypes.entry, which is PACKAGE glue in package "
@@ -237,9 +242,9 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
         LookupElement[] second = fixture.complete(CompletionType.BASIC, 2);
         assertThat(second).isNotNull();
         // a step with arguments is inserted filled in, and still found by its pattern
-        assertThat(java.util.Arrays.stream(second).flatMap(element -> element.getAllLookupStrings().stream()))
+        assertThat(Arrays.stream(second).flatMap(element -> element.getAllLookupStrings().stream()))
                 .contains("the shop opens", "the shop charges {money}");
-        LookupElement open = java.util.Arrays.stream(second)
+        LookupElement open = Arrays.stream(second)
                 .filter(element -> element.getLookupString().equals("the shop opens"))
                 .findFirst()
                 .orElseThrow();
@@ -279,12 +284,12 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
                 import io.pickleflow.glue.annotation.api.Glue;
                 """);
         List<HighlightInfo> warnings = highlights("app/java/lonely/package-info.java").stream()
-                .filter(info -> info.getSeverity() == HighlightSeverity.WARNING)
+                .filter(info -> HighlightSeverity.WARNING.equals(info.getSeverity()))
                 .toList();
         assertThat(warnings).extracting(HighlightInfo::getDescription).containsExactly(
                 "No feature is in package lonely: PACKAGE glue reaches only the features of its own package");
         assertThat(highlights("app/java/shop/package-info.java"))
-                .noneMatch(info -> info.getSeverity() == HighlightSeverity.WARNING);
+                .noneMatch(info -> HighlightSeverity.WARNING.equals(info.getSeverity()));
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -327,7 +332,7 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
     }
 
     private static List<String> lookupStrings(LookupElement[] elements) {
-        return java.util.Arrays.stream(elements).map(LookupElement::getLookupString).toList();
+        return Arrays.stream(elements).map(LookupElement::getLookupString).toList();
     }
 
     private List<String> javaFiles(String compilation) throws IOException, URISyntaxException {

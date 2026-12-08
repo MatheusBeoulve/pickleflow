@@ -132,7 +132,7 @@ public class JavaPsiGlueIntegrationTest extends LightJavaCodeInsightFixtureTestC
                 .orElseThrow();
         assertEquals(List.of(MetaTarget.FEATURE), owner.required());
         assertTrue("a scenario's tag does not reach its feature", myFixture.doHighlighting().stream()
-                .anyMatch(info -> info.getSeverity() == HighlightSeverity.ERROR
+                .anyMatch(info -> HighlightSeverity.ERROR.equals(info.getSeverity())
                         && "@Owner is required on every feature".equals(info.getDescription())));
     }
 

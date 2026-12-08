@@ -14,6 +14,8 @@ import org.jetbrains.annotations.Nullable;
 public final class ExtendedGherkinLexerAdapter extends LexerBase {
 
     private final GherkinLexer delegate;
+    private CharSequence buffer = "";
+    private int endOffset;
 
     /** A lexer of English, the only built-in dialect, as outside a project. */
     public ExtendedGherkinLexerAdapter() {
@@ -26,8 +28,6 @@ public final class ExtendedGherkinLexerAdapter extends LexerBase {
     public ExtendedGherkinLexerAdapter(@NotNull GherkinDialects dialects) {
         this.delegate = new GherkinLexer(dialects);
     }
-    private CharSequence buffer = "";
-    private int endOffset;
 
     @Override
     public void start(@NotNull CharSequence buffer, int startOffset, int endOffset, int initialState) {

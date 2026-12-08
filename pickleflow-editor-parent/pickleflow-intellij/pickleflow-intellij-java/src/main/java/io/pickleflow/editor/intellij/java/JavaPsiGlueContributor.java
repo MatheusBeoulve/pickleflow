@@ -114,7 +114,7 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
 
     private static String toJavaPackage(String relativeDir) {
         StringBuilder out = new StringBuilder();
-        for (String segment : relativeDir.split("/")) {
+        for (String segment : relativeDir.split("/", -1)) {
             if (segment.isEmpty()) {
                 continue;
             }

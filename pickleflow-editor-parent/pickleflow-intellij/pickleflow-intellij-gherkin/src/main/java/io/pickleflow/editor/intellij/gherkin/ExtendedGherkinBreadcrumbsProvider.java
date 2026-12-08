@@ -54,7 +54,7 @@ public final class ExtendedGherkinBreadcrumbsProvider implements BreadcrumbsProv
     private static NodeKind nodeKind(PsiElement element) {
         var type = element.getNode().getElementType();
         for (NodeKind kind : NodeKind.values()) {
-            if (ExtendedGherkinTokenTypes.nodeType(kind) == type) {
+            if (type.equals(ExtendedGherkinTokenTypes.nodeType(kind))) {
                 return kind;
             }
         }

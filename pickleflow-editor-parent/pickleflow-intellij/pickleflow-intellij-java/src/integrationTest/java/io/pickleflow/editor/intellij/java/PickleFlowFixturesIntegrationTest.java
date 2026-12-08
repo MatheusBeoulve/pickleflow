@@ -89,7 +89,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
                 return;
             }
             int idx = 0;
-            for (String entry : rawJars.split(Pattern.quote(File.pathSeparator))) {
+            for (String entry : rawJars.split(Pattern.quote(File.pathSeparator), -1)) {
                 if (entry.isBlank()) {
                     continue;
                 }
@@ -97,7 +97,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
                 if (Files.isRegularFile(jar)) {
                     PsiTestUtil.addLibrary(
                             model,
-                            "pickleflow-api-" + (idx++),
+                            "pickleflow-api-" + idx++,
                             jar.getParent().toString(),
                             jar.getFileName().toString());
                 }
@@ -364,7 +364,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
             assertThat(injectedJson).isNotNull().hasSize(1);
             assertThat(injectedJson.get(0).first.getLanguage().getID()).isEqualTo("JSON");
             assertThat(warningOrErrorHighlights(invalidJson.highlights()))
-                    .anyMatch(h -> h.getSeverity() == HighlightSeverity.ERROR);
+                    .anyMatch(h -> HighlightSeverity.ERROR.equals(h.getSeverity()));
         }
 
         // 4. Live edit clears diagnostics on previously failing feature
@@ -463,7 +463,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
     private static void assertHasErrorHighlights(OpenedFixture fixture) {
         assertThat(fixture.diagnostics()).anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR);
         assertThat(warningOrErrorHighlights(fixture.highlights()))
-                .anyMatch(h -> h.getSeverity() == HighlightSeverity.ERROR);
+                .anyMatch(h -> HighlightSeverity.ERROR.equals(h.getSeverity()));
     }
 
     private void assertQuickFixPresent(String title) {

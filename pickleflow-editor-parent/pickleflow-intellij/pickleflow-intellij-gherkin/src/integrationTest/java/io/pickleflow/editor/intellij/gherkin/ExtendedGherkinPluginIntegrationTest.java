@@ -50,15 +50,15 @@ public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
 
         List<HighlightInfo> highlights = myFixture.doHighlighting();
         assertTrue(highlights.stream().anyMatch(h ->
-                h.getSeverity() == HighlightSeverity.WARNING
+                HighlightSeverity.WARNING.equals(h.getSeverity())
                         && h.getDescription() != null
                         && h.getDescription().contains("has no Examples")));
         assertTrue(highlights.stream().anyMatch(h ->
-                h.getSeverity() == HighlightSeverity.WARNING
+                HighlightSeverity.WARNING.equals(h.getSeverity())
                         && h.getDescription() != null
                         && h.getDescription().contains("# extended: true")));
         assertTrue(highlights.stream().anyMatch(h ->
-                h.getSeverity() == HighlightSeverity.ERROR
+                HighlightSeverity.ERROR.equals(h.getSeverity())
                         && h.getDescription() != null
                         && h.getDescription().contains("the table has 1")));
 
@@ -72,7 +72,8 @@ public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
         myFixture.launchAction(addExtended);
         assertTrue(broken.getText().startsWith("# extended: true"));
 
-        // 3. XML DocString MultiHost language injection (via DocStringInjection) + Outline PsiReference + StructureView + Formatting
+        // 3. XML DocString MultiHost language injection (via DocStringInjection), Outline PsiReference,
+        // StructureView, and Formatting
         PsiFile rich = myFixture.configureByText("rich.feature", """
                 # extended: true
                 Feature: Rich

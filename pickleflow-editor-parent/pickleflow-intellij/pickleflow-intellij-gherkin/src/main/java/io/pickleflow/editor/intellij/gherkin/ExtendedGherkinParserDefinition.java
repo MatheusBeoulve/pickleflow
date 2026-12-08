@@ -58,13 +58,13 @@ public final class ExtendedGherkinParserDefinition implements ParserDefinition {
     @Override
     public @NotNull PsiElement createElement(ASTNode node) {
         IElementType type = node.getElementType();
-        if (type == ExtendedGherkinTokenTypes.nodeType(NodeKind.DOC_STRING)) {
+        if (type.equals(ExtendedGherkinTokenTypes.nodeType(NodeKind.DOC_STRING))) {
             return new ExtendedGherkinDocStringElement(node);
         }
-        if (type == ExtendedGherkinTokenTypes.nodeType(NodeKind.STEP)) {
+        if (type.equals(ExtendedGherkinTokenTypes.nodeType(NodeKind.STEP))) {
             return new ExtendedGherkinStepElement(node);
         }
-        if (type == ExtendedGherkinTokenTypes.nodeType(NodeKind.TAG)) {
+        if (type.equals(ExtendedGherkinTokenTypes.nodeType(NodeKind.TAG))) {
             return new ExtendedGherkinTagElement(node);
         }
         return new ExtendedGherkinElement(node);

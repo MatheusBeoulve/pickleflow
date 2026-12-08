@@ -10,6 +10,7 @@ import org.jetbrains.annotations.NotNull;
 /**
  * PSI element wrapping a {@code TAG} node so {@code @Meta} tags resolve to their declaring annotation types.
  */
+@SuppressWarnings("serial") // ExtendedGherkinElement is Serializable without serialVersionUID
 public final class ExtendedGherkinTagElement extends ExtendedGherkinElement implements ContributedReferenceHost {
 
     public ExtendedGherkinTagElement(@NotNull ASTNode node) {

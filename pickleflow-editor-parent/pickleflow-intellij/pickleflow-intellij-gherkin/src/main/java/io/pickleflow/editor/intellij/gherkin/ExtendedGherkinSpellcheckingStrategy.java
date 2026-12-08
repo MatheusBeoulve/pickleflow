@@ -56,10 +56,10 @@ public final class ExtendedGherkinSpellcheckingStrategy extends SpellcheckingStr
             return EMPTY_TOKENIZER;
         }
         IElementType type = element.getNode().getElementType();
-        if (type == ExtendedGherkinTokenTypes.tokenType(TokenKind.NAME)
-                || type == ExtendedGherkinTokenTypes.tokenType(TokenKind.TEXT)
-                || type == ExtendedGherkinTokenTypes.tokenType(TokenKind.STEP_TEXT)
-                || type == ExtendedGherkinTokenTypes.tokenType(TokenKind.COMMENT)) {
+        if (type.equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.NAME))
+                || type.equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.TEXT))
+                || type.equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.STEP_TEXT))
+                || type.equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.COMMENT))) {
             return PROSE_TOKENIZER;
         }
         return EMPTY_TOKENIZER;

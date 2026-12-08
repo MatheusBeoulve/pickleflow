@@ -13,6 +13,7 @@ import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.util.PsiTreeUtil;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFileType;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
+import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinTokenTypes;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
 import io.pickleflow.gherkin.model.step.StepMatcher;
@@ -69,8 +70,7 @@ final class JavaGlueUsages {
             ExtendedGherkinLanguageService.ResolvedAnalysis analysis =
                     ExtendedGherkinLanguageService.getInstance(project).analyze(file);
             for (ExtendedGherkinTagElement tag : PsiTreeUtil.findChildrenOfType(file, ExtendedGherkinTagElement.class)) {
-                var tagToken = tag.getNode().findChildByType(
-                        io.pickleflow.editor.intellij.gherkin.ExtendedGherkinTokenTypes.tokenType(TokenKind.TAG));
+                var tagToken = tag.getNode().findChildByType(ExtendedGherkinTokenTypes.tokenType(TokenKind.TAG));
                 if (tagToken == null || tagToken.getTextLength() <= 1) {
                     continue;
                 }

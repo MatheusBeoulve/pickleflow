@@ -20,7 +20,6 @@ import io.pickleflow.editor.intellij.gherkin.settings.ExtendedGherkinSettings;
 import io.pickleflow.editor.intellij.gherkin.settings.TagPolicy;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;

@@ -23,7 +23,6 @@ import com.intellij.psi.search.searches.AnnotatedElementsSearch;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinStepCreator;
 import io.pickleflow.gherkin.model.DataTable;
 import io.pickleflow.gherkin.model.DocString;
-import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.syntax.StepSnippets;
 import io.pickleflow.glue.annotation.api.Given;
 import io.pickleflow.glue.annotation.api.Step;
@@ -69,7 +68,7 @@ public final class JavaStepCreator implements GherkinStepCreator {
                                                        @NotNull StepSnippets.Skeleton skeleton) {
         PsiClass existing = findTargetClass(project, featureFile);
         return WriteCommandAction.writeCommandAction(project).withName("Create Step Definition").compute(() -> {
-            PsiClass target = existing != null ? existing : createGlueClass(project, featureFile);
+            PsiClass target = existing != null ? existing : createGlueClass(featureFile);
             if (target == null) {
                 return null;
             }
@@ -123,7 +122,7 @@ public final class JavaStepCreator implements GherkinStepCreator {
         return fallback;
     }
 
-    private static @Nullable PsiClass createGlueClass(Project project, PsiFile featureFile) {
+    private static @Nullable PsiClass createGlueClass(PsiFile featureFile) {
         PsiDirectory dir = featureFile.getOriginalFile().getContainingDirectory();
         if (dir == null) {
             return null;

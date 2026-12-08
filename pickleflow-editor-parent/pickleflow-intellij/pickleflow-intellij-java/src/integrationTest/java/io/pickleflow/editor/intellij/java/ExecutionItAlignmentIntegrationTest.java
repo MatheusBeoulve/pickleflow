@@ -84,7 +84,7 @@ public class ExecutionItAlignmentIntegrationTest extends LightJavaCodeInsightFix
                 return;
             }
             int idx = 0;
-            for (String entry : rawJars.split(Pattern.quote(File.pathSeparator))) {
+            for (String entry : rawJars.split(Pattern.quote(File.pathSeparator), -1)) {
                 if (entry.isBlank()) {
                     continue;
                 }
@@ -92,7 +92,7 @@ public class ExecutionItAlignmentIntegrationTest extends LightJavaCodeInsightFix
                 if (Files.isRegularFile(jar)) {
                     PsiTestUtil.addLibrary(
                             model,
-                            "pickleflow-api-" + (idx++),
+                            "pickleflow-api-" + idx++,
                             jar.getParent().toString(),
                             jar.getFileName().toString());
                 }
@@ -208,6 +208,7 @@ public class ExecutionItAlignmentIntegrationTest extends LightJavaCodeInsightFix
         }
     }
 
+    @SuppressWarnings("unchecked") // enableInspections(Class...) creates a generic varargs array
     private void enableJsonInspectionIfPresent() {
         try {
             Class<?> inspectionClass = Class.forName("com.intellij.json.codeinsight.JsonStandardComplianceInspection");

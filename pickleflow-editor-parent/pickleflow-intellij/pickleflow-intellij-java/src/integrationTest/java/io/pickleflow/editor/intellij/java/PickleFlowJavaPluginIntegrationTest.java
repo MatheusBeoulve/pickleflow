@@ -6,6 +6,7 @@ import com.intellij.ide.plugins.IdeaPluginDescriptor;
 import com.intellij.ide.plugins.PluginManagerCore;
 import com.intellij.lang.annotation.HighlightSeverity;
 import com.intellij.openapi.extensions.PluginId;
+import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
@@ -20,6 +21,7 @@ import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 
+import java.lang.reflect.Proxy;
 import java.util.List;
 
 /**
@@ -184,23 +186,23 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
                 """);
         List<HighlightInfo> issueHighlights = myFixture.doHighlighting();
         assertTrue(issueHighlights.stream().anyMatch(h ->
-                h.getSeverity() == HighlightSeverity.ERROR
+                HighlightSeverity.ERROR.equals(h.getSeverity())
                         && h.getDescription() != null
                         && h.getDescription().contains("missing required attribute 'max'")));
         assertTrue(issueHighlights.stream().anyMatch(h ->
-                h.getSeverity() == HighlightSeverity.WARNING
+                HighlightSeverity.WARNING.equals(h.getSeverity())
                         && h.getDescription() != null
                         && h.getDescription().contains("@LegacyTag is deprecated")));
         assertTrue(issueHighlights.stream().anyMatch(h ->
-                h.getSeverity() == HighlightSeverity.WARNING
+                HighlightSeverity.WARNING.equals(h.getSeverity())
                         && h.getDescription() != null
                         && h.getDescription().contains("deprecated")));
         assertTrue(issueHighlights.stream().anyMatch(h ->
-                h.getSeverity() == HighlightSeverity.WARNING
+                HighlightSeverity.WARNING.equals(h.getSeverity())
                         && h.getDescription() != null
                         && h.getDescription().contains("has no Examples")));
         assertTrue(issueHighlights.stream().anyMatch(h ->
-                h.getSeverity() == HighlightSeverity.WARNING
+                HighlightSeverity.WARNING.equals(h.getSeverity())
                         && h.getDescription() != null
                         && h.getDescription().contains("No step definition matches 'missing step'")));
 
@@ -276,12 +278,12 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
                     Given a stocked item SKU-1
                 """);
         assertTrue(myFixture.doHighlighting().stream().anyMatch(h ->
-                h.getSeverity() == HighlightSeverity.ERROR
+                HighlightSeverity.ERROR.equals(h.getSeverity())
                         && h.getDescription() != null
                         && h.getDescription().contains("aliases of each other")));
 
         // Cross-module and package @Glue visibility check + private @Meta filtering
-        com.intellij.psi.JavaPsiFacade facade = com.intellij.psi.JavaPsiFacade.getInstance(getProject());
+        JavaPsiFacade facade = JavaPsiFacade.getInstance(getProject());
         assertNotNull(facade);
         PsiClass hiddenExternal = myFixture.addClass("""
                 package other;
@@ -322,8 +324,9 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
                 @Glue(visibility = Glue.Visibility.PROJECT)
                 public class PkgProjectOverrideGlue {}
                 """);
+        @SuppressWarnings("ReferenceEquality") // dynamic proxy equals() intentionally checks identity
         com.intellij.openapi.module.Module otherModule =
-                (com.intellij.openapi.module.Module) java.lang.reflect.Proxy.newProxyInstance(
+                (com.intellij.openapi.module.Module) Proxy.newProxyInstance(
                         com.intellij.openapi.module.Module.class.getClassLoader(),
                         new Class<?>[]{com.intellij.openapi.module.Module.class},
                         (proxy, method, args) -> {
@@ -484,13 +487,13 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
         // the definitions exist but do not reach pkgB: said so, with why, rather than "no step definition"
         assertTrue("Expected out-of-reach warning for 'only in pkgA', got: " + pkgBHighlights,
                 pkgBHighlights.stream().anyMatch(h ->
-                h.getSeverity() == HighlightSeverity.WARNING
+                HighlightSeverity.WARNING.equals(h.getSeverity())
                         && h.getDescription() != null
                         && h.getDescription().contains("does not reach this feature: PkgAGlue.onlyA is PACKAGE glue "
                         + "in package pkgA")));
         assertTrue("Expected out-of-reach warning for 'hidden package default step', got: " + pkgBHighlights,
                 pkgBHighlights.stream().anyMatch(h ->
-                h.getSeverity() == HighlightSeverity.WARNING
+                HighlightSeverity.WARNING.equals(h.getSeverity())
                         && h.getDescription() != null
                         && h.getDescription().contains("does not reach this feature: PkgScoped.hiddenPkg is PACKAGE "
                         + "glue in package pkgpkg")));

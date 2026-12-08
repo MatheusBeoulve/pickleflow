@@ -23,6 +23,7 @@ import java.util.List;
  * PSI element for {@code DOC_STRING} nodes, acting as a {@link PsiLanguageInjectionHost} backed by
  * {@link DocStringInjection}.
  */
+@SuppressWarnings("serial") // ExtendedGherkinElement is Serializable without serialVersionUID
 public final class ExtendedGherkinDocStringElement extends ExtendedGherkinElement implements PsiLanguageInjectionHost {
 
     public ExtendedGherkinDocStringElement(@NotNull ASTNode node) {
@@ -57,7 +58,8 @@ public final class ExtendedGherkinDocStringElement extends ExtendedGherkinElemen
         if (injection != null && injection.contentType() != null) {
             return injection.contentType().strip();
         }
-        ASTNode contentTypeNode = getNode().findChildByType(ExtendedGherkinTokenTypes.tokenType(TokenKind.DOCSTRING_CONTENT_TYPE));
+        ASTNode contentTypeNode = getNode().findChildByType(
+                ExtendedGherkinTokenTypes.tokenType(TokenKind.DOCSTRING_CONTENT_TYPE));
         return contentTypeNode != null ? contentTypeNode.getText().strip() : "";
     }
 

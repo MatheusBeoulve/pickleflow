@@ -282,7 +282,7 @@ public final class ExtendedGherkinDocStringInjector implements MultiHostInjector
             }
         }
         for (Language candidate : Language.getRegisteredLanguages()) {
-            if (candidate != Language.ANY && candidate.getID().equalsIgnoreCase(raw)) {
+            if (!Language.ANY.equals(candidate) && candidate.getID().equalsIgnoreCase(raw)) {
                 return candidate;
             }
         }

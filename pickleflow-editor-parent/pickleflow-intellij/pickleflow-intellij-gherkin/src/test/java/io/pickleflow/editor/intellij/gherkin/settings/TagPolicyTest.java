@@ -2,6 +2,7 @@ package io.pickleflow.editor.intellij.gherkin.settings;
 
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.util.Properties;
@@ -42,7 +43,7 @@ class TagPolicyTest {
         assertThat(error.strictTagsSeverity()).isEqualTo(Diagnostic.Severity.ERROR);
     }
 
-    private static Properties properties(String strict, String allowFlags) {
+    private static Properties properties(@Nullable String strict, @Nullable String allowFlags) {
         Properties properties = new Properties();
         if (strict != null) {
             properties.setProperty(TagPolicy.STRICT_KEY, strict);

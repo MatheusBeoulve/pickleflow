@@ -12,7 +12,7 @@ class JavaPsiGlueUnitTest {
     void coercesPrimitiveAndListAttributeValuesSafely() {
         assertThat(JavaPsiAnnotationHelper.stringOrEmpty("hello")).isEqualTo("hello");
         assertThat(JavaPsiAnnotationHelper.stringOrEmpty(42)).isEmpty();
-        assertThat(JavaPsiAnnotationHelper.asBoolean(Boolean.TRUE, false)).isTrue();
+        assertThat(JavaPsiAnnotationHelper.asBoolean(true, false)).isTrue();
         assertThat(JavaPsiAnnotationHelper.asBoolean("nope", true)).isTrue();
         assertThat(JavaPsiAnnotationHelper.asInt(7, 0)).isEqualTo(7);
         assertThat(JavaPsiAnnotationHelper.asInt(null, 3)).isEqualTo(3);

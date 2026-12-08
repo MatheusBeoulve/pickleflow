@@ -48,8 +48,11 @@ public final class JavaStepKindFixer implements GherkinStepKindFixer {
                 fixes.add(JavaStepAnyKeywordFix.replaceWithStep(annotation));
             } else if (name.equals(JavaPsiStepReader.STEP)) {
                 addRemoveKind(annotation, stepType, eval, fixes);
-            } else if (name.equals(JavaPsiStepReader.STEP_LIST)
-                    && annotation.findDeclaredAttributeValue("value") instanceof PsiAnnotationMemberValue value) {
+            } else if (name.equals(JavaPsiStepReader.STEP_LIST)) {
+                PsiAnnotationMemberValue value = annotation.findDeclaredAttributeValue("value");
+                if (value == null) {
+                    continue;
+                }
                 PsiAnnotationMemberValue[] items = value instanceof PsiArrayInitializerMemberValue array
                         ? array.getInitializers() : new PsiAnnotationMemberValue[] {value};
                 for (PsiAnnotationMemberValue item : items) {

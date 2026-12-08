@@ -34,7 +34,9 @@ final class PickleFlowApiStubs {
                     String value() default "";
                     String[] aliases() default {};
                     String description() default "";
-                    MetaTarget[] targets() default {MetaTarget.FEATURE, MetaTarget.RULE, MetaTarget.SCENARIO, MetaTarget.EXAMPLES};
+                    MetaTarget[] targets() default {
+                        MetaTarget.FEATURE, MetaTarget.RULE, MetaTarget.SCENARIO, MetaTarget.EXAMPLES
+                    };
                     MetaTarget[] required() default {};
                     boolean repeatable() default false;
                     String deprecatedReason() default "";

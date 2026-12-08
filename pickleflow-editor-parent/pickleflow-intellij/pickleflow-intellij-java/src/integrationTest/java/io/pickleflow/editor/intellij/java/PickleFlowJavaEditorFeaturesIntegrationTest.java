@@ -21,7 +21,6 @@ import com.intellij.util.ui.UIUtil;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocumentationProvider;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.gherkin.syntax.StepSnippets;
-
 import org.jetbrains.annotations.NotNull;
 
 import javax.swing.JComponent;
@@ -131,7 +130,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 warnings.stream().map(HighlightInfo::getDescription).toList());
         assertTrue("a warning, not an error",
                 myFixture.doHighlighting(HighlightSeverity.ERROR).stream()
-                        .noneMatch(info -> info.getSeverity() == HighlightSeverity.ERROR));
+                        .noneMatch(info -> HighlightSeverity.ERROR.equals(info.getSeverity())));
 
         myFixture.getEditor().getCaretModel().moveToOffset(warnings.get(0).getStartOffset());
         myFixture.launchAction(myFixture.findSingleIntention("Change @Given to @Step to match steps under any keyword"));
@@ -204,7 +203,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 }
                 """);
         List<String> errors = myFixture.doHighlighting(HighlightSeverity.ERROR).stream()
-                .filter(info -> info.getSeverity() == HighlightSeverity.ERROR)
+                .filter(info -> HighlightSeverity.ERROR.equals(info.getSeverity()))
                 .map(HighlightInfo::getDescription)
                 .filter(description -> description.startsWith("The example")).toList();
         assertEquals("only the example its regexps do not match",
@@ -377,6 +376,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
 
         JBPopup popup = shown.get(0);
         try {
+            @SuppressWarnings("unchecked") // UIUtil.findComponentOfType takes raw Class<JList>
             JList<Object> list = UIUtil.findComponentOfType(popup.getContent(), JList.class);
             assertNotNull("Target popup has no list", list);
             List<String> rows = new ArrayList<>();
@@ -441,11 +441,11 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 """);
 
         List<HighlightInfo> highlights = myFixture.doHighlighting();
-        assertTrue(highlights.stream().anyMatch(h -> h.getSeverity() == HighlightSeverity.ERROR
+        assertTrue(highlights.stream().anyMatch(h -> HighlightSeverity.ERROR.equals(h.getSeverity())
                 && h.getDescription() != null && h.getDescription().contains("Unknown parameter type")));
-        assertTrue(highlights.stream().anyMatch(h -> h.getSeverity() == HighlightSeverity.ERROR
+        assertTrue(highlights.stream().anyMatch(h -> HighlightSeverity.ERROR.equals(h.getSeverity())
                 && h.getDescription() != null && h.getDescription().contains("Pattern captures 1 argument")));
-        assertTrue(highlights.stream().anyMatch(h -> h.getSeverity() == HighlightSeverity.WARNING
+        assertTrue(highlights.stream().anyMatch(h -> HighlightSeverity.WARNING.equals(h.getSeverity())
                 && h.getDescription() != null && h.getDescription().contains("No @Meta annotation declares @MissingTag")));
     }
 
@@ -552,7 +552,8 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 """);
         String text = myFixture.getEditor().getDocument().getText();
         List<String> highlighted = myFixture.doHighlighting().stream()
-                .filter(h -> h.getSeverity() == HighlightSeverity.INFORMATION && h.forcedTextAttributesKey != null)
+                .filter(h -> HighlightSeverity.INFORMATION.equals(h.getSeverity())
+                        && h.forcedTextAttributesKey != null)
                 .map(h -> text.substring(h.getStartOffset(), h.getEndOffset()))
                 .toList();
         assertTrue("highlighted: " + highlighted, highlighted.contains("{int}"));

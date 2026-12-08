@@ -64,7 +64,7 @@ final class ExtendedGherkinPresentation implements ItemPresentation {
 
     private static @Nullable String containerName(ASTNode node) {
         for (NodeKind kind : CONTAINERS) {
-            if (node.getElementType() == ExtendedGherkinTokenTypes.nodeType(kind)) {
+            if (ExtendedGherkinTokenTypes.nodeType(kind).equals(node.getElementType())) {
                 ASTNode name = node.findChildByType(ExtendedGherkinTokenTypes.tokenType(TokenKind.NAME));
                 if (name != null && !name.getText().isBlank()) {
                     return name.getText().strip();

@@ -55,6 +55,7 @@ public final class ExtendedGherkinDocumentationProvider extends AbstractDocument
     }
 
     /** A part of a step's text, such as a value, at {@code offset} in its leaf. */
+    @SuppressWarnings("serial") // FakePsiElement is Serializable and wraps a live PSI leaf
     static final class StepPart extends FakePsiElement {
 
         private final PsiElement leaf;

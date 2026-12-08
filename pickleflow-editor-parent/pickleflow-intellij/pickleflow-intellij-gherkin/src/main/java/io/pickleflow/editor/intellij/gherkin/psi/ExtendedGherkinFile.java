@@ -10,6 +10,7 @@ import org.jetbrains.annotations.NotNull;
 /**
  * PSI file backing {@code .feature} documents.
  */
+@SuppressWarnings("serial") // IntelliJ PsiFileBase is Serializable without serialVersionUID
 public final class ExtendedGherkinFile extends PsiFileBase {
 
     public ExtendedGherkinFile(@NotNull FileViewProvider viewProvider) {

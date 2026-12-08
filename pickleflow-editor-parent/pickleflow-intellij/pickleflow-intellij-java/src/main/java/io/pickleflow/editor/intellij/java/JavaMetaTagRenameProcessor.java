@@ -3,6 +3,7 @@ package io.pickleflow.editor.intellij.java;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiDocumentManager;
@@ -113,7 +114,7 @@ public final class JavaMetaTagRenameProcessor extends RenamePsiElementProcessor 
         if (meta == null) {
             return null;
         }
-        var eval = com.intellij.psi.JavaPsiFacade.getInstance(psiClass.getProject()).getConstantEvaluationHelper();
+        var eval = JavaPsiFacade.getInstance(psiClass.getProject()).getConstantEvaluationHelper();
         Object raw = JavaPsiAnnotationHelper.readAnnotationAttributes(meta, eval).get("value");
         return raw instanceof String s ? s.strip() : null;
     }

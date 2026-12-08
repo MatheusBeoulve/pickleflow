@@ -10,6 +10,7 @@ import org.jetbrains.annotations.NotNull;
 /**
  * PSI element wrapping a {@code STEP} node so step definitions and outline parameters resolve via references.
  */
+@SuppressWarnings("serial") // ExtendedGherkinElement is Serializable without serialVersionUID
 public final class ExtendedGherkinStepElement extends ExtendedGherkinElement implements ContributedReferenceHost {
 
     public ExtendedGherkinStepElement(@NotNull ASTNode node) {

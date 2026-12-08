@@ -3,6 +3,7 @@ package io.pickleflow.editor.intellij.gherkin;
 import com.intellij.codeInsight.daemon.impl.HighlightInfo;
 import com.intellij.lang.annotation.HighlightSeverity;
 import com.intellij.openapi.application.WriteAction;
+import com.intellij.openapi.options.Configurable;
 import com.intellij.openapi.vfs.VfsUtil;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
@@ -122,7 +123,7 @@ public class ExtendedGherkinTagPolicyIntegrationTest extends BasePlatformTestCas
     }
 
     public void testTheSettingsPageIsRegistered() {
-        assertTrue(com.intellij.openapi.options.Configurable.PROJECT_CONFIGURABLE.getExtensions(getProject()).stream()
+        assertTrue(Configurable.PROJECT_CONFIGURABLE.getExtensions(getProject()).stream()
                 .anyMatch(ep -> "io.pickleflow.intellij.gherkin.settings".equals(ep.id)
                         && "language".equals(ep.parentId)));
     }
@@ -143,7 +144,7 @@ public class ExtendedGherkinTagPolicyIntegrationTest extends BasePlatformTestCas
     }
 
     private static String severity(HighlightInfo info) {
-        return info.getSeverity() == HighlightSeverity.ERROR ? "ERROR"
-                : info.getSeverity() == HighlightSeverity.WARNING ? "WARNING" : info.getSeverity().getName();
+        return HighlightSeverity.ERROR.equals(info.getSeverity()) ? "ERROR"
+                : HighlightSeverity.WARNING.equals(info.getSeverity()) ? "WARNING" : info.getSeverity().getName();
     }
 }
