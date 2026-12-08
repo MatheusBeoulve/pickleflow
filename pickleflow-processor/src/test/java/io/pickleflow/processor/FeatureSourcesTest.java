@@ -76,7 +76,7 @@ class FeatureSourcesTest {
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
-                .contains("features/shop:6", "no step definition matches 'an unknown step'");
+                .contains("features/shop:6", "No step definition matches 'an unknown step'");
         assertThat(compilation.specification()).startsWith(SpecificationWriter.PACKAGE + ".");
         assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).as("its unknown step is pending")
                 .isEqualTo(Status.PENDING);
@@ -97,8 +97,8 @@ class FeatureSourcesTest {
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
-                .contains("features/shop:3", "step 'a step' is a When step, but matches only 'a step', a step "
-                        + "definition for Given steps; it runs with it");
+                .contains("features/shop:3", "Step 'a step' is for Given steps, but is used as a When step; it runs "
+                        + "with it");
         assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("step");
     }

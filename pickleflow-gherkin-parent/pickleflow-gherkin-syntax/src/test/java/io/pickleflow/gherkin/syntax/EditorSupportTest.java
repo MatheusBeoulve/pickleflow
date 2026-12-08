@@ -1381,6 +1381,39 @@ class EditorSupportTest {
         }
 
         @Test
+        void anOutlineRowAnotherDefinitionMatchesIsNoRejectedValue() {
+            GherkinLanguage language = skuLanguage.toBuilder()
+                    .stepTypes(List.of(
+                            StepType.of("add", StepType.Kind.WHEN, "I add {int} of {sku} to the cart"),
+                            StepType.of("gift", StepType.Kind.WHEN, "I add {int} of gift cards to the cart")))
+                    .build();
+            String source = """
+                    Feature: F
+                      Scenario Outline: S
+                        When I add 2 of <sku> to the cart
+
+                        Examples:
+                          | sku        |
+                          | ABC-1234   |
+                          | gift cards |
+                    """;
+
+            assertThat(language.diagnostics(language.parse(source))).isEmpty();
+        }
+
+        @Test
+        void aNearMissWhoseWhereLeavesOutTheScenarioIsNone() {
+            GherkinLanguage language = skuLanguage.toBuilder()
+                    .stepTypes(List.of(StepType.of("add", StepType.Kind.WHEN, "I add {int} of {sku} to the cart")
+                            .withWhere("@web")))
+                    .build();
+            String source = "Feature: F\n  Scenario: S\n    When I add 2 of ab-12 to the cart\n";
+
+            assertThat(language.diagnostics(language.parse(source))).extracting(Diagnostic::problem)
+                    .containsExactly(Problem.STEP_UNIMPLEMENTED);
+        }
+
+        @Test
         void hoveringAStepsValueShowsWhatItsParameterTypeAccepts() {
             String source = "Feature: F\n  Scenario: S\n    When I add 2 of ABC-1234 to the cart\n";
             SyntaxTree tree = skuLanguage.parse(source);
@@ -1389,7 +1422,9 @@ class EditorSupportTest {
             assertThat(hover.kind()).isEqualTo(Hovers.Kind.PARAMETER);
             assertThat(hover.signature()).isEqualTo("{sku}: {sku}");
             assertThat(hover.description())
-                    .isEqualTo("a stock keeping unit\n\nMatches [A-Z]{3}-\\d{4}, such as AAA-1111");
+                    .isEqualTo("a stock keeping unit\n\nMatches [A-Z]{3}-\\d{4}, such as AAA-1111"
+                            + "\n\nIn step WHEN: I add {int} of {sku} to the cart\n\nParameters: {int}: int = 2, {sku}: Sku"
+                            + " = ABC-1234");
             assertThat(source.substring(hover.offset(), hover.end())).isEqualTo("ABC-1234");
             assertThat(skuLanguage.hover(tree, source.indexOf("cart")).orElseThrow().kind())
                     .as("elsewhere on the step, the step's hover").isEqualTo(Hovers.Kind.STEP);

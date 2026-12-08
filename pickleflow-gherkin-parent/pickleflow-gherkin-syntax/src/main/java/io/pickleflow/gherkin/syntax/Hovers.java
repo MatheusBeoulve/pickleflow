@@ -415,12 +415,12 @@ public final class Hovers {
         }
         StepMatcher.Match match = matchOpt.get();
         StepType stepType = match.stepType();
-        Optional<Hover> value = valueOfStepAt(language, match, cursor);
+        String signature = stepSignature(stepType);
+        String description = stepDescription(stepType, match, tree.text());
+        Optional<Hover> value = valueOfStepAt(language, match, cursor, signature, description);
         if (value.isPresent()) {
             return value;
         }
-        String signature = stepSignature(stepType);
-        String description = stepDescription(stepType, match, tree.text());
         return Optional.of(new Hover(
                 Kind.STEP,
                 stepType.pattern(),
@@ -433,9 +433,11 @@ public final class Hovers {
 
     /**
      * The hover on a step's value under {@code cursor}: its parameter type, the regular expressions that type accepts,
-     * its description, and a sample, so the value's format is known before it is wrong.
+     * its description, and a sample, so the value's format is known before it is wrong; then the step's own
+     * {@code stepSignature} and {@code stepDescription}, which hovering the value does not hide.
      */
-    private static Optional<Hover> valueOfStepAt(GherkinLanguage language, StepMatcher.Match match, int cursor) {
+    private static Optional<Hover> valueOfStepAt(GherkinLanguage language, StepMatcher.Match match, int cursor,
+                                                 String stepSignature, String stepDescription) {
         if (match.stepType().patternKind() != StepType.PatternKind.EXPRESSION) {
             return Optional.empty();
         }
@@ -466,6 +468,10 @@ public final class Hovers {
                 String sample = StepTemplates.sample(parameterType);
                 if (sample != null) {
                     description.append(", such as ").append(sample);
+                }
+                description.append("\n\nIn step ").append(stepSignature);
+                if (!stepDescription.isEmpty()) {
+                    description.append("\n\n").append(stepDescription);
                 }
                 return Optional.of(new Hover(Kind.PARAMETER, parameterType.placeholder(),
                         arguments.get(i).name() + ": " + parameterType.placeholder(), description.toString(), "",

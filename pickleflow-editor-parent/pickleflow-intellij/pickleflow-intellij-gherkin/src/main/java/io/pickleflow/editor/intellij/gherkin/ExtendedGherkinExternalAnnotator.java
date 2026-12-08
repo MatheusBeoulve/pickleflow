@@ -96,14 +96,27 @@ public final class ExtendedGherkinExternalAnnotator
         List<Diagnostic> diagnostics = language.diagnostics(tree);
         UnavailableGlue unavailable = analysis.unavailable();
         List<DiagnosticEntry> entries = new ArrayList<>(diagnostics.size());
-        for (Diagnostic diagnostic : diagnostics) {
+        Set<Integer> explainedSteps = new HashSet<>();
+        for (Diagnostic found : diagnostics) {
+            Diagnostic diagnostic = found;
             boolean unimplemented = diagnostic.problem() == Problem.STEP_UNIMPLEMENTED;
-            GherkinGlueUnavailability unavailability = unimplemented
+            boolean invalidValue = diagnostic.problem() == Problem.STEP_ARGUMENT_INVALID;
+            GherkinGlueUnavailability unavailability = unimplemented || invalidValue
                     ? unavailable.stepAt(tree, diagnostic.offset()).map(UnavailableGlue.StepMatch::unavailability)
                     .orElse(null)
                     : null;
-            // a definition that reaches the feature but cannot be used is fixed in the glue, not by another one
-            StepSnippets.Skeleton skeleton = unimplemented && (unavailability == null
+            if (invalidValue && unavailability != null) {
+                // a definition the step matches as written, which it cannot use, explains it better than one it nearly
+                // matches: told once per step, as when no definition nearly matches
+                SyntaxToken text = stepTextAt(tree, diagnostic.offset());
+                if (text == null || !explainedSteps.add(text.offset())) {
+                    continue;
+                }
+                diagnostic = Diagnostic.of(Problem.STEP_UNIMPLEMENTED, text.offset(), text.end(), "text", text.text());
+            }
+            // a definition that reaches the feature but cannot be used is fixed in the glue, not by another one; a
+            // step nearly matching one may still be meant as a new step
+            StepSnippets.Skeleton skeleton = (unimplemented || invalidValue) && (unavailability == null
                     || unavailability.kind() == GherkinGlueUnavailability.Kind.OUT_OF_REACH)
                     ? language.stepSnippetAt(tree, diagnostic.offset()).orElse(null)
                     : null;
@@ -135,6 +148,17 @@ public final class ExtendedGherkinExternalAnnotator
         }
         return new AnnotationResult(tree.text(), highlights, List.copyOf(entries),
                 unavailableContentTypes(language, tree, unavailable), analysis.stepResolver());
+    }
+
+    /** The text of the step at {@code offset}, or {@code null}. */
+    private static @Nullable SyntaxToken stepTextAt(SyntaxTree tree, int offset) {
+        SyntaxNode step = null;
+        for (SyntaxNode node : tree.nodesAt(offset)) {
+            if (node.kind() == NodeKind.STEP) {
+                step = node;
+            }
+        }
+        return step != null ? step.token(TokenKind.STEP_TEXT) : null;
     }
 
     private static List<SyntaxNode> steps(SyntaxNode node, List<SyntaxNode> found) {

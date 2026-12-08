@@ -25,6 +25,8 @@ import io.pickleflow.gherkin.model.tag.MetaTagException;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagValues;
+import io.pickleflow.gherkin.syntax.Problem;
+import io.pickleflow.gherkin.syntax.StepProblems;
 import io.pickleflow.platform.api.Action;
 import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.Constraint;
@@ -58,6 +60,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * Builds the execution tree of feature files from the glue of their compilation, as the runtime does when a run starts
@@ -550,7 +553,7 @@ public final class TreeBuilder {
             StepMatcher.Match match = match(step, keyword, target);
             Action action;
             if (match == null) {
-                String message = unmatched(step);
+                String message = unmatched(step, target);
                 action = lifetime -> {
                     throw new PendingException(message);
                 };
@@ -584,30 +587,18 @@ public final class TreeBuilder {
          */
         private StepMatcher.@Nullable Match match(StepNode step, @Nullable StepKeyword keyword, QueryTarget target) {
             StepMatcher matcher = matcher(featurePackage);
-            List<StepMatcher.Match> all = matcher.match(keyword, step.text(), 0);
-            List<StepMatcher.Match> matches = reaching(all, target);
-            // a step no definition for its keyword matches runs with one for another keyword, with a warning
-            boolean otherKeyword = false;
-            if (matches.isEmpty() && keyword != null) {
-                List<StepMatcher.Match> anyKeyword = matcher.match(null, step.text(), 0);
-                List<StepMatcher.Match> reachingAny = reaching(anyKeyword, target);
-                if (!reachingAny.isEmpty()) {
-                    all = anyKeyword;
-                    matches = reachingAny;
-                    otherKeyword = true;
-                } else if (all.isEmpty()) {
-                    all = anyKeyword;
+            StepMatcher.Resolution resolution = matcher.resolve(keyword, step.text(), 0, false, applies(target));
+            List<StepMatcher.Match> matches = resolution.matches();
+            if (matches.isEmpty()) {
+                if (!matcher.match(null, step.text(), 0).isEmpty()) {
+                    warnings.add(path + ":" + step.line() + ": step '" + step.text() + "' matches only step "
+                            + "definitions whose @Where or tags leave out its scenario; it runs as pending");
+                } else if (!checked) {
+                    warnings.add(path + ":" + step.line() + ": " + unmatched(step, target) + "; it runs as pending");
                 }
+                return null;
             }
-            if (all.isEmpty() && !checked) {
-                String why = unmatched(step);
-                warnings.add(path + ":" + step.line() + ": " + Character.toLowerCase(why.charAt(0)) + why.substring(1)
-                        + "; it runs as pending");
-            }
-            if (matches.isEmpty() && !all.isEmpty()) {
-                warnings.add(path + ":" + step.line() + ": step '" + step.text() + "' matches only step definitions "
-                        + "whose @Where or tags leave out its scenario; it runs as pending");
-            }
+            StepMatcher.Match match = matches.get(0);
             if (matches.size() > 1) {
                 StepType.Argument found = step.dataTable() != null ? StepType.Argument.DATA_TABLE
                         : step.docString() != null ? StepType.Argument.DOC_STRING : StepType.Argument.NONE;
@@ -622,56 +613,36 @@ public final class TreeBuilder {
                             .map(candidate -> candidate.stepType().pattern()).toList()));
                     return null;
                 }
-                return otherKeyword(step, keyword, taking.get(0), otherKeyword);
+                match = taking.get(0);
             }
-            return matches.isEmpty() ? null : otherKeyword(step, keyword, matches.get(0), otherKeyword);
-        }
-
-        /** The definitions of {@code candidates} whose {@code @Where} and tags take {@code target}. */
-        private List<StepMatcher.Match> reaching(List<StepMatcher.Match> candidates, QueryTarget target) {
-            List<StepMatcher.Match> kept = new ArrayList<>();
-            for (StepMatcher.Match candidate : candidates) {
-                StepDefinition definition = Objects.requireNonNull(byId.get(candidate.stepType().id()));
-                if (matches(definition.filter(), target)) {
-                    kept.add(candidate);
-                }
-            }
-            return kept;
-        }
-
-        /**
-         * Why {@code step} matches no definition: the values that the parameter types of a definition it nearly matches
-         * reject, or that none matches.
-         */
-        private String unmatched(StepNode step) {
-            List<StepMatcher.NearMiss> nearMisses = matcher(featurePackage).nearMisses(step.text(), 0);
-            if (nearMisses.isEmpty()) {
-                return "No step definition matches '" + step.text() + "'";
-            }
-            List<String> rejected = new ArrayList<>();
-            for (StepMatcher.Rejected value : nearMisses.get(0).rejected()) {
-                rejected.add("'" + value.value() + "' is not a " + value.parameterType().placeholder()
-                        + ", which matches " + String.join(" or ", value.parameterType().regexps()));
-            }
-            return "Step '" + step.text() + "' matches no step definition, but nearly matches '"
-                    + nearMisses.get(0).stepType().pattern() + "': " + String.join("; ", rejected);
-        }
-
-        /** {@code match}, warning, when it is for another keyword than the step's, that the step runs with it. */
-        private StepMatcher.Match otherKeyword(StepNode step, @Nullable StepKeyword keyword, StepMatcher.Match match,
-                                               boolean otherKeyword) {
-            if (otherKeyword && keyword != null && !checked) {
-                warnings.add(path + ":" + step.line() + ": step '" + step.text() + "' is a "
-                        + keywordName(keyword.name()) + " step, but matches only '"
-                        + match.stepType().pattern() + "', a step definition for "
-                        + keywordName(match.stepType().kind().name()) + " steps; it runs with it");
+            if (resolution.otherKeyword() && keyword != null && !checked) {
+                warnings.add(path + ":" + step.line() + ": " + Problem.STEP_KEYWORD_MISMATCH.message(
+                        StepProblems.keywordMismatch(step.text(), match.stepType(), keyword)) + "; it runs with it");
             }
             return match;
         }
 
-        /** {@code GIVEN} as {@code Given}. */
-        private static String keywordName(String name) {
-            return name.charAt(0) + name.substring(1).toLowerCase(Locale.ROOT);
+        /** Whether a step definition's {@code @Where} and tags take {@code target}. */
+        private Predicate<StepType> applies(QueryTarget target) {
+            return stepType -> matches(Objects.requireNonNull(byId.get(stepType.id())).filter(), target);
+        }
+
+        /**
+         * Why {@code step} matches no definition, worded as editors word it: the values that the parameter types of a
+         * definition it nearly matches reject, or that none matches.
+         */
+        private String unmatched(StepNode step, QueryTarget target) {
+            List<StepMatcher.NearMiss> nearMisses =
+                    matcher(featurePackage).nearMisses(step.text(), 0, applies(target));
+            if (nearMisses.isEmpty()) {
+                return Problem.STEP_UNIMPLEMENTED.message(Map.of("text", step.text()));
+            }
+            List<String> rejected = new ArrayList<>();
+            for (StepMatcher.Rejected value : nearMisses.get(0).rejected()) {
+                rejected.add(Problem.STEP_ARGUMENT_INVALID.message(
+                        StepProblems.invalidValue(step.text(), nearMisses.get(0).stepType(), value)));
+            }
+            return String.join("; ", rejected);
         }
 
         /** The table or DocString {@code step} passes {@code definition}, or {@code null} when incompatible. */

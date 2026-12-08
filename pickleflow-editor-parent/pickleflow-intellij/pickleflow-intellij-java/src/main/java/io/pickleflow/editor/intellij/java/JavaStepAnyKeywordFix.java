@@ -8,11 +8,17 @@ import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.project.Project;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
+import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
+import com.intellij.psi.PsiImportList;
+import com.intellij.psi.PsiImportStatement;
+import com.intellij.psi.PsiJavaCodeReferenceElement;
+import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.SmartPointerManager;
 import com.intellij.psi.SmartPsiElementPointer;
 import com.intellij.psi.codeStyle.JavaCodeStyleManager;
+import com.intellij.psi.util.PsiTreeUtil;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.glue.annotation.api.Step;
 import org.jetbrains.annotations.NotNull;
@@ -94,10 +100,33 @@ final class JavaStepAnyKeywordFix implements IntentionAction, PriorityAction {
             annotation.setDeclaredAttributeValue("kind", null);
             return;
         }
-        PsiAnnotation step = JavaPsiFacade.getElementFactory(annotation.getProject())
+        Project project = annotation.getProject();
+        String replacedName = annotation.getQualifiedName();
+        PsiFile file = annotation.getContainingFile();
+        PsiAnnotation step = JavaPsiFacade.getElementFactory(project)
                 .createAnnotationFromText("@" + STEP + annotation.getParameterList().getText(), annotation);
         PsiElement replaced = annotation.replace(step);
-        JavaCodeStyleManager.getInstance(annotation.getProject()).shortenClassReferences(replaced);
+        JavaCodeStyleManager.getInstance(project).shortenClassReferences(replaced);
+        if (replacedName != null && file instanceof PsiJavaFile javaFile) {
+            removeUnusedImport(javaFile, replacedName);
+        }
+    }
+
+    /** Removes the single-class import of {@code name} when nothing else in {@code file} refers to it any more. */
+    private static void removeUnusedImport(PsiJavaFile file, String name) {
+        PsiImportList imports = file.getImportList();
+        PsiImportStatement statement = imports != null ? imports.findSingleClassImportStatement(name) : null;
+        if (statement == null) {
+            return;
+        }
+        for (PsiJavaCodeReferenceElement reference
+                : PsiTreeUtil.findChildrenOfType(file, PsiJavaCodeReferenceElement.class)) {
+            if (!PsiTreeUtil.isAncestor(imports, reference, false)
+                    && reference.resolve() instanceof PsiClass referenced && name.equals(referenced.getQualifiedName())) {
+                return;
+            }
+        }
+        statement.delete();
     }
 
     @Override

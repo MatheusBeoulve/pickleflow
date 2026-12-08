@@ -312,30 +312,69 @@ class StepMatcherTest {
         String text = "I add 2 of ab-12 to the cart";
 
         assertThat(matcher.match(StepKeyword.WHEN, text, 4)).isEmpty();
-        assertThat(matcher.nearMisses(text, 4)).singleElement().satisfies(nearMiss -> {
+        assertThat(matcher.nearMisses(text, 4, StepMatcherTest::all)).singleElement().satisfies(nearMiss -> {
             assertThat(nearMiss.stepType().id()).isEqualTo("add");
             assertThat(nearMiss.rejected())
                     .extracting(StepMatcher.Rejected::name, StepMatcher.Rejected::parameterType,
                             StepMatcher.Rejected::value, StepMatcher.Rejected::text)
                     .containsExactly(tuple("{sku}", sku, "ab-12", new StepMatcher.Span(15, 20)));
         });
-        assertThat(matcher.nearMisses("I add many of ab-12 to the cart", 0)).singleElement()
+        assertThat(matcher.nearMisses("I add many of ab-12 to the cart", 0, StepMatcherTest::all)).singleElement()
                 .extracting(nearMiss -> nearMiss.rejected().size()).isEqualTo(2);
-        assertThat(matcher.nearMisses("I add 2 of ABC-1234 to the cart", 0))
+        assertThat(matcher.nearMisses("I add 2 of ABC-1234 to the cart", 0, StepMatcherTest::all))
                 .as("a step that matches is no near miss").isEmpty();
-        assertThat(matcher.nearMisses("I remove 2 of ABC-1234", 0)).as("other literal text").isEmpty();
-        assertThat(matcher.nearMisses("I add 2 of <sku> to the cart", 0))
+        assertThat(matcher.nearMisses("I remove 2 of ABC-1234", 0, StepMatcherTest::all)).as("other literal text").isEmpty();
+        assertThat(matcher.nearMisses("I add 2 of <sku> to the cart", 0, StepMatcherTest::all))
                 .as("an outline placeholder stands for any value").isEmpty();
-        assertThat(matcher.nearMisses("I add 2 of ${sku} to the cart", 0))
+        assertThat(matcher.nearMisses("I add 2 of ${sku} to the cart", 0, StepMatcherTest::all))
                 .as("a runtime placeholder stands for any value").isEmpty();
+    }
+
+    @Test
+    void aStepResolvesToTheDefinitionsForItsKeywordElseToThoseForAnother() {
+        StepType given = StepType.of("given", StepType.Kind.GIVEN, "the cart is empty");
+        StepType then = StepType.of("then", StepType.Kind.THEN, "the cart is empty");
+        StepMatcher matcher = StepMatcher.of(List.of(given, then), DEFAULTS);
+
+        StepMatcher.Resolution own = matcher.resolve(StepKeyword.THEN, "the cart is empty", 0, false, StepMatcherTest::all);
+        assertThat(own.matches()).extracting(match -> match.stepType().id()).containsExactly("then");
+        assertThat(own.otherKeyword()).isFalse();
+
+        StepMatcher.Resolution other = matcher.resolve(StepKeyword.THEN, "the cart is empty", 0, false,
+                stepType -> !stepType.id().equals("then"));
+        assertThat(other.matches()).as("its own left out where it is, it runs with another keyword's")
+                .extracting(match -> match.stepType().id()).containsExactly("given");
+        assertThat(other.otherKeyword()).isTrue();
+
+        StepMatcher.Resolution bullet = matcher.resolve(null, "the cart is empty", 0, false, StepMatcherTest::all);
+        assertThat(bullet.matches()).hasSize(2);
+        assertThat(bullet.otherKeyword()).as("a bullet step is under no keyword").isFalse();
+        assertThat(matcher.resolve(StepKeyword.WHEN, "the cart is full", 0, false, StepMatcherTest::all).matches()).isEmpty();
+    }
+
+    @Test
+    void nearMissesAndRejectedValuesKeepToTheDefinitionsThatApply() {
+        List<ParameterTypeSchema> types = new ArrayList<>(DEFAULTS);
+        types.add(new ParameterTypeSchema("{sku}", List.of("[A-Z]{3}-\\d{4}"), 0, "", "Sku", ""));
+        StepType add = StepType.of("add", StepType.Kind.WHEN, "I add {sku} to the cart");
+        StepMatcher matcher = StepMatcher.of(List.of(add), types);
+
+        assertThat(matcher.nearMisses("I add tea to the cart", 0, stepType -> false)).isEmpty();
+        assertThat(matcher.rejected(add, "I add tea to the cart", 6))
+                .extracting(StepMatcher.Rejected::value, StepMatcher.Rejected::text)
+                .containsExactly(tuple("tea", new StepMatcher.Span(12, 15)));
+        assertThat(matcher.rejected(add, "I add ABC-1234 to the cart", 0)).isEmpty();
+        assertThat(matcher.rejected(add, "I drop tea", 0)).as("other literal text").isEmpty();
+        assertThat(matcher.rejected(StepType.of("x", StepType.Kind.ANY, "I add {sku} to the cart and more"),
+                "I add tea to the cart", 0)).as("not one of its definitions").isEmpty();
     }
 
     @Test
     void aDefinitionNearlyMatchesOnlyWithEnoughLiteralTextAndNeverAsARegex() {
         StepMatcher matcher = StepMatcher.of(List.of(step("I {int}"), regex("^I add (\\d+)$")), DEFAULTS);
 
-        assertThat(matcher.nearMisses("I wonder", 0)).isEmpty();
-        assertThat(matcher.nearMisses("I add some", 0)).isEmpty();
+        assertThat(matcher.nearMisses("I wonder", 0, StepMatcherTest::all)).isEmpty();
+        assertThat(matcher.nearMisses("I add some", 0, StepMatcherTest::all)).isEmpty();
     }
 
     private static List<String> texts(StepType stepType, List<ParameterTypeSchema> parameterTypes, String text) {
@@ -361,6 +400,11 @@ class StepMatcherTest {
 
     private static StepType regex(String pattern) {
         return StepType.regex("r", StepType.Kind.GIVEN, pattern);
+    }
+
+    /** Every definition applies. */
+    private static boolean all(StepType stepType) {
+        return true;
     }
 
     private static StepType step(String pattern) {

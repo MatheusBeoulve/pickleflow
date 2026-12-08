@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -191,6 +192,23 @@ public final class StepMatcher {
             if (rejected.isEmpty()) {
                 throw new IllegalArgumentException("a near miss rejects at least one value");
             }
+        }
+    }
+
+    /**
+     * What a step {@linkplain #resolve resolves} to: the definitions it matches, and whether they are for another
+     * keyword than the step's, which no definition for its own keyword matching lets it run with.
+     *
+     * @param matches      the matching definitions, in declaration order; empty when none matches
+     * @param otherKeyword whether {@code matches} are for another keyword than the step's
+     */
+    public record Resolution(List<Match> matches, boolean otherKeyword) {
+
+        /**
+         * @throws NullPointerException if {@code matches} is {@code null}
+         */
+        public Resolution {
+            matches = List.copyOf(Objects.requireNonNull(matches, "matches"));
         }
     }
 
@@ -504,55 +522,70 @@ public final class StepMatcher {
     }
 
     /**
-     * The step definitions {@code stepText} would match but for values their parameter types do not accept, for
-     * telling why a step that {@linkplain #match matches} no definition does not: those rejecting the fewest values, in
-     * declaration order. Under any keyword, as a step matches a definition for another keyword too; a regular
-     * expression is never a near miss, as nothing tells its parameters from its text, nor a step expression with
-     * fewer than {@value #NEAR_MISS_LITERAL} letters and digits outside its parameters, which would nearly match most
-     * steps. Outline placeholders such as {@code <count>} are accepted.
+     * Resolves a step as editors, build tools and the runtime all do: the definitions for its keyword that
+     * {@code applies} keeps; when there are none, those for any other keyword that it keeps, which the step runs with
+     * although they are for another keyword.
+     *
+     * @param effectiveKeyword resolved step keyword ({@code GIVEN}, {@code WHEN}, {@code THEN}), or {@code null} for
+     *                         unrestricted bullet steps ({@code *})
+     * @param stepText         step text after the keyword and separating space
+     * @param stepTextOffset   0-based UTF-16 offset where {@code stepText} begins in the document, or {@code 0} to count
+     *                         from the step text
+     * @param inOutline        whether each parameter also matches an outline placeholder such as {@code <count>}
+     * @param applies          whether a definition applies where the step is, such as its {@link StepType#where()}
+     *                         taking the step's scenario
+     * @return what the step resolves to
+     */
+    public Resolution resolve(@Nullable StepKeyword effectiveKeyword, String stepText, int stepTextOffset,
+                              boolean inOutline, Predicate<StepType> applies) {
+        Objects.requireNonNull(applies, "applies");
+        List<Match> forKeyword = applying(match(effectiveKeyword, stepText, stepTextOffset, inOutline), applies);
+        if (!forKeyword.isEmpty() || effectiveKeyword == null) {
+            return new Resolution(forKeyword, false);
+        }
+        List<Match> any = applying(match(null, stepText, stepTextOffset, inOutline), applies);
+        return new Resolution(any, !any.isEmpty());
+    }
+
+    private static List<Match> applying(List<Match> matches, Predicate<StepType> applies) {
+        if (matches.isEmpty()) {
+            return matches;
+        }
+        List<Match> kept = new ArrayList<>(matches.size());
+        for (Match match : matches) {
+            if (applies.test(match.stepType())) {
+                kept.add(match);
+            }
+        }
+        return kept.size() == matches.size() ? matches : List.copyOf(kept);
+    }
+
+    /**
+     * The step definitions that {@code applies} keeps that {@code stepText} would match but for values their
+     * parameter types do not accept, for telling why a step that {@linkplain #resolve resolves} to no definition does
+     * not: those rejecting the fewest values, in declaration order. Under any keyword, as a step runs with a definition
+     * for another keyword too; a regular expression is never a near miss, as nothing tells its parameters from its
+     * text, nor a step expression with fewer than {@value #NEAR_MISS_LITERAL} letters and digits outside its
+     * parameters, which would nearly match most steps. Outline and runtime placeholders are accepted.
      *
      * @param stepText       step text after the keyword and separating space
      * @param stepTextOffset 0-based UTF-16 offset where {@code stepText} begins in the document, or {@code 0} to count
      *                       from the step text
+     * @param applies        whether a definition applies where the step is
      * @return the near misses, empty when there is none
      */
-    public List<NearMiss> nearMisses(String stepText, int stepTextOffset) {
+    public List<NearMiss> nearMisses(String stepText, int stepTextOffset, Predicate<StepType> applies) {
         Objects.requireNonNull(stepText, "stepText");
+        Objects.requireNonNull(applies, "applies");
         if (compiled.isEmpty() || stepTextOffset < 0) {
             return List.of();
         }
-        PreparedMatch prepared = prepareMatch(stepText, valueSyntax);
-        String candidate = prepared != null ? prepared.matchText() : stepText;
         List<NearMiss> fewest = new ArrayList<>();
         for (CompiledStep step : compiled) {
-            Pattern loose = step.loose();
-            if (loose == null) {
+            if (step.loose() == null || !applies.test(step.stepType())) {
                 continue;
             }
-            Matcher matcher = loose.matcher(new BudgetedText(candidate));
-            try {
-                if (!matcher.matches()) {
-                    continue;
-                }
-            } catch (OverBudget e) {
-                continue;
-            }
-            List<Rejected> rejected = new ArrayList<>();
-            for (int index = 0; index < step.captures().size(); index++) {
-                Capture capture = step.captures().get(index);
-                ParameterTypeSchema parameter = capture.parameter();
-                Pattern accepts = capture.accepts();
-                String value = matcher.group(index + 1);
-                if (parameter == null || accepts == null || acceptsWithin(accepts, value)) {
-                    continue;
-                }
-                int start = matcher.start(index + 1);
-                int end = matcher.end(index + 1);
-                int textStart = prepared != null ? prepared.startOffset(start) : start;
-                int textEnd = prepared != null ? prepared.endOffset(start, end) : end;
-                rejected.add(new Rejected(capture.name(), parameter, stepText.substring(textStart, textEnd),
-                        new Span(stepTextOffset + textStart, stepTextOffset + textEnd)));
-            }
+            List<Rejected> rejected = rejected(step, stepText, stepTextOffset);
             if (rejected.isEmpty()) {
                 continue;
             }
@@ -565,6 +598,64 @@ public final class StepMatcher {
             fewest.add(new NearMiss(step.stepType(), rejected));
         }
         return fewest.isEmpty() ? List.of() : List.copyOf(fewest);
+    }
+
+    /**
+     * The values of {@code stepText} that the parameter types of {@code stepType}, one of this matcher's definitions,
+     * reject, where its literal text is {@code stepText}'s: what makes it a {@linkplain #nearMisses near miss}. Cheaper
+     * than {@link #nearMisses} when the definition is known, such as the one an outline step matched as written, whose
+     * rows may fill in values its types reject.
+     *
+     * @param stepType       one of this matcher's step definitions
+     * @param stepText       step text after the keyword and separating space
+     * @param stepTextOffset 0-based UTF-16 offset where {@code stepText} begins in the document, or {@code 0}
+     * @return the rejected values; empty when there is none, the literal text differs, or the definition cannot nearly
+     *         match
+     */
+    public List<Rejected> rejected(StepType stepType, String stepText, int stepTextOffset) {
+        Objects.requireNonNull(stepType, "stepType");
+        Objects.requireNonNull(stepText, "stepText");
+        if (stepTextOffset < 0) {
+            return List.of();
+        }
+        for (CompiledStep step : compiled) {
+            if (step.stepType().equals(stepType)) {
+                return rejected(step, stepText, stepTextOffset);
+            }
+        }
+        return List.of();
+    }
+
+    private List<Rejected> rejected(CompiledStep step, String stepText, int stepTextOffset) {
+        Pattern loose = step.loose();
+        if (loose == null) {
+            return List.of();
+        }
+        PreparedMatch prepared = prepareMatch(stepText, valueSyntax);
+        Matcher matcher = loose.matcher(new BudgetedText(prepared != null ? prepared.matchText() : stepText));
+        try {
+            if (!matcher.matches()) {
+                return List.of();
+            }
+        } catch (OverBudget e) {
+            return List.of();
+        }
+        List<Rejected> rejected = new ArrayList<>();
+        for (int index = 0; index < step.captures().size(); index++) {
+            Capture capture = step.captures().get(index);
+            ParameterTypeSchema parameter = capture.parameter();
+            Pattern accepts = capture.accepts();
+            if (parameter == null || accepts == null || acceptsWithin(accepts, matcher.group(index + 1))) {
+                continue;
+            }
+            int start = matcher.start(index + 1);
+            int end = matcher.end(index + 1);
+            int textStart = prepared != null ? prepared.startOffset(start) : start;
+            int textEnd = prepared != null ? prepared.endOffset(start, end) : end;
+            rejected.add(new Rejected(capture.name(), parameter, stepText.substring(textStart, textEnd),
+                    new Span(stepTextOffset + textStart, stepTextOffset + textEnd)));
+        }
+        return rejected.isEmpty() ? List.of() : List.copyOf(rejected);
     }
 
     /** Whether {@code accepts} matches {@code value} whole, within the match budget. */

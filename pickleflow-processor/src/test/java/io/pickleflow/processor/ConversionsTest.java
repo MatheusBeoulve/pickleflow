@@ -123,8 +123,8 @@ class ConversionsTest {
                 .map(completed -> completed.result().failure())
                 .filter(failure -> failure != null)
                 .map(Throwable::getMessage))
-                .contains("Step 'I add ab-12 to the cart' matches no step definition, but nearly matches 'I add {sku} to"
-                        + " the cart': 'ab-12' is not a {sku}, which matches [A-Z]{3}-\\d{4}");
+                .as("worded as the build and editors word it")
+                .contains("'ab-12' is not a {sku}: expected text matching [A-Z]{3}-\\d{4}, such as AAA-1111");
     }
 
     @Test

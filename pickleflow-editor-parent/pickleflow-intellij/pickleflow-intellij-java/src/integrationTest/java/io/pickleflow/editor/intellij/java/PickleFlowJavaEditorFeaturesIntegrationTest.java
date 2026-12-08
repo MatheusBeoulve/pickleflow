@@ -107,7 +107,8 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
     public void testAStepUnderAnotherKeywordWarnsAndItsFixMakesTheDefinitionMatchAnyKeyword() {
         PsiClass glue = myFixture.addClass("""
                 package demo;
-                import io.pickleflow.glue.annotation.api.*;
+                import io.pickleflow.glue.annotation.api.Given;
+                import io.pickleflow.glue.annotation.api.Step;
                 import io.pickleflow.gherkin.model.step.StepType;
                 public class CartSteps {
                     @Given(value = "an empty cart", description = "Clears the cart")
@@ -141,6 +142,8 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
         String fixed = glue.getContainingFile().getText();
         assertTrue(fixed, fixed.contains("@Step(value = \"an empty cart\", description = \"Clears the cart\")"));
         assertTrue(fixed, fixed.contains("@Step(value = \"the cart is shown\")"));
+        assertFalse("the import of @Given, no longer used, is gone: " + fixed,
+                fixed.contains("import io.pickleflow.glue.annotation.api.Given;"));
         assertTrue("no warning once both match any keyword",
                 myFixture.doHighlighting(HighlightSeverity.WARNING).isEmpty());
     }
@@ -170,6 +173,9 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 warnings.get(0).getEndOffset()));
 
         myFixture.getEditor().getCaretModel().moveToOffset(warnings.get(0).getStartOffset());
+        assertTrue("a step nearly matching one may still be meant as a new step",
+                myFixture.getAvailableIntentions().stream()
+                        .anyMatch(intention -> intention.getText().startsWith("Create step definition 'I add")));
         myFixture.launchAction(myFixture.findSingleIntention("Replace 'ab-12' with a sample {sku}: AAA-1111"));
         assertTrue(myFixture.getEditor().getDocument().getText().contains("Given I add AAA-1111 to the cart"));
         assertTrue(myFixture.doHighlighting(HighlightSeverity.WARNING).isEmpty());
@@ -213,6 +219,42 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 List.of("'tea' is not a {sku}: expected text matching [A-Z]{3}-\\d{4}, such as AAA-1111"),
                 myFixture.doHighlighting(HighlightSeverity.WARNING).stream()
                         .map(HighlightInfo::getDescription).toList());
+    }
+
+    public void testADefinitionMatchingAsWrittenButOutOfReachExplainsTheStepBeforeANearMiss() {
+        myFixture.addClass("""
+                package shop;
+                import io.pickleflow.glue.annotation.api.*;
+                @Glue(visibility = Glue.Visibility.PACKAGE)
+                public class ShopSteps {
+                    @Given("I add {word} to the cart")
+                    public void add(String item) {}
+                }
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class CartSteps {
+                    @ParameterType(value = "{sku}", regexps = "[A-Z]{3}-\\\\d{4}")
+                    public String sku(String raw) { return raw; }
+                    @Given("I add {sku} to the cart")
+                    public void add(String sku) {}
+                }
+                """);
+        myFixture.configureByText("cart.feature", """
+                Feature: Cart
+                  Scenario: Add
+                    Given I add tea to the cart
+                """);
+
+        List<String> warnings = myFixture.doHighlighting(HighlightSeverity.WARNING).stream()
+                .map(HighlightInfo::getDescription).toList();
+        assertEquals(warnings.toString(), 1, warnings.size());
+        assertTrue(warnings.get(0), warnings.get(0).startsWith(
+                "A step definition matches, but does not reach this feature: ShopSteps.add is PACKAGE glue"));
+        myFixture.getEditor().getCaretModel().moveToOffset(myFixture.getFile().getText().indexOf("tea"));
+        assertTrue(myFixture.getAvailableIntentions().stream()
+                .anyMatch(intention -> intention.getText().startsWith("Set @Glue(visibility = ")));
     }
 
     public void testReverseFindUsagesFromJavaMethodAndMetaTagToFeatureFile() {

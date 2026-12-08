@@ -11,7 +11,6 @@ import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.query.QueryTarget;
-import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.syntax.tag.TagNodes;
@@ -22,8 +21,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * What the steps of a document match: the problems of those that match no step definition, more than one, one only
@@ -124,6 +123,7 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                                      Map<String, @Nullable QueryExpression> filterCache) {
         StepKeyword effective = null;
         boolean outline = ScenarioOutlines.isOutline(container);
+        Predicate<StepType> applies = stepType -> appliesTo(stepType, targets, filterCache);
         List<Map<String, String>> rows = null;
         for (SyntaxElement child : container.rawChildren()) {
             if (!(child instanceof SyntaxNode stepNode) || stepNode.kind() != NodeKind.STEP) {
@@ -151,16 +151,9 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                     : (docStringNode != null ? StepType.Argument.DOC_STRING : StepType.Argument.NONE);
             SyntaxNode attachmentNode = tableNode != null ? tableNode : docStringNode;
 
-            List<StepMatcher.Match> matches = filterMatches(
-                    matcher.match(passedKeyword, stepText.text(), stepText.offset(), outline),
-                    targets, filterCache);
-            // a step no definition for its keyword matches runs with one for another keyword, with a warning
-            boolean otherKeyword = false;
-            if (matches.isEmpty() && passedKeyword != null) {
-                matches = filterMatches(matcher.match(null, stepText.text(), stepText.offset(), outline),
-                        targets, filterCache);
-                otherKeyword = !matches.isEmpty();
-            }
+            StepMatcher.Resolution resolution =
+                    matcher.resolve(passedKeyword, stepText.text(), stepText.offset(), outline, applies);
+            List<StepMatcher.Match> matches = resolution.matches();
             if (matches.size() > 1 && !background) {
                 matches = disambiguateByArgument(matches, foundArg);
             }
@@ -171,13 +164,12 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                     if (rows == null) {
                         rows = exampleRows(tree, container);
                     }
-                    expansion = unmatchedExpansion(matcher, passedKeyword, stepText.text(), rows, targets,
-                            filterCache);
+                    expansion = unmatchedExpansion(matcher, passedKeyword, stepText.text(), rows, applies);
                 }
                 String unmatched = expansion.unmatched();
                 if (unmatched != null) {
                     List<Diagnostic> invalid = invalidArguments(matcher, stepText, unmatched,
-                            !unmatched.equals(stepText.text()), targets, filterCache);
+                            !unmatched.equals(stepText.text()), applies);
                     if (invalid.isEmpty()) {
                         diagnostics.add(Diagnostic.of(Problem.STEP_UNIMPLEMENTED, stepText.offset(), stepText.end(),
                                 "text", unmatched));
@@ -207,7 +199,7 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
             StepMatcher.Match matched = matches.get(0);
             recordMatched(stepNode, matched, arguments, matchesByStep);
             StepType stepType = matched.stepType();
-            if (otherKeyword && passedKeyword != null) {
+            if (resolution.otherKeyword() && passedKeyword != null) {
                 diagnostics.add(keywordMismatch(stepText, stepType, passedKeyword));
             }
             if (outline) {
@@ -215,7 +207,7 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                 if (rows == null) {
                     rows = exampleRows(tree, container);
                 }
-                diagnostics.addAll(rejectedRow(matcher, passedKeyword, stepText, rows, targets, filterCache));
+                diagnostics.addAll(rejectedRow(matcher, passedKeyword, stepText, stepType, rows, applies));
             }
             if (!acceptsArgument(stepType.argument(), foundArg)) {
                 int start = attachmentNode != null ? attachmentNode.offset() : stepText.offset();
@@ -241,39 +233,31 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                                                      SyntaxToken stepText,
                                                      String text,
                                                      boolean filled,
-                                                     List<QueryTarget> targets,
-                                                     Map<String, @Nullable QueryExpression> filterCache) {
-        for (StepMatcher.NearMiss nearMiss : matcher.nearMisses(text, filled ? 0 : stepText.offset())) {
-            QueryExpression filter = compileFilter(nearMiss.stepType(), filterCache);
-            if (filter != null && !matchesAnyTarget(filter, targets)) {
-                continue;
-            }
-            List<Diagnostic> invalid = new ArrayList<>(nearMiss.rejected().size());
-            for (StepMatcher.Rejected rejected : nearMiss.rejected()) {
-                ParameterTypeSchema parameterType = rejected.parameterType();
-                String sample = StepTemplates.sample(parameterType);
-                invalid.add(Diagnostic.of(Problem.STEP_ARGUMENT_INVALID,
-                        filled ? stepText.offset() : rejected.text().offset(),
-                        filled ? stepText.end() : rejected.text().end(),
-                        "text", text,
-                        "pattern", nearMiss.stepType().pattern(),
-                        "value", rejected.value(),
-                        "parameterType", parameterType.placeholder(),
-                        "regexps", String.join("\n", parameterType.regexps()),
-                        "sample", sample != null ? sample : "",
-                        "description", parameterType.description()));
-            }
-            return invalid;
+                                                     Predicate<StepType> applies) {
+        List<StepMatcher.NearMiss> nearMisses = matcher.nearMisses(text, filled ? 0 : stepText.offset(), applies);
+        return nearMisses.isEmpty() ? List.of()
+                : invalidValues(stepText, text, filled, nearMisses.get(0).stepType(), nearMisses.get(0).rejected());
+    }
+
+    private static List<Diagnostic> invalidValues(SyntaxToken stepText,
+                                                  String text,
+                                                  boolean filled,
+                                                  StepType stepType,
+                                                  List<StepMatcher.Rejected> rejected) {
+        List<Diagnostic> invalid = new ArrayList<>(rejected.size());
+        for (StepMatcher.Rejected value : rejected) {
+            invalid.add(new Diagnostic(Problem.STEP_ARGUMENT_INVALID, StepProblems.invalidValue(text, stepType, value),
+                    filled ? stepText.offset() : value.text().offset(),
+                    filled ? stepText.end() : value.text().end(),
+                    List.of()));
         }
-        return List.of();
+        return invalid;
     }
 
     private static Diagnostic keywordMismatch(SyntaxToken stepText, StepType stepType, StepKeyword keyword) {
-        return Diagnostic.of(Problem.STEP_KEYWORD_MISMATCH, stepText.offset(), stepText.end(),
-                "text", stepText.text(),
-                "pattern", stepType.pattern(),
-                "kind", stepType.kind().name().toLowerCase(Locale.ROOT),
-                "keyword", keyword.name().toLowerCase(Locale.ROOT));
+        return new Diagnostic(Problem.STEP_KEYWORD_MISMATCH,
+                StepProblems.keywordMismatch(stepText.text(), stepType, keyword),
+                stepText.offset(), stepText.end(), List.of());
     }
 
     private static void recordMatched(SyntaxNode stepNode,
@@ -325,6 +309,14 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
             }
         }
         return true;
+    }
+
+    /** Whether {@code stepType}'s {@code @Where} takes one of {@code targets}, or it has none. */
+    private static boolean appliesTo(StepType stepType,
+                                     List<QueryTarget> targets,
+                                     Map<String, @Nullable QueryExpression> filterCache) {
+        QueryExpression filter = compileFilter(stepType, filterCache);
+        return filter == null || matchesAnyTarget(filter, targets);
     }
 
     private static List<StepMatcher.Match> filterMatches(List<StepMatcher.Match> matches,
@@ -494,8 +486,7 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                                                 @Nullable StepKeyword keyword,
                                                 String text,
                                                 List<Map<String, String>> rows,
-                                                List<QueryTarget> targets,
-                                                Map<String, @Nullable QueryExpression> filterCache) {
+                                                Predicate<StepType> applies) {
         List<OutlineParameter> parameters = OutlineParameter.find(text);
         if (parameters.isEmpty() || rows.isEmpty()) {
             return new Expansion(text, null);
@@ -503,45 +494,37 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
         StepType otherKeyword = null;
         for (Map<String, String> row : rows) {
             String filled = fill(text, parameters, row);
-            List<StepMatcher.Match> expandedMatches = filterMatches(
-                    matcher.match(keyword, filled, 0), targets, filterCache);
-            if (expandedMatches.isEmpty() && keyword != null) {
-                expandedMatches = filterMatches(matcher.match(null, filled, 0), targets, filterCache);
-                if (!expandedMatches.isEmpty() && otherKeyword == null) {
-                    otherKeyword = expandedMatches.get(0).stepType();
-                }
-            }
-            if (expandedMatches.isEmpty()) {
+            StepMatcher.Resolution resolution = matcher.resolve(keyword, filled, 0, false, applies);
+            if (resolution.matches().isEmpty()) {
                 return new Expansion(filled, null);
+            }
+            if (resolution.otherKeyword() && otherKeyword == null) {
+                otherKeyword = resolution.matches().get(0).stepType();
             }
         }
         return new Expansion(null, otherKeyword);
     }
 
     /**
-     * The values of the first row whose filled-in {@code stepText} matches no definition, but nearly matches one whose
-     * parameter types reject them; none when each row's matches.
+     * The values {@code stepType}'s parameter types reject in the first row that fills them into {@code stepText}, and
+     * so leaves the step matching no definition; none when each row's step matches one. Only a row whose values the
+     * matched definition rejects is matched against the others.
      */
     private static List<Diagnostic> rejectedRow(StepMatcher matcher,
                                                 @Nullable StepKeyword keyword,
                                                 SyntaxToken stepText,
+                                                StepType stepType,
                                                 List<Map<String, String>> rows,
-                                                List<QueryTarget> targets,
-                                                Map<String, @Nullable QueryExpression> filterCache) {
+                                                Predicate<StepType> applies) {
         List<OutlineParameter> parameters = OutlineParameter.find(stepText.text());
         if (parameters.isEmpty()) {
             return List.of();
         }
         for (Map<String, String> row : rows) {
             String filled = fill(stepText.text(), parameters, row);
-            if (!filterMatches(matcher.match(keyword, filled, 0), targets, filterCache).isEmpty()
-                    || (keyword != null && !filterMatches(matcher.match(null, filled, 0), targets, filterCache)
-                    .isEmpty())) {
-                continue;
-            }
-            List<Diagnostic> invalid = invalidArguments(matcher, stepText, filled, true, targets, filterCache);
-            if (!invalid.isEmpty()) {
-                return invalid;
+            List<StepMatcher.Rejected> rejected = matcher.rejected(stepType, filled, 0);
+            if (!rejected.isEmpty() && matcher.resolve(keyword, filled, 0, false, applies).matches().isEmpty()) {
+                return invalidValues(stepText, filled, true, stepType, rejected);
             }
         }
         return List.of();

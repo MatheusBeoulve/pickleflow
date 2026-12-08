@@ -328,7 +328,9 @@ export type QuickFixKind =
   | "ADD_MISSING_ATTRIBUTE"
   | "RENAME_ATTRIBUTE"
   | "REMOVE_ATTRIBUTE"
-  | "ADD_OUTLINE_COLUMN";
+  | "ADD_OUTLINE_COLUMN"
+  | "ADD_REQUIRED_TAG"
+  | "REPLACE_STEP_VALUE";
 
 export interface QuickFix {
   kind: QuickFixKind;
