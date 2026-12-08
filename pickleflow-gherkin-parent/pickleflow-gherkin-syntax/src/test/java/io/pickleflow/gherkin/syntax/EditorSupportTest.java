@@ -367,6 +367,104 @@ class EditorSupportTest {
     }
 
     @Nested
+    class ABlankLineBeingTypedOn {
+
+        /** The indentation of a line typed after the last line of {@code text}, and a blank line if {@code blank}. */
+        private String next(String text, boolean blank) {
+            String content = text.stripTrailing();
+            int last = (int) content.chars().filter(c -> c == '\n').count() + 1;
+            int line = last + (blank ? 2 : 1);
+            return Indentation.ofBlankLine(LANGUAGE.parse(content + "\n".repeat(line - last + 1)), line, "  ");
+        }
+
+        @Test
+        void aBlockOpensOneUnitInsideItsKeyword() {
+            assertThat(next("Feature: F", false)).isEqualTo("  ");
+            assertThat(next("Feature: F\n  Scenario: S", false)).isEqualTo("    ");
+            assertThat(next("Feature: F\n  Background:", false)).isEqualTo("    ");
+            assertThat(next("Feature: F\n  Scenario Outline: S\n    Given a <x>\n    Examples:", false))
+                    .isEqualTo("      ");
+            assertThat(next("Feature: F\n   Scenario: S", false)).as("from the column in place").isEqualTo("     ");
+        }
+
+        @Test
+        void aLineGoesBesideTheContentBeforeIt() {
+            assertThat(next("Feature: F\n  Scenario: S\n    Given a", false)).isEqualTo("    ");
+            assertThat(next("Feature: F\n  Scenario: S\n    Then c", false)).as("a second outcome").isEqualTo("    ");
+            assertThat(next("Feature: F\n  Scenario: S\n    Given a\n      | x |", false)).as("another row")
+                    .isEqualTo("      ");
+            assertThat(next("Feature: F\n  Scenario: S\n    Given a\n      \"\"\"\n      x\n      \"\"\"", false))
+                    .as("the next step, after its DocString").isEqualTo("    ");
+            assertThat(next("Feature: F\n  Scenario: S\n        Given a", false)).as("as indented in place")
+                    .isEqualTo("        ");
+        }
+
+        @Test
+        void aBlankLineEndsTheScenarioWhateverItHolds() {
+            assertThat(next("Feature: F\n  Scenario: S\n    Given a\n    When b\n    Then c", true)).isEqualTo("  ");
+            assertThat(next("Feature: F\n  Scenario: S\n    Given a", true)).as("before its outcome").isEqualTo("  ");
+            assertThat(next("Feature: F\n  Scenario: S\n    Given a\n      | x |", true)).as("after a table")
+                    .isEqualTo("  ");
+            assertThat(next("Feature: F\n  Scenario: S\n    a description", true)).isEqualTo("  ");
+            assertThat(next("Feature: F\n  @t\n  Scenario: S\n    Then c", true)).as("tagged").isEqualTo("  ");
+            assertThat(next("Feature: F\n  Rule: R\n    Scenario: S\n      Then c", true))
+                    .as("the rule's next scenario").isEqualTo("    ");
+        }
+
+        @Test
+        void scenarioNamesCanBeListedOneAfterAnother() {
+            assertThat(next("Feature: F\n  Scenario: S", false)).as("its steps").isEqualTo("    ");
+            assertThat(next("Feature: F\n  Scenario: S", true)).as("the next name").isEqualTo("  ");
+            assertThat(next("Feature: F\n  Scenario: A\n\n  Scenario: B", true)).isEqualTo("  ");
+        }
+
+        @Test
+        void anOutlineEndsAtABlankLineToo() {
+            String outline = "Feature: F\n  Scenario Outline: S\n    Given a <x>\n    Then b";
+            assertThat(next(outline, true)).isEqualTo("  ");
+            assertThat(next(outline + "\n    Examples:\n      | x |\n      | 1 |", true)).isEqualTo("  ");
+            assertThat(next(outline + "\n    Examples:", false)).as("its table").isEqualTo("      ");
+        }
+
+        @Test
+        void anOutlineAfterARuleKeepsTheIndentationItIsWrittenWith() {
+            // Gherkin puts the outline in the rule, one level deeper than it is written
+            String source = """
+                    Feature: F
+                      Rule: R
+                        Scenario: S
+                          Then c
+
+                      Scenario Outline: O
+                        Given a <x>
+                        Examples:
+                          | x |
+                          | 1 |
+                    """;
+            assertThat(next(source, false)).as("another row").isEqualTo("      ");
+            assertThat(next(source, true)).as("the next scenario").isEqualTo("  ");
+        }
+
+        @Test
+        void aBackgroundsStepsEndIt() {
+            assertThat(next("Feature: F\n  Background:\n    Given a", true)).isEqualTo("  ");
+            assertThat(next("Feature: F\n  Rule: R\n    Background:\n      Given a", true)).isEqualTo("    ");
+            assertThat(next("Feature: F\n  Background:", true)).as("no step yet").isEqualTo("  ");
+        }
+
+        @Test
+        void aDocStringKeepsItsIndentation() {
+            assertThat(next("Feature: F\n  Scenario: S\n    Then c\n      \"\"\"\n        x", true))
+                    .isEqualTo("        ");
+        }
+
+        @Test
+        void nothingBeforeItIsNoIndentation() {
+            assertThat(Indentation.ofBlankLine(LANGUAGE.parse("\n\n"), 2, "  ")).isEmpty();
+        }
+    }
+
+    @Nested
     class CompletionItems {
 
         @Meta(description = "Audit actor", targets = {})

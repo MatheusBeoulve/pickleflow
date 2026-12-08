@@ -16,7 +16,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Computes Extended Gherkin line indentation on Enter using {@link Indentation} and the active code-style indent unit.
+ * Computes Extended Gherkin line indentation on Enter using {@link Indentation} and the active code-style indent unit:
+ * a new line follows the indentation already in place, as {@link Indentation#ofBlankLine} says, and a second Enter
+ * leaves a finished block.
  */
 public final class ExtendedGherkinLineIndentProvider implements LineIndentProvider {
 
@@ -32,26 +34,21 @@ public final class ExtendedGherkinLineIndentProvider implements LineIndentProvid
                 project);
 
         int oneBasedLine = zeroBasedLine + 1;
-        int level;
+        String unit = indentUnit(project, editor, document);
         if (oneBasedLine <= tree.lineCount() && !tree.lineText(oneBasedLine).isBlank()) {
-            level = Indentation.of(tree, oneBasedLine);
-        } else {
-            int prev = Math.min(oneBasedLine - 1, tree.lineCount());
-            while (prev >= 1 && tree.lineText(prev).isBlank()) {
-                prev--;
-            }
-            level = prev >= 1 ? Indentation.after(tree, prev) : 0;
+            // Enter in the middle of a line: the text moved down goes where its structure says
+            return unit.repeat(Indentation.of(tree, oneBasedLine));
         }
+        return Indentation.ofBlankLine(tree, oneBasedLine, unit);
+    }
 
+    private static String indentUnit(Project project, Editor editor, Document document) {
         CodeStyleSettings settings = CodeStyle.getSettings(editor);
         PsiFile psiFile = PsiDocumentManager.getInstance(project).getPsiFile(document);
         CommonCodeStyleSettings.IndentOptions indentOptions = psiFile != null
                 ? settings.getIndentOptionsByFile(psiFile)
                 : settings.getIndentOptions(ExtendedGherkinFileType.INSTANCE);
-        String unit = indentOptions.USE_TAB_CHARACTER
-                ? "\t"
-                : " ".repeat(Math.max(1, indentOptions.INDENT_SIZE));
-        return unit.repeat(Math.max(0, level));
+        return indentOptions.USE_TAB_CHARACTER ? "\t" : " ".repeat(Math.max(1, indentOptions.INDENT_SIZE));
     }
 
     @Override

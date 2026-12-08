@@ -9,6 +9,8 @@ import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.ModificationTracker;
 import com.intellij.psi.PsiFile;
+import com.intellij.psi.statistics.StatisticsManager;
+import com.intellij.psi.statistics.impl.StatisticsManagerImpl;
 import com.intellij.testFramework.ExtensionTestUtil;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueContributor;
@@ -40,6 +42,57 @@ public class ExtendedGherkinCompletionIntegrationTest extends BasePlatformTestCa
                         "Scenario Template: ", "Rule: "),
                 lookups("Feature: F\n  Scenario Outline: S\n    Given a <x>\n    Examples:\n      | x |\n"
                         + "      | 1 |\n    <caret>\n"));
+    }
+
+    public void testABackgroundOffersItsContinuationsFirst() {
+        assertEquals(List.of("Given ", "When ", "Then "),
+                lookups("Feature: F\n  Background:\n    <caret>\n").subList(0, 3));
+        assertEquals(List.of("And ", "Given ", "But ", "When ", "Then "),
+                lookups("Feature: F\n  Background:\n    Given a\n    <caret>\n").subList(0, 5));
+    }
+
+    public void testTheFilesOwnScenariosRankTheKeywordsAfterAStep() {
+        String scenario = "  Scenario: %s\n    Given a\n    And b\n    And c\n    When d\n    Then e\n";
+        String chainsAnd = "Feature: F\n" + scenario.formatted("A") + scenario.formatted("B")
+                + "  Scenario: C\n    Given a\n    <caret>\n";
+        assertEquals("this file chains And after Given", List.of("And ", "When ", "Then ", "But ", "Given "),
+                lookups(chainsAnd).subList(0, 5));
+
+        String little = "Feature: F\n  Scenario: A\n    Given a\n    And b\n  Scenario: C\n    Given a\n    <caret>\n";
+        assertEquals("too little evidence: the usual order", List.of("When ", "And ", "Then ", "But ", "Given "),
+                lookups(little).subList(0, 5));
+    }
+
+    public void testScenariosUnderABackgroundLearnTheirFirstStepApart() {
+        String source = "Feature: F\n  Background:\n    Given a shop\n"
+                + "  Scenario: A\n    When I buy\n    Then I own\n"
+                + "  Scenario: B\n    When I buy\n    Then I own\n"
+                + "  Scenario: C\n    When I sell\n    Then I lose\n"
+                + "  Scenario: D\n    <caret>\n";
+        assertEquals(List.of("When ", "Given ", "Then "), lookups(source).subList(0, 3));
+        assertEquals("no scenario to learn from yet", List.of("Given ", "When ", "Then "),
+                lookups("Feature: F\n  Background:\n    Given a shop\n  Scenario: D\n    <caret>\n").subList(0, 3));
+    }
+
+    public void testTheColumnDecidesWhetherAScenarioGoesOn() {
+        String outcome = "Feature: F\n  Scenario: S\n    Given a\n    When b\n    Then c\n";
+        assertEquals(List.of("And ", "But ", "Then "), lookups(outcome + "    <caret>\n").subList(0, 3));
+        assertEquals("a blank line alone does not end it", "And ", lookups(outcome + "\n    <caret>\n").get(0));
+
+        List<String> dedented = lookups(outcome + "\n  <caret>\n");
+        assertEquals(List.of("Scenario: ", "Example: ", "Scenario Outline: "), dedented.subList(0, 3));
+        assertTrue("the scenario may still go on", dedented.contains("And "));
+    }
+
+    public void testKeywordsChosenBeforeDoNotOverrideTheRanking() {
+        ((StatisticsManagerImpl) StatisticsManager.getInstance()).enableStatistics(getTestRootDisposable());
+        for (int i = 0; i < 5; i++) {
+            myFixture.configureByText("chosen" + i + ".feature", "Feature: F\n  Scenario: S\n    <caret>\n");
+            select("Then ");
+            myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR);
+        }
+        assertEquals(List.of("Given ", "When ", "Then "),
+                lookups("Feature: F\n  Scenario: S\n    <caret>\n").subList(0, 3));
     }
 
     public void testExamplesAreOfferedOnlyInOutlines() {

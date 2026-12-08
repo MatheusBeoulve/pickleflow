@@ -67,6 +67,81 @@ class CompletionContextTest {
         }
 
         @Test
+        void aBackgroundSetsContextSoItsContinuationsComeFirst() {
+            assertThat(at("Feature: F\n  Background:\n    ^\n")).startsWith("Given", "When", "Then");
+            assertThat(at("Feature: F\n  Background:\n    Given a\n    ^\n"))
+                    .startsWith("And", "Given", "But", "When", "Then");
+        }
+
+        @Test
+        void theFilesOwnScenariosRankTheKeywordsAfterAStep() {
+            String chainsAnd = """
+                    Feature: F
+                      Scenario: A
+                        Given a
+                        And b
+                        And c
+                        When d
+                        Then e
+                      Scenario: B
+                        Given a
+                        And b
+                        And c
+                        When d
+                        Then e
+                      Scenario: C
+                        Given a
+                        ^
+                    """;
+            assertThat(at(chainsAnd)).as("this file chains And after Given")
+                    .startsWith("And", "When", "Then", "But", "Given");
+
+            String little = """
+                    Feature: F
+                      Scenario: A
+                        Given a
+                        And b
+                      Scenario: C
+                        Given a
+                        ^
+                    """;
+            assertThat(at(little)).as("too little evidence: the usual order")
+                    .startsWith("When", "And", "Then", "But", "Given");
+        }
+
+        @Test
+        void scenariosUnderABackgroundLearnTheirFirstStepApart() {
+            String source = """
+                    Feature: F
+                      Background:
+                        Given a shop
+                      Scenario: A
+                        When I buy
+                        Then I own
+                      Scenario: B
+                        When I buy
+                        Then I own
+                      Scenario: C
+                        When I sell
+                        Then I lose
+                      Scenario: D
+                        ^
+                    """;
+            assertThat(at(source)).startsWith("When", "Given", "Then");
+            assertThat(at("Feature: F\n  Background:\n    Given a shop\n  Scenario: D\n    ^\n"))
+                    .as("no scenario to learn from yet").startsWith("Given", "When", "Then");
+        }
+
+        @Test
+        void theColumnDecidesWhetherAScenarioGoesOn() {
+            String outcome = "Feature: F\n  Scenario: S\n    Given a\n    When b\n    Then c\n";
+            assertThat(at(outcome + "    ^\n")).startsWith("And", "But", "Then");
+            assertThat(at(outcome + "\n    ^\n")).as("a blank line alone does not end it").startsWith("And");
+            assertThat(at(outcome + "\n  ^\n")).startsWith("Scenario:", "Example:", "Scenario Outline:")
+                    .contains("And");
+        }
+
+        @Test
         void examplesOnlyInOutlines() {
             assertThat(at("Feature: F\n  Scenario: S\n    Given a\n    Ex^\n")).containsExactly("Example:");
             assertThat(at("Feature: F\n  Scenario Outline: S\n    Given a <x>\n    Ex^\n"))

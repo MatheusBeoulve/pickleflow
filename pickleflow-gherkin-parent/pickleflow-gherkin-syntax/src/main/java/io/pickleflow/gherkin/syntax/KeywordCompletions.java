@@ -7,9 +7,12 @@ import io.pickleflow.gherkin.syntax.Completions.Kind;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -142,8 +145,9 @@ final class KeywordCompletions {
     /**
      * The keywords the grammar allows at the cursor, most likely first: only {@code Feature} before a feature; after
      * it the sections a feature or rule holds; inside a Background or Scenario its steps ({@code And} and {@code But}
-     * only after a step), {@code Examples} only in an outline, and after an outline's Examples only more Examples and
-     * the next sections. A line dedented to its section's keyword puts the next sections first.
+     * only after a step, ranked as {@link #stepRoles} says), {@code Examples} only in an outline, and after an
+     * outline's Examples only more Examples and the next sections. A line dedented to its section's keyword puts the
+     * next sections first.
      */
     private static List<KeywordRole> rolesAt(SyntaxTree tree, int lineStart, int prefixStart, int cursor) {
         SyntaxNode feature = lastNodeStartingBefore(tree.root(), NodeKind.FEATURE, cursor);
@@ -179,11 +183,15 @@ final class KeywordCompletions {
 
         List<KeywordRole> body = new ArrayList<>();
         SyntaxNode examples = holder == scenario ? lastNodeStartingBefore(holder, NodeKind.EXAMPLES, cursor) : null;
+        boolean outline = holder == scenario && ScenarioOutlines.isOutline(holder);
+        StepKeyword previous = previousStepKeyword(tree, lineStart);
         if (examples != null) {
             body.add(KeywordRole.EXAMPLES);
         } else {
-            body.addAll(stepRoles(holder, lineStart, previousStepKeyword(tree, lineStart)));
-            if (holder == scenario && ScenarioOutlines.isOutline(holder)) {
+            boolean afterBackground = holder == scenario && (!container.nodes(NodeKind.BACKGROUND).isEmpty()
+                    || (rule != null && !feature.nodes(NodeKind.BACKGROUND).isEmpty()));
+            body.addAll(stepRoles(tree, holder, holder == background, afterBackground, lineStart, previous));
+            if (outline) {
                 body.add(KeywordRole.EXAMPLES);
             }
         }
@@ -194,8 +202,21 @@ final class KeywordCompletions {
         return roles;
     }
 
-    /** The step keywords that may come next in {@code holder}, by the keyword of the steps before. */
-    private static List<KeywordRole> stepRoles(SyntaxNode holder, int lineStart, @Nullable StepKeyword previous) {
+    /** How many transitions from a keyword the file must show before they rank the keywords after it. */
+    private static final int EVIDENCE = 3;
+
+    /**
+     * The step keywords that may come next in {@code holder}, most likely first. A Background sets context, so its
+     * {@code Given}, {@code And} and {@code But} come before {@code When} and {@code Then}. In a scenario, the order is
+     * Given, When, Then, continuing a step before {@code Then} with the next one and one after it with {@code And};
+     * but once the file's other scenarios show {@value #EVIDENCE} steps after the same place (their first step, after
+     * a Background or not, or a step after a {@code Given}, {@code When} or {@code Then}), the keywords they use there
+     * come first, most used first, as teams write their own way: chaining {@code And}, say, or repeating
+     * {@code Given}.
+     */
+    private static List<KeywordRole> stepRoles(SyntaxTree tree, SyntaxNode holder, boolean background,
+                                               boolean afterBackground, int lineStart,
+                                               @Nullable StepKeyword previous) {
         boolean anyStepBefore = false;
         for (SyntaxNode step : holder.nodes(NodeKind.STEP)) {
             if (step.offset() < lineStart) {
@@ -203,16 +224,89 @@ final class KeywordCompletions {
                 break;
             }
         }
+        if (background) {
+            return anyStepBefore
+                    ? List.of(KeywordRole.AND, KeywordRole.GIVEN, KeywordRole.BUT, KeywordRole.WHEN, KeywordRole.THEN)
+                    : List.of(KeywordRole.GIVEN, KeywordRole.WHEN, KeywordRole.THEN);
+        }
+        List<KeywordRole> order;
+        From from;
         if (!anyStepBefore) {
-            return List.of(KeywordRole.GIVEN, KeywordRole.WHEN, KeywordRole.THEN);
+            order = List.of(KeywordRole.GIVEN, KeywordRole.WHEN, KeywordRole.THEN);
+            from = afterBackground ? From.START_AFTER_BACKGROUND : From.START;
+        } else if (previous == StepKeyword.WHEN) {
+            order = List.of(KeywordRole.THEN, KeywordRole.AND, KeywordRole.BUT, KeywordRole.WHEN, KeywordRole.GIVEN);
+            from = From.WHEN;
+        } else if (previous == StepKeyword.THEN) {
+            order = List.of(KeywordRole.AND, KeywordRole.BUT, KeywordRole.THEN, KeywordRole.WHEN, KeywordRole.GIVEN);
+            from = From.THEN;
+        } else {
+            order = List.of(KeywordRole.WHEN, KeywordRole.AND, KeywordRole.THEN, KeywordRole.BUT, KeywordRole.GIVEN);
+            from = From.GIVEN;
         }
-        if (previous == StepKeyword.WHEN) {
-            return List.of(KeywordRole.THEN, KeywordRole.AND, KeywordRole.BUT, KeywordRole.WHEN, KeywordRole.GIVEN);
+        Map<KeywordRole, Integer> seen = transitions(tree, tree.line(lineStart)).getOrDefault(from, Map.of());
+        if (seen.values().stream().mapToInt(Integer::intValue).sum() < EVIDENCE) {
+            return order;
         }
-        if (previous == StepKeyword.THEN) {
-            return List.of(KeywordRole.AND, KeywordRole.BUT, KeywordRole.THEN, KeywordRole.WHEN, KeywordRole.GIVEN);
+        List<KeywordRole> learned = new ArrayList<>(order);
+        // a stable sort: keywords the file uses as often, or never, keep their usual order
+        learned.sort(Comparator.comparingInt((KeywordRole role) -> seen.getOrDefault(role, 0)).reversed());
+        return learned;
+    }
+
+    /** Where in a scenario a step comes: first (after a Background or not), or after a step under a keyword. */
+    private enum From {
+        START, START_AFTER_BACKGROUND, GIVEN, WHEN, THEN
+    }
+
+    /**
+     * How often the scenarios of {@code tree} write each step keyword at each place, leaving out the step on
+     * {@code cursorLine}, being written.
+     */
+    private static Map<From, Map<KeywordRole, Integer>> transitions(SyntaxTree tree, int cursorLine) {
+        Map<From, Map<KeywordRole, Integer>> counts = new EnumMap<>(From.class);
+        for (SyntaxNode feature : tree.root().nodes(NodeKind.FEATURE)) {
+            boolean featureBackground = !feature.nodes(NodeKind.BACKGROUND).isEmpty();
+            countScenarios(tree, feature, featureBackground, cursorLine, counts);
+            for (SyntaxNode rule : feature.nodes(NodeKind.RULE)) {
+                countScenarios(tree, rule, featureBackground || !rule.nodes(NodeKind.BACKGROUND).isEmpty(),
+                        cursorLine, counts);
+            }
         }
-        return List.of(KeywordRole.WHEN, KeywordRole.AND, KeywordRole.THEN, KeywordRole.BUT, KeywordRole.GIVEN);
+        return counts;
+    }
+
+    private static void countScenarios(SyntaxTree tree, SyntaxNode container, boolean afterBackground,
+                                       int cursorLine, Map<From, Map<KeywordRole, Integer>> counts) {
+        for (SyntaxNode scenario : container.nodes(NodeKind.SCENARIO)) {
+            StepKeyword effective = null;
+            for (SyntaxNode step : scenario.nodes(NodeKind.STEP)) {
+                SyntaxToken keyword = step.keyword();
+                StepKeyword raw = keyword != null ? keyword.kind().stepKeyword() : null;
+                KeywordRole role = raw != null ? roleOf(raw) : null;
+                if (role == null || tree.line(step.offset()) == cursorLine) {
+                    continue;
+                }
+                From from = effective == null
+                        ? (afterBackground ? From.START_AFTER_BACKGROUND : From.START)
+                        : From.valueOf(effective.name());
+                counts.computeIfAbsent(from, key -> new EnumMap<>(KeywordRole.class)).merge(role, 1, Integer::sum);
+                if (raw == StepKeyword.GIVEN || raw == StepKeyword.WHEN || raw == StepKeyword.THEN) {
+                    effective = raw;
+                }
+            }
+        }
+    }
+
+    private static @Nullable KeywordRole roleOf(StepKeyword keyword) {
+        return switch (keyword) {
+            case GIVEN -> KeywordRole.GIVEN;
+            case WHEN -> KeywordRole.WHEN;
+            case THEN -> KeywordRole.THEN;
+            case AND -> KeywordRole.AND;
+            case BUT -> KeywordRole.BUT;
+            case STAR -> null;
+        };
     }
 
     static @Nullable StepKeyword previousStepKeyword(SyntaxTree tree, int beforeOffset) {

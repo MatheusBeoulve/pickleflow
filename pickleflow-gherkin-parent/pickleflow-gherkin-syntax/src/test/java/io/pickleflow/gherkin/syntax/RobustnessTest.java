@@ -118,6 +118,7 @@ class RobustnessTest {
             for (int line = 1; line <= tree.lineCount(); line++) {
                 Indentation.of(tree, line);
                 Indentation.after(tree, line);
+                Indentation.ofBlankLine(tree, line, "  ");
             }
             for (int offset = 0; offset <= text.length(); offset += 5) {
                 TagContext.at(tree, offset);

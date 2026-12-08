@@ -5,7 +5,8 @@ import java.util.List;
 /**
  * How deep each line of Gherkin is, in indentation levels: a feature at 0, its backgrounds, scenarios and rules at 1
  * (a rule's at 2), steps one deeper than what holds them, and a step's table or DocString one deeper than the step.
- * Editors multiply a level by their indent size; what follows a line is where a new line typed after it goes.
+ * Editors multiply a level by their indent size; what follows a line is where a new line typed after it goes. Where
+ * the user types, {@link #ofBlankLine} follows the indentation already in place instead.
  *
  * @since 0.1.0
  */
@@ -57,6 +58,77 @@ public final class Indentation {
             case DOC_STRING -> closes(tree, owner, line) ? level - 1 : level;
             default -> level;
         };
+    }
+
+    /**
+     * The indentation of a blank line being typed on, as the lines already there are indented: beside the content line
+     * before it (a step, a table row, a description), or one {@code unit} inside a line that opens a block (a feature,
+     * rule, background, scenario or Examples). After a blank line the scenario or Background the line before is in has
+     * ended, whatever it holds, so the line goes back to the column of its keyword, where the next one starts. A
+     * DocString keeps its own indentation.
+     *
+     * @param tree a syntax tree
+     * @param line a 1-based line, holding nothing but whitespace or past the end of the text
+     * @param unit one level of indentation, as the editor writes it
+     * @return the whitespace the line starts with
+     * @since 0.1.0
+     */
+    public static String ofBlankLine(SyntaxTree tree, int line, String unit) {
+        int before = Math.min(line - 1, tree.lineCount());
+        while (before >= 1 && firstContentOffset(tree, before) < 0) {
+            before--;
+        }
+        if (before < 1) {
+            return "";
+        }
+        boolean afterBlank = before < line - 1;
+        int offset = firstContentOffset(tree, before);
+        List<SyntaxNode> path = tree.nodesAt(offset);
+        int ownerIndex = ownerIndex(path);
+        if (ownerIndex < 0) {
+            return leadingWhitespace(tree, before);
+        }
+        SyntaxNode owner = path.get(ownerIndex);
+        SyntaxNode holder = null;
+        SyntaxNode step = null;
+        for (int i = 0; i <= ownerIndex; i++) {
+            switch (path.get(i).kind()) {
+                case SCENARIO, BACKGROUND -> holder = path.get(i);
+                case STEP -> step = path.get(i);
+                default -> {
+                    // not a block that ends
+                }
+            }
+        }
+        boolean docStringBody = owner.kind() == NodeKind.DOC_STRING && !closes(tree, owner, before);
+        if (afterBlank && !docStringBody && holder != null) {
+            return leadingWhitespace(tree, keywordLine(tree, holder));
+        }
+        if (step != null && owner.kind() == NodeKind.DOC_STRING && closes(tree, owner, before)) {
+            // the closing fence ends the step's argument: the next step goes beside the step
+            return leadingWhitespace(tree, tree.line(step.offset()));
+        }
+        return switch (owner.kind()) {
+            case FEATURE, RULE, BACKGROUND, SCENARIO, EXAMPLES -> leadingWhitespace(tree, before) + unit;
+            default -> leadingWhitespace(tree, before);
+        };
+    }
+
+    /** The line of {@code node}'s keyword, below the tags it may start with. */
+    private static int keywordLine(SyntaxTree tree, SyntaxNode node) {
+        SyntaxToken keyword = node.keyword();
+        return tree.line(keyword != null ? keyword.offset() : node.offset());
+    }
+
+    /** The spaces and tabs {@code line} starts with. */
+    private static String leadingWhitespace(SyntaxTree tree, int line) {
+        String text = tree.text();
+        int start = tree.lineStart(line);
+        int end = start;
+        while (end < text.length() && (text.charAt(end) == ' ' || text.charAt(end) == '\t')) {
+            end++;
+        }
+        return text.substring(start, end);
     }
 
     private static int firstContentOffset(SyntaxTree tree, int line) {
