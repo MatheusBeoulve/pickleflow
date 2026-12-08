@@ -6,6 +6,7 @@ import com.intellij.codeInsight.daemon.GutterMark;
 import com.intellij.codeInsight.daemon.LineMarkerInfo;
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.lang.annotation.HighlightSeverity;
+import com.intellij.navigation.NavigationItem;
 import com.intellij.openapi.ui.popup.JBPopup;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.psi.PsiClass;
@@ -184,6 +185,8 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
         ExtendedGherkinDocumentationProvider docs = new ExtendedGherkinDocumentationProvider();
         PsiElement part = docs.getCustomDocumentationElement(myFixture.getEditor(), myFixture.getFile(), leaf, value);
         assertNotNull("the value under the caret has documentation of its own", part);
+        assertEquals("the documentation popup titles the value by its text", "AAA-1111",
+                ((NavigationItem) part).getPresentation().getPresentableText());
         String doc = docs.generateDoc(part, leaf);
         assertNotNull(doc);
         assertTrue(doc, doc.contains("a stock keeping unit") && doc.contains("Matches [A-Z]{3}-\\d{4}"));

@@ -50,20 +50,38 @@ public final class ExtendedGherkinDocumentationProvider extends AbstractDocument
                 ExtendedGherkinLanguageService.getInstance(file.getProject()).analyze(file);
         return analysis.language().hover(analysis.tree(), targetOffset)
                 .filter(hover -> hover.kind() == Hovers.Kind.PARAMETER)
-                .map(hover -> (PsiElement) new StepPart(contextElement, hover.offset()))
+                .map(hover -> (PsiElement) new StepPart(contextElement, hover.offset(), hover.end()))
                 .orElse(null);
     }
 
-    /** A part of a step's text, such as a value, at {@code offset} in its leaf. */
+    /**
+     * A part of a step's text, such as a value, from {@code offset} to {@code end} in its leaf's file. It is named
+     * by that text, which the documentation popup shows as its title: an element with neither name nor text cannot be
+     * presented there.
+     */
     @SuppressWarnings("serial") // FakePsiElement is Serializable and wraps a live PSI leaf
     static final class StepPart extends FakePsiElement {
 
         private final PsiElement leaf;
         private final int offset;
+        private final int end;
 
-        StepPart(PsiElement leaf, int offset) {
+        StepPart(PsiElement leaf, int offset, int end) {
             this.leaf = leaf;
             this.offset = offset;
+            this.end = end;
+        }
+
+        @Override
+        public @NotNull String getName() {
+            return getText();
+        }
+
+        @Override
+        public @NotNull String getText() {
+            PsiFile file = leaf.getContainingFile();
+            String text = file == null ? "" : file.getText();
+            return end <= text.length() ? text.substring(offset, end) : "";
         }
 
         @Override
