@@ -1,4 +1,5 @@
 Feature: Other
+
   Scenario: Package glue of another package
     Given the common clock ticks
     And the shop opens

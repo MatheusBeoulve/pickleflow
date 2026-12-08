@@ -1,5 +1,10 @@
 # extended: true
-@Owner(team = "core\u002dops", contact = { email = "ops@shop.test", primary = true }, budget = 12.5, active = true)
+@Owner(
+  team = "core\u002dops",
+  contact = { email = "ops@shop.test", primary = true },
+  budget = 12.5,
+  active = true
+)
 Feature: Nested Meta Tags And Composed Steps
 
   Scenario: Composed Repeated And Regex Steps

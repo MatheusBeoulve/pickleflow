@@ -12,7 +12,7 @@ Feature: Hooks Policies And Constraints
       When a flaky inventory check passes after 2 attempts
       Then the order is confirmed
 
-  @ResourceLock(value = "inventory", mode = READ)
-  Scenario: Concurrent Reader
-    Given a stocked item SKU-2
-    Then the order is confirmed
+    @ResourceLock(value = "inventory", mode = READ)
+    Scenario: Concurrent Reader
+      Given a stocked item SKU-2
+      Then the order is confirmed

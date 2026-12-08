@@ -16,10 +16,10 @@ Feature: Standard Shop
         """
       Then the order is confirmed
 
-  Scenario Outline: Bulk Purchase
-    When the customer buys <sku>
-    Then the receipt includes <sku>
+    Scenario Outline: Bulk Purchase
+      When the customer buys <sku>
+      Then the receipt includes <sku>
 
-    Examples:
-      | sku   |
-      | SKU-3 |
+      Examples:
+        | sku   |
+        | SKU-3 |

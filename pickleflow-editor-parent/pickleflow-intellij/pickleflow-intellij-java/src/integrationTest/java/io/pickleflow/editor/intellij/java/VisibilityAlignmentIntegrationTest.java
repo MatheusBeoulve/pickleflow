@@ -165,7 +165,7 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
 
     public void testOutOfReachStepSaysWhyAndItsFixMakesItReach() {
         String card = "app/features/shop/card/card.feature";
-        HighlightInfo warning = highlightsOnLine(card, 4).get(0);
+        HighlightInfo warning = highlightsOnLine(card, 5).get(0);
         assertThat(warning.getDescription()).isEqualTo("A step definition matches, but does not reach this feature: "
                 + "ShopSteps.open is PACKAGE glue in package shop, which reaches only the features of that package, "
                 + "not those of package shop.card");
@@ -177,11 +177,11 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
         PsiDocumentManager.getInstance(fixture.getProject()).commitAllDocuments();
 
         assertThat(text("app/java/shop/ShopSteps.java")).contains("@Glue(visibility = Glue.Visibility.PROJECT)");
-        assertThat(highlightsOnLine(card, 4)).as("the step once ShopSteps is PROJECT glue").isEmpty();
+        assertThat(highlightsOnLine(card, 5)).as("the step once ShopSteps is PROJECT glue").isEmpty();
     }
 
     public void testBrokenStepSaysWhyAndTheJavaEditorReportsTheConverter() {
-        List<HighlightInfo> onStep = highlightsOnLine("broken/features/ledger/ledger.feature", 3);
+        List<HighlightInfo> onStep = highlightsOnLine("broken/features/ledger/ledger.feature", 4);
         assertThat(onStep).anySatisfy(info -> {
             assertThat(info.getSeverity()).isEqualTo(HighlightSeverity.ERROR);
             assertThat(info.getDescription()).isEqualTo("The step definition matching this step cannot be used: "
@@ -218,8 +218,8 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
                 fixture.getEditor().getDocument().getText().indexOf("{amount}") + 1);
         fixture.launchAction(fixture.findSingleIntention("Set @Glue(visibility = PROJECT) on LedgerTypes"));
         PsiDocumentManager.getInstance(fixture.getProject()).commitAllDocuments();
-        assertThat(highlightsOnLine("broken/features/ledger/ledger.feature", 3)).isEmpty();
         assertThat(highlightsOnLine("broken/features/ledger/ledger.feature", 4)).isEmpty();
+        assertThat(highlightsOnLine("broken/features/ledger/ledger.feature", 5)).isEmpty();
     }
 
     public void testSecondCompletionOffersGlueThatDoesNotReachTheFeature() {

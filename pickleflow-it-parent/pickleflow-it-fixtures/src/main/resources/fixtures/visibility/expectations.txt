@@ -18,27 +18,27 @@
 #   glue lines (path ends in .java):
 #     ERROR                      the processor reports an error on this file, the IDE an error highlight in it
 
-app shop/shop.feature:3 OK
 app shop/shop.feature:4 OK
 app shop/shop.feature:5 OK
 app shop/shop.feature:6 OK
-app shop/shop.feature:7 OUT_OF_REACH
+app shop/shop.feature:7 OK
 app shop/shop.feature:8 OUT_OF_REACH
-app shop/shop.feature:9 OK
+app shop/shop.feature:9 OUT_OF_REACH
 app shop/shop.feature:10 OK
+app shop/shop.feature:11 OK
 
-app shop/card/card.feature:3 OK
-app shop/card/card.feature:4 OUT_OF_REACH
-app shop/card/card.feature:5 OK
+app shop/card/card.feature:4 OK
+app shop/card/card.feature:5 OUT_OF_REACH
+app shop/card/card.feature:6 OK
 
-app other/other.feature:3 OK
-app other/other.feature:4 OUT_OF_REACH
+app other/other.feature:4 OK
 app other/other.feature:5 OUT_OF_REACH
 app other/other.feature:6 OUT_OF_REACH
-app other/other.feature:7 CONTENT_TYPE_OUT_OF_REACH
+app other/other.feature:7 OUT_OF_REACH
+app other/other.feature:8 CONTENT_TYPE_OUT_OF_REACH
 
-broken ledger/ledger.feature:3 BROKEN
 broken ledger/ledger.feature:4 BROKEN
+broken ledger/ledger.feature:5 BROKEN
 broken ledger/LedgerSteps.java ERROR
 broken ledger/LedgerTypes.java ERROR
 broken books/BookSteps.java ERROR

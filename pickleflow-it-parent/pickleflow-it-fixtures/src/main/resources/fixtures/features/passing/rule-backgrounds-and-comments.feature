@@ -26,6 +26,7 @@ Feature: Rule Backgrounds And Comments
 
     Scenario Outline: Rule Outline
       Given a stocked item <sku>
+
       # comment before examples
       Examples:
         | sku   |

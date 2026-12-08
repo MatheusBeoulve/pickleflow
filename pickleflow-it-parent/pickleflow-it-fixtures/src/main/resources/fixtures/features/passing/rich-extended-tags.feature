@@ -1,5 +1,6 @@
 # extended: true
-@Issue("BUG-1") @Issue("BUG-2")
+@Issue("BUG-1")
+@Issue("BUG-2")
 @Issue(
   value = "line1\nline2", # inline comment
   tiers = [1, 2, 3]

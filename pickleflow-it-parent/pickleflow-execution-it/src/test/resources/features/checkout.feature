@@ -64,14 +64,14 @@ Feature: Store Checkout Lifecycle
       When a pooled browser session runs for 40 ms
       Then the checkout completes for tenant acme
 
-  Scenario Outline: Stocked catalog outline for <sku>
-    Given a stocked table:
-      | sku   | qty |
-      | <sku> | 1   |
-    Then only one item <sku> is in the scenario cart
-    And the checkout completes for tenant acme
+    Scenario Outline: Stocked catalog outline for <sku>
+      Given a stocked table:
+        | sku   | qty |
+        | <sku> | 1   |
+      Then only one item <sku> is in the scenario cart
+      And the checkout completes for tenant acme
 
-    Examples:
-      | sku     |
-      | SKU-601 |
-      | SKU-602 |
+      Examples:
+        | sku     |
+        | SKU-601 |
+        | SKU-602 |

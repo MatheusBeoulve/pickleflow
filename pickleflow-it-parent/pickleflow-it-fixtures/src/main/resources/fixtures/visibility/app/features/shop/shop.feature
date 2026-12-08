@@ -1,4 +1,5 @@
 Feature: Shop
+
   Scenario: Glue reaching the shop package
     Given the shop opens
     And the shop charges 5 EUR
