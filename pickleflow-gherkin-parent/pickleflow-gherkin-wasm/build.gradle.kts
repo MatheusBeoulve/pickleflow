@@ -1,0 +1,109 @@
+import org.gradle.api.tasks.Exec
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.Sync
+import org.teavm.gradle.api.OptimizationLevel
+
+plugins {
+    id("pickleflow.library-conventions")
+    alias(libs.plugins.teavm)
+}
+
+group = "io.pickleflow.gherkin"
+description = "Thin TeaVM WebAssembly GC wrapper over the portable Gherkin core, plus ES module facade, TypeScript types, and Node test suite."
+
+pickleflow {
+    // TeaVM 0.16 deprecates JSObject.cast(); TeaVM's classes carry IntelliJ annotations not on the compile classpath.
+    javacLint.set("all,-processing,-deprecation,-classfile")
+}
+
+configurations.named("annotationProcessor") {
+    // Only needed for TeaVM compiler extensions; its processor targets RELEASE_11 which fails -Werror on JDK 21.
+    exclude(group = "org.teavm", module = "teavm-extension-annotation-processor")
+}
+
+val wasmRuntime = configurations.create("wasmRuntime") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+val wasmBundle = configurations.create("wasmBundle") {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+}
+
+dependencies {
+    implementation(project(":pickleflow-gherkin"))
+    compileOnly(libs.teavm.classlib)
+    compileOnly(libs.teavm.jso)
+    compileOnly(libs.teavm.jso.apis)
+
+    wasmRuntime(libs.teavm.core) {
+        isTransitive = false
+    }
+}
+
+teavm {
+    all {
+        mainClass.set("io.pickleflow.gherkin.wasm.PickleFlowWasm")
+        optimization.set(OptimizationLevel.AGGRESSIVE)
+    }
+    wasmGC {
+        obfuscated.set(true)
+        relativePathInOutputDir.set("")
+        targetFileName.set("pickleflow-gherkin.wasm")
+        outputDir.set(layout.buildDirectory.dir("teavm-wasm"))
+    }
+}
+
+val assembleWasmBundle = tasks.register<Sync>("assembleWasmBundle") {
+    dependsOn(tasks.named("generateWasmGC"))
+    into(layout.buildDirectory.dir("wasm"))
+    from(layout.buildDirectory.dir("teavm-wasm")) {
+        include("pickleflow-gherkin.wasm")
+    }
+    from("src/main/js")
+    from(provider {
+        zipTree(wasmRuntime.singleFile).matching {
+            include("org/teavm/backend/wasm/wasm-gc-module-runtime.min.js")
+        }
+    }) {
+        eachFile {
+            path = name
+        }
+        includeEmptyDirs = false
+    }
+}
+
+artifacts {
+    add(wasmBundle.name, layout.buildDirectory.dir("wasm")) {
+        builtBy(assembleWasmBundle)
+    }
+}
+
+val wasmTestSkip = providers.gradleProperty("wasmTestSkip").map { it.toBoolean() }.getOrElse(false)
+val wasmTestStamp = layout.buildDirectory.file("reports/wasm/node-test.stamp")
+
+val testInNode = tasks.register<Exec>("testInNode") {
+    dependsOn(assembleWasmBundle)
+    onlyIf { !wasmTestSkip }
+    workingDir = projectDir
+    inputs.dir(layout.buildDirectory.dir("wasm")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file("src/test/js/pickleflow-gherkin.test.mjs").withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(wasmTestStamp)
+    outputs.cacheIf { true }
+    environment("PICKLEFLOW_WASM_DIR", "build/wasm")
+    commandLine("node", "--test", "src/test/js/pickleflow-gherkin.test.mjs")
+    doLast {
+        val stamp = wasmTestStamp.get().asFile
+        stamp.parentFile.mkdirs()
+        stamp.writeText("ok\n")
+    }
+}
+
+tasks.named("assemble") {
+    dependsOn(assembleWasmBundle)
+}
+
+tasks.named("check") {
+    dependsOn(testInNode)
+}

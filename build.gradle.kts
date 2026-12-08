@@ -1,0 +1,140 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.ArchiveOperations
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.TaskAction
+import org.gradle.testing.jacoco.plugins.JacocoCoverageReport
+import org.gradle.testing.jacoco.tasks.JacocoReport
+import javax.inject.Inject
+
+plugins {
+    base
+    `jacoco-report-aggregation`
+}
+
+group = "io.pickleflow"
+version = providers.gradleProperty("version").getOrElse("0.1.0-SNAPSHOT")
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    jacocoAggregation(project(":pickleflow-annotation-api"))
+    jacocoAggregation(project(":pickleflow-config-api"))
+    jacocoAggregation(project(":pickleflow-expression-api"))
+    jacocoAggregation(project(":pickleflow-injection-api"))
+    jacocoAggregation(project(":pickleflow-glue-annotation-api"))
+    jacocoAggregation(project(":pickleflow-platform-api"))
+    jacocoAggregation(project(":pickleflow-processor-api"))
+    jacocoAggregation(project(":pickleflow-runtime"))
+    jacocoAggregation(project(":pickleflow-processor"))
+    jacocoAggregation(project(":pickleflow-gherkin-model"))
+    jacocoAggregation(project(":pickleflow-gherkin-api"))
+    jacocoAggregation(project(":pickleflow-gherkin-syntax"))
+    jacocoAggregation(project(":pickleflow-gherkin"))
+    jacocoAggregation(project(":pickleflow-gherkin-jvm"))
+    jacocoAggregation(project(":pickleflow-gherkin-dialect-es"))
+    jacocoAggregation(project(":pickleflow-gherkin-dialect-pt"))
+}
+
+reporting {
+    reports {
+        register<JacocoCoverageReport>("testCodeCoverageReport") {
+            testSuiteName.set("test")
+        }
+    }
+}
+
+tasks.named("check") {
+    dependsOn(tasks.named<JacocoReport>("testCodeCoverageReport"))
+}
+
+abstract class InstallLocalPluginsTask : DefaultTask() {
+
+    @get:InputFiles
+    abstract val pluginZips: ConfigurableFileCollection
+
+    @get:Optional
+    @get:Input
+    abstract val configuredPluginsDir: Property<String>
+
+    @get:Inject
+    abstract val fs: FileSystemOperations
+
+    @get:Inject
+    abstract val archives: ArchiveOperations
+
+    @TaskAction
+    fun install() {
+        val targetDir = resolvePluginsDirectory()
+        targetDir.mkdirs()
+
+        fs.delete {
+            delete(
+                targetDir.resolve("pickleflow-intellij"),
+                targetDir.resolve("pickleflow-intellij-gherkin"),
+                targetDir.resolve("pickleflow-intellij-java")
+            )
+        }
+
+        pluginZips.files.forEach { zip ->
+            fs.copy {
+                from(archives.zipTree(zip))
+                into(targetDir)
+            }
+        }
+
+        logger.lifecycle("Installed PickleFlow plugins into: ${targetDir.absolutePath}")
+        logger.lifecycle("Restart IntelliJ IDEA (or set -Didea.auto.reload.plugins=true in custom VM options) to load updates.")
+    }
+
+    private fun resolvePluginsDirectory(): File {
+        val override = configuredPluginsDir.orNull?.trim()?.takeIf { it.isNotEmpty() }
+        if (override != null) {
+            val expanded = if (override.startsWith("~/")) {
+                System.getProperty("user.home") + override.substring(1)
+            } else {
+                override
+            }
+            return File(expanded)
+        }
+
+        val osName = System.getProperty("os.name").lowercase()
+        val userHome = System.getProperty("user.home")
+        val jetbrainsBase = when {
+            osName.contains("mac") -> File(userHome, "Library/Application Support/JetBrains")
+            osName.contains("win") -> File(System.getenv("APPDATA") ?: userHome, "JetBrains")
+            else -> File(userHome, ".local/share/JetBrains")
+        }
+
+        val ideDir = jetbrainsBase.listFiles()
+            ?.filter { it.isDirectory && (it.name.startsWith("IntelliJIdea") || it.name.startsWith("IdeaIC")) }
+            ?.maxByOrNull { it.name }
+            ?: throw GradleException(
+                "Could not find a local IntelliJ IDEA plugins directory under '${jetbrainsBase.absolutePath}'. " +
+                    "Pass -PideaPluginsDir=/path/to/plugins or set IDEA_PLUGINS_DIR."
+            )
+
+        return ideDir.resolve("plugins")
+    }
+}
+
+tasks.register<InstallLocalPluginsTask>("installLocalPlugins") {
+    group = "intellij platform"
+    description = "Builds and installs both PickleFlow IntelliJ plugins into a local IntelliJ IDEA plugins directory (override with -PideaPluginsDir=... or IDEA_PLUGINS_DIR)."
+    outputs.upToDateWhen { false }
+    configuredPluginsDir.set(
+        providers.gradleProperty("ideaPluginsDir")
+            .orElse(providers.environmentVariable("IDEA_PLUGINS_DIR"))
+    )
+    pluginZips.from(
+        project(":pickleflow-intellij-gherkin").tasks.named("buildPlugin"),
+        project(":pickleflow-intellij-java").tasks.named("buildPlugin")
+    )
+}

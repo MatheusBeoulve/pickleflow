@@ -5,7 +5,7 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const wasmDir = process.env.PICKLEFLOW_WASM_DIR
-  || fileURLToPath(new URL("../../../target/wasm", import.meta.url));
+  || fileURLToPath(new URL("../../../build/wasm", import.meta.url));
 const moduleUrl = pathToFileURL(path.join(wasmDir, "pickleflow-gherkin.mjs")).href;
 const { loadPickleFlow } = await import(moduleUrl);
 

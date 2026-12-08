@@ -1,0 +1,149 @@
+import net.ltgt.gradle.errorprone.errorprone
+import org.gradle.accessors.dm.LibrariesForLibs
+import org.gradle.api.plugins.quality.Checkstyle
+import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.compile.JavaCompile
+import org.gradle.api.tasks.testing.Test
+import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.process.CommandLineArgumentProvider
+import org.gradle.testing.jacoco.tasks.JacocoReport
+
+plugins {
+    java
+    checkstyle
+    jacoco
+    id("net.ltgt.errorprone")
+}
+
+val libs = the<LibrariesForLibs>()
+
+interface PickleFlowConventionsExtension {
+    val javacLint: Property<String>
+    val testJavacLint: Property<String>
+}
+
+val pickleflow = extensions.create<PickleFlowConventionsExtension>("pickleflow")
+pickleflow.javacLint.convention("all,-processing")
+pickleflow.testJavacLint.convention(pickleflow.javacLint.map { "$it,-missing-explicit-ctor" })
+
+version = providers.gradleProperty("version").getOrElse("0.1.0-SNAPSHOT")
+val projectVersion = providers.gradleProperty("projectVersion").getOrElse("0.1.0")
+val failOnWarning = providers.gradleProperty("failOnWarning").map { it.toBoolean() }.getOrElse(true)
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(21))
+    }
+}
+
+dependencies {
+    implementation(libs.jspecify)
+    errorprone(libs.errorprone.core)
+    errorprone(libs.nullaway)
+
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.assertj.core)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+checkstyle {
+    toolVersion = libs.versions.checkstyle.get()
+    configFile = rootProject.file("config/checkstyle/checkstyle.xml")
+    maxWarnings = 0
+    maxErrors = 0
+    isIgnoreFailures = false
+}
+
+tasks.withType<Checkstyle>().configureEach {
+    exclude("**/module-info.java")
+}
+
+jacoco {
+    toolVersion = libs.versions.jacoco.get()
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+    options.release.set(21)
+    options.compilerArgs.addAll(
+        listOf(
+            "-XDcompilePolicy=simple",
+            "--should-stop=ifError=FLOW",
+            "-Xmaxwarns", "10000"
+        )
+    )
+    if (failOnWarning) {
+        options.compilerArgs.add("-Werror")
+    }
+    options.errorprone {
+        disableWarningsInGeneratedCode.set(true)
+        allSuggestionsAsWarnings.set(true)
+        disable("MissingSummary", "CanIgnoreReturnValueSuggester")
+        warn(
+            "EqualsMissingNullable",
+            "FieldCanBeFinal",
+            "InterruptedExceptionSwallowed",
+            "MissingBraces",
+            "MissingDefault",
+            "ParameterMissingNullable",
+            "PreferJavaTimeOverload",
+            "RemoveUnusedImports",
+            "UnnecessarilyFullyQualified",
+            "UnnecessaryAnonymousClass",
+            "UnnecessaryBoxedAssignment",
+            "UnusedException",
+            "CheckedExceptionNotThrown",
+            "ConstantPatternCompile",
+            "LambdaFunctionalInterface",
+            "PrivateConstructorForUtilityClass"
+        )
+    }
+}
+
+class XlintArgumentProvider(@get:Input val lint: Provider<String>) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf("-Xlint:${lint.get()}")
+}
+
+tasks.named<JavaCompile>("compileJava").configure {
+    if (project.file("src/main/java/module-info.java").exists()) {
+        options.javaModuleVersion.set(projectVersion)
+    }
+    options.compilerArgumentProviders.add(XlintArgumentProvider(pickleflow.javacLint))
+    options.errorprone {
+        error("NullAway")
+        option("NullAway:OnlyNullMarked", "true")
+        option("NullAway:JSpecifyMode", "true")
+    }
+}
+
+tasks.named<JavaCompile>("compileTestJava").configure {
+    options.compilerArgumentProviders.add(XlintArgumentProvider(pickleflow.testJavacLint))
+    options.errorprone {
+        disable("NullAway")
+    }
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+    finalizedBy(tasks.named("jacocoTestReport"))
+}
+
+tasks.named<JacocoReport>("jacocoTestReport").configure {
+    dependsOn(tasks.withType<Test>())
+    reports {
+        xml.required.set(true)
+        csv.required.set(true)
+        html.required.set(true)
+    }
+}
+
+tasks.named("check") {
+    dependsOn(tasks.named("jacocoTestReport"))
+}

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.tools.Diagnostic;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -244,5 +245,16 @@ class BuildToolsTest {
         assertThat(application.messages(Diagnostic.Kind.WARNING)).isEmpty();
         assertThat(application.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("step 0", "step 550", "step 1099");
+    }
+
+    @Test
+    void declaresGradleIncrementalAggregatingProcessor() throws IOException {
+        try (InputStream stream = PickleFlowProcessor.class.getClassLoader()
+                .getResourceAsStream("META-INF/gradle/incremental.annotation.processors")) {
+            assertThat(stream).isNotNull();
+            String content = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            assertThat(content.lines()).containsExactly(
+                    PickleFlowProcessor.class.getName() + ",aggregating");
+        }
     }
 }

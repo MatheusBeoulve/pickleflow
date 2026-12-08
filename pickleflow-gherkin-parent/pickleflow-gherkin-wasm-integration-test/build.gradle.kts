@@ -1,0 +1,63 @@
+import org.gradle.api.tasks.Exec
+import org.gradle.api.tasks.PathSensitivity
+
+plugins {
+    base
+}
+
+group = "io.pickleflow.gherkin"
+description = "WebAssembly integration test (Node and headless Chrome); never published."
+
+val wasmBundle = configurations.create("wasmBundle") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+dependencies {
+    wasmBundle(project(path = ":pickleflow-gherkin-wasm", configuration = "wasmBundle"))
+}
+
+val wasmItSkip = providers.gradleProperty("wasmItSkip").map { it.toBoolean() }.getOrElse(false)
+val wasmItBrowserSkip = providers.gradleProperty("wasmItBrowserSkip").map { it.toBoolean() }.getOrElse(wasmItSkip)
+
+val nodeStamp = layout.buildDirectory.file("reports/wasm-it/node.stamp")
+val browserStamp = layout.buildDirectory.file("reports/wasm-it/browser.stamp")
+
+val runInNode = tasks.register<Exec>("runInNode") {
+    onlyIf { !wasmItSkip }
+    workingDir = projectDir
+    inputs.files(wasmBundle).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("src/test/js").withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(nodeStamp)
+    outputs.cacheIf { true }
+    executable = "node"
+    doFirst {
+        args("src/test/js/run-node.mjs", wasmBundle.singleFile.absolutePath)
+    }
+    doLast {
+        val stamp = nodeStamp.get().asFile
+        stamp.parentFile.mkdirs()
+        stamp.writeText("ok\n")
+    }
+}
+
+val runInBrowser = tasks.register<Exec>("runInBrowser") {
+    onlyIf { !wasmItBrowserSkip }
+    workingDir = projectDir
+    inputs.files(wasmBundle).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("src/test/js").withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(browserStamp)
+    executable = "node"
+    doFirst {
+        args("src/test/js/run-browser.mjs", wasmBundle.singleFile.absolutePath)
+    }
+    doLast {
+        val stamp = browserStamp.get().asFile
+        stamp.parentFile.mkdirs()
+        stamp.writeText("ok\n")
+    }
+}
+
+tasks.named("check") {
+    dependsOn(runInNode, runInBrowser)
+}
