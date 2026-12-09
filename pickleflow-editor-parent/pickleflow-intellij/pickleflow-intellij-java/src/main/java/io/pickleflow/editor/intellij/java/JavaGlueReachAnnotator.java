@@ -9,7 +9,9 @@ import com.intellij.openapi.module.Module;
 import com.intellij.openapi.module.ModuleManager;
 import com.intellij.openapi.module.ModuleUtilCore;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.roots.ProjectRootManager;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.openapi.vfs.VirtualFileManager;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
 import com.intellij.psi.PsiClass;
@@ -22,9 +24,10 @@ import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiModifierList;
 import com.intellij.psi.PsiPackageStatement;
 import com.intellij.psi.PsiTypeElement;
-import com.intellij.psi.search.FileTypeIndex;
 import com.intellij.psi.search.GlobalSearchScope;
-import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFileType;
+import com.intellij.psi.util.CachedValueProvider;
+import com.intellij.psi.util.CachedValuesManager;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinFeatureUsages;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.glue.annotation.api.Glue;
@@ -62,20 +65,24 @@ public final class JavaGlueReachAnnotator implements Annotator {
     }
 
     private static void annotateMethod(PsiMethod method, AnnotationHolder holder) {
-        Module module = ModuleUtilCore.findModuleForPsiElement(method);
-        if (module == null) {
-            return;
+        List<JavaPsiStepReader.ConverterKind> kinds = new ArrayList<>();
+        for (JavaPsiStepReader.ConverterKind kind : JavaPsiStepReader.ConverterKind.values()) {
+            if (method.hasAnnotation(annotationOf(kind))) {
+                kinds.add(kind);
+            }
         }
         JavaPsiFacade facade = JavaPsiFacade.getInstance(method.getProject());
         PsiConstantEvaluationHelper eval = facade.getConstantEvaluationHelper();
-        List<JavaPsiStepReader.Converter> converters = JavaPsiStepReader.readConverters(module);
-        for (JavaPsiStepReader.ConverterKind kind : JavaPsiStepReader.ConverterKind.values()) {
-            if (method.hasAnnotation(annotationOf(kind))) {
-                annotateOverlap(method, kind, converters, holder);
-            }
-        }
         List<Map<String, Object>> bindings =
                 JavaPsiStepReader.stepBindings(method, new JavaPsiAnnotationModel(eval));
+        Module module = ModuleUtilCore.findModuleForPsiElement(method);
+        if ((kinds.isEmpty() && bindings.isEmpty()) || module == null) {
+            return; // no glue, or none of a build module: nothing for the module's converters to say of it
+        }
+        List<JavaPsiStepReader.Converter> converters = JavaPsiStepReader.readConverters(module);
+        for (JavaPsiStepReader.ConverterKind kind : kinds) {
+            annotateOverlap(method, kind, converters, holder);
+        }
         if (bindings.isEmpty()) {
             return;
         }
@@ -160,9 +167,8 @@ public final class JavaGlueReachAnnotator implements Annotator {
                 continue;
             }
             PsiAnnotation annotation = method.getAnnotation(annotationOf(kind));
-            holder.newAnnotation(HighlightSeverity.ERROR, describe(self) + " is declared twice, also by "
-                            + other.label() + " (" + other.reach().describe() + "), whose reach overlaps this "
-                            + self.reach().describe())
+            holder.newAnnotation(HighlightSeverity.ERROR, PickleFlowJavaBundle.message("glue.declared.twice",
+                            describe(self), other.label(), other.reach().describe(), self.reach().describe()))
                     .range(annotation != null ? annotation : method)
                     .create();
             return;
@@ -221,12 +227,12 @@ public final class JavaGlueReachAnnotator implements Annotator {
         }
         Module module = ModuleUtilCore.findModuleForPsiElement(annotation);
         String packageName = annotatedPackage(annotation);
-        if (module == null || packageName == null || hasFeatureIn(annotation.getProject(), module, packageName)) {
+        if (module == null || packageName == null || featurePackages(module).contains(packageName)) {
             return;
         }
-        holder.newAnnotation(HighlightSeverity.WARNING, "No feature is in "
-                        + (packageName.isEmpty() ? "the default package" : "package " + packageName)
-                        + ": PACKAGE glue reaches only the features of its own package")
+        holder.newAnnotation(HighlightSeverity.WARNING, packageName.isEmpty()
+                        ? PickleFlowJavaBundle.message("glue.package.without.features.default")
+                        : PickleFlowJavaBundle.message("glue.package.without.features", packageName))
                 .range(annotation)
                 .create();
     }
@@ -242,21 +248,36 @@ public final class JavaGlueReachAnnotator implements Annotator {
         return null;
     }
 
-    private static boolean hasFeatureIn(Project project, Module module, String packageName) {
+    /**
+     * The packages of the features of {@code module}'s build module, kept until a file is created, moved or deleted,
+     * or the project's roots change.
+     */
+    private static Set<String> featurePackages(Module module) {
+        Project project = module.getProject();
+        return CachedValuesManager.getManager(project).getCachedValue(module, () -> CachedValueProvider.Result.create(
+                readFeaturePackages(module),
+                VirtualFileManager.VFS_STRUCTURE_MODIFICATIONS, ProjectRootManager.getInstance(project)));
+    }
+
+    private static Set<String> readFeaturePackages(Module module) {
+        Project project = module.getProject();
+        GherkinFeatureUsages features = project.getService(GherkinFeatureUsages.class);
         PsiManager psiManager = PsiManager.getInstance(project);
+        Set<String> packages = new HashSet<>();
         for (Module candidate : ModuleManager.getInstance(project).getModules()) {
             if (!JavaGlueReach.sameBuildModule(candidate, module)) {
                 continue;
             }
-            for (VirtualFile file : FileTypeIndex.getFiles(ExtendedGherkinFileType.INSTANCE,
-                    GlobalSearchScope.moduleScope(candidate))) {
+            for (VirtualFile file : features.featureFiles(GlobalSearchScope.moduleScope(candidate))) {
                 PsiFile feature = psiManager.findFile(file);
-                if (feature != null
-                        && packageName.equals(JavaPsiGlueContributor.resolveFeaturePackage(project, feature))) {
-                    return true;
+                String featurePackage = feature != null
+                        ? JavaPsiGlueContributor.resolveFeaturePackage(project, feature)
+                        : null;
+                if (featurePackage != null) {
+                    packages.add(featurePackage);
                 }
             }
         }
-        return false;
+        return Set.copyOf(packages);
     }
 }

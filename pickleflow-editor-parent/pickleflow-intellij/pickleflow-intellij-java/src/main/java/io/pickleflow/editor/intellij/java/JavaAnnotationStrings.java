@@ -89,7 +89,7 @@ final class JavaAnnotationStrings {
             return new WhereQueryTarget(text, tagTypes);
         }
 
-        if (JavaGlueImplicitUsageProvider.isStepAnnotation(annClass) && "value".equals(attrName)) {
+        if (JavaGlueDeclarations.isStepAnnotation(annClass) && "value".equals(attrName)) {
             PsiMethod method = PsiTreeUtil.getParentOfType(annotation, PsiMethod.class, true);
             StepType.PatternKind kind = resolvePatternKind(annotation);
             int parameterCount = method != null ? method.getParameterList().getParametersCount() : -1;

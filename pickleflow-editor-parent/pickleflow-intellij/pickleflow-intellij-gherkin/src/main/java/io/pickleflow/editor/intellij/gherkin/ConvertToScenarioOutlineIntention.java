@@ -23,12 +23,12 @@ public final class ConvertToScenarioOutlineIntention implements IntentionAction 
 
     @Override
     public @IntentionName @NotNull String getText() {
-        return "Convert Scenario to Scenario Outline";
+        return ExtendedGherkinBundle.message("intention.convert.to.outline");
     }
 
     @Override
     public @NotNull @IntentionFamilyName String getFamilyName() {
-        return "Extended Gherkin";
+        return getText();
     }
 
     @Override

@@ -4,6 +4,7 @@ import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.process.CommandLineArgumentProvider
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
@@ -41,6 +42,7 @@ dependencies {
         bundledPlugin("com.intellij.java")
         localPlugin(project(":pickleflow-intellij-gherkin"))
         testFramework(TestFrameworkType.Platform)
+        pluginVerifier()
         testFramework(TestFrameworkType.Plugin.Java)
     }
 
@@ -48,13 +50,19 @@ dependencies {
     compileOnly(project(":pickleflow-gherkin-model"))
     compileOnly(project(":pickleflow-gherkin-api"))
     compileOnly(project(":pickleflow-expression-api"))
-    implementation(project(":pickleflow-annotation-api"))
-    implementation(project(":pickleflow-glue-annotation-api"))
+    // The Gherkin plugin, which this one depends on, ships the shared jars (model, annotation-api, jspecify): a second
+    // copy here would be a second class, which the IDE rejects as a loader constraint violation. Only the glue
+    // annotations, which the Gherkin plugin knows nothing of, are this plugin's own.
+    compileOnly(project(":pickleflow-annotation-api"))
+    implementation(project(":pickleflow-glue-annotation-api")) {
+        isTransitive = false
+    }
 
     testImplementation(project(":pickleflow-gherkin-syntax"))
     testImplementation(project(":pickleflow-gherkin-model"))
     testImplementation(project(":pickleflow-gherkin-api"))
     testImplementation(project(":pickleflow-expression-api"))
+    testImplementation(project(":pickleflow-annotation-api"))
     testImplementation(libs.junit4)
     testRuntimeOnly(libs.junit.vintage.engine)
 
@@ -69,6 +77,30 @@ dependencies {
     apiJars(project(":pickleflow-injection-api"))
     apiJars(project(":pickleflow-gherkin-dialect-es"))
     apiJars(project(":pickleflow-gherkin-dialect-pt"))
+}
+
+configurations.named("runtimeClasspath") {
+    exclude(group = "org.jspecify")
+}
+
+// Fails the build when this plugin would ship a jar the Gherkin plugin ships too.
+val verifyNoJarSharedWithGherkinPlugin = tasks.register("verifyNoJarSharedWithGherkinPlugin") {
+    val own = tasks.named<Zip>("buildPlugin").flatMap { it.archiveFile }
+    val gherkin = project(":pickleflow-intellij-gherkin").tasks.named<Zip>("buildPlugin").flatMap { it.archiveFile }
+    inputs.file(own)
+    inputs.file(gherkin)
+    doLast {
+        fun jars(zip: File) = zipTree(zip).files.map { it.name }.filter { it.endsWith(".jar") }.toSet()
+        val shared = jars(own.get().asFile) intersect jars(gherkin.get().asFile)
+        check(shared.isEmpty()) {
+            "The Java plugin ships jars the Gherkin plugin it depends on ships too, which the IDE would load " +
+                "twice: $shared"
+        }
+    }
+}
+
+tasks.named("check") {
+    dependsOn(verifyNoJarSharedWithGherkinPlugin)
 }
 
 tasks.withType<JavaCompile>().configureEach {
@@ -91,7 +123,7 @@ tasks.named("jacocoTestReport").configure {
 intellijPlatform {
     buildSearchableOptions = false
     pluginConfiguration {
-        id = "io.pickleflow.intellij.java"
+        id = "io.pickleflow.java"
         name = "PickleFlow for Java"
         version = project.version.toString()
         description = "Live IntelliJ Java PSI integration for Extended Gherkin: discovers uncompiled @Meta tags, @Step/@Given/@When/@Then definitions, @ParameterType, @DataTableType, @DocStringType, and provides Go to Definition."
@@ -101,6 +133,13 @@ intellijPlatform {
         }
         ideaVersion {
             sinceBuild = "243"
+        }
+    }
+    // ./gradlew verifyPlugin checks the binary compatibility with these IDEs, which it downloads, so check leaves it out
+    pluginVerification {
+        ides {
+            create(IntelliJPlatformType.IntellijIdeaCommunity, providers.gradleProperty("platformVersion"))
+            create(IntelliJPlatformType.IntellijIdeaCommunity, providers.gradleProperty("verifierPlatformVersion"))
         }
     }
 }

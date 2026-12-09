@@ -22,7 +22,7 @@ import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.tree.IElementType;
-import com.intellij.ui.JBColor;
+import com.intellij.util.ui.NamedColorUtil;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueUnavailability;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.Completions;
@@ -91,8 +91,9 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
             if (!unavailableSteps.isEmpty() || !contentTypes.isEmpty()) {
                 if (parameters.getInvocationCount() < 2) {
                     String shortcut = KeymapUtil.getFirstKeyboardShortcutText(IdeActions.ACTION_CODE_COMPLETION);
-                    result.addLookupAdvertisement("Press " + (shortcut.isEmpty() ? "completion" : shortcut)
-                            + " again to also see glue that does not reach this feature");
+                    result.addLookupAdvertisement(shortcut.isEmpty()
+                            ? ExtendedGherkinBundle.message("completion.unavailable.advertisement.no.shortcut")
+                            : ExtendedGherkinBundle.message("completion.unavailable.advertisement", shortcut));
                 } else {
                     int rank = 0;
                     for (UnavailableGlue.StepCompletion step : unavailableSteps) {
@@ -138,14 +139,14 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
         return builder;
     }
 
-    /** An item of glue the feature cannot use: grey, saying why it is unavailable. */
+    /** An item of glue the feature cannot use: in the theme's inactive text color, saying why it is unavailable. */
     private static LookupElementBuilder unavailableLookup(Completions.Item item,
                                                           GherkinGlueUnavailability unavailability) {
         return lookup(item)
-                .withItemTextForeground(JBColor.GRAY)
+                .withItemTextForeground(NamedColorUtil.getInactiveTextColor())
                 .withTailText(unavailability.kind() == GherkinGlueUnavailability.Kind.OUT_OF_REACH
-                        ? "  does not reach this feature"
-                        : "  cannot be used", true)
+                        ? "  " + ExtendedGherkinBundle.message("completion.unavailable.out.of.reach")
+                        : "  " + ExtendedGherkinBundle.message("completion.unavailable.broken"), true)
                 .withTypeText(unavailability.reason(), true);
     }
 

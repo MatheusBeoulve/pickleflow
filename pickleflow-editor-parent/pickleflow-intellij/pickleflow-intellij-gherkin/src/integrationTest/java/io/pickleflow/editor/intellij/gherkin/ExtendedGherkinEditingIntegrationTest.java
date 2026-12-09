@@ -71,7 +71,7 @@ public class ExtendedGherkinEditingIntegrationTest extends BasePlatformTestCase 
                 .flatMap(diagnostic -> QuickFixes.forDiagnostic(analysis.language(), analysis.tree(), diagnostic).stream())
                 .findFirst()
                 .orElseThrow();
-        ExtendedGherkinQuickFixAction action = new ExtendedGherkinQuickFixAction(fix, analysis.tree().text());
+        ExtendedGherkinQuickFix action = new ExtendedGherkinQuickFix(file, fix, analysis.tree().text());
         assertTrue(action.isAvailable(getProject(), myFixture.getEditor(), file));
 
         Document document = myFixture.getEditor().getDocument();
@@ -89,7 +89,7 @@ public class ExtendedGherkinEditingIntegrationTest extends BasePlatformTestCase 
 
     public void testThePluginIsIncompatibleWithJetBrainsGherkin() {
         IdeaPluginDescriptorImpl plugin = (IdeaPluginDescriptorImpl) PluginManagerCore.getPlugin(
-                PluginId.getId("io.pickleflow.intellij.gherkin"));
+                PluginId.getId("io.pickleflow.gherkin"));
         assertNotNull(plugin);
         assertTrue(plugin.incompatibilities.contains(PluginId.getId("gherkin")));
     }

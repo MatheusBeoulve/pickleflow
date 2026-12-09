@@ -68,7 +68,7 @@ public final class ExtendedGherkinFormattingService extends AsyncDocumentFormatt
 
     @Override
     protected @NotNull String getName() {
-        return "Extended Gherkin";
+        return ExtendedGherkinLanguage.INSTANCE.getDisplayName();
     }
 
     @Override

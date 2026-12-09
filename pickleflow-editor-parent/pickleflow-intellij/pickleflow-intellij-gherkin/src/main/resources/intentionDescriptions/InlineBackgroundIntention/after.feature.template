@@ -1,0 +1,7 @@
+Feature: Cart
+  Scenario: Add
+    Given a user
+    When they add a book
+  Scenario: Remove
+    Given a user
+    When they remove a book

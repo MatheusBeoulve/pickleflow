@@ -1,0 +1,5 @@
+Feature: Cart
+  Scenario: Pay
+    Given the prices
+      | item | price |
+      | book | 12    |

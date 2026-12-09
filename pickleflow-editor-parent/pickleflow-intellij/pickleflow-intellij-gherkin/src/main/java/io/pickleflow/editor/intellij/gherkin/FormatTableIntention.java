@@ -23,12 +23,12 @@ public final class FormatTableIntention implements IntentionAction {
 
     @Override
     public @IntentionName @NotNull String getText() {
-        return "Format Gherkin table";
+        return ExtendedGherkinBundle.message("intention.format.table");
     }
 
     @Override
     public @NotNull @IntentionFamilyName String getFamilyName() {
-        return "Extended Gherkin";
+        return getText();
     }
 
     @Override

@@ -31,6 +31,12 @@ import java.util.List;
  */
 public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
 
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        myFixture.enableInspections(FeatureInspections.all());
+    }
+
     private void addPickleFlowApiAndGlueClasses() {
         PickleFlowApiStubs.add(myFixture);
 
@@ -139,9 +145,9 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
 
     public void testLiveJavaPsiValidationNavigationAndCompletionsWithoutCompiling() {
         IdeaPluginDescriptor gherkinPlugin = PluginManagerCore.getPlugin(
-                PluginId.getId("io.pickleflow.intellij.gherkin"));
+                PluginId.getId("io.pickleflow.gherkin"));
         IdeaPluginDescriptor javaPlugin = PluginManagerCore.getPlugin(
-                PluginId.getId("io.pickleflow.intellij.java"));
+                PluginId.getId("io.pickleflow.java"));
         assertNotNull(gherkinPlugin);
         assertNotNull(javaPlugin);
 

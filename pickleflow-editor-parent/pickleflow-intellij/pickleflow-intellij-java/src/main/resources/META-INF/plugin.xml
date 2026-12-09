@@ -1,13 +1,14 @@
 <idea-plugin>
-    <id>io.pickleflow.intellij.java</id>
+    <id>io.pickleflow.java</id>
     <name>PickleFlow for Java</name>
     <vendor url="https://github.com/pickleflow/pickleflow">PickleFlow</vendor>
+    <resource-bundle>messages.PickleFlowJavaBundle</resource-bundle>
 
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.java</depends>
-    <depends>io.pickleflow.intellij.gherkin</depends>
+    <depends>io.pickleflow.gherkin</depends>
 
-    <extensions defaultExtensionNs="io.pickleflow.intellij.gherkin">
+    <extensions defaultExtensionNs="io.pickleflow.gherkin">
         <glueContributor
                 implementation="io.pickleflow.editor.intellij.java.JavaPsiGlueContributor"/>
         <stepCreator
@@ -22,6 +23,13 @@
         <codeInsight.lineMarkerProvider
                 language="JAVA"
                 implementationClass="io.pickleflow.editor.intellij.java.JavaGlueLineMarkerProvider"/>
+        <codeInsight.daemonBoundCodeVisionProvider
+                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider"/>
+        <localInspection language="JAVA" shortName="PickleFlowUnusedStepDefinition"
+                         bundle="messages.PickleFlowJavaBundle"
+                         groupKey="inspection.group" key="inspection.unused.step.definition"
+                         enabledByDefault="true" level="WARNING"
+                         implementationClass="io.pickleflow.editor.intellij.java.UnusedStepDefinitionInspection"/>
         <referencesSearch
                 implementation="io.pickleflow.editor.intellij.java.JavaGlueReferencesSearch"/>
         <annotator
@@ -33,8 +41,5 @@
         <completion.contributor
                 language="JAVA"
                 implementationClass="io.pickleflow.editor.intellij.java.JavaGlueAnnotationCompletionContributor"/>
-        <renamePsiElementProcessor
-                order="first"
-                implementation="io.pickleflow.editor.intellij.java.JavaMetaTagRenameProcessor"/>
     </extensions>
 </idea-plugin>

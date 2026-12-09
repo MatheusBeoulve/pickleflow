@@ -11,7 +11,7 @@ import org.jetbrains.annotations.NotNull;
 public final class ExtendedGherkinLiveTemplateContext extends TemplateContextType {
 
     public ExtendedGherkinLiveTemplateContext() {
-        super("Extended Gherkin");
+        super(ExtendedGherkinLanguage.INSTANCE.getDisplayName());
     }
 
     @Override

@@ -1,0 +1,8 @@
+Feature: Cart
+  Scenario Outline: &lt;scenario&gt;
+    When I add &lt;value1&gt; copy of "&lt;value2&gt;"
+
+    Examples:
+      | scenario | value1 | value2 |
+      | Add one  | 1      | Dune   |
+      | Add two  | 2      | Emma   |

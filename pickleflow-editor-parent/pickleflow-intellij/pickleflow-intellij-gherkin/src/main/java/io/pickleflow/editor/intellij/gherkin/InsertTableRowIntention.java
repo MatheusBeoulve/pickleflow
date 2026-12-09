@@ -23,12 +23,12 @@ public final class InsertTableRowIntention implements IntentionAction {
 
     @Override
     public @IntentionName @NotNull String getText() {
-        return "Insert Gherkin table row";
+        return ExtendedGherkinBundle.message("intention.insert.table.row");
     }
 
     @Override
     public @NotNull @IntentionFamilyName String getFamilyName() {
-        return "Extended Gherkin";
+        return getText();
     }
 
     @Override

@@ -69,6 +69,22 @@ public final class InlayHints {
         return List.copyOf(hints);
     }
 
+    /**
+     * The {@link Kind#INHERITED_TAG} hints of {@code tree} alone, which need no step definitions: each tag a scenario
+     * inherits from its Feature or Rule and does not repeat, at the end of the scenario's header, its tooltip naming
+     * where the tag comes from ({@code Inherited from Feature} or {@code Inherited from Rule}).
+     *
+     * @param tree a parsed syntax tree
+     * @return hints in document offset order
+     */
+    public static List<Hint> inheritedTags(SyntaxTree tree) {
+        Objects.requireNonNull(tree, "tree");
+        List<Hint> hints = new ArrayList<>();
+        collectInheritedTagHints(tree.root(), List.of(), hints);
+        hints.sort(Comparator.comparingInt(Hint::offset));
+        return List.copyOf(hints);
+    }
+
     private static void collectStepParameterHints(StepAnalysis stepAnalysis, List<Hint> hints) {
         for (StepMatcher.Match match : stepAnalysis.matchesByStep().values()) {
             for (StepMatcher.Argument arg : match.arguments()) {

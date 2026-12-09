@@ -53,12 +53,12 @@ final class JavaGlueVisibilityFix implements IntentionAction, PriorityAction {
 
     @Override
     public @NotNull String getText() {
-        return "Set @Glue(visibility = " + visibility + ") on " + className;
+        return PickleFlowJavaBundle.message("fix.glue.visibility", visibility, className);
     }
 
     @Override
     public @NotNull String getFamilyName() {
-        return "Change @Glue visibility";
+        return PickleFlowJavaBundle.message("fix.glue.visibility.family");
     }
 
     @Override

@@ -12,20 +12,20 @@ import org.jetbrains.annotations.NotNull;
  */
 public final class NewExtendedGherkinFileAction extends CreateFileFromTemplateAction implements DumbAware {
 
-    public NewExtendedGherkinFileAction() {
-        super("Extended Gherkin Feature", "Create a new Extended Gherkin feature file", null);
-    }
+    /** The file template, as {@code fileTemplates/internal} names it. */
+    private static final String TEMPLATE = "Extended Gherkin Feature";
 
     @Override
     protected void buildDialog(@NotNull Project project,
                                @NotNull PsiDirectory directory,
                                @NotNull CreateFileFromTemplateDialog.Builder builder) {
-        builder.setTitle("New Extended Gherkin Feature")
-                .addKind("Extended Gherkin feature", null, "Extended Gherkin Feature");
+        builder.setTitle(ExtendedGherkinBundle.message("action.new.feature.title"))
+                .addKind(ExtendedGherkinBundle.message("action.new.feature.kind"), ExtendedGherkinIcons.FEATURE,
+                        TEMPLATE);
     }
 
     @Override
     protected String getActionName(PsiDirectory directory, @NotNull String newName, String templateName) {
-        return "Create Extended Gherkin Feature " + newName;
+        return ExtendedGherkinBundle.message("action.new.feature.command", newName);
     }
 }

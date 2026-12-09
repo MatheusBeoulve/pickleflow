@@ -12,6 +12,7 @@ import com.intellij.openapi.util.ModificationTracker;
 import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.JavaDirectoryService;
+import com.intellij.psi.PsiAnnotation;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiDirectory;
 import com.intellij.psi.PsiElement;
@@ -31,7 +32,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -183,8 +186,39 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
                     steps.unavailableSteps(),
                     steps.unavailableDocStringTypes(),
                     id -> resolvePointer(stepPointers.get(id)),
-                    id -> resolvePointer(tagPointers.get(id)));
+                    id -> resolvePointer(tagPointers.get(id)),
+                    (id, name) -> attribute(resolvePointer(tagPointers.get(id)), name));
         }
+    }
+
+    /**
+     * @param tagType a {@code @Meta} type, or {@code null}
+     * @param name    an attribute name, as a tag writes it
+     * @return the annotation method declaring it: the type's own, or one of an annotation composing the type
+     */
+    private static @Nullable PsiMethod attribute(@Nullable PsiElement tagType, @NotNull String name) {
+        return tagType instanceof PsiClass psiClass ? attribute(psiClass, name, new HashSet<>()) : null;
+    }
+
+    private static @Nullable PsiMethod attribute(PsiClass annotationType, String name, Set<PsiClass> visited) {
+        if (!visited.add(annotationType)) {
+            return null;
+        }
+        PsiMethod[] own = annotationType.findMethodsByName(name, false);
+        if (own.length > 0) {
+            return own[0];
+        }
+        for (PsiAnnotation composing : annotationType.getAnnotations()) {
+            String composingName = composing.getQualifiedName();
+            PsiClass composingType = composingName == null || composingName.startsWith("java.lang.annotation.")
+                    ? null
+                    : composing.resolveAnnotationType();
+            PsiMethod found = composingType != null ? attribute(composingType, name, visited) : null;
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
     }
 
     private static @Nullable PsiElement resolvePointer(@Nullable SmartPsiElementPointer<? extends PsiElement> pointer) {

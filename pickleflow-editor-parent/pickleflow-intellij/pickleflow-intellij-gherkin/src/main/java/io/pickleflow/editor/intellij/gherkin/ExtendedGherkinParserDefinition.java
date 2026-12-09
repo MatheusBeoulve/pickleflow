@@ -17,12 +17,15 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
 import io.pickleflow.gherkin.syntax.NodeKind;
+import io.pickleflow.gherkin.syntax.TokenKind;
 import org.jetbrains.annotations.NotNull;
 
 /**
  * Wires {@link ExtendedGherkinLexerAdapter}, {@link ExtendedGherkinParser}, and the Extended Gherkin PSI elements.
  */
 public final class ExtendedGherkinParserDefinition implements ParserDefinition {
+
+    private static final TokenSet COMMENTS = TokenSet.create(ExtendedGherkinTokenTypes.tokenType(TokenKind.COMMENT));
 
     @Override
     public @NotNull Lexer createLexer(Project project) {
@@ -45,9 +48,10 @@ public final class ExtendedGherkinParserDefinition implements ParserDefinition {
         return TokenSet.EMPTY;
     }
 
+    /** {@code # ...} lines, which the TODO view, spelling and comment actions know as comments; not directives. */
     @Override
     public @NotNull TokenSet getCommentTokens() {
-        return TokenSet.EMPTY;
+        return COMMENTS;
     }
 
     @Override

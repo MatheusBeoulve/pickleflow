@@ -54,6 +54,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 public class ExecutionItAlignmentIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
 
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        myFixture.enableInspections(FeatureInspections.all());
+    }
+
     private static final LightProjectDescriptor EXECUTION_IT_DESCRIPTOR = new DefaultLightProjectDescriptor() {
         @Override
         public Sdk getSdk() {

@@ -28,6 +28,7 @@ public class ExtendedGherkinRequiredTagIntegrationTest extends BasePlatformTestC
     @Override
     protected void setUp() throws Exception {
         super.setUp();
+        myFixture.enableInspections(FeatureInspections.all());
         GherkinGlueSnapshot glue = new GherkinGlueSnapshot(
                 GherkinVocabulary.builder().tagTypes(List.of(OWNER)).build(), id -> null, id -> null);
         ExtensionTestUtil.maskExtensions(GherkinGlueContributor.EP_NAME, List.of(new GherkinGlueContributor() {

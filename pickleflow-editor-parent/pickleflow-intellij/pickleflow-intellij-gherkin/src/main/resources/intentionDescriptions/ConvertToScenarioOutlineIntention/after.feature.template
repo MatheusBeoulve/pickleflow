@@ -1,0 +1,7 @@
+Feature: Cart
+  Scenario Outline: Pay
+    Given a book
+
+    Examples:
+      | value |
+      |       |

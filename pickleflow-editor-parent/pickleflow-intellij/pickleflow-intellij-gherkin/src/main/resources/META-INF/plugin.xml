@@ -1,7 +1,8 @@
 <idea-plugin>
-    <id>io.pickleflow.intellij.gherkin</id>
+    <id>io.pickleflow.gherkin</id>
     <name>Extended Gherkin (PickleFlow)</name>
     <vendor url="https://github.com/pickleflow/pickleflow">PickleFlow</vendor>
+    <resource-bundle>messages.ExtendedGherkinBundle</resource-bundle>
 
     <depends>com.intellij.modules.platform</depends>
     <!-- JetBrains' Gherkin plugin claims .feature files too; only one can own them. -->
@@ -64,19 +65,25 @@
         <lang.elementManipulator
                 forClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinDocStringElement"
                 implementationClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinDocStringManipulator"/>
+        <lang.elementManipulator
+                forClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagManipulator"/>
         <multiHostInjector
                 implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocStringInjector"/>
         <psi.referenceContributor
                 language="ExtendedGherkin"
                 implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinReferenceContributor"/>
-        <notificationGroup id="Extended Gherkin" displayType="BALLOON"/>
+        <notificationGroup id="Extended Gherkin" displayType="BALLOON" key="notification.group.name"/>
         <projectConfigurable
                 parentId="language"
                 instance="io.pickleflow.editor.intellij.gherkin.settings.ExtendedGherkinConfigurable"
-                id="io.pickleflow.intellij.gherkin.settings"
-                displayName="Extended Gherkin"/>
+                id="io.pickleflow.gherkin.settings"
+                key="configurable.name"/>
         <projectService
                 serviceImplementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService"/>
+        <projectService
+                serviceInterface="io.pickleflow.editor.intellij.gherkin.api.GherkinFeatureUsages"
+                serviceImplementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFeatureUsages"/>
         <lang.braceMatcher
                 language="ExtendedGherkin"
                 implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinBraceMatcher"/>
@@ -84,44 +91,120 @@
                 implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinTypedHandler"/>
         <breadcrumbsInfoProvider
                 implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinBreadcrumbsProvider"/>
-        <codeInsight.inlayProvider
+        <codeInsight.declarativeInlayProvider
                 language="ExtendedGherkin"
-                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinInlayHintsProvider"/>
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinInlayHintsProvider"
+                providerId="extended.gherkin.step.parameter.names"
+                bundle="messages.ExtendedGherkinBundle"
+                isEnabledByDefault="true"
+                group="PARAMETERS_GROUP"
+                nameKey="inlay.parameters.name"
+                descriptionKey="inlay.parameters.description"/>
         <spellchecker.support
                 language="ExtendedGherkin"
                 implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinSpellcheckingStrategy"/>
+
+        <!-- Every problem but a syntax error, which the external annotator marks, is one inspection's. -->
+        <localInspection language="ExtendedGherkin" shortName="ExtendedGherkinUndefinedStep"
+                         groupKey="inspection.group" key="inspection.undefined.step"
+                         enabledByDefault="true" level="WARNING"
+                         implementationClass="io.pickleflow.editor.intellij.gherkin.inspection.UndefinedStepInspection"/>
+        <localInspection language="ExtendedGherkin" shortName="ExtendedGherkinStepDefinitionMismatch"
+                         groupKey="inspection.group" key="inspection.step.definition.mismatch"
+                         enabledByDefault="true" level="ERROR"
+                         implementationClass="io.pickleflow.editor.intellij.gherkin.inspection.StepDefinitionMismatchInspection"/>
+        <localInspection language="ExtendedGherkin" shortName="ExtendedGherkinStepKeywordMismatch"
+                         groupKey="inspection.group" key="inspection.step.keyword.mismatch"
+                         enabledByDefault="true" level="WARNING"
+                         implementationClass="io.pickleflow.editor.intellij.gherkin.inspection.StepKeywordMismatchInspection"/>
+        <localInspection language="ExtendedGherkin" shortName="ExtendedGherkinDeprecatedUsage"
+                         groupKey="inspection.group" key="inspection.deprecated.usage"
+                         enabledByDefault="true" level="WARNING"
+                         implementationClass="io.pickleflow.editor.intellij.gherkin.inspection.DeprecatedUsageInspection"/>
+        <localInspection language="ExtendedGherkin" shortName="ExtendedGherkinUndeclaredTag"
+                         groupKey="inspection.group" key="inspection.undeclared.tag"
+                         enabledByDefault="true" level="ERROR"
+                         implementationClass="io.pickleflow.editor.intellij.gherkin.inspection.UndeclaredTagInspection"/>
+        <localInspection language="ExtendedGherkin" shortName="ExtendedGherkinInvalidTag"
+                         groupKey="inspection.group" key="inspection.invalid.tag"
+                         enabledByDefault="true" level="ERROR"
+                         implementationClass="io.pickleflow.editor.intellij.gherkin.inspection.InvalidTagInspection"/>
+        <localInspection language="ExtendedGherkin" shortName="ExtendedGherkinInvalidDocString"
+                         groupKey="inspection.group" key="inspection.invalid.docstring"
+                         enabledByDefault="true" level="ERROR"
+                         implementationClass="io.pickleflow.editor.intellij.gherkin.inspection.InvalidDocStringInspection"/>
+        <localInspection language="ExtendedGherkin" shortName="ExtendedGherkinUnknownOutlineParameter"
+                         groupKey="inspection.group" key="inspection.unknown.outline.parameter"
+                         enabledByDefault="true" level="WARNING"
+                         implementationClass="io.pickleflow.editor.intellij.gherkin.inspection.UnknownOutlineParameterInspection"/>
+        <localInspection language="ExtendedGherkin" shortName="ExtendedGherkinProbableMistake"
+                         groupKey="inspection.group" key="inspection.probable.mistake"
+                         enabledByDefault="true" level="WARNING"
+                         implementationClass="io.pickleflow.editor.intellij.gherkin.inspection.ProbableMistakeInspection"/>
+
         <intentionAction>
             <language>ExtendedGherkin</language>
             <className>io.pickleflow.editor.intellij.gherkin.RenameOutlineColumnIntention</className>
+            <bundleName>messages.ExtendedGherkinBundle</bundleName>
+            <categoryKey>intention.category</categoryKey>
         </intentionAction>
         <intentionAction>
             <language>ExtendedGherkin</language>
             <className>io.pickleflow.editor.intellij.gherkin.FormatTableIntention</className>
+            <bundleName>messages.ExtendedGherkinBundle</bundleName>
+            <categoryKey>intention.category</categoryKey>
         </intentionAction>
         <intentionAction>
             <language>ExtendedGherkin</language>
             <className>io.pickleflow.editor.intellij.gherkin.InsertTableRowIntention</className>
+            <bundleName>messages.ExtendedGherkinBundle</bundleName>
+            <categoryKey>intention.category</categoryKey>
         </intentionAction>
         <intentionAction>
             <language>ExtendedGherkin</language>
             <className>io.pickleflow.editor.intellij.gherkin.ConvertToScenarioOutlineIntention</className>
+            <bundleName>messages.ExtendedGherkinBundle</bundleName>
+            <categoryKey>intention.category</categoryKey>
         </intentionAction>
+        <intentionAction>
+            <language>ExtendedGherkin</language>
+            <className>io.pickleflow.editor.intellij.gherkin.MergeIntoOutlineIntention</className>
+            <bundleName>messages.ExtendedGherkinBundle</bundleName>
+            <categoryKey>intention.category</categoryKey>
+        </intentionAction>
+        <intentionAction>
+            <language>ExtendedGherkin</language>
+            <className>io.pickleflow.editor.intellij.gherkin.MoveToBackgroundIntention</className>
+            <bundleName>messages.ExtendedGherkinBundle</bundleName>
+            <categoryKey>intention.category</categoryKey>
+        </intentionAction>
+        <intentionAction>
+            <language>ExtendedGherkin</language>
+            <className>io.pickleflow.editor.intellij.gherkin.InlineBackgroundIntention</className>
+            <bundleName>messages.ExtendedGherkinBundle</bundleName>
+            <categoryKey>intention.category</categoryKey>
+        </intentionAction>
+        <codeInsight.parameterInfo
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinParameterInfoHandler"/>
+        <gotoSymbolContributor
+                implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinSymbolContributor"/>
         <internalFileTemplate name="Extended Gherkin Feature"/>
         <liveTemplateContext
                 contextId="EXTENDED_GHERKIN"
                 implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLiveTemplateContext"/>
         <defaultLiveTemplates file="liveTemplates/ExtendedGherkin.xml"/>
         <toolWindow
-                id="PickleFlow Query"
+                id="ExtendedGherkinTagQuery"
                 anchor="bottom"
-                factoryClass="io.pickleflow.editor.intellij.gherkin.TagQueryToolWindowFactory"/>
+                icon="/icons/tagQuery.svg"
+                factoryClass="io.pickleflow.editor.intellij.gherkin.query.TagQueryToolWindowFactory"/>
     </extensions>
 
     <actions>
-        <action id="io.pickleflow.intellij.gherkin.NewFeatureFile"
+        <action id="io.pickleflow.gherkin.NewFeatureFile"
                 class="io.pickleflow.editor.intellij.gherkin.NewExtendedGherkinFileAction"
-                text="Extended Gherkin Feature"
-                description="Create a new Extended Gherkin feature file">
+                icon="/icons/feature.svg">
             <add-to-group group-id="NewGroup" anchor="before" relative-to-action="NewFile"/>
         </action>
     </actions>

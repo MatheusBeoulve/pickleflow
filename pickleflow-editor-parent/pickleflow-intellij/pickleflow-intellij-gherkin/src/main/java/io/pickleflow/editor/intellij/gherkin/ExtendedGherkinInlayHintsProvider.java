@@ -1,104 +1,91 @@
 package io.pickleflow.editor.intellij.gherkin;
 
-import com.intellij.codeInsight.hints.FactoryInlayHintsCollector;
-import com.intellij.codeInsight.hints.ImmediateConfigurable;
-import com.intellij.codeInsight.hints.InlayHintsCollector;
-import com.intellij.codeInsight.hints.InlayHintsProvider;
-import com.intellij.codeInsight.hints.InlayHintsSink;
-import com.intellij.codeInsight.hints.NoSettings;
-import com.intellij.codeInsight.hints.SettingsKey;
-import com.intellij.codeInsight.hints.presentation.InlayPresentation;
-import com.intellij.codeInsight.hints.presentation.PresentationFactory;
+import com.intellij.codeInsight.hints.declarative.DeclarativeInlayHintsSettings;
+import com.intellij.codeInsight.hints.declarative.HintFormat;
+import com.intellij.codeInsight.hints.declarative.InlayHintsCollector;
+import com.intellij.codeInsight.hints.declarative.InlayHintsProvider;
+import com.intellij.codeInsight.hints.declarative.InlayTreeSink;
+import com.intellij.codeInsight.hints.declarative.InlineInlayPosition;
+import com.intellij.codeInsight.hints.declarative.SharedBypassCollector;
+import com.intellij.codeInsight.hints.declarative.impl.DeclarativeInlayHintsPassFactory;
 import com.intellij.openapi.editor.Editor;
+import com.intellij.openapi.editor.EditorFactory;
+import com.intellij.openapi.project.Project;
+import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.InlayHints;
+import kotlin.Unit;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import javax.swing.JPanel;
-import java.util.List;
-
 /**
- * Renders {@link InlayHints} (matched step parameter names and inherited {@code @Meta} tags) inline in Extended Gherkin
- * editors.
+ * Shows the glue parameter's name before each argument of a matched step, such as {@code count:}, from
+ * {@link InlayHints}. It is turned off and on under Settings | Editor | Inlay Hints, or on the Extended Gherkin
+ * settings page. The tags a scenario inherits are shown in its documentation and in the Structure view instead.
  */
-public final class ExtendedGherkinInlayHintsProvider implements InlayHintsProvider<NoSettings> {
+public final class ExtendedGherkinInlayHintsProvider implements InlayHintsProvider {
 
-    private static final SettingsKey<NoSettings> KEY = new SettingsKey<>("extended.gherkin.inlay.hints");
+    /** Its id, as {@code plugin.xml} registers it. */
+    public static final String PROVIDER_ID = "extended.gherkin.step.parameter.names";
 
-    @Override
-    public @NotNull SettingsKey<NoSettings> getKey() {
-        return KEY;
+    /**
+     * @return whether the names are shown, as the IDE's inlay hints settings have it
+     */
+    public static boolean shown() {
+        Boolean enabled = DeclarativeInlayHintsSettings.Companion.getInstance().isProviderEnabled(PROVIDER_ID);
+        return enabled == null || enabled;
     }
 
-    @Override
-    public @NotNull String getName() {
-        return "PickleFlow parameters & inherited tags";
-    }
-
-    @Override
-    public @Nullable String getPreviewText() {
-        return """
-                @smoke
-                Feature: Store
-                  Scenario: Buy items
-                    Given I add 3 items
-                """;
-    }
-
-    @Override
-    public @NotNull NoSettings createSettings() {
-        return new NoSettings();
-    }
-
-    @Override
-    public @NotNull ImmediateConfigurable createConfigurable(@NotNull NoSettings settings) {
-        return changeListener -> new JPanel();
-    }
-
-    @Override
-    public boolean isVisibleInSettings() {
-        return true;
-    }
-
-    @Override
-    public @Nullable InlayHintsCollector getCollectorFor(@NotNull PsiFile file,
-                                                         @NotNull Editor editor,
-                                                         @NotNull NoSettings settings,
-                                                         @NotNull InlayHintsSink sink) {
-        if (!(file instanceof ExtendedGherkinFile)) {
-            return null;
+    /**
+     * Shows or hides the names, and has open editors show the change.
+     *
+     * @param shown whether to show them
+     */
+    public static void show(boolean shown) {
+        if (shown == shown()) {
+            return;
         }
-        return new FactoryInlayHintsCollector(editor) {
-            private boolean collected;
-
-            @Override
-            public boolean collect(@NotNull PsiElement element, @NotNull Editor ed, @NotNull InlayHintsSink s) {
-                if (collected || !(element instanceof ExtendedGherkinFile gherkinFile)) {
-                    return !collected;
-                }
-                collected = true;
-                ExtendedGherkinLanguageService.ResolvedAnalysis analysis =
-                        ExtendedGherkinLanguageService.getInstance(gherkinFile.getProject()).analyze(gherkinFile);
-                List<InlayHints.Hint> hints = analysis.language().inlayHints(analysis.tree());
-                PresentationFactory factory = getFactory();
-                int docLen = Math.min(ed.getDocument().getTextLength(), gherkinFile.getTextLength());
-                for (InlayHints.Hint hint : hints) {
-                    if (hint.offset() < 0 || hint.offset() > docLen) {
-                        continue;
-                    }
-                    InlayPresentation text = factory.smallText(hint.label());
-                    InlayPresentation rounded = factory.roundWithBackground(text);
-                    InlayPresentation withTooltip = hint.tooltip().isEmpty()
-                            ? rounded
-                            : factory.withTooltip(hint.tooltip(), rounded);
-                    boolean relatesToPreceding = hint.kind() == InlayHints.Kind.INHERITED_TAG;
-                    s.addInlineElement(hint.offset(), relatesToPreceding, withTooltip, false);
-                }
-                return false;
+        DeclarativeInlayHintsSettings.Companion.getInstance().setProviderEnabled(PROVIDER_ID, shown);
+        // hints are collected again only when an editor asks for it: each open feature asks
+        for (Editor editor : EditorFactory.getInstance().getAllEditors()) {
+            Project project = editor.getProject();
+            VirtualFile file = editor.getVirtualFile();
+            if (project != null && !project.isDisposed() && file != null
+                    && file.getFileType() == ExtendedGherkinFileType.INSTANCE) {
+                DeclarativeInlayHintsPassFactory.Companion.scheduleRecompute(editor, project);
             }
-        };
+        }
+    }
+
+    @Override
+    public @Nullable InlayHintsCollector createCollector(@NotNull PsiFile file, @NotNull Editor editor) {
+        return file instanceof ExtendedGherkinFile ? new Collector() : null;
+    }
+
+    /** Collects the whole file's hints when given the file, as they come from its analysis. */
+    private static final class Collector implements SharedBypassCollector {
+
+        @Override
+        public void collectFromElement(@NotNull PsiElement element, @NotNull InlayTreeSink sink) {
+            if (!(element instanceof ExtendedGherkinFile file)) {
+                return;
+            }
+            ExtendedGherkinLanguageService.ResolvedAnalysis analysis =
+                    ExtendedGherkinLanguageService.getInstance(file.getProject()).analyze(file);
+            int length = file.getTextLength();
+            for (InlayHints.Hint hint : analysis.language().inlayHints(analysis.tree())) {
+                if (hint.kind() != InlayHints.Kind.STEP_PARAMETER || hint.offset() < 0 || hint.offset() > length) {
+                    continue;
+                }
+                sink.addPresentation(new InlineInlayPosition(hint.offset(), false, 0), null,
+                        hint.tooltip().isEmpty() ? null : hint.tooltip(), HintFormat.Companion.getDefault(),
+                        builder -> {
+                            builder.text(hint.label(), null);
+                            return Unit.INSTANCE;
+                        });
+            }
+        }
     }
 }

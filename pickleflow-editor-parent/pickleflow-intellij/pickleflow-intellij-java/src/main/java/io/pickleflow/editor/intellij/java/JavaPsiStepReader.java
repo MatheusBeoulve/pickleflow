@@ -587,7 +587,10 @@ final class JavaPsiStepReader {
         return className.isEmpty() ? method.getName() : className + "." + method.getName();
     }
 
-    private static Set<PsiClass> discoverStepCarriers(PsiClass stepClass, GlobalSearchScope scope) {
+    /**
+     * @return {@code stepClass} and every annotation type of {@code scope} composed with it, directly or through others
+     */
+    static Set<PsiClass> discoverStepCarriers(PsiClass stepClass, GlobalSearchScope scope) {
         Set<PsiClass> carriers = new LinkedHashSet<>();
         carriers.add(stepClass);
         Deque<PsiClass> queue = new ArrayDeque<>();

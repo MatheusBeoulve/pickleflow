@@ -1,0 +1,5 @@
+Feature: Cart
+  <spot>Scenario</spot>: Add one
+    When I add 1 copy of "Dune"
+  Scenario: Add two
+    When I add 2 copy of "Emma"

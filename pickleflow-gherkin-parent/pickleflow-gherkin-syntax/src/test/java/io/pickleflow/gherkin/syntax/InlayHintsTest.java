@@ -34,4 +34,28 @@ class InlayHintsTest {
                         tuple(InlayHints.Kind.INHERITED_TAG, "@smoke"),
                         tuple(InlayHints.Kind.STEP_PARAMETER, "quantity:"));
     }
+
+    @Test
+    void inheritedTagsNeedNoStepDefinitionsAndFollowRules() {
+        String text = """
+                @smoke
+                Feature: Cart
+                  Scenario: Before any rule
+                    Given a step
+
+                  @cart @smoke
+                  Rule: Checkout
+                    @cart
+                    Scenario: Pay
+                      Given a step
+                """;
+        SyntaxTree tree = GherkinLanguage.builder().build().parse(text);
+
+        assertThat(InlayHints.inheritedTags(tree))
+                .extracting(hint -> text.substring(0, hint.offset()).lines().count() - 1, InlayHints.Hint::label,
+                        InlayHints.Hint::tooltip)
+                .containsExactly(
+                        tuple(2L, "@smoke", "Inherited from Feature"),
+                        tuple(8L, "@smoke", "Inherited from Feature"));
+    }
 }

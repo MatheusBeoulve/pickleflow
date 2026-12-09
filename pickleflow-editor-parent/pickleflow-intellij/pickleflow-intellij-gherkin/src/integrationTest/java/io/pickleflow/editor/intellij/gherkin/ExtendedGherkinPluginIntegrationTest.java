@@ -33,8 +33,14 @@ import java.util.List;
  */
 public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
 
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        myFixture.enableInspections(FeatureInspections.all());
+    }
+
     public void testPsiDiagnosticsQuickFixesCompletionsOutlineFormattingAndInjection() {
-        IdeaPluginDescriptor plugin = PluginManagerCore.getPlugin(PluginId.getId("io.pickleflow.intellij.gherkin"));
+        IdeaPluginDescriptor plugin = PluginManagerCore.getPlugin(PluginId.getId("io.pickleflow.gherkin"));
         assertNotNull(plugin);
 
         // 1. Diagnostics: OUTLINE_WITHOUT_EXAMPLES warning, EXTENDED_SYNTAX_WITHOUT_HEADER warning, and ROW_WIDTH error

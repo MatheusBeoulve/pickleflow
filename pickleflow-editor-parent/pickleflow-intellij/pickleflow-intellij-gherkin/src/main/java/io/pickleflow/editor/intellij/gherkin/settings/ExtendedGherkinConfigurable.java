@@ -11,6 +11,9 @@ import com.intellij.ui.components.JBCheckBox;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.util.ui.FormBuilder;
 import com.intellij.util.ui.UIUtil;
+import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinBundle;
+import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinInlayHintsProvider;
+import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguage;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
@@ -21,15 +24,18 @@ import java.util.Objects;
 
 /**
  * Settings &gt; Languages &amp; Frameworks &gt; Extended Gherkin: the {@link TagPolicy}, and a properties file that
- * may override it.
+ * may override it, for the project; and how the arguments of matched steps look, for every project.
  */
 public final class ExtendedGherkinConfigurable implements Configurable {
 
     private final Project project;
     private final ComboBox<TagPolicy.Strictness> strictTags = new ComboBox<>(TagPolicy.Strictness.values());
-    private final JBCheckBox allowFlags = new JBCheckBox("Allow plain flag tags, such as @smoke, when strict");
-    private final JBCheckBox usePropertiesFile = new JBCheckBox("Read these settings from a properties file");
+    private final JBCheckBox allowFlags = new JBCheckBox(ExtendedGherkinBundle.message("settings.allow.flags"));
+    private final JBCheckBox usePropertiesFile = new JBCheckBox(ExtendedGherkinBundle.message("settings.use.properties.file"));
     private final TextFieldWithBrowseButton propertiesFile = new TextFieldWithBrowseButton();
+    private final JBCheckBox showParameterNames =
+            new JBCheckBox(ExtendedGherkinBundle.message("settings.show.parameter.names"));
+    private final JBCheckBox highlightArguments = new JBCheckBox(ExtendedGherkinBundle.message("settings.highlight.arguments"));
     private @Nullable JPanel panel;
 
     public ExtendedGherkinConfigurable(@NotNull Project project) {
@@ -38,31 +44,37 @@ public final class ExtendedGherkinConfigurable implements Configurable {
 
     @Override
     public @NlsContexts.ConfigurableName String getDisplayName() {
-        return "Extended Gherkin";
+        return ExtendedGherkinLanguage.INSTANCE.getDisplayName();
     }
 
     @Override
     public @NotNull JComponent createComponent() {
         strictTags.setRenderer(SimpleListCellRenderer.create("", strictness -> switch (strictness) {
-            case OFF -> "Off: ignore them";
-            case WARNING -> "Warning";
-            case ERROR -> "Error";
+            case OFF -> ExtendedGherkinBundle.message("settings.strict.off");
+            case WARNING -> ExtendedGherkinBundle.message("settings.strict.warning");
+            case ERROR -> ExtendedGherkinBundle.message("settings.strict.error");
         }));
         propertiesFile.addBrowseFolderListener(project, FileChooserDescriptorFactory.createSingleFileDescriptor()
-                .withTitle("Tag Policy Properties File"));
+                .withTitle(ExtendedGherkinBundle.message("settings.properties.file.chooser.title")));
         usePropertiesFile.addItemListener(event -> propertiesFile.setEnabled(usePropertiesFile.isSelected()));
-        JBLabel keys = new JBLabel("<html>Keys: <code>" + TagPolicy.STRICT_KEY + "</code> = off | warning | error, "
-                + "<code>" + TagPolicy.ALLOW_FLAGS_KEY + "</code> = true | false. A key the file lacks keeps the "
-                + "setting above; the file is read again whenever it is saved.</html>");
+        JBLabel keys = new JBLabel(ExtendedGherkinBundle.message("settings.properties.keys",
+                TagPolicy.STRICT_KEY, TagPolicy.ALLOW_FLAGS_KEY));
         keys.setComponentStyle(UIUtil.ComponentStyle.SMALL);
         keys.setFontColor(UIUtil.FontColor.BRIGHTER);
+        JBLabel editorNote = new JBLabel(ExtendedGherkinBundle.message("settings.editor.note"));
+        editorNote.setComponentStyle(UIUtil.ComponentStyle.SMALL);
+        editorNote.setFontColor(UIUtil.FontColor.BRIGHTER);
         panel = FormBuilder.createFormBuilder()
-                .addLabeledComponent("Tags no @Meta annotation declares:", strictTags)
+                .addLabeledComponent(ExtendedGherkinBundle.message("settings.strict.label"), strictTags)
                 .addComponent(allowFlags)
                 .addVerticalGap(8)
                 .addComponent(usePropertiesFile)
-                .addLabeledComponent("Properties file:", propertiesFile)
+                .addLabeledComponent(ExtendedGherkinBundle.message("settings.properties.file.label"), propertiesFile)
                 .addComponentToRightColumn(keys)
+                .addSeparator(8)
+                .addComponent(showParameterNames)
+                .addComponent(highlightArguments)
+                .addComponent(editorNote)
                 .addComponentFillVertically(new JPanel(), 0)
                 .getPanel();
         reset();
@@ -72,15 +84,21 @@ public final class ExtendedGherkinConfigurable implements Configurable {
     @Override
     public boolean isModified() {
         ExtendedGherkinSettings settings = ExtendedGherkinSettings.getInstance(project);
+        ExtendedGherkinEditorSettings editor = ExtendedGherkinEditorSettings.getInstance();
         return !settings.tagPolicy().equals(policy())
                 || settings.usePropertiesFile() != usePropertiesFile.isSelected()
-                || !settings.propertiesFile().equals(propertiesFile.getText().strip());
+                || !settings.propertiesFile().equals(propertiesFile.getText().strip())
+                || ExtendedGherkinInlayHintsProvider.shown() != showParameterNames.isSelected()
+                || editor.highlightStepArguments() != highlightArguments.isSelected();
     }
 
     @Override
     public void apply() {
         ExtendedGherkinSettings.getInstance(project)
                 .update(policy(), usePropertiesFile.isSelected(), propertiesFile.getText().strip());
+        ExtendedGherkinInlayHintsProvider.show(showParameterNames.isSelected());
+        ExtendedGherkinEditorSettings editor = ExtendedGherkinEditorSettings.getInstance();
+        editor.highlightStepArguments(highlightArguments.isSelected());
     }
 
     @Override
@@ -91,6 +109,9 @@ public final class ExtendedGherkinConfigurable implements Configurable {
         usePropertiesFile.setSelected(settings.usePropertiesFile());
         propertiesFile.setText(settings.propertiesFile());
         propertiesFile.setEnabled(settings.usePropertiesFile());
+        showParameterNames.setSelected(ExtendedGherkinInlayHintsProvider.shown());
+        ExtendedGherkinEditorSettings editor = ExtendedGherkinEditorSettings.getInstance();
+        highlightArguments.setSelected(editor.highlightStepArguments());
     }
 
     @Override
@@ -116,6 +137,16 @@ public final class ExtendedGherkinConfigurable implements Configurable {
     @TestOnly
     public @NotNull TextFieldWithBrowseButton propertiesFile() {
         return propertiesFile;
+    }
+
+    @TestOnly
+    public @NotNull JBCheckBox showParameterNames() {
+        return showParameterNames;
+    }
+
+    @TestOnly
+    public @NotNull JBCheckBox highlightArguments() {
+        return highlightArguments;
     }
 
     private TagPolicy policy() {

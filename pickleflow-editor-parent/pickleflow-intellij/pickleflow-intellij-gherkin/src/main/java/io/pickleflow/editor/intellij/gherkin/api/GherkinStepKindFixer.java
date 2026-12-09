@@ -16,7 +16,7 @@ import java.util.List;
 public interface GherkinStepKindFixer {
 
     ExtensionPointName<GherkinStepKindFixer> EP_NAME =
-            ExtensionPointName.create("io.pickleflow.intellij.gherkin.stepKindFixer");
+            ExtensionPointName.create("io.pickleflow.gherkin.stepKindFixer");
 
     /**
      * Invoked inside an IntelliJ read action.

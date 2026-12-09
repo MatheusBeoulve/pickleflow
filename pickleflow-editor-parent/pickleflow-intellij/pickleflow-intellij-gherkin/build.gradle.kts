@@ -1,4 +1,5 @@
 import net.ltgt.gradle.errorprone.errorprone
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
@@ -27,6 +28,7 @@ dependencies {
     intellijPlatform {
         intellijIdeaCommunity(providers.gradleProperty("platformVersion"))
         testFramework(TestFrameworkType.Platform)
+        pluginVerifier()
     }
 
     implementation(project(":pickleflow-gherkin-syntax"))
@@ -61,7 +63,7 @@ tasks.named("jacocoTestReport").configure {
 intellijPlatform {
     buildSearchableOptions = false
     pluginConfiguration {
-        id = "io.pickleflow.intellij.gherkin"
+        id = "io.pickleflow.gherkin"
         name = "Extended Gherkin (PickleFlow)"
         version = project.version.toString()
         description = "Pure IntelliJ Platform PSI support for Extended Gherkin: syntax highlighting, diagnostics, quick fixes, completions, hover documentation, formatting, folding, structure view, and DocString injection."
@@ -71,6 +73,13 @@ intellijPlatform {
         }
         ideaVersion {
             sinceBuild = "243"
+        }
+    }
+    // ./gradlew verifyPlugin checks the binary compatibility with these IDEs, which it downloads, so check leaves it out
+    pluginVerification {
+        ides {
+            create(IntelliJPlatformType.IntellijIdeaCommunity, providers.gradleProperty("platformVersion"))
+            create(IntelliJPlatformType.IntellijIdeaCommunity, providers.gradleProperty("verifierPlatformVersion"))
         }
     }
 }

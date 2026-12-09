@@ -1,6 +1,7 @@
 package io.pickleflow.editor.intellij.gherkin;
 
 import com.intellij.codeInsight.intention.IntentionAction;
+import com.intellij.codeInsight.intention.preview.IntentionPreviewInfo;
 import com.intellij.codeInspection.util.IntentionFamilyName;
 import com.intellij.codeInspection.util.IntentionName;
 import com.intellij.openapi.command.WriteCommandAction;
@@ -28,12 +29,12 @@ public final class RenameOutlineColumnIntention implements IntentionAction {
 
     @Override
     public @IntentionName @NotNull String getText() {
-        return "Rename Scenario Outline column";
+        return ExtendedGherkinBundle.message("intention.rename.outline.column");
     }
 
     @Override
     public @NotNull @IntentionFamilyName String getFamilyName() {
-        return "Extended Gherkin";
+        return getText();
     }
 
     @Override
@@ -56,8 +57,8 @@ public final class RenameOutlineColumnIntention implements IntentionAction {
             return;
         }
         String newName = Messages.showInputDialog(project,
-                "New name for outline column '" + refs.get().name() + "':",
-                "Rename Outline Column",
+                ExtendedGherkinBundle.message("intention.rename.outline.column.prompt", refs.get().name()),
+                ExtendedGherkinBundle.message("intention.rename.outline.column.title"),
                 Messages.getQuestionIcon(),
                 refs.get().name(),
                 null);
@@ -76,7 +77,8 @@ public final class RenameOutlineColumnIntention implements IntentionAction {
                                    @NotNull String newName) {
         List<TextEdit> edits = new ArrayList<>(references.renameEdits(newName));
         edits.sort(Comparator.comparingInt(TextEdit::offset).reversed());
-        WriteCommandAction.runWriteCommandAction(project, "Rename Outline Column", null, () -> {
+        WriteCommandAction.runWriteCommandAction(project,
+                ExtendedGherkinBundle.message("intention.rename.outline.column.title"), null, () -> {
             for (TextEdit edit : edits) {
                 document.replaceString(edit.offset(), edit.end(), edit.replacement());
             }
@@ -86,5 +88,12 @@ public final class RenameOutlineColumnIntention implements IntentionAction {
     @Override
     public boolean startInWriteAction() {
         return false;
+    }
+
+    /** It asks for the new name, which a preview cannot. */
+    @Override
+    public @NotNull IntentionPreviewInfo generatePreview(@NotNull Project project, @NotNull Editor editor,
+                                                         @NotNull PsiFile file) {
+        return IntentionPreviewInfo.EMPTY;
     }
 }

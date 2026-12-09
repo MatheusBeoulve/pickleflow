@@ -25,6 +25,7 @@ public class JavaPsiGlueIntegrationTest extends LightJavaCodeInsightFixtureTestC
     @Override
     protected void setUp() throws Exception {
         super.setUp();
+        myFixture.enableInspections(FeatureInspections.all());
         PickleFlowApiStubs.add(myFixture);
         myFixture.addClass("""
                 package demo;

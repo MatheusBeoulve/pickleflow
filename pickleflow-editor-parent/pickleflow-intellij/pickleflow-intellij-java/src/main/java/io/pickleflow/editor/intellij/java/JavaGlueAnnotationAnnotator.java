@@ -133,8 +133,9 @@ public final class JavaGlueAnnotationAnnotator implements Annotator {
                 : JavaPsiStepReader.parameterTypeSchema(placeholder, regexps, values, ParameterTypeSchema.ANY);
         String example = JavaPsiAnnotationHelper.stringOrEmpty(values.get("example"));
         if (schema != null && !example.isEmpty() && schema.example().isEmpty()) {
-            holder.newAnnotation(HighlightSeverity.ERROR, "The example '" + example + "' of parameter type "
-                    + placeholder + " matches none of its regexps").range(literal).create();
+            holder.newAnnotation(HighlightSeverity.ERROR,
+                    PickleFlowJavaBundle.message("parameter.type.example.unmatched", example, placeholder))
+                    .range(literal).create();
         }
     }
 

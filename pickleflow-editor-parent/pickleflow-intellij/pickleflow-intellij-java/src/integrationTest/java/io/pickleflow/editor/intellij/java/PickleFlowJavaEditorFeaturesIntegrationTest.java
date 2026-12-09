@@ -36,13 +36,15 @@ import java.util.List;
 
 /**
  * End-to-end integration tests for Java glue adapters: implicit usage, step creation, reverse Find Usages &amp;
- * gutter navigation, Java annotation string highlighting/completion, and cross-file {@code @Meta} rename.
+ * gutter navigation, feature usage counts, unused step definitions, Java annotation string highlighting/completion,
+ * and cross-file {@code @Meta} rename.
  */
 public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
 
     @Override
     protected void setUp() throws Exception {
         super.setUp();
+        myFixture.enableInspections(FeatureInspections.all());
         PickleFlowApiStubs.add(myFixture);
     }
 
@@ -98,7 +100,11 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 .stepSnippetAt(analysis.tree(), feature.getText().indexOf("pays"))
                 .orElseThrow();
 
-        PsiMethod created = JavaStepCreator.createStepMethod(getProject(), feature, skeleton);
+        List<JavaStepTarget> targets = JavaStepTargets.of(feature);
+        assertEquals("the glue class reaching the feature, then a new class in the feature's package: " + targets,
+                List.of("demo.CartSteps", ".CartSteps"),
+                targets.stream().map(target -> target.packageName() + "." + target.className()).toList());
+        PsiMethod created = JavaStepCreator.createStepMethod(getProject(), skeleton, targets.get(0));
         assertNotNull(created);
         assertTrue(glue.getText().contains("@When(\"customer pays {int} for {string}\")"));
         assertTrue(glue.getText().contains("int arg1, String arg2"));
@@ -639,5 +645,96 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
         myFixture.renameElement(metaTag, "ModernTag");
         assertTrue(feature.getText().contains("@ModernTag"));
         assertFalse(feature.getText().contains("@LegacyTag"));
+    }
+
+    public void testAStepDefinitionNoFeatureUsesIsReportedWithSafeDelete() {
+        myFixture.enableInspections(new UnusedStepDefinitionInspection());
+        myFixture.addFileToProject("cart.feature", """
+                # extended: true
+                Feature: Cart
+                  Scenario: Fill
+                    Given the cart is ready
+                """);
+        myFixture.configureByText("CartSteps.java", """
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class CartSteps {
+                    @Given("the cart is ready")
+                    public void ready() {}
+                    @When("the cart is emptied")
+                    public void <caret>emptied() {}
+                    @Around
+                    public void wrap() {}
+                }
+                """);
+
+        List<String> unused = myFixture.doHighlighting().stream()
+                .filter(info -> info.getDescription() != null
+                        && info.getDescription().equals(
+                        PickleFlowJavaBundle.message("inspection.unused.step.definition.problem")))
+                .map(HighlightInfo::getText)
+                .toList();
+        assertEquals(List.of("emptied"), unused);
+        assertTrue(myFixture.getAvailableIntentions().stream()
+                .anyMatch(action -> action.getText().startsWith("Safe delete")));
+    }
+
+    public void testStepDefinitionsWithoutAnyFeatureFileAreNotReported() {
+        myFixture.enableInspections(new UnusedStepDefinitionInspection());
+        myFixture.configureByText("LibrarySteps.java", """
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class LibrarySteps {
+                    @Given("the cart is ready")
+                    public void ready() {}
+                }
+                """);
+
+        assertTrue(myFixture.doHighlighting().stream().noneMatch(info -> info.getDescription() != null
+                && info.getDescription().equals(
+                PickleFlowJavaBundle.message("inspection.unused.step.definition.problem"))));
+    }
+
+    public void testCodeVisionCountsTheFeatureStepsAndTagsUsingGlue() {
+        PsiClass tag = myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                @Meta
+                public @interface Smoke {}
+                """);
+        PsiClass glue = myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class CartSteps {
+                    @Given("the cart is ready")
+                    public void ready() {}
+                    @When("the cart is emptied")
+                    public void emptied() {}
+                    public void helper() {}
+                }
+                """);
+        myFixture.addFileToProject("cart.feature", """
+                # extended: true
+                @Smoke
+                Feature: Cart
+                  Scenario: Fill
+                    Given the cart is ready
+                  Scenario: Refill
+                    Given the cart is ready
+                """);
+
+        JavaGlueCodeVisionProvider provider = new JavaGlueCodeVisionProvider();
+        PsiMethod ready = glue.findMethodsByName("ready", false)[0];
+        PsiMethod emptied = glue.findMethodsByName("emptied", false)[0];
+        PsiMethod helper = glue.findMethodsByName("helper", false)[0];
+        assertTrue(provider.acceptsFile(glue.getContainingFile()));
+        assertTrue(provider.acceptsElement(ready));
+        assertTrue(provider.acceptsElement(tag));
+        assertFalse(provider.acceptsElement(helper));
+        assertFalse(provider.acceptsElement(glue));
+
+        assertEquals("2 feature steps", provider.getHint(ready, glue.getContainingFile()));
+        assertEquals("1 feature tag", provider.getHint(tag, tag.getContainingFile()));
+        assertNull(provider.getHint(emptied, glue.getContainingFile()));
     }
 }

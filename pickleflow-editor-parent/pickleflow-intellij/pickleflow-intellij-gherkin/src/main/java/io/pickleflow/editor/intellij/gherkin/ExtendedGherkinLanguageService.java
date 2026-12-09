@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.ServiceLoader;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
@@ -44,12 +45,15 @@ public final class ExtendedGherkinLanguageService implements Disposable {
     /**
      * Merged {@link GherkinLanguage}, parsed {@link SyntaxTree}, target PSI resolvers, and the glue that exists but
      * that the feature cannot use, for a feature file.
+     *
+     * @param attributeResolver maps a {@code TagType.id()} and an attribute name, as written, to its declaration
      */
     public record ResolvedAnalysis(
             @NotNull GherkinLanguage language,
             @NotNull SyntaxTree tree,
             @NotNull Function<String, @Nullable PsiElement> stepResolver,
             @NotNull Function<String, @Nullable PsiElement> tagResolver,
+            @NotNull BiFunction<String, String, @Nullable PsiElement> attributeResolver,
             @NotNull UnavailableGlue unavailable) {}
 
     private static final Logger LOG = Logger.getInstance(ExtendedGherkinLanguageService.class);
@@ -180,16 +184,22 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      * changes.
      */
     public @NotNull ResolvedAnalysis analyze(@NotNull PsiFile file) {
-        return CachedValuesManager.getCachedValue(file, () -> {
-            List<Object> dependencies = new ArrayList<>();
-            dependencies.add(file);
-            dependencies.add(inputs);
-            for (GherkinGlueContributor contributor : GherkinGlueContributor.EP_NAME.getExtensionList()) {
-                dependencies.add(contributor.modificationTracker(project));
-            }
-            return CachedValueProvider.Result.create(
-                    analyzeText(file, file.getText()), dependencies.toArray());
-        });
+        return CachedValuesManager.getCachedValue(file, () -> CachedValueProvider.Result.create(
+                analyzeText(file, file.getText()), analysisDependencies(file)));
+    }
+
+    /**
+     * @return what {@code file}'s {@linkplain #analyze analysis} depends on, for values computed from it to be kept as
+     *         long as it is
+     */
+    Object @NotNull [] analysisDependencies(@NotNull PsiFile file) {
+        List<Object> dependencies = new ArrayList<>();
+        dependencies.add(file);
+        dependencies.add(inputs);
+        for (GherkinGlueContributor contributor : GherkinGlueContributor.EP_NAME.getExtensionList()) {
+            dependencies.add(contributor.modificationTracker(project));
+        }
+        return dependencies.toArray();
     }
 
     /**
@@ -211,10 +221,12 @@ public final class ExtendedGherkinLanguageService implements Disposable {
         SyntaxTree tree = language.parse(text);
         Function<String, @Nullable PsiElement> stepResolver = id -> resolveFirst(snapshots, s -> s.stepResolver().apply(id));
         Function<String, @Nullable PsiElement> tagResolver = id -> resolveFirst(snapshots, s -> s.tagResolver().apply(id));
+        BiFunction<String, String, @Nullable PsiElement> attributeResolver = (tag, name) ->
+                resolveFirst(snapshots, s -> s.attributeResolver().apply(tag, name));
         UnavailableGlue unavailable = UnavailableGlue.of(language,
                 snapshots.stream().flatMap(snapshot -> snapshot.unavailableSteps().stream()).toList(),
                 snapshots.stream().flatMap(snapshot -> snapshot.unavailableDocStringTypes().stream()).toList());
-        return new ResolvedAnalysis(language, tree, stepResolver, tagResolver, unavailable);
+        return new ResolvedAnalysis(language, tree, stepResolver, tagResolver, attributeResolver, unavailable);
     }
 
     @Override

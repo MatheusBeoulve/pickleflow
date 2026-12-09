@@ -14,7 +14,7 @@ import org.jetbrains.annotations.NotNull;
 public interface GherkinStepCreator {
 
     ExtensionPointName<GherkinStepCreator> EP_NAME =
-            ExtensionPointName.create("io.pickleflow.intellij.gherkin.stepCreator");
+            ExtensionPointName.create("io.pickleflow.gherkin.stepCreator");
 
     /**
      * @return {@code true} when this creator can generate a step definition for {@code file} in {@code project}

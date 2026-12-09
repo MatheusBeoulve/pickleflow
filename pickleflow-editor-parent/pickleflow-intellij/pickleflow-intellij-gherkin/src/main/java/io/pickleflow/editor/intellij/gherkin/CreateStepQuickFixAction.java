@@ -28,12 +28,12 @@ public final class CreateStepQuickFixAction implements IntentionAction {
 
     @Override
     public @IntentionName @NotNull String getText() {
-        return "Create step definition '" + skeleton.pattern() + "'";
+        return ExtendedGherkinBundle.message("fix.create.step", skeleton.pattern());
     }
 
     @Override
     public @NotNull @IntentionFamilyName String getFamilyName() {
-        return "Extended Gherkin";
+        return ExtendedGherkinBundle.message("fix.family.create.step");
     }
 
     @Override

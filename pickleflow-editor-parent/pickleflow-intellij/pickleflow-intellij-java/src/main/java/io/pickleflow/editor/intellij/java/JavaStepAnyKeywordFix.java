@@ -46,15 +46,15 @@ final class JavaStepAnyKeywordFix implements IntentionAction, PriorityAction {
     /** @return the fix replacing {@code annotation}, a {@code @Given}, {@code @When} or {@code @Then}, with {@code @Step} */
     static @NotNull JavaStepAnyKeywordFix replaceWithStep(@NotNull PsiAnnotation annotation) {
         String name = annotation.getNameReferenceElement() != null
-                ? annotation.getNameReferenceElement().getReferenceName() : "the annotation";
+                ? annotation.getNameReferenceElement().getReferenceName() : null;
         return new JavaStepAnyKeywordFix(SmartPointerManager.createPointer(annotation),
-                "Change @" + name + " to @Step to match steps under any keyword", true);
+                PickleFlowJavaBundle.message("fix.any.keyword.replace", name != null ? name : "?"), true);
     }
 
     /** @return the fix removing {@code kind} from {@code step}, a {@code @Step} */
     static @NotNull JavaStepAnyKeywordFix removeKind(@NotNull PsiAnnotation step, @NotNull StepType.Kind kind) {
         return new JavaStepAnyKeywordFix(SmartPointerManager.createPointer(step),
-                "Remove kind = " + kind + " from @Step to match steps under any keyword", false);
+                PickleFlowJavaBundle.message("fix.any.keyword.remove.kind", kind), false);
     }
 
     @Override
@@ -64,7 +64,7 @@ final class JavaStepAnyKeywordFix implements IntentionAction, PriorityAction {
 
     @Override
     public @NotNull String getFamilyName() {
-        return "Match steps under any keyword";
+        return PickleFlowJavaBundle.message("fix.any.keyword.family");
     }
 
     @Override

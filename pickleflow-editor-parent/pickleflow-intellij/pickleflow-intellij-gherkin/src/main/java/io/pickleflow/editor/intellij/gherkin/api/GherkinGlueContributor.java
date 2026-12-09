@@ -13,7 +13,7 @@ import org.jetbrains.annotations.NotNull;
 public interface GherkinGlueContributor {
 
     ExtensionPointName<GherkinGlueContributor> EP_NAME =
-            ExtensionPointName.create("io.pickleflow.intellij.gherkin.glueContributor");
+            ExtensionPointName.create("io.pickleflow.gherkin.glueContributor");
 
     /**
      * Collects glue definitions visible to {@code file} inside {@code project}. Implementations are invoked inside

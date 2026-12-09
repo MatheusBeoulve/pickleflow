@@ -4,7 +4,7 @@ import com.intellij.lang.ASTNode;
 import com.intellij.lang.Language;
 import com.intellij.psi.PsiElement;
 import com.intellij.ui.breadcrumbs.BreadcrumbsProvider;
-import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinElement;
+import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinPsi;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.TokenKind;
 import org.jetbrains.annotations.NotNull;
@@ -23,10 +23,7 @@ public final class ExtendedGherkinBreadcrumbsProvider implements BreadcrumbsProv
 
     @Override
     public boolean acceptElement(@NotNull PsiElement element) {
-        if (!(element instanceof ExtendedGherkinElement)) {
-            return false;
-        }
-        NodeKind kind = nodeKind(element);
+        NodeKind kind = ExtendedGherkinPsi.kind(element);
         return kind == NodeKind.FEATURE || kind == NodeKind.RULE || kind == NodeKind.BACKGROUND
                 || kind == NodeKind.SCENARIO || kind == NodeKind.EXAMPLES;
     }
@@ -49,16 +46,6 @@ public final class ExtendedGherkinBreadcrumbsProvider implements BreadcrumbsProv
     @Override
     public @NotNull String getElementTooltip(@NotNull PsiElement element) {
         return getElementInfo(element);
-    }
-
-    private static NodeKind nodeKind(PsiElement element) {
-        var type = element.getNode().getElementType();
-        for (NodeKind kind : NodeKind.values()) {
-            if (type.equals(ExtendedGherkinTokenTypes.nodeType(kind))) {
-                return kind;
-            }
-        }
-        return NodeKind.FILE;
     }
 
     private static String findHeaderKeyword(ASTNode node) {

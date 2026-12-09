@@ -1,6 +1,5 @@
 package io.pickleflow.editor.intellij.gherkin;
 
-import com.intellij.icons.AllIcons;
 import com.intellij.openapi.fileTypes.LanguageFileType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -25,7 +24,7 @@ public final class ExtendedGherkinFileType extends LanguageFileType {
 
     @Override
     public @NotNull String getDescription() {
-        return "Extended Gherkin feature file";
+        return ExtendedGherkinBundle.message("filetype.description");
     }
 
     @Override
@@ -35,6 +34,6 @@ public final class ExtendedGherkinFileType extends LanguageFileType {
 
     @Override
     public @Nullable Icon getIcon() {
-        return AllIcons.FileTypes.Text;
+        return ExtendedGherkinIcons.FEATURE;
     }
 }

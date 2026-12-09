@@ -57,6 +57,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
 
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        myFixture.enableInspections(FeatureInspections.all());
+    }
+
     private static final List<String> GLUE_FIXTURE_FILES = List.of(
             "Smoke.java",
             "Retry.java",

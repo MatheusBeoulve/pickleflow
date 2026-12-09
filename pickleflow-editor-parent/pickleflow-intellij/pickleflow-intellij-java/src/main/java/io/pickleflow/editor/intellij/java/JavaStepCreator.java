@@ -1,25 +1,26 @@
 package io.pickleflow.editor.intellij.java;
 
-import com.intellij.lang.java.JavaLanguage;
+import com.intellij.icons.AllIcons;
+import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.fileEditor.OpenFileDescriptor;
-import com.intellij.openapi.module.Module;
-import com.intellij.openapi.module.ModuleUtilCore;
+import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.roots.PackageIndex;
+import com.intellij.openapi.ui.popup.JBPopupFactory;
 import com.intellij.openapi.util.text.StringUtil;
-import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.JavaDirectoryService;
 import com.intellij.psi.JavaPsiFacade;
-import com.intellij.psi.JVMElementFactories;
-import com.intellij.psi.JVMElementFactory;
 import com.intellij.psi.PsiClass;
+import com.intellij.psi.PsiCodeBlock;
 import com.intellij.psi.PsiDirectory;
 import com.intellij.psi.PsiFile;
+import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.codeStyle.JavaCodeStyleManager;
-import com.intellij.psi.search.GlobalSearchScope;
-import com.intellij.psi.search.searches.AnnotatedElementsSearch;
+import com.intellij.ui.ColoredListCellRenderer;
+import com.intellij.ui.SimpleTextAttributes;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinStepCreator;
 import io.pickleflow.gherkin.model.DataTable;
 import io.pickleflow.gherkin.model.DocString;
@@ -31,19 +32,20 @@ import io.pickleflow.glue.annotation.api.When;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashSet;
-import java.util.Set;
+import javax.swing.JList;
+import java.util.List;
 
 /**
- * Generates Java step-definition methods annotated with {@code @Given}, {@code @When}, or {@code @Then} from a
- * {@link StepSnippets.Skeleton}.
+ * Creates a Java step definition for a step no definition matches: a method annotated for the step's keyword
+ * ({@code @Given}, {@code @When}, {@code @Then}, or {@code @Step} for {@code *}), with a parameter per value, added to
+ * a {@linkplain JavaStepTargets target} the user picks when there is more than one, and then opened.
  */
 public final class JavaStepCreator implements GherkinStepCreator {
 
     @Override
     public boolean isAvailable(@NotNull Project project, @NotNull PsiFile file,
                                @NotNull StepSnippets.Skeleton skeleton) {
-        return findTargetClass(project, file) != null || file.getOriginalFile().getContainingDirectory() != null;
+        return JavaStepTargets.anyFor(file);
     }
 
     @Override
@@ -51,104 +53,82 @@ public final class JavaStepCreator implements GherkinStepCreator {
                            @NotNull PsiFile file,
                            @NotNull Editor editor,
                            @NotNull StepSnippets.Skeleton skeleton) {
-        PsiMethod created = createStepMethod(project, file, skeleton);
-        if (created != null && created.getContainingFile() != null) {
-            VirtualFile vf = created.getContainingFile().getVirtualFile();
-            if (vf != null) {
-                new OpenFileDescriptor(project, vf, created.getTextRange().getStartOffset()).navigate(true);
-            }
+        List<JavaStepTarget> targets = ProgressManager.getInstance().runProcessWithProgressSynchronously(
+                () -> ReadAction.compute(() -> JavaStepTargets.of(file)),
+                PickleFlowJavaBundle.message("step.create.searching"), true, project);
+        if (targets.isEmpty()) {
+            return;
+        }
+        if (targets.size() == 1) {
+            createAndOpen(project, skeleton, targets.get(0));
+            return;
+        }
+        JBPopupFactory.getInstance().createPopupChooserBuilder(targets)
+                .setTitle(PickleFlowJavaBundle.message("step.create.chooser.title"))
+                .setRenderer(new TargetRenderer())
+                .setItemChosenCallback(target -> createAndOpen(project, skeleton, target))
+                .createPopup()
+                .showInBestPositionFor(editor);
+    }
+
+    private static void createAndOpen(Project project, StepSnippets.Skeleton skeleton, JavaStepTarget target) {
+        PsiMethod created = createStepMethod(project, skeleton, target);
+        PsiCodeBlock body = created != null ? created.getBody() : null;
+        PsiFile file = created != null ? created.getContainingFile() : null;
+        if (body != null && file != null && file.getVirtualFile() != null) {
+            // in the body, where the step's implementation is written
+            int offset = body.getLBrace() != null ? body.getLBrace().getTextRange().getEndOffset() : body.getTextOffset();
+            new OpenFileDescriptor(project, file.getVirtualFile(), offset).navigate(true);
         }
     }
 
     /**
-     * Inserts the generated step method inside a write command action and returns it (also convenient for tests).
+     * Adds the step definition to {@code target}, creating the class and its package's directories if needed, as one
+     * undoable command.
+     *
+     * @return the added method, or {@code null} if no class could be had at {@code target}
      */
-    public static @Nullable PsiMethod createStepMethod(@NotNull Project project,
-                                                       @NotNull PsiFile featureFile,
-                                                       @NotNull StepSnippets.Skeleton skeleton) {
-        PsiClass existing = findTargetClass(project, featureFile);
-        return WriteCommandAction.writeCommandAction(project).withName("Create Step Definition").compute(() -> {
-            PsiClass target = existing != null ? existing : createGlueClass(featureFile);
-            if (target == null) {
-                return null;
-            }
-            JVMElementFactory factory = JVMElementFactories.getFactory(JavaLanguage.INSTANCE, project);
-            if (factory == null) {
-                return null;
-            }
-            String methodName = uniqueMethodName(target, skeleton.methodName());
-            String methodSource = buildMethodSource(skeleton, methodName);
-            PsiMethod method = factory.createMethodFromText(methodSource, target);
-            PsiMethod added = (PsiMethod) target.add(method);
-            return (PsiMethod) JavaCodeStyleManager.getInstance(project).shortenClassReferences(added);
-        });
+    static @Nullable PsiMethod createStepMethod(@NotNull Project project,
+                                                @NotNull StepSnippets.Skeleton skeleton,
+                                                @NotNull JavaStepTarget target) {
+        return WriteCommandAction.writeCommandAction(project)
+                .withName(PickleFlowJavaBundle.message("step.create.command"))
+                .compute(() -> {
+                    PsiClass glue = switch (target) {
+                        case JavaStepTarget.ExistingClass existing -> existing.psiClass();
+                        case JavaStepTarget.NewClass created -> findOrCreate(project, created);
+                    };
+                    if (glue == null) {
+                        return null;
+                    }
+                    String methodName = uniqueMethodName(glue, skeleton.methodName());
+                    PsiMethod method = JavaPsiFacade.getElementFactory(project)
+                            .createMethodFromText(methodSource(skeleton, methodName), glue);
+                    PsiMethod added = (PsiMethod) glue.add(method);
+                    return (PsiMethod) JavaCodeStyleManager.getInstance(project).shortenClassReferences(added);
+                });
     }
 
-    private static @Nullable PsiClass findTargetClass(Project project, PsiFile featureFile) {
-        PsiFile original = featureFile.getOriginalFile();
-        Module module = ModuleUtilCore.findModuleForFile(original);
-        GlobalSearchScope scope = module != null
-                ? GlobalSearchScope.moduleScope(module)
-                : GlobalSearchScope.projectScope(project);
-        JavaPsiFacade facade = JavaPsiFacade.getInstance(project);
-        PsiClass stepAnn = facade.findClass(Step.class.getName(),
-                GlobalSearchScope.allScope(project));
-        if (stepAnn == null) {
-            return null;
+    /** The class at {@code target}: the one its file already declares, or a new one. */
+    private static @Nullable PsiClass findOrCreate(Project project, JavaStepTarget.NewClass target) {
+        PsiDirectory directory = target.sourceRoot();
+        String prefix = PackageIndex.getInstance(project).getPackageNameByDirectory(directory.getVirtualFile());
+        String relative = prefix == null || prefix.isEmpty()
+                ? target.packageName()
+                : StringUtil.trimStart(StringUtil.trimStart(target.packageName(), prefix), ".");
+        for (String segment : StringUtil.split(relative, ".")) {
+            PsiDirectory child = directory.findSubdirectory(segment);
+            directory = child != null ? child : directory.createSubdirectory(segment);
         }
-        Set<PsiClass> carriers = new HashSet<>();
-        carriers.add(stepAnn);
-        for (PsiClass candidate : AnnotatedElementsSearch.searchPsiClasses(stepAnn, GlobalSearchScope.allScope(project))
-                .findAll()) {
-            if (candidate.isAnnotationType()) {
-                carriers.add(candidate);
-            }
-        }
-        PsiDirectory featureDir = original.getContainingDirectory();
-        PsiClass fallback = null;
-        for (PsiClass carrier : carriers) {
-            for (PsiMethod method : AnnotatedElementsSearch.searchPsiMethods(carrier, scope).findAll()) {
-                PsiClass owner = method.getContainingClass();
-                if (owner != null && owner.getContainingFile() != null && owner.getContainingFile().isWritable()) {
-                    if (featureDir != null && featureDir.equals(owner.getContainingFile().getContainingDirectory())) {
-                        return owner;
-                    }
-                    if (fallback == null) {
-                        fallback = owner;
-                    }
+        if (directory.findFile(target.className() + ".java") instanceof PsiJavaFile existing) {
+            for (PsiClass declared : existing.getClasses()) {
+                if (target.className().equals(declared.getName())) {
+                    return declared;
                 }
             }
-        }
-        return fallback;
-    }
-
-    private static @Nullable PsiClass createGlueClass(PsiFile featureFile) {
-        PsiDirectory dir = featureFile.getOriginalFile().getContainingDirectory();
-        if (dir == null) {
             return null;
         }
-        String baseName = featureFile.getName();
-        int dot = baseName.indexOf('.');
-        String stem = dot > 0 ? baseName.substring(0, dot) : baseName;
-        String className = toPascalCase(stem) + "Steps";
-        PsiClass existing = dir.findFile(className + ".java") != null ? null
-                : JavaDirectoryService.getInstance().createClass(dir, className);
-        return existing;
-    }
-
-    private static String toPascalCase(String stem) {
-        StringBuilder out = new StringBuilder();
-        boolean upper = true;
-        for (int i = 0; i < stem.length(); i++) {
-            char c = stem.charAt(i);
-            if (Character.isLetterOrDigit(c)) {
-                out.append(upper ? Character.toUpperCase(c) : c);
-                upper = false;
-            } else {
-                upper = true;
-            }
-        }
-        return out.isEmpty() ? "Feature" : out.toString();
+        return JavaDirectoryService.getInstance().createClass(directory, target.className());
     }
 
     private static String uniqueMethodName(PsiClass target, String base) {
@@ -160,28 +140,22 @@ public final class JavaStepCreator implements GherkinStepCreator {
         return candidate;
     }
 
-    private static String buildMethodSource(StepSnippets.Skeleton skeleton, String methodName) {
-        String annotationFqn = switch (skeleton.kind()) {
+    private static String methodSource(StepSnippets.Skeleton skeleton, String methodName) {
+        String annotation = switch (skeleton.kind()) {
+            case GIVEN -> Given.class.getName();
             case WHEN -> When.class.getName();
             case THEN -> Then.class.getName();
-            case GIVEN, ANY -> Given.class.getName();
+            case ANY -> Step.class.getName();
         };
-        StringBuilder out = new StringBuilder();
-        out.append('@').append(annotationFqn)
-                .append("(\"")
-                .append(StringUtil.escapeStringCharacters(skeleton.pattern()))
-                .append("\")\npublic void ")
-                .append(methodName)
-                .append('(');
+        StringBuilder source = new StringBuilder()
+                .append('@').append(annotation)
+                .append("(\"").append(StringUtil.escapeStringCharacters(skeleton.pattern())).append("\")\n")
+                .append("public void ").append(methodName).append('(');
         for (int i = 0; i < skeleton.parameters().size(); i++) {
-            if (i > 0) {
-                out.append(", ");
-            }
-            StepSnippets.Parameter param = skeleton.parameters().get(i);
-            out.append(javaType(param.kind())).append(' ').append(param.name());
+            StepSnippets.Parameter parameter = skeleton.parameters().get(i);
+            source.append(i > 0 ? ", " : "").append(javaType(parameter.kind())).append(' ').append(parameter.name());
         }
-        out.append(") {\n    // TODO: implement step\n}");
-        return out.toString();
+        return source.append(") {\n    // TODO: implement step\n}").toString();
     }
 
     private static String javaType(StepSnippets.ParameterKind kind) {
@@ -192,5 +166,26 @@ public final class JavaStepCreator implements GherkinStepCreator {
             case DATA_TABLE -> DataTable.class.getName();
             case DOC_STRING -> DocString.class.getName();
         };
+    }
+
+    /** A target as {@code CartSteps  com.acme}, or {@code New class CartSteps  com.acme}. */
+    @SuppressWarnings("serial") // a Swing renderer, never serialized
+    private static final class TargetRenderer extends ColoredListCellRenderer<JavaStepTarget> {
+
+        @Override
+        protected void customizeCellRenderer(@NotNull JList<? extends JavaStepTarget> list, JavaStepTarget target,
+                                             int index, boolean selected, boolean hasFocus) {
+            if (target instanceof JavaStepTarget.NewClass) {
+                setIcon(AllIcons.General.Add);
+                append(PickleFlowJavaBundle.message("step.create.new.class", target.className()));
+            } else {
+                setIcon(AllIcons.Nodes.Class);
+                append(target.className());
+            }
+            append("  " + (target.packageName().isEmpty()
+                            ? PickleFlowJavaBundle.message("step.create.default.package")
+                            : target.packageName()),
+                    SimpleTextAttributes.GRAYED_ATTRIBUTES);
+        }
     }
 }

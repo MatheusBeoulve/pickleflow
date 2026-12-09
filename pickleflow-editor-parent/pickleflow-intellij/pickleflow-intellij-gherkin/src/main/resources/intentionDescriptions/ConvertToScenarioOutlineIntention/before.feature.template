@@ -1,0 +1,3 @@
+Feature: Cart
+  <spot>Scenario</spot>: Pay
+    Given a book

@@ -19,6 +19,12 @@ import java.util.List;
  */
 public class ExtendedGherkinTagPolicyIntegrationTest extends BasePlatformTestCase {
 
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        myFixture.enableInspections(FeatureInspections.all());
+    }
+
     private static final String FEATURE = """
             # extended: true
             @smoke @Unknown(x = 1)
@@ -124,7 +130,7 @@ public class ExtendedGherkinTagPolicyIntegrationTest extends BasePlatformTestCas
 
     public void testTheSettingsPageIsRegistered() {
         assertTrue(Configurable.PROJECT_CONFIGURABLE.getExtensions(getProject()).stream()
-                .anyMatch(ep -> "io.pickleflow.intellij.gherkin.settings".equals(ep.id)
+                .anyMatch(ep -> "io.pickleflow.gherkin.settings".equals(ep.id)
                         && "language".equals(ep.parentId)));
     }
 

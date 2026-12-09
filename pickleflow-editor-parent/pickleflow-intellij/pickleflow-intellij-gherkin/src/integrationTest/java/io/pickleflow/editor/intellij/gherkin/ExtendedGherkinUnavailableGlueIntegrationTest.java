@@ -32,6 +32,12 @@ import java.util.List;
  */
 public class ExtendedGherkinUnavailableGlueIntegrationTest extends BasePlatformTestCase {
 
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        myFixture.enableInspections(FeatureInspections.all());
+    }
+
     private static final StepType ORDER = step("orders#order", "an order");
     private static final ParameterTypeSchema THING = new ParameterTypeSchema("{thing}", List.of("THING-\\d+"), 0, "",
             "Thing", "");

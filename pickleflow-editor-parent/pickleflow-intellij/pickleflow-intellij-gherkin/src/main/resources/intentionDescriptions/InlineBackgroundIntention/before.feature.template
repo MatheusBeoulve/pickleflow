@@ -1,0 +1,8 @@
+Feature: Cart
+  <spot>Background</spot>:
+    Given a user
+
+  Scenario: Add
+    When they add a book
+  Scenario: Remove
+    When they remove a book

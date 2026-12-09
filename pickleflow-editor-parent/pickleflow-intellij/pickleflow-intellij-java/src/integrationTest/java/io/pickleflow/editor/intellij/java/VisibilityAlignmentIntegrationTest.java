@@ -22,6 +22,7 @@ import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory;
 import com.intellij.testFramework.fixtures.JavaCodeInsightTestFixture;
 import com.intellij.testFramework.fixtures.JavaTestFixtureFactory;
 import com.intellij.testFramework.fixtures.TestFixtureBuilder;
+import com.intellij.util.ui.NamedColorUtil;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocumentationProvider;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.gherkin.model.step.StepType;
@@ -86,6 +87,7 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
             builders.put(compilation, module);
         }
         fixture.setUp();
+        fixture.enableInspections(FeatureInspections.all());
         for (Map.Entry<String, JavaModuleFixtureBuilder<?>> entry : builders.entrySet()) {
             modules.put(entry.getKey(), entry.getValue().getFixture().getModule());
         }
@@ -250,6 +252,9 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
                 .orElseThrow();
         LookupElementPresentation presentation = LookupElementPresentation.renderElement(open);
         assertThat(presentation.getTailText()).contains("does not reach this feature");
+        assertThat(presentation.getItemTextForeground())
+                .as("the theme's inactive text color, not a fixed grey")
+                .isEqualTo(NamedColorUtil.getInactiveTextColor());
         assertThat(presentation.getTypeText()).contains("ShopSteps.open is PACKAGE glue in package shop");
     }
 

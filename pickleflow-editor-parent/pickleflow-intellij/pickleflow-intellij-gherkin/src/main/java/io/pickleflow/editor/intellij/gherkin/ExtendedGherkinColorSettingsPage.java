@@ -7,6 +7,7 @@ import com.intellij.openapi.options.colors.ColorDescriptor;
 import com.intellij.openapi.options.colors.ColorSettingsPage;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.PropertyKey;
 
 import javax.swing.Icon;
 import java.util.Map;
@@ -15,28 +16,6 @@ import java.util.Map;
  * Exposes customizable Extended Gherkin colors under Settings &gt; Editor &gt; Color Scheme.
  */
 public final class ExtendedGherkinColorSettingsPage implements ColorSettingsPage {
-
-    private static final AttributesDescriptor[] DESCRIPTORS = new AttributesDescriptor[]{
-            new AttributesDescriptor("Keyword", ExtendedGherkinSyntaxHighlighter.KEYWORD),
-            new AttributesDescriptor("Element name", ExtendedGherkinSyntaxHighlighter.NAME),
-            new AttributesDescriptor("Description", ExtendedGherkinSyntaxHighlighter.DESCRIPTION),
-            new AttributesDescriptor("Tag", ExtendedGherkinSyntaxHighlighter.TAG),
-            new AttributesDescriptor("Tag attribute", ExtendedGherkinSyntaxHighlighter.TAG_ATTRIBUTE),
-            new AttributesDescriptor("Tag string", ExtendedGherkinSyntaxHighlighter.STRING),
-            new AttributesDescriptor("Tag number", ExtendedGherkinSyntaxHighlighter.NUMBER),
-            new AttributesDescriptor("Tag constant / word", ExtendedGherkinSyntaxHighlighter.WORD),
-            new AttributesDescriptor("Comment", ExtendedGherkinSyntaxHighlighter.COMMENT),
-            new AttributesDescriptor("Directive (# language / # extended)", ExtendedGherkinSyntaxHighlighter.DIRECTIVE),
-            new AttributesDescriptor("Punctuation & pipes", ExtendedGherkinSyntaxHighlighter.PUNCTUATION),
-            new AttributesDescriptor("Table cell", ExtendedGherkinSyntaxHighlighter.CELL),
-            new AttributesDescriptor("DocString fence", ExtendedGherkinSyntaxHighlighter.DOCSTRING_FENCE),
-            new AttributesDescriptor("DocString content type", ExtendedGherkinSyntaxHighlighter.DOCSTRING_CONTENT_TYPE),
-            new AttributesDescriptor("DocString body", ExtendedGherkinSyntaxHighlighter.DOCSTRING_TEXT),
-            new AttributesDescriptor("Outline parameter (<column>)", ExtendedGherkinSyntaxHighlighter.OUTLINE_PARAMETER),
-            new AttributesDescriptor("Placeholder (${...})", ExtendedGherkinSyntaxHighlighter.PLACEHOLDER),
-            new AttributesDescriptor("Expression (#{...})", ExtendedGherkinSyntaxHighlighter.EXPRESSION),
-            new AttributesDescriptor("Matched step argument", ExtendedGherkinSyntaxHighlighter.STEP_ARGUMENT)
-    };
 
     private static final Map<String, TextAttributesKey> ADDITIONAL_HIGHLIGHTING = Map.of(
             "param", ExtendedGherkinSyntaxHighlighter.OUTLINE_PARAMETER,
@@ -87,7 +66,32 @@ public final class ExtendedGherkinColorSettingsPage implements ColorSettingsPage
 
     @Override
     public AttributesDescriptor @NotNull [] getAttributeDescriptors() {
-        return DESCRIPTORS;
+        return new AttributesDescriptor[]{
+                descriptor("color.keyword", ExtendedGherkinSyntaxHighlighter.KEYWORD),
+                descriptor("color.name", ExtendedGherkinSyntaxHighlighter.NAME),
+                descriptor("color.description", ExtendedGherkinSyntaxHighlighter.DESCRIPTION),
+                descriptor("color.tag", ExtendedGherkinSyntaxHighlighter.TAG),
+                descriptor("color.tag.attribute", ExtendedGherkinSyntaxHighlighter.TAG_ATTRIBUTE),
+                descriptor("color.tag.string", ExtendedGherkinSyntaxHighlighter.STRING),
+                descriptor("color.tag.number", ExtendedGherkinSyntaxHighlighter.NUMBER),
+                descriptor("color.tag.word", ExtendedGherkinSyntaxHighlighter.WORD),
+                descriptor("color.comment", ExtendedGherkinSyntaxHighlighter.COMMENT),
+                descriptor("color.directive", ExtendedGherkinSyntaxHighlighter.DIRECTIVE),
+                descriptor("color.punctuation", ExtendedGherkinSyntaxHighlighter.PUNCTUATION),
+                descriptor("color.cell", ExtendedGherkinSyntaxHighlighter.CELL),
+                descriptor("color.docstring.fence", ExtendedGherkinSyntaxHighlighter.DOCSTRING_FENCE),
+                descriptor("color.docstring.content.type", ExtendedGherkinSyntaxHighlighter.DOCSTRING_CONTENT_TYPE),
+                descriptor("color.docstring.body", ExtendedGherkinSyntaxHighlighter.DOCSTRING_TEXT),
+                descriptor("color.outline.parameter", ExtendedGherkinSyntaxHighlighter.OUTLINE_PARAMETER),
+                descriptor("color.placeholder", ExtendedGherkinSyntaxHighlighter.PLACEHOLDER),
+                descriptor("color.expression", ExtendedGherkinSyntaxHighlighter.EXPRESSION),
+                descriptor("color.step.argument", ExtendedGherkinSyntaxHighlighter.STEP_ARGUMENT)
+        };
+    }
+
+    private static AttributesDescriptor descriptor(@PropertyKey(resourceBundle = ExtendedGherkinBundle.PATH) String key,
+                                                   TextAttributesKey attributes) {
+        return new AttributesDescriptor(ExtendedGherkinBundle.message(key), attributes);
     }
 
     @Override
@@ -97,6 +101,6 @@ public final class ExtendedGherkinColorSettingsPage implements ColorSettingsPage
 
     @Override
     public @NotNull String getDisplayName() {
-        return "Extended Gherkin";
+        return ExtendedGherkinLanguage.INSTANCE.getDisplayName();
     }
 }
