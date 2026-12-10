@@ -19,6 +19,9 @@ import com.intellij.spellchecker.inspections.Splitter;
 import com.intellij.spellchecker.tokenizer.TokenConsumer;
 import com.intellij.spellchecker.tokenizer.Tokenizer;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
+import com.intellij.util.IncorrectOperationException;
+import com.intellij.util.ProcessingContext;
+import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinColumnElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
@@ -164,6 +167,51 @@ public class ExtendedGherkinEditorFeaturesIntegrationTest extends BasePlatformTe
         assertNotNull(column);
         myFixture.renameElement(column, "item");
         assertTrue(myFixture.getEditor().getDocument().getText().contains("| item |"));
+    }
+
+    public void testRenamingAColumnRenamesItInEveryExamplesTableOfItsOutline() {
+        String feature = """
+                Feature: Cart
+                  Scenario Outline: Pay <qty>
+                    Given <qty> books
+
+                    Examples: A
+                      | qty |
+                      | 1   |
+
+                    Examples: B
+                      | qty |
+                      | 2   |
+                """;
+        for (String from : new String[] {"Examples: A", "Examples: B", "Given <"}) {
+            myFixture.configureByText("rename.feature", feature);
+            int header = feature.indexOf("| qty |", feature.indexOf(from)) + 2;
+            int at = from.startsWith("Given") ? feature.indexOf("<qty>", feature.indexOf(from) - 1) + 1 : header;
+            myFixture.getEditor().getCaretModel().moveToOffset(at);
+            myFixture.renameElementAtCaret("count");
+            assertEquals("renamed from " + from, feature.replace("qty", "count"),
+                    myFixture.getEditor().getDocument().getText());
+        }
+    }
+
+    public void testAColumnIsNotRenamedToWhatBreaksItsTable() {
+        myFixture.configureByText("rename.feature", """
+                Feature: Cart
+                  Scenario Outline: Pay
+                    Given <qty> books
+
+                    Examples:
+                      | qty |
+                      | 1   |
+                """);
+        PsiElement column = myFixture.getFile().findElementAt(myFixture.getFile().getText().indexOf("| qty |") + 2);
+        assertNotNull(column);
+        for (String name : new String[] {"a|b", "<a>", " ", "a\nb"}) {
+            assertFalse(name, new OutlineColumnRenameValidator().isInputValid(name, column, new ProcessingContext()));
+            assertThrows(IncorrectOperationException.class,
+                    () -> ((ExtendedGherkinColumnElement) column).setName(name));
+        }
+        assertTrue(new OutlineColumnRenameValidator().isInputValid("count", column, new ProcessingContext()));
     }
 
     public void testTagQueryToolWindowSearchMatchesAcrossProjectFiles() {

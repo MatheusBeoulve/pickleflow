@@ -74,6 +74,10 @@
         <lang.elementManipulator
                 forClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinReferenceLeaf"
                 implementationClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTextManipulator"/>
+        <renamePsiElementProcessor
+                implementation="io.pickleflow.editor.intellij.gherkin.OutlineColumnRenameProcessor"/>
+        <renameInputValidator
+                implementation="io.pickleflow.editor.intellij.gherkin.OutlineColumnRenameValidator"/>
         <lang.findUsagesProvider
                 language="ExtendedGherkin"
                 implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFindUsagesProvider"/>

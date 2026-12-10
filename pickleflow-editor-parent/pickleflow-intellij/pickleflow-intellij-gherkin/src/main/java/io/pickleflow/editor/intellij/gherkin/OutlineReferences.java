@@ -148,13 +148,8 @@ final class OutlineReferences {
 
         @Override
         public @Nullable PsiElement resolve() {
-            ExtendedGherkinLanguageService.ResolvedAnalysis analysis = GherkinReferences.analysis(myElement);
-            Optional<SyntaxNode> outline = ScenarioOutlines.at(analysis.tree(), documentOffset);
-            if (outline.isEmpty()) {
-                return null;
-            }
-            List<ScenarioOutlines.Column> columns = ScenarioOutlines.columns(analysis.tree(), outline.get(), columnName);
-            return columns.isEmpty() ? null : myElement.getContainingFile().findElementAt(columns.get(0).offset());
+            List<ExtendedGherkinColumnElement> columns = columns(myElement, documentOffset, columnName);
+            return columns.isEmpty() ? null : columns.get(0);
         }
 
         @Override
@@ -164,8 +159,35 @@ final class OutlineReferences {
 
         @Override
         public boolean isReferenceTo(@NotNull PsiElement element) {
+            // a column is declared by each of its outline's Examples headers naming it, as a rename from any shows
             return element instanceof ExtendedGherkinColumnElement column && columnName.equals(column.getName())
-                    && super.isReferenceTo(element);
+                    && element.getManager().areElementsEquivalent(element.getContainingFile(),
+                            myElement.getContainingFile())
+                    && columns(myElement, documentOffset, columnName).contains(column);
         }
+    }
+
+    /**
+     * @return the header cells, in every Examples table of the outline around {@code offset} in {@code element}'s file,
+     *         declaring the column {@code name}, in text order
+     */
+    static List<ExtendedGherkinColumnElement> columns(PsiElement element, int offset, String name) {
+        ExtendedGherkinLanguageService.ResolvedAnalysis analysis = GherkinReferences.analysis(element);
+        Optional<SyntaxNode> outline = ScenarioOutlines.at(analysis.tree(), offset);
+        if (outline.isEmpty()) {
+            return List.of();
+        }
+        List<ExtendedGherkinColumnElement> columns = new ArrayList<>();
+        for (ScenarioOutlines.Column column : ScenarioOutlines.columns(analysis.tree(), outline.get(), name)) {
+            if (element.getContainingFile().findElementAt(column.offset()) instanceof ExtendedGherkinColumnElement cell) {
+                columns.add(cell);
+            }
+        }
+        return columns;
+    }
+
+    /** @return the header cells declaring {@code column}'s column in its outline, {@code column} among them */
+    static List<ExtendedGherkinColumnElement> columns(ExtendedGherkinColumnElement column) {
+        return columns(column, column.getTextRange().getStartOffset(), column.getName());
     }
 }

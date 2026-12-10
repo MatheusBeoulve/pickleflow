@@ -66,11 +66,10 @@ public final class ScenarioOutlines {
          */
         public List<TextEdit> renameEdits(String newName) {
             Objects.requireNonNull(newName, "newName");
-            String trimmed = newName.strip();
-            if (trimmed.isEmpty() || trimmed.indexOf('\n') >= 0 || trimmed.indexOf('\r') >= 0
-                    || trimmed.indexOf('<') >= 0 || trimmed.indexOf('>') >= 0 || trimmed.indexOf('|') >= 0) {
+            if (!isColumnName(newName)) {
                 throw new IllegalArgumentException("Invalid outline column name: " + newName);
             }
+            String trimmed = newName.strip();
             List<TextEdit> edits = new ArrayList<>(declarations.size() + usages.size());
             for (Column col : declarations) {
                 edits.add(TextEdit.replace(col.offset(), col.end(), trimmed));
@@ -84,6 +83,17 @@ public final class ScenarioOutlines {
     }
 
     private ScenarioOutlines() {}
+
+    /**
+     * @param name a column name, surrounding whitespace aside
+     * @return whether it can name a column: it is not blank, and has no {@code <}, {@code >}, {@code |} or line break,
+     *         which would end its {@code <column>}s or its header cell
+     */
+    public static boolean isColumnName(String name) {
+        String trimmed = Objects.requireNonNull(name, "name").strip();
+        return !trimmed.isEmpty() && trimmed.chars().noneMatch(c -> c == '\n' || c == '\r' || c == '<' || c == '>'
+                || c == '|');
+    }
 
     /**
      * @param scenario a {@link NodeKind#SCENARIO} node

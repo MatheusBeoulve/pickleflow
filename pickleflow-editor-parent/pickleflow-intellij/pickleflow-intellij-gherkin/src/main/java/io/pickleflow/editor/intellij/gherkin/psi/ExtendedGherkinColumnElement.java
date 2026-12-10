@@ -6,6 +6,7 @@ import com.intellij.psi.search.LocalSearchScope;
 import com.intellij.psi.search.SearchScope;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.util.IncorrectOperationException;
+import io.pickleflow.gherkin.syntax.ScenarioOutlines;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -26,6 +27,9 @@ public final class ExtendedGherkinColumnElement extends ExtendedGherkinReference
 
     @Override
     public PsiElement setName(@NotNull String name) throws IncorrectOperationException {
+        if (!ScenarioOutlines.isColumnName(name)) {
+            throw new IncorrectOperationException("Not a column name: " + name);
+        }
         return (PsiElement) replaceWithText(name.strip());
     }
 

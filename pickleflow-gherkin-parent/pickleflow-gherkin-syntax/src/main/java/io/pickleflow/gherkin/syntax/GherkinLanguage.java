@@ -248,30 +248,39 @@ public final class GherkinLanguage {
     }
 
     /**
-     * Where a tree keeps a language's analysis of it. One slot for every language: the analysis of the latest language
-     * to analyze the tree replaces that of the one before, so a tree that outlives languages, as an editor's tree of a
-     * file does while the glue around it changes, does not keep them all.
+     * Where a tree keeps its languages' analyses of it. The slot holds the analyses of the {@value #KEPT_ANALYSES} languages
+     * that analyzed the tree most recently, so a tree analyzed by a few languages in turn, as an editor's tree is by its
+     * glue's language and that of the glue out of its reach, does not analyze itself again on every switch, and a tree
+     * that outlives languages, as an editor's tree of a file does while the glue around it changes, does not keep them all.
      */
     private static final Object ANALYSIS_SLOT = new Object();
+
+    /** How many languages' analyses a tree keeps. */
+    private static final int KEPT_ANALYSES = 4;
 
     /** An analysis, with the language it is of. */
     private record OwnedAnalysis(GherkinLanguage language, Analysis analysis) {}
 
-    /** A tree's analysis slot: the latest language's analysis of the tree, or none yet. */
+    /** A tree's analysis slot: its latest languages' analyses, most recent first. */
     private static final class AnalysisSlot {
-        private volatile @Nullable OwnedAnalysis current;
+        private volatile List<OwnedAnalysis> recent = List.of();
     }
 
     @SuppressWarnings("ReferenceEquality") // an analysis is of one language instance
     private Analysis analysis(SyntaxTree tree) {
         AnalysisSlot slot = Objects.requireNonNull(tree, "tree").analysis(ANALYSIS_SLOT, AnalysisSlot::new);
-        OwnedAnalysis current = slot.current;
-        if (current != null && current.language() == this) {
-            return current.analysis();
+        List<OwnedAnalysis> recent = slot.recent;
+        for (OwnedAnalysis owned : recent) {
+            if (owned.language() == this) {
+                return owned.analysis();
+            }
         }
-        // two threads of one language may both make one; either is complete, as an analysis fills itself in lazily
+        // two threads may both make one, or drop another's; any analysis is complete, as it fills itself in lazily
         OwnedAnalysis created = new OwnedAnalysis(this, new Analysis());
-        slot.current = created;
+        List<OwnedAnalysis> next = new ArrayList<>(KEPT_ANALYSES);
+        next.add(created);
+        next.addAll(recent.subList(0, Math.min(recent.size(), KEPT_ANALYSES - 1)));
+        slot.recent = List.copyOf(next);
         return created.analysis();
     }
 

@@ -1,16 +1,21 @@
 package io.pickleflow.editor.intellij.java;
 
+import com.intellij.openapi.application.WriteAction;
 import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.editor.Document;
+import com.intellij.openapi.vfs.VfsUtil;
+import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiFile;
+import com.intellij.psi.PsiManager;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -140,6 +145,27 @@ public class PickleFlowGlueCachingIntegrationTest extends LightJavaCodeInsightFi
                 JavaGlueUsages.literalWord("{count}apples in {basket} items"));
         assertEquals("nor one of the other notation", "total", JavaGlueUsages.literalWord("the total is $amount"));
         assertNull("too short to narrow anything", JavaGlueUsages.literalWord("I {verb} it"));
+        assertEquals("a word is whole, as the word index holds it, letters beyond ASCII and all", "concluída",
+                JavaGlueUsages.literalWord("a ação concluída"));
+    }
+
+    public void testAJavaFileChangedOnDiskIsGlueChanged() throws IOException {
+        VirtualFile unloaded = myFixture.getTempDirFixture().createFile("demo/MoreSteps.java", CART_STEPS
+                .replace("CartSteps", "MoreSteps"));
+        VirtualFile loaded = myFixture.getTempDirFixture().createFile("demo/OtherSteps.java", CART_STEPS
+                .replace("CartSteps", "OtherSteps"));
+        assertNotNull(PsiManager.getInstance(getProject()).findFile(loaded));
+        JavaGlueModificationTracker tracker = JavaGlueModificationTracker.getInstance(getProject());
+
+        long tracked = tracker.getModificationCount();
+        WriteAction.run(() -> VfsUtil.saveText(unloaded, CART_STEPS.replace("CartSteps", "MoreSteps")
+                .replace("the shop is open", "the shop is closed")));
+        assertTrue("a file whose tree is not loaded, as a checkout changes it", tracker.getModificationCount() > tracked);
+
+        tracked = tracker.getModificationCount();
+        WriteAction.run(() -> VfsUtil.saveText(loaded, CART_STEPS.replace("CartSteps", "OtherSteps")
+                .replace("the shop is open", "the shop is closed")));
+        assertTrue("a loaded file reloaded from disk", tracker.getModificationCount() > tracked);
     }
 
     private void edit(PsiFile file, String text, String replacement) {

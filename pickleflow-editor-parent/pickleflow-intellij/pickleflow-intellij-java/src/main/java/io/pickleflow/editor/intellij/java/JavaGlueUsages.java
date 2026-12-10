@@ -135,7 +135,9 @@ final class JavaGlueUsages {
     /**
      * @param expression a step expression
      * @return its longest word that its steps hold as it is written: neither in a placeholder nor touching one, so no
-     *         value runs into it; {@code null} when it has none
+     *         value runs into it; {@code null} when it has none. Words are split as the word index splits a feature,
+     *         which has no words scanner of its own: from a Java identifier start through Java identifier parts, so a
+     *         word such as {@code concluída} is whole
      */
     static @Nullable String literalWord(@NotNull String expression) {
         boolean[] placeholder = new boolean[expression.length()];
@@ -148,13 +150,13 @@ final class JavaGlueUsages {
         String longest = null;
         int i = 0;
         while (i < expression.length()) {
-            if (!isWordChar(expression.charAt(i))) {
+            if (!Character.isJavaIdentifierStart(expression.charAt(i))) {
                 i++;
                 continue;
             }
             int start = i;
             boolean literal = true;
-            while (i < expression.length() && isWordChar(expression.charAt(i))) {
+            while (i < expression.length() && Character.isJavaIdentifierPart(expression.charAt(i))) {
                 literal &= !placeholder[i];
                 i++;
             }
@@ -165,11 +167,6 @@ final class JavaGlueUsages {
             }
         }
         return longest;
-    }
-
-    /** ASCII letters and digits, which the word index splits text at the same way as this does. */
-    private static boolean isWordChar(char c) {
-        return c < 128 && (Character.isLetterOrDigit(c) || c == '_');
     }
 
     /** The names a tag type is written by: its own, an explicit one, and its aliases; none when not readable. */

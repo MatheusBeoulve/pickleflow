@@ -1,6 +1,8 @@
 package io.pickleflow.editor.intellij.java;
 
 import com.intellij.openapi.Disposable;
+import com.intellij.openapi.application.ApplicationListener;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.components.Service;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.ModificationTracker;
@@ -18,8 +20,10 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Objects;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * Changes when Java code changes in a way that can change glue: anywhere but inside a method's or initializer's body.
@@ -27,7 +31,9 @@ import java.util.Set;
  * typing inside a body, which is most typing, leaves the glue and every feature's analysis cached.
  *
  * <p>A change of another language's file counts not at all, nor adding or removing one; moving or renaming a Java file
- * or a directory, or changing the roots, counts.</p>
+ * or a directory, or changing the roots, counts. So does a change of a file whose tree is not loaded, as a checkout or
+ * a generator makes, which tells neither the file nor what changed, and a Java file changed with no precise events,
+ * as one is reloaded from disk.</p>
  */
 @Service(Service.Level.PROJECT)
 public final class JavaGlueModificationTracker implements ModificationTracker, Disposable {
@@ -38,7 +44,21 @@ public final class JavaGlueModificationTracker implements ModificationTracker, D
 
     private final SimpleModificationTracker changes = new SimpleModificationTracker();
 
+    /**
+     * The Java files whose precise changes were judged since their last summary, in the write action under way: a
+     * summary of one of them adds nothing, while one of a file with no precise changes is all there is to judge. A
+     * file's precise changes and their summary come in one write action, so the marks go when it ends: one left by
+     * precise changes with no summary can hide no later summary, which then counts.
+     */
+    private final Set<PsiFile> judged = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+
     public JavaGlueModificationTracker(@NotNull Project project) {
+        ApplicationManager.getApplication().addApplicationListener(new ApplicationListener() {
+            @Override
+            public void afterWriteActionFinished(@NotNull Object action) {
+                judged.clear();
+            }
+        }, this);
         PsiManager.getInstance(project).addPsiTreeChangeListener(new PsiTreeChangeAdapter() {
             @Override
             public void childAdded(@NotNull PsiTreeChangeEvent event) {
@@ -67,7 +87,8 @@ public final class JavaGlueModificationTracker implements ModificationTracker, D
 
             @Override
             public void propertyChanged(@NotNull PsiTreeChangeEvent event) {
-                if (NAMING_PROPERTIES.contains(event.getPropertyName())) {
+                if (NAMING_PROPERTIES.contains(event.getPropertyName())
+                        || PsiTreeChangeEvent.PROP_UNLOADED_PSI.equals(event.getPropertyName())) {
                     changes.incModificationCount();
                 }
             }
@@ -84,11 +105,17 @@ public final class JavaGlueModificationTracker implements ModificationTracker, D
     }
 
     private void changed(PsiTreeChangeEvent event) {
-        // the summary sent after a file's precise changes, which were judged already
+        PsiFile file = event.getFile();
         if (event instanceof PsiTreeChangeEventImpl impl && impl.isGenericChange()) {
+            // the summary sent after a file's precise changes, which were judged already; alone, the only news
+            if (file instanceof PsiJavaFile && !judged.remove(file)) {
+                changes.incModificationCount();
+            }
             return;
         }
-        PsiFile file = event.getFile();
+        if (file instanceof PsiJavaFile) {
+            judged.add(file);
+        }
         if (file == null ? touchesJava(event) : file instanceof PsiJavaFile && !withinBody(event)) {
             changes.incModificationCount();
         }
