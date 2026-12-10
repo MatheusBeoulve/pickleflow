@@ -447,12 +447,11 @@ public final class Hovers {
             if (text == null || cursor < text.offset() || cursor >= text.end()) {
                 continue;
             }
-            List<String> placeholders;
-            try {
-                placeholders = StepMatcher.captures(match.stepType(), language.parameterTypes());
-            } catch (IllegalArgumentException e) {
+            Optional<List<String>> captured = language.stepMatcher().captures(match.stepType());
+            if (captured.isEmpty()) {
                 return Optional.empty();
             }
+            List<String> placeholders = captured.get();
             if (i >= placeholders.size()) {
                 return Optional.empty();
             }

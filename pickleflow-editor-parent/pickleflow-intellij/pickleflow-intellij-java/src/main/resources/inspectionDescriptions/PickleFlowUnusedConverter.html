@@ -1,0 +1,11 @@
+<html>
+<body>
+Reports a table or DocString converter that converts no table or DocString of the project's feature files.
+<!-- tooltip end -->
+<p>A <code>@DataTableType</code> or <code>@DocStringType</code> method is called by the runtime, not by Java code, so
+the unused declaration inspection leaves it out. This one looks for the tables and DocStrings it converts in the
+feature files instead, and offers to safe delete the method.</p>
+<p>The <code>@DefaultConverter</code>, which also converts step values, and a project without feature files are not
+checked.</p>
+</body>
+</html>

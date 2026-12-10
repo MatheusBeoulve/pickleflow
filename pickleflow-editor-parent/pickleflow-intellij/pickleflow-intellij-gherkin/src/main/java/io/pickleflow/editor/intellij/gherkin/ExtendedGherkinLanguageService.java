@@ -4,13 +4,11 @@ import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
-import com.intellij.openapi.roots.ProjectRootModificationTracker;
 import com.intellij.openapi.project.ProjectUtil;
 import com.intellij.openapi.util.SimpleModificationTracker;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
-import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.util.CachedValueProvider;
 import com.intellij.psi.util.CachedValuesManager;
@@ -22,10 +20,10 @@ import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
-import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.TestOnly;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -33,8 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.ServiceLoader;
-import java.util.function.BiFunction;
-import java.util.function.Function;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Project service merging contributed {@link GherkinGlueSnapshot}s into an executable {@link GherkinLanguage} and
@@ -43,18 +40,19 @@ import java.util.function.Function;
 public final class ExtendedGherkinLanguageService implements Disposable {
 
     /**
-     * Merged {@link GherkinLanguage}, parsed {@link SyntaxTree}, target PSI resolvers, and the glue that exists but
-     * that the feature cannot use, for a feature file.
+     * Merged {@link GherkinLanguage}, parsed {@link SyntaxTree}, the contributed glue merged, and the glue that exists
+     * but that the feature cannot use, for a feature file.
      *
-     * @param attributeResolver maps a {@code TagType.id()} and an attribute name, as written, to its declaration
+     * @param glue  the contributed snapshots as one: their vocabularies merged, their hooks together, and each resolver
+     *              asking them in turn until one finds a target
+     * @param hooks which hooks wrap which of the file's nodes
      */
     public record ResolvedAnalysis(
             @NotNull GherkinLanguage language,
             @NotNull SyntaxTree tree,
-            @NotNull Function<String, @Nullable PsiElement> stepResolver,
-            @NotNull Function<String, @Nullable PsiElement> tagResolver,
-            @NotNull BiFunction<String, String, @Nullable PsiElement> attributeResolver,
-            @NotNull UnavailableGlue unavailable) {}
+            @NotNull GherkinGlueSnapshot glue,
+            @NotNull UnavailableGlue unavailable,
+            @NotNull ExtendedGherkinHooks hooks) {}
 
     private static final Logger LOG = Logger.getInstance(ExtendedGherkinLanguageService.class);
 
@@ -84,13 +82,15 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      * @param project the project the text is of, or {@code null} for English only
      */
     public static @NotNull SyntaxTree parseSyntaxOnly(@NotNull CharSequence text, @Nullable Project project) {
-        return new GherkinSyntaxParser(ExtendedGherkinDialects.of(project)).parse(text);
+        return ExtendedGherkinParses.parse(ExtendedGherkinDialects.of(project), text);
     }
 
+    /**
+     * @return the tree of {@code file}, in the project's dialects: the one its PSI was built from, kept until the file
+     *         or the project's roots change, which syntax-only features and the file's analysis share
+     */
     public static @NotNull SyntaxTree parseSyntaxOnly(@NotNull PsiFile file) {
-        return CachedValuesManager.getCachedValue(file, () -> CachedValueProvider.Result.create(
-                parseSyntaxOnly(file.getText(), file.getProject()), file,
-                ProjectRootModificationTracker.getInstance(file.getProject())));
+        return ExtendedGherkinParses.syntaxOf(file).tree();
     }
 
     public @NotNull DocStringLanguages docStringLanguages() {
@@ -184,8 +184,19 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      * changes.
      */
     public @NotNull ResolvedAnalysis analyze(@NotNull PsiFile file) {
-        return CachedValuesManager.getCachedValue(file, () -> CachedValueProvider.Result.create(
-                analyzeText(file, file.getText()), analysisDependencies(file)));
+        return CachedValuesManager.getCachedValue(file, () -> {
+            ANALYSES.incrementAndGet();
+            return CachedValueProvider.Result.create(analyze(file, ExtendedGherkinParses.syntaxOf(file)),
+                    analysisDependencies(file));
+        });
+    }
+
+    private static final AtomicLong ANALYSES = new AtomicLong();
+
+    /** @return how many feature files have been analyzed, for tests to tell an analysis from a cached one */
+    @TestOnly
+    public static long analyses() {
+        return ANALYSES.get();
     }
 
     /**
@@ -207,6 +218,20 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      * completed.
      */
     public @NotNull ResolvedAnalysis analyzeText(@NotNull PsiFile contextFile, @NotNull String text) {
+        return analyze(contextFile, text, null);
+    }
+
+    /** Analyzes {@code file}'s tree, already parsed. */
+    private ResolvedAnalysis analyze(PsiFile file, ExtendedGherkinParses.Parsed syntax) {
+        return analyze(file, syntax.tree().text(), syntax);
+    }
+
+    /**
+     * @param syntax {@code text}'s tree, which is analyzed when it is in the language's dialects; else, or when
+     *               {@code null}, {@code text} is parsed
+     */
+    @SuppressWarnings("ReferenceEquality") // dialects are one cached instance until they change
+    private ResolvedAnalysis analyze(PsiFile contextFile, String text, @Nullable ExtendedGherkinParses.Parsed syntax) {
         List<GherkinGlueSnapshot> snapshots = collectSnapshots(contextFile);
         GherkinVocabulary vocabulary = GherkinVocabulary.merge(
                         snapshots.stream().map(GherkinGlueSnapshot::vocabulary).toList())
@@ -218,30 +243,17 @@ public final class ExtendedGherkinLanguageService implements Disposable {
                         .vocabulary(vocabulary)
                         .docStringLanguages(docStringLanguages))
                 .build();
-        SyntaxTree tree = language.parse(text);
-        Function<String, @Nullable PsiElement> stepResolver = id -> resolveFirst(snapshots, s -> s.stepResolver().apply(id));
-        Function<String, @Nullable PsiElement> tagResolver = id -> resolveFirst(snapshots, s -> s.tagResolver().apply(id));
-        BiFunction<String, String, @Nullable PsiElement> attributeResolver = (tag, name) ->
-                resolveFirst(snapshots, s -> s.attributeResolver().apply(tag, name));
-        UnavailableGlue unavailable = UnavailableGlue.of(language,
-                snapshots.stream().flatMap(snapshot -> snapshot.unavailableSteps().stream()).toList(),
-                snapshots.stream().flatMap(snapshot -> snapshot.unavailableDocStringTypes().stream()).toList());
-        return new ResolvedAnalysis(language, tree, stepResolver, tagResolver, attributeResolver, unavailable);
+        SyntaxTree tree = syntax != null && syntax.dialects() == language.dialects()
+                ? syntax.tree()
+                : ExtendedGherkinParses.parse(language.dialects(), text);
+        GherkinGlueSnapshot glue = MergedGlue.of(vocabulary, snapshots);
+        UnavailableGlue unavailable = UnavailableGlue.of(language, glue.unavailableSteps(),
+                glue.unavailableDocStringTypes());
+        return new ResolvedAnalysis(language, tree, glue, unavailable, new ExtendedGherkinHooks(tree, glue));
     }
 
     @Override
     public void dispose() {
-    }
-
-    private static @Nullable PsiElement resolveFirst(List<GherkinGlueSnapshot> snapshots,
-                                                      Function<GherkinGlueSnapshot, @Nullable PsiElement> lookup) {
-        for (GherkinGlueSnapshot snapshot : snapshots) {
-            PsiElement target = lookup.apply(snapshot);
-            if (target != null) {
-                return target;
-            }
-        }
-        return null;
     }
 
     private List<GherkinGlueSnapshot> collectSnapshots(PsiFile file) {

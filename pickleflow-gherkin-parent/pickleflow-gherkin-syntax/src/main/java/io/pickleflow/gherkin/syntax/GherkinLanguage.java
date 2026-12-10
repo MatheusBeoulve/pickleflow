@@ -247,8 +247,32 @@ public final class GherkinLanguage {
         return strictTagsSeverity;
     }
 
+    /**
+     * Where a tree keeps a language's analysis of it. One slot for every language: the analysis of the latest language
+     * to analyze the tree replaces that of the one before, so a tree that outlives languages, as an editor's tree of a
+     * file does while the glue around it changes, does not keep them all.
+     */
+    private static final Object ANALYSIS_SLOT = new Object();
+
+    /** An analysis, with the language it is of. */
+    private record OwnedAnalysis(GherkinLanguage language, Analysis analysis) {}
+
+    /** A tree's analysis slot: the latest language's analysis of the tree, or none yet. */
+    private static final class AnalysisSlot {
+        private volatile @Nullable OwnedAnalysis current;
+    }
+
+    @SuppressWarnings("ReferenceEquality") // an analysis is of one language instance
     private Analysis analysis(SyntaxTree tree) {
-        return Objects.requireNonNull(tree, "tree").analysis(this, Analysis::new);
+        AnalysisSlot slot = Objects.requireNonNull(tree, "tree").analysis(ANALYSIS_SLOT, AnalysisSlot::new);
+        OwnedAnalysis current = slot.current;
+        if (current != null && current.language() == this) {
+            return current.analysis();
+        }
+        // two threads of one language may both make one; either is complete, as an analysis fills itself in lazily
+        OwnedAnalysis created = new OwnedAnalysis(this, new Analysis());
+        slot.current = created;
+        return created.analysis();
     }
 
     /**

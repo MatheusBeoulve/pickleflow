@@ -130,7 +130,7 @@ public final class JavaGlueAnnotationAnnotator implements Annotator {
         String placeholder = JavaPsiAnnotationHelper.stringOrEmpty(values.get("value"));
         List<String> regexps = JavaPsiAnnotationHelper.asStringList(values.get("regexps"));
         ParameterTypeSchema schema = placeholder.isEmpty() || regexps.isEmpty() ? null
-                : JavaPsiStepReader.parameterTypeSchema(placeholder, regexps, values, ParameterTypeSchema.ANY);
+                : JavaPsiConverterReader.parameterTypeSchema(placeholder, regexps, values, ParameterTypeSchema.ANY);
         String example = JavaPsiAnnotationHelper.stringOrEmpty(values.get("example"));
         if (schema != null && !example.isEmpty() && schema.example().isEmpty()) {
             holder.newAnnotation(HighlightSeverity.ERROR,

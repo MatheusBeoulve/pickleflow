@@ -6,11 +6,14 @@ import com.intellij.openapi.application.WriteAction;
 import com.intellij.openapi.command.CommandProcessor;
 import com.intellij.openapi.ui.TestDialogManager;
 import com.intellij.openapi.util.text.StringUtil;
+import com.intellij.refactoring.rename.NameSuggestionProvider;
+import com.intellij.testFramework.ExtensionTestUtil;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -69,9 +72,26 @@ public class ExtendedGherkinIntentionsIntegrationTest extends BasePlatformTestCa
         assertFalse(new MergeIntoOutlineIntention().isAvailable(getProject(), myFixture.getEditor(), myFixture.getFile()));
     }
 
-    public void testRenameOutlineColumn() throws IOException {
-        TestDialogManager.setTestInputDialog(message -> "product");
-        assertDoesWhatItsDescriptionShows(new RenameOutlineColumnIntention());
+    public void testRenameOutlineColumnStartsTheRenameRefactoring() throws IOException {
+        // in tests the refactoring takes the first name suggested, sorted, in place of asking: 'article', for 'product'
+        ExtensionTestUtil.maskExtensions(NameSuggestionProvider.EP_NAME,
+                List.of((element, context, names) -> {
+                    names.add("article");
+                    return null;
+                }), getTestRootDisposable());
+        String directory = "intentionDescriptions/RenameOutlineColumnIntention/";
+        String before = template(directory + "before.feature.template");
+        String after = template(directory + "after.feature.template");
+        int spot = before.indexOf("<spot>");
+        myFixture.configureByText("intention.feature", before.replace("<spot>", "").replace("</spot>", ""));
+        myFixture.getEditor().getCaretModel().moveToOffset(spot + 1);
+        RenameOutlineColumnIntention intention = new RenameOutlineColumnIntention();
+        assertTrue(intention.isAvailable(getProject(), myFixture.getEditor(), myFixture.getFile()));
+
+        intention.invoke(getProject(), myFixture.getEditor(), myFixture.getFile());
+
+        assertEquals("the header and every <column> follow the refactoring's name", after.replace("product", "article"),
+                myFixture.getEditor().getDocument().getText());
     }
 
     public void testRenameOutlineColumnHasNoPreviewAsItAsksForTheName() {

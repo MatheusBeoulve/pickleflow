@@ -164,11 +164,11 @@ final class JavaAnnotationStrings {
         JavaPsiFacade facade = JavaPsiFacade.getInstance(project);
         PsiConstantEvaluationHelper eval = facade.getConstantEvaluationHelper();
         Module module = method != null ? ModuleUtilCore.findModuleForPsiElement(method) : null;
-        List<JavaPsiStepReader.Converter> converters = module != null
-                ? JavaPsiStepReader.readConverters(module)
-                : JavaPsiStepReader.readConverters(facade, scope, eval);
+        List<JavaPsiConverterReader.Converter> converters = module != null
+                ? JavaPsiConverterReader.readConverters(module)
+                : JavaPsiConverterReader.readConverters(facade, scope, eval);
         JavaGlueReach stepReach = JavaGlueReach.of(method != null ? method.getContainingClass() : null, facade, eval);
-        List<ParameterTypeSchema> serving = JavaPsiStepReader.Converters.of(converters,
+        List<ParameterTypeSchema> serving = JavaPsiConverterReader.Converters.of(converters,
                 converter -> converter.reach().covers(stepReach)).parameterTypes();
         List<OutOfReachParameter> outOfReach = new ArrayList<>();
         if (kind == StepType.PatternKind.EXPRESSION) {
@@ -176,7 +176,7 @@ final class JavaAnnotationStrings {
                 if (serving.stream().anyMatch(type -> type.placeholder().equals(placeholder))) {
                     continue;
                 }
-                for (JavaPsiStepReader.Converter converter : converters) {
+                for (JavaPsiConverterReader.Converter converter : converters) {
                     ParameterTypeSchema schema = converter.parameterType();
                     if (schema == null || !schema.placeholder().equals(placeholder)) {
                         continue;
@@ -186,7 +186,7 @@ final class JavaAnnotationStrings {
                             ? JavaGlueVisibilityFix.of(owner, converter.reach().visibilityCovering(stepReach))
                             : null;
                     outOfReach.add(new OutOfReachParameter(schema, placeholder + " is converted by "
-                            + converter.label() + ", which " + JavaPsiStepReader.cannotServe(converter, stepReach),
+                            + converter.label() + ", which " + JavaPsiConverterReader.cannotServe(converter, stepReach),
                             fix));
                     break;
                 }

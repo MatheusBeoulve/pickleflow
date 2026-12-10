@@ -84,6 +84,8 @@ public final class ExtendedGherkinSyntaxHighlighter extends SyntaxHighlighterBas
                 LEXER_KEYS.put(ExtendedGherkinTokenTypes.tokenType(kind), new TextAttributesKey[]{key});
             }
         }
+        // an Examples header's cells, which the parser gives their own type, look as the lexer's cells do
+        LEXER_KEYS.put(ExtendedGherkinTokenTypes.COLUMN, new TextAttributesKey[]{CELL});
     }
 
     @Override

@@ -107,6 +107,34 @@ public class ExtendedGherkinAnalysisCacheIntegrationTest extends BasePlatformTes
         assertFalse(service().analyze(file).language().strictTags());
     }
 
+    public void testTheTreeThePsiWasBuiltFromIsTheOneAnalyzed() {
+        PsiFile file = myFixture.configureByText("cart.feature", FEATURE);
+        long built = ExtendedGherkinParses.parses();
+
+        ExtendedGherkinLanguageService.ResolvedAnalysis analysis = service().analyze(file);
+
+        assertSame("syntax-only features and the analysis share the tree",
+                ExtendedGherkinLanguageService.parseSyntaxOnly(file), analysis.tree());
+        assertEquals("neither parses the file again", built, ExtendedGherkinParses.parses());
+    }
+
+    public void testAnEditParsesTheFileOnce() {
+        PsiFile file = myFixture.configureByText("cart.feature", FEATURE);
+        service().analyze(file);
+        long before = ExtendedGherkinParses.parses();
+
+        Document document = myFixture.getEditor().getDocument();
+        WriteCommandAction.runWriteCommandAction(getProject(), () -> {
+            document.insertString(document.getTextLength(), "    And the total is shown\n");
+            PsiDocumentManager.getInstance(getProject()).commitDocument(document);
+        });
+        ExtendedGherkinLanguageService.ResolvedAnalysis after = service().analyze(file);
+        ExtendedGherkinLanguageService.parseSyntaxOnly(file);
+
+        assertTrue(after.tree().text().contains("the total is shown"));
+        assertEquals("the PSI's parse, and no other", before + 1, ExtendedGherkinParses.parses());
+    }
+
     private ExtendedGherkinLanguageService service() {
         return ExtendedGherkinLanguageService.getInstance(getProject());
     }

@@ -65,8 +65,8 @@ public final class JavaGlueReachAnnotator implements Annotator {
     }
 
     private static void annotateMethod(PsiMethod method, AnnotationHolder holder) {
-        List<JavaPsiStepReader.ConverterKind> kinds = new ArrayList<>();
-        for (JavaPsiStepReader.ConverterKind kind : JavaPsiStepReader.ConverterKind.values()) {
+        List<JavaPsiConverterReader.ConverterKind> kinds = new ArrayList<>();
+        for (JavaPsiConverterReader.ConverterKind kind : JavaPsiConverterReader.ConverterKind.values()) {
             if (method.hasAnnotation(annotationOf(kind))) {
                 kinds.add(kind);
             }
@@ -79,15 +79,15 @@ public final class JavaGlueReachAnnotator implements Annotator {
         if ((kinds.isEmpty() && bindings.isEmpty()) || module == null) {
             return; // no glue, or none of a build module: nothing for the module's converters to say of it
         }
-        List<JavaPsiStepReader.Converter> converters = JavaPsiStepReader.readConverters(module);
-        for (JavaPsiStepReader.ConverterKind kind : kinds) {
+        List<JavaPsiConverterReader.Converter> converters = JavaPsiConverterReader.readConverters(module);
+        for (JavaPsiConverterReader.ConverterKind kind : kinds) {
             annotateOverlap(method, kind, converters, holder);
         }
         if (bindings.isEmpty()) {
             return;
         }
         JavaGlueReach stepReach = JavaGlueReach.of(method.getContainingClass(), facade, eval);
-        JavaPsiStepReader.Converters serving = JavaPsiStepReader.Converters.of(converters,
+        JavaPsiConverterReader.Converters serving = JavaPsiConverterReader.Converters.of(converters,
                 converter -> converter.reach().covers(stepReach));
         Set<PsiElement> reported = new HashSet<>();
         for (Map<String, Object> binding : bindings) {
@@ -108,7 +108,7 @@ public final class JavaGlueReachAnnotator implements Annotator {
                 continue;
             }
             AnnotationBuilder builder = holder.newAnnotation(HighlightSeverity.ERROR,
-                    JavaPsiStepReader.label(method) + ": " + trailing.reason()).range(target);
+                    JavaGlueMethods.label(method) + ": " + trailing.reason()).range(target);
             IntentionAction fix = fix(trailing.converter(), stepReach);
             if (fix != null) {
                 builder = builder.withFix(fix);
@@ -120,8 +120,8 @@ public final class JavaGlueReachAnnotator implements Annotator {
     /** The parameter types a pattern is read with: those serving the step, then those its author meant. */
     private static List<ParameterTypeSchema> readWith(String pattern,
                                                       StepType.PatternKind patternKind,
-                                                      JavaPsiStepReader.Converters serving,
-                                                      List<JavaPsiStepReader.Converter> converters) {
+                                                      JavaPsiConverterReader.Converters serving,
+                                                      List<JavaPsiConverterReader.Converter> converters) {
         List<ParameterTypeSchema> types = new ArrayList<>(serving.parameterTypes());
         if (patternKind != StepType.PatternKind.EXPRESSION) {
             return types;
@@ -130,7 +130,7 @@ public final class JavaGlueReachAnnotator implements Annotator {
             if (types.stream().anyMatch(type -> type.placeholder().equals(placeholder))) {
                 continue;
             }
-            for (JavaPsiStepReader.Converter converter : converters) {
+            for (JavaPsiConverterReader.Converter converter : converters) {
                 if (converter.parameterType() != null && converter.parameterType().placeholder().equals(placeholder)) {
                     types.add(converter.parameterType());
                     break;
@@ -145,13 +145,13 @@ public final class JavaGlueReachAnnotator implements Annotator {
      * same and their reaches overlap: the processor reports the later one.
      */
     private static void annotateOverlap(PsiMethod method,
-                                        JavaPsiStepReader.ConverterKind kind,
-                                        List<JavaPsiStepReader.Converter> converters,
+                                        JavaPsiConverterReader.ConverterKind kind,
+                                        List<JavaPsiConverterReader.Converter> converters,
                                         AnnotationHolder holder) {
-        JavaPsiStepReader.Converter self = null;
+        JavaPsiConverterReader.Converter self = null;
         int selfIndex = -1;
         for (int i = 0; i < converters.size(); i++) {
-            JavaPsiStepReader.Converter converter = converters.get(i);
+            JavaPsiConverterReader.Converter converter = converters.get(i);
             if (converter.kind() == kind && converter.method().isEquivalentTo(method)) {
                 self = converter;
                 selfIndex = i;
@@ -162,7 +162,7 @@ public final class JavaGlueReachAnnotator implements Annotator {
             return;
         }
         for (int i = 0; i < selfIndex; i++) {
-            JavaPsiStepReader.Converter other = converters.get(i);
+            JavaPsiConverterReader.Converter other = converters.get(i);
             if (other.kind() != kind || !sameDeclaration(self, other) || !self.reach().overlaps(other.reach())) {
                 continue;
             }
@@ -175,7 +175,7 @@ public final class JavaGlueReachAnnotator implements Annotator {
         }
     }
 
-    private static boolean sameDeclaration(JavaPsiStepReader.Converter a, JavaPsiStepReader.Converter b) {
+    private static boolean sameDeclaration(JavaPsiConverterReader.Converter a, JavaPsiConverterReader.Converter b) {
         return switch (a.kind()) {
             case PARAMETER_TYPE -> Objects.requireNonNull(a.parameterType()).placeholder()
                     .equals(Objects.requireNonNull(b.parameterType()).placeholder());
@@ -192,7 +192,7 @@ public final class JavaGlueReachAnnotator implements Annotator {
         return values.stream().map(value -> value.toLowerCase(Locale.ROOT)).toList();
     }
 
-    private static String describe(JavaPsiStepReader.Converter converter) {
+    private static String describe(JavaPsiConverterReader.Converter converter) {
         return switch (converter.kind()) {
             case PARAMETER_TYPE -> "parameter type " + Objects.requireNonNull(converter.parameterType()).placeholder();
             case DATA_TABLE_TYPE -> "the @DataTableType into " + converter.returnType();
@@ -201,7 +201,7 @@ public final class JavaGlueReachAnnotator implements Annotator {
         };
     }
 
-    private static String annotationOf(JavaPsiStepReader.ConverterKind kind) {
+    private static String annotationOf(JavaPsiConverterReader.ConverterKind kind) {
         return switch (kind) {
             case PARAMETER_TYPE -> JavaPsiStepReader.PARAMETER_TYPE;
             case DATA_TABLE_TYPE -> JavaPsiStepReader.DATA_TABLE_TYPE;
@@ -210,7 +210,7 @@ public final class JavaGlueReachAnnotator implements Annotator {
         };
     }
 
-    private static @Nullable IntentionAction fix(JavaPsiStepReader.Converter converter, JavaGlueReach step) {
+    private static @Nullable IntentionAction fix(JavaPsiConverterReader.Converter converter, JavaGlueReach step) {
         PsiClass owner = converter.method().getContainingClass();
         return owner != null && converter.reach().module() != null
                 ? JavaGlueVisibilityFix.of(owner, converter.reach().visibilityCovering(step))

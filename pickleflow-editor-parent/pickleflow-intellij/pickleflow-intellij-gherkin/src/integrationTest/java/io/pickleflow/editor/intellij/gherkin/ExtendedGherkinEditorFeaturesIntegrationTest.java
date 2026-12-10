@@ -11,6 +11,7 @@ import com.intellij.util.indexing.FindSymbolParameters;
 import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.PsiComment;
+import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.util.PsiTreeUtil;
@@ -22,8 +23,6 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
 import io.pickleflow.editor.intellij.gherkin.query.TagQuery;
-import io.pickleflow.gherkin.syntax.ScenarioOutlines;
-import io.pickleflow.gherkin.syntax.SyntaxTree;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -160,11 +159,10 @@ public class ExtendedGherkinEditorFeaturesIntegrationTest extends BasePlatformTe
         assertTrue(converted.contains("Scenario Outline: Flow"));
         assertTrue(converted.contains("Examples:"));
 
-        SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(converted, getProject());
-        ScenarioOutlines.PlaceholderReferences refs = ScenarioOutlines.referencesAt(
-                tree, converted.indexOf("| value |") + 2).orElse(null);
-        assertNotNull(refs);
-        RenameOutlineColumnIntention.applyRename(getProject(), myFixture.getEditor().getDocument(), refs, "item");
+        PsiDocumentManager.getInstance(getProject()).commitAllDocuments();
+        PsiElement column = myFixture.getFile().findElementAt(converted.indexOf("| value |") + 2);
+        assertNotNull(column);
+        myFixture.renameElement(column, "item");
         assertTrue(myFixture.getEditor().getDocument().getText().contains("| item |"));
     }
 

@@ -264,7 +264,7 @@ public class ExtendedGherkinCompletionIntegrationTest extends BasePlatformTestCa
     }
 
     private void register(GherkinVocabulary vocabulary) {
-        GherkinGlueSnapshot glue = new GherkinGlueSnapshot(vocabulary, List.of(), List.of(), id -> null, id -> null);
+        GherkinGlueSnapshot glue = GherkinGlueSnapshot.builder(vocabulary).build();
         ExtensionTestUtil.maskExtensions(GherkinGlueContributor.EP_NAME, List.of(new GherkinGlueContributor() {
             @Override
             public @NotNull GherkinGlueSnapshot contribute(@NotNull Project project, @NotNull PsiFile file) {

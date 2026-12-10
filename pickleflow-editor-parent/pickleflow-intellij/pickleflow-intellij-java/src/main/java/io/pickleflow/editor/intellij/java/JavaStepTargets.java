@@ -104,7 +104,7 @@ final class JavaStepTargets {
         if (step == null) {
             return List.of();
         }
-        Set<PsiClass> carriers = new LinkedHashSet<>(JavaPsiStepReader.discoverStepCarriers(step, withLibraries));
+        Set<PsiClass> carriers = new LinkedHashSet<>(JavaGlueMethods.discoverCarriers(step, withLibraries));
         PsiClass stepList = facade.findClass(JavaPsiStepReader.STEP_LIST, withLibraries);
         if (stepList != null) {
             carriers.add(stepList);

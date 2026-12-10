@@ -1,0 +1,154 @@
+package io.pickleflow.editor.intellij.java;
+
+import com.intellij.openapi.command.WriteCommandAction;
+import com.intellij.openapi.editor.Document;
+import com.intellij.psi.PsiClass;
+import com.intellij.psi.PsiDocumentManager;
+import com.intellij.psi.PsiFile;
+import com.intellij.psi.PsiMethod;
+import com.intellij.psi.PsiReference;
+import com.intellij.psi.search.GlobalSearchScope;
+import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
+import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * How much work the glue and the features' analyses take: what is read once and kept, what is read again after which
+ * change, and which feature files a search for usages analyzes. Each test counts the reads and analyses it causes.
+ */
+public class PickleFlowGlueCachingIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    private static final String CART_STEPS = """
+            package demo;
+            import io.pickleflow.glue.annotation.api.*;
+            public class CartSteps {
+                @Given("the cart is ready")
+                public void ready() {}
+                @Given("the shop is open")
+                public void open() {}
+            }
+            """;
+
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        PickleFlowApiStubs.add(myFixture);
+    }
+
+    public void testTypingInAMethodBodyKeepsTheGlueAndEveryFeaturesAnalysis() {
+        PsiClass glue = myFixture.addClass(CART_STEPS);
+        PsiFile feature = myFixture.configureByText("cart.feature", """
+                Feature: Cart
+                  Scenario: Ready
+                    Given the cart is ready
+                """);
+        ExtendedGherkinLanguageService service = ExtendedGherkinLanguageService.getInstance(getProject());
+        service.analyze(feature);
+        long reads = JavaPsiStepReader.moduleReads();
+        long analyses = ExtendedGherkinLanguageService.analyses();
+
+        long tracked = JavaGlueModificationTracker.getInstance(getProject()).getModificationCount();
+        edit(glue.getContainingFile(), "public void ready() {}", "public void ready() { int typed = 1; }");
+        assertEquals("a body is no glue", tracked,
+                JavaGlueModificationTracker.getInstance(getProject()).getModificationCount());
+        assertSame("the feature's analysis is kept", service.analyze(feature), service.analyze(feature));
+        assertEquals("nor the feature analyzed again", analyses, ExtendedGherkinLanguageService.analyses());
+        assertEquals("nor the glue read again", reads, JavaPsiStepReader.moduleReads());
+
+        edit(feature, "Scenario: Ready", "Scenario: Ready now");
+        service.analyze(feature);
+        assertEquals("editing a feature reads no glue", reads, JavaPsiStepReader.moduleReads());
+
+        edit(glue.getContainingFile(), "the cart is ready", "the cart is full");
+        service.analyze(feature);
+        assertEquals("a step's pattern is glue: it is read again", reads + 1, JavaPsiStepReader.moduleReads());
+        assertNull("and the feature no longer matches it",
+                feature.findReferenceAt(feature.getText().indexOf("the cart")).resolve());
+    }
+
+    public void testFeaturePackagesShareOneReadOfTheModulesGlue() {
+        myFixture.addClass(CART_STEPS);
+        myFixture.addClass("""
+                package north;
+                import io.pickleflow.glue.annotation.api.*;
+                @Glue(visibility = Glue.Visibility.PACKAGE)
+                public class NorthSteps {
+                    @Given("the north door is open")
+                    public void door() {}
+                }
+                """);
+        PsiFile north = myFixture.addFileToProject("north/north.feature", """
+                Feature: North
+                  Scenario: Door
+                    Given the north door is open
+                    Given the cart is ready
+                """);
+        PsiFile south = myFixture.addFileToProject("south/south.feature", """
+                Feature: South
+                  Scenario: Door
+                    Given the north door is open
+                    Given the cart is ready
+                """);
+        long reads = JavaPsiStepReader.moduleReads();
+
+        assertNotNull("package glue reaches its own package",
+                north.findReferenceAt(north.getText().indexOf("north door")).resolve());
+        assertNotNull(north.findReferenceAt(north.getText().indexOf("the cart")).resolve());
+        assertNotNull(south.findReferenceAt(south.getText().indexOf("the cart")).resolve());
+        assertTrue("and is out of reach of another one's, which is told so",
+                ExtendedGherkinLanguageService.getInstance(getProject()).analyze(south).unavailable()
+                        .stepAt(ExtendedGherkinLanguageService.getInstance(getProject()).analyze(south).tree(),
+                                south.getText().indexOf("north door")).isPresent());
+        assertEquals("two packages, one read of the module's glue", reads + 1, JavaPsiStepReader.moduleReads());
+    }
+
+    public void testFindingAStepsUsagesAnalyzesOnlyTheFeaturesHoldingItsWords() {
+        PsiClass glue = myFixture.addClass(CART_STEPS);
+        for (int i = 0; i < 2; i++) {
+            myFixture.addFileToProject("ready" + i + ".feature", """
+                    Feature: Cart
+                      Scenario: Ready
+                        Given the cart is ready
+                    """);
+        }
+        for (int i = 0; i < 3; i++) {
+            myFixture.addFileToProject("open" + i + ".feature", """
+                    Feature: Shop
+                      Scenario: Open
+                        Given the shop is open
+                    """);
+        }
+        PsiMethod ready = glue.findMethodsByName("ready", false)[0];
+        long analyses = ExtendedGherkinLanguageService.analyses();
+
+        List<PsiReference> usages = new ArrayList<>();
+        JavaGlueUsages.process(ready, GlobalSearchScope.projectScope(getProject()),
+                reference -> usages.add(reference));
+
+        assertEquals(2, usages.size());
+        assertEquals("the features without 'ready' are not analyzed", analyses + 2,
+                ExtendedGherkinLanguageService.analyses());
+    }
+
+    public void testAStepPatternsWordIsOneEveryStepItMatchesHolds() {
+        assertEquals("cart", JavaGlueUsages.literalWord("I add {int} of {sku} to the cart"));
+        assertEquals("a placeholder's name is no word of the step", "pay",
+                JavaGlueUsages.literalWord("I pay {amount} now"));
+        assertEquals("nor a word a value runs into", "items",
+                JavaGlueUsages.literalWord("{count}apples in {basket} items"));
+        assertEquals("nor one of the other notation", "total", JavaGlueUsages.literalWord("the total is $amount"));
+        assertNull("too short to narrow anything", JavaGlueUsages.literalWord("I {verb} it"));
+    }
+
+    private void edit(PsiFile file, String text, String replacement) {
+        Document document = PsiDocumentManager.getInstance(getProject()).getDocument(file);
+        assertNotNull(document);
+        int at = document.getText().indexOf(text);
+        assertTrue(text, at >= 0);
+        WriteCommandAction.runWriteCommandAction(getProject(),
+                () -> document.replaceString(at, at + text.length(), replacement));
+        PsiDocumentManager.getInstance(getProject()).commitAllDocuments();
+    }
+}

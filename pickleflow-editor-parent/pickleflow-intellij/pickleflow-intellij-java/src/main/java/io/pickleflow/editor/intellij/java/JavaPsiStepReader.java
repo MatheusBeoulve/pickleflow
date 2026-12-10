@@ -7,34 +7,27 @@ import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiClassType;
-import com.intellij.psi.PsiClassOwner;
 import com.intellij.psi.PsiConstantEvaluationHelper;
-import com.intellij.psi.PsiDirectory;
-import com.intellij.psi.PsiFile;
-import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiModifier;
-import com.intellij.psi.PsiModifierList;
-import com.intellij.psi.PsiPackage;
-import com.intellij.psi.PsiPackageStatement;
 import com.intellij.psi.PsiParameter;
 import com.intellij.psi.PsiRecordComponent;
 import com.intellij.psi.PsiType;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.search.searches.AnnotatedElementsSearch;
-import com.intellij.psi.util.CachedValueProvider;
-import com.intellij.psi.util.CachedValuesManager;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueUnavailability;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinUnavailableDocStringType;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinUnavailableStep;
+import io.pickleflow.editor.intellij.java.JavaPsiConverterReader.ArgumentConverters;
+import io.pickleflow.editor.intellij.java.JavaPsiConverterReader.Converter;
+import io.pickleflow.editor.intellij.java.JavaPsiConverterReader.ConverterKind;
+import io.pickleflow.editor.intellij.java.JavaPsiConverterReader.Converters;
 import io.pickleflow.gherkin.model.DataTable;
 import io.pickleflow.gherkin.model.DocString;
 import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
-import io.pickleflow.gherkin.model.query.QueryText;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
-import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.syntax.StepExpressionAnalysis;
 import io.pickleflow.glue.annotation.api.DataTableType;
@@ -47,22 +40,20 @@ import io.pickleflow.glue.annotation.api.Transpose;
 import io.pickleflow.glue.annotation.api.Where;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.TestOnly;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Predicate;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Scans live IntelliJ Java PSI (uncompiled sources + library dependencies) for {@code @Step}, {@code @Given},
@@ -83,99 +74,23 @@ final class JavaPsiStepReader {
     static final String DATA_TABLE = DataTable.class.getName();
     static final String DOC_STRING = DocString.class.getName();
 
-    private static final Set<String> IGNORED_RETURN_TYPES = Set.of(
-            Void.class.getName(), "void");
-
+    /**
+     * @param targets               the method of each step, by its {@code StepType.id()}: an unavailable one's too,
+     *                              so that a step it would match still leads to it
+     * @param parameterTypeTargets  for each available step, by its {@code StepType.id()}, the methods declaring the
+     *                              parameter types that serve it, by placeholder; built-in types have none
+     * @param argumentTargets       for each available step taking a table or DocString, by its {@code StepType.id()},
+     *                              what converts it
+     */
     record Result(
             @NotNull List<StepType> stepTypes,
             @NotNull Collection<ParameterTypeSchema> parameterTypes,
             @NotNull List<String> docStringTypes,
             @NotNull Map<String, PsiMethod> targets,
+            @NotNull Map<String, Map<String, PsiMethod>> parameterTypeTargets,
+            @NotNull Map<String, ArgumentConverters<PsiMethod>> argumentTargets,
             @NotNull List<GherkinUnavailableStep> unavailableSteps,
             @NotNull List<GherkinUnavailableDocStringType> unavailableDocStringTypes) {}
-
-    /** What a converter method converts. */
-    enum ConverterKind { PARAMETER_TYPE, DATA_TABLE_TYPE, DOC_STRING_TYPE, DEFAULT }
-
-    /**
-     * A converter method and its reach.
-     *
-     * @param parameterType the parameter type a {@code @ParameterType} declares, else {@code null}
-     * @param returnType    the canonical type it converts into, empty if none
-     * @param contentTypes  the DocString content types a {@code @DocStringType} converts, as written
-     */
-    record Converter(@NotNull ConverterKind kind,
-                     @NotNull PsiMethod method,
-                     @NotNull JavaGlueReach reach,
-                     @Nullable ParameterTypeSchema parameterType,
-                     @NotNull String returnType,
-                     @NotNull List<String> contentTypes) {
-
-        /** @return {@code Class.method}, for a person */
-        @NotNull String label() {
-            return JavaPsiStepReader.label(method);
-        }
-    }
-
-    /**
-     * The converters some glue or feature may use: the parameter types step patterns are read with, the types a
-     * trailing table or DocString converts into, and the DocString content types.
-     */
-    record Converters(@NotNull List<ParameterTypeSchema> parameterTypes,
-                      @NotNull Set<String> dataTableTypes,
-                      @NotNull Set<String> docStringTypes,
-                      @NotNull List<String> contentTypes,
-                      boolean defaultConverter) {
-
-        /**
-         * @param all    every converter, in declaration order
-         * @param usable which of them apply
-         * @return the applying ones: the built-in parameter types, replaced by the first declaration of a placeholder
-         */
-        static @NotNull Converters of(@NotNull List<Converter> all, @NotNull Predicate<Converter> usable) {
-            Map<String, ParameterTypeSchema> parameterTypes = new LinkedHashMap<>();
-            for (ParameterTypeSchema builtIn : ParameterTypeSchema.defaults()) {
-                parameterTypes.put(builtIn.placeholder(), builtIn);
-            }
-            Set<String> claimed = new HashSet<>();
-            Set<String> dataTableTypes = new HashSet<>();
-            Set<String> docStringTypes = new HashSet<>();
-            List<String> contentTypes = new ArrayList<>();
-            Set<String> contentKeys = new HashSet<>();
-            boolean defaultConverter = false;
-            for (Converter converter : all) {
-                if (!usable.test(converter)) {
-                    continue;
-                }
-                switch (converter.kind()) {
-                    case PARAMETER_TYPE -> {
-                        ParameterTypeSchema schema = Objects.requireNonNull(converter.parameterType());
-                        if (claimed.add(schema.placeholder())) {
-                            parameterTypes.put(schema.placeholder(), schema);
-                        }
-                    }
-                    case DATA_TABLE_TYPE -> addReturnType(converter, dataTableTypes);
-                    case DOC_STRING_TYPE -> {
-                        addReturnType(converter, docStringTypes);
-                        for (String contentType : converter.contentTypes()) {
-                            if (contentKeys.add(contentType.toLowerCase(Locale.ROOT))) {
-                                contentTypes.add(contentType);
-                            }
-                        }
-                    }
-                    case DEFAULT -> defaultConverter = true;
-                }
-            }
-            return new Converters(List.copyOf(parameterTypes.values()), Set.copyOf(dataTableTypes),
-                    Set.copyOf(docStringTypes), List.copyOf(contentTypes), defaultConverter);
-        }
-
-        private static void addReturnType(Converter converter, Set<String> types) {
-            if (!converter.returnType().isEmpty()) {
-                types.add(converter.returnType());
-            }
-        }
-    }
 
     /**
      * How a step definition's pattern and trailing argument are read: with the converters that serve it, and, where
@@ -194,14 +109,41 @@ final class JavaPsiStepReader {
     private JavaPsiStepReader() {}
 
     /**
-     * Reads the glue {@code scope} holds for a feature of {@code targetModule} in {@code featurePackage}: what the
-     * feature can use, closest glue first, and what exists but it cannot use, with why.
+     * A step definition as a build module's glue reads it, whichever feature it is for.
+     *
+     * @param serving the converters that serve it, as its reach lets them
      */
-    static @NotNull Result scan(@NotNull Project project,
-                                @NotNull GlobalSearchScope scope,
-                                @Nullable Module targetModule,
-                                @Nullable String featurePackage,
-                                @NotNull List<TagType> tagTypes) {
+    record ModuleStep(@NotNull StepType stepType,
+                      @NotNull PsiMethod method,
+                      @Nullable PsiClass owner,
+                      @NotNull JavaGlueReach reach,
+                      @NotNull List<ParameterTypeSchema> parameterTypes,
+                      @Nullable String broken,
+                      @NotNull List<IntentionAction> fixes,
+                      @NotNull Converters serving) {}
+
+    /**
+     * The step definitions and converters a build module's glue holds: what every feature of the module is read
+     * against, each feature's package then deciding what reaches it (see {@link #forFeature}).
+     */
+    record ModuleGlue(@NotNull List<Converter> converters, @NotNull List<ModuleStep> steps) {}
+
+    private static final AtomicLong MODULE_READS = new AtomicLong();
+
+    /** @return how many times a module's glue has been read, for tests to tell a read from a cached one */
+    @TestOnly
+    static long moduleReads() {
+        return MODULE_READS.get();
+    }
+
+    /**
+     * Reads the step definitions and converters {@code scope} holds, in declaration order: the search and binding
+     * work, done once for all of a module's features.
+     */
+    static @NotNull ModuleGlue readModule(@NotNull Project project,
+                                          @NotNull GlobalSearchScope scope,
+                                          @NotNull List<TagType> tagTypes) {
+        MODULE_READS.incrementAndGet();
         JavaPsiFacade facade = JavaPsiFacade.getInstance(project);
         PsiConstantEvaluationHelper eval = facade.getConstantEvaluationHelper();
         JavaPsiAnnotationModel model = new JavaPsiAnnotationModel(eval);
@@ -209,41 +151,26 @@ final class JavaPsiStepReader {
         for (TagType tagType : tagTypes) {
             tagTypesById.put(tagType.id(), tagType);
         }
-
-        List<Converter> converters = readConverters(facade, scope, eval);
-        Converters forFeature = Converters.of(converters,
-                converter -> converter.reach().reaches(targetModule, featurePackage));
-        List<GherkinUnavailableDocStringType> unavailableDocStringTypes =
-                unavailableContentTypes(converters, forFeature, targetModule, featurePackage);
+        List<Converter> converters = JavaPsiConverterReader.readConverters(facade, scope, eval);
 
         PsiClass stepAnnClass = facade.findClass(STEP, scope);
         if (stepAnnClass == null) {
-            return new Result(List.of(), forFeature.parameterTypes(), forFeature.contentTypes(), Map.of(), List.of(),
-                    unavailableDocStringTypes);
+            return new ModuleGlue(converters, List.of());
         }
-
         // Discover @Step plus @Given, @When, @Then, @Step.List, and user annotations meta-annotated with @Step.
-        Set<PsiClass> stepCarriers = discoverStepCarriers(stepAnnClass, scope);
-        PsiClass stepListClass = facade.findClass(STEP_LIST, scope);
-
         Set<PsiMethod> candidateMethods = new HashSet<>();
-        for (PsiClass carrier : stepCarriers) {
+        for (PsiClass carrier : JavaGlueMethods.discoverCarriers(stepAnnClass, scope)) {
             candidateMethods.addAll(AnnotatedElementsSearch.searchPsiMethods(carrier, scope).findAll());
         }
+        PsiClass stepListClass = facade.findClass(STEP_LIST, scope);
         if (stepListClass != null) {
             candidateMethods.addAll(AnnotatedElementsSearch.searchPsiMethods(stepListClass, scope).findAll());
         }
-
         List<PsiMethod> sortedMethods = new ArrayList<>(candidateMethods);
-        sortedMethods.sort(Comparator.comparing(JavaPsiStepReader::methodKey));
+        sortedMethods.sort(Comparator.comparing(JavaGlueMethods::methodKey));
 
-        record Available(StepType stepType, int closeness) {}
-
-        List<Available> available = new ArrayList<>();
-        List<GherkinUnavailableStep> unavailable = new ArrayList<>();
-        Map<String, PsiMethod> targets = new LinkedHashMap<>();
+        List<ModuleStep> steps = new ArrayList<>();
         Set<String> seenIds = new HashSet<>();
-
         for (PsiMethod method : sortedMethods) {
             PsiClass owner = method.getContainingClass();
             if (method.hasModifierProperty(PsiModifier.ABSTRACT) && owner != null && owner.isAnnotationType()) {
@@ -254,7 +181,6 @@ final class JavaPsiStepReader {
                 continue;
             }
             JavaGlueReach stepReach = JavaGlueReach.of(owner, facade, eval);
-            String notReaching = stepReach.whyNotReaching(targetModule, featurePackage);
             Converters serving = Converters.of(converters, converter -> converter.reach().covers(stepReach));
             boolean methodDeprecated = method.hasAnnotation(JavaPsiAnnotationHelper.DEPRECATED);
             String ownerName = owner != null ? JavaPsiAnnotationModel.classId(owner) : "";
@@ -275,8 +201,8 @@ final class JavaPsiStepReader {
                 ArgumentSignature signature = extractSignature(method, kind, pattern, patternKind,
                         bound.parameterTypes(), bound.dataTableTypes(), bound.docStringTypes(),
                         bound.defaultConverter());
-                String id = uniqueStepId(ownerName, method.getName(), seenIds);
-                String where = stepWhere(method, owner, facade, model, eval, tagTypesById);
+                String id = JavaGlueMethods.uniqueId(ownerName, method.getName(), seenIds);
+                String where = JavaGlueMethods.whereOf(method, owner, facade, model, eval, tagTypesById);
                 StepType stepType;
                 try {
                     stepType = new StepType(id, kind, pattern, patternKind, signature.parameters(),
@@ -285,22 +211,58 @@ final class JavaPsiStepReader {
                     // ignore incomplete/invalid step regex or expression while user edits Java source
                     continue;
                 }
-                if (notReaching != null) {
-                    List<IntentionAction> fixes = new ArrayList<>();
-                    Glue.Visibility reaching = stepReach.visibilityReaching(targetModule);
-                    if (owner != null && stepReach.module() != null && reaching != null) {
-                        fixes.add(JavaGlueVisibilityFix.of(owner, reaching));
-                    }
-                    unavailable.add(new GherkinUnavailableStep(stepType, bound.parameterTypes(),
-                            new GherkinGlueUnavailability(GherkinGlueUnavailability.Kind.OUT_OF_REACH,
-                                    label(method) + " " + notReaching, fixes)));
-                } else if (bound.broken() != null) {
-                    unavailable.add(new GherkinUnavailableStep(stepType, bound.parameterTypes(),
-                            new GherkinGlueUnavailability(GherkinGlueUnavailability.Kind.BROKEN, bound.broken(),
-                                    bound.fixes())));
-                } else {
-                    available.add(new Available(stepType, stepReach.closeness()));
-                    targets.put(id, method);
+                steps.add(new ModuleStep(stepType, method, owner, stepReach, bound.parameterTypes(), bound.broken(),
+                        bound.fixes(), serving));
+            }
+        }
+        return new ModuleGlue(converters, List.copyOf(steps));
+    }
+
+    /**
+     * What a feature of {@code targetModule} in {@code featurePackage} can use of a module's glue, closest glue first,
+     * and what exists but it cannot use, with why: cheap, as the module's glue is read already.
+     */
+    static @NotNull Result forFeature(@NotNull ModuleGlue glue,
+                                      @Nullable Module targetModule,
+                                      @Nullable String featurePackage) {
+        Converters forFeature = Converters.of(glue.converters(),
+                converter -> converter.reach().reaches(targetModule, featurePackage));
+        List<GherkinUnavailableDocStringType> unavailableDocStringTypes =
+                JavaPsiConverterReader.unavailableContentTypes(glue.converters(), forFeature, targetModule, featurePackage);
+
+        record Available(StepType stepType, int closeness) {}
+
+        List<Available> available = new ArrayList<>();
+        List<GherkinUnavailableStep> unavailable = new ArrayList<>();
+        Map<String, PsiMethod> targets = new LinkedHashMap<>();
+        Map<String, Map<String, PsiMethod>> parameterTypeTargets = new HashMap<>();
+        Map<String, ArgumentConverters<PsiMethod>> argumentTargets = new HashMap<>();
+        for (ModuleStep step : glue.steps()) {
+            StepType stepType = step.stepType();
+            String id = stepType.id();
+            PsiMethod method = step.method();
+            targets.put(id, method);
+            String notReaching = step.reach().whyNotReaching(targetModule, featurePackage);
+            if (notReaching != null) {
+                List<IntentionAction> fixes = new ArrayList<>();
+                Glue.Visibility reaching = step.reach().visibilityReaching(targetModule);
+                if (step.owner() != null && step.reach().module() != null && reaching != null) {
+                    fixes.add(JavaGlueVisibilityFix.of(step.owner(), reaching));
+                }
+                unavailable.add(new GherkinUnavailableStep(stepType, step.parameterTypes(),
+                        new GherkinGlueUnavailability(GherkinGlueUnavailability.Kind.OUT_OF_REACH,
+                                JavaGlueMethods.label(method) + " " + notReaching, fixes)));
+            } else if (step.broken() != null) {
+                unavailable.add(new GherkinUnavailableStep(stepType, step.parameterTypes(),
+                        new GherkinGlueUnavailability(GherkinGlueUnavailability.Kind.BROKEN, step.broken(),
+                                step.fixes())));
+            } else {
+                available.add(new Available(stepType, step.reach().closeness()));
+                parameterTypeTargets.put(id, step.serving().parameterTypeMethods());
+                if (stepType.argument() != StepType.Argument.NONE) {
+                    PsiParameter[] parameters = method.getParameterList().getParameters();
+                    argumentTargets.put(id, step.serving().argument(
+                            parameters[parameters.length - 1].getType().getCanonicalText()));
                 }
             }
         }
@@ -312,96 +274,10 @@ final class JavaPsiStepReader {
                 forFeature.parameterTypes(),
                 forFeature.contentTypes(),
                 Map.copyOf(targets),
+                Map.copyOf(parameterTypeTargets),
+                Map.copyOf(argumentTargets),
                 List.copyOf(unavailable),
                 unavailableDocStringTypes);
-    }
-
-    /**
-     * The converters {@code module} sees (its own, its dependencies' and its libraries'), cached until Java code, the
-     * project's roots, or indexing change.
-     */
-    static @NotNull List<Converter> readConverters(@NotNull Module module) {
-        Project project = module.getProject();
-        return CachedValuesManager.getManager(project).getCachedValue(module, () -> {
-            JavaPsiFacade facade = JavaPsiFacade.getInstance(project);
-            return CachedValueProvider.Result.create(
-                    readConverters(facade, GlobalSearchScope.moduleWithDependenciesAndLibrariesScope(module, true),
-                            facade.getConstantEvaluationHelper()),
-                    JavaPsiGlueContributor.glueTracker(project));
-        });
-    }
-
-    /**
-     * Every converter method {@code scope} holds, each kind in a stable order.
-     */
-    static @NotNull List<Converter> readConverters(@NotNull JavaPsiFacade facade,
-                                                   @NotNull GlobalSearchScope scope,
-                                                   @NotNull PsiConstantEvaluationHelper eval) {
-        List<Converter> converters = new ArrayList<>();
-        Map<ConverterKind, String> annotations = new LinkedHashMap<>();
-        annotations.put(ConverterKind.PARAMETER_TYPE, PARAMETER_TYPE);
-        annotations.put(ConverterKind.DATA_TABLE_TYPE, DATA_TABLE_TYPE);
-        annotations.put(ConverterKind.DOC_STRING_TYPE, DOC_STRING_TYPE);
-        annotations.put(ConverterKind.DEFAULT, DEFAULT_CONVERTER);
-        for (Map.Entry<ConverterKind, String> entry : annotations.entrySet()) {
-            PsiClass annotationClass = facade.findClass(entry.getValue(), scope);
-            if (annotationClass == null) {
-                continue;
-            }
-            List<PsiMethod> methods = new ArrayList<>(
-                    AnnotatedElementsSearch.searchPsiMethods(annotationClass, scope).findAll());
-            methods.sort(Comparator.comparing(JavaPsiStepReader::methodKey));
-            for (PsiMethod method : methods) {
-                Converter converter = converter(entry.getKey(), entry.getValue(), method, facade, eval);
-                if (converter != null) {
-                    converters.add(converter);
-                }
-            }
-        }
-        return List.copyOf(converters);
-    }
-
-    private static @Nullable Converter converter(ConverterKind kind,
-                                                 String annotationName,
-                                                 PsiMethod method,
-                                                 JavaPsiFacade facade,
-                                                 PsiConstantEvaluationHelper eval) {
-        PsiAnnotation annotation = method.getAnnotation(annotationName);
-        if (annotation == null) {
-            return null;
-        }
-        PsiType returned = method.getReturnType();
-        String returnType = returned != null ? returned.getCanonicalText() : "";
-        if (IGNORED_RETURN_TYPES.contains(returnType)) {
-            returnType = "";
-        }
-        JavaGlueReach reach = JavaGlueReach.of(method.getContainingClass(), facade, eval);
-        ParameterTypeSchema parameterType = null;
-        List<String> contentTypes = List.of();
-        if (kind == ConverterKind.PARAMETER_TYPE) {
-            Map<String, Object> values = JavaPsiAnnotationHelper.readAnnotationAttributes(annotation, eval);
-            String placeholder = JavaPsiAnnotationHelper.stringOrEmpty(values.get("value"));
-            List<String> regexps = JavaPsiAnnotationHelper.asStringList(values.get("regexps"));
-            if (placeholder.isEmpty() || regexps.isEmpty()) {
-                return null;
-            }
-            String typeName = returned != null ? returned.getPresentableText() : ParameterTypeSchema.ANY;
-            parameterType = parameterTypeSchema(placeholder, regexps, values, typeName);
-            if (parameterType == null) {
-                return null;
-            }
-        } else if (kind == ConverterKind.DOC_STRING_TYPE) {
-            Object raw = JavaPsiAnnotationHelper.evaluate(annotation.findAttributeValue("value"), eval);
-            List<String> types = new ArrayList<>();
-            for (String contentType : JavaPsiAnnotationHelper.asStringList(raw)) {
-                String stripped = contentType.strip();
-                if (!stripped.isEmpty()) {
-                    types.add(stripped);
-                }
-            }
-            contentTypes = List.copyOf(types);
-        }
-        return new Converter(kind, method, reach, parameterType, returnType, contentTypes);
     }
 
     /**
@@ -428,15 +304,16 @@ final class JavaPsiStepReader {
                 if (parameterTypes.containsKey(placeholder)) {
                     continue;
                 }
-                Converter outside = firstConverter(all, converter -> converter.kind() == ConverterKind.PARAMETER_TYPE
-                        && Objects.requireNonNull(converter.parameterType()).placeholder().equals(placeholder));
+                Converter outside = JavaPsiConverterReader.firstConverter(all,
+                        converter -> converter.kind() == ConverterKind.PARAMETER_TYPE
+                                && Objects.requireNonNull(converter.parameterType()).placeholder().equals(placeholder));
                 if (outside == null) {
                     // no such parameter type at all: the pattern is wrong, which the Java editor reports
                     continue;
                 }
                 parameterTypes.put(placeholder, outside.parameterType());
-                problems.add(placeholder + " is converted by " + outside.label() + ", which " + cannotServe(outside,
-                        stepReach));
+                problems.add(placeholder + " is converted by " + outside.label() + ", which "
+                        + JavaPsiConverterReader.cannotServe(outside, stepReach));
                 addFix(fixes, outside, stepReach);
             }
         }
@@ -453,7 +330,7 @@ final class JavaPsiStepReader {
 
         String broken = problems.isEmpty()
                 ? null
-                : label(method) + ": " + String.join("; ", problems);
+                : JavaGlueMethods.label(method) + ": " + String.join("; ", problems);
         return new Binding(List.copyOf(parameterTypes.values()), Set.copyOf(dataTableTypes),
                 Set.copyOf(docStringTypes), serving.defaultConverter(), broken, List.copyOf(fixes.values()));
     }
@@ -492,18 +369,14 @@ final class JavaPsiStepReader {
                 || docStringTypes.contains(type) || defaultConverter) {
             return null;
         }
-        Converter outside = firstConverter(all, converter -> (converter.kind() == ConverterKind.DATA_TABLE_TYPE
-                || converter.kind() == ConverterKind.DOC_STRING_TYPE) && converter.returnType().equals(type));
+        Converter outside = JavaPsiConverterReader.firstConverter(all,
+                converter -> (converter.kind() == ConverterKind.DATA_TABLE_TYPE
+                        || converter.kind() == ConverterKind.DOC_STRING_TYPE) && converter.returnType().equals(type));
         if (outside == null) {
             return null;
         }
         return new TrailingOutOfCover(last, outside, "its " + last.getName() + " is converted by " + outside.label()
-                + ", which " + cannotServe(outside, stepReach));
-    }
-
-    /** @return why {@code converter} cannot serve a step of {@code step}'s reach, as a predicate */
-    static @NotNull String cannotServe(@NotNull Converter converter, @NotNull JavaGlueReach step) {
-        return "is " + converter.reach().describe() + " and cannot serve " + step.describe();
+                + ", which " + JavaPsiConverterReader.cannotServe(outside, stepReach));
     }
 
     private static void addFix(Map<PsiClass, IntentionAction> fixes, Converter converter, JavaGlueReach step) {
@@ -511,15 +384,6 @@ final class JavaPsiStepReader {
         if (owner != null && converter.reach().module() != null && !fixes.containsKey(owner)) {
             fixes.put(owner, JavaGlueVisibilityFix.of(owner, converter.reach().visibilityCovering(step)));
         }
-    }
-
-    private static @Nullable Converter firstConverter(List<Converter> all, Predicate<Converter> test) {
-        for (Converter converter : all) {
-            if (test.test(converter)) {
-                return converter;
-            }
-        }
-        return null;
     }
 
     /**
@@ -539,100 +403,6 @@ final class JavaPsiStepReader {
             placeholders.add(pattern.substring(highlight.offset(), highlight.end()));
         }
         return List.copyOf(placeholders);
-    }
-
-    /**
-     * The DocString content types converted only by glue not reaching the feature, each once.
-     */
-    private static List<GherkinUnavailableDocStringType> unavailableContentTypes(List<Converter> converters,
-                                                                                 Converters forFeature,
-                                                                                 @Nullable Module targetModule,
-                                                                                 @Nullable String featurePackage) {
-        Set<String> reaching = new HashSet<>();
-        for (String contentType : forFeature.contentTypes()) {
-            reaching.add(contentType.toLowerCase(Locale.ROOT));
-        }
-        Map<String, GherkinUnavailableDocStringType> unavailable = new LinkedHashMap<>();
-        for (Converter converter : converters) {
-            if (converter.kind() != ConverterKind.DOC_STRING_TYPE) {
-                continue;
-            }
-            String notReaching = converter.reach().whyNotReaching(targetModule, featurePackage);
-            if (notReaching == null) {
-                continue;
-            }
-            for (String contentType : converter.contentTypes()) {
-                String key = contentType.toLowerCase(Locale.ROOT);
-                if (reaching.contains(key) || unavailable.containsKey(key)) {
-                    continue;
-                }
-                List<IntentionAction> fixes = new ArrayList<>();
-                PsiClass owner = converter.method().getContainingClass();
-                Glue.Visibility visibility = converter.reach().visibilityReaching(targetModule);
-                if (owner != null && converter.reach().module() != null && visibility != null) {
-                    fixes.add(JavaGlueVisibilityFix.of(owner, visibility));
-                }
-                unavailable.put(key, new GherkinUnavailableDocStringType(contentType,
-                        new GherkinGlueUnavailability(GherkinGlueUnavailability.Kind.OUT_OF_REACH,
-                                converter.label() + " " + notReaching, fixes)));
-            }
-        }
-        return List.copyOf(unavailable.values());
-    }
-
-    /** @return {@code Class.method}, for a person */
-    static @NotNull String label(@NotNull PsiMethod method) {
-        PsiClass owner = method.getContainingClass();
-        String className = owner != null && owner.getName() != null ? owner.getName() : "";
-        return className.isEmpty() ? method.getName() : className + "." + method.getName();
-    }
-
-    /**
-     * @return {@code stepClass} and every annotation type of {@code scope} composed with it, directly or through others
-     */
-    static Set<PsiClass> discoverStepCarriers(PsiClass stepClass, GlobalSearchScope scope) {
-        Set<PsiClass> carriers = new LinkedHashSet<>();
-        carriers.add(stepClass);
-        Deque<PsiClass> queue = new ArrayDeque<>();
-        queue.add(stepClass);
-        while (!queue.isEmpty()) {
-            int size = queue.size();
-            for (int i = 0; i < size; i++) {
-                PsiClass current = queue.poll();
-                for (PsiClass found : AnnotatedElementsSearch.searchPsiClasses(current, scope).findAll()) {
-                    if (found.isAnnotationType() && carriers.add(found)) {
-                        queue.add(found);
-                    }
-                }
-            }
-        }
-        return carriers;
-    }
-
-    /**
-     * The parameter type a {@code @ParameterType}'s attributes declare, or {@code null} while they are incomplete or
-     * invalid. An example its regular expressions do not match is left out, so the type still serves its steps; the
-     * annotator reports the example.
-     */
-    static @Nullable ParameterTypeSchema parameterTypeSchema(@NotNull String placeholder,
-                                                             @NotNull List<String> regexps,
-                                                             @NotNull Map<String, Object> values,
-                                                             @NotNull String typeName) {
-        int valueGroup = JavaPsiAnnotationHelper.asInt(values.get("valueGroup"), 0);
-        String escape = JavaPsiAnnotationHelper.stringOrEmpty(values.get("escape"));
-        String description = JavaPsiAnnotationHelper.stringOrEmpty(values.get("description"));
-        String example = JavaPsiAnnotationHelper.stringOrEmpty(values.get("example"));
-        try {
-            return new ParameterTypeSchema(placeholder, regexps, valueGroup, escape, typeName, description, example);
-        } catch (IllegalArgumentException invalid) {
-            try {
-                return example.isEmpty() ? null
-                        : new ParameterTypeSchema(placeholder, regexps, valueGroup, escape, typeName, description);
-            } catch (IllegalArgumentException incomplete) {
-                // ignore incomplete placeholder/regexp while editing Java source
-                return null;
-            }
-        }
     }
 
     static List<Map<String, Object>> stepBindings(PsiMethod method, JavaPsiAnnotationModel model) {
@@ -774,114 +544,4 @@ final class JavaPsiStepReader {
         return StepType.PatternKind.EXPRESSION;
     }
 
-    private static String uniqueStepId(String ownerName, String methodName, Set<String> seen) {
-        String base = ownerName + "#" + methodName;
-        if (seen.add(base)) {
-            return base;
-        }
-        int suffix = 2;
-        while (!seen.add(base + "#" + suffix)) {
-            suffix++;
-        }
-        return base + "#" + suffix;
-    }
-
-    /**
-     * Orders methods deterministically, overloads included, so a rescan gives every method the same step id.
-     */
-    private static String methodKey(PsiMethod method) {
-        PsiClass owner = method.getContainingClass();
-        String ownerName = owner != null ? JavaPsiAnnotationModel.classId(owner) : "";
-        StringBuilder key = new StringBuilder(ownerName)
-                .append('#').append(method.getName()).append('(');
-        PsiParameter[] parameters = method.getParameterList().getParameters();
-        for (int i = 0; i < parameters.length; i++) {
-            key.append(i == 0 ? "" : ",").append(parameters[i].getType().getCanonicalText());
-        }
-        return key.append(')').toString();
-    }
-
-    private static String stepWhere(PsiMethod method,
-                                    @Nullable PsiClass owner,
-                                    JavaPsiFacade facade,
-                                    JavaPsiAnnotationModel model,
-                                    PsiConstantEvaluationHelper eval,
-                                    Map<String, TagType> tagTypesById) {
-        List<String> parts = new ArrayList<>();
-        collectFilterConditions(method.getAnnotations(), model, eval, tagTypesById, parts);
-        for (PsiClass current = owner; current != null; current = current.getContainingClass()) {
-            collectFilterConditions(current.getAnnotations(), model, eval, tagTypesById, parts);
-        }
-        if (owner != null) {
-            PsiModifierList pkgMods = packageAnnotations(owner, facade);
-            if (pkgMods != null) {
-                collectFilterConditions(pkgMods.getAnnotations(), model, eval, tagTypesById, parts);
-            }
-        }
-        return QueryText.andAll(parts);
-    }
-
-    private static @Nullable PsiModifierList packageAnnotations(@NotNull PsiClass owner,
-                                                              @NotNull JavaPsiFacade facade) {
-        PsiFile file = owner.getContainingFile();
-        PsiDirectory dir = file != null ? file.getContainingDirectory() : null;
-        if (dir != null && dir.findFile("package-info.java") instanceof PsiJavaFile pkgFile) {
-            PsiPackageStatement stmt = pkgFile.getPackageStatement();
-            if (stmt != null) {
-                return stmt.getAnnotationList();
-            }
-        }
-        if (file instanceof PsiClassOwner classOwner) {
-            String pkgName = classOwner.getPackageName();
-            if (!pkgName.isEmpty()) {
-                PsiPackage pkg = facade.findPackage(pkgName);
-                if (pkg != null) {
-                    return pkg.getAnnotationList();
-                }
-            }
-        }
-        return null;
-    }
-
-    private static void collectFilterConditions(PsiAnnotation[] annotations,
-                                                JavaPsiAnnotationModel model,
-                                                PsiConstantEvaluationHelper eval,
-                                                Map<String, TagType> tagTypesById,
-                                                List<String> parts) {
-        for (PsiAnnotation ann : annotations) {
-            List<PsiAnnotation> whereAnns = new ArrayList<>();
-            ComposedAnnotations.collectTargetAnnotations(model, ann, WHERE, whereAnns);
-            for (PsiAnnotation whereAnn : whereAnns) {
-                Object val = JavaPsiAnnotationHelper.evaluate(whereAnn.findAttributeValue("value"), eval);
-                if (val instanceof String query) {
-                    String parenthesized = QueryText.parenthesize(query);
-                    if (!parenthesized.isEmpty()) {
-                        parts.add(parenthesized);
-                    }
-                }
-            }
-            PsiClass type = ann.resolveAnnotationType();
-            if (type == null || WHERE.equals(type.getQualifiedName())) {
-                continue;
-            }
-            TagType tagType = tagTypesById.get(JavaPsiAnnotationModel.classId(type));
-            if (tagType == null) {
-                continue;
-            }
-            Map<String, Object> explicitRaw = JavaPsiAnnotationHelper.explicitValues(ann, eval);
-            Map<String, PsiType> attrTypes = JavaPsiAnnotationHelper.annotationAttributeTypes(type);
-            Map<String, Object> explicit = new LinkedHashMap<>();
-            for (Map.Entry<String, Object> entry : explicitRaw.entrySet()) {
-                TagAttribute attr = tagType.attribute(entry.getKey()).orElse(null);
-                if (attr == null) {
-                    continue;
-                }
-                Object plain = JavaPsiAnnotationHelper.plainValue(entry.getValue(), attrTypes.get(entry.getKey()), eval);
-                if (plain != null) {
-                    explicit.put(attr.name(), plain);
-                }
-            }
-            parts.add(QueryText.tagQuery(tagType, explicit));
-        }
-    }
 }

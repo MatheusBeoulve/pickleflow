@@ -168,9 +168,14 @@ final class PickleFlowApiStubs {
                 package io.pickleflow.glue.annotation.api;
                 import java.lang.annotation.*;
                 @Retention(RetentionPolicy.RUNTIME)
-                @Target(ElementType.METHOD)
+                @Target({ElementType.METHOD, ElementType.ANNOTATION_TYPE})
+                @Repeatable(Around.List.class)
                 public @interface Around {
-                    String value() default "";
+                    String scope();
+                    int order() default 0;
+                    @Retention(RetentionPolicy.RUNTIME)
+                    @Target({ElementType.METHOD, ElementType.ANNOTATION_TYPE})
+                    @interface List { Around[] value(); }
                 }
                 """);
         fixture.addClass("""

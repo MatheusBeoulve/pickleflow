@@ -58,7 +58,7 @@ public final class ExtendedGherkinDocumentationProvider extends AbstractDocument
         ExtendedGherkinLanguageService.ResolvedAnalysis analysis =
                 ExtendedGherkinLanguageService.getInstance(file.getProject()).analyze(file);
         return ScenarioTags.at(analysis.tree(), target.getTextOffset())
-                .map(tags -> ScenarioDocumentation.html(analysis.language(), analysis.tree(), tags))
+                .map(tags -> ScenarioDocumentation.html(analysis, tags))
                 .orElse(null);
     }
 

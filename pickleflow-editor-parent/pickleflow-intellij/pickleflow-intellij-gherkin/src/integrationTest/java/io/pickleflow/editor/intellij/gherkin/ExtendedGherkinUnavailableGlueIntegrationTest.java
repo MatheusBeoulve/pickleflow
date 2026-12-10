@@ -131,18 +131,17 @@ public class ExtendedGherkinUnavailableGlueIntegrationTest extends BasePlatformT
                 GherkinGlueUnavailability.Kind.OUT_OF_REACH, "Far.away is somewhere else", List.of(reach));
         List<ParameterTypeSchema> withThing = new ArrayList<>(ParameterTypeSchema.defaults());
         withThing.add(THING);
-        GherkinGlueSnapshot glue = new GherkinGlueSnapshot(
-                GherkinVocabulary.builder().stepTypes(available).build(),
-                List.of(
+        GherkinGlueSnapshot glue = GherkinGlueSnapshot.builder(GherkinVocabulary.builder().stepTypes(available).build())
+                .unavailableSteps(List.of(
                         new GherkinUnavailableStep(step("far#away", "a hidden step"), ParameterTypeSchema.defaults(),
                                 elsewhere),
                         new GherkinUnavailableStep(step("broken#thing", "a broken step {thing}"), withThing,
                                 new GherkinGlueUnavailability(GherkinGlueUnavailability.Kind.BROKEN,
-                                        "Broken.thing needs a converter", List.of()))),
-                List.of(new GherkinUnavailableDocStringType("receipt", new GherkinGlueUnavailability(
-                        GherkinGlueUnavailability.Kind.OUT_OF_REACH, "Receipts.read is somewhere else", List.of()))),
-                id -> null,
-                id -> null);
+                                        "Broken.thing needs a converter", List.of()))))
+                .unavailableDocStringTypes(List.of(new GherkinUnavailableDocStringType("receipt",
+                        new GherkinGlueUnavailability(GherkinGlueUnavailability.Kind.OUT_OF_REACH,
+                                "Receipts.read is somewhere else", List.of()))))
+                .build();
         ExtensionTestUtil.maskExtensions(GherkinGlueContributor.EP_NAME, List.of(new GherkinGlueContributor() {
             @Override
             public @NotNull GherkinGlueSnapshot contribute(@NotNull Project project, @NotNull PsiFile file) {

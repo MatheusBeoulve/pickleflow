@@ -63,7 +63,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 public class HooksAndSteps {
                     @Given("ready")
                     public void ready() {}
-                    @Around
+                    @Around(scope = "scenario")
                     public void wrap() {}
                     @ParameterType(value = "{money}", regexps = "\\\\d+")
                     public int money(String raw) { return Integer.parseInt(raw); }
@@ -663,7 +663,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                     public void ready() {}
                     @When("the cart is emptied")
                     public void <caret>emptied() {}
-                    @Around
+                    @Around(scope = "scenario")
                     public void wrap() {}
                 }
                 """);

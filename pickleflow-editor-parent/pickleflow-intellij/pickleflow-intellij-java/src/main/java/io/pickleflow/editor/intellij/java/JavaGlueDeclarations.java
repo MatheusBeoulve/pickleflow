@@ -2,6 +2,8 @@ package io.pickleflow.editor.intellij.java;
 
 import com.intellij.psi.PsiAnnotation;
 import com.intellij.psi.PsiClass;
+import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiEnumConstant;
 import com.intellij.psi.PsiMethod;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.glue.annotation.api.Around;
@@ -28,12 +30,19 @@ final class JavaGlueDeclarations {
     private static final String STEP_LIST = Step.List.class.getCanonicalName();
     private static final String META = Meta.class.getName();
     private static final String GLUE = Glue.class.getName();
+    private static final String PARAMETER_TYPE = ParameterType.class.getName();
+    private static final String AROUND = Around.class.getName();
+    private static final String AROUND_LIST = Around.List.class.getCanonicalName();
+    private static final Set<String> ARGUMENT_CONVERTERS = Set.of(
+            DataTableType.class.getName(),
+            DocStringType.class.getName(),
+            DefaultConverter.class.getName());
     private static final Set<String> GLUE_METHOD_ANNOTATIONS = Set.of(
             STEP,
             STEP_LIST,
-            Around.class.getName(),
+            AROUND,
             Observer.class.getName(),
-            ParameterType.class.getName(),
+            PARAMETER_TYPE,
             DataTableType.class.getName(),
             DocStringType.class.getName(),
             DefaultConverter.class.getName());
@@ -56,6 +65,70 @@ final class JavaGlueDeclarations {
             }
         }
         return false;
+    }
+
+    /**
+     * @param method a method
+     * @return whether it converts steps' tables or DocStrings of a type: it is annotated with {@code @DataTableType} or
+     *         {@code @DocStringType}; the default converter, which also converts values, is not
+     */
+    static boolean isTableOrDocStringConverter(@NotNull PsiMethod method) {
+        return method.hasAnnotation(DataTableType.class.getName()) || method.hasAnnotation(DocStringType.class.getName());
+    }
+
+    /**
+     * @param method a method
+     * @return whether it is a hook: an annotation of it is {@code @Around}, {@code @Around.List}, or composed with
+     *         {@code @Around}
+     */
+    static boolean isHook(@NotNull PsiMethod method) {
+        for (PsiAnnotation annotation : method.getAnnotations()) {
+            if (AROUND_LIST.equals(annotation.getQualifiedName())) {
+                return true;
+            }
+            PsiClass type = annotation.resolveAnnotationType();
+            if (type != null && isOrComposes(type, AROUND, new HashSet<>())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param method a method
+     * @return whether it declares a parameter type: it is annotated with {@code @ParameterType}
+     */
+    static boolean isParameterType(@NotNull PsiMethod method) {
+        return method.hasAnnotation(PARAMETER_TYPE);
+    }
+
+    /**
+     * @param method a method
+     * @return whether it converts steps' tables or DocStrings: it is annotated with {@code @DataTableType},
+     *         {@code @DocStringType} or {@code @DefaultConverter}
+     */
+    static boolean isArgumentConverter(@NotNull PsiMethod method) {
+        for (PsiAnnotation annotation : method.getAnnotations()) {
+            if (ARGUMENT_CONVERTERS.contains(annotation.getQualifiedName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param element an element
+     * @return whether feature files may refer to it: a step definition, a parameter type, a table or DocString
+     *         converter, a {@code @Meta} type or one of its attributes, or an enum constant, which a tag may give
+     */
+    static boolean isReferencedByFeatures(@NotNull PsiElement element) {
+        if (element instanceof PsiMethod method) {
+            return isStepDefinition(method) || isParameterType(method) || isArgumentConverter(method)
+                    || isMetaAttribute(method);
+        }
+        // which enums attributes take is not known here, so any constant may be a tag's
+        return element instanceof PsiEnumConstant
+                || (element instanceof PsiClass psiClass && isMetaAnnotation(psiClass));
     }
 
     /**

@@ -29,8 +29,8 @@ public class ExtendedGherkinRequiredTagIntegrationTest extends BasePlatformTestC
     protected void setUp() throws Exception {
         super.setUp();
         myFixture.enableInspections(FeatureInspections.all());
-        GherkinGlueSnapshot glue = new GherkinGlueSnapshot(
-                GherkinVocabulary.builder().tagTypes(List.of(OWNER)).build(), id -> null, id -> null);
+        GherkinGlueSnapshot glue = GherkinGlueSnapshot.builder(
+                GherkinVocabulary.builder().tagTypes(List.of(OWNER)).build()).build();
         ExtensionTestUtil.maskExtensions(GherkinGlueContributor.EP_NAME, List.of(new GherkinGlueContributor() {
             @Override
             public @NotNull GherkinGlueSnapshot contribute(@NotNull Project project, @NotNull PsiFile file) {

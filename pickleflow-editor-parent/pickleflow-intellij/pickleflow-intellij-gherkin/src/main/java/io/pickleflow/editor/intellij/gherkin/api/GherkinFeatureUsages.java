@@ -30,14 +30,33 @@ public interface GherkinFeatureUsages {
 
     /**
      * Passes each reference in the feature files of {@code scope} that resolves to {@code target} to
-     * {@code processor}, in file order, one file per read action. Requires smart mode.
+     * {@code processor}, in file order, one file per read action. Only the files holding one of {@code words} are
+     * looked in, as the word index tells, so a file that cannot refer to {@code target} is not analyzed for it.
+     * Requires smart mode.
      *
      * @param target    a glue declaration, such as a step definition method or a {@code @Meta} type
      * @param scope     the feature files to look in; library files are not looked in
+     * @param words     words, one of which every feature referring to {@code target} holds, such as a word of a step
+     *                  definition's pattern; none when that is not known, to look in every feature file
      * @param processor what to pass the references to; returning {@code false} stops
      * @return {@code false} if {@code processor} stopped, {@code true} otherwise
      */
     boolean processReferences(@NotNull PsiElement target,
                               @NotNull GlobalSearchScope scope,
+                              @NotNull Collection<String> words,
                               @NotNull Processor<? super PsiReference> processor);
+
+    /**
+     * Passes each feature, rule and scenario of the feature files of {@code scope} that {@code hook} wraps when it
+     * runs, as the features' glue reads the hook, to {@code processor}, in file order, one file per read action.
+     * Requires smart mode.
+     *
+     * @param hook      a hook's declaration, which {@link GherkinGlueSnapshot#hookResolver()} leads to
+     * @param scope     the feature files to look in; library files are not looked in
+     * @param processor what to pass the nodes to; returning {@code false} stops
+     * @return {@code false} if {@code processor} stopped, {@code true} otherwise
+     */
+    boolean processWrapped(@NotNull PsiElement hook,
+                           @NotNull GlobalSearchScope scope,
+                           @NotNull Processor<? super GherkinWrapped> processor);
 }

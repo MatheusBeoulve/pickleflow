@@ -18,6 +18,18 @@ import static org.assertj.core.api.Assertions.tuple;
 
 class StepMatcherTest {
 
+    @Test
+    void capturesOfItsStepsAreThoseCompiledWithIt() {
+        StepType add = StepType.of("Cart#add", StepType.Kind.GIVEN, "I add {int} of {string}");
+        StepType broken = StepType.of("Cart#broken", StepType.Kind.GIVEN, "I add {missing}");
+        StepMatcher matcher = StepMatcher.of(List.of(add, broken), ParameterTypeSchema.defaults());
+
+        assertThat(matcher.captures(add)).contains(StepMatcher.captures(add, ParameterTypeSchema.defaults()));
+        assertThat(matcher.captures(broken)).as("a pattern that cannot compile").isEmpty();
+        assertThat(matcher.captures(StepType.of("Other#step", StepType.Kind.GIVEN, "something else")))
+                .as("a step the matcher was not made of").isEmpty();
+    }
+
     private static final List<ParameterTypeSchema> DEFAULTS = ParameterTypeSchema.defaults();
 
     /** A JBehave-like notation: {@code $name}, nothing in the defaults. */

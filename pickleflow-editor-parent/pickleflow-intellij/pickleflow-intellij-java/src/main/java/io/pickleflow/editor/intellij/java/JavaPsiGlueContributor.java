@@ -1,6 +1,5 @@
 package io.pickleflow.editor.intellij.java;
 
-import com.intellij.lang.java.JavaLanguage;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.module.ModuleUtilCore;
 import com.intellij.openapi.project.DumbService;
@@ -13,18 +12,21 @@ import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.JavaDirectoryService;
 import com.intellij.psi.PsiAnnotation;
+import com.intellij.psi.PsiArrayType;
 import com.intellij.psi.PsiClass;
+import com.intellij.psi.PsiClassType;
 import com.intellij.psi.PsiDirectory;
 import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiEnumConstant;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiPackage;
+import com.intellij.psi.PsiType;
 import com.intellij.psi.SmartPointerManager;
 import com.intellij.psi.SmartPsiElementPointer;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.util.CachedValueProvider;
 import com.intellij.psi.util.CachedValuesManager;
-import com.intellij.psi.util.PsiModificationTracker;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueContributor;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueSnapshot;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
@@ -33,6 +35,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,8 +43,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Contributes live IntelliJ Java PSI glue ({@code @Meta} tags, {@code @Step}s, {@code @ParameterType}s,
  * {@code @DataTableType}s, and {@code @DocStringType}s) to Extended Gherkin, cached per module and per feature package
- * (for {@code @Glue(visibility = PACKAGE)}) until Java code, the project's roots, or indexing change. Editing a
- * feature file never rescans the glue.
+ * (for {@code @Glue(visibility = PACKAGE)}) until a Java declaration, the project's roots, or indexing change. Editing
+ * a feature file, or inside a Java method's body, never rescans the glue.
  */
 public final class JavaPsiGlueContributor implements GherkinGlueContributor {
 
@@ -70,8 +73,8 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
     }
 
     /**
-     * Changes with Java PSI, the project's roots (dependencies), and entering or leaving indexing, during which no
-     * glue is contributed.
+     * Changes with Java declarations (see {@link JavaGlueModificationTracker}), the project's roots (dependencies), and
+     * entering or leaving indexing, during which no glue is contributed.
      */
     @Override
     public @NotNull ModificationTracker modificationTracker(@NotNull Project project) {
@@ -80,7 +83,7 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
 
     // Static, so the cached-value providers above capture no contributor instance.
     static ModificationTracker glueTracker(Project project) {
-        ModificationTracker java = PsiModificationTracker.getInstance(project).forLanguage(JavaLanguage.INSTANCE);
+        ModificationTracker java = JavaGlueModificationTracker.getInstance(project);
         ModificationTracker roots = ProjectRootManager.getInstance(project);
         ModificationTracker indexing = DumbService.getInstance(project).getModificationTracker();
         return () -> java.getModificationCount() + roots.getModificationCount() + indexing.getModificationCount();
@@ -135,22 +138,31 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
         return out.toString();
     }
 
+    /**
+     * The glue of one search scope: a build module's (its dependencies' and libraries' with it), or the project's. Its
+     * tags, steps, converters and hooks are read once, when it is made; each feature package's snapshot is then only
+     * that glue filtered by what reaches the package, made the first time a feature there asks.
+     */
     private static final class ScopeCache {
         private static final String NULL_PACKAGE_KEY = "<none>";
 
-        private final Project project;
-        private final GlobalSearchScope scope;
         private final @Nullable Module module;
         private final JavaPsiMetaTagReader.Result tags;
+        private final JavaPsiStepReader.ModuleGlue steps;
+        private final List<JavaPsiHookReader.ModuleHook> hooks;
+        private final SmartPointerManager pointers;
         private final Map<String, SmartPsiElementPointer<PsiClass>> tagPointers;
+        /** One pointer for each method, however many packages' snapshots lead to it. */
+        private final ConcurrentHashMap<PsiMethod, SmartPsiElementPointer<PsiMethod>> methodPointers =
+                new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, GherkinGlueSnapshot> byPackage = new ConcurrentHashMap<>();
 
         private ScopeCache(Project project, GlobalSearchScope scope, @Nullable Module module) {
-            this.project = project;
-            this.scope = scope;
             this.module = module;
             this.tags = JavaPsiMetaTagReader.scan(project, scope);
-            SmartPointerManager pointers = SmartPointerManager.getInstance(project);
+            this.steps = JavaPsiStepReader.readModule(project, scope, tags.tagTypes());
+            this.hooks = JavaPsiHookReader.readModule(project, scope, tags.tagTypes());
+            this.pointers = SmartPointerManager.getInstance(project);
             this.tagPointers = new HashMap<>(tags.targets().size());
             tags.targets().forEach((id, cls) -> tagPointers.put(id, pointers.createSmartPsiElementPointer(cls)));
         }
@@ -161,43 +173,107 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
             if (cached != null) {
                 return cached;
             }
+            // built outside the map's lock, as it reads PSI: two features racing build it twice, and one is kept
             GherkinGlueSnapshot created = buildSnapshot(featurePackage);
             GherkinGlueSnapshot existing = byPackage.putIfAbsent(key, created);
             return existing != null ? existing : created;
         }
 
-        private GherkinGlueSnapshot buildSnapshot(@Nullable String featurePackage) {
-            JavaPsiStepReader.Result steps = JavaPsiStepReader.scan(
-                    project, scope, module, featurePackage, tags.tagTypes());
+        private SmartPsiElementPointer<PsiMethod> pointer(PsiMethod method) {
+            SmartPsiElementPointer<PsiMethod> cached = methodPointers.get(method);
+            if (cached != null) {
+                return cached;
+            }
+            SmartPsiElementPointer<PsiMethod> existing =
+                    methodPointers.putIfAbsent(method, pointers.createSmartPsiElementPointer(method));
+            return existing != null ? existing : methodPointers.get(method);
+        }
 
+        private <K> Map<K, SmartPsiElementPointer<PsiMethod>> pointers(Map<K, PsiMethod> methods) {
+            Map<K, SmartPsiElementPointer<PsiMethod>> result = new HashMap<>(methods.size());
+            methods.forEach((key, method) -> result.put(key, pointer(method)));
+            return result;
+        }
+
+        private GherkinGlueSnapshot buildSnapshot(@Nullable String featurePackage) {
+            JavaPsiStepReader.Result reaching = JavaPsiStepReader.forFeature(steps, module, featurePackage);
+            JavaPsiHookReader.Result hooksReaching = JavaPsiHookReader.forFeature(hooks, module, featurePackage);
             GherkinVocabulary vocabulary = GherkinVocabulary.builder()
                     .tagTypes(tags.tagTypes())
-                    .stepTypes(steps.stepTypes())
-                    .replaceParameterTypes(steps.parameterTypes())
-                    .docStringTypes(steps.docStringTypes())
+                    .stepTypes(reaching.stepTypes())
+                    .replaceParameterTypes(reaching.parameterTypes())
+                    .docStringTypes(reaching.docStringTypes())
                     .build();
 
-            SmartPointerManager pointers = SmartPointerManager.getInstance(project);
-            Map<String, SmartPsiElementPointer<PsiMethod>> stepPointers = new HashMap<>(steps.targets().size());
-            steps.targets().forEach((id, method) -> stepPointers.put(id, pointers.createSmartPsiElementPointer(method)));
+            Map<String, SmartPsiElementPointer<PsiMethod>> stepPointers = pointers(reaching.targets());
+            Map<String, Map<String, SmartPsiElementPointer<PsiMethod>>> parameterTypePointers = new HashMap<>();
+            reaching.parameterTypeTargets().forEach((id, methods) -> parameterTypePointers.put(id, pointers(methods)));
+            Map<String, JavaPsiConverterReader.ArgumentConverters<SmartPsiElementPointer<PsiMethod>>> argumentPointers =
+                    new HashMap<>();
+            reaching.argumentTargets().forEach((id, converters) -> argumentPointers.put(id, converters.map(this::pointer)));
+            Map<String, SmartPsiElementPointer<PsiMethod>> hookPointers = pointers(hooksReaching.targets());
 
-            return new GherkinGlueSnapshot(
-                    vocabulary,
-                    steps.unavailableSteps(),
-                    steps.unavailableDocStringTypes(),
-                    id -> resolvePointer(stepPointers.get(id)),
-                    id -> resolvePointer(tagPointers.get(id)),
-                    (id, name) -> attribute(resolvePointer(tagPointers.get(id)), name));
+            return GherkinGlueSnapshot.builder(vocabulary)
+                    .unavailableSteps(reaching.unavailableSteps())
+                    .unavailableDocStringTypes(reaching.unavailableDocStringTypes())
+                    .hooks(hooksReaching.hooks())
+                    .stepResolver(id -> resolvePointer(stepPointers.get(id)))
+                    .tagResolver(id -> resolvePointer(tagPointers.get(id)))
+                    .attributeResolver((id, name) -> attribute(resolvePointer(tagPointers.get(id)), name))
+                    .attributeValueResolver((id, name, value) ->
+                            constant(attribute(resolvePointer(tagPointers.get(id)), name), value))
+                    .parameterTypeResolver((id, placeholder) -> resolvePointer(
+                            parameterTypePointers.getOrDefault(id, Map.of()).get(placeholder)))
+                    .docStringTypeResolver((id, contentType) -> {
+                        var converters = argumentPointers.get(id);
+                        return converters != null ? resolvePointer(converters.docString(contentType)) : null;
+                    })
+                    .dataTableTypeResolver(id -> {
+                        var converters = argumentPointers.get(id);
+                        return converters != null ? resolvePointer(converters.table()) : null;
+                    })
+                    .hookResolver(id -> resolvePointer(hookPointers.get(id)))
+                    .build();
         }
     }
 
     /**
-     * @param tagType a {@code @Meta} type, or {@code null}
-     * @param name    an attribute name, as a tag writes it
-     * @return the annotation method declaring it: the type's own, or one of an annotation composing the type
+     * @param attribute an attribute of a {@code @Meta} type, or {@code null}
+     * @param value     a constant, as a tag gives the attribute it
+     * @return the enum constant named {@code value} of the attribute's enum type, or of its array's, or {@code null}
      */
-    private static @Nullable PsiMethod attribute(@Nullable PsiElement tagType, @NotNull String name) {
-        return tagType instanceof PsiClass psiClass ? attribute(psiClass, name, new HashSet<>()) : null;
+    private static @Nullable PsiEnumConstant constant(@Nullable PsiMethod attribute, @NotNull String value) {
+        PsiType type = attribute != null ? attribute.getReturnType() : null;
+        if (type instanceof PsiArrayType array) {
+            type = array.getComponentType();
+        }
+        PsiClass enumType = type instanceof PsiClassType classType ? classType.resolve() : null;
+        return enumType != null && enumType.isEnum()
+                && enumType.findFieldByName(value, false) instanceof PsiEnumConstant constant ? constant : null;
+    }
+
+    /**
+     * @param tagType a {@code @Meta} type, or {@code null}
+     * @param path    an attribute name, as a tag writes it, or the path to an attribute of an object a tag gives one,
+     *                such as {@code window.start}
+     * @return the annotation method declaring it: the type's own, or one of an annotation composing the type; for a
+     *         path, the attribute of the annotation type (or array of it) the one before it returns
+     */
+    private static @Nullable PsiMethod attribute(@Nullable PsiElement tagType, @NotNull String path) {
+        PsiClass owner = tagType instanceof PsiClass psiClass ? psiClass : null;
+        PsiMethod attribute = null;
+        for (String name : path.split("\\.", -1)) {
+            if (owner == null) {
+                return null;
+            }
+            attribute = attribute(owner, name, new HashSet<>());
+            PsiType type = attribute != null ? attribute.getReturnType() : null;
+            if (type instanceof PsiArrayType array) {
+                type = array.getComponentType();
+            }
+            owner = type instanceof PsiClassType classType ? classType.resolve() : null;
+        }
+        return attribute;
     }
 
     private static @Nullable PsiMethod attribute(PsiClass annotationType, String name, Set<PsiClass> visited) {

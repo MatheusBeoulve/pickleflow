@@ -16,7 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Presents a step or tag by its own first line, located by the feature and scenario that contain it, so
+ * Presents a step or tag by its own first line, and a feature, rule or scenario by its header line, located by the
+ * feature and scenario that contain it, so
  * navigation popups (gutter targets, find usages) read {@code Feature › Scenario} instead of the file's package.
  */
 final class ExtendedGherkinPresentation implements ItemPresentation {
@@ -33,6 +34,12 @@ final class ExtendedGherkinPresentation implements ItemPresentation {
 
     @Override
     public @NotNull String getPresentableText() {
+        if (element instanceof ExtendedGherkinElement container && container.headerKeyword() != null) {
+            // a header: from its keyword, past the tags above it
+            String text = element.getText().substring(container.getTextOffset() - element.getTextRange().getStartOffset());
+            int newline = text.indexOf('\n');
+            return (newline < 0 ? text : text.substring(0, newline)).strip();
+        }
         String text = element.getText().strip();
         int newline = text.indexOf('\n');
         return (newline < 0 ? text : text.substring(0, newline)).strip();

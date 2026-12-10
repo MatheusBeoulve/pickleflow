@@ -22,7 +22,16 @@
                 implementation="io.pickleflow.editor.intellij.java.JavaGlueImplicitUsageProvider"/>
         <codeInsight.lineMarkerProvider
                 language="JAVA"
-                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueLineMarkerProvider"/>
+                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueLineMarkerProvider$Steps"/>
+        <codeInsight.lineMarkerProvider
+                language="JAVA"
+                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueLineMarkerProvider$Converters"/>
+        <codeInsight.lineMarkerProvider
+                language="JAVA"
+                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueLineMarkerProvider$Tags"/>
+        <codeInsight.lineMarkerProvider
+                language="JAVA"
+                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueLineMarkerProvider$Hooks"/>
         <codeInsight.daemonBoundCodeVisionProvider
                 implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider"/>
         <localInspection language="JAVA" shortName="PickleFlowUnusedStepDefinition"
@@ -30,8 +39,27 @@
                          groupKey="inspection.group" key="inspection.unused.step.definition"
                          enabledByDefault="true" level="WARNING"
                          implementationClass="io.pickleflow.editor.intellij.java.UnusedStepDefinitionInspection"/>
+        <localInspection language="JAVA" shortName="PickleFlowUnusedParameterType"
+                         bundle="messages.PickleFlowJavaBundle"
+                         groupKey="inspection.group" key="inspection.unused.parameter.type"
+                         enabledByDefault="true" level="WARNING"
+                         implementationClass="io.pickleflow.editor.intellij.java.UnusedParameterTypeInspection"/>
+        <localInspection language="JAVA" shortName="PickleFlowUnusedHook"
+                         bundle="messages.PickleFlowJavaBundle"
+                         groupKey="inspection.group" key="inspection.unused.hook"
+                         enabledByDefault="true" level="WARNING"
+                         implementationClass="io.pickleflow.editor.intellij.java.UnusedHookInspection"/>
+        <localInspection language="JAVA" shortName="PickleFlowUnusedConverter"
+                         bundle="messages.PickleFlowJavaBundle"
+                         groupKey="inspection.group" key="inspection.unused.converter"
+                         enabledByDefault="true" level="WARNING"
+                         implementationClass="io.pickleflow.editor.intellij.java.UnusedConverterInspection"/>
         <referencesSearch
                 implementation="io.pickleflow.editor.intellij.java.JavaGlueReferencesSearch"/>
+        <methodReferencesSearch
+                implementation="io.pickleflow.editor.intellij.java.JavaGlueReferencesSearch$Methods"/>
+        <definitionsScopedSearch
+                implementation="io.pickleflow.editor.intellij.java.JavaTagPolicySearch"/>
         <annotator
                 language="JAVA"
                 implementationClass="io.pickleflow.editor.intellij.java.JavaGlueAnnotationAnnotator"/>

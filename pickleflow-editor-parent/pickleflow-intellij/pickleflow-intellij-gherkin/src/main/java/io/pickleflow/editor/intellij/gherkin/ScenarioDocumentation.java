@@ -2,6 +2,7 @@ package io.pickleflow.editor.intellij.gherkin;
 
 import com.intellij.lang.documentation.DocumentationMarkup;
 import com.intellij.openapi.util.text.StringUtil;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.NodeKind;
@@ -30,13 +31,15 @@ final class ScenarioDocumentation {
     private ScenarioDocumentation() {}
 
     /**
-     * @param language the language, whose tag types describe the tags
-     * @param tree     the scenario's syntax tree
-     * @param tags     the scenario's tags
+     * @param analysis the analysis of the scenario's file: its language, whose tag types describe the tags, its tree,
+     *                 and the hooks wrapping its nodes
+     * @param tags     the scenario's tags, in that tree
      * @return its documentation, as HTML
      */
-    static @NotNull @Nls String html(@NotNull GherkinLanguage language, @NotNull SyntaxTree tree,
+    static @NotNull @Nls String html(@NotNull ExtendedGherkinLanguageService.ResolvedAnalysis analysis,
                                      @NotNull ScenarioTags tags) {
+        GherkinLanguage language = analysis.language();
+        SyntaxTree tree = analysis.tree();
         SyntaxNode scenario = tags.scenario();
         List<SyntaxNode> path = enclosing(tree, scenario);
 
@@ -76,6 +79,11 @@ final class ScenarioDocumentation {
                 lines.add(tag(language, tag.tag(), tag.from()));
             }
             section(html, ExtendedGherkinBundle.message("doc.inherited"), String.join("<br/>", lines));
+        }
+        List<GherkinHook> hooks = analysis.hooks().wrapping(scenario);
+        if (!hooks.isEmpty()) {
+            section(html, ExtendedGherkinBundle.message("doc.hooks"),
+                    String.join("<br/>", hooks.stream().map(hook -> escape(hook.label())).toList()));
         }
         return html.append(DocumentationMarkup.SECTIONS_END).toString();
     }

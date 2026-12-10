@@ -12,19 +12,30 @@ import com.intellij.psi.PsiReference;
 import com.intellij.psi.ResolveResult;
 import com.intellij.psi.search.FileTypeIndex;
 import com.intellij.psi.search.GlobalSearchScope;
+import com.intellij.psi.search.PsiSearchHelper;
+import com.intellij.psi.search.UsageSearchContext;
 import com.intellij.psi.util.CachedValueProvider;
 import com.intellij.psi.util.CachedValuesManager;
 import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.util.Processor;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinFeatureUsages;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinWrapped;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
+import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinPsi;
+import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinReferenceLeaf;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
+import io.pickleflow.gherkin.syntax.SyntaxNode;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * {@link GherkinFeatureUsages} over the project's {@code .feature} files: each file's references are resolved once,
@@ -51,27 +62,80 @@ public final class ExtendedGherkinFeatureUsages implements GherkinFeatureUsages 
     @Override
     public boolean processReferences(@NotNull PsiElement target,
                                      @NotNull GlobalSearchScope scope,
+                                     @NotNull Collection<String> words,
                                      @NotNull Processor<? super PsiReference> processor) {
-        Collection<VirtualFile> files = ReadAction.compute(() -> featureFiles(scope));
         PsiManager psiManager = PsiManager.getInstance(project);
-        for (VirtualFile file : files) {
-            ProgressManager.checkCanceled();
-            boolean proceed = ReadAction.compute(() -> {
-                if (!target.isValid() || !(psiManager.findFile(file) instanceof ExtendedGherkinFile feature)) {
-                    return true;
+        return eachFeature(target, () -> candidates(scope, words), feature -> {
+            for (Usage usage : usages(feature)) {
+                if (psiManager.areElementsEquivalent(usage.target(), target) && !processor.process(usage.reference())) {
+                    return false;
                 }
-                for (Usage usage : usages(feature)) {
-                    if (psiManager.areElementsEquivalent(usage.target(), target) && !processor.process(usage.reference())) {
+            }
+            return true;
+        });
+    }
+
+    @Override
+    public boolean processWrapped(@NotNull PsiElement hook,
+                                  @NotNull GlobalSearchScope scope,
+                                  @NotNull Processor<? super GherkinWrapped> processor) {
+        PsiManager psiManager = PsiManager.getInstance(project);
+        ExtendedGherkinLanguageService service = ExtendedGherkinLanguageService.getInstance(project);
+        return eachFeature(hook, () -> featureFiles(scope), feature -> {
+            ExtendedGherkinLanguageService.ResolvedAnalysis analysis = service.analyze(feature);
+            for (GherkinHook declared : analysis.glue().hooks()) {
+                if (!psiManager.areElementsEquivalent(analysis.glue().hookResolver().apply(declared.id()), hook)) {
+                    continue;
+                }
+                for (SyntaxNode node : analysis.hooks().wrapped(declared)) {
+                    PsiElement element = ExtendedGherkinPsi.element(feature, node.kind(), node.offset());
+                    if (element != null && !processor.process(new GherkinWrapped(element, declared.wraps()))) {
                         return false;
                     }
                 }
-                return true;
-            });
+            }
+            return true;
+        });
+    }
+
+    /**
+     * Passes each feature file {@code files} lists to {@code visit}, one read action each, so that a search does not
+     * keep the IDE from writing meanwhile, while {@code about} is valid.
+     *
+     * @param visit returns {@code false} to stop
+     * @return {@code false} if {@code visit} stopped, {@code true} otherwise
+     */
+    private boolean eachFeature(PsiElement about, Supplier<Collection<VirtualFile>> files,
+                                Predicate<ExtendedGherkinFile> visit) {
+        PsiManager psiManager = PsiManager.getInstance(project);
+        for (VirtualFile file : ReadAction.compute(files::get)) {
+            ProgressManager.checkCanceled();
+            boolean proceed = ReadAction.compute(() -> !about.isValid()
+                    || !(psiManager.findFile(file) instanceof ExtendedGherkinFile feature)
+                    || visit.test(feature));
             if (!proceed) {
                 return false;
             }
         }
         return true;
+    }
+
+    /** The feature files of {@code scope} holding one of {@code words}, or all of them when there are none. */
+    private Collection<VirtualFile> candidates(GlobalSearchScope scope, Collection<String> words) {
+        Collection<VirtualFile> files = featureFiles(scope);
+        if (words.isEmpty() || files.isEmpty()) {
+            return files;
+        }
+        Set<VirtualFile> holding = new HashSet<>();
+        PsiSearchHelper search = PsiSearchHelper.getInstance(project);
+        GlobalSearchScope features = GlobalSearchScope.filesScope(project, files);
+        for (String word : words) {
+            search.processCandidateFilesForText(features, UsageSearchContext.ANY, false, word, file -> {
+                holding.add(file);
+                return true;
+            });
+        }
+        return files.stream().filter(holding::contains).toList();
     }
 
     /** Every reference of {@code file} that resolves, with what it resolves to; kept as long as its analysis is. */
@@ -84,7 +148,8 @@ public final class ExtendedGherkinFeatureUsages implements GherkinFeatureUsages 
     private static List<Usage> resolve(PsiFile file) {
         List<Usage> usages = new ArrayList<>();
         for (PsiElement element : PsiTreeUtil.findChildrenOfAnyType(file,
-                ExtendedGherkinStepElement.class, ExtendedGherkinTagElement.class)) {
+                ExtendedGherkinStepElement.class, ExtendedGherkinTagElement.class,
+                ExtendedGherkinReferenceLeaf.class)) {
             for (PsiReference reference : element.getReferences()) {
                 if (reference instanceof PsiPolyVariantReference poly) {
                     for (ResolveResult result : poly.multiResolve(false)) {

@@ -68,11 +68,23 @@
         <lang.elementManipulator
                 forClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement"
                 implementationClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagManipulator"/>
+        <lang.elementManipulator
+                forClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTextManipulator"/>
+        <lang.elementManipulator
+                forClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinReferenceLeaf"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTextManipulator"/>
+        <lang.findUsagesProvider
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFindUsagesProvider"/>
         <multiHostInjector
                 implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocStringInjector"/>
         <psi.referenceContributor
                 language="ExtendedGherkin"
                 implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinReferenceContributor"/>
+        <codeInsight.lineMarkerProvider
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinHookLineMarkerProvider"/>
         <notificationGroup id="Extended Gherkin" displayType="BALLOON" key="notification.group.name"/>
         <projectConfigurable
                 parentId="language"

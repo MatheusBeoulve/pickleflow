@@ -42,6 +42,9 @@ import java.util.List;
  */
 public final class JavaStepCreator implements GherkinStepCreator {
 
+    /** The runtime's exception for a step not written yet, named as the plugin does not depend on its module. */
+    static final String PENDING_EXCEPTION = "io.pickleflow.platform.api.PendingException";
+
     @Override
     public boolean isAvailable(@NotNull Project project, @NotNull PsiFile file,
                                @NotNull StepSnippets.Skeleton skeleton) {
@@ -102,8 +105,10 @@ public final class JavaStepCreator implements GherkinStepCreator {
                         return null;
                     }
                     String methodName = uniqueMethodName(glue, skeleton.methodName());
+                    boolean pending = JavaPsiFacade.getInstance(project)
+                            .findClass(PENDING_EXCEPTION, glue.getResolveScope()) != null;
                     PsiMethod method = JavaPsiFacade.getElementFactory(project)
-                            .createMethodFromText(methodSource(skeleton, methodName), glue);
+                            .createMethodFromText(methodSource(skeleton, methodName, pending), glue);
                     PsiMethod added = (PsiMethod) glue.add(method);
                     return (PsiMethod) JavaCodeStyleManager.getInstance(project).shortenClassReferences(added);
                 });
@@ -140,7 +145,11 @@ public final class JavaStepCreator implements GherkinStepCreator {
         return candidate;
     }
 
-    private static String methodSource(StepSnippets.Skeleton skeleton, String methodName) {
+    /**
+     * @param pending whether the run's {@code PendingException} can be thrown, which reports the step as pending
+     * @return the step definition's source, whose body fails until it is written, so that no scenario passes on it
+     */
+    private static String methodSource(StepSnippets.Skeleton skeleton, String methodName, boolean pending) {
         String annotation = switch (skeleton.kind()) {
             case GIVEN -> Given.class.getName();
             case WHEN -> When.class.getName();
@@ -155,7 +164,11 @@ public final class JavaStepCreator implements GherkinStepCreator {
             StepSnippets.Parameter parameter = skeleton.parameters().get(i);
             source.append(i > 0 ? ", " : "").append(javaType(parameter.kind())).append(' ').append(parameter.name());
         }
-        return source.append(") {\n    // TODO: implement step\n}").toString();
+        String unwritten = pending
+                ? "throw new " + PENDING_EXCEPTION + "();"
+                : "throw new UnsupportedOperationException(\"" + StringUtil.escapeStringCharacters(
+                        PickleFlowJavaBundle.message("step.create.unwritten")) + "\");";
+        return source.append(") {\n    ").append(unwritten).append("\n}").toString();
     }
 
     private static String javaType(StepSnippets.ParameterKind kind) {

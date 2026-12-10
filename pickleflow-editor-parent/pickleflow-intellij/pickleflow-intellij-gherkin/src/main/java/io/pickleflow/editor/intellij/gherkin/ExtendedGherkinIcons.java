@@ -2,6 +2,7 @@ package io.pickleflow.editor.intellij.gherkin;
 
 import com.intellij.icons.AllIcons;
 import com.intellij.openapi.util.IconLoader;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinIcons;
 import io.pickleflow.gherkin.syntax.NodeKind;
 
 import javax.swing.Icon;
@@ -12,7 +13,7 @@ import javax.swing.Icon;
 public final class ExtendedGherkinIcons {
 
     /** A feature file, and the Extended Gherkin language. */
-    public static final Icon FEATURE = IconLoader.getIcon("/icons/feature.svg", ExtendedGherkinIcons.class);
+    public static final Icon FEATURE = GherkinIcons.FEATURE;
 
     /** The Tag Query tool window. */
     public static final Icon TAG_QUERY = IconLoader.getIcon("/icons/tagQuery.svg", ExtendedGherkinIcons.class);

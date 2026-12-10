@@ -377,16 +377,16 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
         return parsed;
     }
 
-    private static Feature buildFeature(SyntaxTree tree, SyntaxNode featureNode) {
+    static Feature buildFeature(SyntaxTree tree, SyntaxNode featureNode) {
         return new Feature("en", false, nameOf(featureNode), "", tagsOf(tree, featureNode),
                 null, List.of(), List.of(), List.of(), null, 1, 0);
     }
 
-    private static Rule buildRule(SyntaxTree tree, SyntaxNode ruleNode) {
+    static Rule buildRule(SyntaxTree tree, SyntaxNode ruleNode) {
         return new Rule(nameOf(ruleNode), "", tagsOf(tree, ruleNode), null, List.of());
     }
 
-    private static List<QueryTarget> scenarioTargets(SyntaxTree tree,
+    static List<QueryTarget> scenarioTargets(SyntaxTree tree,
                                                      @Nullable Feature feature,
                                                      @Nullable Rule rule,
                                                      SyntaxNode scenarioNode) {

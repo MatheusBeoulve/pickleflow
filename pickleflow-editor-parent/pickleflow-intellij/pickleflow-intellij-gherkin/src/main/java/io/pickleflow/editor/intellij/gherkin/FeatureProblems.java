@@ -169,7 +169,7 @@ public final class FeatureProblems {
     /** Edits to the definition {@code stepType} is, so that it matches steps under any keyword. */
     private static List<IntentionAction> anyKeywordFixes(ExtendedGherkinLanguageService.ResolvedAnalysis analysis,
                                                          StepType stepType) {
-        PsiElement definition = analysis.stepResolver().apply(stepType.id());
+        PsiElement definition = analysis.glue().stepResolver().apply(stepType.id());
         if (definition == null) {
             return List.of();
         }

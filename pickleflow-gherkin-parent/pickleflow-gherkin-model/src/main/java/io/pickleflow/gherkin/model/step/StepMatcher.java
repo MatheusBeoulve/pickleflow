@@ -7,10 +7,13 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -326,11 +329,33 @@ public final class StepMatcher {
     private static final StepMatcher EMPTY = new StepMatcher(List.of(), ValueSyntax.DEFAULT);
 
     private final List<CompiledStep> compiled;
+    private final Map<StepType, CompiledStep> byStep;
     private final ValueSyntax valueSyntax;
 
     private StepMatcher(List<CompiledStep> compiled, ValueSyntax valueSyntax) {
         this.compiled = compiled;
+        Map<StepType, CompiledStep> byStep = new HashMap<>(compiled.size() * 2);
+        for (CompiledStep step : compiled) {
+            byStep.putIfAbsent(step.stepType(), step);
+        }
+        this.byStep = Map.copyOf(byStep);
         this.valueSyntax = valueSyntax;
+    }
+
+    /**
+     * Returns the parameter type each capture of one of this matcher's step definitions takes, in order, as compiled
+     * once with the matcher: what {@link #captures(StepType, List)} gives, without compiling the pattern again.
+     *
+     * @param stepType one of the step definitions this matcher was made of
+     * @return the placeholder, or {@code ""}, of each capture, in order; empty when it is none of this matcher's, or its
+     *         pattern cannot compile
+     */
+    public Optional<List<String>> captures(StepType stepType) {
+        CompiledStep step = byStep.get(Objects.requireNonNull(stepType, "stepType"));
+        if (step == null || step.problem() != null) {
+            return Optional.empty();
+        }
+        return Optional.of(step.captures().stream().map(Capture::parameterType).toList());
     }
 
     /**
