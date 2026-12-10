@@ -1,8 +1,6 @@
 package io.pickleflow.editor.intellij.gherkin;
 
 import com.intellij.ide.structureView.StructureViewBuilder;
-import com.intellij.lang.documentation.ide.IdeDocumentationTargetProvider;
-import com.intellij.lang.documentation.psi.PsiElementDocumentationTarget;
 import com.intellij.ide.structureView.StructureViewTreeElement;
 import com.intellij.ide.structureView.TreeBasedStructureViewBuilder;
 import com.intellij.ide.util.treeView.smartTree.TreeElement;
@@ -10,8 +8,6 @@ import com.intellij.navigation.ItemPresentation;
 import com.intellij.openapi.editor.Inlay;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.ModificationTracker;
-import com.intellij.platform.backend.documentation.DocumentationTarget;
-import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.testFramework.ExtensionTestUtil;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
@@ -116,22 +112,25 @@ public class ExtendedGherkinInheritedTagsIntegrationTest extends BasePlatformTes
         myFixture.configureByText("store.feature", STORE);
         int keyword = myFixture.getEditor().getDocument().getText().indexOf("Scenario: One");
 
-        assertEquals(docAt("One"), plain(doc(keyword)));
+        assertEquals(docAt("One"), HoverDocs.at(myFixture, keyword).text());
     }
 
     public void testCtrlHoverSaysWhatTheScenarioInherits() {
         myFixture.configureByText("store.feature", STORE);
 
-        PsiElementDocumentationTarget target = target(offsetOf("One"));
-        assertNotNull("the IDE finds something to document on a scenario's name", target);
-        assertEquals("Scenario: One — inherits @smoke @cart", target.computeDocumentationHint());
+        assertEquals("Scenario: One — inherits @smoke @cart", HoverDocs.at(myFixture, offsetOf("One")).hint());
     }
 
     public void testTheDocumentationSaysWhereTheScenarioIs() {
         myFixture.configureByText("store.feature", STORE);
 
-        assertTrue(docAt("One"), docAt("One").startsWith("Scenario: One\nFeature 'Store' › Rule 'Cart'\n"));
-        assertTrue(docAt("Before any rule"), docAt("Before any rule").startsWith("Scenario: Before any rule\nFeature 'Store'\n"));
+        assertTrue(docAt("One"), docAt("One").startsWith("Scenario: One\n"));
+        assertTrue("its location line ends it, as in Java's documentation: " + docAt("One"),
+                docAt("One").endsWith("\nFeature: Store › Rule: Cart store.feature\n"));
+        assertTrue(docAt("Before any rule"), docAt("Before any rule").endsWith("\nFeature: Store store.feature\n"));
+        List<String> links = HoverDocs.at(myFixture, offsetOf("One")).links();
+        assertEquals("the location line links to each header", List.of("Feature: Store", "Rule: Cart"),
+                links.subList(links.size() - 2, links.size()));
     }
 
     public void testAScenarioWithNoTagsIsDocumentedToo() {
@@ -157,7 +156,8 @@ public class ExtendedGherkinInheritedTagsIntegrationTest extends BasePlatformTes
                     Given a step
                 """);
 
-        assertTrue(docAt("Pay"), docAt("Pay").contains("\nA customer pays for what is in the cart,\nby card.\n"));
+        assertTrue("a description reads as a paragraph: " + docAt("Pay"),
+                docAt("Pay").contains("\nA customer pays for what is in the cart, by card.\n"));
     }
 
     public void testTheDocumentationListsTheBackgroundStepsThatRunFirst() {
@@ -226,32 +226,7 @@ public class ExtendedGherkinInheritedTagsIntegrationTest extends BasePlatformTes
 
     /** The documentation of a scenario as its popup reads: its text, a line for each line or section header. */
     private String docAt(String scenarioName) {
-        String doc = doc(offsetOf(scenarioName));
-        assertNotNull("documentation for " + scenarioName, doc);
-        return plain(doc);
-    }
-
-    /**
-     * The documentation at {@code offset} as the IDE gets it: the target it finds there, titled as its popup is, and
-     * that target's documentation; or {@code null} when it finds none.
-     */
-    private String doc(int offset) {
-        PsiElementDocumentationTarget target = target(offset);
-        if (target == null) {
-            return null;
-        }
-        assertFalse("the popup has a title", target.computePresentation().getPresentableText().isBlank());
-        return new ExtendedGherkinDocumentationProvider().generateDoc(target.getTargetElement(), leafAt(offset));
-    }
-
-    private PsiElementDocumentationTarget target(int offset) {
-        List<? extends DocumentationTarget> targets = IdeDocumentationTargetProvider.getInstance(getProject())
-                .documentationTargets(myFixture.getEditor(), myFixture.getFile(), offset);
-        if (targets.isEmpty()) {
-            return null;
-        }
-        assertEquals(1, targets.size());
-        return assertInstanceOf(targets.get(0), PsiElementDocumentationTarget.class);
+        return HoverDocs.at(myFixture, offsetOf(scenarioName)).text();
     }
 
     private int offsetOf(String scenarioName) {
@@ -259,19 +234,6 @@ public class ExtendedGherkinInheritedTagsIntegrationTest extends BasePlatformTes
         int at = text.indexOf(": " + scenarioName);
         assertTrue(scenarioName, at >= 0);
         return at + 2;
-    }
-
-    private PsiElement leafAt(int offset) {
-        PsiElement leaf = myFixture.getFile().findElementAt(offset);
-        assertNotNull(leaf);
-        return leaf;
-    }
-
-    private static String plain(String html) {
-        String text = html.replaceAll("(?i)<br/?>|</(div|p|td|tr)>", "\n").replaceAll("<[^>]+>", "")
-                .replace("&#39;", "'").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">")
-                .replace("&quot;", "\"").replace("&amp;", "&");
-        return text.replaceAll("[ \t]*\n[ \t]*", "\n").replaceAll("\n{2,}", "\n").strip() + "\n";
     }
 
     private static TreeElement structureRoot(PsiFile file) {

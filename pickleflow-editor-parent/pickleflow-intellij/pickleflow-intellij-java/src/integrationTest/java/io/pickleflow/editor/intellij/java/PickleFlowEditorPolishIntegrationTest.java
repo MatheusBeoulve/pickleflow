@@ -8,10 +8,8 @@ import com.intellij.codeInsight.navigation.NavigationGutterIconRenderer;
 import com.intellij.icons.AllIcons;
 import com.intellij.lang.java.JavaLanguage;
 import com.intellij.psi.PsiClass;
-import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
-import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocumentationProvider;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinIcons;
@@ -169,13 +167,9 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
                       | book |
                       | pen  |
                 """);
-        PsiElement column = feature.findElementAt(feature.getText().indexOf("| item") + 2);
-        assertNotNull(column);
+        String doc = HoverDocs.at(myFixture, feature.getText().indexOf("| item") + 2).text();
 
-        String doc = new ExtendedGherkinDocumentationProvider().generateDoc(column, column);
-
-        assertNotNull(doc);
-        assertTrue(doc, doc.contains("Examples column") && doc.contains("book") && doc.contains("pen"));
+        assertTrue(doc, doc.contains("Examples column") && doc.contains("Values:\nbook, pen\n"));
     }
 
     public void testAScenariosHoverListsTheHooksWrappingIt() {
@@ -190,23 +184,18 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
                     public void timed() {}
                 }
                 """);
-        PsiFile feature = myFixture.configureByText("shop.feature", """
+        myFixture.configureByText("shop.feature", """
                 Feature: Shop
                   @db
                   Scen<caret>ario: Pay
                     Given ok
                 """);
-        ExtendedGherkinDocumentationProvider docs = new ExtendedGherkinDocumentationProvider();
-        int offset = myFixture.getCaretOffset();
-        PsiElement header = docs.getCustomDocumentationElement(myFixture.getEditor(), feature,
-                feature.findElementAt(offset), offset);
-        assertNotNull(header);
 
-        String doc = docs.generateDoc(header, feature.findElementAt(offset));
+        HoverDocs hover = HoverDocs.at(myFixture, myFixture.getCaretOffset());
 
-        assertNotNull(doc);
-        assertTrue(doc, doc.contains("Wrapped by:"));
-        assertTrue("outermost first: " + doc, doc.indexOf("Hooks.timed") < doc.indexOf("Hooks.inTransaction"));
+        assertTrue(hover.text(), hover.text().contains("Wrapped by:\nHooks.timed\nHooks.inTransaction\n"));
+        assertEquals("a hook leads to its method's documentation", "timed()",
+                hover.follow("Hooks.timed").title());
     }
 
     // ---- what hooks wrap, worked out once ----

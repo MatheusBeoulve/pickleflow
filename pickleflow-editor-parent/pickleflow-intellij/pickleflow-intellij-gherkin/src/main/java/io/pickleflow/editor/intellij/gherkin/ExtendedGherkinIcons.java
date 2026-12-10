@@ -22,16 +22,31 @@ public final class ExtendedGherkinIcons {
 
     /**
      * @param kind the kind of an outlined node, such as a Scenario or a tag
-     * @return its icon in the Structure tool window and in Go to Symbol
+     * @return its icon in the Structure tool window, in Go to Symbol and in documentation
      */
     public static Icon of(NodeKind kind) {
+        return node(kind).icon();
+    }
+
+    /**
+     * @param kind the kind of an outlined node
+     * @return its icon as documentation names it: the same icon as {@link #of}, by its path in {@link AllIcons}
+     */
+    public static String documentationId(NodeKind kind) {
+        return node(kind).id();
+    }
+
+    /** An icon, with its path in {@link AllIcons}, by which documentation HTML names it. */
+    private record NodeIcon(String id, Icon icon) {}
+
+    private static NodeIcon node(NodeKind kind) {
         return switch (kind) {
-            case FEATURE -> AllIcons.Nodes.Module;
-            case RULE -> AllIcons.Nodes.Package;
-            case BACKGROUND -> AllIcons.Nodes.ConfigFolder;
-            case SCENARIO -> AllIcons.Nodes.Method;
-            case EXAMPLES -> AllIcons.Nodes.DataTables;
-            default -> AllIcons.Nodes.Annotationtype;
+            case FEATURE -> new NodeIcon("AllIcons.Nodes.Module", AllIcons.Nodes.Module);
+            case RULE -> new NodeIcon("AllIcons.Nodes.Package", AllIcons.Nodes.Package);
+            case BACKGROUND -> new NodeIcon("AllIcons.Nodes.ConfigFolder", AllIcons.Nodes.ConfigFolder);
+            case SCENARIO -> new NodeIcon("AllIcons.Nodes.Method", AllIcons.Nodes.Method);
+            case EXAMPLES -> new NodeIcon("AllIcons.Nodes.DataTables", AllIcons.Nodes.DataTables);
+            default -> new NodeIcon("AllIcons.Nodes.Annotationtype", AllIcons.Nodes.Annotationtype);
         };
     }
 }

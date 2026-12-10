@@ -5,15 +5,12 @@ import com.intellij.codeInsight.daemon.GutterMark;
 import com.intellij.codeInsight.daemon.LineMarkerInfo;
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.lang.annotation.HighlightSeverity;
-import com.intellij.navigation.NavigationItem;
 import com.intellij.psi.PsiClass;
-import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.search.searches.ReferencesSearch;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
-import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocumentationProvider;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.gherkin.syntax.StepSnippets;
 
@@ -172,16 +169,10 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
         assertTrue(myFixture.getEditor().getDocument().getText().contains("Given I add AAA-1111 to the cart"));
         assertTrue(myFixture.doHighlighting(HighlightSeverity.WARNING).isEmpty());
 
-        int value = myFixture.getFile().getText().indexOf("AAA-1111") + 2;
-        PsiElement leaf = myFixture.getFile().findElementAt(value);
-        ExtendedGherkinDocumentationProvider docs = new ExtendedGherkinDocumentationProvider();
-        PsiElement part = docs.getCustomDocumentationElement(myFixture.getEditor(), myFixture.getFile(), leaf, value);
-        assertNotNull("the value under the caret has documentation of its own", part);
-        assertEquals("the documentation popup titles the value by its text", "AAA-1111",
-                ((NavigationItem) part).getPresentation().getPresentableText());
-        String doc = docs.generateDoc(part, leaf);
-        assertNotNull(doc);
-        assertTrue(doc, doc.contains("a stock keeping unit") && doc.contains("Matches [A-Z]{3}-\\d{4}"));
+        HoverDocs value = HoverDocs.at(myFixture, myFixture.getFile().getText().indexOf("AAA-1111") + 2);
+        assertEquals("the documentation popup titles the value by its text", "AAA-1111", value.title());
+        assertTrue(value.text(), value.text().contains("a stock keeping unit")
+                && value.text().contains("Matches:\n[A-Z]{3}-\\d{4}\n"));
     }
 
     public void testAParameterTypesExampleIsCheckedAndShownToTheFeature() {

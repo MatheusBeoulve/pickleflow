@@ -27,7 +27,6 @@ import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.PsiTestUtil;
 import com.intellij.testFramework.fixtures.DefaultLightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
-import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocumentationProvider;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFoldingBuilder;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinStructureViewFactory;
@@ -168,8 +167,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
         ExtendedGherkinStepElement extendedStep =
                 PsiTreeUtil.findChildOfType(extended.file(), ExtendedGherkinStepElement.class);
         assertThat(extendedStep).isNotNull();
-        String hoverDoc = new ExtendedGherkinDocumentationProvider().generateDoc(extendedStep, extendedStep);
-        assertThat(hoverDoc).isNotNull().contains("Stocks an item");
+        assertThat(HoverDocs.at(myFixture, extendedStep.getTextOffset() + 1).text()).contains("Stocks an item");
 
         OpenedFixture caseInsensitive = openFixture("passing/case-insensitive-keywords.feature");
         assertPassing(caseInsensitive);

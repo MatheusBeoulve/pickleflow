@@ -12,7 +12,6 @@ import com.intellij.openapi.roots.ModuleRootModificationUtil;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiDocumentManager;
-import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.testFramework.PsiTestUtil;
 import com.intellij.testFramework.UsefulTestCase;
@@ -23,7 +22,6 @@ import com.intellij.testFramework.fixtures.JavaCodeInsightTestFixture;
 import com.intellij.testFramework.fixtures.JavaTestFixtureFactory;
 import com.intellij.testFramework.fixtures.TestFixtureBuilder;
 import com.intellij.util.ui.NamedColorUtil;
-import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocumentationProvider;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.gherkin.model.step.StepType;
 import org.jetbrains.jps.model.java.JavaResourceRootType;
@@ -261,8 +259,7 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
     public void testHoverExplainsWhyAStepDoesNotReach() {
         PsiFile feature = configure("app/features/other/other.feature");
         int offset = feature.getText().indexOf("the shop opens");
-        PsiElement element = feature.findElementAt(offset);
-        String doc = new ExtendedGherkinDocumentationProvider().generateDoc(element, element);
+        String doc = HoverDocs.at(fixture, offset).text();
         assertThat(doc).contains("the shop opens")
                 .contains("This definition does not reach this feature: ShopSteps.open is PACKAGE glue in package "
                         + "shop");

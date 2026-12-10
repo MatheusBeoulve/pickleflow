@@ -47,9 +47,12 @@
         <lang.psiStructureViewFactory
                 language="ExtendedGherkin"
                 implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinStructureViewFactory"/>
-        <lang.documentationProvider
-                language="ExtendedGherkin"
-                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocumentationProvider"/>
+        <platform.backend.documentation.targetProvider
+                implementation="io.pickleflow.editor.intellij.gherkin.FeatureDocTargetProvider"/>
+        <platform.backend.documentation.psiTargetProvider
+                implementation="io.pickleflow.editor.intellij.gherkin.FeatureDocTargetProvider"/>
+        <platform.backend.documentation.linkHandler
+                implementation="io.pickleflow.editor.intellij.gherkin.FeatureDocLinks"/>
         <completion.contributor
                 language="ExtendedGherkin"
                 implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinCompletionContributor"/>
