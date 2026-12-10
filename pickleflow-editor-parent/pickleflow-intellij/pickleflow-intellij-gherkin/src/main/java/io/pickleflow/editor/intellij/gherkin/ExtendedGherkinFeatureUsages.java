@@ -3,6 +3,7 @@ package io.pickleflow.editor.intellij.gherkin;
 import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.ModificationTracker;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
@@ -16,11 +17,14 @@ import com.intellij.psi.search.PsiSearchHelper;
 import com.intellij.psi.search.UsageSearchContext;
 import com.intellij.psi.util.CachedValueProvider;
 import com.intellij.psi.util.CachedValuesManager;
+import com.intellij.psi.util.PsiModificationTracker;
 import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.util.Processor;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinFeatureUsages;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinUse;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinWrapped;
+import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinCellElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinPsi;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinReferenceLeaf;
@@ -28,6 +32,7 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -73,6 +78,47 @@ public final class ExtendedGherkinFeatureUsages implements GherkinFeatureUsages 
             }
             return true;
         });
+    }
+
+    @Override
+    public boolean processUses(@NotNull PsiElement target,
+                               @NotNull GlobalSearchScope scope,
+                               @NotNull Collection<String> words,
+                               @NotNull Processor<? super GherkinUse> processor) {
+        // an element is one use, however many of its references lead to the target
+        Set<PsiElement> used = new HashSet<>();
+        return processReferences(target, scope, words, reference -> {
+            PsiElement element = reference.getElement();
+            GherkinUse.Part part = partOf(element);
+            return part == null || !used.add(element) || processor.process(new GherkinUse(element, part));
+        });
+    }
+
+    /** @return which part of a feature {@code element} is, of those referring to glue; {@code null} for none */
+    private static GherkinUse.@Nullable Part partOf(PsiElement element) {
+        if (element instanceof ExtendedGherkinStepElement) {
+            return GherkinUse.Part.STEP;
+        }
+        if (element instanceof ExtendedGherkinTagElement) {
+            return GherkinUse.Part.TAG;
+        }
+        return element instanceof ExtendedGherkinCellElement ? GherkinUse.Part.EXAMPLES_VALUE : null;
+    }
+
+    @Override
+    public @NotNull ModificationTracker modificationTracker() {
+        // a feature's own edits, its creation and deletion, and the changes of files whose tree is not loaded, which
+        // count for every language; then what every analysis reads besides its file
+        ModificationTracker features = PsiModificationTracker.getInstance(project)
+                .forLanguage(ExtendedGherkinLanguage.INSTANCE);
+        ExtendedGherkinLanguageService service = ExtendedGherkinLanguageService.getInstance(project);
+        return () -> {
+            long count = features.getModificationCount();
+            for (ModificationTracker input : service.analysisInputs()) {
+                count += input.getModificationCount();
+            }
+            return count;
+        };
     }
 
     @Override

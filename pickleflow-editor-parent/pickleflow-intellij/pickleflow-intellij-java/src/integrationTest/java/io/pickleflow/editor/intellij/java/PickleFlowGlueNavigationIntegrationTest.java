@@ -178,7 +178,8 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 List.of("cart.feature:Given I add 2 of ABC-1234 to the cart",
                         "cart.feature:When I swap XYZ-9876 for DEF-0001"),
                 gutterTargetsAtCaret());
-        assertEquals("3 feature values", new JavaGlueCodeVisionProvider().getHint(sku, myFixture.getFile()));
+        assertEquals("the count is of the rows: a step holding two values is one use",
+                "2 feature steps", new JavaGlueCodeVisionProvider.Converters().getHint(sku, myFixture.getFile()));
     }
 
     public void testAParameterTypeIsUnusedOnlyWhenNoFeatureValueNorOutlineStepUsesIt() {
@@ -713,7 +714,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 }
                 """);
         PsiClass hooks = ((PsiJavaFile) myFixture.getFile()).getClasses()[0];
-        JavaGlueCodeVisionProvider vision = new JavaGlueCodeVisionProvider();
+        JavaGlueCodeVisionProvider vision = new JavaGlueCodeVisionProvider.Hooks();
 
         List<PsiElement> wrapped = new ArrayList<>();
         for (GutterMark gutter : myFixture.findGuttersAtCaret()) {
@@ -769,7 +770,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 """);
 
         assertEquals(List.of("retry.feature:@Retry", "retry.feature:@Retry"), gutterTargetsAtCaret());
-        assertEquals("2 feature tags", new JavaGlueCodeVisionProvider().getHint(
+        assertEquals("2 feature tags", new JavaGlueCodeVisionProvider.Tags().getHint(
                 ((PsiJavaFile) myFixture.getFile()).getClasses()[0], myFixture.getFile()));
     }
 

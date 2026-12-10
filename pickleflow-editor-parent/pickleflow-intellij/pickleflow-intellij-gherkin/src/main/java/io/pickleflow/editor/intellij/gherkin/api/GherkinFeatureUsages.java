@@ -1,5 +1,6 @@
 package io.pickleflow.editor.intellij.gherkin.api;
 
+import com.intellij.openapi.util.ModificationTracker;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiReference;
@@ -45,6 +46,30 @@ public interface GherkinFeatureUsages {
                               @NotNull GlobalSearchScope scope,
                               @NotNull Collection<String> words,
                               @NotNull Processor<? super PsiReference> processor);
+
+    /**
+     * Passes each element of the feature files in {@code scope} that refers to {@code target} to {@code processor},
+     * once however many of its parts refer to it, with which part of a feature it is: what a person reads as one use
+     * of {@code target}. As {@link #processReferences}, it looks only in the files holding one of {@code words}, in file
+     * order, one file per read action. Requires smart mode.
+     *
+     * @param target    a glue declaration, such as a step definition method or a {@code @Meta} type
+     * @param scope     the feature files to look in; library files are not looked in
+     * @param words     words, one of which every feature referring to {@code target} holds; none to look in every file
+     * @param processor what to pass the uses to; returning {@code false} stops
+     * @return {@code false} if {@code processor} stopped, {@code true} otherwise
+     */
+    boolean processUses(@NotNull PsiElement target,
+                        @NotNull GlobalSearchScope scope,
+                        @NotNull Collection<String> words,
+                        @NotNull Processor<? super GherkinUse> processor);
+
+    /**
+     * @return a tracker that changes whenever what this service passes may change: a feature file is edited, added or
+     *         removed, the glue changes, or a setting the features are analyzed with does; a value worked out from the
+     *         feature files' uses of glue can be kept until it changes
+     */
+    @NotNull ModificationTracker modificationTracker();
 
     /**
      * Passes each feature, rule and scenario of the feature files of {@code scope} that {@code hook} wraps when it

@@ -5,6 +5,7 @@ import com.intellij.openapi.Disposable;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.project.ProjectUtil;
+import com.intellij.openapi.util.ModificationTracker;
 import com.intellij.openapi.util.SimpleModificationTracker;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.LocalFileSystem;
@@ -206,11 +207,21 @@ public final class ExtendedGherkinLanguageService implements Disposable {
     Object @NotNull [] analysisDependencies(@NotNull PsiFile file) {
         List<Object> dependencies = new ArrayList<>();
         dependencies.add(file);
-        dependencies.add(inputs);
-        for (GherkinGlueContributor contributor : GherkinGlueContributor.EP_NAME.getExtensionList()) {
-            dependencies.add(contributor.modificationTracker(project));
-        }
+        dependencies.addAll(analysisInputs());
         return dependencies.toArray();
+    }
+
+    /**
+     * @return what every feature file's analysis depends on besides the file itself: the inputs this service owns
+     *         (contributors, tag policy) and each contributor's glue
+     */
+    @NotNull List<ModificationTracker> analysisInputs() {
+        List<ModificationTracker> trackers = new ArrayList<>();
+        trackers.add(inputs);
+        for (GherkinGlueContributor contributor : GherkinGlueContributor.EP_NAME.getExtensionList()) {
+            trackers.add(contributor.modificationTracker(project));
+        }
+        return trackers;
     }
 
     /**

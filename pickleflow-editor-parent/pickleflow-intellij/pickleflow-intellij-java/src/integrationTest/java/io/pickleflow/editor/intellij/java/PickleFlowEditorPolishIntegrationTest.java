@@ -99,7 +99,7 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
         }
         assertEquals(List.of(
                 "Feature steps of a step definition",
-                "Feature values, tables and DocStrings of a converter",
+                "Feature values of a parameter type or converter",
                 "Feature tags of a tag type or policy",
                 "Features, rules and scenarios a hook wraps"), names);
     }
@@ -131,8 +131,8 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
         myFixture.getEditor().getCaretModel().moveToOffset(
                 myFixture.getEditor().getDocument().getText().indexOf("sku(String") + 1);
         LineMarkerInfo<?> converter = markerAtCaret();
-        assertEquals("2 feature steps converted", converter.getLineMarkerTooltip());
-        assertEquals("Feature Steps Converted by sku", popupTitle(converter));
+        assertEquals("2 feature steps", converter.getLineMarkerTooltip());
+        assertEquals("Feature Values Converted by sku", popupTitle(converter));
     }
 
     public void testAHookGutterInAFeatureLooksLikeAHook() {

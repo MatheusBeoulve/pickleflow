@@ -15,6 +15,7 @@ import com.intellij.psi.util.InheritanceUtil;
 import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.util.Processor;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinFeatureUsages;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinUse;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinWrapped;
 import io.pickleflow.gherkin.model.step.StepType;
 import org.jetbrains.annotations.NotNull;
@@ -53,6 +54,19 @@ final class JavaGlueUsages {
         Collection<String> words = ReadAction.compute(() -> target.isValid() ? words(target) : List.<String>of());
         return target.getProject().getService(GherkinFeatureUsages.class)
                 .processReferences(target, scope, words, processor);
+    }
+
+    /**
+     * Passes each element of the project's feature files that refers to {@code target} to {@code processor}, once
+     * however many of its parts do, with which part of a feature it is.
+     *
+     * @return {@code false} if {@code processor} stopped, {@code true} otherwise
+     */
+    static boolean processUses(@NotNull PsiElement target, @NotNull GlobalSearchScope scope,
+                               @NotNull Processor<? super GherkinUse> processor) {
+        Collection<String> words = ReadAction.compute(() -> target.isValid() ? words(target) : List.<String>of());
+        return target.getProject().getService(GherkinFeatureUsages.class)
+                .processUses(target, scope, words, processor);
     }
 
     /**

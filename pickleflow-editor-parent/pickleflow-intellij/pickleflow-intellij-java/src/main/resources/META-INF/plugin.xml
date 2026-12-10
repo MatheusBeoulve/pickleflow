@@ -33,7 +33,21 @@
                 language="JAVA"
                 implementationClass="io.pickleflow.editor.intellij.java.JavaGlueLineMarkerProvider$Hooks"/>
         <codeInsight.daemonBoundCodeVisionProvider
-                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider"/>
+                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Steps"/>
+        <codeInsight.daemonBoundCodeVisionProvider
+                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Converters"/>
+        <codeInsight.daemonBoundCodeVisionProvider
+                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Tags"/>
+        <codeInsight.daemonBoundCodeVisionProvider
+                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Hooks"/>
+        <config.codeVisionGroupSettingProvider
+                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Group$Steps"/>
+        <config.codeVisionGroupSettingProvider
+                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Group$Converters"/>
+        <config.codeVisionGroupSettingProvider
+                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Group$Tags"/>
+        <config.codeVisionGroupSettingProvider
+                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Group$Hooks"/>
         <localInspection language="JAVA" shortName="PickleFlowUnusedStepDefinition"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.unused.step.definition"

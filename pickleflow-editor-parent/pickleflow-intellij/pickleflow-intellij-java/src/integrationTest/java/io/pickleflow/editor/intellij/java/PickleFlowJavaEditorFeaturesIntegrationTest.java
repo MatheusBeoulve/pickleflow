@@ -1,14 +1,11 @@
 package io.pickleflow.editor.intellij.java;
 
 import com.intellij.codeInsight.daemon.impl.HighlightInfo;
-import com.intellij.codeInsight.daemon.GutterIconNavigationHandler;
 import com.intellij.codeInsight.daemon.GutterMark;
 import com.intellij.codeInsight.daemon.LineMarkerInfo;
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.lang.annotation.HighlightSeverity;
 import com.intellij.navigation.NavigationItem;
-import com.intellij.openapi.ui.popup.JBPopup;
-import com.intellij.openapi.util.Disposer;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
@@ -16,21 +13,10 @@ import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.search.searches.ReferencesSearch;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
-import com.intellij.ui.SimpleColoredComponent;
-import com.intellij.ui.UiInterceptors;
-import com.intellij.util.ui.UIUtil;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinDocumentationProvider;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.gherkin.syntax.StepSnippets;
-import org.jetbrains.annotations.NotNull;
 
-import javax.swing.JComponent;
-import javax.swing.JLabel;
-import javax.swing.JList;
-import java.awt.Component;
-import java.awt.Container;
-import java.awt.event.MouseEvent;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
@@ -354,74 +340,14 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 "@Smoke (Boot › Cold start · boot.feature) | light_idea_test_case"), rows);
     }
 
-    /**
-     * Clicks the caret's gutter icon as the IDE does, intercepts the target popup the platform opens, and returns
-     * each row as the popup's own cell renderer draws it: every text fragment of the row, joined by {@code " | "}.
-     */
+    /** Clicks the caret's gutter icon as the IDE does, and reads the target popup it opens. */
     private List<String> gutterPopupRows() {
         List<GutterMark> gutters = myFixture.findGuttersAtCaret();
-        LineMarkerInfo<?> info = gutters.stream()
+        GutterMark gutter = gutters.stream()
                 .filter(LineMarkerInfo.LineMarkerGutterIconRenderer.class::isInstance)
-                .map(g -> ((LineMarkerInfo.LineMarkerGutterIconRenderer<?>) g).getLineMarkerInfo())
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("No line marker gutter at caret: " + gutters));
-
-        List<JBPopup> shown = new ArrayList<>();
-        UiInterceptors.register(new UiInterceptors.UiInterceptor<>(JBPopup.class) {
-            @Override
-            protected void doIntercept(@NotNull JBPopup popup) {
-                shown.add(popup);
-            }
-        });
-        JComponent editor = myFixture.getEditor().getContentComponent();
-        MouseEvent click = new MouseEvent(editor, MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 0, 0, 1,
-                false, MouseEvent.BUTTON1);
-        @SuppressWarnings("unchecked")
-        GutterIconNavigationHandler<PsiElement> handler =
-                (GutterIconNavigationHandler<PsiElement>) info.getNavigationHandler();
-        assertNotNull("Gutter has no navigation handler", handler);
-        handler.navigate(click, info.getElement());
-        assertEquals("Expected the gutter click to open one target popup", 1, shown.size());
-
-        JBPopup popup = shown.get(0);
-        try {
-            @SuppressWarnings("unchecked") // UIUtil.findComponentOfType takes raw Class<JList>
-            JList<Object> list = UIUtil.findComponentOfType(popup.getContent(), JList.class);
-            assertNotNull("Target popup has no list", list);
-            List<String> rows = new ArrayList<>();
-            for (int i = 0; i < list.getModel().getSize(); i++) {
-                Component row = list.getCellRenderer().getListCellRendererComponent(
-                        list, list.getModel().getElementAt(i), i, false, false);
-                rows.add(String.join(" | ", visibleTexts(row)));
-            }
-            rows.sort(null);
-            return rows;
-        } finally {
-            Disposer.dispose(popup);
-        }
-    }
-
-    private static List<String> visibleTexts(Component component) {
-        List<String> texts = new ArrayList<>();
-        collectTexts(component, texts);
-        return texts;
-    }
-
-    private static void collectTexts(Component component, List<String> texts) {
-        String text = null;
-        if (component instanceof SimpleColoredComponent colored) {
-            text = colored.getCharSequence(false).toString();
-        } else if (component instanceof JLabel label) {
-            text = label.getText();
-        }
-        if (text != null && !text.isBlank()) {
-            texts.add(text.strip());
-        }
-        if (component instanceof Container container) {
-            for (Component child : container.getComponents()) {
-                collectTexts(child, texts);
-            }
-        }
+        return TargetPopups.ofGutter(gutter, myFixture.getEditor()).rows().stream().sorted().toList();
     }
 
     public void testJavaAnnotatorValidatesStepExpressionsAndWhereQueries() {
@@ -723,18 +649,20 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                     Given the cart is ready
                 """);
 
-        JavaGlueCodeVisionProvider provider = new JavaGlueCodeVisionProvider();
+        JavaGlueCodeVisionProvider steps = new JavaGlueCodeVisionProvider.Steps();
+        JavaGlueCodeVisionProvider tags = new JavaGlueCodeVisionProvider.Tags();
         PsiMethod ready = glue.findMethodsByName("ready", false)[0];
         PsiMethod emptied = glue.findMethodsByName("emptied", false)[0];
         PsiMethod helper = glue.findMethodsByName("helper", false)[0];
-        assertTrue(provider.acceptsFile(glue.getContainingFile()));
-        assertTrue(provider.acceptsElement(ready));
-        assertTrue(provider.acceptsElement(tag));
-        assertFalse(provider.acceptsElement(helper));
-        assertFalse(provider.acceptsElement(glue));
+        assertTrue(steps.acceptsFile(glue.getContainingFile()));
+        assertTrue(steps.acceptsElement(ready));
+        assertFalse("each kind is its own provider", steps.acceptsElement(tag));
+        assertTrue(tags.acceptsElement(tag));
+        assertFalse(steps.acceptsElement(helper));
+        assertFalse(steps.acceptsElement(glue));
 
-        assertEquals("2 feature steps", provider.getHint(ready, glue.getContainingFile()));
-        assertEquals("1 feature tag", provider.getHint(tag, tag.getContainingFile()));
-        assertNull(provider.getHint(emptied, glue.getContainingFile()));
+        assertEquals("2 feature steps", steps.getHint(ready, glue.getContainingFile()));
+        assertEquals("1 feature tag", tags.getHint(tag, tag.getContainingFile()));
+        assertNull(steps.getHint(emptied, glue.getContainingFile()));
     }
 }
