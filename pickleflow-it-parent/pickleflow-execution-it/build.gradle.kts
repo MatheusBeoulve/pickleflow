@@ -18,7 +18,7 @@ dependencies {
 
     testImplementation(project(":pickleflow-processor"))
     testAnnotationProcessor(project(":pickleflow-processor"))
-    testImplementation(project(":pickleflow-it-fixtures"))
+    testImplementation(project(":pickleflow-it-fixture-sources"))
     testImplementation(project(":pickleflow-gherkin-dialect-es"))
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))
 }

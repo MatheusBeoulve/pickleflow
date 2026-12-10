@@ -20,7 +20,11 @@ import io.pickleflow.runtime.DefaultEngine;
 import io.pickleflow.runtime.InterpolatingResolvers;
 import io.pickleflow.runtime.Launcher;
 import org.assertj.core.api.Assertions;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.extension.TestWatcher;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.tools.DiagnosticCollector;
@@ -31,14 +35,19 @@ import javax.tools.ToolProvider;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystemAlreadyExistsException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
@@ -47,9 +56,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 class SharedFixturesAlignmentTest {
 
@@ -91,8 +102,69 @@ class SharedFixturesAlignmentTest {
             "passing/conversions-and-disambiguation.feature"
     );
 
+    /** The visibility fixtures, which {@link VisibilityAlignmentTest} walks. */
+    private static final String FIXTURES_TESTED_ELSEWHERE = "visibility/";
+
+    /** The shared fixtures this class's tests read, relative to {@code fixtures/}. */
+    private static final Set<String> READ_FIXTURES = ConcurrentHashMap.newKeySet();
+
+    /** This class's tests that passed. */
+    private static final Set<String> PASSED_TESTS = ConcurrentHashMap.newKeySet();
+
+    @RegisterExtension
+    static final TestWatcher PASSED = new TestWatcher() {
+        @Override
+        public void testSuccessful(ExtensionContext context) {
+            PASSED_TESTS.add(context.getRequiredTestMethod().getName());
+        }
+    };
+
     @TempDir
     Path tempRoot;
+
+    /**
+     * Once every test of this class has passed, each shared fixture but those left to another suite was read by one:
+     * a fixture no test reads would pass unchecked. A run of some tests, or one where some failed, checks nothing.
+     */
+    @AfterAll
+    static void everySharedFixtureIsRead() throws IOException, URISyntaxException {
+        long tests = Arrays.stream(SharedFixturesAlignmentTest.class.getDeclaredMethods())
+                .filter(method -> method.isAnnotationPresent(Test.class))
+                .count();
+        if (PASSED_TESTS.size() < tests) {
+            return;
+        }
+        Path root = fixturesRoot();
+        try (Stream<Path> walk = Files.walk(root)) {
+            List<String> unread = walk.filter(Files::isRegularFile)
+                    .map(file -> root.relativize(file).toString().replace(File.separatorChar, '/'))
+                    .filter(fixture -> !fixture.startsWith(FIXTURES_TESTED_ELSEWHERE))
+                    .filter(fixture -> !READ_FIXTURES.contains(fixture))
+                    .sorted()
+                    .toList();
+            Assertions.assertThat(unread)
+                    .as("shared fixtures no test reads: give each its assertions, or leave it to another suite")
+                    .isEmpty();
+        }
+    }
+
+    /** The {@code fixtures/} directory, from the fixtures' jar or resources directory. */
+    private static Path fixturesRoot() throws IOException, URISyntaxException {
+        URL anchor = SharedFixturesAlignmentTest.class.getClassLoader()
+                .getResource("fixtures/features/passing/standard-gherkin.feature");
+        Assertions.assertThat(anchor).as("fixtures on the class path").isNotNull();
+        URI uri = anchor.toURI();
+        if ("jar".equals(uri.getScheme())) {
+            FileSystem jar;
+            try {
+                jar = FileSystems.newFileSystem(uri, Map.of());
+            } catch (FileSystemAlreadyExistsException e) {
+                jar = FileSystems.getFileSystem(uri);
+            }
+            return jar.getPath("/fixtures");
+        }
+        return Path.of(uri).getParent().getParent().getParent();
+    }
 
     @Test
     void passingSharedFixturesAlignAcrossSyntaxBytecodeProcessorAndRuntime() throws Exception {
@@ -549,6 +621,7 @@ class SharedFixturesAlignmentTest {
     }
 
     private static String readFixture(String relativePath) throws IOException {
+        READ_FIXTURES.add(relativePath);
         try (InputStream stream = SharedFixturesAlignmentTest.class.getClassLoader()
                 .getResourceAsStream("fixtures/" + relativePath)) {
             if (stream == null) {

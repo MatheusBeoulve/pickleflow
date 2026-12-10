@@ -23,7 +23,7 @@ val apiJars = configurations.create("apiJars") {
 
 sourceSets {
     create("integrationTest") {
-        resources.srcDir(project(":pickleflow-it-fixtures").file("src/main/resources"))
+        resources.srcDir(project(":pickleflow-it-fixture-sources").file("src/main/resources"))
         compileClasspath += sourceSets.main.get().output + configurations.testCompileClasspath.get()
         runtimeClasspath += sourceSets.main.get().output + configurations.testRuntimeClasspath.get()
     }

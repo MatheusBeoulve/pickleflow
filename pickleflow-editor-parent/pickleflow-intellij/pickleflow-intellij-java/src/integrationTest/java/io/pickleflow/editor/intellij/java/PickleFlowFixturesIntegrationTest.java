@@ -43,17 +43,27 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystemAlreadyExistsException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Headless IntelliJ IDEA integration tests exercising all shared real fixture files ({@code passing/},
  * {@code warnings/}, {@code failing/}, and uncompiled Java glue under {@code demo/}) from
- * {@code pickleflow-it-fixtures}.
+ * {@code pickleflow-it-fixture-sources}.
  */
 public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
 
@@ -78,6 +88,15 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
             "Arrange.java",
             "ShopGlue.java",
             "ConversionsGlue.java");
+
+    /**
+     * The shared fixtures this test leaves to other suites: the library glue, which takes a compiled library module,
+     * and the visibility fixtures, which {@link VisibilityAlignmentIntegrationTest} walks.
+     */
+    private static final List<String> FIXTURES_TESTED_ELSEWHERE = List.of("glue/sharedlib/", "visibility/");
+
+    /** The shared fixtures read so far, relative to {@code fixtures/}. */
+    private final Set<String> readFixtures = new TreeSet<>();
 
     private static final LightProjectDescriptor PROJECT_DESCRIPTOR = new DefaultLightProjectDescriptor() {
         @Override
@@ -121,7 +140,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
         return PROJECT_DESCRIPTOR;
     }
 
-    public void testAllRealSharedFixturesPassingWarningsAndFailing() throws IOException {
+    public void testAllRealSharedFixturesPassingWarningsAndFailing() throws IOException, URISyntaxException {
         for (String glueName : GLUE_FIXTURE_FILES) {
             String source = readResource("fixtures/glue/demo/" + glueName);
             myFixture.addFileToProject("demo/" + glueName, source);
@@ -410,6 +429,38 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
                 .contains("demo.Smoke")
                 .contains("dup.Smoke");
         assertPassing(openFixture("passing/standard-gherkin.feature"));
+
+        assertThat(unreadFixtures())
+                .as("shared fixtures this test never opens: give each its assertions, or leave it to another suite")
+                .isEmpty();
+    }
+
+    /** @return the shared fixtures, but those left to other suites, that this test has not read, relative to fixtures/ */
+    private List<String> unreadFixtures() throws IOException, URISyntaxException {
+        URL anchor = PickleFlowFixturesIntegrationTest.class.getClassLoader()
+                .getResource("fixtures/features/passing/standard-gherkin.feature");
+        assertThat(anchor).as("fixtures on the class path").isNotNull();
+        URI uri = anchor.toURI();
+        Path root;
+        if ("jar".equals(uri.getScheme())) {
+            FileSystem jar;
+            try {
+                jar = FileSystems.newFileSystem(uri, Map.of());
+            } catch (FileSystemAlreadyExistsException e) {
+                jar = FileSystems.getFileSystem(uri);
+            }
+            root = jar.getPath("/fixtures");
+        } else {
+            root = Path.of(uri).getParent().getParent().getParent();
+        }
+        try (Stream<Path> walk = Files.walk(root)) {
+            return walk.filter(Files::isRegularFile)
+                    .map(file -> root.relativize(file).toString().replace(File.separatorChar, '/'))
+                    .filter(fixture -> FIXTURES_TESTED_ELSEWHERE.stream().noneMatch(fixture::startsWith))
+                    .filter(fixture -> !readFixtures.contains(fixture))
+                    .sorted()
+                    .toList();
+        }
     }
 
     private OpenedFixture openFixture(String relative) throws IOException {
@@ -499,7 +550,10 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
         return null;
     }
 
-    private static String readResource(String resourcePath) throws IOException {
+    private String readResource(String resourcePath) throws IOException {
+        if (resourcePath.startsWith("fixtures/")) {
+            readFixtures.add(resourcePath.substring("fixtures/".length()));
+        }
         try (InputStream in = PickleFlowFixturesIntegrationTest.class.getClassLoader().getResourceAsStream(resourcePath)) {
             assertThat(in).as("missing classpath resource %s", resourcePath).isNotNull();
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);

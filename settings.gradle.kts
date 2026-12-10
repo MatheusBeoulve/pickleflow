@@ -48,5 +48,5 @@ includeAt("pickleflow-intellij-gherkin", "pickleflow-editor-parent/pickleflow-in
 includeAt("pickleflow-intellij-java", "pickleflow-editor-parent/pickleflow-intellij/pickleflow-intellij-java")
 
 // Integration tests
-includeAt("pickleflow-it-fixtures", "pickleflow-it-parent/pickleflow-it-fixtures")
+includeAt("pickleflow-it-fixture-sources", "pickleflow-it-parent/pickleflow-it-fixture-sources")
 includeAt("pickleflow-execution-it", "pickleflow-it-parent/pickleflow-execution-it")
