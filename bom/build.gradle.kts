@@ -35,6 +35,7 @@ dependencies {
         // Expression
         api(project(":pickleflow-expression-api"))
         api(project(":pickleflow-expression-spel"))
+        api(project(":pickleflow-expression-cel"))
 
         // Injection
         api(project(":pickleflow-injection-api"))
