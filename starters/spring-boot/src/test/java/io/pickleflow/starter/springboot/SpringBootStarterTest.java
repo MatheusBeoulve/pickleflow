@@ -12,11 +12,15 @@ import io.pickleflow.runner.core.ExpressionEngineProvider;
 import io.pickleflow.runner.core.ObjectContainerProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.convert.ApplicationConversionService;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Scope;
 import org.springframework.context.annotation.ScopedProxyMode;
+import org.springframework.core.convert.ConversionService;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ServiceLoader;
@@ -26,8 +30,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SpringBootStarterTest {
 
+    record Money(int cents) {}
+
     @SpringBootApplication
-    static class TestApplication {}
+    static class TestApplication {
+        @Bean
+        ConversionService conversionService() {
+            ApplicationConversionService service = new ApplicationConversionService();
+            service.addConverter(String.class, Money.class, source -> new Money(Integer.parseInt(source)));
+            return service;
+        }
+    }
 
     @Component
     @Scope(value = SpringObjectContainer.SCENARIO_SCOPE, proxyMode = ScopedProxyMode.TARGET_CLASS)
@@ -110,19 +123,47 @@ class SpringBootStarterTest {
         }, String.class);
         assertThat(greeting).contains("hello-pickleflow");
 
+        Optional<Money> converted = engine.evaluate("'425'", emptyContext(), Money.class);
+        assertThat(converted).contains(new Money(425));
+        Optional<Duration> duration = engine.evaluate("'PT15S'", emptyContext(), Duration.class);
+        assertThat(duration).contains(Duration.ofSeconds(15));
+
         try (Lifetime run = objects.open("run");
              Lifetime feature = run.open("feature")) {
             GreeterService greeter = run.getInstance(GreeterService.class);
             assertThat(greeter.greet("di")).isEqualTo("hello-di");
             assertThat(greeter.hasScenarioProxy()).isTrue();
+            assertThat(run.findInstance("greeter")).containsSame(greeter);
             int firstId;
             try (Lifetime scenario1 = feature.open("scenario")) {
-                firstId = scenario1.getInstance(ScenarioState.class).id();
+                ScenarioState state1 = scenario1.getInstance(ScenarioState.class);
+                firstId = state1.id();
+                assertThat(scenario1.findInstance("springBootStarterTest.ScenarioState")).containsSame(state1);
             }
             try (Lifetime scenario2 = feature.open("scenario")) {
-                int secondId = scenario2.getInstance(ScenarioState.class).id();
-                assertThat(secondId).isNotEqualTo(firstId);
+                ScenarioState state2 = scenario2.getInstance(ScenarioState.class);
+                assertThat(state2.id()).isNotEqualTo(firstId);
+                assertThat(scenario2.findInstance("springBootStarterTest.ScenarioState")).containsSame(state2);
             }
         }
+    }
+
+    private static ExpressionContext emptyContext() {
+        return new ExpressionContext() {
+            @Override
+            public Optional<Object> variable(String name) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<Object> bean(String name) {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean restricted() {
+                return false;
+            }
+        };
     }
 }

@@ -204,6 +204,70 @@ class PickleFlowRuntimeTest {
     }
 
     @Test
+    void exposesTypedConfigViewVariableInExpressionContext() {
+        List<String> captured = new CopyOnWriteArrayList<>();
+        Leaf step = new Leaf(
+                new Descriptor("s1", Descriptor.Kind.SCENARIO, "Config", "scenario", null, Location.UNKNOWN, List.of()),
+                List.of(), List.of(), List.of(),
+                lifetime -> captured.add(lifetime.getInstance(Resolver.class).text("#{config}")));
+        Container feature = new Container(
+                new Descriptor("f1", Descriptor.Kind.FEATURE, "Feature", "feature", null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(step));
+
+        Configuration config = new Configuration() {
+            @Override
+            public <T> Optional<T> get(String key, Class<T> clazz) {
+                if ("retries".equals(key) && clazz == Integer.class) {
+                    return Optional.of(clazz.cast(5));
+                }
+                if ("timeout".equals(key) && clazz == Long.class) {
+                    return Optional.of(clazz.cast(30L));
+                }
+                if ("dryRun".equals(key) && clazz == Boolean.class) {
+                    return Optional.of(clazz.cast(true));
+                }
+                if ("env".equals(key) && clazz == String.class) {
+                    return Optional.of(clazz.cast("prod"));
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public <T> List<T> getList(String key, Class<T> elementType) {
+                if ("tags".equals(key) && elementType == String.class) {
+                    return List.of(elementType.cast("smoke"), elementType.cast("fast"));
+                }
+                return List.of();
+            }
+        };
+        ExpressionEngine configInspector = new ExpressionEngine() {
+            @Override
+            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
+                PickleFlowRuntime.ConfigView view = (PickleFlowRuntime.ConfigView) context.variable("config")
+                        .orElseThrow();
+                String summary = view.string("env") + "|" + view.string("missing", "local") + "|"
+                        + view.integer("retries") + "|" + view.integer("missingInt", 3) + "|"
+                        + view.longValue("timeout") + "|" + view.longValue("missingLong", 10L) + "|"
+                        + view.bool("dryRun") + "|" + view.bool("missingBool", false) + "|"
+                        + view.list("tags");
+                return Optional.of(clazz.cast(summary));
+            }
+        };
+
+        Result result = PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
+                .discover(false)
+                .configuration(config)
+                .objects(new MapContainer())
+                .expressionEngine(configInspector)
+                .features(List.of(feature))
+                .build()
+                .run();
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(captured).containsExactly("prod|local|5|3|30|10|true|false|[smoke, fast]");
+    }
+
+    @Test
     void discoversAndOrdersObserverProvidersWithLifetimeAccess(@TempDir Path tempDir) throws Exception {
         Path services = tempDir.resolve("META-INF/services");
         Files.createDirectories(services);

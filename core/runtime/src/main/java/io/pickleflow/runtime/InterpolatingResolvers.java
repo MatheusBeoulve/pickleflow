@@ -2,12 +2,16 @@ package io.pickleflow.runtime;
 
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.gherkin.api.value.Interpolator;
+import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.ValueSyntax;
+import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.Resolver;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -53,7 +57,15 @@ public final class InterpolatingResolvers implements ResolverFactory {
      */
     @Override
     public Resolver resolver(List<Node> path) {
-        return resolver(path, null);
+        return resolver(path, null, null);
+    }
+
+    /**
+     * @throws io.pickleflow.expression.api.ExpressionException if the name of an element on the path does not resolve
+     */
+    @Override
+    public Resolver resolver(List<Node> path, @Nullable Resolver parent) {
+        return resolver(path, parent, null);
     }
 
     /**
@@ -61,7 +73,7 @@ public final class InterpolatingResolvers implements ResolverFactory {
      */
     @Override
     @SuppressWarnings("ReferenceEquality") // exact tree node and interpolator identity, not structural Node equality
-    public Resolver resolver(List<Node> path, @Nullable Resolver parent) {
+    public Resolver resolver(List<Node> path, @Nullable Resolver parent, @Nullable Lifetime lifetime) {
         ExpressionContext context = base;
         int start = 0;
         if (parent instanceof Bound bound && bound.interpolator == interpolator && bound.anchor != null) {
@@ -72,6 +84,9 @@ public final class InterpolatingResolvers implements ResolverFactory {
                     break;
                 }
             }
+        }
+        if (lifetime != null) {
+            context = bindLifetime(context, lifetime);
         }
         for (int i = start; i < path.size(); i++) {
             Node node = path.get(i);
@@ -84,7 +99,8 @@ public final class InterpolatingResolvers implements ResolverFactory {
             };
             if (variable != null) {
                 String name = interpolator.resolve(descriptor.name(), context);
-                context = bind(context, variable, Map.of("name", name, "id", descriptor.id()));
+                Map<String, Map<String, Object>> tags = tagMap(descriptor.tags());
+                context = bind(context, variable, Map.of("name", name, "id", descriptor.id(), "tags", tags));
             }
         }
         return new Bound(interpolator, context, path.isEmpty() ? null : path.get(path.size() - 1));
@@ -93,6 +109,37 @@ public final class InterpolatingResolvers implements ResolverFactory {
     @Override
     public ValueSyntax valueSyntax() {
         return interpolator.syntax();
+    }
+
+    private static Map<String, Map<String, Object>> tagMap(List<Tag> tags) {
+        if (tags.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Map<String, Object>> map = new LinkedHashMap<>();
+        for (Tag tag : tags) {
+            map.put(tag.nameWithoutPrefix(), tag.attributes());
+        }
+        return Collections.unmodifiableMap(map);
+    }
+
+    private static ExpressionContext bindLifetime(ExpressionContext parent, Lifetime lifetime) {
+        return new ExpressionContext() {
+            @Override
+            public Optional<Object> variable(String name) {
+                return parent.variable(name);
+            }
+
+            @Override
+            public Optional<Object> bean(String name) {
+                Optional<Object> local = lifetime.findInstance(name);
+                return local.isPresent() ? local : parent.bean(name);
+            }
+
+            @Override
+            public boolean restricted() {
+                return parent.restricted();
+            }
+        };
     }
 
     private static ExpressionContext bind(ExpressionContext parent, String variable, Object value) {

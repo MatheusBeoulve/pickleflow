@@ -4,8 +4,10 @@ import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.expression.api.ExpressionException;
 import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.value.DefaultInterpolator;
+import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Leaf;
@@ -22,7 +24,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -162,6 +166,122 @@ class InterpolatingResolversTest {
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(evaluations.get()).isEqualTo(1);
         assertThat(seen).containsExactly("Feature run-1", "Feature run-1");
+    }
+
+    @Test
+    void bindsFeatureRuleAndScenarioTagsInExpressions() {
+        Tag featureTag = Tag.of("payments");
+        Tag scenarioTag = Tag.of("Timeout", 30);
+        Node feature = new Leaf(new Descriptor("f1", Descriptor.Kind.FEATURE, "Checkout", null, null,
+                Location.UNKNOWN, List.of(featureTag)), List.of(), List.of(), List.of(), l -> { });
+        Node scenario = new Leaf(new Descriptor("s1", Descriptor.Kind.SCENARIO, "Pay", null, null,
+                Location.UNKNOWN, List.of(featureTag, scenarioTag)), List.of(), List.of(), List.of(), l -> { });
+
+        Resolver resolver = resolvers.resolver(List.of(feature, scenario));
+
+        assertThat(resolver.value("${scenario.tags}")).isEqualTo(Map.of(
+                "payments", Map.of(),
+                "Timeout", Map.of("value", 30)));
+        assertThat(resolver.value("#{#feature.tags}")).isEqualTo(Map.of("payments", Map.of()));
+    }
+
+    @Test
+    void engineResolvesScopedBeansViaLifetimeWhileCachingAncestorNames() {
+        AtomicInteger featureNameEvals = new AtomicInteger();
+        ExpressionEngine beanAndCounterEngine = new ExpressionEngine() {
+            @Override
+            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
+                String trimmed = expression.strip();
+                if (trimmed.equals("#next")) {
+                    return Optional.of(clazz.cast("feature-" + featureNameEvals.incrementAndGet()));
+                }
+                if (trimmed.startsWith("@")) {
+                    String beanName = trimmed.substring(1);
+                    return context.bean(beanName).map(clazz::cast);
+                }
+                return Optional.empty();
+            }
+        };
+        InterpolatingResolvers beanResolvers = new InterpolatingResolvers(
+                DefaultInterpolator.of(ValueSyntax.DEFAULT, beanAndCounterEngine), context(Map.of()));
+
+        Lifetime runLifetime = new ScopedBeanLifetime(null, Map.of("shared", "run-shared"));
+        List<String> seen = Collections.synchronizedList(new ArrayList<>());
+
+        Leaf step1 = new Leaf(descriptor("step-1", Descriptor.Kind.STEP, "Given step", null), List.of(),
+                List.of(), List.of(), lifetime -> {
+            Resolver r = lifetime.getInstance(Resolver.class);
+            seen.add(r.text("${feature.name}|#{@shared}|#{@scoped}"));
+        });
+        Leaf step2 = new Leaf(descriptor("step-2", Descriptor.Kind.STEP, "Given step", null), List.of(),
+                List.of(), List.of(), lifetime -> {
+            Resolver r = lifetime.getInstance(Resolver.class);
+            seen.add(r.text("${feature.name}|#{@shared}|#{@scoped}"));
+        });
+        Container s1 = new Container(descriptor("s1", Descriptor.Kind.SCENARIO, "One #{ @scoped }", "scenario"), 1,
+                OnChildFailure.STOP, List.of(), List.of(), List.of(), List.of(step1));
+        Container s2 = new Container(descriptor("s2", Descriptor.Kind.SCENARIO, "Two #{ @scoped }", "scenario"), 1,
+                OnChildFailure.STOP, List.of(), List.of(), List.of(), List.of(step2));
+        Container feature = new Container(descriptor("f1", Descriptor.Kind.FEATURE, "F #{#next}", "feature"), 1,
+                OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(s1, s2));
+
+        Result result = new DefaultEngine(beanResolvers, 1, Clock.systemUTC())
+                .run(feature, runLifetime, event -> { });
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(featureNameEvals.get()).isEqualTo(1);
+        assertThat(seen).containsExactly(
+                "F feature-1|run-shared|scenario-1",
+                "F feature-1|run-shared|scenario-2");
+    }
+
+    private static final class ScopedBeanLifetime implements Lifetime {
+        private final @Nullable ScopedBeanLifetime parent;
+        private final Map<String, Object> named;
+        private final Map<Class<?>, Object> instances = new ConcurrentHashMap<>();
+        private final AtomicInteger counter = new AtomicInteger();
+
+        private ScopedBeanLifetime(@Nullable ScopedBeanLifetime parent, Map<String, Object> named) {
+            this.parent = parent;
+            this.named = named;
+        }
+
+        @Override
+        public <T> T getInstance(Class<T> type) {
+            Object found = instances.get(type);
+            if (found != null) {
+                return type.cast(found);
+            }
+            if (parent != null) {
+                return parent.getInstance(type);
+            }
+            throw new NoSuchElementException(type.getName());
+        }
+
+        @Override
+        public Optional<Object> findInstance(String name) {
+            Object found = named.get(name);
+            if (found != null) {
+                return Optional.of(found);
+            }
+            return parent != null ? parent.findInstance(name) : Optional.empty();
+        }
+
+        @Override
+        public <T> void addInstance(Class<T> type, T instance) {
+            instances.put(type, instance);
+        }
+
+        @Override
+        public Lifetime open(String childScope) {
+            Map<String, Object> childNamed = "scenario".equals(childScope)
+                    ? Map.of("scoped", "scenario-" + counter.incrementAndGet())
+                    : Map.of();
+            return new ScopedBeanLifetime(this, childNamed);
+        }
+
+        @Override
+        public void close() { }
     }
 
     private static Node node(String id, Descriptor.Kind kind, String name) {

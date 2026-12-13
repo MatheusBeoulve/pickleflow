@@ -28,10 +28,18 @@ import org.springframework.expression.spel.support.DataBindingPropertyAccessor;
 import org.springframework.expression.spel.support.SimpleEvaluationContext;
 import org.springframework.expression.spel.support.StandardEvaluationContext;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.ServiceLoader;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
 
 /**
@@ -39,18 +47,49 @@ import java.util.function.Supplier;
  *
  * <p>Supports {@code #variable} lookups against {@link ExpressionContext#variable(String)}, {@code @bean} lookups
  * against {@link ExpressionContext#bean(String)} when unrestricted, {@link Map} property access (for example
- * {@code #scenario.name}), and safe evaluation via {@link SimpleEvaluationContext} when
- * {@link ExpressionContext#restricted()} is {@code true}.</p>
+ * {@code #scenario.name}), parsed-expression caching, custom {@link SpelCustomizer} extensions, and safe evaluation
+ * via {@link SimpleEvaluationContext} when {@link ExpressionContext#restricted()} is {@code true}.</p>
  */
 @ServiceProvider(ExpressionEngine.class)
 public final class SpelExpressionEngine implements ExpressionEngine {
 
+    /** Default maximum number of parsed SpEL expressions cached per engine instance. */
+    public static final int DEFAULT_CACHE_SIZE = 1024;
+
     private static final PropertyAccessor MAP_ACCESSOR = new MapPropertyAccessor();
 
     private final ExpressionParser parser = new SpelExpressionParser();
+    private final int cacheSize;
+    private final @Nullable ConcurrentMap<String, Expression> cache;
+    private final Map<String, Method> functions;
+    private final List<PropertyAccessor> propertyAccessors;
+    private final @Nullable TypeConverter typeConverter;
+    private final List<SpelCustomizer> customizers;
 
-    /** Creates a new SpEL expression engine. */
-    public SpelExpressionEngine() {}
+    /** Creates a new SpEL expression engine with default settings. */
+    public SpelExpressionEngine() {
+        this(builder());
+    }
+
+    private SpelExpressionEngine(Builder builder) {
+        this.cacheSize = builder.cacheSize;
+        this.cache = builder.cacheSize > 0 ? new ConcurrentHashMap<>() : null;
+        this.functions = Map.copyOf(builder.functions);
+        this.propertyAccessors = List.copyOf(builder.propertyAccessors);
+        this.typeConverter = builder.typeConverter;
+        this.customizers = builder.customizers.stream()
+                .sorted(Comparator.comparingInt(SpelCustomizer::order))
+                .toList();
+    }
+
+    /**
+     * Starts a fluent {@link Builder} for configuring a {@link SpelExpressionEngine}.
+     *
+     * @return new builder
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
 
     @Override
     public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz)
@@ -60,7 +99,7 @@ public final class SpelExpressionEngine implements ExpressionEngine {
         Objects.requireNonNull(clazz, "clazz");
         Expression parsed;
         try {
-            parsed = parser.parseExpression(expression);
+            parsed = parse(expression);
         } catch (ParseException e) {
             throw new ExpressionException("Invalid SpEL expression '" + expression + "': " + e.getMessage(), e);
         }
@@ -75,6 +114,22 @@ public final class SpelExpressionEngine implements ExpressionEngine {
             return Optional.empty();
         }
         return Optional.of(convertResult(expression, raw, evalContext.getTypeConverter(), clazz));
+    }
+
+    private Expression parse(String expression) {
+        if (cache == null) {
+            return parser.parseExpression(expression);
+        }
+        Expression cached = cache.get(expression);
+        if (cached != null) {
+            return cached;
+        }
+        Expression parsed = parser.parseExpression(expression);
+        if (cache.size() >= cacheSize) {
+            cache.clear();
+        }
+        cache.putIfAbsent(expression, parsed);
+        return parsed;
     }
 
     @SuppressWarnings("unchecked")
@@ -136,17 +191,33 @@ public final class SpelExpressionEngine implements ExpressionEngine {
         return type;
     }
 
-    private static EvaluationContext createEvaluationContext(ExpressionContext context) {
+    private EvaluationContext createEvaluationContext(ExpressionContext context) {
         if (context.restricted()) {
-            SimpleEvaluationContext restricted = SimpleEvaluationContext
-                    .forPropertyAccessors(MAP_ACCESSOR, DataBindingPropertyAccessor.forReadOnlyAccess())
+            List<PropertyAccessor> accessors = new ArrayList<>(2 + propertyAccessors.size());
+            accessors.add(MAP_ACCESSOR);
+            accessors.addAll(propertyAccessors);
+            accessors.add(DataBindingPropertyAccessor.forReadOnlyAccess());
+            SimpleEvaluationContext.Builder simpleBuilder = SimpleEvaluationContext
+                    .forPropertyAccessors(accessors.toArray(new PropertyAccessor[0]))
                     .withInstanceMethods()
-                    .withAssignmentDisabled()
-                    .build();
-            return new ContextAdapter(restricted, context);
+                    .withAssignmentDisabled();
+            if (typeConverter != null) {
+                simpleBuilder.withTypeConverter(typeConverter);
+            }
+            for (SpelCustomizer customizer : customizers) {
+                customizer.customizeRestricted(simpleBuilder, context);
+            }
+            return new ContextAdapter(simpleBuilder.build(), context);
         }
         StandardEvaluationContext standard = new StandardEvaluationContext();
         standard.addPropertyAccessor(MAP_ACCESSOR);
+        for (PropertyAccessor accessor : propertyAccessors) {
+            standard.addPropertyAccessor(accessor);
+        }
+        if (typeConverter != null) {
+            standard.setTypeConverter(typeConverter);
+        }
+        functions.forEach(standard::registerFunction);
         standard.setBeanResolver((evalCtx, beanName) -> {
             try {
                 return context.bean(beanName)
@@ -157,7 +228,117 @@ public final class SpelExpressionEngine implements ExpressionEngine {
                 throw new AccessException("Failed resolving bean '" + beanName + "': " + e.getMessage(), e);
             }
         });
+        for (SpelCustomizer customizer : customizers) {
+            customizer.customize(standard, context);
+        }
         return new ContextAdapter(standard, context);
+    }
+
+    /**
+     * Fluent builder configuring a {@link SpelExpressionEngine}.
+     */
+    public static final class Builder {
+
+        private int cacheSize = DEFAULT_CACHE_SIZE;
+        private final Map<String, Method> functions = new LinkedHashMap<>();
+        private final List<PropertyAccessor> propertyAccessors = new ArrayList<>();
+        private @Nullable TypeConverter typeConverter;
+        private final List<SpelCustomizer> customizers = new ArrayList<>();
+
+        private Builder() {
+        }
+
+        /**
+         * Sets the maximum number of parsed expressions to cache ({@code 0} disables caching).
+         *
+         * @param maxEntries maximum cached expressions
+         * @return this builder
+         * @throws IllegalArgumentException if {@code maxEntries} is negative
+         */
+        public Builder cacheSize(int maxEntries) {
+            if (maxEntries < 0) {
+                throw new IllegalArgumentException("cacheSize must not be negative: " + maxEntries);
+            }
+            this.cacheSize = maxEntries;
+            return this;
+        }
+
+        /**
+         * Registers a static Java method as a SpEL function {@code #name(...)} for unrestricted evaluations.
+         *
+         * @param name   function name
+         * @param method static method to invoke
+         * @return this builder
+         * @throws IllegalArgumentException if {@code name} is blank or {@code method} is not static
+         */
+        public Builder function(String name, Method method) {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(method, "method");
+            if (name.isBlank()) {
+                throw new IllegalArgumentException("Function name must not be blank");
+            }
+            if (!Modifier.isStatic(method.getModifiers())) {
+                throw new IllegalArgumentException("SpEL function method must be static: " + method);
+            }
+            this.functions.put(name, method);
+            return this;
+        }
+
+        /**
+         * Adds a {@link PropertyAccessor} used in both unrestricted and restricted evaluation modes.
+         *
+         * @param accessor property accessor
+         * @return this builder
+         */
+        public Builder propertyAccessor(PropertyAccessor accessor) {
+            this.propertyAccessors.add(Objects.requireNonNull(accessor, "accessor"));
+            return this;
+        }
+
+        /**
+         * Configures a custom {@link TypeConverter} used in both unrestricted and restricted evaluation modes.
+         *
+         * @param converter SpEL type converter
+         * @return this builder
+         */
+        public Builder typeConverter(TypeConverter converter) {
+            this.typeConverter = Objects.requireNonNull(converter, "converter");
+            return this;
+        }
+
+        /**
+         * Registers a {@link SpelCustomizer}.
+         *
+         * @param customizer context customizer
+         * @return this builder
+         */
+        public Builder customizer(SpelCustomizer customizer) {
+            this.customizers.add(Objects.requireNonNull(customizer, "customizer"));
+            return this;
+        }
+
+        /**
+         * Discovers {@link SpelCustomizer} services via {@link ServiceLoader} using {@code loader}.
+         *
+         * @param loader class loader for service discovery
+         * @return this builder
+         */
+        public Builder discover(ClassLoader loader) {
+            Objects.requireNonNull(loader, "loader");
+            ServiceLoader.load(SpelCustomizer.class, loader).stream()
+                    .map(ServiceLoader.Provider::get)
+                    .forEach(this.customizers::add);
+            return this;
+        }
+
+        /**
+         * Builds the configured {@link SpelExpressionEngine}.
+         *
+         * @return configured engine
+         */
+        public SpelExpressionEngine build() {
+            return new SpelExpressionEngine(this);
+        }
     }
 
     /**

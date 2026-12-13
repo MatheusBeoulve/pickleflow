@@ -487,7 +487,8 @@ public final class PickleFlowRuntime {
                     ? expressionEngine
                     : resolveExpressionEngine(resolvedConfig, loader);
             boolean restricted = resolvedConfig.get(RESTRICTED_KEY, Boolean.class).orElse(false);
-            ExpressionContext baseContext = new ConfigurationExpressionContext(resolvedConfig, restricted);
+            ExpressionContext baseContext = new ConfigurationExpressionContext(
+                    resolvedConfig, new ConfigView(resolvedConfig), restricted);
             DefaultInterpolator interpolator = DefaultInterpolator.of(ValueSyntax.DEFAULT, resolvedEngine);
             InterpolatingResolvers resolvers = new InterpolatingResolvers(interpolator, baseContext);
 
@@ -549,11 +550,121 @@ public final class PickleFlowRuntime {
         }
     }
 
-    private record ConfigurationExpressionContext(Configuration configuration, boolean restricted)
-            implements ExpressionContext {
+    /**
+     * Read-only typed configuration view exposed as {@code #config} in PickleFlow expressions.
+     */
+    public static final class ConfigView {
+
+        private final Configuration configuration;
+
+        private ConfigView(Configuration configuration) {
+            this.configuration = configuration;
+        }
+
+        /**
+         * Returns the string value for {@code key}, or {@code null} if absent.
+         *
+         * @param key configuration property key
+         * @return string value or {@code null}
+         */
+        public @Nullable String string(String key) {
+            return configuration.get(Objects.requireNonNull(key, "key"), String.class).orElse(null);
+        }
+
+        /**
+         * Returns the string value for {@code key}, or {@code defaultValue} if absent.
+         *
+         * @param key          configuration property key
+         * @param defaultValue fallback value
+         * @return resolved string or {@code defaultValue}
+         */
+        public String string(String key, String defaultValue) {
+            Objects.requireNonNull(defaultValue, "defaultValue");
+            return configuration.get(Objects.requireNonNull(key, "key"), String.class).orElse(defaultValue);
+        }
+
+        /**
+         * Returns the integer value for {@code key}, or {@code null} if absent.
+         *
+         * @param key configuration property key
+         * @return integer value or {@code null}
+         */
+        public @Nullable Integer integer(String key) {
+            return configuration.get(Objects.requireNonNull(key, "key"), Integer.class).orElse(null);
+        }
+
+        /**
+         * Returns the integer value for {@code key}, or {@code defaultValue} if absent.
+         *
+         * @param key          configuration property key
+         * @param defaultValue fallback value
+         * @return resolved integer or {@code defaultValue}
+         */
+        public int integer(String key, int defaultValue) {
+            return configuration.get(Objects.requireNonNull(key, "key"), Integer.class).orElse(defaultValue);
+        }
+
+        /**
+         * Returns the long value for {@code key}, or {@code null} if absent.
+         *
+         * @param key configuration property key
+         * @return long value or {@code null}
+         */
+        public @Nullable Long longValue(String key) {
+            return configuration.get(Objects.requireNonNull(key, "key"), Long.class).orElse(null);
+        }
+
+        /**
+         * Returns the long value for {@code key}, or {@code defaultValue} if absent.
+         *
+         * @param key          configuration property key
+         * @param defaultValue fallback value
+         * @return resolved long or {@code defaultValue}
+         */
+        public long longValue(String key, long defaultValue) {
+            return configuration.get(Objects.requireNonNull(key, "key"), Long.class).orElse(defaultValue);
+        }
+
+        /**
+         * Returns the boolean value for {@code key}, or {@code null} if absent.
+         *
+         * @param key configuration property key
+         * @return boolean value or {@code null}
+         */
+        public @Nullable Boolean bool(String key) {
+            return configuration.get(Objects.requireNonNull(key, "key"), Boolean.class).orElse(null);
+        }
+
+        /**
+         * Returns the boolean value for {@code key}, or {@code defaultValue} if absent.
+         *
+         * @param key          configuration property key
+         * @param defaultValue fallback value
+         * @return resolved boolean or {@code defaultValue}
+         */
+        public boolean bool(String key, boolean defaultValue) {
+            return configuration.get(Objects.requireNonNull(key, "key"), Boolean.class).orElse(defaultValue);
+        }
+
+        /**
+         * Returns the string list for {@code key}, or an empty list if absent.
+         *
+         * @param key configuration property key
+         * @return unmodifiable string list
+         */
+        public List<String> list(String key) {
+            return configuration.getList(Objects.requireNonNull(key, "key"), String.class);
+        }
+    }
+
+    private record ConfigurationExpressionContext(Configuration configuration, ConfigView configView,
+                                                  boolean restricted) implements ExpressionContext {
 
         @Override
         public Optional<Object> variable(String name) {
+            if ("config".equals(name)) {
+                return Optional.of(configView);
+            }
             return configuration.get(name, String.class).map(value -> (Object) value);
         }
 

@@ -240,7 +240,7 @@ final class EngineRun {
             String scope = node.descriptor().scope();
             if (scope != null) {
                 opened = parent.open(scope);
-                currentResolver = resolvers.resolver(path(node), parentResolver);
+                currentResolver = resolvers.resolver(path(node), parentResolver, opened);
                 opened.addInstance(Resolver.class, currentResolver);
             }
             runAround(node, opened != null ? opened : parent, currentResolver, childrenHold, attempt, 0, bodyRan);

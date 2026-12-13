@@ -16,6 +16,7 @@ import java.util.NoSuchElementException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -238,6 +239,57 @@ class SpringObjectContainerTest {
             assertThatThrownBy(() -> feature.getInstance(ScenarioTracker.class))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("scenario");
+        }
+    }
+
+    @Configuration
+    static class NamedBeansConfig {
+        @Bean("sharedService")
+        SharedRegistry sharedService() {
+            return new SharedRegistry();
+        }
+
+        @Bean("runTracker")
+        @RunScoped
+        AtomicInteger runTracker() {
+            return new AtomicInteger(100);
+        }
+
+        @Bean("featureSession")
+        @FeatureScoped
+        BrowserSession featureSession(SharedRegistry sharedService) {
+            return new BrowserSession(sharedService);
+        }
+
+        @Bean("scenarioTracker")
+        @ScenarioScoped
+        ScenarioTracker scenarioTracker(SharedRegistry sharedService) {
+            return new ScenarioTracker(sharedService);
+        }
+    }
+
+    @Test
+    void findInstanceResolvesNamedSpringBeansAcrossAllPickleFlowScopes() {
+        SpringObjectContainer container = SpringObjectContainer.standalone(NamedBeansConfig.class);
+
+        try (Lifetime run = container.open("run");
+             Lifetime feature = run.open("feature")) {
+            assertThat(run.findInstance("missingBean")).isEmpty();
+            assertThat(run.findInstance("sharedService")).containsInstanceOf(SharedRegistry.class);
+            assertThat(run.findInstance("runTracker")).containsInstanceOf(AtomicInteger.class);
+            assertThat(feature.findInstance("featureSession")).containsInstanceOf(BrowserSession.class);
+
+            Object firstTracker;
+            try (Lifetime scenario1 = feature.open("scenario")) {
+                firstTracker = scenario1.findInstance("scenarioTracker").orElseThrow();
+                assertThat(scenario1.findInstance("scenarioTracker")).containsSame(firstTracker);
+                assertThat(scenario1.findInstance("sharedService"))
+                        .containsSame(run.findInstance("sharedService").orElseThrow());
+            }
+            try (Lifetime scenario2 = feature.open("scenario")) {
+                Object secondTracker = scenario2.findInstance("scenarioTracker").orElseThrow();
+                assertThat(secondTracker).isNotSameAs(firstTracker);
+            }
         }
     }
 

@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -55,7 +56,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
     private final Set<Class<?>> glueClasses = new LinkedHashSet<>();
     private final Map<Class<?>, Object> rootInstances = new LinkedHashMap<>();
     private final Object lock = new Object();
-    private volatile @Nullable Injector injector;
+    private volatile @Nullable ResolvedInjector resolved;
 
     /**
      * Creates a container with no extra Guice modules.
@@ -102,31 +103,56 @@ public final class GuiceObjectContainer implements ObjectContainer {
     @Override
     public Lifetime open(String scope) {
         String validScope = validateScope(scope);
-        Injector resolved = ensureInjector();
-        return new GuiceLifetime(resolved, this, null, validScope);
+        ResolvedInjector active = ensureInjector();
+        return new GuiceLifetime(active, this, null, validScope);
     }
 
-    private Injector ensureInjector() {
-        Injector existing = injector;
+    private ResolvedInjector ensureInjector() {
+        ResolvedInjector existing = resolved;
         if (existing != null) {
             return existing;
         }
         synchronized (lock) {
-            if (injector == null) {
+            if (resolved == null) {
                 Set<Key<?>> userBoundKeys = collectBoundKeys(userModules);
                 List<Module> modules = new ArrayList<>();
                 modules.add(new PickleFlowScopeModule(
                         Set.copyOf(glueClasses), Map.copyOf(rootInstances), userBoundKeys));
                 modules.addAll(userModules);
                 try {
-                    injector = Guice.createInjector(modules);
+                    Injector created = Guice.createInjector(modules);
+                    resolved = new ResolvedInjector(created, indexNamedBindings(created));
                 } catch (CreationException e) {
                     throw new IllegalArgumentException("Cannot configure Guice injector for glue classes", e);
                 }
             }
-            return injector;
+            return resolved;
         }
     }
+
+    private static Map<String, List<Key<?>>> indexNamedBindings(Injector injector) {
+        Map<String, List<Key<?>>> indexed = new LinkedHashMap<>();
+        for (Key<?> key : injector.getBindings().keySet()) {
+            Annotation annotation = key.getAnnotation();
+            String name = null;
+            if (annotation instanceof jakarta.inject.Named jakartaNamed) {
+                name = jakartaNamed.value();
+            } else if (annotation instanceof com.google.inject.name.Named guiceNamed) {
+                name = guiceNamed.value();
+            }
+            if (name != null) {
+                indexed.computeIfAbsent(name, ignored -> new ArrayList<>()).add(key);
+            }
+        }
+        if (indexed.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<Key<?>>> immutable = new LinkedHashMap<>(indexed.size());
+        indexed.forEach((name, keys) -> immutable.put(name, List.copyOf(keys)));
+        return Collections.unmodifiableMap(immutable);
+    }
+
+    private record ResolvedInjector(Injector injector, Map<String, List<Key<?>>> namedBindings) {}
 
     private static Set<Key<?>> collectBoundKeys(List<Module> modules) {
         if (modules.isEmpty()) {
@@ -144,7 +170,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
     }
 
     private void requireNotOpened() {
-        if (injector != null) {
+        if (resolved != null) {
             throw new IllegalStateException("Cannot modify container after a lifetime has been opened");
         }
     }
@@ -352,7 +378,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
     /** Thread-safe hierarchical {@link Lifetime} backed by Guice and disposing {@link AutoCloseable}s on close. */
     private static final class GuiceLifetime implements Lifetime {
 
-        private final Injector injector;
+        private final ResolvedInjector resolved;
         private final GuiceObjectContainer container;
         private final @Nullable GuiceLifetime parent;
         private final String scope;
@@ -364,9 +390,9 @@ public final class GuiceObjectContainer implements ObjectContainer {
         private final Object stateLock = new Object();
         private volatile boolean closed;
 
-        private GuiceLifetime(Injector injector, GuiceObjectContainer container,
+        private GuiceLifetime(ResolvedInjector resolved, GuiceObjectContainer container,
                               @Nullable GuiceLifetime parent, String scope) {
-            this.injector = injector;
+            this.resolved = resolved;
             this.container = container;
             this.parent = parent;
             this.scope = scope;
@@ -391,9 +417,44 @@ public final class GuiceObjectContainer implements ObjectContainer {
             GuiceLifetime previous = ACTIVE_LIFETIME.get();
             ACTIVE_LIFETIME.set(this);
             try {
-                return injector.getInstance(type);
+                return resolved.injector().getInstance(type);
             } catch (ConfigurationException e) {
                 throw new NoSuchElementException("No object available for " + type.getName() + ": " + e.getMessage());
+            } catch (ProvisionException e) {
+                Throwable cause = e.getCause();
+                if (cause instanceof NoSuchElementException noSuch) {
+                    throw noSuch;
+                }
+                if (cause instanceof RuntimeException runtime) {
+                    throw runtime;
+                }
+                throw e;
+            } finally {
+                if (previous == null) {
+                    ACTIVE_LIFETIME.remove();
+                } else {
+                    ACTIVE_LIFETIME.set(previous);
+                }
+            }
+        }
+
+        @Override
+        public Optional<Object> findInstance(String name) {
+            Objects.requireNonNull(name, "name");
+            requireOpen();
+            List<Key<?>> keys = resolved.namedBindings().get(name);
+            if (keys == null || keys.isEmpty()) {
+                return Optional.empty();
+            }
+            if (keys.size() > 1) {
+                throw new IllegalStateException("Multiple @Named bindings match '" + name + "'");
+            }
+            GuiceLifetime previous = ACTIVE_LIFETIME.get();
+            ACTIVE_LIFETIME.set(this);
+            try {
+                return Optional.ofNullable(resolved.injector().getInstance(keys.get(0)));
+            } catch (ConfigurationException e) {
+                return Optional.empty();
             } catch (ProvisionException e) {
                 Throwable cause = e.getCause();
                 if (cause instanceof NoSuchElementException noSuch) {
@@ -427,7 +488,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
             String valid = validateScope(childScope);
             synchronized (stateLock) {
                 requireOpen();
-                GuiceLifetime child = new GuiceLifetime(injector, container, this, valid);
+                GuiceLifetime child = new GuiceLifetime(resolved, container, this, valid);
                 children.add(child);
                 return child;
             }

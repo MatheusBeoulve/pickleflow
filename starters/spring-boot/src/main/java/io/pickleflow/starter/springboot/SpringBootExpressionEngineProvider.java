@@ -7,13 +7,18 @@ import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.expression.api.ExpressionException;
 import io.pickleflow.expression.spel.SpelExpressionEngine;
 import io.pickleflow.runner.core.ExpressionEngineProvider;
+import org.jspecify.annotations.Nullable;
+import org.springframework.core.convert.ConversionService;
+import org.springframework.expression.spel.support.StandardTypeConverter;
 
 import java.util.Objects;
 import java.util.Optional;
 
 /**
  * Spring Boot {@link ExpressionEngineProvider} overriding standalone defaults at priority {@value #PRIORITY},
- * resolving {@code @bean} lookups against the active Spring {@code ApplicationContext} when unrestricted.
+ * discovering {@link io.pickleflow.expression.spel.SpelCustomizer}s, wiring Spring's {@link ConversionService} when
+ * available, and falling back to the active Spring {@code ApplicationContext} for {@code @bean} lookups outside a
+ * lifetime.
  */
 @ServiceProvider(ExpressionEngineProvider.class)
 public final class SpringBootExpressionEngineProvider implements ExpressionEngineProvider {
@@ -33,11 +38,29 @@ public final class SpringBootExpressionEngineProvider implements ExpressionEngin
     public ExpressionEngine create(Configuration configuration, ClassLoader loader) {
         Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(loader, "loader");
-        SpelExpressionEngine delegate = new SpelExpressionEngine();
+        SpelExpressionEngine.Builder builder = SpelExpressionEngine.builder().discover(loader);
         if (!(configuration instanceof SpringBootConfiguration bootConfig)) {
-            return delegate;
+            return builder.build();
         }
-        return new SpringBeanExpressionEngine(delegate, bootConfig);
+        ConversionService conversionService = resolveConversionService(bootConfig);
+        if (conversionService != null) {
+            builder.typeConverter(new StandardTypeConverter(conversionService));
+        }
+        return new SpringBeanExpressionEngine(builder.build(), bootConfig);
+    }
+
+    private static @Nullable ConversionService resolveConversionService(SpringBootConfiguration bootConfig) {
+        ConversionService bean = bootConfig.context()
+                .getBeanProvider(ConversionService.class)
+                .getIfAvailable();
+        if (bean != null) {
+            return bean;
+        }
+        ConversionService factoryService = bootConfig.context().getBeanFactory().getConversionService();
+        if (factoryService != null) {
+            return factoryService;
+        }
+        return bootConfig.context().getEnvironment().getConversionService();
     }
 
     private record SpringBeanExpressionEngine(SpelExpressionEngine delegate, SpringBootConfiguration bootConfig)

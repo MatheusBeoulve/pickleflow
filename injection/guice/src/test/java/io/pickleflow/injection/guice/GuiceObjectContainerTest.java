@@ -1,10 +1,13 @@
 package io.pickleflow.injection.guice;
 
 import com.google.inject.AbstractModule;
+import com.google.inject.name.Names;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
+import jakarta.inject.Named;
 import org.junit.jupiter.api.Test;
 
+import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -237,6 +240,59 @@ class GuiceObjectContainerTest {
             assertThatThrownBy(() -> feature.getInstance(ScenarioOnly.class))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("scenario");
+        }
+    }
+
+    @Test
+    void findInstanceResolvesNamedBindingsAcrossScopesAndRejectsAmbiguousNames() {
+        ObjectContainer container = new GuiceObjectContainer(List.of(new AbstractModule() {
+            @Override
+            protected void configure() {
+                bind(String.class).annotatedWith(Names.named("env")).toInstance("staging");
+                bind(AtomicInteger.class).annotatedWith(Names.named("counter")).to(AtomicInteger.class)
+                        .in(ScenarioScoped.class);
+                bind(Browser.class).annotatedWith(new NamedLiteral("browser")).to(Browser.class)
+                        .in(FeatureScoped.class);
+            }
+        }));
+
+        try (Lifetime run = container.open("run");
+             Lifetime feature = run.open("feature")) {
+            assertThat(run.findInstance("missing")).isEmpty();
+            assertThat(run.findInstance("env")).contains("staging");
+            Object browser = feature.findInstance("browser").orElseThrow();
+
+            Object c1;
+            try (Lifetime s1 = feature.open("scenario")) {
+                c1 = s1.findInstance("counter").orElseThrow();
+                assertThat(s1.findInstance("counter")).containsSame(c1);
+                assertThat(s1.findInstance("browser")).containsSame(browser);
+            }
+            try (Lifetime s2 = feature.open("scenario")) {
+                Object c2 = s2.findInstance("counter").orElseThrow();
+                assertThat(c2).isNotSameAs(c1);
+            }
+        }
+
+        ObjectContainer ambiguous = new GuiceObjectContainer(List.of(new AbstractModule() {
+            @Override
+            protected void configure() {
+                bind(String.class).annotatedWith(Names.named("dup")).toInstance("a");
+                bind(Integer.class).annotatedWith(Names.named("dup")).toInstance(1);
+            }
+        }));
+        try (Lifetime run = ambiguous.open("run")) {
+            assertThatThrownBy(() -> run.findInstance("dup"))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("dup");
+        }
+    }
+
+    @SuppressWarnings("ClassExplicitlyAnnotation")
+    private record NamedLiteral(String value) implements Named {
+        @Override
+        public Class<? extends Annotation> annotationType() {
+            return Named.class;
         }
     }
 

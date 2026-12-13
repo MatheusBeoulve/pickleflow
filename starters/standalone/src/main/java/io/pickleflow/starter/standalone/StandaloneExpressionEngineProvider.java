@@ -6,8 +6,11 @@ import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.expression.spel.SpelExpressionEngine;
 import io.pickleflow.runner.core.ExpressionEngineProvider;
 
+import java.util.Objects;
+
 /**
- * Default standalone {@link ExpressionEngineProvider} backed by {@link SpelExpressionEngine}.
+ * Default standalone {@link ExpressionEngineProvider} backed by {@link SpelExpressionEngine} with classpath
+ * {@link io.pickleflow.expression.spel.SpelCustomizer} discovery.
  */
 @ServiceProvider(ExpressionEngineProvider.class)
 public final class StandaloneExpressionEngineProvider implements ExpressionEngineProvider {
@@ -17,6 +20,8 @@ public final class StandaloneExpressionEngineProvider implements ExpressionEngin
 
     @Override
     public ExpressionEngine create(Configuration configuration, ClassLoader loader) {
-        return new SpelExpressionEngine();
+        Objects.requireNonNull(configuration, "configuration");
+        Objects.requireNonNull(loader, "loader");
+        return SpelExpressionEngine.builder().discover(loader).build();
     }
 }

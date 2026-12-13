@@ -4,7 +4,24 @@ import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.expression.api.ExpressionException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.convert.support.DefaultConversionService;
+import org.springframework.expression.AccessException;
+import org.springframework.expression.EvaluationContext;
+import org.springframework.expression.PropertyAccessor;
+import org.springframework.expression.TypedValue;
+import org.springframework.expression.spel.support.SimpleEvaluationContext;
+import org.springframework.expression.spel.support.StandardEvaluationContext;
+import org.springframework.expression.spel.support.StandardTypeConverter;
 
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ServiceLoader;
@@ -101,6 +118,127 @@ class SpelExpressionEngineTest {
         assertThatThrownBy(() -> engine.evaluate("@broken", context, Object.class))
                 .isInstanceOf(ExpressionException.class)
                 .hasRootCause(boom);
+    }
+
+    public static String greet(String name) {
+        return "hi-" + name;
+    }
+
+    public static final class OrderCustomizerFirst implements SpelCustomizer {
+        @Override
+        public int order() {
+            return -10;
+        }
+
+        @Override
+        public void customize(StandardEvaluationContext evaluationContext, ExpressionContext expressionContext) {
+            evaluationContext.setVariable("orderTrace", "first");
+        }
+    }
+
+    public static final class OrderCustomizerSecond implements SpelCustomizer {
+        @Override
+        public int order() {
+            return 10;
+        }
+
+        @Override
+        public void customize(StandardEvaluationContext evaluationContext, ExpressionContext expressionContext) {
+            Object prior = evaluationContext.lookupVariable("orderTrace");
+            evaluationContext.setVariable("orderTrace", prior + "->second");
+        }
+
+        @Override
+        public void customizeRestricted(SimpleEvaluationContext.Builder builder,
+                                        ExpressionContext expressionContext) {
+            builder.withRootObject(Map.of("restrictedRoot", "ok"));
+        }
+    }
+
+    private record TagHolder(String tagValue) {
+    }
+
+    @Test
+    void supportsCachingBuilderFunctionsCustomAccessorsTypeConvertersAndCustomizers(@TempDir Path tempDir)
+            throws Exception {
+        Method greetMethod = SpelExpressionEngineTest.class.getMethod("greet", String.class);
+        DefaultConversionService conversionService = new DefaultConversionService();
+        conversionService.addConverter(String.class, Duration.class, Duration::parse);
+
+        PropertyAccessor holderAccessor = new PropertyAccessor() {
+            @Override
+            public Class<?>[] getSpecificTargetClasses() {
+                return new Class<?>[] {TagHolder.class};
+            }
+
+            @Override
+            public boolean canRead(EvaluationContext context, Object target, String name) {
+                return "value".equals(name);
+            }
+
+            @Override
+            public TypedValue read(EvaluationContext context, Object target, String name) throws AccessException {
+                return new TypedValue(((TagHolder) target).tagValue());
+            }
+
+            @Override
+            public boolean canWrite(EvaluationContext context, Object target, String name) {
+                return false;
+            }
+
+            @Override
+            public void write(EvaluationContext context, Object target, String name, Object newValue) {
+                throw new UnsupportedOperationException();
+            }
+        };
+
+        Path services = tempDir.resolve("META-INF/services");
+        Files.createDirectories(services);
+        Files.writeString(services.resolve(SpelCustomizer.class.getName()),
+                OrderCustomizerSecond.class.getName() + "\n" + OrderCustomizerFirst.class.getName() + "\n");
+
+        List<String> calls = new ArrayList<>();
+        try (URLClassLoader loader = new URLClassLoader(
+                new URL[]{tempDir.toUri().toURL()}, SpelExpressionEngineTest.class.getClassLoader())) {
+            SpelExpressionEngine engine = SpelExpressionEngine.builder()
+                    .cacheSize(2)
+                    .function("greet", greetMethod)
+                    .propertyAccessor(holderAccessor)
+                    .typeConverter(new StandardTypeConverter(conversionService))
+                    .customizer((evalCtx, exprCtx) -> calls.add("explicit:" + exprCtx.restricted()))
+                    .discover(loader)
+                    .build();
+
+            ExpressionContext unrestricted = contextOf(
+                    Map.of("holder", new TagHolder("abc"), "isoDuration", "PT5S"),
+                    Map.of(),
+                    false);
+            assertThat(engine.evaluate("#greet('world')", unrestricted, String.class)).contains("hi-world");
+            assertThat(engine.evaluate("#holder.value", unrestricted, String.class)).contains("abc");
+            assertThat(engine.evaluate("#isoDuration", unrestricted, Duration.class))
+                    .contains(Duration.ofSeconds(5));
+            assertThat(engine.evaluate("#orderTrace", unrestricted, String.class)).contains("first->second");
+            // Cache eviction still evaluates cleanly when exceeding cacheSize(2)
+            assertThat(engine.evaluate("#orderTrace", unrestricted, String.class)).contains("first->second");
+
+            ExpressionContext restricted = contextOf(
+                    Map.of("holder", new TagHolder("safe"), "isoDuration", "PT2S"),
+                    Map.of(),
+                    true);
+            assertThat(engine.evaluate("#holder.value", restricted, String.class)).contains("safe");
+            assertThat(engine.evaluate("#isoDuration", restricted, Duration.class))
+                    .contains(Duration.ofSeconds(2));
+            assertThat(engine.evaluate("['restrictedRoot']", restricted, String.class)).contains("ok");
+            assertThatThrownBy(() -> engine.evaluate("#greet('world')", restricted, String.class))
+                    .isInstanceOf(ExpressionException.class);
+            assertThat(engine.evaluate("#orderTrace", restricted, String.class)).isEmpty();
+        }
+
+        assertThat(calls).containsExactly("explicit:false", "explicit:false", "explicit:false",
+                "explicit:false", "explicit:false");
+
+        SpelExpressionEngine uncached = SpelExpressionEngine.builder().cacheSize(0).build();
+        assertThat(uncached.evaluate("1 + 2", contextOf(Map.of(), Map.of(), false), Integer.class)).contains(3);
     }
 
     private static ExpressionContext contextOf(Map<String, Object> variables, Map<String, Object> beans,

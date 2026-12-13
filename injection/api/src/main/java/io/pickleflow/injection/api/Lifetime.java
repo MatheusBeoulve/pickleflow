@@ -1,6 +1,7 @@
 package io.pickleflow.injection.api;
 
 import java.util.NoSuchElementException;
+import java.util.Optional;
 
 /**
  * One run of a scope, begun by {@link ObjectContainer#open(String)} or by {@link #open(String)} on an enclosing
@@ -23,6 +24,17 @@ public interface Lifetime extends AutoCloseable {
      * @throws IllegalStateException  if more than one is, or the lifetime is closed
      */
     <T> T getInstance(Class<T> type);
+
+    /**
+     * Looks up a named object or bean visible from this lifetime (for example a Spring bean name or a Guice
+     * {@code @Named} binding), or empty if none matches or the container does not support named lookup.
+     *
+     * @param name bean or binding name
+     * @return matching object if present
+     */
+    default Optional<Object> findInstance(String name) {
+        return Optional.empty();
+    }
 
     /**
      * Makes {@code instance} available as a {@code type} in this lifetime and the lifetimes opened from it, such as

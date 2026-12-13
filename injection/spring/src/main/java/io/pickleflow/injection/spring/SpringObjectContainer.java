@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -307,6 +308,37 @@ public final class SpringObjectContainer implements ObjectContainer {
                 throw new IllegalStateException("Multiple Spring beans match " + type.getName(), e);
             } catch (NoSuchBeanDefinitionException e) {
                 throw new NoSuchElementException("No Spring bean available for " + type.getName(), e);
+            } catch (BeansException e) {
+                NoSuchElementException missing = findCause(e, NoSuchElementException.class);
+                if (missing != null) {
+                    throw missing;
+                }
+                if (e.getCause() instanceof RuntimeException runtime) {
+                    throw runtime;
+                }
+                throw e;
+            } finally {
+                if (previous == null) {
+                    ACTIVE_LIFETIME.remove();
+                } else {
+                    ACTIVE_LIFETIME.set(previous);
+                }
+            }
+        }
+
+        @Override
+        public Optional<Object> findInstance(String name) {
+            Objects.requireNonNull(name, "name");
+            requireOpen();
+            if (!container.context.containsBean(name)) {
+                return Optional.empty();
+            }
+            SpringLifetime previous = ACTIVE_LIFETIME.get();
+            ACTIVE_LIFETIME.set(this);
+            try {
+                return Optional.ofNullable(container.context.getBean(name));
+            } catch (NoSuchBeanDefinitionException e) {
+                return Optional.empty();
             } catch (BeansException e) {
                 NoSuchElementException missing = findCause(e, NoSuchElementException.class);
                 if (missing != null) {

@@ -299,7 +299,7 @@ public final class Launcher {
         List<AutoCloseable> observerCloseables = new ArrayList<>();
         Result result;
         try {
-            lifetime.addInstance(Resolver.class, resolvers.resolver(List.of(plan)));
+            lifetime.addInstance(Resolver.class, resolvers.resolver(List.of(plan), null, lifetime));
             List<EventListener> all = new ArrayList<>();
             all.add(outcomes);
             all.addAll(listeners);
