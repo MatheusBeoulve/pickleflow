@@ -179,6 +179,9 @@ public final class InterpolatingResolvers implements ResolverFactory {
 
             @Override
             public Optional<Object> bean(String name) {
+                if (parent.restricted()) {
+                    return Optional.empty();
+                }
                 Optional<Object> local = lifetime.findInstance(name);
                 return local.isPresent() ? local : parent.bean(name);
             }

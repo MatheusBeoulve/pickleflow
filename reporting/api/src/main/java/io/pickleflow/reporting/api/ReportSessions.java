@@ -127,7 +127,7 @@ public final class ReportSessions {
     private static <T> Optional<T> findOptional(Lifetime lifetime, Class<T> type) {
         try {
             return Optional.of(lifetime.getInstance(type));
-        } catch (NoSuchElementException | IllegalStateException ignored) {
+        } catch (NoSuchElementException ignored) {
             return Optional.empty();
         }
     }

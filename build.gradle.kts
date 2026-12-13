@@ -50,6 +50,7 @@ dependencies {
     // Expression
     jacocoAggregation(project(":pickleflow-expression-api"))
     jacocoAggregation(project(":pickleflow-expression-spel"))
+    jacocoAggregation(project(":pickleflow-expression-cel"))
 
     // Injection
     jacocoAggregation(project(":pickleflow-injection-api"))

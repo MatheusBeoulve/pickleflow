@@ -4,22 +4,9 @@ import dev.cel.compiler.CelCompilerBuilder;
 import dev.cel.parser.CelStandardMacro;
 import dev.cel.runtime.CelFunctionBinding;
 import dev.cel.runtime.CelRuntimeBuilder;
-import io.pickleflow.config.api.Configuration;
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.expression.api.ExpressionException;
-import io.pickleflow.gherkin.model.Location;
-import io.pickleflow.injection.api.Lifetime;
-import io.pickleflow.injection.api.ObjectContainer;
-import io.pickleflow.platform.api.Container;
-import io.pickleflow.platform.api.Descriptor;
-import io.pickleflow.platform.api.Leaf;
-import io.pickleflow.platform.api.OnChildFailure;
-import io.pickleflow.platform.api.Resolver;
-import io.pickleflow.platform.api.Result;
-import io.pickleflow.platform.api.Status;
-import io.pickleflow.runner.core.ExpressionEngineProvider;
-import io.pickleflow.runner.core.PickleFlowRuntime;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -32,10 +19,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.ServiceLoader;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -303,91 +288,19 @@ class CelExpressionEngineTest {
     }
 
     @Test
-    void integratesWithPickleFlowRuntimeViaCelExpressionEngineProvider() {
-        ExpressionEngineProvider provider = ServiceLoader.load(ExpressionEngineProvider.class).stream()
+    void serviceLoaderDiscoversCelExpressionEngine() {
+        ExpressionEngine discovered = ServiceLoader.load(ExpressionEngine.class).stream()
                 .map(ServiceLoader.Provider::get)
-                .filter(CelExpressionEngineProvider.class::isInstance)
+                .filter(CelExpressionEngine.class::isInstance)
                 .findFirst()
                 .orElseThrow();
-        assertThat(provider.name()).isEqualTo("cel");
 
-        List<String> seen = new CopyOnWriteArrayList<>();
-        Leaf step = new Leaf(
-                new Descriptor("s1", Descriptor.Kind.SCENARIO, "CEL Scenario", "scenario",
-                        null, Location.UNKNOWN, List.of()),
-                List.of(), List.of(), List.of(),
-                lifetime -> seen.add(lifetime.getInstance(Resolver.class)
-                        .text("#{scenario.name + ':' + prop('shop.currency', 'USD')}")));
-        Container feature = new Container(
-                new Descriptor("f1", Descriptor.Kind.FEATURE, "Checkout", "feature",
-                        null, Location.UNKNOWN, List.of()),
-                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(step));
+        Optional<String> evaluated = discovered.evaluate(
+                "scenario.name + ':' + prop('shop.currency', 'USD')",
+                contextOf(Map.of("scenario", Map.of("name", "CEL Scenario"), "shop.currency", "EUR"), Map.of(), false),
+                String.class);
 
-        Configuration config = new Configuration() {
-            @Override
-            public <T> Optional<T> get(String key, Class<T> clazz) {
-                if (PickleFlowRuntime.EXPRESSION_ENGINE_KEY.equals(key)) {
-                    return Optional.of(clazz.cast("cel"));
-                }
-                if ("shop.currency".equals(key)) {
-                    return Optional.of(clazz.cast("EUR"));
-                }
-                return Optional.empty();
-            }
-
-            @Override
-            public <T> List<T> getList(String key, Class<T> elementType) {
-                return List.of();
-            }
-        };
-
-        Result result = PickleFlowRuntime.builder(CelExpressionEngineTest.class.getClassLoader())
-                .discover(false)
-                .configuration(config)
-                .objects(new NoopContainer())
-                .features(List.of(feature))
-                .build()
-                .run();
-
-        assertThat(result.status()).isEqualTo(Status.PASSED);
-        assertThat(seen).containsExactly("CEL Scenario:EUR");
-    }
-
-    private static final class NoopContainer implements ObjectContainer {
-        @Override
-        public void addClass(Class<?> glueClass) {}
-
-        @Override
-        public <T> void addInstance(Class<T> type, T instance) {}
-
-        @Override
-        public Lifetime open(String scope) {
-            return new NoopLifetime(new LinkedHashMap<>());
-        }
-    }
-
-    private record NoopLifetime(Map<Class<?>, Object> objects) implements Lifetime {
-        @Override
-        public <T> T getInstance(Class<T> type) {
-            Object found = objects.get(type);
-            if (found == null) {
-                throw new NoSuchElementException(type.getName());
-            }
-            return type.cast(found);
-        }
-
-        @Override
-        public <T> void addInstance(Class<T> type, T instance) {
-            objects.put(type, instance);
-        }
-
-        @Override
-        public Lifetime open(String scope) {
-            return new NoopLifetime(new LinkedHashMap<>(objects));
-        }
-
-        @Override
-        public void close() {}
+        assertThat(evaluated).contains("CEL Scenario:EUR");
     }
 
     private static ExpressionContext contextOf(Map<String, Object> variables,

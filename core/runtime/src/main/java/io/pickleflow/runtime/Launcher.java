@@ -290,6 +290,7 @@ public final class Launcher {
      * @return how the run ended
      * @throws IllegalArgumentException as {@link Engine#run} does, for a plan it cannot run
      */
+    @SuppressWarnings("try") // lifetime.enter() binds the run lifetime on the current thread
     public Result run() {
         for (Class<?> glueClass : glue) {
             objects.addClass(glueClass);
@@ -298,7 +299,7 @@ public final class Launcher {
         Outcomes outcomes = new Outcomes(independent(plan));
         List<AutoCloseable> observerCloseables = new ArrayList<>();
         Result result;
-        try {
+        try (Lifetime.Scope ignored = lifetime.enter()) {
             lifetime.addInstance(Resolver.class, resolvers.resolver(List.of(plan), null, lifetime));
             List<EventListener> all = new ArrayList<>();
             all.add(outcomes);

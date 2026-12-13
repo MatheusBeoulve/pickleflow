@@ -3,6 +3,7 @@ package io.pickleflow.starter.springboot;
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
+import io.pickleflow.expression.api.ExpressionException;
 import io.pickleflow.expression.spel.SpelCustomizer;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
@@ -36,6 +37,7 @@ import java.util.ServiceLoader;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SpringBootStarterTest {
 
@@ -240,6 +242,9 @@ class SpringBootStarterTest {
             try (SpringBootConfiguration bootConfig = (SpringBootConfiguration) config) {
                 assertThat(bootConfig.get("customizer.added", String.class)).contains("from-spi");
                 ExpressionEngine engine = expressionProvider.create(bootConfig, loader);
+                engine.validate("1 + 2");
+                assertThatThrownBy(() -> engine.validate("1 + ("))
+                        .isInstanceOf(ExpressionException.class);
                 assertThat(engine.evaluate("#deduped", emptyContext(), String.class)).contains("once");
                 assertThat(DuplicateSpelCustomizer.CALLS.get()).isEqualTo(1);
                 assertThat(bootConfig.context().isActive()).isTrue();

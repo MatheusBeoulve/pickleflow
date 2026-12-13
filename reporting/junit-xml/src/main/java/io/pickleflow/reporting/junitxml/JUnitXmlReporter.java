@@ -7,7 +7,6 @@ import io.pickleflow.platform.api.Status;
 import io.pickleflow.reporting.api.ReportSession;
 import io.pickleflow.reporting.api.ReportSessions;
 import io.pickleflow.reporting.api.Reporter;
-import io.pickleflow.reporting.api.ReportingObserverProvider;
 import io.pickleflow.reporting.api.RunSnapshot;
 import org.jspecify.annotations.Nullable;
 
@@ -94,7 +93,7 @@ public final class JUnitXmlReporter implements Reporter {
             if (specific.isPresent()) {
                 return Path.of(specific.get());
             }
-            Optional<String> shared = configuredDir(config.get(), ReportingObserverProvider.OUTPUT_DIR_KEY);
+            Optional<String> shared = configuredDir(config.get(), Reporter.OUTPUT_DIR_KEY);
             if (shared.isPresent()) {
                 return Path.of(shared.get());
             }

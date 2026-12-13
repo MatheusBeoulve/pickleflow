@@ -13,7 +13,6 @@ import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.reporting.api.ReportSession;
 import io.pickleflow.reporting.api.Reporter;
-import io.pickleflow.reporting.api.ReportingObserverProvider;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -74,19 +73,15 @@ class ConsoleReporterTest {
     }
 
     @Test
-    void serviceLoaderDiscoversReporterAndProviderHonorsConfigurationFlag() {
+    void serviceLoaderDiscoversReporterAndHonorsEnabledProperty() {
         Reporter reporter = ServiceLoader.load(Reporter.class).stream()
                 .map(ServiceLoader.Provider::get)
                 .filter(candidate -> candidate.id().equals("console"))
                 .findFirst()
                 .orElseThrow();
 
-        ReportingObserverProvider provider = new ReportingObserverProvider();
-        ClassLoader loader = ConsoleReporterTest.class.getClassLoader();
-
         assertThat(reporter.enabled(config(null))).isTrue();
-        assertThat(provider.observers(config(null), loader)).hasSize(1);
-        assertThat(provider.observers(config(false), loader)).isEmpty();
+        assertThat(reporter.enabled(config(false))).isTrue();
     }
 
     @Test

@@ -319,6 +319,7 @@ public final class DefaultInterpolator implements Interpolator {
                 case "language" -> Optional.of(feature.language());
                 case "description" -> Optional.of(feature.description());
                 case "tags" -> Optional.of(tagMap(feature.tags()));
+                case "allTags" -> Optional.of(tagList(feature.tags()));
                 default -> Optional.empty();
             };
         }
@@ -328,6 +329,7 @@ public final class DefaultInterpolator implements Interpolator {
                 case "id" -> Optional.of(rule.id());
                 case "description" -> Optional.of(rule.description());
                 case "tags" -> Optional.of(tagMap(rule.tags()));
+                case "allTags" -> Optional.of(tagList(rule.tags()));
                 default -> Optional.empty();
             };
         }
@@ -338,6 +340,7 @@ public final class DefaultInterpolator implements Interpolator {
                 case "keyword" -> Optional.of(scenario.keyword());
                 case "description" -> Optional.of(scenario.description());
                 case "tags" -> Optional.of(tagMap(scenario.tags()));
+                case "allTags" -> Optional.of(tagList(scenario.tags()));
                 default -> Optional.empty();
             };
         }
@@ -356,6 +359,17 @@ public final class DefaultInterpolator implements Interpolator {
             map.put(tag.nameWithoutPrefix(), tag.attributes());
         }
         return Collections.unmodifiableMap(map);
+    }
+
+    private static List<Map<String, Object>> tagList(List<Tag> tags) {
+        if (tags.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> list = new ArrayList<>(tags.size());
+        for (Tag tag : tags) {
+            list.add(Map.of("name", tag.nameWithoutPrefix(), "attributes", tag.attributes()));
+        }
+        return Collections.unmodifiableList(list);
     }
 
     private @Nullable Object attribute(Object value, ExpressionContext context) {

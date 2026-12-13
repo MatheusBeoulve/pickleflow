@@ -92,6 +92,11 @@ public final class SpringBootExpressionEngineProvider implements ExpressionEngin
             implements ExpressionEngine {
 
         @Override
+        public void validate(String expression) throws ExpressionException {
+            delegate.validate(expression);
+        }
+
+        @Override
         public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz)
                 throws ExpressionException, ClassCastException {
             if (context.restricted()) {

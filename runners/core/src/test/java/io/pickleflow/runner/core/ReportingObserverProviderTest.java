@@ -1,10 +1,11 @@
-package io.pickleflow.reporting.api;
+package io.pickleflow.runner.core;
 
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.EventListener;
-import io.pickleflow.runner.core.ObserverProvider;
+import io.pickleflow.reporting.api.ReportSession;
+import io.pickleflow.reporting.api.Reporter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -53,21 +54,20 @@ class ReportingObserverProviderTest {
             List<String> defaultIds = openedIds(provider.observers(config(Map.of()), loader), lifetime);
             assertThat(defaultIds).containsExactly("first", "second");
 
-            // Allowlist enables only named reporters (overriding enabledByDefault=false if listed?
-            // Wait: allowlist checks whether id is in allowlist; per-id overrides take highest precedence)
+            // Allowlist enables only named reporters; per-id overrides take highest precedence
             List<String> allowlistIds = openedIds(provider.observers(
-                    config(Map.of(ReportingObserverProvider.ENABLED_KEY, "optin,second")), loader), lifetime);
+                    config(Map.of(Reporter.ENABLED_KEY, "optin,second")), loader), lifetime);
             assertThat(allowlistIds).containsExactly("second", "optin");
 
             // Denylist excludes named reporter even if allowlisted
             List<String> denylistIds = openedIds(provider.observers(config(Map.of(
-                    ReportingObserverProvider.ENABLED_KEY, "first,second",
-                    ReportingObserverProvider.DISABLED_KEY, "second")), loader), lifetime);
+                    Reporter.ENABLED_KEY, "first,second",
+                    Reporter.DISABLED_KEY, "second")), loader), lifetime);
             assertThat(denylistIds).containsExactly("first");
 
             // Per-reporter flag overrides both allowlist and denylist
             List<String> explicitIds = openedIds(provider.observers(config(Map.of(
-                    ReportingObserverProvider.DISABLED_KEY, "first",
+                    Reporter.DISABLED_KEY, "first",
                     "pickleflow.reporting.first.enabled", true,
                     "pickleflow.reporting.second.enabled", false,
                     "pickleflow.reporting.optin.enabled", true)), loader), lifetime);

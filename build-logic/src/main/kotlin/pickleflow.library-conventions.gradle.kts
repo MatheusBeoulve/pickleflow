@@ -1,4 +1,6 @@
 import org.gradle.accessors.dm.LibrariesForLibs
+import org.gradle.api.artifacts.ExternalModuleDependency
+import org.gradle.api.artifacts.ProjectDependency
 import org.gradle.api.publish.maven.MavenPublication
 import org.gradle.external.javadoc.StandardJavadocDocletOptions
 
@@ -28,8 +30,63 @@ tasks.withType<Javadoc>().configureEach {
     }
 }
 
+val mainDependencyConfigs = listOf(
+    "api",
+    "implementation",
+    "compileOnly",
+    "compileOnlyApi",
+    "runtimeOnly"
+)
+val mainExternalConfigs = mainDependencyConfigs + "annotationProcessor"
+val testDependencyConfigs = listOf(
+    "testImplementation",
+    "testCompileOnly",
+    "testRuntimeOnly"
+)
+
+val rootDirPath = rootProject.projectDir
+val projectRelativeDir = project.projectDir.relativeTo(rootDirPath).invariantSeparatorsPath
+
+val verifyModuleBoundaries = tasks.register<VerifyModuleBoundariesTask>("verifyModuleBoundaries") {
+    group = "verification"
+    description = "Verifies module layer boundaries and dependency directions."
+    projectPath.set(project.path)
+    relativeDir.set(projectRelativeDir)
+    moduleInfoFiles.from(project.fileTree("src/main/java") { include("module-info.java") })
+    metaInfServicesFiles.from(project.fileTree("src/main/resources/META-INF/services"))
+}
+
+afterEvaluate {
+    val resolvedMainProjectDeps = mainDependencyConfigs.associateWith { configName ->
+        configurations.findByName(configName)
+            ?.dependencies
+            ?.withType(ProjectDependency::class.java)
+            ?.map { project.project(it.path).projectDir.relativeTo(rootDirPath).invariantSeparatorsPath }
+            ?: emptyList()
+    }
+    val resolvedMainExternalDeps = mainExternalConfigs.associateWith { configName ->
+        configurations.findByName(configName)
+            ?.dependencies
+            ?.withType(ExternalModuleDependency::class.java)
+            ?.mapNotNull { dep -> dep.group?.let { "$it:${dep.name}" } }
+            ?: emptyList()
+    }
+    val resolvedTestProjectDeps = testDependencyConfigs.associateWith { configName ->
+        configurations.findByName(configName)
+            ?.dependencies
+            ?.withType(ProjectDependency::class.java)
+            ?.map { project.project(it.path).projectDir.relativeTo(rootDirPath).invariantSeparatorsPath }
+            ?: emptyList()
+    }
+    verifyModuleBoundaries.configure {
+        mainProjectDeps.set(resolvedMainProjectDeps)
+        mainExternalDeps.set(resolvedMainExternalDeps)
+        testProjectDeps.set(resolvedTestProjectDeps)
+    }
+}
+
 tasks.named("check") {
-    dependsOn(tasks.named("javadoc"))
+    dependsOn(tasks.named("javadoc"), verifyModuleBoundaries)
 }
 
 publishing {

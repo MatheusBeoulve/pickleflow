@@ -1,6 +1,5 @@
 package io.pickleflow.runner.core;
 
-import io.pickleflow.config.api.ConfigView;
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
@@ -37,6 +36,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -208,71 +208,7 @@ class PickleFlowRuntimeTest {
     }
 
     @Test
-    void exposesTypedConfigViewVariableInExpressionContext() {
-        List<String> captured = new CopyOnWriteArrayList<>();
-        Leaf step = new Leaf(
-                new Descriptor("s1", Descriptor.Kind.SCENARIO, "Config", "scenario", null, Location.UNKNOWN, List.of()),
-                List.of(), List.of(), List.of(),
-                lifetime -> captured.add(lifetime.getInstance(Resolver.class).text("#{config}")));
-        Container feature = new Container(
-                new Descriptor("f1", Descriptor.Kind.FEATURE, "Feature", "feature", null, Location.UNKNOWN, List.of()),
-                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(step));
-
-        Configuration config = new Configuration() {
-            @Override
-            public <T> Optional<T> get(String key, Class<T> clazz) {
-                if ("retries".equals(key) && clazz == Integer.class) {
-                    return Optional.of(clazz.cast(5));
-                }
-                if ("timeout".equals(key) && clazz == Long.class) {
-                    return Optional.of(clazz.cast(30L));
-                }
-                if ("dryRun".equals(key) && clazz == Boolean.class) {
-                    return Optional.of(clazz.cast(true));
-                }
-                if ("env".equals(key) && clazz == String.class) {
-                    return Optional.of(clazz.cast("prod"));
-                }
-                return Optional.empty();
-            }
-
-            @Override
-            public <T> List<T> getList(String key, Class<T> elementType) {
-                if ("tags".equals(key) && elementType == String.class) {
-                    return List.of(elementType.cast("smoke"), elementType.cast("fast"));
-                }
-                return List.of();
-            }
-        };
-        ExpressionEngine configInspector = new ExpressionEngine() {
-            @Override
-            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
-                ConfigView view = (ConfigView) context.variable("config")
-                        .orElseThrow();
-                String summary = view.string("env") + "|" + view.string("missing", "local") + "|"
-                        + view.integer("retries") + "|" + view.integer("missingInt", 3) + "|"
-                        + view.longValue("timeout") + "|" + view.longValue("missingLong", 10L) + "|"
-                        + view.bool("dryRun") + "|" + view.bool("missingBool", false) + "|"
-                        + view.list("tags");
-                return Optional.of(clazz.cast(summary));
-            }
-        };
-
-        Result result = PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
-                .discover(false)
-                .configuration(config)
-                .objects(new MapContainer())
-                .expressionEngine(configInspector)
-                .features(List.of(feature))
-                .build()
-                .run();
-
-        assertThat(result.status()).isEqualTo(Status.PASSED);
-        assertThat(captured).containsExactly("prod|local|5|3|30|10|true|false|[smoke, fast]");
-    }
-
-    @Test
-    void hidesConfigAndPropertiesWhenRestrictedAndSupportsLongOverridesAndEngineSelection() {
+    void hidesPropertiesWhenRestrictedAndSupportsTypedOverridesAndEngineSelection() {
         List<String> captured = new CopyOnWriteArrayList<>();
         Leaf step = new Leaf(
                 new Descriptor("s1", Descriptor.Kind.SCENARIO, "Restricted", "scenario",
@@ -288,7 +224,6 @@ class PickleFlowRuntimeTest {
             @Override
             public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
                 String summary = context.restricted() + "|"
-                        + context.variable("config").isPresent() + "|"
                         + context.variable("secret.token").isPresent() + "|"
                         + context.variable("scenario").map(v -> String.valueOf(((Map<?, ?>) v).get("name")))
                                 .orElse("missing");
@@ -308,24 +243,19 @@ class PickleFlowRuntimeTest {
                 .run();
 
         assertThat(restrictedResult.status()).isEqualTo(Status.PASSED);
-        assertThat(captured).containsExactly("true|false|false|Restricted");
+        assertThat(captured).containsExactly("true|false|Restricted");
 
-        ExpressionEngine longInspector = new ExpressionEngine() {
-            @Override
-            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
-                ConfigView view = (ConfigView) context.variable("config").orElseThrow();
-                String summary = view.longValue("timeout.ms") + "|"
-                        + view.doubleValue("ratio") + "|"
-                        + view.duration("wait");
-                return Optional.of(clazz.cast(summary));
-            }
-        };
         List<String> typedSummaries = new CopyOnWriteArrayList<>();
         Leaf typedStep = new Leaf(
                 new Descriptor("s2", Descriptor.Kind.SCENARIO, "Typed", "scenario",
                         null, Location.UNKNOWN, List.of()),
                 List.of(), List.of(), List.of(),
-                lifetime -> typedSummaries.add(lifetime.getInstance(Resolver.class).text("#{readTyped}")));
+                lifetime -> {
+                    Configuration cfg = lifetime.getInstance(Configuration.class);
+                    typedSummaries.add(cfg.get("timeout.ms", Long.class).orElseThrow() + "|"
+                            + cfg.get("ratio", Double.class).orElseThrow() + "|"
+                            + cfg.get("wait", Duration.class).orElseThrow());
+                });
         Container typedFeature = new Container(
                 new Descriptor("f2", Descriptor.Kind.FEATURE, "Feature", "feature",
                         null, Location.UNKNOWN, List.of()),
@@ -337,7 +267,6 @@ class PickleFlowRuntimeTest {
                         "ratio", "0.25",
                         "wait", "PT5S"))
                 .objects(new MapContainer())
-                .expressionEngine(longInspector)
                 .features(List.of(typedFeature))
                 .build()
                 .run();

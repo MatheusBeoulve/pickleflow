@@ -1,6 +1,5 @@
 package io.pickleflow.runner.core;
 
-import io.pickleflow.config.api.ConfigView;
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
@@ -575,8 +574,7 @@ public final class PickleFlowRuntime {
                         ? expressionEngine
                         : resolveExpressionEngine(resolvedConfig, loader);
                 boolean restricted = resolvedConfig.get(RESTRICTED_KEY, Boolean.class).orElse(false);
-                ExpressionContext baseContext = new ConfigurationExpressionContext(
-                        resolvedConfig, ConfigView.of(resolvedConfig), restricted);
+                ExpressionContext baseContext = new ConfigurationExpressionContext(resolvedConfig, restricted);
                 DefaultInterpolator interpolator = DefaultInterpolator.of(valueSyntax, resolvedEngine);
                 InterpolatingResolvers resolvers = new InterpolatingResolvers(interpolator, baseContext);
 
@@ -658,16 +656,13 @@ public final class PickleFlowRuntime {
         }
     }
 
-    private record ConfigurationExpressionContext(Configuration configuration, ConfigView configView,
-                                                  boolean restricted) implements ExpressionContext {
+    private record ConfigurationExpressionContext(Configuration configuration, boolean restricted)
+            implements ExpressionContext {
 
         @Override
         public Optional<Object> variable(String name) {
             if (restricted) {
                 return Optional.empty();
-            }
-            if ("config".equals(name)) {
-                return Optional.of(configView);
             }
             return configuration.get(name, String.class).map(value -> (Object) value);
         }

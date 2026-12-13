@@ -26,8 +26,8 @@ public interface Lifetime extends AutoCloseable {
     <T> T getInstance(Class<T> type);
 
     /**
-     * Looks up a named object or bean visible from this lifetime (for example a Spring bean name or a Guice
-     * {@code @Named} binding), or empty if none matches or the container does not support named lookup.
+     * Looks up a named object or binding visible from this lifetime (for example, a container-managed bean name or
+     * named qualifier), or empty if none matches or the container does not support named lookup.
      *
      * @param name bean or binding name
      * @return matching object if present

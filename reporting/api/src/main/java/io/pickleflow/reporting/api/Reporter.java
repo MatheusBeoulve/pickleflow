@@ -11,6 +11,15 @@ import io.pickleflow.injection.api.Lifetime;
  */
 public interface Reporter {
 
+    /** Comma-separated allowlist of active reporter ids. */
+    String ENABLED_KEY = "pickleflow.reporting.enabled";
+    /** Comma-separated denylist of disabled reporter ids. */
+    String DISABLED_KEY = "pickleflow.reporting.disabled";
+    /** Shared base output directory key for file-based reporters. */
+    String OUTPUT_DIR_KEY = "pickleflow.reporting.output-dir";
+    /** Prefix for per-reporter configuration properties. */
+    String REPORTER_KEY_PREFIX = "pickleflow.reporting.";
+
     /**
      * Returns the unique identifier of this reporter (for example {@code console} or {@code junit-xml}).
      *

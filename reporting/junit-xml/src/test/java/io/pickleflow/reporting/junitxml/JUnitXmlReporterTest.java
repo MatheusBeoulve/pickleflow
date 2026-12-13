@@ -13,7 +13,6 @@ import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.reporting.api.ReportSession;
 import io.pickleflow.reporting.api.Reporter;
-import io.pickleflow.reporting.api.ReportingObserverProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.w3c.dom.Document;
@@ -84,27 +83,15 @@ class JUnitXmlReporterTest {
     }
 
     @Test
-    void serviceLoaderDiscoversReporterAndProviderHonorsConfigurationFlags(@TempDir Path tempDir) {
+    void serviceLoaderDiscoversReporterAndHonorsOutputDirFlag(@TempDir Path tempDir) {
         Reporter reporter = ServiceLoader.load(Reporter.class).stream()
                 .map(ServiceLoader.Provider::get)
                 .filter(candidate -> candidate.id().equals("junit-xml"))
                 .findFirst()
                 .orElseThrow();
 
-        ReportingObserverProvider provider = new ReportingObserverProvider();
-        ClassLoader loader = JUnitXmlReporterTest.class.getClassLoader();
-
         assertThat(reporter.enabled(config(Map.of()))).isFalse();
         assertThat(reporter.enabled(config(Map.of(JUnitXmlReporter.OUTPUT_DIR_KEY, tempDir.toString())))).isTrue();
-
-        assertThat(provider.observers(config(Map.of()), loader)).isEmpty();
-        assertThat(provider.observers(config(Map.of(JUnitXmlReporter.ENABLED_KEY, true)), loader)).hasSize(1);
-        assertThat(provider.observers(config(Map.of(JUnitXmlReporter.OUTPUT_DIR_KEY, tempDir.toString())), loader))
-                .hasSize(1);
-        assertThat(provider.observers(config(Map.of(
-                JUnitXmlReporter.ENABLED_KEY, false,
-                JUnitXmlReporter.OUTPUT_DIR_KEY, tempDir.toString()
-        )), loader)).isEmpty();
     }
 
     @Test

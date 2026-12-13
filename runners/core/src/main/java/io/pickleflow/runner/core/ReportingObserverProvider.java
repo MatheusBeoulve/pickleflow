@@ -1,10 +1,10 @@
-package io.pickleflow.reporting.api;
+package io.pickleflow.runner.core;
 
 import io.avaje.spi.ServiceProvider;
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.EventListener;
-import io.pickleflow.runner.core.ObserverProvider;
+import io.pickleflow.reporting.api.Reporter;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -32,15 +32,6 @@ import java.util.function.Function;
 @ServiceProvider(ObserverProvider.class)
 public final class ReportingObserverProvider implements ObserverProvider {
 
-    /** Comma-separated allowlist of active reporter ids. */
-    public static final String ENABLED_KEY = "pickleflow.reporting.enabled";
-    /** Comma-separated denylist of disabled reporter ids. */
-    public static final String DISABLED_KEY = "pickleflow.reporting.disabled";
-    /** Shared base output directory key for file-based reporters. */
-    public static final String OUTPUT_DIR_KEY = "pickleflow.reporting.output-dir";
-    /** Prefix for per-reporter configuration properties. */
-    public static final String REPORTER_KEY_PREFIX = "pickleflow.reporting.";
-
     /** Creates a new reporting observer provider for {@link ServiceLoader}. */
     public ReportingObserverProvider() {
     }
@@ -50,8 +41,8 @@ public final class ReportingObserverProvider implements ObserverProvider {
         Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(loader, "loader");
 
-        Set<String> allowlist = readIdSet(configuration, ENABLED_KEY);
-        Set<String> denylist = readIdSet(configuration, DISABLED_KEY);
+        Set<String> allowlist = readIdSet(configuration, Reporter.ENABLED_KEY);
+        Set<String> denylist = readIdSet(configuration, Reporter.DISABLED_KEY);
 
         List<Reporter> reporters = ServiceLoader.load(Reporter.class, loader).stream()
                 .map(ServiceLoader.Provider::get)
@@ -72,7 +63,7 @@ public final class ReportingObserverProvider implements ObserverProvider {
                              Set<String> allowlist,
                              Set<String> denylist) {
         String id = reporter.id();
-        Optional<Boolean> explicit = configuration.get(REPORTER_KEY_PREFIX + id + ".enabled", Boolean.class);
+        Optional<Boolean> explicit = configuration.get(Reporter.REPORTER_KEY_PREFIX + id + ".enabled", Boolean.class);
         if (explicit.isPresent()) {
             return explicit.get();
         }
