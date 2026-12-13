@@ -12,7 +12,6 @@ import org.jetbrains.annotations.Nullable;
 import javax.swing.Icon;
 
 import static io.pickleflow.editor.intellij.gherkin.FeatureDocBuilder.code;
-import static io.pickleflow.editor.intellij.gherkin.FeatureDocBuilder.text;
 
 /**
  * A tag's attribute, or one of its enum constants, or a variable: what the syntax module's hover says of it, in the
@@ -52,9 +51,9 @@ record SymbolDoc(@NotNull Hovers.Hover hover) implements FeatureDocSubject {
     public @NotNull @Nls String html(@NotNull FeatureDocContext context) {
         return FeatureDocBuilder.definition(code(attribute() ? ExtendedGherkinSyntaxHighlighter.TAG_ATTRIBUTE
                         : ExtendedGherkinSyntaxHighlighter.PLACEHOLDER, title()))
-                .description(hover.description())
+                .proseDescription(hover.description())
                 .section(ExtendedGherkinBundle.message(attribute() ? "doc.section.type" : "doc.section.kind"),
-                        hover.signature().isEmpty() ? HtmlChunk.empty() : text(signature()))
+                        hover.signature().isEmpty() ? HtmlChunk.empty() : FeatureDocBuilder.prose(hover.signature()))
                 .section(ExtendedGherkinBundle.message("doc.section.declared.by"),
                         attribute() ? context.glueLink(hover.offset()) : HtmlChunk.empty())
                 .deprecated(hover.deprecatedReason())

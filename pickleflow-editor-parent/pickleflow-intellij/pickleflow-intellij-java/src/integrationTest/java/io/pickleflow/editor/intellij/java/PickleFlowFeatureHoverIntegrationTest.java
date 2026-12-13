@@ -34,6 +34,7 @@ public class PickleFlowFeatureHoverIntegrationTest extends LightJavaCodeInsightF
                 """);
         myFixture.addClass("""
                 package demo;
+                import io.pickleflow.gherkin.model.step.StepType;
                 import io.pickleflow.glue.annotation.api.*;
                 import java.util.List;
                 public class CartSteps {
@@ -46,6 +47,19 @@ public class PickleFlowFeatureHoverIntegrationTest extends LightJavaCodeInsightF
                     public void add(String sku) {}
                     @Given("the catalog has:")
                     public void catalog(List<Item> items) {}
+                    @Given("I have {int} apples")
+                    public void apples(int count) {}
+                    @Step(value = "^I wait (\\\\d+) ms$", kind = StepType.Kind.GIVEN,
+                            patternKind = StepType.PatternKind.REGEX)
+                    public void waitMs(int ms) {}
+                    @Given("{sku}")
+                    public void singleSku(String sku) {}
+                    @Given("I say {string}")
+                    public void say(String message) {}
+                    @DocStringType("json")
+                    public String json(io.pickleflow.gherkin.model.DocString body) { return ""; }
+                    @Given("the payload:")
+                    public void payload(String body) {}
                 }
                 """);
         myFixture.configureByText("cart.feature", FEATURE);
@@ -110,6 +124,88 @@ public class PickleFlowFeatureHoverIntegrationTest extends LightJavaCodeInsightF
         for (String link : links) {
             assertFalse(link + " leads to a titled documentation", step.follow(link).title().isBlank());
         }
+    }
+
+    public void testBuiltInAndRegexValuesDoNotLinkToStepDefinition() {
+        String text = """
+                # extended: true
+                Feature: Counts
+                  Scenario: Math
+                    Given I have 5 apples
+                    Given I wait 10 ms
+                """;
+        myFixture.configureByText("counts.feature", text);
+
+        HoverDocs intStep = HoverDocs.at(myFixture, text.indexOf("I have") + 1);
+        assertTrue(intStep.text(), intStep.text().contains("Values:\n5\n"));
+        assertFalse("built-in {int} does not link to apples(int): " + intStep.text(),
+                intStep.text().contains("5  apples"));
+
+        HoverDocs intValue = HoverDocs.at(myFixture, text.indexOf("5 apples"));
+        assertEquals("5", intValue.title());
+        assertFalse("built-in {int} has no Parameter type section: " + intValue.text(),
+                intValue.text().contains("Parameter type:"));
+        assertNull("built-in {int} has no Jump to Source", intValue.jumpToSource(getProject()));
+
+        HoverDocs regexStep = HoverDocs.at(myFixture, text.indexOf("I wait") + 1);
+        assertTrue(regexStep.text(), regexStep.text().contains("Values:\n10\n"));
+        assertFalse("regex capture does not link to waitMs(int): " + regexStep.text(),
+                regexStep.text().contains("10  waitMs"));
+    }
+
+    public void testStepWhoseWholeTextIsOneValueStillLinksToStepDefinition() {
+        String text = """
+                # extended: true
+                Feature: Single
+                  Scenario: Exact
+                    Given ABC-1234
+                """;
+        myFixture.configureByText("single.feature", text);
+
+        HoverDocs step = HoverDocs.at(myFixture, text.indexOf("Given ABC-1234") + 1);
+        assertTrue(step.text(), step.text().contains("Definition:\nsingleSku(String) of demo.CartSteps\n"));
+        assertEquals("singleSku(String)", step.follow("singleSku(String)").title());
+        assertEquals("CartSteps.java:singleSku(String sku) {}", step.jumpToSource(getProject()));
+
+        HoverDocs value = HoverDocs.at(myFixture, text.indexOf("ABC-1234") + 2);
+        assertEquals("ABC-1234", value.title());
+        assertEquals("sku(String)", value.follow("sku(String)").title());
+        assertEquals("CartSteps.java:sku(String raw) { return raw; }", value.jumpToSource(getProject()));
+    }
+
+    public void testNestedColumnInsideArgumentIsHighlightedAndDataTableOrDocStringDocsResolve() {
+        String text = """
+                # extended: true
+                Feature: Nested
+                  Scenario Outline: Greet <item>
+                    Given I say "hello <item>!"
+                    And the catalog has:
+                      |<item>|
+                      | book |
+                    And the payload:
+                      \"\"\"json
+                      {}
+                      \"\"\"
+                    Examples:
+                      | item |
+                      | a    |
+                """;
+        myFixture.configureByText("nested.feature", text);
+
+        HoverDocs step = HoverDocs.at(myFixture, text.indexOf("I say") + 1);
+        String definition = step.html().substring(0, step.html().indexOf("</pre>"));
+        assertTrue("contains escaped <item>: " + definition, definition.contains("&lt;item&gt;"));
+        assertFalse("splits <item> out of surrounding string argument span: " + definition,
+                definition.contains("\"hello &lt;item&gt;!\""));
+
+        HoverDocs tightTableStep = HoverDocs.at(myFixture, text.indexOf("the catalog") + 1);
+        assertTrue(tightTableStep.text(), tightTableStep.text().contains("Table:\nitems(DataTable) of demo.CartSteps\n"));
+
+        HoverDocs tableHeader = HoverDocs.at(myFixture, text.indexOf("|<item>|"));
+        assertEquals("items(DataTable)", tableHeader.title());
+
+        HoverDocs docStringType = HoverDocs.at(myFixture, text.indexOf("json"));
+        assertEquals("json(DocString)", docStringType.title());
     }
 
     private HoverDocs hover(String text, int delta) {

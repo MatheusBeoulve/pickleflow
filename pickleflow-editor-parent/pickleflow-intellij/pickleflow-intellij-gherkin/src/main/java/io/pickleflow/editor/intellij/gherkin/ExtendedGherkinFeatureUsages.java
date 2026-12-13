@@ -156,9 +156,15 @@ public final class ExtendedGherkinFeatureUsages implements GherkinFeatureUsages 
         PsiManager psiManager = PsiManager.getInstance(project);
         for (VirtualFile file : ReadAction.compute(files::get)) {
             ProgressManager.checkCanceled();
-            boolean proceed = ReadAction.compute(() -> !about.isValid()
-                    || !(psiManager.findFile(file) instanceof ExtendedGherkinFile feature)
-                    || visit.test(feature));
+            Boolean proceed = ReadAction.compute(() -> {
+                if (!about.isValid()) {
+                    return null;
+                }
+                return !(psiManager.findFile(file) instanceof ExtendedGherkinFile feature) || visit.test(feature);
+            });
+            if (proceed == null) {
+                return true;
+            }
             if (!proceed) {
                 return false;
             }

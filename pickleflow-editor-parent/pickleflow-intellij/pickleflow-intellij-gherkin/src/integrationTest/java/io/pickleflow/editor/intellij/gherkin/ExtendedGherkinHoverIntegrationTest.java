@@ -6,14 +6,18 @@ import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.ModificationTracker;
+import com.intellij.openapi.util.SimpleModificationTracker;
 import com.intellij.psi.PsiFile;
 import com.intellij.testFramework.ExtensionTestUtil;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueContributor;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueSnapshot;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
+import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
-import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import org.jetbrains.annotations.NotNull;
@@ -31,6 +35,10 @@ public class ExtendedGherkinHoverIntegrationTest extends BasePlatformTestCase {
             "Runs a failed scenario again. Up to its attempts.",
             List.of(MetaTarget.FEATURE, MetaTarget.SCENARIO), false, "",
             List.of(TagAttribute.of("attempts", AttributeType.of(AttributeType.Kind.INT), 3)), List.of());
+
+    private static final TagType LEGACY = new TagType("demo.Legacy", "legacy", List.of(),
+            "Old runner. Kept for compatibility.",
+            List.of(MetaTarget.FEATURE, MetaTarget.SCENARIO), true, "use @retry", List.of(), List.of());
 
     private static final String SHOP = """
             # extended: true
@@ -62,11 +70,14 @@ public class ExtendedGherkinHoverIntegrationTest extends BasePlatformTestCase {
                     | piano |
             """;
 
+    private final SimpleModificationTracker glueChanged = new SimpleModificationTracker();
+    private GherkinGlueSnapshot glue;
+
     @Override
     protected void setUp() throws Exception {
         super.setUp();
-        GherkinGlueSnapshot glue = GherkinGlueSnapshot.builder(
-                GherkinVocabulary.builder().tagTypes(List.of(RETRY)).build()).build();
+        glue = GherkinGlueSnapshot.builder(
+                GherkinVocabulary.builder().tagTypes(List.of(RETRY, LEGACY)).build()).build();
         ExtensionTestUtil.maskExtensions(GherkinGlueContributor.EP_NAME, List.of(new GherkinGlueContributor() {
             @Override
             public @NotNull GherkinGlueSnapshot contribute(@NotNull Project project, @NotNull PsiFile file) {
@@ -75,7 +86,7 @@ public class ExtendedGherkinHoverIntegrationTest extends BasePlatformTestCase {
 
             @Override
             public @NotNull ModificationTracker modificationTracker(@NotNull Project project) {
-                return ModificationTracker.NEVER_CHANGED;
+                return glueChanged;
             }
         }), getTestRootDisposable());
         myFixture.configureByText("shop.feature", SHOP);
@@ -176,6 +187,187 @@ public class ExtendedGherkinHoverIntegrationTest extends BasePlatformTestCase {
 
     public void testNothingIsDocumentedBetweenElements() {
         assertNull("a description is no element", HoverDocs.atOrNull(myFixture, SHOP.indexOf("buy things")));
+    }
+
+    public void testStepDocumentationDoesNotLeakIntoDataTableOrDocString() {
+        String text = """
+                Feature: Payload
+                  Scenario: Send
+                    Given a table:
+                      | key |
+                      | val |
+                    And a body:
+                      \"\"\"
+                      hello
+                      \"\"\"
+                """;
+        myFixture.configureByText("payload.feature", text);
+
+        assertNull("a DataTable header cell has no StepDoc",
+                HoverDocs.atOrNull(myFixture, text.indexOf("key")));
+        assertNull("a DataTable body cell has no StepDoc",
+                HoverDocs.atOrNull(myFixture, text.indexOf("val")));
+        assertNull("a DocString body has no StepDoc",
+                HoverDocs.atOrNull(myFixture, text.indexOf("hello")));
+    }
+
+    public void testBareStepHasNonBlankTitle() {
+        String text = """
+                Feature: Bare
+                  Scenario: Empty step
+                    Given\s
+                """;
+        myFixture.configureByText("bare.feature", text);
+
+        HoverDocs step = HoverDocs.at(myFixture, text.indexOf("Given") + 1);
+        assertEquals("Given", step.title());
+    }
+
+    public void testPlainTagsAndMissingColumnsProduceNoDeadLinks() {
+        assertEquals("a vocabulary-only @Meta tag links to its own TagDoc", "@retry",
+                hover("Feature: Shop", 1).follow("@retry").title());
+
+        String text = """
+                # extended: true
+                @plain
+                Feature: Plain
+                  Scenario Outline: Run
+                    Given I use <missing>
+                    Examples:
+                      | other |
+                      | a     |
+                """;
+        myFixture.configureByText("plain.feature", text);
+
+        HoverDocs feature = HoverDocs.at(myFixture, text.indexOf("Feature: Plain") + 1);
+        assertFalse("plain tag has no link: " + feature.links(), feature.links().contains("@plain"));
+
+        HoverDocs scenario = HoverDocs.at(myFixture, text.indexOf("Scenario Outline: Run") + 1);
+        assertFalse("inherited plain tag has no link: " + scenario.links(), scenario.links().contains("@plain"));
+
+        HoverDocs step = HoverDocs.at(myFixture, text.indexOf("Given I use") + 1);
+        assertFalse("undeclared <missing> has no link: " + step.links(), step.links().contains("<missing>"));
+
+        HoverDocs missing = HoverDocs.at(myFixture, text.indexOf("<missing>") + 2);
+        assertFalse("undeclared <missing> has no Column link: " + missing.links(),
+                missing.links().contains("missing"));
+    }
+
+    public void testInheritedTagsShowDescriptionAndDeprecationReason() {
+        String text = """
+                @retry @legacy
+                Feature: Shop
+                  Scenario: Pay
+                    Given ok
+                """;
+        myFixture.configureByText("inherited.feature", text);
+
+        String scenario = HoverDocs.at(myFixture, text.indexOf("Scenario: Pay") + 1).text();
+        assertTrue(scenario, scenario.contains("@retry from Feature 'Shop' — Runs a failed scenario again."));
+        assertTrue(scenario, scenario.contains(
+                "@legacy from Feature 'Shop' — Old runner. Deprecated: use @retry"));
+    }
+
+    public void testTargetEqualityProviderFileGuardAndBadLinkReturnNull() {
+        assertEquals("same header target across offsets",
+                hover("Scenario: Browse", 1).target(), hover("Scenario: Browse", 9).target());
+        assertEquals("same step target across offsets",
+                hover("Given a page", 1).target(), hover("Given a page", 8).target());
+
+        FeatureDocTargetProvider provider = new FeatureDocTargetProvider();
+        assertNull("PsiFile itself does not resolve offset 0",
+                ReadAction.compute(() -> provider.documentationTarget(myFixture.getFile(), null)));
+
+        FeatureDocLinks links = new FeatureDocLinks();
+        assertNull("malformed scheme URL returns null",
+                ReadAction.compute(() -> links.resolveLink(hover("Scenario: Browse", 1).target(),
+                        "pickleflow-feature:bad")));
+        assertNull("malformed percent-encoding in hook returns null",
+                ReadAction.compute(() -> links.resolveLink(hover("Scenario: Browse", 1).target(),
+                        "pickleflow-feature:hook:%ZZ")));
+    }
+
+    public void testTagAttributeDefaultsAreFormattedAsTagsWriteThem() {
+        TagType config = new TagType("demo.Config", "config", List.of(), "Configures the run.",
+                List.of(MetaTarget.FEATURE), false, "", List.of(
+                        TagAttribute.of("label", AttributeType.of(AttributeType.Kind.STRING), ""),
+                        TagAttribute.of("team", AttributeType.of(AttributeType.Kind.STRING), "core"),
+                        TagAttribute.of("grade", AttributeType.of(AttributeType.Kind.CHAR), 'A'),
+                        TagAttribute.of("tags", AttributeType.of(AttributeType.Kind.STRING).arrayOf(), List.of("a", "b")),
+                        TagAttribute.of("mode", AttributeType.enumOf("Mode", List.of("FAST", "SAFE")), "FAST")),
+                List.of());
+        withGlue(GherkinGlueSnapshot.builder(GherkinVocabulary.builder().tagTypes(List.of(config)).build()).build());
+        String text = """
+                # extended: true
+                @config
+                Feature: Defaults
+                  Scenario: One
+                    Given ok
+                """;
+        myFixture.configureByText("defaults.feature", text);
+
+        String doc = HoverDocs.at(myFixture, text.indexOf("@config") + 1).text();
+        assertTrue(doc, doc.contains("label: String = \"\""));
+        assertTrue(doc, doc.contains("team: String = \"core\""));
+        assertTrue(doc, doc.contains("grade: char = 'A'"));
+        assertTrue(doc, doc.contains("tags: String[] = [\"a\", \"b\"]"));
+        assertTrue(doc, doc.contains("mode: Mode = FAST"));
+    }
+
+    public void testAttributeDocumentationRendersInlineCodeInsteadOfBackticks() {
+        String text = """
+                # extended: true
+                @retry(attempts = 2)
+                Feature: Retries
+                  Scenario: One
+                    Given ok
+                """;
+        myFixture.configureByText("attrs.feature", text);
+
+        HoverDocs attr = HoverDocs.at(myFixture, text.indexOf("attempts") + 1);
+        assertFalse("backticks are rendered as code, not literal: " + attr.text(), attr.text().contains("`"));
+        assertTrue(attr.html(), attr.html().contains("<code>3</code>") && attr.html().contains("<code>@retry</code>"));
+    }
+
+    public void testUnresolvedHooksRenderWithoutDeadLinksAndCustomPlaceholdersHighlightInPatterns() {
+        ParameterTypeSchema color = new ParameterTypeSchema("$color", List.of("red|blue"), 0, "", "String", "");
+        StepType paint = new StepType("demo.paint", StepType.Kind.GIVEN, "I paint $color in {a, b}",
+                StepType.PatternKind.EXPRESSION, List.of(), StepType.Argument.NONE, "", "");
+        GherkinHook hook = new GherkinHook("demo.Hook.timed", GherkinHook.Wraps.SCENARIO, 0, "", "Hooks.timed");
+        withGlue(GherkinGlueSnapshot.builder(GherkinVocabulary.builder()
+                        .parameterType(color)
+                        .stepTypes(List.of(paint))
+                        .build())
+                .hooks(List.of(hook))
+                .build());
+        String text = """
+                Feature: Paint
+                  Scenario: Run
+                    Given I paint red in {a, b}
+                """;
+        myFixture.configureByText("paint.feature", text);
+
+        HoverDocs scenario = HoverDocs.at(myFixture, text.indexOf("Scenario: Run") + 1);
+        assertTrue(scenario.text(), scenario.text().contains("Wrapped by:\nHooks.timed\n"));
+        assertFalse("unresolved hook is not a dead link: " + scenario.links(),
+                scenario.links().contains("Hooks.timed"));
+
+        HoverDocs step = HoverDocs.at(myFixture, text.indexOf("I paint") + 1);
+        String html = step.html();
+        String patternRow = html.substring(html.indexOf("Pattern:"), html.indexOf("Values:"));
+        assertTrue("custom $color placeholder is styled: " + patternRow,
+                patternRow.contains("<span style=") && patternRow.contains(">$color</span>"));
+        assertFalse("non-placeholder {a, b} is not styled as a placeholder: " + patternRow,
+                patternRow.contains(">{a, b}</span>"));
+    }
+
+    public void testFirstSentenceStopsAtWhitespaceOnlyBlankLines() {
+        assertEquals("First line", HeaderDoc.firstSentence("First line\n   \nSecond paragraph"));
+    }
+
+    private void withGlue(GherkinGlueSnapshot snapshot) {
+        this.glue = snapshot;
+        glueChanged.incModificationCount();
     }
 
     /** @return the hover at {@code delta} characters into the first {@code text} of the file */

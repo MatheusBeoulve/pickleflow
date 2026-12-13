@@ -20,13 +20,14 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
 /**
- * The links of a feature file's documentation, and where they lead. There are three kinds:
+ * The links of a feature file's documentation, and where they lead. There are five kinds:
  *
  * <ul>
- *   <li>{@link #reference}: what the reference at an offset resolves to, so a link leads where Ctrl+click there does,
- *       such as from a step to its definition;</li>
+ *   <li>{@link #reference}: what the reference at an offset resolves to, so a link leads where Ctrl+click there does;</li>
  *   <li>{@link #element}: the feature element documented at an offset, such as a scenario's Feature;</li>
- *   <li>{@link #hook}: a hook, by its id in the feature's glue.</li>
+ *   <li>{@link #hook}: a hook, by its id in the feature's glue;</li>
+ *   <li>{@link #step}: a step definition, by its id in the feature's glue;</li>
+ *   <li>{@link #parameterType}: a step's parameter type, by its step id and placeholder in the feature's glue.</li>
  * </ul>
  *
  * <p>A link leads to that element's documentation in the same popup: a feature element's from this plugin, glue's from
@@ -38,6 +39,8 @@ public final class FeatureDocLinks implements DocumentationLinkHandler {
     private static final String REFERENCE = SCHEME + "ref:";
     private static final String ELEMENT = SCHEME + "at:";
     private static final String HOOK = SCHEME + "hook:";
+    private static final String STEP = SCHEME + "step:";
+    private static final String PARAMETER_TYPE = SCHEME + "param:";
 
     /** @return a link to what the reference at {@code offset} of the documented file resolves to */
     static @NotNull String reference(int offset) {
@@ -54,22 +57,62 @@ public final class FeatureDocLinks implements DocumentationLinkHandler {
         return HOOK + URLEncoder.encode(id, StandardCharsets.UTF_8);
     }
 
+    /** @return a link to the step definition with id {@code id} in the documented file's glue */
+    static @NotNull String step(@NotNull String id) {
+        return STEP + URLEncoder.encode(id, StandardCharsets.UTF_8);
+    }
+
+    /** @return a link to the parameter type for {@code placeholder} of {@code stepId} in the documented file's glue */
+    static @NotNull String parameterType(@NotNull String stepId, @NotNull String placeholder) {
+        return PARAMETER_TYPE + URLEncoder.encode(stepId, StandardCharsets.UTF_8) + ":"
+                + URLEncoder.encode(placeholder, StandardCharsets.UTF_8);
+    }
+
     @Override
     public @Nullable LinkResolveResult resolveLink(@NotNull DocumentationTarget target, @NotNull String url) {
         if (!(target instanceof FeatureDocTarget from) || !url.startsWith(SCHEME)) {
             return null;
         }
         PsiFile file = from.file();
-        DocumentationTarget to;
+        if (!file.isValid()) {
+            return null;
+        }
+        DocumentationTarget to = null;
         if (url.startsWith(REFERENCE)) {
             to = targetOf(resolve(file, offset(url, REFERENCE)));
         } else if (url.startsWith(ELEMENT)) {
             to = FeatureDocTarget.at(file, offset(url, ELEMENT));
-        } else {
-            String id = URLDecoder.decode(url.substring(HOOK.length()), StandardCharsets.UTF_8);
-            to = targetOf(FeatureDocContext.of(file).analysis().glue().hookResolver().apply(id));
+        } else if (url.startsWith(HOOK)) {
+            String id = decode(url.substring(HOOK.length()));
+            if (id != null) {
+                to = targetOf(FeatureDocContext.of(file).analysis().glue().hookResolver().apply(id));
+            }
+        } else if (url.startsWith(STEP)) {
+            String id = decode(url.substring(STEP.length()));
+            if (id != null) {
+                to = targetOf(FeatureDocContext.of(file).analysis().glue().stepResolver().apply(id));
+            }
+        } else if (url.startsWith(PARAMETER_TYPE)) {
+            String rest = url.substring(PARAMETER_TYPE.length());
+            int sep = rest.indexOf(':');
+            if (sep >= 0) {
+                String stepId = decode(rest.substring(0, sep));
+                String placeholder = decode(rest.substring(sep + 1));
+                if (stepId != null && placeholder != null) {
+                    to = targetOf(FeatureDocContext.of(file).analysis().glue()
+                            .parameterTypeResolver().apply(stepId, placeholder));
+                }
+            }
         }
         return to == null ? null : LinkResolveResult.resolvedTarget(to);
+    }
+
+    private static @Nullable String decode(@NotNull String encoded) {
+        try {
+            return URLDecoder.decode(encoded, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private static int offset(String url, String prefix) {

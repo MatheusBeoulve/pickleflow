@@ -5,6 +5,7 @@ import com.intellij.openapi.util.TextRange;
 import com.intellij.openapi.util.text.HtmlChunk;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.pom.Navigatable;
+import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
@@ -17,6 +18,7 @@ import javax.swing.Icon;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import static io.pickleflow.editor.intellij.gherkin.FeatureDocBuilder.code;
 import static io.pickleflow.editor.intellij.gherkin.FeatureDocBuilder.grayed;
@@ -93,13 +95,54 @@ final class TagDoc implements FeatureDocSubject {
 
     /** @return an attribute as declared: its name and type, then its default, or that it is required */
     private static HtmlChunk attribute(TagAttribute attribute) {
-        String declared = attribute.name() + ": " + attribute.type().written();
+        String tail = ": " + attribute.type().written();
         if (attribute.defaultValue() != null) {
-            declared += " = " + attribute.defaultValue();
+            tail += " = " + formatDefault(attribute.type(), attribute.defaultValue());
         }
         return row(code(ExtendedGherkinSyntaxHighlighter.TAG_ATTRIBUTE, attribute.name()),
-                monospace(declared.substring(attribute.name().length())),
+                monospace(tail),
                 attribute.required() ? grayed(" " + ExtendedGherkinBundle.message("doc.attribute.required"))
                         : HtmlChunk.empty());
+    }
+
+    private static String formatDefault(AttributeType type, Object value) {
+        if (type.kind() == AttributeType.Kind.ENUM && value instanceof String constant) {
+            return constant;
+        }
+        if (type.kind() == AttributeType.Kind.ENUM && value instanceof List<?> list) {
+            List<String> constants = new ArrayList<>(list.size());
+            for (Object item : list) {
+                constants.add(String.valueOf(item));
+            }
+            return "[" + String.join(", ", constants) + "]";
+        }
+        return formatValue(value);
+    }
+
+    private static String formatValue(@Nullable Object value) {
+        if (value == null) {
+            return "";
+        }
+        if (value instanceof String str) {
+            return "\"" + str.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        }
+        if (value instanceof Character ch) {
+            return "'" + ch + "'";
+        }
+        if (value instanceof List<?> list) {
+            List<String> items = new ArrayList<>(list.size());
+            for (Object item : list) {
+                items.add(formatValue(item));
+            }
+            return "[" + String.join(", ", items) + "]";
+        }
+        if (value instanceof Map<?, ?> map) {
+            List<String> entries = new ArrayList<>(map.size());
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                entries.add(entry.getKey() + " = " + formatValue(entry.getValue()));
+            }
+            return "{" + String.join(", ", entries) + "}";
+        }
+        return String.valueOf(value);
     }
 }

@@ -4,8 +4,10 @@ import com.intellij.codeInsight.codeVision.settings.CodeVisionGroupSettingProvid
 import com.intellij.codeInsight.daemon.GutterMark;
 import com.intellij.codeInsight.daemon.LineMarkerInfo;
 import com.intellij.codeInsight.daemon.LineMarkerProviders;
+import com.intellij.codeInsight.daemon.RelatedItemLineMarkerInfo;
 import com.intellij.codeInsight.hints.codeVision.DaemonBoundCodeVisionProvider;
 import com.intellij.lang.java.JavaLanguage;
+import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.Editor;
@@ -16,6 +18,8 @@ import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiNameIdentifierOwner;
+import com.intellij.psi.SmartPointerManager;
+import com.intellij.psi.SmartPsiElementPointer;
 import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
@@ -229,6 +233,41 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
         edit(feature, "  Scenario: Add\n", "  Scenario: Add\n    Given I add DEF-0001 to the cart\n");
         assertEquals("a feature's edit is seen", "3 feature steps", hint.getHint(add, glue));
         assertEquals("worked out again once", marked + 1, GlueFeatureUses.computations());
+    }
+
+    public void testClickingTheSameGutterIconTwiceReflectsFeatureEditsWithoutMemoization() {
+        PsiFile glue = myFixture.configureByText("CartGlue.java",
+                GLUE.replace("public void add(", "public void <caret>add("));
+        GutterMark drawn = gutterAtCaret("add");
+        assertEquals(2, TargetPopups.ofGutter(drawn, myFixture.getEditor()).rows().size());
+
+        edit(feature, "  Scenario: Add\n", "  Scenario: Add\n    Given I add DEF-0001 to the cart\n");
+        myFixture.openFileInEditor(glue.getVirtualFile());
+        assertEquals("the same drawn gutter icon re-reads current uses on every click",
+                3, TargetPopups.ofGutter(drawn, myFixture.getEditor()).rows().size());
+    }
+
+    public void testStaleGutterAndCodeVisionClicksWhenNoUsesRemainDoNotFail() {
+        PsiFile glue = myFixture.configureByText("CartGlue.java",
+                GLUE.replace("public void add(", "public void <caret>add("));
+        PsiElement add = declarationAtCaret();
+        SmartPsiElementPointer<PsiElement> pointer = ReadAction.compute(() -> SmartPointerManager.createPointer(add));
+        GutterMark drawn = gutterAtCaret("add");
+        RelatedItemLineMarkerInfo<?> marker = (RelatedItemLineMarkerInfo<?>)
+                ((LineMarkerInfo.LineMarkerGutterIconRenderer<?>) drawn).getLineMarkerInfo();
+
+        edit(feature, "    Given I add ABC-1234 to the cart\n", "    Given an unrelated step\n");
+        edit(feature, "    Given I add <item> to the cart\n", "    Given an unrelated step\n");
+        myFixture.openFileInEditor(glue.getVirtualFile());
+
+        assertTrue("GotoRelatedItems runs safely inside a read action",
+                ReadAction.compute(marker::createGotoRelatedItems).isEmpty());
+        assertTrue(ReadAction.compute(() -> GlueFeatureUses.currentTargets(pointer)).isEmpty());
+
+        TargetPopups.click(drawn, myFixture.getEditor());
+        new JavaGlueCodeVisionProvider.Steps().handleClick(
+                myFixture.getEditor(), add, TargetPopups.clickOn(myFixture.getEditor()));
+        PlatformTestUtil.dispatchAllEventsInIdeEventQueue();
     }
 
     /**

@@ -11,6 +11,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -29,7 +30,8 @@ import java.util.regex.Pattern;
 final class FeatureDocBuilder {
 
     /** What separates paragraphs: a blank line. */
-    private static final Pattern PARAGRAPHS = Pattern.compile("\\n\\s*\\n");
+    static final Pattern PARAGRAPHS = Pattern.compile("\\n\\s*\\n");
+    private static final Pattern INLINE_CODE = Pattern.compile("`([^`]+)`");
 
     private final HtmlChunk definition;
     private final List<HtmlChunk> content = new ArrayList<>();
@@ -50,6 +52,16 @@ final class FeatureDocBuilder {
         for (String paragraph : PARAGRAPHS.split(text.strip(), -1)) {
             if (!paragraph.isBlank()) {
                 content.add(HtmlChunk.p().addText(paragraph.strip().replaceAll("\\s*\\n\\s*", " ")));
+            }
+        }
+        return this;
+    }
+
+    /** Adds a description whose inline {@code `...`} spans render as {@code <code>}; nothing when blank. */
+    FeatureDocBuilder proseDescription(@NotNull String text) {
+        for (String paragraph : PARAGRAPHS.split(text.strip(), -1)) {
+            if (!paragraph.isBlank()) {
+                content.add(HtmlChunk.p().child(prose(paragraph.strip().replaceAll("\\s*\\n\\s*", " "))));
             }
         }
         return this;
@@ -118,6 +130,27 @@ final class FeatureDocBuilder {
         return HtmlChunk.tag("code").addText(text);
     }
 
+    /** @return {@code text} with paired {@code `...`} spans rendered as {@code <code>} */
+    static HtmlChunk prose(@NotNull String text) {
+        Matcher code = INLINE_CODE.matcher(text);
+        if (!code.find()) {
+            return HtmlChunk.text(text);
+        }
+        List<HtmlChunk> parts = new ArrayList<>();
+        int at = 0;
+        do {
+            if (code.start() > at) {
+                parts.add(HtmlChunk.text(text.substring(at, code.start())));
+            }
+            parts.add(monospace(code.group(1)));
+            at = code.end();
+        } while (code.find());
+        if (at < text.length()) {
+            parts.add(HtmlChunk.text(text.substring(at)));
+        }
+        return HtmlChunk.fragment(parts.toArray(HtmlChunk[]::new));
+    }
+
     /** @return {@code text} grayed, as the platform grays where an element is */
     static HtmlChunk grayed(@NotNull String text) {
         return DocumentationMarkup.GRAYED_ELEMENT.addText(text);
@@ -137,6 +170,9 @@ final class FeatureDocBuilder {
     static HtmlChunk lines(@NotNull List<HtmlChunk> lines) {
         List<HtmlChunk> parts = new ArrayList<>();
         for (HtmlChunk line : lines) {
+            if (line.isEmpty()) {
+                continue;
+            }
             if (!parts.isEmpty()) {
                 parts.add(HtmlChunk.br());
             }

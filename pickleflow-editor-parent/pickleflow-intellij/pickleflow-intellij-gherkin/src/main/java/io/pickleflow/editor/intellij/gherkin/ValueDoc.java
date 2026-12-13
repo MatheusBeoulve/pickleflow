@@ -4,8 +4,10 @@ import com.intellij.icons.AllIcons;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.openapi.util.text.HtmlChunk;
 import com.intellij.pom.Navigatable;
+import com.intellij.psi.PsiElement;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
+import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
 import org.jetbrains.annotations.Nls;
@@ -30,12 +32,14 @@ import static io.pickleflow.editor.intellij.gherkin.FeatureDocBuilder.text;
 final class ValueDoc implements FeatureDocSubject {
 
     private final SyntaxNode step;
+    private final String stepId;
     private final ParameterTypeSchema type;
     private final TextRange range;
     private final String value;
 
-    private ValueDoc(SyntaxNode step, ParameterTypeSchema type, TextRange range, String value) {
+    private ValueDoc(SyntaxNode step, String stepId, ParameterTypeSchema type, TextRange range, String value) {
         this.step = step;
+        this.stepId = stepId;
         this.type = type;
         this.range = range;
         this.value = value;
@@ -52,12 +56,14 @@ final class ValueDoc implements FeatureDocSubject {
         if (step == null) {
             return null;
         }
-        Optional<StepMatcher.Match> match = context.language().matchedStepAt(context.tree(), step.offset());
+        Optional<StepMatcher.Match> match = context.language().matchedStepAt(context.tree(), step.offset())
+                .filter(found -> found.stepType().patternKind() == StepType.PatternKind.EXPRESSION);
         Optional<List<String>> placeholders = match.flatMap(found ->
                 context.language().stepMatcher().captures(found.stepType()));
         if (placeholders.isEmpty()) {
             return null;
         }
+        String stepId = match.get().stepType().id();
         List<StepMatcher.Argument> arguments = match.get().arguments();
         for (int i = 0; i < arguments.size() && i < placeholders.get().size(); i++) {
             StepMatcher.Span span = arguments.get(i).text();
@@ -66,7 +72,7 @@ final class ValueDoc implements FeatureDocSubject {
             }
             for (ParameterTypeSchema type : context.language().parameterTypes()) {
                 if (type.placeholder().equals(placeholders.get().get(i))) {
-                    return new ValueDoc(step, type, new TextRange(span.offset(), span.end()),
+                    return new ValueDoc(step, stepId, type, new TextRange(span.offset(), span.end()),
                             context.tree().text().substring(span.offset(), span.end()));
                 }
             }
@@ -92,7 +98,8 @@ final class ValueDoc implements FeatureDocSubject {
     /** The parameter type reading the value. */
     @Override
     public @Nullable Navigatable source(@NotNull FeatureDocContext context) {
-        return context.sourceOfReference(range.getStartOffset());
+        return FeatureDocContext.sourceOf(
+                context.analysis().glue().parameterTypeResolver().apply(stepId, type.placeholder()));
     }
 
     @Override
@@ -106,6 +113,7 @@ final class ValueDoc implements FeatureDocSubject {
         for (String regexp : type.regexps()) {
             matches.add(monospace(regexp));
         }
+        PsiElement paramTarget = context.analysis().glue().parameterTypeResolver().apply(stepId, type.placeholder());
         return FeatureDocBuilder.definition(row(code(ExtendedGherkinSyntaxHighlighter.STEP_ARGUMENT, value),
                         text(" : "), monospace(type.placeholder())))
                 .description(type.description())
@@ -113,7 +121,7 @@ final class ValueDoc implements FeatureDocSubject {
                 .section(ExtendedGherkinBundle.message("doc.section.example"),
                         type.example().isEmpty() ? HtmlChunk.empty() : monospace(type.example()))
                 .section(ExtendedGherkinBundle.message("doc.section.parameter.type"),
-                        context.glueLink(range.getStartOffset()))
+                        context.glueLink(FeatureDocLinks.parameterType(stepId, type.placeholder()), paramTarget))
                 .section(ExtendedGherkinBundle.message("doc.section.in.step"),
                         link(FeatureDocLinks.element(step.offset()), context.stepCode(step)))
                 .location(context.location(range.getStartOffset(), null))

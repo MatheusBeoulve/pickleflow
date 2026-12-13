@@ -27,6 +27,9 @@ public final class FeatureDocTargetProvider implements DocumentationTargetProvid
     @Override
     public @Nullable DocumentationTarget documentationTarget(@NotNull PsiElement element,
                                                              @Nullable PsiElement originalElement) {
+        if (element instanceof PsiFile) {
+            return null;
+        }
         return element.getContainingFile() instanceof ExtendedGherkinFile file
                 ? FeatureDocTarget.at(file, element.getTextOffset())
                 : null;

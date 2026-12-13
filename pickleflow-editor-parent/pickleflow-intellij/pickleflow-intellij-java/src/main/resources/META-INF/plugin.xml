@@ -83,5 +83,12 @@
         <completion.contributor
                 language="JAVA"
                 implementationClass="io.pickleflow.editor.intellij.java.JavaGlueAnnotationCompletionContributor"/>
+        <psi.referenceContributor
+                language="JAVA"
+                implementation="io.pickleflow.editor.intellij.java.JavaStepPatternReferenceContributor"/>
+        <platform.backend.documentation.targetProvider
+                implementation="io.pickleflow.editor.intellij.java.JavaStepPatternDocTargetProvider"/>
+        <platform.backend.documentation.linkHandler
+                implementation="io.pickleflow.editor.intellij.java.JavaStepPatternDocLinks"/>
     </extensions>
 </idea-plugin>

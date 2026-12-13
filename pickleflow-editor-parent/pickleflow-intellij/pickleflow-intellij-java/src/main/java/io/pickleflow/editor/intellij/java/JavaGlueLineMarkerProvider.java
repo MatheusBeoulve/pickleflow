@@ -2,12 +2,15 @@ package io.pickleflow.editor.intellij.java;
 
 import com.intellij.codeInsight.daemon.RelatedItemLineMarkerInfo;
 import com.intellij.codeInsight.daemon.RelatedItemLineMarkerProvider;
-import com.intellij.codeInsight.navigation.NavigationGutterIconBuilder;
-import com.intellij.openapi.util.NotNullLazyValue;
+import com.intellij.navigation.GotoRelatedItem;
+import com.intellij.openapi.editor.markup.GutterIconRenderer;
+import com.intellij.openapi.project.Project;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiIdentifier;
 import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiNameIdentifierOwner;
+import com.intellij.psi.SmartPointerManager;
+import com.intellij.psi.SmartPsiElementPointer;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinIcons;
 import org.jetbrains.annotations.NotNull;
 
@@ -57,14 +60,18 @@ public abstract class JavaGlueLineMarkerProvider extends RelatedItemLineMarkerPr
         if (uses == null) {
             return;
         }
-        result.add(NavigationGutterIconBuilder.create(getIcon())
-                // lazy, so the platform reads them in the background when the mark is clicked
-                .setTargets(NotNullLazyValue.lazy(() -> GlueFeatureUses.readTargets(declaration)
-                        .executeSynchronously()))
-                .setTooltipText(uses.label())
-                .setPopupTitle(uses.popupTitle())
-                .setEmptyPopupText(GlueFeatureUses.noTargetsText())
-                .createLineMarkerInfo(identifier));
+        Project project = declaration.getProject();
+        SmartPsiElementPointer<PsiElement> pointer = SmartPointerManager.createPointer(declaration);
+        result.add(new RelatedItemLineMarkerInfo<>(
+                identifier,
+                identifier.getTextRange(),
+                getIcon(),
+                ignored -> uses.label(),
+                null,
+                (event, elt) -> GlueFeatureUses.navigate(pointer, project, uses.popupTitle(), null, event),
+                GutterIconRenderer.Alignment.CENTER,
+                () -> GotoRelatedItem.createItems(GlueFeatureUses.currentTargets(pointer), kind.settingName()),
+                () -> kind.settingName()));
     }
 
     /** Marks a step definition with the feature steps it matches. */

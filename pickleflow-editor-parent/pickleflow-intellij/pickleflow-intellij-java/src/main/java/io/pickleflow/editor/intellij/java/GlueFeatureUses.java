@@ -1,19 +1,30 @@
 package io.pickleflow.editor.intellij.java;
 
-import com.intellij.openapi.application.NonBlockingReadAction;
+import com.intellij.codeInsight.hint.HintUtil;
+import com.intellij.codeInsight.navigation.PsiTargetNavigator;
+import com.intellij.ide.util.EditSourceUtil;
+import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.application.ReadAction;
+import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.ui.popup.Balloon;
+import com.intellij.openapi.ui.popup.JBPopupFactory;
 import com.intellij.openapi.util.Key;
 import com.intellij.psi.PsiAnchor;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiNamedElement;
+import com.intellij.psi.SmartPointerManager;
+import com.intellij.psi.SmartPsiElementPointer;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.util.CachedValue;
 import com.intellij.psi.util.CachedValueProvider;
 import com.intellij.psi.util.CachedValuesManager;
+import com.intellij.ui.awt.RelativePoint;
+import com.intellij.util.concurrency.AppExecutorUtil;
+import com.intellij.util.ui.JBUI;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinFeatureUsages;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinUse;
@@ -23,6 +34,8 @@ import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.PropertyKey;
 import org.jetbrains.annotations.TestOnly;
 
+import javax.swing.JComponent;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashSet;
@@ -39,7 +52,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <ul>
  *   <li>{@link #of} gives the value to draw: its {@link #label()} and {@link #popupTitle()}.</li>
- *   <li>{@link #readTargets} reads what a click leads to: the uses as they are when clicked.</li>
+ *   <li>{@link #navigate} and {@link #currentTargets} read what a click or Navigate | Related Symbol leads to: the
+ *       uses as they are then.</li>
  * </ul>
  *
  * <p>The uses are kept by anchor, a file and a range, so keeping them keeps no feature's tree in memory.</p>
@@ -77,17 +91,78 @@ final class GlueFeatureUses {
     }
 
     /**
-     * What a click on {@code declaration}'s gutter icon or Code Vision hint leads to: its uses as they are when clicked,
-     * which may be later than when the icon or hint was drawn. The read waits for indexing to end, so run it off the UI
-     * thread: synchronously from a background thread, or submitted.
+     * Requires a read action.
      *
-     * @return the read of the feature elements; none when the declaration is gone or nothing uses it any more
+     * @return the declaration's current feature uses, or empty when it is gone or nothing uses it any more
      */
-    static @NotNull NonBlockingReadAction<List<PsiElement>> readTargets(@NotNull PsiElement declaration) {
-        return ReadAction.nonBlocking(() -> {
-            GlueFeatureUses current = of(declaration);
-            return current != null ? current.elements() : List.<PsiElement>of();
-        }).inSmartMode(declaration.getProject());
+    static @NotNull List<PsiElement> currentTargets(@NotNull SmartPsiElementPointer<PsiElement> pointer) {
+        PsiElement declaration = pointer.getElement();
+        if (declaration == null || !declaration.isValid()) {
+            return List.of();
+        }
+        GlueFeatureUses current = of(declaration);
+        return current != null ? current.elements() : List.of();
+    }
+
+    /**
+     * Leads where a click on {@code declaration}'s gutter icon or Code Vision hint does: its uses are read in the
+     * background, once indexing has ended, then opened with {@link PsiTargetNavigator} or an empty-targets balloon.
+     */
+    static void navigate(@NotNull PsiElement declaration, @NotNull GlueKind kind,
+                         @Nullable Editor editor, @Nullable MouseEvent event) {
+        if (!declaration.isValid()) {
+            return;
+        }
+        Project project = declaration.getProject();
+        String name = declaration instanceof PsiNamedElement named ? Objects.toString(named.getName(), "") : "";
+        navigate(SmartPointerManager.createPointer(declaration), project, kind.popupTitle(name), editor, event);
+    }
+
+    /**
+     * Reads {@code pointer}'s current feature uses in the background once indexing has ended, then opens them on the UI
+     * thread.
+     */
+    @SuppressWarnings("FutureReturnValueIgnored") // the platform logs a failed read; nothing waits for a click
+    static void navigate(@NotNull SmartPsiElementPointer<PsiElement> pointer, @NotNull Project project,
+                         @NotNull @Nls String popupTitle, @Nullable Editor editor, @Nullable MouseEvent event) {
+        if (project.isDisposed()) {
+            return;
+        }
+        ReadAction.nonBlocking(() -> currentTargets(pointer))
+                .inSmartMode(project)
+                .expireWith(project)
+                .finishOnUiThread(ModalityState.defaultModalityState(),
+                        targets -> show(targets, popupTitle, project, editor, event))
+                .submit(AppExecutorUtil.getAppExecutorService());
+    }
+
+    private static void show(List<PsiElement> targets, @Nls String title, Project project,
+                             @Nullable Editor editor, @Nullable MouseEvent event) {
+        if (project.isDisposed() || (editor != null && editor.isDisposed())) {
+            return;
+        }
+        if (targets.isEmpty()) {
+            RelativePoint where = event != null ? new RelativePoint(event)
+                    : editor != null ? JBPopupFactory.getInstance().guessBestPopupLocation(editor) : null;
+            if (where != null) {
+                JComponent label = HintUtil.createErrorLabel(noTargetsText());
+                label.setBorder(JBUI.Borders.empty(2, 7));
+                JBPopupFactory.getInstance().createBalloonBuilder(label)
+                        .setFadeoutTime(3000)
+                        .setFillColor(HintUtil.getErrorColor())
+                        .createBalloon()
+                        .show(where, Balloon.Position.above);
+            }
+        } else if (event != null) {
+            new PsiTargetNavigator<>(targets).navigate(event, title, project);
+        } else if (editor != null) {
+            new PsiTargetNavigator<>(targets).navigate(editor, title);
+        } else {
+            new PsiTargetNavigator<>(targets).navigate(null, title, project, target -> {
+                EditSourceUtil.navigateToPsiElement(target);
+                return true;
+            });
+        }
     }
 
     /** @return what a click says when nothing uses the declaration any more, the same from the icon and the hint */

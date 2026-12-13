@@ -4,19 +4,10 @@ import com.intellij.codeInsight.codeVision.CodeVisionAnchorKind;
 import com.intellij.codeInsight.codeVision.CodeVisionRelativeOrdering;
 import com.intellij.codeInsight.codeVision.settings.CodeVisionGroupSettingProvider;
 import com.intellij.codeInsight.hints.codeVision.CodeVisionProviderBase;
-import com.intellij.codeInsight.hint.HintUtil;
-import com.intellij.codeInsight.navigation.PsiTargetNavigator;
-import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.editor.Editor;
-import com.intellij.openapi.project.Project;
-import com.intellij.openapi.ui.popup.Balloon;
-import com.intellij.openapi.ui.popup.JBPopupFactory;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiJavaFile;
-import com.intellij.ui.awt.RelativePoint;
-import com.intellij.util.concurrency.AppExecutorUtil;
-import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -64,38 +55,8 @@ public abstract class JavaGlueCodeVisionProvider extends CodeVisionProviderBase 
      * ended, then shown as the gutter shows them.
      */
     @Override
-    @SuppressWarnings("FutureReturnValueIgnored") // the platform logs a failed read; nothing waits for a click
     public final void handleClick(@NotNull Editor editor, @NotNull PsiElement element, @Nullable MouseEvent event) {
-        GlueFeatureUses uses = GlueFeatureUses.of(element);
-        if (uses == null) {
-            return;
-        }
-        Project project = element.getProject();
-        GlueFeatureUses.readTargets(element)
-                .expireWith(project)
-                .finishOnUiThread(ModalityState.defaultModalityState(),
-                        targets -> show(targets, uses.popupTitle(), project, editor, event))
-                .submit(AppExecutorUtil.getAppExecutorService());
-    }
-
-    /**
-     * Shows {@code targets} with what the platform's gutter icon shows them with: the one at once, a popup titled
-     * {@code title} of them all, or an error balloon when none is left.
-     */
-    private static void show(List<PsiElement> targets, @Nls String title, Project project, Editor editor,
-                             @Nullable MouseEvent event) {
-        if (targets.isEmpty()) {
-            JBPopupFactory.getInstance().createBalloonBuilder(HintUtil.createErrorLabel(GlueFeatureUses.noTargetsText()))
-                    .setFadeoutTime(3000)
-                    .setFillColor(HintUtil.getErrorColor())
-                    .createBalloon()
-                    .show(event != null ? new RelativePoint(event)
-                            : JBPopupFactory.getInstance().guessBestPopupLocation(editor), Balloon.Position.above);
-        } else if (event != null) {
-            new PsiTargetNavigator<>(targets).navigate(event, title, project);
-        } else {
-            new PsiTargetNavigator<>(targets).navigate(editor, title);
-        }
+        GlueFeatureUses.navigate(element, kind, editor, event);
     }
 
     @Override

@@ -21,7 +21,6 @@ import io.pickleflow.gherkin.syntax.StepExpressionAnalysis;
 import io.pickleflow.glue.annotation.api.ParameterType;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -50,10 +49,7 @@ public final class JavaGlueAnnotationAnnotator implements Annotator {
         if (target instanceof JavaAnnotationStrings.StepPatternTarget stepTarget) {
             // a placeholder whose converter cannot serve the step is reported on the placeholder, as the processor
             // refuses it; the rest of the pattern is read with that converter, so it is not reported again
-            List<ParameterTypeSchema> readWith = new ArrayList<>(stepTarget.parameterTypes());
-            for (JavaAnnotationStrings.OutOfReachParameter outOfReach : stepTarget.outOfReach()) {
-                readWith.add(outOfReach.schema());
-            }
+            List<ParameterTypeSchema> readWith = stepTarget.readWith();
             List<StepExpressionAnalysis.Highlight> parameters = StepExpressionAnalysis.highlights(
                     stepTarget.pattern(), stepTarget.patternKind(), readWith);
             for (StepExpressionAnalysis.Highlight h : parameters) {

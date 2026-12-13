@@ -4,7 +4,6 @@ import com.intellij.codeInsight.daemon.GutterMark;
 import com.intellij.codeInsight.daemon.LineMarkerInfo;
 import com.intellij.codeInsight.daemon.LineMarkerProviders;
 import com.intellij.codeInsight.daemon.impl.HighlightInfo;
-import com.intellij.codeInsight.navigation.NavigationGutterIconRenderer;
 import com.intellij.icons.AllIcons;
 import com.intellij.lang.java.JavaLanguage;
 import com.intellij.psi.PsiClass;
@@ -15,7 +14,6 @@ import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinIcons;
 import io.pickleflow.gherkin.syntax.StepSnippets;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -102,7 +100,7 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
                 "Features, rules and scenarios a hook wraps"), names);
     }
 
-    public void testAGlueGutterLeadsIntoFeaturesWithAnIconTitleAndCount() throws ReflectiveOperationException {
+    public void testAGlueGutterLeadsIntoFeaturesWithAnIconTitleAndCount() {
         myFixture.addFileToProject("cart.feature", """
                 Feature: Cart
                   Scenario: Add
@@ -121,16 +119,19 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
                 }
                 """);
 
-        LineMarkerInfo<?> steps = markerAtCaret();
+        GutterMark stepsGutter = gutterAtCaret();
+        LineMarkerInfo<?> steps = markerOf(stepsGutter);
         assertSame("it leads into features", GherkinIcons.FEATURE, steps.getIcon());
         assertEquals("2 feature steps", steps.getLineMarkerTooltip());
-        assertEquals("Feature Steps Matching add", popupTitle(steps));
+        assertEquals("Feature Steps Matching add", TargetPopups.ofGutter(stepsGutter, myFixture.getEditor()).title());
 
         myFixture.getEditor().getCaretModel().moveToOffset(
                 myFixture.getEditor().getDocument().getText().indexOf("sku(String") + 1);
-        LineMarkerInfo<?> converter = markerAtCaret();
+        GutterMark converterGutter = gutterAtCaret();
+        LineMarkerInfo<?> converter = markerOf(converterGutter);
         assertEquals("2 feature steps", converter.getLineMarkerTooltip());
-        assertEquals("Feature Values Converted by sku", popupTitle(converter));
+        assertEquals("Feature Values Converted by sku",
+                TargetPopups.ofGutter(converterGutter, myFixture.getEditor()).title());
     }
 
     public void testAHookGutterInAFeatureLooksLikeAHook() {
@@ -266,18 +267,16 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
 
     // ---- helpers ----
 
-    private LineMarkerInfo<?> markerAtCaret() {
+    private GutterMark gutterAtCaret() {
         for (GutterMark gutter : myFixture.findGuttersAtCaret()) {
-            if (gutter instanceof LineMarkerInfo.LineMarkerGutterIconRenderer<?> renderer) {
-                return renderer.getLineMarkerInfo();
+            if (gutter instanceof LineMarkerInfo.LineMarkerGutterIconRenderer<?>) {
+                return gutter;
             }
         }
         throw new AssertionError("no gutter mark at the caret");
     }
 
-    private static String popupTitle(LineMarkerInfo<?> info) throws ReflectiveOperationException {
-        Field title = NavigationGutterIconRenderer.class.getDeclaredField("myPopupTitle");
-        title.setAccessible(true);
-        return (String) title.get(info.getNavigationHandler());
+    private static LineMarkerInfo<?> markerOf(GutterMark gutter) {
+        return ((LineMarkerInfo.LineMarkerGutterIconRenderer<?>) gutter).getLineMarkerInfo();
     }
 }

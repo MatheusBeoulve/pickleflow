@@ -94,7 +94,7 @@ final class ColumnDoc implements FeatureDocSubject {
 
     @Override
     public @NotNull @Nls String html(@NotNull FeatureDocContext context) {
-        HtmlChunk declaration = parameter
+        HtmlChunk declaration = parameter && FeatureDocLinks.resolve(context.file(), range.getStartOffset() + 1) != null
                 ? link(FeatureDocLinks.reference(range.getStartOffset() + 1), monospace(name))
                 : HtmlChunk.empty();
         return FeatureDocBuilder.definition(code(ExtendedGherkinSyntaxHighlighter.OUTLINE_PARAMETER, title()))

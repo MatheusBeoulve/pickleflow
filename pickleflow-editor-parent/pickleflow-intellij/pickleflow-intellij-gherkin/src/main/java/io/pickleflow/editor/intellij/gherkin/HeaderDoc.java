@@ -3,6 +3,7 @@ package io.pickleflow.editor.intellij.gherkin;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.openapi.util.text.HtmlChunk;
 import com.intellij.pom.Navigatable;
+import com.intellij.psi.PsiElement;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.syntax.NodeKind;
@@ -19,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 
 import static io.pickleflow.editor.intellij.gherkin.FeatureDocBuilder.code;
 import static io.pickleflow.editor.intellij.gherkin.FeatureDocBuilder.grayed;
@@ -200,13 +202,15 @@ final class HeaderDoc implements FeatureDocSubject {
         }
         List<HtmlChunk> lines = new ArrayList<>();
         for (ScenarioTags.Inherited tag : tags.get().inherited()) {
-            HtmlChunk name = tag.declaration() < 0 ? code(ExtendedGherkinSyntaxHighlighter.TAG, tag.tag())
-                    : link(FeatureDocLinks.reference(tag.declaration() + 1),
-                    code(ExtendedGherkinSyntaxHighlighter.TAG, tag.tag()));
             SyntaxNode source = tag.declaration() < 0 ? null : innermost(context, tag.declaration());
             HtmlChunk from = source == null ? text(tag.from())
                     : link(FeatureDocLinks.element(FeatureDocContext.headerOffset(source)), text(tag.from()));
-            lines.add(row(name, text(" " + ExtendedGherkinBundle.message("doc.tag.from.prefix") + " "), from));
+            List<HtmlChunk> line = new ArrayList<>();
+            line.add(context.tagChunk(tag.tag(), tag.declaration()));
+            line.add(text(" " + ExtendedGherkinBundle.message("doc.tag.from.prefix") + " "));
+            line.add(from);
+            appendTagDetails(context, tag.tag(), line);
+            lines.add(row(line.toArray(HtmlChunk[]::new)));
         }
         return FeatureDocBuilder.lines(lines);
     }
@@ -236,27 +240,38 @@ final class HeaderDoc implements FeatureDocSubject {
         List<HtmlChunk> lines = new ArrayList<>();
         for (SyntaxToken tag : FeatureDocContext.tags(node)) {
             List<HtmlChunk> line = new ArrayList<>();
-            line.add(FeatureDocContext.tagLink(tag));
-            Optional<TagType> type = context.language().tagType(tag.text());
-            if (type.isPresent()) {
-                String summary = firstSentence(type.get().description());
-                if (!summary.isEmpty()) {
-                    line.add(text(" — " + summary));
-                }
-                if (type.get().deprecated()) {
-                    line.add(grayed(" " + ExtendedGherkinBundle.message("doc.deprecated")));
-                }
-            }
+            line.add(context.tagLink(tag));
+            appendTagDetails(context, tag.text(), line);
             lines.add(row(line.toArray(HtmlChunk[]::new)));
         }
         return FeatureDocBuilder.lines(lines);
+    }
+
+    private static void appendTagDetails(FeatureDocContext context, String tagText, List<HtmlChunk> line) {
+        Optional<TagType> type = context.language().tagType(tagText);
+        if (type.isPresent()) {
+            String summary = firstSentence(type.get().description());
+            if (!summary.isEmpty()) {
+                line.add(text(" — " + summary));
+            }
+            if (type.get().deprecated()) {
+                String reason = type.get().deprecatedReason();
+                line.add(grayed(reason.isEmpty()
+                        ? " " + ExtendedGherkinBundle.message("doc.deprecated")
+                        : " " + ExtendedGherkinBundle.message("doc.deprecated") + ": " + reason));
+            }
+        }
     }
 
     /** @return the hooks wrapping each run of it, outermost first, each leading to its documentation */
     private HtmlChunk hooks(FeatureDocContext context) {
         List<HtmlChunk> lines = new ArrayList<>();
         for (GherkinHook hook : context.analysis().hooks().wrapping(node)) {
-            lines.add(link(FeatureDocLinks.hook(hook.id()), monospace(hook.label())));
+            HtmlChunk label = monospace(hook.label());
+            PsiElement target = context.analysis().glue().hookResolver().apply(hook.id());
+            lines.add(target != null && target.isValid()
+                    ? link(FeatureDocLinks.hook(hook.id()), label)
+                    : label);
         }
         return FeatureDocBuilder.lines(lines);
     }
@@ -315,8 +330,8 @@ final class HeaderDoc implements FeatureDocSubject {
     /** The first sentence of a description, or its first paragraph when it has no sentence end there. */
     static String firstSentence(String description) {
         String text = description.strip();
-        int paragraph = text.indexOf("\n\n");
-        text = (paragraph >= 0 ? text.substring(0, paragraph) : text).replaceAll("\\s*\\n\\s*", " ");
+        Matcher blank = FeatureDocBuilder.PARAGRAPHS.matcher(text);
+        text = (blank.find() ? text.substring(0, blank.start()) : text).replaceAll("\\s*\\n\\s*", " ");
         for (int i = 0; i < text.length() - 1; i++) {
             if (text.charAt(i) == '.' && Character.isWhitespace(text.charAt(i + 1))) {
                 return text.substring(0, i + 1);

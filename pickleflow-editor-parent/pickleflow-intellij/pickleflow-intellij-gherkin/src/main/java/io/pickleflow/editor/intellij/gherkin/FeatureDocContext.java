@@ -154,22 +154,33 @@ record FeatureDocContext(@NotNull PsiFile file, @NotNull ExtendedGherkinLanguage
      *         {@code add(String)} in {@code CartSteps}, and leading to its documentation; empty when it goes nowhere
      */
     HtmlChunk glueLink(int offset) {
-        PsiElement target = FeatureDocLinks.resolve(file, offset);
-        if (target == null || target.getContainingFile() instanceof ExtendedGherkinFile) {
+        return glueLink(FeatureDocLinks.reference(offset), FeatureDocLinks.resolve(file, offset));
+    }
+
+    /**
+     * @return {@code target} named as the IDE names a symbol, leading to {@code href}; empty when {@code target} is
+     *         absent, invalid, or in a feature file
+     */
+    HtmlChunk glueLink(@NotNull String href, @Nullable PsiElement target) {
+        if (target == null || !target.isValid() || target.getContainingFile() instanceof ExtendedGherkinFile) {
             return HtmlChunk.empty();
         }
         String container = SymbolPresentationUtil.getSymbolContainerText(target);
         return FeatureDocBuilder.row(
-                link(FeatureDocLinks.reference(offset), monospace(SymbolPresentationUtil.getSymbolPresentableText(target))),
+                link(href, monospace(SymbolPresentationUtil.getSymbolPresentableText(target))),
                 container == null || container.isBlank() ? HtmlChunk.empty() : grayed(" " + container));
     }
 
     // ---- sources ----
 
+    /** @return the source of {@code target}, or {@code null} when it has none */
+    static @Nullable Navigatable sourceOf(@Nullable PsiElement target) {
+        return target == null || !target.isValid() ? null : EditSourceUtil.getDescriptor(target);
+    }
+
     /** @return the source of what Ctrl+click at {@code offset} goes to; {@code null} when it goes nowhere */
     @Nullable Navigatable sourceOfReference(int offset) {
-        PsiElement target = FeatureDocLinks.resolve(file, offset);
-        return target == null ? null : EditSourceUtil.getDescriptor(target);
+        return sourceOf(FeatureDocLinks.resolve(file, offset));
     }
 
     /** @return {@code offset} of this file, as a source to go to */
@@ -194,9 +205,27 @@ record FeatureDocContext(@NotNull PsiFile file, @NotNull ExtendedGherkinLanguage
         return tags;
     }
 
-    /** @return a tag as code, leading where Ctrl+click on it does: its {@code @Meta} type */
-    static HtmlChunk tagLink(@NotNull SyntaxToken tag) {
-        return link(FeatureDocLinks.reference(tag.offset() + 1), code(ExtendedGherkinSyntaxHighlighter.TAG, tag.text()));
+    /** @return a tag as code, leading to its {@code @Meta} type or tag documentation when known */
+    HtmlChunk tagLink(@NotNull SyntaxToken tag) {
+        return tagChunk(tag.text(), tag.offset());
+    }
+
+    /**
+     * @return {@code written} as code, leading to its {@code @Meta} declaration when resolved, else to the tag at
+     *         {@code declarationOffset} when its {@code TagType} is known, else unlinked code
+     */
+    HtmlChunk tagChunk(@NotNull String written, int declarationOffset) {
+        HtmlChunk styled = code(ExtendedGherkinSyntaxHighlighter.TAG, written);
+        if (declarationOffset < 0 || written.length() <= 1) {
+            return styled;
+        }
+        if (FeatureDocLinks.resolve(file, declarationOffset + 1) != null) {
+            return link(FeatureDocLinks.reference(declarationOffset + 1), styled);
+        }
+        if (language().tagType(written).isPresent()) {
+            return link(FeatureDocLinks.element(declarationOffset), styled);
+        }
+        return styled;
     }
 
     /**
@@ -226,7 +255,23 @@ record FeatureDocContext(@NotNull PsiFile file, @NotNull ExtendedGherkinLanguage
         });
         for (OutlineParameter parameter : language().parameters(tree())) {
             if (parameter.offset() >= text.offset() && parameter.end() <= text.end()) {
-                colored.subMap(parameter.offset(), parameter.end()).clear();
+                var before = colored.floorEntry(parameter.offset());
+                if (before != null && before.getValue().end() > parameter.offset()) {
+                    colored.remove(before.getKey());
+                    if (before.getKey() < parameter.offset()) {
+                        colored.put(before.getKey(), new Colored(parameter.offset(), before.getValue().key()));
+                    }
+                    if (before.getValue().end() > parameter.end()) {
+                        colored.put(parameter.end(), new Colored(before.getValue().end(), before.getValue().key()));
+                    }
+                }
+                var overlapping = colored.subMap(parameter.offset(), true, parameter.end(), false);
+                var last = overlapping.isEmpty() ? null : overlapping.lastEntry();
+                Colored tail = last != null && last.getValue().end() > parameter.end() ? last.getValue() : null;
+                overlapping.clear();
+                if (tail != null) {
+                    colored.put(parameter.end(), new Colored(tail.end(), tail.key()));
+                }
                 colored.put(parameter.offset(),
                         new Colored(parameter.end(), ExtendedGherkinSyntaxHighlighter.OUTLINE_PARAMETER));
             }
