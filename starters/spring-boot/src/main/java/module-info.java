@@ -1,6 +1,8 @@
+import io.pickleflow.expression.spel.SpelCustomizer;
 import io.pickleflow.runner.core.ConfigurationProvider;
 import io.pickleflow.runner.core.ExpressionEngineProvider;
 import io.pickleflow.runner.core.ObjectContainerProvider;
+import io.pickleflow.starter.springboot.SpringApplicationCustomizer;
 import io.pickleflow.starter.springboot.SpringBootConfigurationProvider;
 import io.pickleflow.starter.springboot.SpringBootExpressionEngineProvider;
 import io.pickleflow.starter.springboot.SpringBootObjectContainerProvider;
@@ -24,6 +26,9 @@ module io.pickleflow.starter.springboot {
     requires static io.avaje.spi;
 
     exports io.pickleflow.starter.springboot;
+
+    uses SpringApplicationCustomizer;
+    uses SpelCustomizer;
 
     provides ConfigurationProvider with SpringBootConfigurationProvider;
     provides ObjectContainerProvider with SpringBootObjectContainerProvider;

@@ -172,17 +172,92 @@ class InterpolatingResolversTest {
     void bindsFeatureRuleAndScenarioTagsInExpressions() {
         Tag featureTag = Tag.of("payments");
         Tag scenarioTag = Tag.of("Timeout", 30);
+        Tag issue1 = Tag.of("Issue", "JIRA-1");
+        Tag issue2 = Tag.of("Issue", "JIRA-2");
+        Tag dynamicTag = Tag.of("Env", "${env.target}");
         Node feature = new Leaf(new Descriptor("f1", Descriptor.Kind.FEATURE, "Checkout", null, null,
                 Location.UNKNOWN, List.of(featureTag)), List.of(), List.of(), List.of(), l -> { });
         Node scenario = new Leaf(new Descriptor("s1", Descriptor.Kind.SCENARIO, "Pay", null, null,
-                Location.UNKNOWN, List.of(featureTag, scenarioTag)), List.of(), List.of(), List.of(), l -> { });
+                Location.UNKNOWN, List.of(featureTag, scenarioTag, issue1, issue2, dynamicTag)),
+                List.of(), List.of(), List.of(), l -> { });
 
         Resolver resolver = resolvers.resolver(List.of(feature, scenario));
 
         assertThat(resolver.value("${scenario.tags}")).isEqualTo(Map.of(
                 "payments", Map.of(),
-                "Timeout", Map.of("value", 30)));
+                "Timeout", Map.of("value", 30),
+                "Issue", Map.of("value", "JIRA-2"),
+                "Env", Map.of("value", "staging")));
+        assertThat(resolver.value("${scenario.tags.timeout.value}")).isEqualTo(30);
+        assertThat(resolver.value("${scenario.tags.Timeout.value}")).isEqualTo(30);
+        assertThat(resolver.value("${scenario.tags.env.value}")).isEqualTo("staging");
+        assertThat(resolver.value("${scenario.allTags}")).isEqualTo(List.of(
+                Map.of("name", "payments", "attributes", Map.of()),
+                Map.of("name", "Timeout", "attributes", Map.of("value", 30)),
+                Map.of("name", "Issue", "attributes", Map.of("value", "JIRA-1")),
+                Map.of("name", "Issue", "attributes", Map.of("value", "JIRA-2")),
+                Map.of("name", "Env", "attributes", Map.of("value", "staging"))));
         assertThat(resolver.value("#{#feature.tags}")).isEqualTo(Map.of("payments", Map.of()));
+    }
+
+    @Test
+    void doesNotCascadeBeanLookupsAcrossEnclosingLifetimes() {
+        AtomicInteger featureBeanLookups = new AtomicInteger();
+        AtomicInteger scenarioBeanLookups = new AtomicInteger();
+        Lifetime featureLifetime = new CountingBeanLifetime(featureBeanLookups);
+        Lifetime scenarioLifetime = new CountingBeanLifetime(scenarioBeanLookups);
+
+        ExpressionEngine beanEngine = new ExpressionEngine() {
+            @Override
+            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
+                return context.bean(expression.strip()).map(clazz::cast);
+            }
+        };
+        InterpolatingResolvers beanResolvers = new InterpolatingResolvers(
+                DefaultInterpolator.of(ValueSyntax.DEFAULT, beanEngine), context(Map.of()));
+
+        Node feature = new Leaf(descriptor("f1", Descriptor.Kind.FEATURE, "F", "feature"),
+                List.of(), List.of(), List.of(), l -> { });
+        Node scenario = new Leaf(descriptor("s1", Descriptor.Kind.SCENARIO, "S", "scenario"),
+                List.of(), List.of(), List.of(), l -> { });
+
+        Resolver featureResolver = beanResolvers.resolver(List.of(feature), null, featureLifetime);
+        Resolver scenarioResolver = beanResolvers.resolver(List.of(feature, scenario), featureResolver,
+                scenarioLifetime);
+
+        assertThat(scenarioResolver.value("#{missingBean}")).isNull();
+        assertThat(scenarioBeanLookups.get()).isEqualTo(1);
+        assertThat(featureBeanLookups.get()).isZero();
+    }
+
+    private static final class CountingBeanLifetime implements Lifetime {
+        private final AtomicInteger lookups;
+
+        private CountingBeanLifetime(AtomicInteger lookups) {
+            this.lookups = lookups;
+        }
+
+        @Override
+        public <T> T getInstance(Class<T> type) {
+            throw new NoSuchElementException(type.getName());
+        }
+
+        @Override
+        public Optional<Object> findInstance(String name) {
+            lookups.incrementAndGet();
+            return Optional.empty();
+        }
+
+        @Override
+        public <T> void addInstance(Class<T> type, T instance) {}
+
+        @Override
+        public Lifetime open(String scope) {
+            return new CountingBeanLifetime(lookups);
+        }
+
+        @Override
+        public void close() {}
     }
 
     @Test

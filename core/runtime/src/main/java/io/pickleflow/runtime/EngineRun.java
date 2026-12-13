@@ -228,6 +228,7 @@ final class EngineRun {
     // An attempt: Started, lifetime, arounds, body, Finished
     // ------------------------------------------------------------------------------------------------
 
+    @SuppressWarnings("try") // active.enter() binds the active lifetime on the current thread
     private Result runAttempt(Node node, Lifetime parent, @Nullable Resolver parentResolver, Hold childrenHold,
                               int attempt) {
         publish(new Started(node, attempt, clock.instant()));
@@ -243,7 +244,10 @@ final class EngineRun {
                 currentResolver = resolvers.resolver(path(node), parentResolver, opened);
                 opened.addInstance(Resolver.class, currentResolver);
             }
-            runAround(node, opened != null ? opened : parent, currentResolver, childrenHold, attempt, 0, bodyRan);
+            Lifetime active = opened != null ? opened : parent;
+            try (Lifetime.Scope ignored = active.enter()) {
+                runAround(node, active, currentResolver, childrenHold, attempt, 0, bodyRan);
+            }
         } catch (VirtualMachineError e) {
             throw e;
         } catch (Throwable e) {

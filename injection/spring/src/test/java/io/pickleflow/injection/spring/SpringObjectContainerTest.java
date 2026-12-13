@@ -4,9 +4,12 @@ import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.support.ScopeNotActiveException;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Scope;
+import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -104,6 +107,40 @@ class SpringObjectContainerTest {
         @Bean
         SubGlue subGlue() {
             return new SubGlue();
+        }
+    }
+
+    @Configuration
+    static class ScopedProxyConfig {
+        @Bean
+        @Scope(value = SpringObjectContainer.SCENARIO_SCOPE, proxyMode = ScopedProxyMode.TARGET_CLASS)
+        ScenarioCounter scenarioCounter() {
+            return new ScenarioCounter();
+        }
+
+        @Bean
+        CounterFacade counterFacade(ScenarioCounter scenarioCounter) {
+            return new CounterFacade(scenarioCounter);
+        }
+    }
+
+    static class ScenarioCounter {
+        private int count;
+
+        int increment() {
+            return ++count;
+        }
+    }
+
+    static class CounterFacade {
+        private final ScenarioCounter counter;
+
+        CounterFacade(ScenarioCounter counter) {
+            this.counter = counter;
+        }
+
+        int increment() {
+            return counter.increment();
         }
     }
 
@@ -302,6 +339,32 @@ class SpringObjectContainerTest {
         assertThat(context.containsBeanDefinition("pickleflow.glue." + BaseGlue.class.getName())).isTrue();
         try (Lifetime run = container.open("run")) {
             assertThat(run.getInstance(SubGlue.class)).isNotNull();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("try")
+    void enterBindsActiveLifetimeForScopedProxiesAcrossScenarios() {
+        SpringObjectContainer container = SpringObjectContainer.standalone(ScopedProxyConfig.class);
+
+        try (Lifetime run = container.open("run");
+             Lifetime feature = run.open("feature")) {
+            CounterFacade facade = run.getInstance(CounterFacade.class);
+            assertThatThrownBy(facade::increment)
+                    .isInstanceOf(ScopeNotActiveException.class);
+
+            try (Lifetime scenario1 = feature.open("scenario");
+                 Lifetime.Scope ignored = scenario1.enter()) {
+                assertThat(facade.increment()).isEqualTo(1);
+                assertThat(facade.increment()).isEqualTo(2);
+            }
+            assertThatThrownBy(facade::increment)
+                    .isInstanceOf(ScopeNotActiveException.class);
+
+            try (Lifetime scenario2 = feature.open("scenario");
+                 Lifetime.Scope ignored = scenario2.enter()) {
+                assertThat(facade.increment()).isEqualTo(1);
+            }
         }
     }
 }

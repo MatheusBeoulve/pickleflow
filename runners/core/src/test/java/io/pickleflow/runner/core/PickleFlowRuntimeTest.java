@@ -1,5 +1,6 @@
 package io.pickleflow.runner.core;
 
+import io.pickleflow.config.api.ConfigView;
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
@@ -7,6 +8,7 @@ import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
 import io.pickleflow.platform.api.AroundDefinition;
@@ -42,9 +44,11 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PickleFlowRuntimeTest {
 
@@ -243,7 +247,7 @@ class PickleFlowRuntimeTest {
         ExpressionEngine configInspector = new ExpressionEngine() {
             @Override
             public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
-                PickleFlowRuntime.ConfigView view = (PickleFlowRuntime.ConfigView) context.variable("config")
+                ConfigView view = (ConfigView) context.variable("config")
                         .orElseThrow();
                 String summary = view.string("env") + "|" + view.string("missing", "local") + "|"
                         + view.integer("retries") + "|" + view.integer("missingInt", 3) + "|"
@@ -265,6 +269,184 @@ class PickleFlowRuntimeTest {
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(captured).containsExactly("prod|local|5|3|30|10|true|false|[smoke, fast]");
+    }
+
+    @Test
+    void hidesConfigAndPropertiesWhenRestrictedAndSupportsLongOverridesAndEngineSelection() {
+        List<String> captured = new CopyOnWriteArrayList<>();
+        Leaf step = new Leaf(
+                new Descriptor("s1", Descriptor.Kind.SCENARIO, "Restricted", "scenario",
+                        null, Location.UNKNOWN, List.of()),
+                List.of(), List.of(), List.of(),
+                lifetime -> captured.add(lifetime.getInstance(Resolver.class).text("#{check}")));
+        Container feature = new Container(
+                new Descriptor("f1", Descriptor.Kind.FEATURE, "Feature", "feature",
+                        null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(step));
+
+        ExpressionEngine inspector = new ExpressionEngine() {
+            @Override
+            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
+                String summary = context.restricted() + "|"
+                        + context.variable("config").isPresent() + "|"
+                        + context.variable("secret.token").isPresent() + "|"
+                        + context.variable("scenario").map(v -> String.valueOf(((Map<?, ?>) v).get("name")))
+                                .orElse("missing");
+                return Optional.of(clazz.cast(summary));
+            }
+        };
+
+        Result restrictedResult = PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
+                .discover(false)
+                .overrides(Map.of(
+                        PickleFlowRuntime.RESTRICTED_KEY, "true",
+                        "secret.token", "top-secret"))
+                .objects(new MapContainer())
+                .expressionEngine(inspector)
+                .features(List.of(feature))
+                .build()
+                .run();
+
+        assertThat(restrictedResult.status()).isEqualTo(Status.PASSED);
+        assertThat(captured).containsExactly("true|false|false|Restricted");
+
+        ExpressionEngine longInspector = new ExpressionEngine() {
+            @Override
+            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
+                ConfigView view = (ConfigView) context.variable("config").orElseThrow();
+                String summary = view.longValue("timeout.ms") + "|"
+                        + view.doubleValue("ratio") + "|"
+                        + view.duration("wait");
+                return Optional.of(clazz.cast(summary));
+            }
+        };
+        List<String> typedSummaries = new CopyOnWriteArrayList<>();
+        Leaf typedStep = new Leaf(
+                new Descriptor("s2", Descriptor.Kind.SCENARIO, "Typed", "scenario",
+                        null, Location.UNKNOWN, List.of()),
+                List.of(), List.of(), List.of(),
+                lifetime -> typedSummaries.add(lifetime.getInstance(Resolver.class).text("#{readTyped}")));
+        Container typedFeature = new Container(
+                new Descriptor("f2", Descriptor.Kind.FEATURE, "Feature", "feature",
+                        null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(typedStep));
+        Result longResult = PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
+                .discover(false)
+                .overrides(Map.of(
+                        "timeout.ms", "9876543210",
+                        "ratio", "0.25",
+                        "wait", "PT5S"))
+                .objects(new MapContainer())
+                .expressionEngine(longInspector)
+                .features(List.of(typedFeature))
+                .build()
+                .run();
+        assertThat(longResult.status()).isEqualTo(Status.PASSED);
+        assertThat(typedSummaries).containsExactly("9876543210|0.25|PT5S");
+
+        assertThatThrownBy(() -> PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
+                .discover(false)
+                .overrides(Map.of(PickleFlowRuntime.EXPRESSION_ENGINE_KEY, "missing-engine"))
+                .objects(new MapContainer())
+                .build())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("missing-engine");
+    }
+
+    @Test
+    void supportsCustomValueSyntaxAndClosesDiscoveredAutoCloseableConfigurationOnBuildFailure(
+            @TempDir Path tempDir) throws Exception {
+        List<String> resolved = new CopyOnWriteArrayList<>();
+        ValueSyntax customSyntax = new ValueSyntax(
+                new ValueSyntax.Delimiters("<<", ">>"), "|",
+                new ValueSyntax.Delimiters("<%", "%>"));
+        Leaf step = new Leaf(
+                new Descriptor("s1", Descriptor.Kind.SCENARIO, "Syntax", "scenario",
+                        null, Location.UNKNOWN, List.of()),
+                List.of(), List.of(), List.of(),
+                lifetime -> resolved.add(lifetime.getInstance(Resolver.class)
+                        .text("<<env|local>>:<%1+1%>:${untouched}")));
+        Container feature = new Container(
+                new Descriptor("f1", Descriptor.Kind.FEATURE, "Feature", "feature",
+                        null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(step));
+        ExpressionEngine echo = new ExpressionEngine() {
+            @Override
+            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
+                return Optional.of(clazz.cast("eval(" + expression + ")"));
+            }
+        };
+
+        Result result = PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
+                .discover(false)
+                .overrides(Map.of("env", "qa"))
+                .objects(new MapContainer())
+                .expressionEngine(echo)
+                .valueSyntax(customSyntax)
+                .features(List.of(feature))
+                .build()
+                .run();
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(resolved).containsExactly("qa:eval(1+1):${untouched}");
+
+        Path services = tempDir.resolve("META-INF/services");
+        Files.createDirectories(services);
+        Files.writeString(services.resolve(ConfigurationProvider.class.getName()),
+                ClosableConfigProvider.class.getName() + "\n");
+        ClosableConfigProvider.CLOSED.set(false);
+        try (URLClassLoader loader = new URLClassLoader(
+                new URL[]{tempDir.toUri().toURL()}, PickleFlowRuntimeTest.class.getClassLoader())) {
+            assertThatThrownBy(() -> PickleFlowRuntime.builder(loader)
+                    .discover(false)
+                    .overrides(Map.of(PickleFlowRuntime.EXPRESSION_ENGINE_KEY, "missing-engine"))
+                    .objects(new MapContainer())
+                    .build())
+                    .isInstanceOf(IllegalStateException.class);
+        }
+        assertThat(ClosableConfigProvider.CLOSED.get()).isTrue();
+    }
+
+    /** Test ConfigurationProvider returning an AutoCloseable Configuration. */
+    public static final class ClosableConfigProvider implements ConfigurationProvider {
+        static final AtomicBoolean CLOSED = new AtomicBoolean();
+
+        @Override
+        public int priority() {
+            return 1000;
+        }
+
+        @Override
+        public Configuration create(ClassLoader loader, Map<String, String> overrides) {
+            return new ClosableConfiguration(Map.copyOf(overrides));
+        }
+
+        private static final class ClosableConfiguration implements Configuration, AutoCloseable {
+            private final Map<String, String> values;
+
+            private ClosableConfiguration(Map<String, String> values) {
+                this.values = values;
+            }
+
+            @Override
+            public <T> Optional<T> get(String key, Class<T> clazz) {
+                String raw = values.get(key);
+                if (raw != null && clazz == String.class) {
+                    return Optional.of(clazz.cast(raw));
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public <T> List<T> getList(String key, Class<T> elementType) {
+                return List.of();
+            }
+
+            @Override
+            public void close() {
+                CLOSED.set(true);
+            }
+        }
     }
 
     @Test

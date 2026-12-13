@@ -1,6 +1,9 @@
 package io.pickleflow.injection.guice;
 
 import com.google.inject.AbstractModule;
+import com.google.inject.Inject;
+import com.google.inject.Provider;
+import com.google.inject.ProvisionException;
 import com.google.inject.name.Names;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
@@ -83,6 +86,19 @@ class GuiceObjectContainerTest {
 
     @ScenarioScoped
     public static final class ScenarioOnly {
+    }
+
+    public static final class ProviderHolder {
+        private final Provider<AtomicInteger> counterProvider;
+
+        @Inject
+        ProviderHolder(Provider<AtomicInteger> counterProvider) {
+            this.counterProvider = counterProvider;
+        }
+
+        int next() {
+            return counterProvider.get().incrementAndGet();
+        }
     }
 
     @Test
@@ -311,6 +327,36 @@ class GuiceObjectContainerTest {
              Lifetime scenario = run.open("scenario")) {
             assertThat(scenario.getInstance(ClockSteps.class)).isSameAs(custom);
             assertThat(scenario.getInstance(ClockSteps.class).clock.millis()).isEqualTo(77L);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("try")
+    void enterBindsActiveLifetimeForScopedProvidersAcrossScenarios() {
+        ObjectContainer container = new GuiceObjectContainer(List.of(new AbstractModule() {
+            @Override
+            protected void configure() {
+                bind(AtomicInteger.class).in(ScenarioScoped.class);
+                bind(ProviderHolder.class);
+            }
+        }));
+
+        try (Lifetime run = container.open("run");
+             Lifetime feature = run.open("feature")) {
+            ProviderHolder holder = run.getInstance(ProviderHolder.class);
+            assertThatThrownBy(holder::next).isInstanceOf(ProvisionException.class);
+
+            try (Lifetime scenario1 = feature.open("scenario");
+                 Lifetime.Scope ignored = scenario1.enter()) {
+                assertThat(holder.next()).isEqualTo(1);
+                assertThat(holder.next()).isEqualTo(2);
+            }
+            assertThatThrownBy(holder::next).isInstanceOf(ProvisionException.class);
+
+            try (Lifetime scenario2 = feature.open("scenario");
+                 Lifetime.Scope ignored = scenario2.enter()) {
+                assertThat(holder.next()).isEqualTo(1);
+            }
         }
     }
 }

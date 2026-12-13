@@ -17,8 +17,11 @@ dependencies {
     api(project(":pickleflow-expression-api"))
     api(libs.cel)
 
+    compileOnly(project(":pickleflow-runner-core"))
     compileOnly(libs.avaje.spi.service)
     annotationProcessor(libs.avaje.spi.service)
+
+    testImplementation(project(":pickleflow-runner-core"))
 }
 
 tasks.jar {

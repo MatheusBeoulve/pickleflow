@@ -164,6 +164,7 @@ class SpelExpressionEngineTest {
         Method greetMethod = SpelExpressionEngineTest.class.getMethod("greet", String.class);
         DefaultConversionService conversionService = new DefaultConversionService();
         conversionService.addConverter(String.class, Duration.class, Duration::parse);
+        conversionService.addConverter(TagHolder.class, String.class, h -> "tag:" + h.tagValue());
 
         PropertyAccessor holderAccessor = new PropertyAccessor() {
             @Override
@@ -217,6 +218,7 @@ class SpelExpressionEngineTest {
             assertThat(engine.evaluate("#holder.value", unrestricted, String.class)).contains("abc");
             assertThat(engine.evaluate("#isoDuration", unrestricted, Duration.class))
                     .contains(Duration.ofSeconds(5));
+            assertThat(engine.evaluate("#holder", unrestricted, String.class)).contains("tag:abc");
             assertThat(engine.evaluate("#orderTrace", unrestricted, String.class)).contains("first->second");
             // Cache eviction still evaluates cleanly when exceeding cacheSize(2)
             assertThat(engine.evaluate("#orderTrace", unrestricted, String.class)).contains("first->second");
@@ -235,10 +237,69 @@ class SpelExpressionEngineTest {
         }
 
         assertThat(calls).containsExactly("explicit:false", "explicit:false", "explicit:false",
-                "explicit:false", "explicit:false");
+                "explicit:false", "explicit:false", "explicit:false");
 
         SpelExpressionEngine uncached = SpelExpressionEngine.builder().cacheSize(0).build();
         assertThat(uncached.evaluate("1 + 2", contextOf(Map.of(), Map.of(), false), Integer.class)).contains(3);
+    }
+
+    @Test
+    void localNullAssignmentShadowsContextVariableAndGeneralPropertyAccessorTakesPrecedence() {
+        PropertyAccessor generalOverride = new PropertyAccessor() {
+            @Override
+            public Class<?>[] getSpecificTargetClasses() {
+                return null;
+            }
+
+            @Override
+            public boolean canRead(EvaluationContext context, Object target, String name) {
+                return target instanceof TagHolder && "tagValue".equals(name);
+            }
+
+            @Override
+            public TypedValue read(EvaluationContext context, Object target, String name) {
+                return new TypedValue("overridden:" + ((TagHolder) target).tagValue());
+            }
+
+            @Override
+            public boolean canWrite(EvaluationContext context, Object target, String name) {
+                return false;
+            }
+
+            @Override
+            public void write(EvaluationContext context, Object target, String name, Object newValue) {
+                throw new UnsupportedOperationException();
+            }
+        };
+
+        SpelExpressionEngine engine = SpelExpressionEngine.builder()
+                .propertyAccessor(generalOverride)
+                .build();
+
+        ExpressionContext unrestricted = contextOf(
+                Map.of("env", "staging", "holder", new TagHolder("raw")), Map.of(), false);
+        assertThat(engine.evaluate("(#env = null) != null ? 'set' : #env", unrestricted, String.class)).isEmpty();
+        assertThat(engine.evaluate("#holder.tagValue", unrestricted, String.class)).contains("overridden:raw");
+
+        ExpressionContext restricted = contextOf(
+                Map.of("holder", new TagHolder("safe")), Map.of(), true);
+        assertThat(engine.evaluate("#holder.tagValue", restricted, String.class)).contains("overridden:safe");
+    }
+
+    @Test
+    void validatesSyntaxAndEvictsLruEntriesWhenCacheSizeIsExceeded() {
+        SpelExpressionEngine engine = SpelExpressionEngine.builder().cacheSize(2).build();
+
+        engine.validate("1 + 2");
+        assertThatThrownBy(() -> engine.validate("1 + ("))
+                .isInstanceOf(ExpressionException.class);
+
+        ExpressionContext empty = contextOf(Map.of(), Map.of(), false);
+        assertThat(engine.evaluate("1 + 1", empty, Integer.class)).contains(2);
+        assertThat(engine.evaluate("2 + 2", empty, Integer.class)).contains(4);
+        assertThat(engine.evaluate("1 + 1", empty, Integer.class)).contains(2);
+        assertThat(engine.evaluate("3 + 3", empty, Integer.class)).contains(6);
+        assertThat(engine.evaluate("1 + 1", empty, Integer.class)).contains(2);
     }
 
     private static ExpressionContext contextOf(Map<String, Object> variables, Map<String, Object> beans,

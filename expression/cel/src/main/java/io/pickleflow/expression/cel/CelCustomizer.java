@@ -10,7 +10,8 @@ import dev.cel.runtime.CelRuntimeBuilder;
 public interface CelCustomizer {
 
     /**
-     * Ordering priority when multiple customizers are discovered (lower runs first).
+     * Ordering priority when multiple customizers are discovered (lower runs first and takes precedence on conflicting
+     * CEL function bindings, matching CEL's planner runtime binding resolution).
      *
      * @return customizer order
      */
@@ -19,11 +20,23 @@ public interface CelCustomizer {
     }
 
     /**
-     * Customizes the {@link CelCompilerBuilder} used to parse CEL expressions.
+     * Customizes the unrestricted {@link CelCompilerBuilder} used to parse dynamically typed CEL expressions (for
+     * macros, parser options, or syntax extensions; static type-checking is not executed against dynamic
+     * {@link io.pickleflow.expression.api.ExpressionContext} variables). Never invoked for {@code restricted()}
+     * evaluations.
      *
      * @param builder mutable CEL compiler builder
      */
     default void customizeCompiler(CelCompilerBuilder builder) {
+    }
+
+    /**
+     * Optional hook for customizing the restricted {@link CelCompilerBuilder} used when
+     * {@link io.pickleflow.expression.api.ExpressionContext#restricted()} is {@code true}.
+     *
+     * @param builder mutable restricted CEL compiler builder
+     */
+    default void customizeRestrictedCompiler(CelCompilerBuilder builder) {
     }
 
     /**

@@ -1,5 +1,6 @@
 package io.pickleflow.runner.core;
 
+import io.pickleflow.config.api.ConfigView;
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
@@ -31,6 +32,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Enumeration;
@@ -57,6 +59,10 @@ public final class PickleFlowRuntime {
     public static final String PARALLELISM_KEY = "pickleflow.parallelism";
     /** Configuration key holding a PickleFlow Query Language filter expression. */
     public static final String QUERY_KEY = "pickleflow.query";
+    /** Configuration key selecting an expression engine by name or class name. */
+    public static final String EXPRESSION_ENGINE_KEY = "pickleflow.expression.engine";
+    /** Configuration key configuring the compiled/parsed expression cache size per engine. */
+    public static final String EXPRESSION_CACHE_SIZE_KEY = "pickleflow.expression.cache-size";
     /** Configuration key toggling restricted expression evaluation. */
     public static final String RESTRICTED_KEY = "pickleflow.expression.restricted";
 
@@ -292,6 +298,32 @@ public final class PickleFlowRuntime {
     }
 
     private static @Nullable ExpressionEngine resolveExpressionEngine(Configuration configuration, ClassLoader loader) {
+        Optional<String> requested = configuration.get(EXPRESSION_ENGINE_KEY, String.class)
+                .map(String::trim)
+                .filter(value -> !value.isEmpty());
+        if (requested.isPresent()) {
+            String target = requested.get();
+            Optional<ExpressionEngineProvider> matchingProvider = ServiceLoader
+                    .load(ExpressionEngineProvider.class, loader)
+                    .stream()
+                    .map(ServiceLoader.Provider::get)
+                    .filter(provider -> provider.name().equalsIgnoreCase(target)
+                            || provider.getClass().getName().equals(target))
+                    .max(Comparator.comparingInt(ExpressionEngineProvider::priority));
+            if (matchingProvider.isPresent()) {
+                return matchingProvider.get().create(configuration, loader);
+            }
+            Optional<ExpressionEngine> matchingEngine = ServiceLoader.load(ExpressionEngine.class, loader)
+                    .stream()
+                    .map(ServiceLoader.Provider::get)
+                    .filter(engine -> matchesEngineName(engine, target))
+                    .findFirst();
+            if (matchingEngine.isPresent()) {
+                return matchingEngine.get();
+            }
+            throw new IllegalStateException("No ExpressionEngine matching " + EXPRESSION_ENGINE_KEY
+                    + "='" + target + "' found on classpath");
+        }
         Optional<ExpressionEngineProvider> provider = ServiceLoader.load(ExpressionEngineProvider.class, loader)
                 .stream()
                 .map(ServiceLoader.Provider::get)
@@ -300,6 +332,20 @@ public final class PickleFlowRuntime {
             return provider.get().create(configuration, loader);
         }
         return ServiceLoader.load(ExpressionEngine.class, loader).findFirst().orElse(null);
+    }
+
+    private static boolean matchesEngineName(ExpressionEngine engine, String target) {
+        Class<?> type = engine.getClass();
+        String simple = type.getSimpleName();
+        if (type.getName().equals(target) || simple.equalsIgnoreCase(target)) {
+            return true;
+        }
+        String suffix = "ExpressionEngine";
+        if (simple.endsWith(suffix) && simple.length() > suffix.length()) {
+            String shortName = simple.substring(0, simple.length() - suffix.length());
+            return shortName.equalsIgnoreCase(target);
+        }
+        return false;
     }
 
     private static Configuration emptyConfiguration(Map<String, String> overrides) {
@@ -323,8 +369,35 @@ public final class PickleFlowRuntime {
                         throw failure;
                     }
                 }
+                if (clazz == Long.class) {
+                    try {
+                        return Optional.of(clazz.cast(Long.valueOf(raw)));
+                    } catch (NumberFormatException e) {
+                        ClassCastException failure = new ClassCastException(e.getMessage());
+                        failure.initCause(e);
+                        throw failure;
+                    }
+                }
+                if (clazz == Double.class) {
+                    try {
+                        return Optional.of(clazz.cast(Double.valueOf(raw)));
+                    } catch (NumberFormatException e) {
+                        ClassCastException failure = new ClassCastException(e.getMessage());
+                        failure.initCause(e);
+                        throw failure;
+                    }
+                }
                 if (clazz == Boolean.class) {
                     return Optional.of(clazz.cast(Boolean.valueOf(raw)));
+                }
+                if (clazz == Duration.class) {
+                    try {
+                        return Optional.of(clazz.cast(Duration.parse(raw)));
+                    } catch (DateTimeParseException e) {
+                        ClassCastException failure = new ClassCastException(e.getMessage());
+                        failure.initCause(e);
+                        throw failure;
+                    }
                 }
                 throw new ClassCastException("Unsupported configuration type without provider: " + clazz.getName());
             }
@@ -350,6 +423,7 @@ public final class PickleFlowRuntime {
         private @Nullable Configuration configuration;
         private @Nullable ObjectContainer objects;
         private @Nullable ExpressionEngine expressionEngine;
+        private ValueSyntax valueSyntax = ValueSyntax.DEFAULT;
 
         private Builder(ClassLoader loader) {
             this.loader = Objects.requireNonNull(loader, "loader");
@@ -470,58 +544,92 @@ public final class PickleFlowRuntime {
         }
 
         /**
+         * Configures the placeholder and expression {@link ValueSyntax} used by {@link DefaultInterpolator} and
+         * {@link Launcher}.
+         *
+         * @param valueSyntax placeholder and expression syntax
+         * @return this builder
+         */
+        public Builder valueSyntax(ValueSyntax valueSyntax) {
+            this.valueSyntax = Objects.requireNonNull(valueSyntax, "valueSyntax");
+            return this;
+        }
+
+        /**
          * Assembles the configured {@link Launcher}.
          *
          * @return assembled launcher
          */
         public Launcher build() {
+            boolean ownsConfig = configuration == null;
             Configuration resolvedConfig = configuration != null
                     ? configuration
                     : resolveConfiguration(loader, overrides);
-            ObjectContainer resolvedObjects = objects != null
-                    ? objects
-                    : resolveObjectContainer(resolvedConfig, loader);
-            resolvedObjects.addInstance(Configuration.class, resolvedConfig);
+            try {
+                ObjectContainer resolvedObjects = objects != null
+                        ? objects
+                        : resolveObjectContainer(resolvedConfig, loader);
+                resolvedObjects.addInstance(Configuration.class, resolvedConfig);
 
-            ExpressionEngine resolvedEngine = expressionEngine != null
-                    ? expressionEngine
-                    : resolveExpressionEngine(resolvedConfig, loader);
-            boolean restricted = resolvedConfig.get(RESTRICTED_KEY, Boolean.class).orElse(false);
-            ExpressionContext baseContext = new ConfigurationExpressionContext(
-                    resolvedConfig, new ConfigView(resolvedConfig), restricted);
-            DefaultInterpolator interpolator = DefaultInterpolator.of(ValueSyntax.DEFAULT, resolvedEngine);
-            InterpolatingResolvers resolvers = new InterpolatingResolvers(interpolator, baseContext);
+                ExpressionEngine resolvedEngine = expressionEngine != null
+                        ? expressionEngine
+                        : resolveExpressionEngine(resolvedConfig, loader);
+                boolean restricted = resolvedConfig.get(RESTRICTED_KEY, Boolean.class).orElse(false);
+                ExpressionContext baseContext = new ConfigurationExpressionContext(
+                        resolvedConfig, ConfigView.of(resolvedConfig), restricted);
+                DefaultInterpolator interpolator = DefaultInterpolator.of(valueSyntax, resolvedEngine);
+                InterpolatingResolvers resolvers = new InterpolatingResolvers(interpolator, baseContext);
 
-            int configuredParallelism = resolvedConfig.get(PARALLELISM_KEY, Integer.class).orElse(0);
-            if (configuredParallelism < 0) {
-                throw new IllegalArgumentException(PARALLELISM_KEY + " must not be negative: " + configuredParallelism);
-            }
-            int engineParallelism = configuredParallelism > 0
-                    ? configuredParallelism
-                    : Runtime.getRuntime().availableProcessors();
-            DefaultEngine engine = new DefaultEngine(resolvers, engineParallelism, Clock.systemUTC());
-
-            List<Function<Lifetime, ? extends @Nullable EventListener>> allObservers = new ArrayList<>();
-            ServiceLoader.load(ObserverProvider.class, loader).stream()
-                    .map(ServiceLoader.Provider::get)
-                    .sorted(Comparator.comparingInt(ObserverProvider::order))
-                    .forEach(provider -> allObservers.addAll(provider.observers(resolvedConfig, loader)));
-
-            Predicate<Node> effectiveSelection = selection;
-            if (applyQuery) {
-                Optional<String> queryText = resolvedConfig.get(QUERY_KEY, String.class)
-                        .map(String::trim)
-                        .filter(value -> !value.isEmpty());
-                if (queryText.isPresent()) {
-                    QueryExpression query = Queries.parse(queryText.get());
-                    Launcher unfiltered = newLauncherBuilder(engine, resolvedObjects, resolvers,
-                            configuredParallelism, selection, List.of(), List.of()).build();
-                    Set<String> matchingIds = NodeQueryFilter.matchingIds(unfiltered.plan(), query);
-                    effectiveSelection = node -> matchingIds.contains(node.descriptor().id());
+                int configuredParallelism = resolvedConfig.get(PARALLELISM_KEY, Integer.class).orElse(0);
+                if (configuredParallelism < 0) {
+                    throw new IllegalArgumentException(
+                            PARALLELISM_KEY + " must not be negative: " + configuredParallelism);
                 }
+                int engineParallelism = configuredParallelism > 0
+                        ? configuredParallelism
+                        : Runtime.getRuntime().availableProcessors();
+                DefaultEngine engine = new DefaultEngine(resolvers, engineParallelism, Clock.systemUTC());
+
+                List<Function<Lifetime, ? extends @Nullable EventListener>> allObservers = new ArrayList<>();
+                ServiceLoader.load(ObserverProvider.class, loader).stream()
+                        .map(ServiceLoader.Provider::get)
+                        .sorted(Comparator.comparingInt(ObserverProvider::order))
+                        .forEach(provider -> allObservers.addAll(provider.observers(resolvedConfig, loader)));
+
+                Predicate<Node> effectiveSelection = selection;
+                if (applyQuery) {
+                    Optional<String> queryText = resolvedConfig.get(QUERY_KEY, String.class)
+                            .map(String::trim)
+                            .filter(value -> !value.isEmpty());
+                    if (queryText.isPresent()) {
+                        QueryExpression query = Queries.parse(queryText.get());
+                        Launcher unfiltered = newLauncherBuilder(engine, resolvedObjects, resolvers,
+                                configuredParallelism, selection, List.of(), List.of()).build();
+                        Set<String> matchingIds = NodeQueryFilter.matchingIds(unfiltered.plan(), query);
+                        effectiveSelection = node -> matchingIds.contains(node.descriptor().id());
+                    }
+                }
+                return newLauncherBuilder(engine, resolvedObjects, resolvers,
+                        configuredParallelism, effectiveSelection, listeners, allObservers).build();
+            } catch (RuntimeException | Error e) {
+                if (ownsConfig && resolvedConfig instanceof AutoCloseable closeable) {
+                    try {
+                        closeable.close();
+                    } catch (VirtualMachineError closing) {
+                        throw closing;
+                    } catch (Throwable closing) {
+                        suppress(e, closing);
+                    }
+                }
+                throw e;
             }
-            return newLauncherBuilder(engine, resolvedObjects, resolvers,
-                    configuredParallelism, effectiveSelection, listeners, allObservers).build();
+        }
+
+        @SuppressWarnings("ReferenceEquality") // addSuppressed rejects the exact same throwable instance
+        private static void suppress(Throwable into, Throwable suppressed) {
+            if (into != suppressed) {
+                into.addSuppressed(suppressed);
+            }
         }
 
         private Launcher.Builder newLauncherBuilder(DefaultEngine engine, ObjectContainer resolvedObjects,
@@ -550,118 +658,14 @@ public final class PickleFlowRuntime {
         }
     }
 
-    /**
-     * Read-only typed configuration view exposed as {@code #config} in PickleFlow expressions.
-     */
-    public static final class ConfigView {
-
-        private final Configuration configuration;
-
-        private ConfigView(Configuration configuration) {
-            this.configuration = configuration;
-        }
-
-        /**
-         * Returns the string value for {@code key}, or {@code null} if absent.
-         *
-         * @param key configuration property key
-         * @return string value or {@code null}
-         */
-        public @Nullable String string(String key) {
-            return configuration.get(Objects.requireNonNull(key, "key"), String.class).orElse(null);
-        }
-
-        /**
-         * Returns the string value for {@code key}, or {@code defaultValue} if absent.
-         *
-         * @param key          configuration property key
-         * @param defaultValue fallback value
-         * @return resolved string or {@code defaultValue}
-         */
-        public String string(String key, String defaultValue) {
-            Objects.requireNonNull(defaultValue, "defaultValue");
-            return configuration.get(Objects.requireNonNull(key, "key"), String.class).orElse(defaultValue);
-        }
-
-        /**
-         * Returns the integer value for {@code key}, or {@code null} if absent.
-         *
-         * @param key configuration property key
-         * @return integer value or {@code null}
-         */
-        public @Nullable Integer integer(String key) {
-            return configuration.get(Objects.requireNonNull(key, "key"), Integer.class).orElse(null);
-        }
-
-        /**
-         * Returns the integer value for {@code key}, or {@code defaultValue} if absent.
-         *
-         * @param key          configuration property key
-         * @param defaultValue fallback value
-         * @return resolved integer or {@code defaultValue}
-         */
-        public int integer(String key, int defaultValue) {
-            return configuration.get(Objects.requireNonNull(key, "key"), Integer.class).orElse(defaultValue);
-        }
-
-        /**
-         * Returns the long value for {@code key}, or {@code null} if absent.
-         *
-         * @param key configuration property key
-         * @return long value or {@code null}
-         */
-        public @Nullable Long longValue(String key) {
-            return configuration.get(Objects.requireNonNull(key, "key"), Long.class).orElse(null);
-        }
-
-        /**
-         * Returns the long value for {@code key}, or {@code defaultValue} if absent.
-         *
-         * @param key          configuration property key
-         * @param defaultValue fallback value
-         * @return resolved long or {@code defaultValue}
-         */
-        public long longValue(String key, long defaultValue) {
-            return configuration.get(Objects.requireNonNull(key, "key"), Long.class).orElse(defaultValue);
-        }
-
-        /**
-         * Returns the boolean value for {@code key}, or {@code null} if absent.
-         *
-         * @param key configuration property key
-         * @return boolean value or {@code null}
-         */
-        public @Nullable Boolean bool(String key) {
-            return configuration.get(Objects.requireNonNull(key, "key"), Boolean.class).orElse(null);
-        }
-
-        /**
-         * Returns the boolean value for {@code key}, or {@code defaultValue} if absent.
-         *
-         * @param key          configuration property key
-         * @param defaultValue fallback value
-         * @return resolved boolean or {@code defaultValue}
-         */
-        public boolean bool(String key, boolean defaultValue) {
-            return configuration.get(Objects.requireNonNull(key, "key"), Boolean.class).orElse(defaultValue);
-        }
-
-        /**
-         * Returns the string list for {@code key}, or an empty list if absent.
-         *
-         * @param key configuration property key
-         * @return unmodifiable string list
-         */
-        public List<String> list(String key) {
-            return configuration.getList(Objects.requireNonNull(key, "key"), String.class);
-        }
-    }
-
     private record ConfigurationExpressionContext(Configuration configuration, ConfigView configView,
                                                   boolean restricted) implements ExpressionContext {
 
         @Override
         public Optional<Object> variable(String name) {
+            if (restricted) {
+                return Optional.empty();
+            }
             if ("config".equals(name)) {
                 return Optional.of(configView);
             }

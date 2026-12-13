@@ -5,14 +5,19 @@ import io.pickleflow.config.api.Configuration;
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.expression.api.ExpressionException;
+import io.pickleflow.expression.spel.SpelCustomizer;
 import io.pickleflow.expression.spel.SpelExpressionEngine;
 import io.pickleflow.runner.core.ExpressionEngineProvider;
+import io.pickleflow.runner.core.PickleFlowRuntime;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.expression.spel.support.StandardTypeConverter;
 
+import java.util.HashSet;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.ServiceLoader;
+import java.util.Set;
 
 /**
  * Spring Boot {@link ExpressionEngineProvider} overriding standalone defaults at priority {@value #PRIORITY},
@@ -30,6 +35,11 @@ public final class SpringBootExpressionEngineProvider implements ExpressionEngin
     public SpringBootExpressionEngineProvider() {}
 
     @Override
+    public String name() {
+        return "spel";
+    }
+
+    @Override
     public int priority() {
         return PRIORITY;
     }
@@ -38,7 +48,22 @@ public final class SpringBootExpressionEngineProvider implements ExpressionEngin
     public ExpressionEngine create(Configuration configuration, ClassLoader loader) {
         Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(loader, "loader");
-        SpelExpressionEngine.Builder builder = SpelExpressionEngine.builder().discover(loader);
+        SpelExpressionEngine.Builder builder = SpelExpressionEngine.builder();
+        configuration.get(PickleFlowRuntime.EXPRESSION_CACHE_SIZE_KEY, Integer.class)
+                .ifPresent(builder::cacheSize);
+        Set<Class<?>> seenCustomizers = new HashSet<>();
+        if (configuration instanceof SpringBootConfiguration bootConfig) {
+            bootConfig.context().getBeanProvider(SpelCustomizer.class).orderedStream()
+                    .forEach(customizer -> {
+                        if (seenCustomizers.add(customizer.getClass())) {
+                            builder.customizer(customizer);
+                        }
+                    });
+        }
+        ServiceLoader.load(SpelCustomizer.class, loader).stream()
+                .map(ServiceLoader.Provider::get)
+                .filter(customizer -> seenCustomizers.add(customizer.getClass()))
+                .forEach(builder::customizer);
         if (!(configuration instanceof SpringBootConfiguration bootConfig)) {
             return builder.build();
         }

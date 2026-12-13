@@ -2,6 +2,7 @@ import com.google.inject.Module;
 import io.pickleflow.runner.core.ConfigurationProvider;
 import io.pickleflow.runner.core.ExpressionEngineProvider;
 import io.pickleflow.runner.core.ObjectContainerProvider;
+import io.pickleflow.starter.standalone.GuiceModuleProvider;
 import io.pickleflow.starter.standalone.StandaloneConfigurationProvider;
 import io.pickleflow.starter.standalone.StandaloneExpressionEngineProvider;
 import io.pickleflow.starter.standalone.StandaloneObjectContainerProvider;
@@ -24,6 +25,7 @@ module io.pickleflow.starter.standalone {
     exports io.pickleflow.starter.standalone;
 
     uses Module;
+    uses GuiceModuleProvider;
 
     provides ConfigurationProvider with StandaloneConfigurationProvider;
     provides ObjectContainerProvider with StandaloneObjectContainerProvider;

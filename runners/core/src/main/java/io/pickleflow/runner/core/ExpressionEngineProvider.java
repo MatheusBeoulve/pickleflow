@@ -11,6 +11,15 @@ import io.pickleflow.expression.api.ExpressionEngine;
 public interface ExpressionEngineProvider {
 
     /**
+     * Short provider name used for explicit engine selection (for example {@code "spel"} or {@code "cel"}).
+     *
+     * @return provider name
+     */
+    default String name() {
+        return getClass().getSimpleName();
+    }
+
+    /**
      * Selection priority; higher values override lower values (standalone defaults use {@code 0}).
      *
      * @return provider priority

@@ -11,7 +11,6 @@ import com.google.inject.Key;
 import com.google.inject.Module;
 import com.google.inject.Provider;
 import com.google.inject.ProvisionException;
-import com.google.inject.Scope;
 import com.google.inject.ScopeAnnotation;
 import com.google.inject.Scopes;
 import com.google.inject.spi.Element;
@@ -204,7 +203,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
         @Override
         @SuppressWarnings({"unchecked", "rawtypes"})
         protected void configure() {
-            Scope currentScope = new LifetimeScope(null);
+            com.google.inject.Scope currentScope = new LifetimeScope(null);
             bindScope(RunScoped.class, new LifetimeScope("run"));
             bindScope(FeatureScoped.class, new LifetimeScope("feature"));
             bindScope(RuleScoped.class, new LifetimeScope("rule"));
@@ -222,7 +221,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
             }
         }
 
-        private <T> void bindGlue(Class<T> glueClass, Scope currentScope) {
+        private <T> void bindGlue(Class<T> glueClass, com.google.inject.Scope currentScope) {
             if (userBoundKeys.contains(Key.get(glueClass))) {
                 return;
             }
@@ -353,8 +352,8 @@ public final class GuiceObjectContainer implements ObjectContainer {
         }
     }
 
-    /** Guice {@link Scope} backed by an active {@link GuiceLifetime} on the current thread. */
-    private static final class LifetimeScope implements Scope {
+    /** Guice {@link com.google.inject.Scope} backed by an active {@link GuiceLifetime} on the current thread. */
+    private static final class LifetimeScope implements com.google.inject.Scope {
 
         private final @Nullable String targetScope;
 
@@ -399,6 +398,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
         }
 
         @Override
+        @SuppressWarnings("try") // enter() binds ACTIVE_LIFETIME for the try-with-resources scope
         public <T> T getInstance(Class<T> type) {
             Objects.requireNonNull(type, "type");
             requireOpen();
@@ -414,9 +414,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
             if (root != null) {
                 return type.cast(root);
             }
-            GuiceLifetime previous = ACTIVE_LIFETIME.get();
-            ACTIVE_LIFETIME.set(this);
-            try {
+            try (Lifetime.Scope ignored = enter()) {
                 return resolved.injector().getInstance(type);
             } catch (ConfigurationException e) {
                 throw new NoSuchElementException("No object available for " + type.getName() + ": " + e.getMessage());
@@ -429,16 +427,11 @@ public final class GuiceObjectContainer implements ObjectContainer {
                     throw runtime;
                 }
                 throw e;
-            } finally {
-                if (previous == null) {
-                    ACTIVE_LIFETIME.remove();
-                } else {
-                    ACTIVE_LIFETIME.set(previous);
-                }
             }
         }
 
         @Override
+        @SuppressWarnings("try") // enter() binds ACTIVE_LIFETIME for the try-with-resources scope
         public Optional<Object> findInstance(String name) {
             Objects.requireNonNull(name, "name");
             requireOpen();
@@ -449,9 +442,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
             if (keys.size() > 1) {
                 throw new IllegalStateException("Multiple @Named bindings match '" + name + "'");
             }
-            GuiceLifetime previous = ACTIVE_LIFETIME.get();
-            ACTIVE_LIFETIME.set(this);
-            try {
+            try (Lifetime.Scope ignored = enter()) {
                 return Optional.ofNullable(resolved.injector().getInstance(keys.get(0)));
             } catch (ConfigurationException e) {
                 return Optional.empty();
@@ -464,13 +455,30 @@ public final class GuiceObjectContainer implements ObjectContainer {
                     throw runtime;
                 }
                 throw e;
-            } finally {
-                if (previous == null) {
-                    ACTIVE_LIFETIME.remove();
-                } else {
-                    ACTIVE_LIFETIME.set(previous);
-                }
             }
+        }
+
+        @Override
+        public Lifetime.Scope enter() {
+            requireOpen();
+            GuiceLifetime previous = ACTIVE_LIFETIME.get();
+            ACTIVE_LIFETIME.set(this);
+            return new Lifetime.Scope() {
+                private boolean exited;
+
+                @Override
+                public void close() {
+                    if (exited) {
+                        return;
+                    }
+                    exited = true;
+                    if (previous == null) {
+                        ACTIVE_LIFETIME.remove();
+                    } else {
+                        ACTIVE_LIFETIME.set(previous);
+                    }
+                }
+            };
         }
 
         @Override

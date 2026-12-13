@@ -1,14 +1,25 @@
 package io.pickleflow.expression.cel;
 
-import dev.cel.common.CelFunctionDecl;
-import dev.cel.common.CelOverloadDecl;
-import dev.cel.common.types.SimpleType;
 import dev.cel.compiler.CelCompilerBuilder;
+import dev.cel.parser.CelStandardMacro;
 import dev.cel.runtime.CelFunctionBinding;
 import dev.cel.runtime.CelRuntimeBuilder;
+import io.pickleflow.config.api.Configuration;
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.expression.api.ExpressionException;
+import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.injection.api.ObjectContainer;
+import io.pickleflow.platform.api.Container;
+import io.pickleflow.platform.api.Descriptor;
+import io.pickleflow.platform.api.Leaf;
+import io.pickleflow.platform.api.OnChildFailure;
+import io.pickleflow.platform.api.Resolver;
+import io.pickleflow.platform.api.Result;
+import io.pickleflow.platform.api.Status;
+import io.pickleflow.runner.core.ExpressionEngineProvider;
+import io.pickleflow.runner.core.PickleFlowRuntime;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -17,10 +28,14 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.ServiceLoader;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -104,10 +119,7 @@ class CelExpressionEngineTest {
 
                         @Override
                         public void customizeCompiler(CelCompilerBuilder builder) {
-                            builder.addFunctionDeclarations(
-                                    CelFunctionDecl.newFunctionDeclaration("greet",
-                                            CelOverloadDecl.newGlobalOverload("greet_string",
-                                                    "Greets a name", SimpleType.STRING, SimpleType.STRING)));
+                            builder.setStandardMacros(CelStandardMacro.STANDARD_MACROS);
                         }
 
                         @Override
@@ -143,7 +155,7 @@ class CelExpressionEngineTest {
         assertThat(uncached.evaluate("1 + 2", contextOf(Map.of(), Map.of(), false), Integer.class)).contains(3);
     }
 
-    /** First ordered customizer. */
+    /** First ordered customizer whose binding wins over higher-order customizers. */
     public static final class FirstCustomizer implements CelCustomizer {
         @Override
         public int order() {
@@ -156,7 +168,7 @@ class CelExpressionEngineTest {
         }
     }
 
-    /** Second ordered customizer overriding tag_fn. */
+    /** Second ordered customizer; lower-order {@link FirstCustomizer} takes precedence. */
     public static final class SecondCustomizer implements CelCustomizer {
         @Override
         public int order() {
@@ -164,17 +176,218 @@ class CelExpressionEngineTest {
         }
 
         @Override
-        public void customizeCompiler(CelCompilerBuilder builder) {
-            builder.addFunctionDeclarations(
-                    CelFunctionDecl.newFunctionDeclaration("tagFn",
-                            CelOverloadDecl.newGlobalOverload("tag_fn",
-                                    "Tags a string", SimpleType.STRING, SimpleType.STRING)));
-        }
-
-        @Override
         public void customizeRuntime(CelRuntimeBuilder builder) {
             builder.addFunctionBindings(CelFunctionBinding.from("tagFn", String.class, s -> "second:" + s));
         }
+    }
+
+    @Test
+    void supportsPropFunctionMapNormalizationCyclicDetectionErrorWrappingAndFloatBounds() {
+        CelExpressionEngine engine = new CelExpressionEngine();
+        Map<Integer, String> intKeyMap = Map.of(1, "one");
+        Map<String, Object> nullableMap = new HashMap<>();
+        nullableMap.put("present", null);
+        Map<Object, Object> cyclic = new LinkedHashMap<>();
+        cyclic.put("self", cyclic);
+
+        IllegalStateException boom = new IllegalStateException("bean-failed");
+        ExpressionContext context = new ExpressionContext() {
+            @Override
+            public Optional<Object> variable(String name) {
+                return switch (name) {
+                    case "shop.currency" -> Optional.of("BRL");
+                    case "intMap" -> Optional.of(intKeyMap);
+                    case "nullableMap" -> Optional.of(nullableMap);
+                    case "cyclic" -> Optional.of(cyclic);
+                    case "brokenVar" -> throw boom;
+                    default -> Optional.empty();
+                };
+            }
+
+            @Override
+            public Optional<Object> bean(String name) {
+                if ("brokenBean".equals(name)) {
+                    throw boom;
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean restricted() {
+                return false;
+            }
+        };
+
+        assertThat(engine.evaluate("prop('shop.currency')", context, String.class)).contains("BRL");
+        assertThat(engine.evaluate("prop('missing.key', 'USD')", context, String.class)).contains("USD");
+        assertThat(engine.evaluate("intMap[1]", context, String.class)).contains("one");
+        assertThat(engine.evaluate("'present' in nullableMap", context, Boolean.class)).contains(true);
+        assertThat(engine.evaluate("nullableMap.present", context, Object.class)).isEmpty();
+        assertThatThrownBy(() -> engine.evaluate("cyclic", context, Object.class))
+                .isInstanceOf(ExpressionException.class)
+                .hasMessageContaining("Cyclic");
+        assertThatThrownBy(() -> engine.evaluate("brokenVar", context, Object.class))
+                .isInstanceOf(ExpressionException.class)
+                .hasRootCause(boom);
+        assertThatThrownBy(() -> engine.evaluate("brokenBean", context, Object.class))
+                .isInstanceOf(ExpressionException.class)
+                .hasRootCause(boom);
+        assertThatThrownBy(() -> engine.evaluate("1e308", context, Float.class))
+                .isInstanceOf(ClassCastException.class);
+    }
+
+    @Test
+    void validatesSyntaxSupportsTypedPropDefaultsAndEnforcesRestrictedIterationLimits() {
+        CelExpressionEngine engine = new CelExpressionEngine();
+        engine.validate("1 + 2");
+        assertThatThrownBy(() -> engine.validate("1 + ("))
+                .isInstanceOf(ExpressionException.class);
+
+        ExpressionContext typedProps = new ExpressionContext() {
+            @Override
+            public Optional<Object> variable(String name) {
+                return switch (name) {
+                    case "retries.str" -> Optional.of("7");
+                    case "retries.num" -> Optional.of(9);
+                    case "flag.str" -> Optional.of("true");
+                    case "flag.bool" -> Optional.of(true);
+                    case "ratio.str" -> Optional.of("2.5");
+                    case "ratio.num" -> Optional.of(3.5d);
+                    case "items" -> Optional.of(List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12));
+                    default -> Optional.empty();
+                };
+            }
+
+            @Override
+            public Optional<Object> bean(String name) {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean restricted() {
+                return false;
+            }
+        };
+
+        assertThat(engine.evaluate("prop('retries.str', 3)", typedProps, Long.class)).contains(7L);
+        assertThat(engine.evaluate("prop('retries.num', 3)", typedProps, Long.class)).contains(9L);
+        assertThat(engine.evaluate("prop('retries.missing', 3)", typedProps, Long.class)).contains(3L);
+        assertThat(engine.evaluate("prop('flag.str', false)", typedProps, Boolean.class)).contains(true);
+        assertThat(engine.evaluate("prop('flag.bool', false)", typedProps, Boolean.class)).contains(true);
+        assertThat(engine.evaluate("prop('flag.missing', false)", typedProps, Boolean.class)).contains(false);
+        assertThat(engine.evaluate("prop('ratio.str', 1.25)", typedProps, Double.class)).contains(2.5d);
+        assertThat(engine.evaluate("prop('ratio.num', 1.25)", typedProps, Double.class)).contains(3.5d);
+        assertThat(engine.evaluate("prop('ratio.missing', 1.25)", typedProps, Double.class)).contains(1.25d);
+
+        String heavyComprehension = "items.all(x, items.all(y, items.all(z, z > 0)))";
+        assertThat(engine.evaluate(heavyComprehension, typedProps, Boolean.class)).contains(true);
+
+        ExpressionContext restricted = new ExpressionContext() {
+            @Override
+            public Optional<Object> variable(String name) {
+                return typedProps.variable(name);
+            }
+
+            @Override
+            public Optional<Object> bean(String name) {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean restricted() {
+                return true;
+            }
+        };
+        assertThatThrownBy(() -> engine.evaluate(heavyComprehension, restricted, Boolean.class))
+                .isInstanceOf(ExpressionException.class);
+    }
+
+    @Test
+    void integratesWithPickleFlowRuntimeViaCelExpressionEngineProvider() {
+        ExpressionEngineProvider provider = ServiceLoader.load(ExpressionEngineProvider.class).stream()
+                .map(ServiceLoader.Provider::get)
+                .filter(CelExpressionEngineProvider.class::isInstance)
+                .findFirst()
+                .orElseThrow();
+        assertThat(provider.name()).isEqualTo("cel");
+
+        List<String> seen = new CopyOnWriteArrayList<>();
+        Leaf step = new Leaf(
+                new Descriptor("s1", Descriptor.Kind.SCENARIO, "CEL Scenario", "scenario",
+                        null, Location.UNKNOWN, List.of()),
+                List.of(), List.of(), List.of(),
+                lifetime -> seen.add(lifetime.getInstance(Resolver.class)
+                        .text("#{scenario.name + ':' + prop('shop.currency', 'USD')}")));
+        Container feature = new Container(
+                new Descriptor("f1", Descriptor.Kind.FEATURE, "Checkout", "feature",
+                        null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(step));
+
+        Configuration config = new Configuration() {
+            @Override
+            public <T> Optional<T> get(String key, Class<T> clazz) {
+                if (PickleFlowRuntime.EXPRESSION_ENGINE_KEY.equals(key)) {
+                    return Optional.of(clazz.cast("cel"));
+                }
+                if ("shop.currency".equals(key)) {
+                    return Optional.of(clazz.cast("EUR"));
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public <T> List<T> getList(String key, Class<T> elementType) {
+                return List.of();
+            }
+        };
+
+        Result result = PickleFlowRuntime.builder(CelExpressionEngineTest.class.getClassLoader())
+                .discover(false)
+                .configuration(config)
+                .objects(new NoopContainer())
+                .features(List.of(feature))
+                .build()
+                .run();
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(seen).containsExactly("CEL Scenario:EUR");
+    }
+
+    private static final class NoopContainer implements ObjectContainer {
+        @Override
+        public void addClass(Class<?> glueClass) {}
+
+        @Override
+        public <T> void addInstance(Class<T> type, T instance) {}
+
+        @Override
+        public Lifetime open(String scope) {
+            return new NoopLifetime(new LinkedHashMap<>());
+        }
+    }
+
+    private record NoopLifetime(Map<Class<?>, Object> objects) implements Lifetime {
+        @Override
+        public <T> T getInstance(Class<T> type) {
+            Object found = objects.get(type);
+            if (found == null) {
+                throw new NoSuchElementException(type.getName());
+            }
+            return type.cast(found);
+        }
+
+        @Override
+        public <T> void addInstance(Class<T> type, T instance) {
+            objects.put(type, instance);
+        }
+
+        @Override
+        public Lifetime open(String scope) {
+            return new NoopLifetime(new LinkedHashMap<>(objects));
+        }
+
+        @Override
+        public void close() {}
     }
 
     private static ExpressionContext contextOf(Map<String, Object> variables,

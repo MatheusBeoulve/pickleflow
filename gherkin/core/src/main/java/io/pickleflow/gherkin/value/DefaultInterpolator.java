@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /**
  * Stateless {@link Interpolator} resolving placeholders ({@code ${key:default}}) against an {@link ExpressionContext}
@@ -287,10 +288,27 @@ public final class DefaultInterpolator implements Interpolator {
         if (dot <= 0 || dot + 1 >= key.length()) {
             return Optional.empty();
         }
-        String root = key.substring(0, dot);
-        String property = key.substring(dot + 1);
-        Object target = context.variable(root).orElse(null);
-        return resolveModelProperty(target, property);
+        Object current = context.variable(key.substring(0, dot)).orElse(null);
+        if (current == null) {
+            return Optional.empty();
+        }
+        int start = dot + 1;
+        while (start < key.length()) {
+            int nextDot = key.indexOf('.', start);
+            String segment = nextDot < 0 ? key.substring(start) : key.substring(start, nextDot);
+            if (segment.isEmpty()) {
+                return Optional.empty();
+            }
+            current = resolveModelProperty(current, segment).orElse(null);
+            if (current == null) {
+                return Optional.empty();
+            }
+            if (nextDot < 0) {
+                return Optional.of(current);
+            }
+            start = nextDot + 1;
+        }
+        return Optional.empty();
     }
 
     private static Optional<Object> resolveModelProperty(@Nullable Object target, String property) {
@@ -300,6 +318,7 @@ public final class DefaultInterpolator implements Interpolator {
                 case "id" -> Optional.of(feature.id());
                 case "language" -> Optional.of(feature.language());
                 case "description" -> Optional.of(feature.description());
+                case "tags" -> Optional.of(tagMap(feature.tags()));
                 default -> Optional.empty();
             };
         }
@@ -308,6 +327,7 @@ public final class DefaultInterpolator implements Interpolator {
                 case "name" -> Optional.of(rule.name());
                 case "id" -> Optional.of(rule.id());
                 case "description" -> Optional.of(rule.description());
+                case "tags" -> Optional.of(tagMap(rule.tags()));
                 default -> Optional.empty();
             };
         }
@@ -317,6 +337,7 @@ public final class DefaultInterpolator implements Interpolator {
                 case "id" -> Optional.of(scenario.id());
                 case "keyword" -> Optional.of(scenario.keyword());
                 case "description" -> Optional.of(scenario.description());
+                case "tags" -> Optional.of(tagMap(scenario.tags()));
                 default -> Optional.empty();
             };
         }
@@ -324,6 +345,17 @@ public final class DefaultInterpolator implements Interpolator {
             return Optional.ofNullable(map.get(property));
         }
         return Optional.empty();
+    }
+
+    private static Map<String, Map<String, Object>> tagMap(List<Tag> tags) {
+        if (tags.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Map<String, Object>> map = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (Tag tag : tags) {
+            map.put(tag.nameWithoutPrefix(), tag.attributes());
+        }
+        return Collections.unmodifiableMap(map);
     }
 
     private @Nullable Object attribute(Object value, ExpressionContext context) {

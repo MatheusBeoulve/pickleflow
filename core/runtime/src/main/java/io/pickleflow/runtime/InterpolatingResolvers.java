@@ -10,12 +10,13 @@ import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.Resolver;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /**
  * Resolvers over an {@link Interpolator}: placeholders and expressions written with its
@@ -29,15 +30,20 @@ import java.util.Optional;
  * <p>A resolver binds three variables, each to the nearest node of its kind on the path to the node it is made for,
  * when there is one: {@code feature} ({@link Descriptor.Kind#FEATURE FEATURE}), {@code rule}
  * ({@link Descriptor.Kind#RULE RULE}) and {@code scenario} ({@link Descriptor.Kind#SCENARIO SCENARIO}). Each is a map
- * of {@code name}, the element's name resolved, and {@code id}, its {@link Descriptor#id() id}: {@code ${scenario.name}}
- * reads the running scenario's name. They hide the base context's variables of the same names.</p>
+ * of {@code name} (the element's resolved name), {@code id} (its {@link Descriptor#id() id}), {@code tags} (a
+ * case-insensitive map of tag name without {@code @} to resolved attributes, with later occurrences winning on
+ * duplicate names), and {@code allTags} (an ordered list of {@code {name, attributes}} entries preserving repeatable
+ * tags): {@code ${scenario.name}} reads the running scenario's name. They hide the base context's variables of the
+ * same names.</p>
  *
- * <p>Names are resolved outermost first, each seeing only the elements around it: a feature's name sees none of the
- * three, a rule's sees {@code feature}, a scenario's sees {@code feature} and {@code rule}. When a descendant lifetime
- * inherits its parent lifetime's resolver, ancestor names already resolved for that lifetime are reused rather than
- * re-evaluated.</p>
+ * <p>Names and tag attributes are resolved outermost first, each seeing only the elements around it: a feature's name
+ * sees none of the three, a rule's sees {@code feature}, a scenario's sees {@code feature} and {@code rule}. When a
+ * descendant lifetime inherits its parent lifetime's resolver, ancestor names already resolved for that lifetime are
+ * reused rather than re-evaluated.</p>
  */
 public final class InterpolatingResolvers implements ResolverFactory {
+
+    private static final Lifetime.Scope NOOP_SCOPE = () -> {};
 
     private final Interpolator interpolator;
     private final ExpressionContext base;
@@ -72,38 +78,54 @@ public final class InterpolatingResolvers implements ResolverFactory {
      * @throws io.pickleflow.expression.api.ExpressionException if the name of an element on the path does not resolve
      */
     @Override
-    @SuppressWarnings("ReferenceEquality") // exact tree node and interpolator identity, not structural Node equality
+    @SuppressWarnings({"ReferenceEquality", "try"}) // exact tree node and interpolator identity; enter() binds thread lifetime
     public Resolver resolver(List<Node> path, @Nullable Resolver parent, @Nullable Lifetime lifetime) {
-        ExpressionContext context = base;
+        ExpressionContext variables = base;
+        Lifetime parentLifetime = null;
         int start = 0;
         if (parent instanceof Bound bound && bound.interpolator == interpolator && bound.anchor != null) {
             for (int i = path.size() - 1; i >= 0; i--) {
                 if (path.get(i) == bound.anchor) {
-                    context = bound.context;
+                    variables = bound.variables;
+                    parentLifetime = bound.lifetime;
                     start = i + 1;
                     break;
                 }
             }
         }
-        if (lifetime != null) {
-            context = bindLifetime(context, lifetime);
-        }
-        for (int i = start; i < path.size(); i++) {
-            Node node = path.get(i);
-            Descriptor descriptor = node.descriptor();
-            String variable = switch (descriptor.kind()) {
-                case FEATURE -> "feature";
-                case RULE -> "rule";
-                case SCENARIO -> "scenario";
-                default -> null;
-            };
-            if (variable != null) {
-                String name = interpolator.resolve(descriptor.name(), context);
-                Map<String, Map<String, Object>> tags = tagMap(descriptor.tags());
-                context = bind(context, variable, Map.of("name", name, "id", descriptor.id(), "tags", tags));
+        Lifetime activeLifetime = lifetime != null ? lifetime : parentLifetime;
+        if (start < path.size()) {
+            ExpressionContext evalContext = activeLifetime != null ? bindLifetime(variables, activeLifetime) : variables;
+            try (Lifetime.Scope ignored = enterLifetime(activeLifetime)) {
+                for (int i = start; i < path.size(); i++) {
+                    Node node = path.get(i);
+                    Descriptor descriptor = node.descriptor();
+                    String variable = switch (descriptor.kind()) {
+                        case FEATURE -> "feature";
+                        case RULE -> "rule";
+                        case SCENARIO -> "scenario";
+                        default -> null;
+                    };
+                    if (variable != null) {
+                        String name = interpolator.resolve(descriptor.name(), evalContext);
+                        List<Tag> resolvedTags = resolveTags(descriptor.tags(), evalContext);
+                        Map<String, Map<String, Object>> tags = tagMap(resolvedTags);
+                        List<Map<String, Object>> allTags = tagList(resolvedTags);
+                        variables = bind(variables, variable, Map.of(
+                                "name", name,
+                                "id", descriptor.id(),
+                                "tags", tags,
+                                "allTags", allTags));
+                        evalContext = activeLifetime != null ? bindLifetime(variables, activeLifetime) : variables;
+                    }
+                }
             }
         }
-        return new Bound(interpolator, context, path.isEmpty() ? null : path.get(path.size() - 1));
+        ExpressionContext finalEvalContext = activeLifetime != null
+                ? bindLifetime(variables, activeLifetime)
+                : variables;
+        return new Bound(interpolator, variables, finalEvalContext, activeLifetime,
+                path.isEmpty() ? null : path.get(path.size() - 1));
     }
 
     @Override
@@ -111,15 +133,41 @@ public final class InterpolatingResolvers implements ResolverFactory {
         return interpolator.syntax();
     }
 
+    private List<Tag> resolveTags(List<Tag> tags, ExpressionContext evalContext) {
+        if (tags.isEmpty()) {
+            return List.of();
+        }
+        List<Tag> resolved = new ArrayList<>(tags.size());
+        for (Tag tag : tags) {
+            resolved.add(interpolator.resolve(tag, evalContext));
+        }
+        return resolved;
+    }
+
     private static Map<String, Map<String, Object>> tagMap(List<Tag> tags) {
         if (tags.isEmpty()) {
             return Map.of();
         }
-        Map<String, Map<String, Object>> map = new LinkedHashMap<>();
+        Map<String, Map<String, Object>> map = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (Tag tag : tags) {
             map.put(tag.nameWithoutPrefix(), tag.attributes());
         }
         return Collections.unmodifiableMap(map);
+    }
+
+    private static List<Map<String, Object>> tagList(List<Tag> tags) {
+        if (tags.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> list = new ArrayList<>(tags.size());
+        for (Tag tag : tags) {
+            list.add(Map.of("name", tag.nameWithoutPrefix(), "attributes", tag.attributes()));
+        }
+        return Collections.unmodifiableList(list);
+    }
+
+    private static Lifetime.Scope enterLifetime(@Nullable Lifetime lifetime) {
+        return lifetime != null ? lifetime.enter() : NOOP_SCOPE;
     }
 
     private static ExpressionContext bindLifetime(ExpressionContext parent, Lifetime lifetime) {
@@ -162,17 +210,23 @@ public final class InterpolatingResolvers implements ResolverFactory {
     }
 
     /** A resolver evaluating against one context. */
-    private record Bound(Interpolator interpolator, ExpressionContext context,
-                         @Nullable Node anchor) implements Resolver {
+    private record Bound(Interpolator interpolator, ExpressionContext variables, ExpressionContext evalContext,
+                         @Nullable Lifetime lifetime, @Nullable Node anchor) implements Resolver {
 
         @Override
+        @SuppressWarnings("try") // enterLifetime binds the active lifetime on the current thread
         public String text(String raw) {
-            return interpolator.resolve(raw, context);
+            try (Lifetime.Scope ignored = enterLifetime(lifetime)) {
+                return interpolator.resolve(raw, evalContext);
+            }
         }
 
         @Override
+        @SuppressWarnings("try") // enterLifetime binds the active lifetime on the current thread
         public @Nullable Object value(String raw) {
-            return interpolator.value(raw, context);
+            try (Lifetime.Scope ignored = enterLifetime(lifetime)) {
+                return interpolator.value(raw, evalContext);
+            }
         }
     }
 }

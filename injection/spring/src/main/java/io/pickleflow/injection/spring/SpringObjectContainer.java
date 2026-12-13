@@ -285,6 +285,7 @@ public final class SpringObjectContainer implements ObjectContainer {
         }
 
         @Override
+        @SuppressWarnings("try") // enter() binds ACTIVE_LIFETIME for the try-with-resources scope
         public <T> T getInstance(Class<T> type) {
             Objects.requireNonNull(type, "type");
             requireOpen();
@@ -300,9 +301,7 @@ public final class SpringObjectContainer implements ObjectContainer {
             if (root != null) {
                 return type.cast(root);
             }
-            SpringLifetime previous = ACTIVE_LIFETIME.get();
-            ACTIVE_LIFETIME.set(this);
-            try {
+            try (Scope ignored = enter()) {
                 return container.context.getBean(type);
             } catch (NoUniqueBeanDefinitionException e) {
                 throw new IllegalStateException("Multiple Spring beans match " + type.getName(), e);
@@ -317,25 +316,18 @@ public final class SpringObjectContainer implements ObjectContainer {
                     throw runtime;
                 }
                 throw e;
-            } finally {
-                if (previous == null) {
-                    ACTIVE_LIFETIME.remove();
-                } else {
-                    ACTIVE_LIFETIME.set(previous);
-                }
             }
         }
 
         @Override
+        @SuppressWarnings("try") // enter() binds ACTIVE_LIFETIME for the try-with-resources scope
         public Optional<Object> findInstance(String name) {
             Objects.requireNonNull(name, "name");
             requireOpen();
             if (!container.context.containsBean(name)) {
                 return Optional.empty();
             }
-            SpringLifetime previous = ACTIVE_LIFETIME.get();
-            ACTIVE_LIFETIME.set(this);
-            try {
+            try (Scope ignored = enter()) {
                 return Optional.ofNullable(container.context.getBean(name));
             } catch (NoSuchBeanDefinitionException e) {
                 return Optional.empty();
@@ -348,13 +340,30 @@ public final class SpringObjectContainer implements ObjectContainer {
                     throw runtime;
                 }
                 throw e;
-            } finally {
-                if (previous == null) {
-                    ACTIVE_LIFETIME.remove();
-                } else {
-                    ACTIVE_LIFETIME.set(previous);
-                }
             }
+        }
+
+        @Override
+        public Scope enter() {
+            requireOpen();
+            SpringLifetime previous = ACTIVE_LIFETIME.get();
+            ACTIVE_LIFETIME.set(this);
+            return new Scope() {
+                private boolean exited;
+
+                @Override
+                public void close() {
+                    if (exited) {
+                        return;
+                    }
+                    exited = true;
+                    if (previous == null) {
+                        ACTIVE_LIFETIME.remove();
+                    } else {
+                        ACTIVE_LIFETIME.set(previous);
+                    }
+                }
+            };
         }
 
         @Override

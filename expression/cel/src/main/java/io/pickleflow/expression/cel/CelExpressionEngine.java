@@ -2,6 +2,7 @@ package io.pickleflow.expression.cel;
 
 import com.google.protobuf.NullValue;
 import dev.cel.common.CelAbstractSyntaxTree;
+import dev.cel.common.CelOptions;
 import dev.cel.common.CelValidationException;
 import dev.cel.common.CelValidationResult;
 import dev.cel.compiler.CelCompiler;
@@ -24,21 +25,24 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.ServiceLoader;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 /**
  * {@link ExpressionEngine} backed by Google Common Expression Language (CEL).
  *
  * <p>CEL is non-Turing-complete, side-effect-free, and has no reflection escape hatches. Variables resolve against
  * {@link ExpressionContext#variable(String)}, and when {@link ExpressionContext#restricted()} is {@code false},
- * missing variables fall back to {@link ExpressionContext#bean(String)}.</p>
+ * missing variables fall back to {@link ExpressionContext#bean(String)}. Because CEL has no reflection over arbitrary
+ * Java classes, beans and variables exposed directly to CEL must use CEL-compatible values (maps, lists, primitives,
+ * strings, or Protobuf messages) unless wrapped via custom CEL functions. Dotted configuration properties can also be
+ * read with the built-in {@code prop('key')} and {@code prop('key', 'default')} functions.</p>
  */
 @ServiceProvider(ExpressionEngine.class)
 public final class CelExpressionEngine implements ExpressionEngine {
@@ -46,12 +50,23 @@ public final class CelExpressionEngine implements ExpressionEngine {
     /** Default maximum number of compiled CEL programs cached per runtime mode. */
     public static final int DEFAULT_CACHE_SIZE = 1024;
 
-    private final CelCompiler compiler;
+    private static final CelOptions RESTRICTED_OPTIONS = CelOptions.current()
+            .enableHeterogeneousNumericComparisons(true)
+            .maxExpressionCodePointSize(10_000)
+            .maxParseRecursionDepth(64)
+            .maxParseExpressionNodeCount(256)
+            .comprehensionMaxIterations(1_000)
+            .maxRegexProgramSize(1_000)
+            .build();
+
+    private static final ThreadLocal<@Nullable ExpressionContext> ACTIVE_CONTEXT = new ThreadLocal<>();
+
+    private final CelCompiler unrestrictedCompiler;
+    private final CelCompiler restrictedCompiler;
     private final CelRuntime unrestrictedRuntime;
     private final CelRuntime restrictedRuntime;
-    private final int cacheSize;
-    private final @Nullable ConcurrentMap<String, CelRuntime.Program> unrestrictedCache;
-    private final @Nullable ConcurrentMap<String, CelRuntime.Program> restrictedCache;
+    private final @Nullable Map<String, CelRuntime.Program> unrestrictedCache;
+    private final @Nullable Map<String, CelRuntime.Program> restrictedCache;
 
     /** Creates a new CEL expression engine with default settings. */
     public CelExpressionEngine() {
@@ -63,23 +78,19 @@ public final class CelExpressionEngine implements ExpressionEngine {
                 .sorted(Comparator.comparingInt(CelCustomizer::order))
                 .toList();
 
-        CelCompilerBuilder compilerBuilder = CelCompilerFactory.standardCelCompilerBuilder()
-                .setStandardMacros(CelStandardMacro.STANDARD_MACROS)
-                .addLibraries(
-                        CelExtensions.strings(),
-                        CelExtensions.math(),
-                        CelExtensions.sets(),
-                        CelExtensions.lists(),
-                        CelExtensions.bindings(),
-                        CelExtensions.optional(),
-                        CelExtensions.comprehensions(),
-                        CelExtensions.regex());
+        CelCompilerBuilder restrictedCompilerBuilder = baseCompilerBuilder().setOptions(RESTRICTED_OPTIONS);
         for (CelCustomizer customizer : ordered) {
-            customizer.customizeCompiler(compilerBuilder);
+            customizer.customizeRestrictedCompiler(restrictedCompilerBuilder);
         }
-        this.compiler = compilerBuilder.build();
+        this.restrictedCompiler = restrictedCompilerBuilder.build();
 
-        CelRuntimeBuilder restrictedBuilder = baseRuntimeBuilder();
+        CelCompilerBuilder unrestrictedCompilerBuilder = baseCompilerBuilder();
+        for (CelCustomizer customizer : ordered) {
+            customizer.customizeCompiler(unrestrictedCompilerBuilder);
+        }
+        this.unrestrictedCompiler = unrestrictedCompilerBuilder.build();
+
+        CelRuntimeBuilder restrictedBuilder = baseRuntimeBuilder().setOptions(RESTRICTED_OPTIONS);
         for (CelCustomizer customizer : ordered) {
             customizer.customizeRestrictedRuntime(restrictedBuilder);
         }
@@ -94,18 +105,42 @@ public final class CelExpressionEngine implements ExpressionEngine {
         }
         this.unrestrictedRuntime = unrestrictedBuilder.build();
 
-        this.cacheSize = builder.cacheSize;
         if (builder.cacheSize > 0) {
-            this.unrestrictedCache = new ConcurrentHashMap<>();
-            this.restrictedCache = new ConcurrentHashMap<>();
+            this.unrestrictedCache = Collections.synchronizedMap(new BoundedLruCache<>(builder.cacheSize));
+            this.restrictedCache = Collections.synchronizedMap(new BoundedLruCache<>(builder.cacheSize));
         } else {
             this.unrestrictedCache = null;
             this.restrictedCache = null;
         }
     }
 
+    private static CelCompilerBuilder baseCompilerBuilder() {
+        return CelCompilerFactory.standardCelCompilerBuilder()
+                .setStandardMacros(CelStandardMacro.STANDARD_MACROS)
+                .addLibraries(
+                        CelExtensions.strings(),
+                        CelExtensions.math(),
+                        CelExtensions.sets(),
+                        CelExtensions.lists(),
+                        CelExtensions.bindings(),
+                        CelExtensions.optional(),
+                        CelExtensions.comprehensions(),
+                        CelExtensions.regex());
+    }
+
     private static CelRuntimeBuilder baseRuntimeBuilder() {
         return CelRuntimeFactory.plannerRuntimeBuilder()
+                .addFunctionBindings(CelFunctionBinding.fromOverloads(
+                        "prop",
+                        CelFunctionBinding.from("prop_string", String.class, CelExpressionEngine::lookupProperty),
+                        CelFunctionBinding.from("prop_string_string", String.class, String.class,
+                                CelExpressionEngine::lookupProperty),
+                        CelFunctionBinding.from("prop_string_long", String.class, Long.class,
+                                CelExpressionEngine::lookupProperty),
+                        CelFunctionBinding.from("prop_string_bool", String.class, Boolean.class,
+                                CelExpressionEngine::lookupProperty),
+                        CelFunctionBinding.from("prop_string_double", String.class, Double.class,
+                                CelExpressionEngine::lookupProperty)))
                 .addLibraries(
                         CelExtensions.strings(),
                         CelExtensions.math(),
@@ -126,6 +161,12 @@ public final class CelExpressionEngine implements ExpressionEngine {
     }
 
     @Override
+    public void validate(String expression) throws ExpressionException {
+        Objects.requireNonNull(expression, "expression");
+        parseAst(expression, unrestrictedCompiler);
+    }
+
+    @Override
     public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz)
             throws ExpressionException, ClassCastException {
         Objects.requireNonNull(expression, "expression");
@@ -133,12 +174,25 @@ public final class CelExpressionEngine implements ExpressionEngine {
         Objects.requireNonNull(clazz, "clazz");
 
         CelRuntime.Program program = programFor(expression, context.restricted());
-        CelVariableResolver resolver = name -> resolveVariable(name, context);
+        Map<String, Optional<Object>> memo = new HashMap<>();
+        CelVariableResolver resolver = name -> memo.computeIfAbsent(name, key -> resolveVariable(key, context));
+        ExpressionContext previous = ACTIVE_CONTEXT.get();
+        ACTIVE_CONTEXT.set(context);
         Object raw;
         try {
             raw = program.eval(resolver);
         } catch (CelEvaluationException e) {
             throw new ExpressionException("Failed evaluating CEL expression '" + expression + "': " + e.getMessage(), e);
+        } catch (ExpressionException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new ExpressionException("Failed evaluating CEL expression '" + expression + "': " + e.getMessage(), e);
+        } finally {
+            if (previous == null) {
+                ACTIVE_CONTEXT.remove();
+            } else {
+                ACTIVE_CONTEXT.set(previous);
+            }
         }
         if (raw == null || raw == NullValue.NULL_VALUE || raw instanceof dev.cel.common.values.NullValue) {
             return Optional.empty();
@@ -147,7 +201,7 @@ public final class CelExpressionEngine implements ExpressionEngine {
     }
 
     private CelRuntime.Program programFor(String expression, boolean restricted) {
-        ConcurrentMap<String, CelRuntime.Program> targetCache = restricted ? restrictedCache : unrestrictedCache;
+        Map<String, CelRuntime.Program> targetCache = restricted ? restrictedCache : unrestrictedCache;
         if (targetCache == null) {
             return compileProgram(expression, restricted);
         }
@@ -156,25 +210,13 @@ public final class CelExpressionEngine implements ExpressionEngine {
             return cached;
         }
         CelRuntime.Program compiled = compileProgram(expression, restricted);
-        if (targetCache.size() >= cacheSize) {
-            targetCache.clear();
-        }
         targetCache.putIfAbsent(expression, compiled);
         return compiled;
     }
 
     private CelRuntime.Program compileProgram(String expression, boolean restricted) {
-        CelValidationResult parsed = compiler.parse(expression);
-        if (parsed.hasError()) {
-            throw new ExpressionException(
-                    "Invalid CEL expression '" + expression + "': " + parsed.getErrorString());
-        }
-        CelAbstractSyntaxTree ast;
-        try {
-            ast = parsed.getAst();
-        } catch (CelValidationException e) {
-            throw new ExpressionException("Invalid CEL expression '" + expression + "': " + e.getMessage(), e);
-        }
+        CelCompiler targetCompiler = restricted ? restrictedCompiler : unrestrictedCompiler;
+        CelAbstractSyntaxTree ast = parseAst(expression, targetCompiler);
         CelRuntime targetRuntime = restricted ? restrictedRuntime : unrestrictedRuntime;
         try {
             return targetRuntime.createProgram(ast);
@@ -182,6 +224,121 @@ public final class CelExpressionEngine implements ExpressionEngine {
             throw new ExpressionException(
                     "Failed planning CEL expression '" + expression + "': " + e.getMessage(), e);
         }
+    }
+
+    private static CelAbstractSyntaxTree parseAst(String expression, CelCompiler targetCompiler) {
+        CelValidationResult parsed = targetCompiler.parse(expression);
+        if (parsed.hasError()) {
+            throw new ExpressionException(
+                    "Invalid CEL expression '" + expression + "': " + parsed.getErrorString());
+        }
+        try {
+            return parsed.getAst();
+        } catch (CelValidationException e) {
+            throw new ExpressionException("Invalid CEL expression '" + expression + "': " + e.getMessage(), e);
+        }
+    }
+
+    private static final class BoundedLruCache<V> extends LinkedHashMap<String, V> {
+
+        private static final long serialVersionUID = 1L;
+        private final int maxEntries;
+
+        private BoundedLruCache(int maxEntries) {
+            super(Math.min(maxEntries, 64), 0.75f, true);
+            this.maxEntries = maxEntries;
+        }
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, V> eldest) {
+            return size() > maxEntries;
+        }
+    }
+
+    private static Object lookupProperty(String key) {
+        ExpressionContext context = ACTIVE_CONTEXT.get();
+        if (context == null) {
+            return NullValue.NULL_VALUE;
+        }
+        return context.variable(key)
+                .map(CelExpressionEngine::normalizeForCel)
+                .orElse(NullValue.NULL_VALUE);
+    }
+
+    private static Object lookupProperty(String key, String defaultValue) {
+        ExpressionContext context = ACTIVE_CONTEXT.get();
+        if (context == null) {
+            return defaultValue;
+        }
+        return context.variable(key)
+                .map(CelExpressionEngine::normalizeForCel)
+                .orElse(defaultValue);
+    }
+
+    private static Object lookupProperty(String key, Long defaultValue) {
+        ExpressionContext context = ACTIVE_CONTEXT.get();
+        if (context == null) {
+            return defaultValue;
+        }
+        Optional<Object> value = context.variable(key);
+        if (value.isEmpty()) {
+            return defaultValue;
+        }
+        Object raw = value.get();
+        if (raw instanceof Number number) {
+            return number.longValue();
+        }
+        if (raw instanceof String text) {
+            return Long.valueOf(text.trim());
+        }
+        throw new IllegalArgumentException(
+                "Cannot convert property '" + key + "' of type " + raw.getClass().getName() + " to Long");
+    }
+
+    private static Object lookupProperty(String key, Boolean defaultValue) {
+        ExpressionContext context = ACTIVE_CONTEXT.get();
+        if (context == null) {
+            return defaultValue;
+        }
+        Optional<Object> value = context.variable(key);
+        if (value.isEmpty()) {
+            return defaultValue;
+        }
+        Object raw = value.get();
+        if (raw instanceof Boolean bool) {
+            return bool;
+        }
+        if (raw instanceof String text) {
+            String normalized = text.trim();
+            if ("true".equalsIgnoreCase(normalized)) {
+                return true;
+            }
+            if ("false".equalsIgnoreCase(normalized)) {
+                return false;
+            }
+        }
+        throw new IllegalArgumentException(
+                "Cannot convert property '" + key + "' of type " + raw.getClass().getName() + " to Boolean");
+    }
+
+    private static Object lookupProperty(String key, Double defaultValue) {
+        ExpressionContext context = ACTIVE_CONTEXT.get();
+        if (context == null) {
+            return defaultValue;
+        }
+        Optional<Object> value = context.variable(key);
+        if (value.isEmpty()) {
+            return defaultValue;
+        }
+        Object raw = value.get();
+        if (raw instanceof Number number) {
+            return number.doubleValue();
+        }
+        if (raw instanceof String text) {
+            return Double.valueOf(text.trim());
+        }
+        throw new IllegalArgumentException(
+                "Cannot convert property '" + key + "' of type " + raw.getClass().getName() + " to Double");
     }
 
     private static Optional<Object> resolveVariable(String name, ExpressionContext context) {
@@ -199,39 +356,59 @@ public final class CelExpressionEngine implements ExpressionEngine {
     }
 
     private static Object normalizeForCel(Object value) {
+        return normalizeForCel(value, new IdentityHashMap<>());
+    }
+
+    private static Object normalizeForCel(Object value, IdentityHashMap<Object, Boolean> visiting) {
         return switch (value) {
             case Integer i -> Long.valueOf(i.longValue());
             case Short s -> Long.valueOf(s.longValue());
             case Byte b -> Long.valueOf(b.longValue());
             case Float f -> Double.valueOf(f.doubleValue());
-            case Map<?, ?> map -> normalizeMap(map);
-            case List<?> list -> normalizeList(list);
+            case Map<?, ?> map -> normalizeMap(map, visiting);
+            case List<?> list -> normalizeList(list, visiting);
             default -> value;
         };
     }
 
-    private static Map<Object, Object> normalizeMap(Map<?, ?> map) {
+    private static Map<Object, Object> normalizeMap(Map<?, ?> map, IdentityHashMap<Object, Boolean> visiting) {
         if (map.isEmpty()) {
             return Map.of();
         }
-        Map<Object, Object> copy = new LinkedHashMap<>(map.size());
-        map.forEach((key, val) -> {
-            if (key != null && val != null) {
-                copy.put(key, normalizeForCel(val));
-            }
-        });
-        return Collections.unmodifiableMap(copy);
+        if (visiting.put(map, Boolean.TRUE) != null) {
+            throw new ExpressionException("Cyclic reference detected while normalizing CEL value");
+        }
+        try {
+            Map<Object, Object> copy = new LinkedHashMap<>(map.size());
+            map.forEach((key, val) -> {
+                if (key != null) {
+                    Object normalizedKey = normalizeForCel(key, visiting);
+                    Object normalizedVal = val == null ? NullValue.NULL_VALUE : normalizeForCel(val, visiting);
+                    copy.put(normalizedKey, normalizedVal);
+                }
+            });
+            return Collections.unmodifiableMap(copy);
+        } finally {
+            visiting.remove(map);
+        }
     }
 
-    private static List<Object> normalizeList(List<?> list) {
+    private static List<Object> normalizeList(List<?> list, IdentityHashMap<Object, Boolean> visiting) {
         if (list.isEmpty()) {
             return List.of();
         }
-        List<Object> copy = new ArrayList<>(list.size());
-        for (Object item : list) {
-            copy.add(item == null ? NullValue.NULL_VALUE : normalizeForCel(item));
+        if (visiting.put(list, Boolean.TRUE) != null) {
+            throw new ExpressionException("Cyclic reference detected while normalizing CEL value");
         }
-        return Collections.unmodifiableList(copy);
+        try {
+            List<Object> copy = new ArrayList<>(list.size());
+            for (Object item : list) {
+                copy.add(item == null ? NullValue.NULL_VALUE : normalizeForCel(item, visiting));
+            }
+            return Collections.unmodifiableList(copy);
+        } finally {
+            visiting.remove(list);
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -271,6 +448,9 @@ public final class CelExpressionEngine implements ExpressionEngine {
             }
         }
         if (raw instanceof Double number && targetClass == Float.class) {
+            if (Double.isFinite(number) && Math.abs(number) > Float.MAX_VALUE) {
+                throw conversionFailure(expression, raw, clazz, null);
+            }
             return (T) targetClass.cast(number.floatValue());
         }
         throw conversionFailure(expression, raw, clazz, null);

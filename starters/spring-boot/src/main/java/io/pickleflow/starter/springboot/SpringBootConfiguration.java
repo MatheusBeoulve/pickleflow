@@ -19,6 +19,7 @@ import java.io.UncheckedIOException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,15 +28,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.ServiceLoader;
 
 /**
  * {@link Configuration} backed by a bootstrapped Spring Boot {@link ConfigurableApplicationContext}.
  *
  * <p>Reads {@value #CLASSES_KEY} (comma-separated Spring Boot / {@code @Configuration} class names),
  * {@value #PROFILES_KEY}, and {@value #WEB_TYPE_KEY} ({@code NONE} by default) from overrides, system properties,
- * {@code pickleflow.properties}, or {@code junit-platform.properties}.</p>
+ * {@code pickleflow.properties}, or {@code junit-platform.properties}, and invokes any
+ * {@link ServiceLoader}-discovered {@link SpringApplicationCustomizer}s before starting the context.</p>
  */
-public final class SpringBootConfiguration implements Configuration {
+public final class SpringBootConfiguration implements Configuration, AutoCloseable {
+
+    private static final System.Logger LOG = System.getLogger(SpringBootConfiguration.class.getName());
 
     /** Configuration key listing comma-separated Spring Boot source classes to run. */
     public static final String CLASSES_KEY = "pickleflow.spring.classes";
@@ -89,8 +94,20 @@ public final class SpringBootConfiguration implements Configuration {
         if (profiles.length > 0) {
             builder.profiles(profiles);
         }
+        Map<String, String> immutableOverrides = Map.copyOf(overrides);
+        ServiceLoader.load(SpringApplicationCustomizer.class, loader).stream()
+                .map(ServiceLoader.Provider::get)
+                .sorted(Comparator.comparingInt(SpringApplicationCustomizer::order))
+                .forEach(customizer -> customizer.customize(builder, loader, immutableOverrides));
         ConfigurableApplicationContext context = builder.run();
         return new SpringBootConfiguration(context);
+    }
+
+    @Override
+    public void close() {
+        if (context.isActive()) {
+            context.close();
+        }
     }
 
     /**
@@ -130,6 +147,9 @@ public final class SpringBootConfiguration implements Configuration {
                                              Map<String, Object> defaults) {
         String raw = setting(CLASSES_KEY, overrides, defaults);
         if (raw == null || raw.isBlank()) {
+            LOG.log(System.Logger.Level.WARNING,
+                    "No Spring configuration classes specified via '" + CLASSES_KEY
+                            + "'; booting empty Spring Boot application context");
             return new Class<?>[] {EmptySpringConfiguration.class};
         }
         List<Class<?>> classes = new ArrayList<>();
@@ -144,9 +164,13 @@ public final class SpringBootConfiguration implements Configuration {
                 }
             }
         }
-        return classes.isEmpty()
-                ? new Class<?>[] {EmptySpringConfiguration.class}
-                : classes.toArray(new Class<?>[0]);
+        if (classes.isEmpty()) {
+            LOG.log(System.Logger.Level.WARNING,
+                    "No non-blank Spring configuration classes specified via '" + CLASSES_KEY
+                            + "'; booting empty Spring Boot application context");
+            return new Class<?>[] {EmptySpringConfiguration.class};
+        }
+        return classes.toArray(new Class<?>[0]);
     }
 
     private static WebApplicationType resolveWebType(Map<String, Object> overrides, Map<String, Object> defaults) {

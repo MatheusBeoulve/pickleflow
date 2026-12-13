@@ -25,21 +25,23 @@ import org.springframework.expression.TypeLocator;
 import org.springframework.expression.TypedValue;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.expression.spel.support.DataBindingPropertyAccessor;
+import org.springframework.expression.spel.support.ReflectivePropertyAccessor;
 import org.springframework.expression.spel.support.SimpleEvaluationContext;
 import org.springframework.expression.spel.support.StandardEvaluationContext;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.ServiceLoader;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -59,8 +61,7 @@ public final class SpelExpressionEngine implements ExpressionEngine {
     private static final PropertyAccessor MAP_ACCESSOR = new MapPropertyAccessor();
 
     private final ExpressionParser parser = new SpelExpressionParser();
-    private final int cacheSize;
-    private final @Nullable ConcurrentMap<String, Expression> cache;
+    private final @Nullable Map<String, Expression> cache;
     private final Map<String, Method> functions;
     private final List<PropertyAccessor> propertyAccessors;
     private final @Nullable TypeConverter typeConverter;
@@ -72,8 +73,9 @@ public final class SpelExpressionEngine implements ExpressionEngine {
     }
 
     private SpelExpressionEngine(Builder builder) {
-        this.cacheSize = builder.cacheSize;
-        this.cache = builder.cacheSize > 0 ? new ConcurrentHashMap<>() : null;
+        this.cache = builder.cacheSize > 0
+                ? Collections.synchronizedMap(new BoundedLruCache<>(builder.cacheSize))
+                : null;
         this.functions = Map.copyOf(builder.functions);
         this.propertyAccessors = List.copyOf(builder.propertyAccessors);
         this.typeConverter = builder.typeConverter;
@@ -89,6 +91,16 @@ public final class SpelExpressionEngine implements ExpressionEngine {
      */
     public static Builder builder() {
         return new Builder();
+    }
+
+    @Override
+    public void validate(String expression) throws ExpressionException {
+        Objects.requireNonNull(expression, "expression");
+        try {
+            parse(expression);
+        } catch (ParseException e) {
+            throw new ExpressionException("Invalid SpEL expression '" + expression + "': " + e.getMessage(), e);
+        }
     }
 
     @Override
@@ -125,11 +137,24 @@ public final class SpelExpressionEngine implements ExpressionEngine {
             return cached;
         }
         Expression parsed = parser.parseExpression(expression);
-        if (cache.size() >= cacheSize) {
-            cache.clear();
-        }
         cache.putIfAbsent(expression, parsed);
         return parsed;
+    }
+
+    private static final class BoundedLruCache<V> extends LinkedHashMap<String, V> {
+
+        private static final long serialVersionUID = 1L;
+        private final int maxEntries;
+
+        private BoundedLruCache(int maxEntries) {
+            super(Math.min(maxEntries, 64), 0.75f, true);
+            this.maxEntries = maxEntries;
+        }
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, V> eldest) {
+            return size() > maxEntries;
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -137,9 +162,6 @@ public final class SpelExpressionEngine implements ExpressionEngine {
         Class<?> targetClass = boxPrimitive(clazz);
         if (targetClass.isInstance(raw)) {
             return (T) targetClass.cast(raw);
-        }
-        if (targetClass == String.class) {
-            return (T) targetClass.cast(String.valueOf(raw));
         }
         TypeDescriptor sourceType = TypeDescriptor.forObject(raw);
         TypeDescriptor targetType = TypeDescriptor.valueOf(targetClass);
@@ -155,6 +177,9 @@ public final class SpelExpressionEngine implements ExpressionEngine {
                 failure.initCause(e);
                 throw failure;
             }
+        }
+        if (targetClass == String.class) {
+            return (T) targetClass.cast(String.valueOf(raw));
         }
         throw new ClassCastException("Expression '" + expression + "' evaluated to "
                 + raw.getClass().getName() + ", which cannot be converted to " + clazz.getName());
@@ -210,10 +235,11 @@ public final class SpelExpressionEngine implements ExpressionEngine {
             return new ContextAdapter(simpleBuilder.build(), context);
         }
         StandardEvaluationContext standard = new StandardEvaluationContext();
-        standard.addPropertyAccessor(MAP_ACCESSOR);
-        for (PropertyAccessor accessor : propertyAccessors) {
-            standard.addPropertyAccessor(accessor);
-        }
+        List<PropertyAccessor> accessors = new ArrayList<>(2 + propertyAccessors.size());
+        accessors.add(MAP_ACCESSOR);
+        accessors.addAll(propertyAccessors);
+        accessors.add(new ReflectivePropertyAccessor());
+        standard.setPropertyAccessors(accessors);
         if (typeConverter != null) {
             standard.setTypeConverter(typeConverter);
         }
@@ -349,6 +375,7 @@ public final class SpelExpressionEngine implements ExpressionEngine {
 
         private final EvaluationContext delegate;
         private final ExpressionContext context;
+        private final Set<String> localVariables = new HashSet<>();
 
         private ContextAdapter(EvaluationContext delegate, ExpressionContext context) {
             this.delegate = delegate;
@@ -407,11 +434,13 @@ public final class SpelExpressionEngine implements ExpressionEngine {
 
         @Override
         public void setVariable(String name, @Nullable Object value) {
+            localVariables.add(name);
             delegate.setVariable(name, value);
         }
 
         @Override
         public TypedValue assignVariable(String name, Supplier<TypedValue> valueSupplier) {
+            localVariables.add(name);
             return delegate.assignVariable(name, valueSupplier);
         }
 
@@ -422,6 +451,9 @@ public final class SpelExpressionEngine implements ExpressionEngine {
 
         @Override
         public @Nullable Object lookupVariable(String name) {
+            if (localVariables.contains(name)) {
+                return delegate.lookupVariable(name);
+            }
             Object local = delegate.lookupVariable(name);
             if (local != null) {
                 return local;

@@ -63,4 +63,27 @@ public interface Lifetime extends AutoCloseable {
      */
     @Override
     void close();
+
+    /**
+     * Binds this lifetime as the active lifetime on the current thread so container-managed scoped proxies and
+     * providers resolve against it until the returned {@link Scope} is closed.
+     *
+     * @return an idempotent guard restoring the previous active lifetime on close
+     * @throws IllegalStateException if the lifetime is closed
+     */
+    default Scope enter() {
+        return () -> {};
+    }
+
+    /**
+     * Thread-binding guard returned by {@link #enter()}.
+     */
+    interface Scope extends AutoCloseable {
+
+        /**
+         * Restores the previously active lifetime on the current thread. Closing more than once has no effect.
+         */
+        @Override
+        void close();
+    }
 }
