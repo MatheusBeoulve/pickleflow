@@ -41,6 +41,18 @@ dependencies {
     jacocoAggregation(project(":pickleflow-gherkin-jvm"))
     jacocoAggregation(project(":pickleflow-gherkin-dialect-es"))
     jacocoAggregation(project(":pickleflow-gherkin-dialect-pt"))
+    jacocoAggregation(project(":pickleflow-config-smallrye"))
+    jacocoAggregation(project(":pickleflow-config-spring"))
+    jacocoAggregation(project(":pickleflow-expression-spel"))
+    jacocoAggregation(project(":pickleflow-injection-guice"))
+    jacocoAggregation(project(":pickleflow-injection-spring"))
+    jacocoAggregation(project(":pickleflow-reporting-api"))
+    jacocoAggregation(project(":pickleflow-reporting-console"))
+    jacocoAggregation(project(":pickleflow-reporting-junit-xml"))
+    jacocoAggregation(project(":pickleflow-runner-core"))
+    jacocoAggregation(project(":pickleflow-runner-junit-platform"))
+    jacocoAggregation(project(":pickleflow-starter-standalone"))
+    jacocoAggregation(project(":pickleflow-starter-spring-boot"))
 }
 
 reporting {

@@ -17,11 +17,34 @@ fun includeAt(name: String, path: String) {
     project(":$name").projectDir = file(path)
 }
 
+// BOM
+includeAt("pickleflow-bom", "pickleflow-bom")
+
 // Standalone APIs
 includeAt("pickleflow-annotation-api", "pickleflow-annotation-api")
 includeAt("pickleflow-expression-api", "pickleflow-expression-api")
 includeAt("pickleflow-injection-api", "pickleflow-injection-api")
 includeAt("pickleflow-config-api", "pickleflow-config-api")
+
+// Config, expression & injection implementations
+includeAt("pickleflow-config-smallrye", "pickleflow-config-parent/pickleflow-config-smallrye")
+includeAt("pickleflow-config-spring", "pickleflow-config-parent/pickleflow-config-spring")
+includeAt("pickleflow-expression-spel", "pickleflow-expression-parent/pickleflow-expression-spel")
+includeAt("pickleflow-injection-guice", "pickleflow-injection-parent/pickleflow-injection-guice")
+includeAt("pickleflow-injection-spring", "pickleflow-injection-parent/pickleflow-injection-spring")
+
+// Reporting
+includeAt("pickleflow-reporting-api", "pickleflow-reporting-parent/pickleflow-reporting-api")
+includeAt("pickleflow-reporting-console", "pickleflow-reporting-parent/pickleflow-reporting-console")
+includeAt("pickleflow-reporting-junit-xml", "pickleflow-reporting-parent/pickleflow-reporting-junit-xml")
+
+// Runners
+includeAt("pickleflow-runner-core", "pickleflow-runner-parent/pickleflow-runner-core")
+includeAt("pickleflow-runner-junit-platform", "pickleflow-runner-parent/pickleflow-runner-junit-platform")
+
+// Starters
+includeAt("pickleflow-starter-standalone", "pickleflow-starter-parent/pickleflow-starter-standalone")
+includeAt("pickleflow-starter-spring-boot", "pickleflow-starter-parent/pickleflow-starter-spring-boot")
 
 // Gherkin toolkit
 includeAt("pickleflow-gherkin-model", "pickleflow-gherkin-parent/pickleflow-gherkin-model")
@@ -50,3 +73,5 @@ includeAt("pickleflow-intellij-java", "pickleflow-editor-parent/pickleflow-intel
 // Integration tests
 includeAt("pickleflow-it-fixture-sources", "pickleflow-it-parent/pickleflow-it-fixture-sources")
 includeAt("pickleflow-execution-it", "pickleflow-it-parent/pickleflow-execution-it")
+includeAt("pickleflow-standalone-it", "pickleflow-it-parent/pickleflow-standalone-it")
+includeAt("pickleflow-spring-boot-it", "pickleflow-it-parent/pickleflow-spring-boot-it")

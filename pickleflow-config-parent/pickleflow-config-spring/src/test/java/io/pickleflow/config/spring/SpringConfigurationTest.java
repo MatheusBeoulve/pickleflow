@@ -1,0 +1,53 @@
+package io.pickleflow.config.spring;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class SpringConfigurationTest {
+
+    @Test
+    void readsTypedScalarsListsPrecedenceAndMissingKeys() {
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addLast(new MapPropertySource("defaults", Map.of(
+                "app.url", "https://default.test",
+                "app.retries", "3",
+                "app.tags", "smoke,fast",
+                "app.ports", List.of("8080", "8443")
+        )));
+        env.getPropertySources().addFirst(new MapPropertySource("override", Map.of(
+                "app.url", "https://override.test"
+        )));
+
+        SpringConfiguration config = SpringConfiguration.of(env);
+
+        assertThat(config.get("app.url", String.class)).contains("https://override.test");
+        assertThat(config.get("app.retries", Integer.class)).contains(3);
+        assertThat(config.get("app.missing", String.class)).isEmpty();
+        assertThat(config.getList("app.tags", String.class)).containsExactly("smoke", "fast");
+        assertThat(config.getList("app.ports", Integer.class)).containsExactly(8080, 8443);
+        assertThat(config.getList("app.missing.list", String.class)).isEmpty();
+    }
+
+    @Test
+    void wrapsConversionFailuresInClassCastException() {
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(new MapPropertySource("bad", Map.of(
+                "bad.int", "not-a-number",
+                "bad.list", "1,two,3"
+        )));
+
+        SpringConfiguration config = SpringConfiguration.of(env);
+
+        assertThatThrownBy(() -> config.get("bad.int", Integer.class))
+                .isInstanceOf(ClassCastException.class);
+        assertThatThrownBy(() -> config.getList("bad.list", Integer.class))
+                .isInstanceOf(ClassCastException.class);
+    }
+}
