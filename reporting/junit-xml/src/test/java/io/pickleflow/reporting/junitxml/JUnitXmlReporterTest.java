@@ -2,6 +2,7 @@ package io.pickleflow.reporting.junitxml;
 
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
@@ -10,7 +11,9 @@ import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
-import io.pickleflow.reporting.api.ReporterFactory;
+import io.pickleflow.reporting.api.ReportSession;
+import io.pickleflow.reporting.api.Reporter;
+import io.pickleflow.reporting.api.ReportingObserverProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.w3c.dom.Document;
@@ -24,6 +27,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.ServiceLoader;
 
@@ -32,8 +36,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class JUnitXmlReporterTest {
 
     @Test
-    void writesValidJUnitXmlSuitesAndCases(@TempDir Path tempDir) throws Exception {
-        JUnitXmlReporter reporter = new JUnitXmlReporter(tempDir);
+    void writesValidJUnitXmlSuitesAndCasesOnSessionClose(@TempDir Path tempDir) throws Exception {
+        JUnitXmlReporter reporter = new JUnitXmlReporter();
 
         Leaf passed = scenario("s1", "Valid payment");
         Leaf failed = scenario("s2", "Expired card");
@@ -48,15 +52,18 @@ class JUnitXmlReporterTest {
                 List.of(feature));
 
         Instant now = Instant.now();
-        reporter.on(new Completed(passed, 1, new Result(Status.PASSED, null, Duration.ofMillis(15)), now));
-        reporter.on(new Completed(failed, 1,
-                new Result(Status.FAILED, new AssertionError("bad status"), Duration.ofMillis(20)), now));
-        reporter.on(new Completed(pending, 1,
-                new Result(Status.PENDING, new PendingException("not built"), Duration.ofMillis(1)), now));
-        reporter.on(new Completed(feature, 1,
-                new Result(Status.FAILED, new AssertionError("feature failed"), Duration.ofMillis(36)), now));
-        reporter.on(new Completed(run, 1,
-                new Result(Status.FAILED, new AssertionError("run failed"), Duration.ofMillis(40)), now));
+        Configuration cfg = config(Map.of(JUnitXmlReporter.OUTPUT_DIR_KEY, tempDir.toString()));
+        try (ReportSession session = reporter.open(lifetimeWith(cfg))) {
+            session.on(new Completed(passed, 1, new Result(Status.PASSED, null, Duration.ofMillis(15)), now));
+            session.on(new Completed(failed, 1,
+                    new Result(Status.FAILED, new AssertionError("bad status"), Duration.ofMillis(20)), now));
+            session.on(new Completed(pending, 1,
+                    new Result(Status.PENDING, new PendingException("not built"), Duration.ofMillis(1)), now));
+            session.on(new Completed(feature, 1,
+                    new Result(Status.FAILED, new AssertionError("feature failed"), Duration.ofMillis(36)), now));
+            session.on(new Completed(run, 1,
+                    new Result(Status.FAILED, new AssertionError("run failed"), Duration.ofMillis(40)), now));
+        }
 
         Path report = tempDir.resolve("TEST-pickleflow.xml");
         assertThat(Files.exists(report)).isTrue();
@@ -77,21 +84,27 @@ class JUnitXmlReporterTest {
     }
 
     @Test
-    void factoryHonorsConfigurationFlags(@TempDir Path tempDir) {
-        ReporterFactory factory = ServiceLoader.load(ReporterFactory.class).stream()
+    void serviceLoaderDiscoversReporterAndProviderHonorsConfigurationFlags(@TempDir Path tempDir) {
+        Reporter reporter = ServiceLoader.load(Reporter.class).stream()
                 .map(ServiceLoader.Provider::get)
                 .filter(candidate -> candidate.id().equals("junit-xml"))
                 .findFirst()
                 .orElseThrow();
 
-        assertThat(factory.create(config(Map.of()))).isEmpty();
-        assertThat(factory.create(config(Map.of(JUnitXmlReporterFactory.ENABLED_KEY, true)))).isPresent();
-        assertThat(factory.create(config(Map.of(JUnitXmlReporterFactory.OUTPUT_DIR_KEY, tempDir.toString()))))
-                .isPresent();
-        assertThat(factory.create(config(Map.of(
-                JUnitXmlReporterFactory.ENABLED_KEY, false,
-                JUnitXmlReporterFactory.OUTPUT_DIR_KEY, tempDir.toString()
-        )))).isEmpty();
+        ReportingObserverProvider provider = new ReportingObserverProvider();
+        ClassLoader loader = JUnitXmlReporterTest.class.getClassLoader();
+
+        assertThat(reporter.enabled(config(Map.of()))).isFalse();
+        assertThat(reporter.enabled(config(Map.of(JUnitXmlReporter.OUTPUT_DIR_KEY, tempDir.toString())))).isTrue();
+
+        assertThat(provider.observers(config(Map.of()), loader)).isEmpty();
+        assertThat(provider.observers(config(Map.of(JUnitXmlReporter.ENABLED_KEY, true)), loader)).hasSize(1);
+        assertThat(provider.observers(config(Map.of(JUnitXmlReporter.OUTPUT_DIR_KEY, tempDir.toString())), loader))
+                .hasSize(1);
+        assertThat(provider.observers(config(Map.of(
+                JUnitXmlReporter.ENABLED_KEY, false,
+                JUnitXmlReporter.OUTPUT_DIR_KEY, tempDir.toString()
+        )), loader)).isEmpty();
     }
 
     @Test
@@ -108,10 +121,12 @@ class JUnitXmlReporterTest {
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
 
         Instant now = Instant.now();
-        reporter.on(new Completed(failed, 1,
-                new Result(Status.FAILED, new AssertionError(dirtyMessage), Duration.ofMillis(5)), now));
-        reporter.on(new Completed(feature, 1, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
-        reporter.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(7)), now));
+        try (ReportSession session = reporter.open(lifetimeWith(config(Map.of())))) {
+            session.on(new Completed(failed, 1,
+                    new Result(Status.FAILED, new AssertionError(dirtyMessage), Duration.ofMillis(5)), now));
+            session.on(new Completed(feature, 1, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
+            session.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(7)), now));
+        }
 
         Path report = tempDir.resolve("TEST-pickleflow.xml");
         Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(report.toFile());
@@ -125,7 +140,7 @@ class JUnitXmlReporterTest {
     }
 
     private static Leaf scenario(String id, String name) {
-        return new Leaf(descriptor(id, Descriptor.Kind.SCENARIO, name), List.of(), List.of(), List.of(), l -> {});
+        return new Leaf(descriptor(id, Descriptor.Kind.SCENARIO, name), List.of(), List.of(), List.of(), l -> { });
     }
 
     private static Descriptor descriptor(String id, Descriptor.Kind kind, String name) {
@@ -142,6 +157,31 @@ class JUnitXmlReporterTest {
             @Override
             public <T> List<T> getList(String key, Class<T> elementType) {
                 return List.of();
+            }
+        };
+    }
+
+    private static Lifetime lifetimeWith(Configuration configuration) {
+        return new Lifetime() {
+            @Override
+            public <T> T getInstance(Class<T> type) {
+                if (type == Configuration.class) {
+                    return type.cast(configuration);
+                }
+                throw new NoSuchElementException(type.getName());
+            }
+
+            @Override
+            public <T> void addInstance(Class<T> type, T instance) {
+            }
+
+            @Override
+            public Lifetime open(String scope) {
+                return this;
+            }
+
+            @Override
+            public void close() {
             }
         };
     }

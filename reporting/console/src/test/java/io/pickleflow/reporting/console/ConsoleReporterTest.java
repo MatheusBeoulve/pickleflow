@@ -2,6 +2,7 @@ package io.pickleflow.reporting.console;
 
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
@@ -10,7 +11,9 @@ import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
-import io.pickleflow.reporting.api.ReporterFactory;
+import io.pickleflow.reporting.api.ReportSession;
+import io.pickleflow.reporting.api.Reporter;
+import io.pickleflow.reporting.api.ReportingObserverProvider;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -20,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.ServiceLoader;
 
@@ -28,7 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ConsoleReporterTest {
 
     @Test
-    void printsRunSummaryAndFailuresOnRunCompletion() {
+    void printsRunSummaryAndFailuresOnSessionClose() throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ConsoleReporter reporter = new ConsoleReporter(new PrintStream(bytes, true, StandardCharsets.UTF_8));
 
@@ -45,15 +49,18 @@ class ConsoleReporterTest {
                 List.of(feature));
 
         Instant now = Instant.now();
-        reporter.on(new Completed(passing, 1, new Result(Status.PASSED, null, Duration.ofMillis(12)), now));
-        reporter.on(new Completed(failing, 1,
-                new Result(Status.FAILED, new AssertionError("expected 200 but was 500"), Duration.ofMillis(8)), now));
-        reporter.on(new Completed(pending, 1,
-                new Result(Status.PENDING, new PendingException("TODO"), Duration.ofMillis(2)), now));
-        reporter.on(new Completed(feature, 1,
-                new Result(Status.FAILED, new AssertionError("feature failed"), Duration.ofMillis(22)), now));
-        reporter.on(new Completed(run, 1,
-                new Result(Status.FAILED, new AssertionError("run failed"), Duration.ofMillis(25)), now));
+        try (ReportSession session = reporter.open(emptyLifetime())) {
+            session.on(new Completed(passing, 1, new Result(Status.PASSED, null, Duration.ofMillis(12)), now));
+            session.on(new Completed(failing, 1,
+                    new Result(Status.FAILED, new AssertionError("expected 200 but was 500"),
+                            Duration.ofMillis(8)), now));
+            session.on(new Completed(pending, 1,
+                    new Result(Status.PENDING, new PendingException("TODO"), Duration.ofMillis(2)), now));
+            session.on(new Completed(feature, 1,
+                    new Result(Status.FAILED, new AssertionError("feature failed"), Duration.ofMillis(22)), now));
+            session.on(new Completed(run, 1,
+                    new Result(Status.FAILED, new AssertionError("run failed"), Duration.ofMillis(25)), now));
+        }
 
         String output = bytes.toString(StandardCharsets.UTF_8);
         assertThat(output)
@@ -67,19 +74,23 @@ class ConsoleReporterTest {
     }
 
     @Test
-    void factoryHonorsConfigurationFlag() {
-        ReporterFactory factory = ServiceLoader.load(ReporterFactory.class).stream()
+    void serviceLoaderDiscoversReporterAndProviderHonorsConfigurationFlag() {
+        Reporter reporter = ServiceLoader.load(Reporter.class).stream()
                 .map(ServiceLoader.Provider::get)
                 .filter(candidate -> candidate.id().equals("console"))
                 .findFirst()
                 .orElseThrow();
 
-        assertThat(factory.create(config(null))).isPresent();
-        assertThat(factory.create(config(false))).isEmpty();
+        ReportingObserverProvider provider = new ReportingObserverProvider();
+        ClassLoader loader = ConsoleReporterTest.class.getClassLoader();
+
+        assertThat(reporter.enabled(config(null))).isTrue();
+        assertThat(provider.observers(config(null), loader)).hasSize(1);
+        assertThat(provider.observers(config(false), loader)).isEmpty();
     }
 
     @Test
-    void derivesEffectiveFeatureAndRunFailureStatusWhenContainersContinueOnChildFailure() {
+    void derivesEffectiveFeatureAndRunFailureStatusWhenContainersContinueOnChildFailure() throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         ConsoleReporter reporter = new ConsoleReporter(new PrintStream(bytes, true, StandardCharsets.UTF_8));
 
@@ -94,10 +105,12 @@ class ConsoleReporterTest {
                 List.of(feature));
 
         Instant now = Instant.now();
-        reporter.on(new Completed(failing, 1,
-                new Result(Status.FAILED, new AssertionError("boom"), Duration.ofMillis(5)), now));
-        reporter.on(new Completed(feature, 1, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
-        reporter.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(7)), now));
+        try (ReportSession session = reporter.open(emptyLifetime())) {
+            session.on(new Completed(failing, 1,
+                    new Result(Status.FAILED, new AssertionError("boom"), Duration.ofMillis(5)), now));
+            session.on(new Completed(feature, 1, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
+            session.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(7)), now));
+        }
 
         String output = bytes.toString(StandardCharsets.UTF_8);
         assertThat(output)
@@ -107,7 +120,7 @@ class ConsoleReporterTest {
     }
 
     private static Leaf scenario(String id, String name) {
-        return new Leaf(descriptor(id, Descriptor.Kind.SCENARIO, name), List.of(), List.of(), List.of(), l -> {});
+        return new Leaf(descriptor(id, Descriptor.Kind.SCENARIO, name), List.of(), List.of(), List.of(), l -> { });
     }
 
     private static Descriptor descriptor(String id, Descriptor.Kind kind, String name) {
@@ -118,7 +131,7 @@ class ConsoleReporterTest {
         return new Configuration() {
             @Override
             public <T> Optional<T> get(String key, Class<T> clazz) {
-                if (ConsoleReporterFactory.ENABLED_KEY.equals(key) && enabled != null) {
+                if (ConsoleReporter.ENABLED_KEY.equals(key) && enabled != null) {
                     return Optional.of(clazz.cast(enabled));
                 }
                 return Optional.empty();
@@ -127,6 +140,28 @@ class ConsoleReporterTest {
             @Override
             public <T> List<T> getList(String key, Class<T> elementType) {
                 return List.of();
+            }
+        };
+    }
+
+    private static Lifetime emptyLifetime() {
+        return new Lifetime() {
+            @Override
+            public <T> T getInstance(Class<T> type) {
+                throw new NoSuchElementException(type.getName());
+            }
+
+            @Override
+            public <T> void addInstance(Class<T> type, T instance) {
+            }
+
+            @Override
+            public Lifetime open(String scope) {
+                return this;
+            }
+
+            @Override
+            public void close() {
             }
         };
     }

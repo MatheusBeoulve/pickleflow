@@ -1,5 +1,5 @@
-import io.pickleflow.reporting.api.ReporterFactory;
-import io.pickleflow.reporting.junitxml.JUnitXmlReporterFactory;
+import io.pickleflow.reporting.api.Reporter;
+import io.pickleflow.reporting.junitxml.JUnitXmlReporter;
 
 /**
  * JUnit XML reporter for PickleFlow runs.
@@ -11,5 +11,5 @@ module io.pickleflow.reporting.junitxml {
 
     exports io.pickleflow.reporting.junitxml;
 
-    provides ReporterFactory with JUnitXmlReporterFactory;
+    provides Reporter with JUnitXmlReporter;
 }

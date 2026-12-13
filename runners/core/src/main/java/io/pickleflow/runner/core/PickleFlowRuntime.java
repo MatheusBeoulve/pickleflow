@@ -17,7 +17,6 @@ import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
-import io.pickleflow.reporting.api.ReporterFactory;
 import io.pickleflow.runtime.DefaultEngine;
 import io.pickleflow.runtime.InterpolatingResolvers;
 import io.pickleflow.runtime.Launcher;
@@ -44,12 +43,13 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
  * Shared bootstrap assembling a configured {@link Launcher} from {@link java.util.ServiceLoader}-discovered
  * {@link ConfigurationProvider}, {@link ObjectContainerProvider}, {@link ExpressionEngineProvider}, and
- * {@link ReporterFactory} implementations.
+ * {@link ObserverProvider} implementations.
  */
 public final class PickleFlowRuntime {
 
@@ -500,11 +500,11 @@ public final class PickleFlowRuntime {
                     : Runtime.getRuntime().availableProcessors();
             DefaultEngine engine = new DefaultEngine(resolvers, engineParallelism, Clock.systemUTC());
 
-            List<EventListener> allListeners = new ArrayList<>();
-            for (ReporterFactory factory : ServiceLoader.load(ReporterFactory.class, loader)) {
-                factory.create(resolvedConfig).ifPresent(allListeners::add);
-            }
-            allListeners.addAll(listeners);
+            List<Function<Lifetime, ? extends @Nullable EventListener>> allObservers = new ArrayList<>();
+            ServiceLoader.load(ObserverProvider.class, loader).stream()
+                    .map(ServiceLoader.Provider::get)
+                    .sorted(Comparator.comparingInt(ObserverProvider::order))
+                    .forEach(provider -> allObservers.addAll(provider.observers(resolvedConfig, loader)));
 
             Predicate<Node> effectiveSelection = selection;
             if (applyQuery) {
@@ -514,18 +514,19 @@ public final class PickleFlowRuntime {
                 if (queryText.isPresent()) {
                     QueryExpression query = Queries.parse(queryText.get());
                     Launcher unfiltered = newLauncherBuilder(engine, resolvedObjects, resolvers,
-                            configuredParallelism, selection, List.of()).build();
+                            configuredParallelism, selection, List.of(), List.of()).build();
                     Set<String> matchingIds = NodeQueryFilter.matchingIds(unfiltered.plan(), query);
                     effectiveSelection = node -> matchingIds.contains(node.descriptor().id());
                 }
             }
             return newLauncherBuilder(engine, resolvedObjects, resolvers,
-                    configuredParallelism, effectiveSelection, allListeners).build();
+                    configuredParallelism, effectiveSelection, listeners, allObservers).build();
         }
 
         private Launcher.Builder newLauncherBuilder(DefaultEngine engine, ObjectContainer resolvedObjects,
                                                     InterpolatingResolvers resolvers, int configuredParallelism,
-                                                    Predicate<Node> nodeSelection, List<EventListener> runListeners) {
+                                                    Predicate<Node> nodeSelection, List<EventListener> runListeners,
+                                                    List<Function<Lifetime, ? extends @Nullable EventListener>> runObservers) {
             Launcher.Builder launcher = Launcher.builder(engine, resolvedObjects, resolvers)
                     .parallelism(configuredParallelism)
                     .select(nodeSelection);
@@ -540,6 +541,9 @@ public final class PickleFlowRuntime {
             }
             for (EventListener listener : runListeners) {
                 launcher.listener(listener);
+            }
+            for (Function<Lifetime, ? extends @Nullable EventListener> observer : runObservers) {
+                launcher.observer(observer);
             }
             return launcher;
         }

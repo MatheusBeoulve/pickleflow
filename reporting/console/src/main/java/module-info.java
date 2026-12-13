@@ -1,5 +1,5 @@
-import io.pickleflow.reporting.api.ReporterFactory;
-import io.pickleflow.reporting.console.ConsoleReporterFactory;
+import io.pickleflow.reporting.api.Reporter;
+import io.pickleflow.reporting.console.ConsoleReporter;
 
 /**
  * Console summary reporter for PickleFlow runs.
@@ -10,5 +10,5 @@ module io.pickleflow.reporting.console {
 
     exports io.pickleflow.reporting.console;
 
-    provides ReporterFactory with ConsoleReporterFactory;
+    provides Reporter with ConsoleReporter;
 }

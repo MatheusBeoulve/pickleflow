@@ -85,7 +85,7 @@ public final class Launcher {
     private final Container plan;
     private final List<Class<?>> glue;
     private final List<EventListener> listeners;
-    private final List<Function<Lifetime, EventListener>> observers;
+    private final List<Function<Lifetime, ? extends @Nullable EventListener>> observers;
 
     private Launcher(Builder builder) {
         this.engine = builder.engine;
@@ -136,7 +136,7 @@ public final class Launcher {
                 Location.UNKNOWN, List.of()), builder.parallelism, OnChildFailure.CONTINUE, List.of(),
                 arounds, List.of(), features);
         this.listeners = List.copyOf(builder.listeners);
-        List<Function<Lifetime, EventListener>> observers = new ArrayList<>(builder.observers);
+        List<Function<Lifetime, ? extends @Nullable EventListener>> observers = new ArrayList<>(builder.observers);
         runObservers.entrySet().stream()
                 .sorted(Comparator.comparingInt(Map.Entry::getValue))
                 .map(Map.Entry::getKey)
@@ -275,8 +275,9 @@ public final class Launcher {
 
     /**
      * Registers the glue, opens the run's lifetime and adds its {@link Resolver}, makes the observers from it, runs the
-     * plan, and closes the lifetime. An exception closing it fails a run that would have passed or been skipped, and is
-     * otherwise added as suppressed to the run's failure.
+     * plan, closes any {@link AutoCloseable} observers, and closes the lifetime. An exception closing an observer or the
+     * lifetime fails a run that would have passed or been skipped, and is otherwise added as suppressed to the run's
+     * failure.
      *
      * <p>The run's node continues past failing features and scenarios ({@link OnChildFailure#CONTINUE}), so its own
      * result says nothing of theirs. The run ends as its node does when that fails; else {@link Status#FAILED} when a
@@ -295,17 +296,25 @@ public final class Launcher {
         }
         Lifetime lifetime = objects.open(scope);
         Outcomes outcomes = new Outcomes(independent(plan));
+        List<AutoCloseable> observerCloseables = new ArrayList<>();
         Result result;
         try {
             lifetime.addInstance(Resolver.class, resolvers.resolver(List.of(plan)));
             List<EventListener> all = new ArrayList<>();
             all.add(outcomes);
             all.addAll(listeners);
-            for (Function<Lifetime, EventListener> observer : observers) {
-                all.add(Objects.requireNonNull(observer.apply(lifetime), "an observer factory returned null"));
+            for (Function<Lifetime, ? extends @Nullable EventListener> observer : observers) {
+                EventListener created = observer.apply(lifetime);
+                if (created != null) {
+                    all.add(created);
+                    if (created instanceof AutoCloseable closeable) {
+                        observerCloseables.add(closeable);
+                    }
+                }
             }
             result = engine.run(plan, lifetime, new Listeners(all));
         } catch (RuntimeException | Error e) {
+            closeObservers(observerCloseables, e);
             try {
                 lifetime.close();
             } catch (VirtualMachineError closing) {
@@ -315,18 +324,48 @@ public final class Launcher {
             }
             throw e;
         }
+        Result outcome = result.status() == Status.FAILED ? result : outcomes.of(result);
+        Throwable closeFailure = closeObservers(observerCloseables, null);
         try {
             lifetime.close();
         } catch (VirtualMachineError closing) {
             throw closing;
         } catch (Throwable closing) {
-            Throwable failure = result.failure();
-            if (failure == null) {
-                return new Result(Status.FAILED, closing, result.duration());
-            }
-            suppress(failure, closing);
+            closeFailure = recordCloseFailure(closeFailure, closing);
         }
-        return result.status() == Status.FAILED ? result : outcomes.of(result);
+        if (closeFailure != null) {
+            Throwable failure = outcome.failure();
+            if (failure == null) {
+                return new Result(Status.FAILED, closeFailure, outcome.duration());
+            }
+            suppress(failure, closeFailure);
+        }
+        return outcome;
+    }
+
+    private static @Nullable Throwable closeObservers(List<AutoCloseable> closeables, @Nullable Throwable primary) {
+        Throwable failure = primary;
+        for (int i = closeables.size() - 1; i >= 0; i--) {
+            try {
+                closeables.get(i).close();
+            } catch (VirtualMachineError e) {
+                throw e;
+            } catch (Throwable e) {
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                failure = recordCloseFailure(failure, e);
+            }
+        }
+        return failure;
+    }
+
+    private static Throwable recordCloseFailure(@Nullable Throwable existing, Throwable next) {
+        if (existing == null) {
+            return next;
+        }
+        suppress(existing, next);
+        return existing;
     }
 
     @SuppressWarnings("ReferenceEquality") // addSuppressed refuses the very same throwable, not an equal one
@@ -441,7 +480,7 @@ public final class Launcher {
         private final List<Class<?>> glue = new ArrayList<>();
         private final List<Middleware> arounds = new ArrayList<>();
         private final List<EventListener> listeners = new ArrayList<>();
-        private final List<Function<Lifetime, EventListener>> observers = new ArrayList<>();
+        private final List<Function<Lifetime, ? extends @Nullable EventListener>> observers = new ArrayList<>();
         private Predicate<Node> selection = node -> true;
         private String name = "PickleFlow";
         private String scope = "run";
@@ -536,12 +575,14 @@ public final class Launcher {
         }
 
         /**
-         * @param observer makes a listener from the run's lifetime once it opens, such as glue observing the run; its
-         *                 listener receives the events after the plain {@link #listener listeners}, and before the
-         *                 specifications' observers'
+         * @param observer makes a listener from the run's lifetime once it opens, such as glue observing the run, or
+         *                 returns {@code null} to opt out for this run; its listener receives the events after the
+         *                 plain {@link #listener listeners}, and before the specifications' observers'. Any returned
+         *                 listener implementing {@link AutoCloseable} is closed in reverse order before the lifetime
+         *                 closes
          * @return this builder
          */
-        public Builder observer(Function<Lifetime, EventListener> observer) {
+        public Builder observer(Function<Lifetime, ? extends @Nullable EventListener> observer) {
             this.observers.add(Objects.requireNonNull(observer, "observer"));
             return this;
         }

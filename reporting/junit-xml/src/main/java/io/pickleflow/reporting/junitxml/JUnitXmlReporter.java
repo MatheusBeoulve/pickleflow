@@ -1,14 +1,14 @@
 package io.pickleflow.reporting.junitxml;
 
-import io.pickleflow.platform.api.Completed;
-import io.pickleflow.platform.api.Container;
-import io.pickleflow.platform.api.Descriptor;
-import io.pickleflow.platform.api.Event;
-import io.pickleflow.platform.api.EventListener;
-import io.pickleflow.platform.api.Leaf;
-import io.pickleflow.platform.api.Node;
-import io.pickleflow.platform.api.Result;
+import io.avaje.spi.ServiceProvider;
+import io.pickleflow.config.api.Configuration;
+import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.Status;
+import io.pickleflow.reporting.api.ReportSession;
+import io.pickleflow.reporting.api.ReportSessions;
+import io.pickleflow.reporting.api.Reporter;
+import io.pickleflow.reporting.api.ReportingObserverProvider;
+import io.pickleflow.reporting.api.RunSnapshot;
 import org.jspecify.annotations.Nullable;
 
 import javax.xml.stream.XMLOutputFactory;
@@ -18,62 +18,109 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Optional;
 
 /**
- * {@link EventListener} writing a JUnit XML report ({@code TEST-pickleflow.xml}) when a PickleFlow run completes.
+ * {@link Reporter} writing a JUnit XML report ({@code TEST-pickleflow.xml}) when a PickleFlow run completes.
+ *
+ * <p>Enabled when {@code pickleflow.reporting.junit-xml.enabled=true} or when
+ * {@code pickleflow.reporting.junit-xml.output-dir} is configured (unless explicitly disabled).</p>
  */
-public final class JUnitXmlReporter implements EventListener {
+@ServiceProvider(Reporter.class)
+public final class JUnitXmlReporter implements Reporter {
+
+    /** Configuration key enabling or disabling JUnit XML output. */
+    public static final String ENABLED_KEY = "pickleflow.reporting.junit-xml.enabled";
+    /** Configuration key selecting the JUnit XML output directory. */
+    public static final String OUTPUT_DIR_KEY = "pickleflow.reporting.junit-xml.output-dir";
+    /** Default directory for JUnit XML reports. */
+    public static final String DEFAULT_OUTPUT_DIR = "build/test-results/pickleflow";
 
     private static final String REPORT_FILE = "TEST-pickleflow.xml";
 
-    private final Path outputDir;
-    private final Map<String, Completed> completedById = new ConcurrentHashMap<>();
+    private final @Nullable Path explicitOutputDir;
 
     /**
-     * Creates a JUnit XML reporter writing to {@code outputDir}.
+     * Creates a JUnit XML reporter whose output directory is resolved from run configuration.
+     */
+    public JUnitXmlReporter() {
+        this.explicitOutputDir = null;
+    }
+
+    /**
+     * Creates a JUnit XML reporter always writing to {@code outputDir}.
      *
      * @param outputDir target directory for {@code TEST-pickleflow.xml}
      */
     public JUnitXmlReporter(Path outputDir) {
-        this.outputDir = Objects.requireNonNull(outputDir, "outputDir");
+        this.explicitOutputDir = Objects.requireNonNull(outputDir, "outputDir");
     }
 
     @Override
-    public void on(Event event) {
-        Objects.requireNonNull(event, "event");
-        if (event instanceof Completed completed) {
-            completedById.put(completed.node().descriptor().id(), completed);
-            if (completed.node().descriptor().kind() == Descriptor.Kind.RUN) {
-                writeReport(completed.node());
-            }
-        }
+    public String id() {
+        return "junit-xml";
     }
 
-    private void writeReport(Node runNode) {
+    @Override
+    public boolean enabled(Configuration configuration) {
+        Objects.requireNonNull(configuration, "configuration");
+        return configuredDir(configuration, OUTPUT_DIR_KEY).isPresent();
+    }
+
+    @Override
+    public ReportSession open(Lifetime lifetime) {
+        Objects.requireNonNull(lifetime, "lifetime");
+        Path outputDir = resolveOutputDir(lifetime);
+        return ReportSessions.onComplete(
+                ReportSessions.resolverOf(lifetime).orElse(null),
+                snapshot -> writeReport(snapshot, outputDir));
+    }
+
+    private Path resolveOutputDir(Lifetime lifetime) {
+        if (explicitOutputDir != null) {
+            return explicitOutputDir;
+        }
+        Optional<Configuration> config = ReportSessions.configurationOf(lifetime);
+        if (config.isPresent()) {
+            Optional<String> specific = configuredDir(config.get(), OUTPUT_DIR_KEY);
+            if (specific.isPresent()) {
+                return Path.of(specific.get());
+            }
+            Optional<String> shared = configuredDir(config.get(), ReportingObserverProvider.OUTPUT_DIR_KEY);
+            if (shared.isPresent()) {
+                return Path.of(shared.get());
+            }
+        }
+        return Path.of(DEFAULT_OUTPUT_DIR);
+    }
+
+    private static Optional<String> configuredDir(Configuration configuration, String key) {
+        return configuration.get(key, String.class)
+                .map(String::trim)
+                .filter(value -> !value.isEmpty());
+    }
+
+    private void writeReport(RunSnapshot snapshot, Path outputDir) throws IOException, XMLStreamException {
+        Files.createDirectories(outputDir);
+        Path target = outputDir.resolve(REPORT_FILE);
+        Path temp = Files.createTempFile(outputDir, "TEST-pickleflow-", ".xml.tmp");
         try {
-            Files.createDirectories(outputDir);
-            Path target = outputDir.resolve(REPORT_FILE);
             XMLOutputFactory factory = XMLOutputFactory.newInstance();
-            try (OutputStream out = Files.newOutputStream(target)) {
+            try (OutputStream out = Files.newOutputStream(temp)) {
                 XMLStreamWriter xml = factory.createXMLStreamWriter(out, StandardCharsets.UTF_8.name());
                 try {
                     xml.writeStartDocument(StandardCharsets.UTF_8.name(), "1.0");
                     xml.writeStartElement("testsuites");
-                    if (runNode instanceof Container runContainer) {
-                        for (Node feature : runContainer.children()) {
-                            writeTestSuite(xml, feature);
-                        }
+                    for (RunSnapshot.FeatureSnapshot feature : snapshot.features()) {
+                        writeTestSuite(xml, feature);
                     }
                     xml.writeEndElement();
                     xml.writeEndDocument();
@@ -81,65 +128,62 @@ public final class JUnitXmlReporter implements EventListener {
                     xml.close();
                 }
             }
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed writing JUnit XML report to " + outputDir, e);
-        } catch (XMLStreamException e) {
-            throw new IllegalStateException("Failed serializing JUnit XML report", e);
+            moveAtomically(temp, target);
+        } finally {
+            Files.deleteIfExists(temp);
         }
     }
 
-    private void writeTestSuite(XMLStreamWriter xml, Node featureNode) throws XMLStreamException {
-        Descriptor featureDescriptor = featureNode.descriptor();
-        String suiteName = labelOf(featureDescriptor);
-        List<Node> cases = new ArrayList<>();
-        if (featureNode instanceof Leaf) {
-            cases.add(featureNode);
-        } else {
-            collectScenarios(featureNode, cases);
+    private static void moveAtomically(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
         }
-        int failures = 0;
-        int skipped = 0;
-        for (Node testCase : cases) {
-            Status status = statusOf(testCase);
-            if (status == Status.FAILED) {
-                failures++;
-            } else if (status == Status.SKIPPED || status == Status.PENDING) {
-                skipped++;
-            }
-        }
-        Completed featureCompleted = completedById.get(featureDescriptor.id());
-        Duration duration = featureCompleted != null ? featureCompleted.result().duration() : Duration.ZERO;
+    }
+
+    private void writeTestSuite(XMLStreamWriter xml, RunSnapshot.FeatureSnapshot feature) throws XMLStreamException {
+        String suiteName = feature.name();
+        int tests = feature.brokenLeaf() ? 1 : feature.scenarios().size();
+        RunSnapshot.Counts counts = feature.counts();
+        int failures = counts.failed();
+        int skipped = counts.skipped() + counts.pending();
 
         xml.writeStartElement("testsuite");
         xml.writeAttribute("name", sanitize(suiteName));
-        xml.writeAttribute("tests", Integer.toString(cases.size()));
+        xml.writeAttribute("tests", Integer.toString(tests));
         xml.writeAttribute("failures", Integer.toString(failures));
         xml.writeAttribute("errors", "0");
         xml.writeAttribute("skipped", Integer.toString(skipped));
-        xml.writeAttribute("time", formatSeconds(duration));
+        xml.writeAttribute("time", formatSeconds(feature.duration()));
 
-        for (Node testCase : cases) {
-            writeTestCase(xml, suiteName, testCase);
+        if (feature.brokenLeaf()) {
+            writeTestCase(xml, suiteName, suiteName, feature.status(), feature.duration(), feature.failure());
+        } else {
+            for (RunSnapshot.ScenarioSnapshot scenario : feature.scenarios()) {
+                writeTestCase(xml, suiteName, scenario.name(), scenario.status(),
+                        scenario.duration(), scenario.failure());
+            }
         }
         xml.writeEndElement();
     }
 
-    private void writeTestCase(XMLStreamWriter xml, String suiteName, Node testNode) throws XMLStreamException {
-        Descriptor descriptor = testNode.descriptor();
-        Completed completed = completedById.get(descriptor.id());
-        Result result = completed != null ? completed.result() : new Result(Status.SKIPPED, null, Duration.ZERO);
-
+    private void writeTestCase(XMLStreamWriter xml,
+                               String suiteName,
+                               String caseName,
+                               Status status,
+                               Duration duration,
+                               @Nullable Throwable failure) throws XMLStreamException {
         xml.writeStartElement("testcase");
         xml.writeAttribute("classname", sanitize(suiteName));
-        xml.writeAttribute("name", sanitize(labelOf(descriptor)));
-        xml.writeAttribute("time", formatSeconds(result.duration()));
+        xml.writeAttribute("name", sanitize(caseName));
+        xml.writeAttribute("time", formatSeconds(duration));
 
-        switch (result.status()) {
+        switch (status) {
             case PASSED -> {
                 // no nested outcome element for passing testcases
             }
             case FAILED -> {
-                Throwable failure = result.failure();
                 xml.writeStartElement("failure");
                 if (failure != null) {
                     xml.writeAttribute("type", failure.getClass().getName());
@@ -153,7 +197,6 @@ public final class JUnitXmlReporter implements EventListener {
             }
             case PENDING -> {
                 xml.writeEmptyElement("skipped");
-                Throwable failure = result.failure();
                 String message = failure != null && failure.getMessage() != null
                         ? "pending: " + failure.getMessage() : "pending";
                 xml.writeAttribute("message", sanitize(message));
@@ -164,27 +207,6 @@ public final class JUnitXmlReporter implements EventListener {
             }
         }
         xml.writeEndElement();
-    }
-
-    private Status statusOf(Node node) {
-        Completed completed = completedById.get(node.descriptor().id());
-        return completed != null ? completed.result().status() : Status.SKIPPED;
-    }
-
-    private static void collectScenarios(Node node, List<Node> scenarios) {
-        if (node.descriptor().kind() == Descriptor.Kind.SCENARIO) {
-            scenarios.add(node);
-            return;
-        }
-        if (node instanceof Container container) {
-            for (Node child : container.children()) {
-                collectScenarios(child, scenarios);
-            }
-        }
-    }
-
-    private static String labelOf(Descriptor descriptor) {
-        return descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
     }
 
     private static String formatSeconds(Duration duration) {

@@ -32,6 +32,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -547,6 +548,110 @@ class LauncherTest {
                 };
             }
         };
+    }
+
+    @Test
+    void observersReturningNullAreSkippedCleanly() {
+        List<Event> seen = Collections.synchronizedList(new ArrayList<>());
+
+        Result result = Launcher.builder(engine, objects, resolvers)
+                .features(List.of(feature("checkout", "pay")))
+                .observer(lifetime -> null)
+                .observer(lifetime -> seen::add)
+                .build()
+                .run();
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(seen).isNotEmpty();
+    }
+
+    @Test
+    void autoCloseableObserversCloseInReverseOrderBeforeLifetimeCloses() {
+        List<String> log = Collections.synchronizedList(new ArrayList<>());
+        class CloseableObserver implements EventListener, AutoCloseable {
+            private final String name;
+            private final Lifetime lifetime;
+
+            CloseableObserver(String name, Lifetime lifetime) {
+                this.name = name;
+                this.lifetime = lifetime;
+            }
+
+            @Override
+            public void on(Event event) { }
+
+            @Override
+            public void close() {
+                Resolver resolver = lifetime.getInstance(Resolver.class);
+                log.add("close " + name + " " + resolver.text("ok"));
+            }
+        }
+
+        Result result = Launcher.builder(engine, objects, resolvers)
+                .features(List.of(feature("checkout", "pay")))
+                .listener(event -> {
+                    if (event instanceof Completed completed && completed.node().descriptor().kind() == Descriptor.Kind.RUN) {
+                        objects.note("completed run");
+                        log.add("completed run");
+                    }
+                })
+                .observer(lifetime -> new CloseableObserver("first", lifetime))
+                .observer(lifetime -> new CloseableObserver("second", lifetime))
+                .build()
+                .run();
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(log).containsExactly("completed run", "close second run:ok", "close first run:ok");
+        assertThat(objects.log()).containsExactly("open run", "completed run", "close run");
+    }
+
+    @Test
+    void autoCloseableObserverFailingToCloseFailsAPassingRun() {
+        class BrokenObserver implements EventListener, AutoCloseable {
+            @Override
+            public void on(Event event) { }
+
+            @Override
+            public void close() throws IOException {
+                throw new IOException("disk full");
+            }
+        }
+
+        Result result = Launcher.builder(engine, objects, resolvers)
+                .features(List.of(feature("checkout", "pay")))
+                .observer(lifetime -> new BrokenObserver())
+                .build()
+                .run();
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.failure()).isInstanceOf(IOException.class).hasMessage("disk full");
+    }
+
+    @Test
+    void autoCloseableObserverFailingToCloseIsSuppressedWhenAScenarioFailed() {
+        class BrokenObserver implements EventListener, AutoCloseable {
+            @Override
+            public void on(Event event) { }
+
+            @Override
+            public void close() {
+                throw new UncheckedIOException(new IOException("disk full"));
+            }
+        }
+
+        Result result = Launcher.builder(engine, objects, resolvers)
+                .features(List.of(feature("checkout", scenario("pay", fail("payment declined")))))
+                .observer(lifetime -> new BrokenObserver())
+                .build()
+                .run();
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.failure())
+                .hasMessage("1 node failed: pay (pay)")
+                .hasRootCauseMessage("payment declined");
+        assertThat(result.failure().getSuppressed())
+                .anySatisfy(error -> assertThat(error).isInstanceOf(UncheckedIOException.class)
+                        .hasMessageContaining("disk full"));
     }
 
     @Test
