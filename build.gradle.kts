@@ -25,15 +25,15 @@ repositories {
 }
 
 dependencies {
+    // Core
     jacocoAggregation(project(":pickleflow-annotation-api"))
-    jacocoAggregation(project(":pickleflow-config-api"))
-    jacocoAggregation(project(":pickleflow-expression-api"))
-    jacocoAggregation(project(":pickleflow-injection-api"))
-    jacocoAggregation(project(":pickleflow-glue-annotation-api"))
     jacocoAggregation(project(":pickleflow-platform-api"))
+    jacocoAggregation(project(":pickleflow-glue-annotation-api"))
     jacocoAggregation(project(":pickleflow-processor-api"))
     jacocoAggregation(project(":pickleflow-runtime"))
     jacocoAggregation(project(":pickleflow-processor"))
+
+    // Gherkin toolkit & dialects
     jacocoAggregation(project(":pickleflow-gherkin-model"))
     jacocoAggregation(project(":pickleflow-gherkin-api"))
     jacocoAggregation(project(":pickleflow-gherkin-syntax"))
@@ -41,16 +41,31 @@ dependencies {
     jacocoAggregation(project(":pickleflow-gherkin-jvm"))
     jacocoAggregation(project(":pickleflow-gherkin-dialect-es"))
     jacocoAggregation(project(":pickleflow-gherkin-dialect-pt"))
+
+    // Config
+    jacocoAggregation(project(":pickleflow-config-api"))
     jacocoAggregation(project(":pickleflow-config-smallrye"))
     jacocoAggregation(project(":pickleflow-config-spring"))
+
+    // Expression
+    jacocoAggregation(project(":pickleflow-expression-api"))
     jacocoAggregation(project(":pickleflow-expression-spel"))
+
+    // Injection
+    jacocoAggregation(project(":pickleflow-injection-api"))
     jacocoAggregation(project(":pickleflow-injection-guice"))
     jacocoAggregation(project(":pickleflow-injection-spring"))
+
+    // Reporting
     jacocoAggregation(project(":pickleflow-reporting-api"))
     jacocoAggregation(project(":pickleflow-reporting-console"))
     jacocoAggregation(project(":pickleflow-reporting-junit-xml"))
+
+    // Runners
     jacocoAggregation(project(":pickleflow-runner-core"))
     jacocoAggregation(project(":pickleflow-runner-junit-platform"))
+
+    // Starters
     jacocoAggregation(project(":pickleflow-starter-standalone"))
     jacocoAggregation(project(":pickleflow-starter-spring-boot"))
 }

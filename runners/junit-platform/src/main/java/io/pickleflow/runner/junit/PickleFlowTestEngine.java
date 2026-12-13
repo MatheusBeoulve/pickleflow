@@ -1,0 +1,599 @@
+package io.pickleflow.runner.junit;
+
+import io.avaje.spi.ServiceProvider;
+import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.platform.api.Completed;
+import io.pickleflow.platform.api.Container;
+import io.pickleflow.platform.api.Descriptor;
+import io.pickleflow.platform.api.Event;
+import io.pickleflow.platform.api.EventListener;
+import io.pickleflow.platform.api.ExecutableSpecification;
+import io.pickleflow.platform.api.Leaf;
+import io.pickleflow.platform.api.Node;
+import io.pickleflow.platform.api.Result;
+import io.pickleflow.platform.api.Started;
+import io.pickleflow.platform.api.Status;
+import io.pickleflow.runner.core.PickleFlowRuntime;
+import io.pickleflow.runtime.Launcher;
+import org.jspecify.annotations.Nullable;
+import org.junit.platform.engine.ConfigurationParameters;
+import org.junit.platform.engine.DiscoverySelector;
+import org.junit.platform.engine.EngineDiscoveryRequest;
+import org.junit.platform.engine.EngineExecutionListener;
+import org.junit.platform.engine.ExecutionRequest;
+import org.junit.platform.engine.TestDescriptor;
+import org.junit.platform.engine.TestEngine;
+import org.junit.platform.engine.TestExecutionResult;
+import org.junit.platform.engine.TestSource;
+import org.junit.platform.engine.TestTag;
+import org.junit.platform.engine.UniqueId;
+import org.junit.platform.engine.discovery.ClassSelector;
+import org.junit.platform.engine.discovery.ClasspathResourceSelector;
+import org.junit.platform.engine.discovery.ClasspathRootSelector;
+import org.junit.platform.engine.discovery.DirectorySelector;
+import org.junit.platform.engine.discovery.FileSelector;
+import org.junit.platform.engine.discovery.ModuleSelector;
+import org.junit.platform.engine.discovery.PackageSelector;
+import org.junit.platform.engine.discovery.UniqueIdSelector;
+import org.junit.platform.engine.discovery.UriSelector;
+import org.junit.platform.engine.support.descriptor.AbstractTestDescriptor;
+import org.junit.platform.engine.support.descriptor.EngineDescriptor;
+import org.junit.platform.engine.support.descriptor.FilePosition;
+import org.junit.platform.engine.support.descriptor.FileSource;
+import org.junit.platform.engine.support.descriptor.UriSource;
+
+import java.lang.reflect.Modifier;
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.ServiceLoader;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
+
+/**
+ * JUnit Platform {@link TestEngine} discovering and executing PickleFlow {@link ExecutableSpecification}s.
+ *
+ * <p>Features, Rules, Outlines, and Examples map to JUnit {@link TestDescriptor.Type#CONTAINER} nodes, while
+ * Scenarios (and broken feature leaves) map to {@link TestDescriptor.Type#TEST} nodes so retries inside a scenario
+ * report a single start and finish lifecycle to JUnit Platform.</p>
+ */
+@ServiceProvider(TestEngine.class)
+public final class PickleFlowTestEngine implements TestEngine {
+
+    /** JUnit Platform engine id ({@value}). */
+    public static final String ENGINE_ID = "pickleflow";
+
+    /** Creates a new PickleFlow JUnit Platform test engine. */
+    public PickleFlowTestEngine() {}
+
+    @Override
+    public String getId() {
+        return ENGINE_ID;
+    }
+
+    @Override
+    public TestDescriptor discover(EngineDiscoveryRequest request, UniqueId uniqueId) {
+        Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(uniqueId, "uniqueId");
+
+        ClassLoader loader = resolveClassLoader();
+        boolean broadSelector = hasBroadSelector(request, uniqueId);
+        boolean explicitNodeSelector = hasExplicitNodeSelector(request, uniqueId);
+        List<ExecutableSpecification> selectedSpecs = collectSpecificationClasses(request);
+
+        if (!broadSelector && !explicitNodeSelector && selectedSpecs.isEmpty()) {
+            return new EngineDescriptor(uniqueId, "PickleFlow");
+        }
+
+        Map<String, String> overrides = extractParameters(request.getConfigurationParameters());
+        Predicate<Node> selectorPredicate = buildSelectorPredicate(request, uniqueId);
+        Container plan;
+        List<ExecutableSpecification> explicitSpecs;
+        if (broadSelector || (explicitNodeSelector && selectedSpecs.isEmpty())) {
+            if (ServiceLoader.load(ExecutableSpecification.class, loader).findFirst().isEmpty()) {
+                return new EngineDescriptor(uniqueId, "PickleFlow");
+            }
+            plan = PickleFlowRuntime.discoverPlan(loader, overrides, selectorPredicate);
+            explicitSpecs = null;
+        } else {
+            plan = PickleFlowRuntime.discoverPlan(loader, overrides, selectorPredicate, selectedSpecs);
+            explicitSpecs = List.copyOf(selectedSpecs);
+        }
+        return toEngineDescriptor(uniqueId, plan, loader, overrides, explicitSpecs);
+    }
+
+    static TestDescriptor discover(UniqueId uniqueId, Launcher launcher, DelegatingListener delegatingListener) {
+        return toPrebuiltEngineDescriptor(uniqueId, launcher, delegatingListener);
+    }
+
+    @Override
+    public void execute(ExecutionRequest request) {
+        Objects.requireNonNull(request, "request");
+        EngineExecutionListener listener = request.getEngineExecutionListener();
+        TestDescriptor root = request.getRootTestDescriptor();
+        if (!(root instanceof PickleFlowEngineDescriptor engineDescriptor)) {
+            listener.executionStarted(root);
+            listener.executionFinished(root, TestExecutionResult.successful());
+            return;
+        }
+
+        Set<String> activeTestNodeIds = new LinkedHashSet<>();
+        Map<String, TestDescriptor> activeByNodeId = new LinkedHashMap<>();
+        IdentityHashMap<TestDescriptor, String> nodeIdByDescriptor = new IdentityHashMap<>();
+        collectActiveDescriptors(engineDescriptor, activeTestNodeIds, activeByNodeId, nodeIdByDescriptor);
+        if (activeTestNodeIds.isEmpty()) {
+            listener.executionStarted(root);
+            listener.executionFinished(root, TestExecutionResult.successful());
+            return;
+        }
+
+        Set<String> startedIds = ConcurrentHashMap.newKeySet();
+        AtomicReference<@Nullable Throwable> runFailure = new AtomicReference<>();
+        AtomicBoolean anyChildFailed = new AtomicBoolean();
+        Set<Throwable> childFailures = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
+
+        EventListener eventListener = event -> {
+            String nodeId = event.node().descriptor().id();
+            if (event instanceof Completed completed
+                    && event.node().descriptor().kind() == Descriptor.Kind.RUN) {
+                if (completed.result().status() == Status.FAILED) {
+                    runFailure.set(completed.result().failure());
+                }
+                return;
+            }
+            TestDescriptor descriptor = activeByNodeId.get(nodeId);
+            if (descriptor == null) {
+                return;
+            }
+            if (event instanceof Started) {
+                if (startedIds.add(nodeId)) {
+                    listener.executionStarted(descriptor);
+                }
+            } else if (event instanceof Completed completed) {
+                Result result = completed.result();
+                if (result.status() == Status.SKIPPED && !startedIds.contains(nodeId)) {
+                    TestDescriptor parent = descriptor.getParent().orElse(null);
+                    String parentNodeId = parent != null ? nodeIdByDescriptor.get(parent) : null;
+                    if (parentNodeId == null || startedIds.contains(parentNodeId)) {
+                        listener.executionSkipped(descriptor, "Skipped");
+                    }
+                    return;
+                }
+                if (startedIds.add(nodeId)) {
+                    listener.executionStarted(descriptor);
+                }
+                if (result.status() == Status.FAILED) {
+                    anyChildFailed.set(true);
+                    Throwable failure = result.failure();
+                    if (failure != null) {
+                        childFailures.add(failure);
+                    }
+                }
+                listener.executionFinished(descriptor, toJUnitResult(result));
+            }
+        };
+
+        Launcher launcher = resolveLauncher(engineDescriptor, activeTestNodeIds, eventListener);
+        listener.executionStarted(engineDescriptor);
+        try {
+            Result finalResult = launcher.run();
+            Throwable engineFailure = resolveEngineFailure(
+                    finalResult, runFailure.get(), anyChildFailed.get(), childFailures);
+            listener.executionFinished(engineDescriptor, engineFailure == null
+                    ? TestExecutionResult.successful()
+                    : TestExecutionResult.failed(engineFailure));
+        } catch (RuntimeException | Error e) {
+            listener.executionFinished(engineDescriptor, TestExecutionResult.failed(e));
+        } finally {
+            DelegatingListener delegating = engineDescriptor.delegatingListener();
+            if (delegating != null) {
+                delegating.setDelegate(null);
+            }
+        }
+    }
+
+    private static Launcher resolveLauncher(PickleFlowEngineDescriptor engineDescriptor,
+                                            Set<String> activeTestNodeIds,
+                                            EventListener eventListener) {
+        Launcher prebuilt = engineDescriptor.prebuiltLauncher();
+        if (prebuilt != null) {
+            DelegatingListener delegating = engineDescriptor.delegatingListener();
+            if (delegating != null) {
+                delegating.setDelegate(eventListener);
+            }
+            return prebuilt;
+        }
+        ClassLoader loader = Objects.requireNonNull(engineDescriptor.loader(), "loader");
+        Map<String, String> overrides = Objects.requireNonNull(engineDescriptor.overrides(), "overrides");
+        PickleFlowRuntime.Builder builder = PickleFlowRuntime.builder(loader)
+                .overrides(overrides)
+                .applyQuery(false)
+                .select(node -> activeTestNodeIds.contains(node.descriptor().id()))
+                .listener(eventListener);
+        List<ExecutableSpecification> selectedSpecs = engineDescriptor.selectedSpecs();
+        if (selectedSpecs != null) {
+            builder.discover(false).specifications(selectedSpecs);
+        }
+        return builder.build();
+    }
+
+    private static @Nullable Throwable resolveEngineFailure(Result finalResult,
+                                                            @Nullable Throwable runFailure,
+                                                            boolean anyChildFailed,
+                                                            Set<Throwable> childFailures) {
+        if (runFailure != null) {
+            return runFailure;
+        }
+        if (finalResult.status() != Status.FAILED) {
+            return null;
+        }
+        Throwable failure = finalResult.failure();
+        if (!anyChildFailed || failure == null) {
+            return failure != null ? failure : new AssertionError("PickleFlow run failed");
+        }
+        Throwable cause = failure.getCause();
+        if (cause == null || !childFailures.contains(cause)) {
+            return failure;
+        }
+        return null;
+    }
+
+    private static void collectActiveDescriptors(TestDescriptor descriptor,
+                                                 Set<String> activeTestNodeIds,
+                                                 Map<String, TestDescriptor> activeByNodeId,
+                                                 IdentityHashMap<TestDescriptor, String> nodeIdByDescriptor) {
+        for (TestDescriptor child : descriptor.getChildren()) {
+            if (child instanceof PickleFlowNodeDescriptor nodeDescriptor) {
+                String nodeId = nodeDescriptor.nodeId();
+                activeByNodeId.put(nodeId, nodeDescriptor);
+                nodeIdByDescriptor.put(nodeDescriptor, nodeId);
+                if (nodeDescriptor.getType() == TestDescriptor.Type.TEST) {
+                    activeTestNodeIds.add(nodeId);
+                }
+            }
+            collectActiveDescriptors(child, activeTestNodeIds, activeByNodeId, nodeIdByDescriptor);
+        }
+    }
+
+    private static TestDescriptor toEngineDescriptor(UniqueId uniqueId, Container plan, ClassLoader loader,
+                                                     Map<String, String> overrides,
+                                                     @Nullable List<ExecutableSpecification> selectedSpecs) {
+        if (plan.children().isEmpty()) {
+            return new EngineDescriptor(uniqueId, "PickleFlow");
+        }
+        PickleFlowEngineDescriptor engine = new PickleFlowEngineDescriptor(
+                uniqueId, plan.descriptor().name(), loader, overrides, selectedSpecs, null, null);
+        for (Node child : plan.children()) {
+            attachNode(engine, child);
+        }
+        return engine;
+    }
+
+    private static TestDescriptor toPrebuiltEngineDescriptor(UniqueId uniqueId, Launcher launcher,
+                                                             DelegatingListener delegatingListener) {
+        Container plan = launcher.plan();
+        if (plan.children().isEmpty()) {
+            return new EngineDescriptor(uniqueId, "PickleFlow");
+        }
+        PickleFlowEngineDescriptor engine = new PickleFlowEngineDescriptor(
+                uniqueId, plan.descriptor().name(), null, null, null, launcher, delegatingListener);
+        for (Node child : plan.children()) {
+            attachNode(engine, child);
+        }
+        return engine;
+    }
+
+    private static void attachNode(TestDescriptor parent, Node node) {
+        Descriptor descriptor = node.descriptor();
+        String segmentType = segmentType(descriptor.kind());
+        UniqueId childId = parent.getUniqueId().append(segmentType, descriptor.id());
+        boolean isTest = descriptor.kind() == Descriptor.Kind.SCENARIO || node instanceof Leaf;
+        String displayName = descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
+
+        PickleFlowNodeDescriptor nodeDescriptor = new PickleFlowNodeDescriptor(
+                childId, displayName, isTest ? TestDescriptor.Type.TEST : TestDescriptor.Type.CONTAINER,
+                toTestSource(descriptor), toTestTags(descriptor.tags()), descriptor.id());
+        parent.addChild(nodeDescriptor);
+
+        if (!isTest && node instanceof Container container) {
+            for (Node child : container.children()) {
+                attachNode(nodeDescriptor, child);
+            }
+        }
+    }
+
+    private static String segmentType(Descriptor.Kind kind) {
+        return switch (kind) {
+            case RUN -> "run";
+            case FEATURE -> "feature";
+            case RULE -> "rule";
+            case OUTLINE -> "outline";
+            case EXAMPLES -> "examples";
+            case SCENARIO -> "scenario";
+            case STEP -> "step";
+        };
+    }
+
+    private static @Nullable TestSource toTestSource(Descriptor descriptor) {
+        URI uri = descriptor.uri();
+        if (uri == null) {
+            return null;
+        }
+        if ("file".equalsIgnoreCase(uri.getScheme())) {
+            try {
+                Path path = Path.of(uri);
+                Location location = descriptor.location();
+                if (location.line() > 0) {
+                    return FileSource.from(path.toFile(),
+                            FilePosition.from(location.line(), Math.max(1, location.column())));
+                }
+                return FileSource.from(path.toFile());
+            } catch (RuntimeException ignored) {
+                return UriSource.from(uri);
+            }
+        }
+        return UriSource.from(uri);
+    }
+
+    private static Set<TestTag> toTestTags(List<Tag> tags) {
+        Set<TestTag> result = new LinkedHashSet<>();
+        for (Tag tag : tags) {
+            if (TestTag.isValid(tag.name())) {
+                result.add(TestTag.create(tag.name()));
+            }
+        }
+        return Set.copyOf(result);
+    }
+
+    private static TestExecutionResult toJUnitResult(Result result) {
+        return switch (result.status()) {
+            case PASSED -> TestExecutionResult.successful();
+            case FAILED -> TestExecutionResult.failed(result.failure());
+            case PENDING, SKIPPED -> TestExecutionResult.aborted(result.failure());
+        };
+    }
+
+    private static Map<String, String> extractParameters(ConfigurationParameters params) {
+        Map<String, String> overrides = new LinkedHashMap<>();
+        for (String key : params.keySet()) {
+            params.get(key).ifPresent(value -> overrides.put(key, value));
+        }
+        return overrides;
+    }
+
+    private static boolean hasBroadSelector(EngineDiscoveryRequest request, UniqueId engineId) {
+        if (request.getSelectorsByType(DiscoverySelector.class).isEmpty()) {
+            return true;
+        }
+        if (!request.getSelectorsByType(ClasspathRootSelector.class).isEmpty()
+                || !request.getSelectorsByType(PackageSelector.class).isEmpty()
+                || !request.getSelectorsByType(DirectorySelector.class).isEmpty()
+                || !request.getSelectorsByType(ModuleSelector.class).isEmpty()) {
+            return true;
+        }
+        return request.getSelectorsByType(UniqueIdSelector.class).stream()
+                .anyMatch(selector -> selector.getUniqueId().equals(engineId));
+    }
+
+    private static boolean hasExplicitNodeSelector(EngineDiscoveryRequest request, UniqueId engineId) {
+        if (!request.getSelectorsByType(FileSelector.class).isEmpty()
+                || !request.getSelectorsByType(UriSelector.class).isEmpty()
+                || !request.getSelectorsByType(ClasspathResourceSelector.class).isEmpty()) {
+            return true;
+        }
+        return request.getSelectorsByType(UniqueIdSelector.class).stream()
+                .map(UniqueIdSelector::getUniqueId)
+                .anyMatch(id -> !id.equals(engineId) && id.getEngineId().map(ENGINE_ID::equals).orElse(false));
+    }
+
+    private static List<ExecutableSpecification> collectSpecificationClasses(EngineDiscoveryRequest request) {
+        List<ExecutableSpecification> specs = new ArrayList<>();
+        for (ClassSelector selector : request.getSelectorsByType(ClassSelector.class)) {
+            Class<?> candidate;
+            try {
+                candidate = selector.getJavaClass();
+            } catch (RuntimeException ignored) {
+                continue;
+            }
+            if (ExecutableSpecification.class.isAssignableFrom(candidate)
+                    && !candidate.isInterface()
+                    && !Modifier.isAbstract(candidate.getModifiers())) {
+                try {
+                    var ctor = candidate.getDeclaredConstructor();
+                    ctor.setAccessible(true);
+                    specs.add((ExecutableSpecification) ctor.newInstance());
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException(
+                            "Cannot instantiate ExecutableSpecification " + candidate.getName(), e);
+                }
+            }
+        }
+        return specs;
+    }
+
+    private static Predicate<Node> buildSelectorPredicate(EngineDiscoveryRequest request, UniqueId engineId) {
+        List<FileSelector> fileSelectors = request.getSelectorsByType(FileSelector.class);
+        List<UriSelector> uriSelectors = request.getSelectorsByType(UriSelector.class);
+        List<ClasspathResourceSelector> resourceSelectors = request.getSelectorsByType(ClasspathResourceSelector.class);
+        List<UniqueIdSelector> uniqueIdSelectors = request.getSelectorsByType(UniqueIdSelector.class).stream()
+                .filter(selector -> !selector.getUniqueId().equals(engineId)
+                        && selector.getUniqueId().getEngineId().map(ENGINE_ID::equals).orElse(false))
+                .toList();
+
+        if (fileSelectors.isEmpty() && uriSelectors.isEmpty()
+                && resourceSelectors.isEmpty() && uniqueIdSelectors.isEmpty()) {
+            return node -> true;
+        }
+
+        return node -> matchesFile(node, fileSelectors)
+                || matchesUri(node, uriSelectors)
+                || matchesResource(node, resourceSelectors)
+                || matchesUniqueId(node, uniqueIdSelectors);
+    }
+
+    private static boolean matchesFile(Node node, List<FileSelector> selectors) {
+        URI uri = node.descriptor().uri();
+        if (uri == null || !"file".equalsIgnoreCase(uri.getScheme())) {
+            return false;
+        }
+        Path nodePath = Path.of(uri).normalize().toAbsolutePath();
+        for (FileSelector selector : selectors) {
+            if (nodePath.equals(selector.getPath().normalize().toAbsolutePath())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesUri(Node node, List<UriSelector> selectors) {
+        URI uri = node.descriptor().uri();
+        if (uri == null) {
+            return false;
+        }
+        for (UriSelector selector : selectors) {
+            if (uri.equals(selector.getUri())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesResource(Node node, List<ClasspathResourceSelector> selectors) {
+        String nodeId = node.descriptor().id();
+        URI uri = node.descriptor().uri();
+        for (ClasspathResourceSelector selector : selectors) {
+            String resource = selector.getClasspathResourceName();
+            if (nodeId.equals(resource) || nodeId.startsWith(resource + ":")) {
+                return true;
+            }
+            if (uri != null && uri.toString().endsWith("/" + resource)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesUniqueId(Node node, List<UniqueIdSelector> selectors) {
+        String nodeId = node.descriptor().id();
+        for (UniqueIdSelector selector : selectors) {
+            UniqueId uniqueId = selector.getUniqueId();
+            if (!uniqueId.getEngineId().map(ENGINE_ID::equals).orElse(false)) {
+                continue;
+            }
+            List<UniqueId.Segment> segments = uniqueId.getSegments();
+            if (!segments.isEmpty() && segments.get(segments.size() - 1).getValue().equals(nodeId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static ClassLoader resolveClassLoader() {
+        ClassLoader context = Thread.currentThread().getContextClassLoader();
+        return context != null ? context : PickleFlowTestEngine.class.getClassLoader();
+    }
+
+    /** Listener delegating events to the active JUnit execution listener once {@link #execute} starts. */
+    static final class DelegatingListener implements EventListener {
+
+        private final AtomicReference<@Nullable EventListener> delegate = new AtomicReference<>();
+
+        void setDelegate(@Nullable EventListener delegate) {
+            this.delegate.set(delegate);
+        }
+
+        @Override
+        public void on(Event event) {
+            EventListener current = delegate.get();
+            if (current != null) {
+                current.on(event);
+            }
+        }
+    }
+
+    /** Root {@link EngineDescriptor} holding discovery metadata or a prebuilt test {@link Launcher}. */
+    private static final class PickleFlowEngineDescriptor extends EngineDescriptor {
+
+        private final @Nullable ClassLoader loader;
+        private final @Nullable Map<String, String> overrides;
+        private final @Nullable List<ExecutableSpecification> selectedSpecs;
+        private final @Nullable Launcher prebuiltLauncher;
+        private final @Nullable DelegatingListener delegatingListener;
+
+        private PickleFlowEngineDescriptor(UniqueId uniqueId,
+                                           String displayName,
+                                           @Nullable ClassLoader loader,
+                                           @Nullable Map<String, String> overrides,
+                                           @Nullable List<ExecutableSpecification> selectedSpecs,
+                                           @Nullable Launcher prebuiltLauncher,
+                                           @Nullable DelegatingListener delegatingListener) {
+            super(uniqueId, displayName);
+            this.loader = loader;
+            this.overrides = overrides != null ? Map.copyOf(overrides) : null;
+            this.selectedSpecs = selectedSpecs != null ? List.copyOf(selectedSpecs) : null;
+            this.prebuiltLauncher = prebuiltLauncher;
+            this.delegatingListener = delegatingListener;
+        }
+
+        @Nullable ClassLoader loader() {
+            return loader;
+        }
+
+        @Nullable Map<String, String> overrides() {
+            return overrides;
+        }
+
+        @Nullable List<ExecutableSpecification> selectedSpecs() {
+            return selectedSpecs;
+        }
+
+        @Nullable Launcher prebuiltLauncher() {
+            return prebuiltLauncher;
+        }
+
+        @Nullable DelegatingListener delegatingListener() {
+            return delegatingListener;
+        }
+    }
+
+    /** JUnit {@link TestDescriptor} for a PickleFlow Feature, Rule, Outline, Examples, or Scenario node. */
+    private static final class PickleFlowNodeDescriptor extends AbstractTestDescriptor {
+
+        private final Type type;
+        private final Set<TestTag> tags;
+        private final String nodeId;
+
+        private PickleFlowNodeDescriptor(UniqueId uniqueId, String displayName, Type type,
+                                         @Nullable TestSource source, Set<TestTag> tags, String nodeId) {
+            super(uniqueId, displayName, source);
+            this.type = type;
+            this.tags = tags;
+            this.nodeId = nodeId;
+        }
+
+        @Override
+        public Type getType() {
+            return type;
+        }
+
+        @Override
+        public Set<TestTag> getTags() {
+            return tags;
+        }
+
+        String nodeId() {
+            return nodeId;
+        }
+    }
+}

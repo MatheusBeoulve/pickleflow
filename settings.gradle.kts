@@ -18,60 +18,60 @@ fun includeAt(name: String, path: String) {
 }
 
 // BOM
-includeAt("pickleflow-bom", "pickleflow-bom")
+includeAt("pickleflow-bom", "bom")
 
-// Standalone APIs
-includeAt("pickleflow-annotation-api", "pickleflow-annotation-api")
-includeAt("pickleflow-expression-api", "pickleflow-expression-api")
-includeAt("pickleflow-injection-api", "pickleflow-injection-api")
-includeAt("pickleflow-config-api", "pickleflow-config-api")
+// Core
+includeAt("pickleflow-annotation-api", "core/annotation-api")
+includeAt("pickleflow-platform-api", "core/platform-api")
+includeAt("pickleflow-glue-annotation-api", "core/glue-annotation-api")
+includeAt("pickleflow-processor-api", "core/processor-api")
+includeAt("pickleflow-runtime", "core/runtime")
+includeAt("pickleflow-processor", "core/processor")
 
-// Config, expression & injection implementations
-includeAt("pickleflow-config-smallrye", "pickleflow-config-parent/pickleflow-config-smallrye")
-includeAt("pickleflow-config-spring", "pickleflow-config-parent/pickleflow-config-spring")
-includeAt("pickleflow-expression-spel", "pickleflow-expression-parent/pickleflow-expression-spel")
-includeAt("pickleflow-injection-guice", "pickleflow-injection-parent/pickleflow-injection-guice")
-includeAt("pickleflow-injection-spring", "pickleflow-injection-parent/pickleflow-injection-spring")
+// Gherkin toolkit & dialects
+includeAt("pickleflow-gherkin-model", "gherkin/model")
+includeAt("pickleflow-gherkin-api", "gherkin/api")
+includeAt("pickleflow-gherkin-syntax", "gherkin/syntax")
+includeAt("pickleflow-gherkin", "gherkin/core")
+includeAt("pickleflow-gherkin-jvm", "gherkin/jvm")
+includeAt("pickleflow-gherkin-wasm", "gherkin/wasm")
+includeAt("pickleflow-gherkin-wasm-integration-test", "gherkin/wasm-integration-test")
+includeAt("pickleflow-gherkin-dialect-es", "gherkin/dialects/es")
+includeAt("pickleflow-gherkin-dialect-pt", "gherkin/dialects/pt")
+
+// Config
+includeAt("pickleflow-config-api", "config/api")
+includeAt("pickleflow-config-smallrye", "config/smallrye")
+includeAt("pickleflow-config-spring", "config/spring")
+
+// Expression
+includeAt("pickleflow-expression-api", "expression/api")
+includeAt("pickleflow-expression-spel", "expression/spel")
+
+// Injection
+includeAt("pickleflow-injection-api", "injection/api")
+includeAt("pickleflow-injection-guice", "injection/guice")
+includeAt("pickleflow-injection-spring", "injection/spring")
 
 // Reporting
-includeAt("pickleflow-reporting-api", "pickleflow-reporting-parent/pickleflow-reporting-api")
-includeAt("pickleflow-reporting-console", "pickleflow-reporting-parent/pickleflow-reporting-console")
-includeAt("pickleflow-reporting-junit-xml", "pickleflow-reporting-parent/pickleflow-reporting-junit-xml")
+includeAt("pickleflow-reporting-api", "reporting/api")
+includeAt("pickleflow-reporting-console", "reporting/console")
+includeAt("pickleflow-reporting-junit-xml", "reporting/junit-xml")
 
 // Runners
-includeAt("pickleflow-runner-core", "pickleflow-runner-parent/pickleflow-runner-core")
-includeAt("pickleflow-runner-junit-platform", "pickleflow-runner-parent/pickleflow-runner-junit-platform")
+includeAt("pickleflow-runner-core", "runners/core")
+includeAt("pickleflow-runner-junit-platform", "runners/junit-platform")
 
 // Starters
-includeAt("pickleflow-starter-standalone", "pickleflow-starter-parent/pickleflow-starter-standalone")
-includeAt("pickleflow-starter-spring-boot", "pickleflow-starter-parent/pickleflow-starter-spring-boot")
-
-// Gherkin toolkit
-includeAt("pickleflow-gherkin-model", "pickleflow-gherkin-parent/pickleflow-gherkin-model")
-includeAt("pickleflow-gherkin-api", "pickleflow-gherkin-parent/pickleflow-gherkin-api")
-includeAt("pickleflow-gherkin-syntax", "pickleflow-gherkin-parent/pickleflow-gherkin-syntax")
-includeAt("pickleflow-gherkin", "pickleflow-gherkin-parent/pickleflow-gherkin")
-includeAt("pickleflow-gherkin-jvm", "pickleflow-gherkin-parent/pickleflow-gherkin-jvm")
-includeAt("pickleflow-gherkin-wasm", "pickleflow-gherkin-parent/pickleflow-gherkin-wasm")
-includeAt("pickleflow-gherkin-wasm-integration-test", "pickleflow-gherkin-parent/pickleflow-gherkin-wasm-integration-test")
-
-// Gherkin dialects
-includeAt("pickleflow-gherkin-dialect-es", "pickleflow-gherkin-parent/pickleflow-gherkin-dialects-parent/pickleflow-gherkin-dialect-es")
-includeAt("pickleflow-gherkin-dialect-pt", "pickleflow-gherkin-parent/pickleflow-gherkin-dialects-parent/pickleflow-gherkin-dialect-pt")
-
-// Execution & processor
-includeAt("pickleflow-platform-api", "pickleflow-platform-api")
-includeAt("pickleflow-glue-annotation-api", "pickleflow-glue-annotation-api")
-includeAt("pickleflow-processor-api", "pickleflow-processor-api")
-includeAt("pickleflow-runtime", "pickleflow-runtime")
-includeAt("pickleflow-processor", "pickleflow-processor")
+includeAt("pickleflow-starter-standalone", "starters/standalone")
+includeAt("pickleflow-starter-spring-boot", "starters/spring-boot")
 
 // Editors
-includeAt("pickleflow-intellij-gherkin", "pickleflow-editor-parent/pickleflow-intellij/pickleflow-intellij-gherkin")
-includeAt("pickleflow-intellij-java", "pickleflow-editor-parent/pickleflow-intellij/pickleflow-intellij-java")
+includeAt("pickleflow-intellij-gherkin", "editors/intellij/gherkin")
+includeAt("pickleflow-intellij-java", "editors/intellij/java")
 
 // Integration tests
-includeAt("pickleflow-it-fixture-sources", "pickleflow-it-parent/pickleflow-it-fixture-sources")
-includeAt("pickleflow-execution-it", "pickleflow-it-parent/pickleflow-execution-it")
-includeAt("pickleflow-standalone-it", "pickleflow-it-parent/pickleflow-standalone-it")
-includeAt("pickleflow-spring-boot-it", "pickleflow-it-parent/pickleflow-spring-boot-it")
+includeAt("pickleflow-it-fixture-sources", "integration-tests/fixture-sources")
+includeAt("pickleflow-execution-it", "integration-tests/execution")
+includeAt("pickleflow-standalone-it", "integration-tests/standalone")
+includeAt("pickleflow-spring-boot-it", "integration-tests/spring-boot")
