@@ -1,0 +1,507 @@
+package io.pickleflow.processor;
+
+import com.palantir.javapoet.ClassName;
+import com.palantir.javapoet.CodeBlock;
+import com.palantir.javapoet.JavaFile;
+import io.avaje.spi.ServiceProvider;
+import io.pickleflow.gherkin.jvm.ClasspathDialects;
+import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.GherkinException;
+import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.pickleflow.gherkin.model.tag.MetaTagViolation;
+import io.pickleflow.gherkin.model.tag.TagAttribute;
+import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.tag.TagValues;
+import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
+import io.pickleflow.gherkin.parser.GherkinParser;
+import io.pickleflow.gherkin.syntax.Diagnostic;
+import io.pickleflow.gherkin.syntax.GherkinLanguage;
+import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
+import io.pickleflow.gherkin.syntax.Problem;
+import io.pickleflow.gherkin.syntax.SyntaxTree;
+import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
+import io.pickleflow.platform.api.AroundDefinition;
+import io.pickleflow.platform.api.ExecutableSpecification;
+import io.pickleflow.platform.api.Execution;
+import io.pickleflow.platform.api.GlueFilter;
+import io.pickleflow.platform.api.Middleware;
+import io.pickleflow.platform.api.ParameterTypeDefinition;
+import io.pickleflow.platform.api.StepAction;
+import io.pickleflow.platform.api.StepDefinition;
+import io.pickleflow.platform.api.TagDefinition;
+import io.pickleflow.processor.FeatureFiles.FeatureFile;
+import io.pickleflow.processor.GlueReader.GlueStep;
+import io.pickleflow.processor.api.GlueSource;
+import io.pickleflow.runtime.binding.FeaturePaths;
+import io.pickleflow.runtime.binding.TreeBuilder;
+import org.jspecify.annotations.Nullable;
+
+import javax.annotation.processing.AbstractProcessor;
+import javax.annotation.processing.Messager;
+import javax.annotation.processing.Processor;
+import javax.annotation.processing.RoundEnvironment;
+import javax.lang.model.SourceVersion;
+import javax.lang.model.element.TypeElement;
+import javax.lang.model.util.ElementFilter;
+import javax.tools.Diagnostic.Kind;
+import javax.tools.FileObject;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardLocation;
+import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.UncheckedIOException;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.ServiceLoader;
+import java.util.Set;
+import java.util.function.Function;
+
+/**
+ * Generates the {@link ExecutableSpecification} of a compilation holding features, listed for
+ * {@link java.util.ServiceLoader}: where its features are, and the glue they bind to through a bridge per glue class:
+ * the glue of its sources, and that earlier compilations list in their {@link Index indexes} as far as its
+ * {@code @Glue} visibility reaches (library glue in any project, project glue in its own, package glue in its package).
+ * Every compilation writes the bridges of its own glue and an index of it, features or not, so that later ones bind to
+ * it. The runtime reads the features when a run starts, as they are then, and builds their tree from the glue, so a
+ * feature edited or added since compiling runs as it is.
+ *
+ * <p>Tags give the tree its constraints ({@code @SharedResource}, {@code @Group}) and policies ({@code @PolicyBy},
+ * constructed with a generated implementation of the tag's annotation); {@code @Around} methods wrap the lifetimes of
+ * their scope, run arounds the run; {@code @Observer} methods observe the run's events.</p>
+ *
+ * <p>Features are found where the {@value FeatureFiles#OPTION} option says, separated by commas: {@code classpath:x}
+ * for {@code x} under the class output, a {@code file:} URI or a path for a directory (a relative path counts from
+ * the working directory), or another URI a {@link io.pickleflow.processor.api.FeatureSource} reads, whose features run
+ * as read when compiling. Without the option, they are found where the build tool keeps them: under Gradle, in the
+ * source set's resources ({@code src/test/resources} for {@code build/classes/java/test}); otherwise in the class
+ * output, where Maven copies resources before compiling.</p>
+ *
+ * <p>Each feature file is checked as editors check it, with the step definitions its package sees and the dialects its
+ * {@code # language:} headers name from the class path's dialect jars (English is built in): its errors (including
+ * missing required {@code @Meta} tags) are compilation errors; its warnings, such as a step no definition matches, are
+ * compilation warnings. Then it is bound as the runtime will bind it: a step matching more than one definition, a step
+ * lacking the table or DocString its definition takes, or a constraint read from a placeholder is a compilation error.
+ * Features a {@code FeatureSource} reads have no text: their tags are checked on the model, and their unmatched steps
+ * warned of.</p>
+ *
+ * <p>The glue is read in the first round of annotation processing: glue another processor generates later is warned
+ * of, not bound, since the specification binds the glue of all features at once.</p>
+ */
+@ServiceProvider(Processor.class)
+public final class PickleFlowProcessor extends AbstractProcessor {
+
+    private static final String SERVICES = "META-INF/services/" + ExecutableSpecification.class.getName();
+
+    /**
+     * The option naming the project being compiled, which sees the {@code PROJECT} and {@code PACKAGE} glue of its
+     * earlier compilations; by default, the build directory holding the class output.
+     */
+    static final String PROJECT_OPTION = "pickleflow.project";
+
+    private boolean done;
+
+    /** Creates a new processor instance for {@link java.util.ServiceLoader}. */
+    public PickleFlowProcessor() {}
+
+    @Override
+    public Set<String> getSupportedAnnotationTypes() {
+        return Set.of("*");
+    }
+
+    @Override
+    public Set<String> getSupportedOptions() {
+        return Set.of(FeatureFiles.OPTION, PROJECT_OPTION);
+    }
+
+    @Override
+    public SourceVersion getSupportedSourceVersion() {
+        return SourceVersion.latestSupported();
+    }
+
+    @Override
+    public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
+        if (round.processingOver()) {
+            return false;
+        }
+        if (done) {
+            warnOfLaterGlue(round);
+            return false;
+        }
+        done = true;
+        Messager messager = processingEnv.getMessager();
+        try {
+            generate(round, messager);
+        } catch (UncheckedIOException e) {
+            messager.printMessage(Kind.ERROR, "PickleFlow: " + e.getMessage());
+        } catch (RuntimeException e) {
+            // a defect of PickleFlow's: fail the compilation with what happened, not the compiler with a stack trace
+            messager.printMessage(Kind.ERROR, "PickleFlow failed: " + e + stackTop(e));
+        }
+        return false;
+    }
+
+    /**
+     * Warns of glue another annotation processor generated in a round after the first, which PickleFlow read the glue
+     * in: the specifications bind the glue of all features at once, so they cannot wait for more.
+     */
+    private void warnOfLaterGlue(RoundEnvironment round) {
+        GlueReader reader = new GlueReader(processingEnv.getElementUtils(), processingEnv.getTypeUtils(),
+                processingEnv.getMessager(), glueSources());
+        for (TypeElement type : ElementFilter.typesIn(round.getRootElements())) {
+            if (reader.declaresGlue(type)) {
+                processingEnv.getMessager().printMessage(Kind.WARNING, "PickleFlow: " + type.getQualifiedName()
+                        + " is glue another annotation processor generated after PickleFlow read the glue, in the "
+                        + "first round of annotation processing; its methods bind no step", type);
+            } else if (reader.declaresTag(type)) {
+                processingEnv.getMessager().printMessage(Kind.WARNING, "PickleFlow: " + type.getQualifiedName()
+                        + " is a @Meta tag another annotation processor generated after PickleFlow read the glue, "
+                        + "in the first round of annotation processing; it is not bound or indexed", type);
+            }
+        }
+    }
+
+    private void generate(RoundEnvironment round, Messager messager) {
+        GlueReader reader = new GlueReader(processingEnv.getElementUtils(), processingEnv.getTypeUtils(), messager,
+                glueSources());
+        FeatureFiles featureFiles = new FeatureFiles(processingEnv.getFiler(), messager);
+        String project = Index.project(processingEnv.getOptions().get(PROJECT_OPTION), featureFiles.classOutput());
+        GlueReader.Glue glue = reader.read(round, Index.read(processingEnv.getElementUtils()), project);
+        if (reader.failed()) {
+            return;
+        }
+        // every glue class of the sources gets its bridge, so that later compilations bind to it as library glue
+        writeBridges(glue);
+        if (!glue.localGlue().isEmpty() || !glue.localTags().isEmpty()) {
+            write(Index.write(project, glue.localGlue(), glue.localTags()));
+        }
+        TagImplementations implementations = new TagImplementations(processingEnv.getTypeUtils(),
+                tagTypes(glue));
+        List<SpecificationWriter.Tag> tags = tags(glue, messager);
+        for (SpecificationWriter.Tag tag : tags) {
+            if (tag.policy() != null && glue.localTags().contains(tag.annotation())) {
+                // a compilation's own policy tags are implemented there, for the compilations after it
+                implementations.instance(tag.annotation(), CodeBlock.of("values"));
+            }
+        }
+        Path classOutput = featureFiles.classOutput();
+        FeatureFiles.Found found = featureFiles.find(processingEnv.getOptions().get(FeatureFiles.OPTION));
+        List<FeatureFile> files = found.files();
+        if (!files.isEmpty() && check(files, glue, tags, messager)) {
+            ClassName name = SpecificationWriter.name(project, classOutput, found.locations());
+            write(SpecificationWriter.write(name, project, found.locations(), glue, tags, implementations));
+            services(SERVICES, Set.of(name.canonicalName()));
+        }
+        for (TypeElement annotation : implementations.needed()) {
+            if (glue.localTags().contains(annotation)
+                    || !compiledElsewhere(TagImplementations.implementationName(annotation), classOutput)) {
+                write(implementations.write(annotation));
+            }
+        }
+    }
+
+    /**
+     * Checks every feature file as editors check it, then binds it as the runtime will: what would not run is a
+     * compilation error, a step only narrowed definitions match a warning.
+     *
+     * @return whether no file has an error, so that the specification is written
+     */
+    private boolean check(List<FeatureFile> files, GlueReader.Glue glue, List<SpecificationWriter.Tag> tags,
+                          Messager messager) {
+        boolean clean = true;
+        List<GlueStep> steps = glue.steps();
+        Set<String> codes = new LinkedHashSet<>();
+        for (FeatureFile file : files) {
+            if (file.text() != null) {
+                codes.addAll(GherkinSyntaxParser.languages(file.text()));
+            }
+        }
+        GherkinDialects dialects = dialects(codes, messager);
+        TreeBuilder builder = new TreeBuilder(validationSteps(steps), parameterTypes(glue), validationArounds(glue),
+                validationTags(tags));
+        Map<String, GherkinLanguage> languages = new HashMap<>();
+        for (FeatureFile file : files) {
+            String featurePackage = FeaturePaths.packageOf(file.path());
+            // PACKAGE glue reaches the features of its package only: each package has the steps it sees
+            List<GlueStep> reaching = steps.stream().filter(step -> step.reach().reaches(featurePackage)).toList();
+            GherkinLanguage language = languages.computeIfAbsent(featurePackage,
+                    pkg -> language(glue, pkg, reaching, dialects));
+            // the editor applies no @Where: when a step is narrowed, which definition runs is decided per scenario
+            boolean narrowed = reaching.stream().anyMatch(step -> !step.filter().equals(GlueFilter.NONE));
+            List<Feature> features;
+            if (file.text() != null) {
+                SyntaxTree tree = language.parse(file.text());
+                if (!check(file.path(), tree, language, narrowed, messager)) {
+                    clean = false;
+                    continue;
+                }
+                try {
+                    // the features of the very parse the diagnostics were reported on
+                    features = GherkinParser.features(tree, file.uri());
+                } catch (GherkinException e) {
+                    messager.printMessage(Kind.ERROR, "PickleFlow: " + file.path() + ": " + e.getMessage());
+                    clean = false;
+                    continue;
+                }
+            } else {
+                // a FeatureSource gives no text to check as editors do: its tags are checked on the model, and the
+                // builder warns of the steps no definition matches
+                features = file.features();
+                if (!checkTags(file.path(), features, glue, language, messager)) {
+                    clean = false;
+                    continue;
+                }
+            }
+            TreeBuilder.Built built = builder.build(file.path(), file.uri(), features, file.text() != null);
+            for (String error : built.errors()) {
+                messager.printMessage(Kind.ERROR, "PickleFlow: " + error);
+                clean = false;
+            }
+            for (String warning : built.warnings()) {
+                messager.printMessage(Kind.WARNING, "PickleFlow: " + warning);
+            }
+        }
+        return clean;
+    }
+
+    /** English and the dialects of {@code codes} the class path's dialect jars hold. */
+    private GherkinDialects dialects(Set<String> codes, Messager messager) {
+        ClasspathDialects.Found found = ClasspathDialects.find(codes, path -> {
+            try {
+                return processingEnv.getFiler().getResource(StandardLocation.CLASS_PATH, "", path).openInputStream();
+            } catch (IOException | IllegalArgumentException e) {
+                return null; // no such file on the class path
+            }
+        });
+        for (String problem : found.problems()) {
+            messager.printMessage(Kind.WARNING, "PickleFlow: a dialect file cannot be read: " + problem);
+        }
+        return found.dialects();
+    }
+
+    /** All {@code @Meta} tag types known to the compilation, with any constraints or policy they declare. */
+    private List<SpecificationWriter.Tag> tags(GlueReader.Glue glue, Messager messager) {
+        TagConstraints constraints = new TagConstraints(processingEnv.getElementUtils());
+        List<SpecificationWriter.Tag> tags = new ArrayList<>();
+        for (GlueReader.TagDeclaration declaration : glue.tags()) {
+            TagDefinition.Resource resource = constraints.resource(declaration.element());
+            TagDefinition.Pool pool;
+            try {
+                pool = constraints.pool(declaration.element());
+            } catch (IllegalArgumentException e) {
+                if (glue.localTags().contains(declaration.element())) {
+                    messager.printMessage(Kind.ERROR, "PickleFlow: " + e.getMessage(), declaration.element());
+                }
+                continue;
+            }
+            tags.add(new SpecificationWriter.Tag(declaration.type(), declaration.element(), resource, pool,
+                    declaration.policy()));
+        }
+        return tags;
+    }
+
+    /** The tag type of each annotation type the glue's tag types hold, theirs and their nested ones. */
+    private Function<TypeElement, @Nullable TagType> tagTypes(GlueReader.Glue glue) {
+        Map<String, TagType> byId = new HashMap<>();
+        for (GlueReader.TagDeclaration declaration : glue.tags()) {
+            collectTagTypes(declaration.type(), byId);
+        }
+        return annotation -> byId.get(processingEnv.getElementUtils().getBinaryName(annotation).toString());
+    }
+
+    private static void collectTagTypes(TagType type, Map<String, TagType> byId) {
+        if (byId.putIfAbsent(type.id(), type) == null) {
+            for (TagAttribute attribute : type.attributes()) {
+                TagType nested = attribute.type().nested();
+                if (nested != null) {
+                    collectTagTypes(nested, byId);
+                }
+            }
+        }
+    }
+
+    // What the runtime binds, for the checks: actions that never run
+
+    private static final StepAction NO_STEP = (lifetime, values, argument) -> { };
+    private static final Middleware NO_MIDDLEWARE = Execution::proceed;
+
+    private static List<StepDefinition> validationSteps(List<GlueStep> steps) {
+        return steps.stream()
+                .map(step -> new StepDefinition(step.stepType(), step.filter(),
+                        SpecificationWriter.featurePackage(step.reach()), SpecificationWriter.docStringTypes(step),
+                        NO_STEP, List.of()))
+                .toList();
+    }
+
+    private static List<ParameterTypeDefinition> parameterTypes(GlueReader.Glue glue) {
+        List<ParameterTypeDefinition> definitions = new ArrayList<>();
+        for (GlueReader.Converter converter : glue.converters()) {
+            if (converter.kind() == GlueReader.ConverterKind.PARAMETER_TYPE && converter.parameterType() != null) {
+                definitions.add(new ParameterTypeDefinition(converter.parameterType(),
+                        SpecificationWriter.featurePackage(converter.reach())));
+            }
+        }
+        return definitions;
+    }
+
+    private static List<AroundDefinition> validationArounds(GlueReader.Glue glue) {
+        return glue.arounds().stream()
+                .map(around -> new AroundDefinition(around.scope(), around.order(), around.filter(),
+                        SpecificationWriter.featurePackage(around.reach()), NO_MIDDLEWARE, List.of()))
+                .toList();
+    }
+
+    /** The tags, their policies only reading a tag's values as the generated ones will. */
+    private static List<TagDefinition> validationTags(List<SpecificationWriter.Tag> tags) {
+        return tags.stream()
+                .map(tag -> new TagDefinition(tag.type(), tag.resource(), tag.pool(), tag.policy() == null ? null
+                        : new TagDefinition.Policy(tag.policy().order(), written -> {
+                            TagValues.values(tag.type(), written);
+                            return NO_MIDDLEWARE;
+                        })))
+                .toList();
+    }
+
+    /**
+     * Whether {@code name} is on the class path, compiled by another compilation, such as a library's or the main code
+     * of these tests: its class is then that one, not written again. A class in this compilation's own output is an
+     * earlier build's, written again.
+     */
+    private boolean compiledElsewhere(ClassName name, @Nullable Path classOutput) {
+        TypeElement existing = processingEnv.getElementUtils().getTypeElement(name.canonicalName());
+        if (existing == null || classOutput == null) {
+            return false;
+        }
+        JavaFileObject file = processingEnv.getElementUtils().getFileObjectOf(existing);
+        if (file == null || !"file".equals(file.toUri().getScheme())) {
+            return file != null;
+        }
+        return !Path.of(file.toUri()).toAbsolutePath().normalize().startsWith(classOutput.toAbsolutePath().normalize());
+    }
+
+    private static List<GlueSource> glueSources() {
+        return ServiceLoader.load(GlueSource.class, PickleFlowProcessor.class.getClassLoader())
+                .stream()
+                .map(ServiceLoader.Provider::get)
+                .toList();
+    }
+
+    private static String stackTop(Throwable e) {
+        StackTraceElement[] trace = e.getStackTrace();
+        return trace.length == 0 ? "" : " at " + trace[0];
+    }
+
+    /** The language of the features a package holds: the glue reaching it, every tag type, and the dialects. */
+    private static GherkinLanguage language(GlueReader.Glue glue, String featurePackage, List<GlueStep> steps,
+                                            GherkinDialects dialects) {
+        return GherkinLanguage.builder()
+                .vocabulary(GherkinVocabulary.builder()
+                        .dialects(dialects)
+                        // TreeBuilder checks @Where / @Meta filters per scenario and reports its own diagnostics
+                        .stepTypes(steps.stream().map(step -> step.stepType().withWhere("")).toList())
+                        .tagTypes(glue.tags().stream().map(GlueReader.TagDeclaration::type).toList())
+                        .replaceParameterTypes(glue.parameterTypes(featurePackage))
+                        .docStringTypes(glue.docStringTypes(featurePackage))
+                        .build())
+                .build();
+    }
+
+    /** Writes the bridge of every glue class of the sources. */
+    private void writeBridges(GlueReader.Glue glue) {
+        List<GlueStep> steps = glue.steps();
+        Map<TypeElement, List<GlueStep>> stepsByOwner = new HashMap<>();
+        for (GlueStep step : steps) {
+            stepsByOwner.computeIfAbsent(step.owner(), owner -> new ArrayList<>()).add(step);
+        }
+        Map<TypeElement, List<GlueReader.Converter>> convertersByOwner = new HashMap<>();
+        for (GlueReader.Converter converter : glue.converters()) {
+            convertersByOwner.computeIfAbsent(converter.owner(), owner -> new ArrayList<>()).add(converter);
+        }
+        Map<TypeElement, List<GlueReader.GlueAround>> aroundsByOwner = new HashMap<>();
+        for (GlueReader.GlueAround around : glue.arounds()) {
+            aroundsByOwner.computeIfAbsent(around.owner(), owner -> new ArrayList<>()).add(around);
+        }
+        Map<TypeElement, List<GlueReader.GlueObserver>> observersByOwner = new HashMap<>();
+        for (GlueReader.GlueObserver observer : glue.observers()) {
+            observersByOwner.computeIfAbsent(observer.owner(), owner -> new ArrayList<>()).add(observer);
+        }
+        BridgeWriter bridgeWriter = new BridgeWriter(processingEnv.getTypeUtils());
+        for (TypeElement owner : glue.localGlue()) {
+            write(bridgeWriter.write(owner, stepsByOwner.getOrDefault(owner, List.of()),
+                    convertersByOwner.getOrDefault(owner, List.of()), aroundsByOwner.getOrDefault(owner, List.of()),
+                    observersByOwner.getOrDefault(owner, List.of())));
+        }
+    }
+
+    /**
+     * Reports what is wrong in a feature file, as editors would, except when steps are narrowed whether a step matches
+     * more than one definition (which {@link TreeBuilder} decides per scenario).
+     *
+     * @return whether the file has no error
+     */
+    private static boolean check(String path, SyntaxTree tree, GherkinLanguage language, boolean narrowed,
+                                 Messager messager) {
+        boolean clean = true;
+        for (Diagnostic diagnostic : language.diagnostics(tree)) {
+            if (narrowed && diagnostic.problem() == Problem.STEP_AMBIGUOUS) {
+                continue;
+            }
+            boolean error = diagnostic.severity() == Diagnostic.Severity.ERROR;
+            clean &= !error;
+            messager.printMessage(error ? Kind.ERROR : Kind.WARNING, "PickleFlow: " + path + ":"
+                    + tree.line(diagnostic.offset()) + ":" + tree.column(diagnostic.offset()) + ": "
+                    + diagnostic.message() + " [" + diagnostic.problem() + "]");
+        }
+        return clean;
+    }
+
+    /**
+     * Reports what is wrong with the tags of features read from a model, as {@link #check} does for a file's text.
+     *
+     * @return whether they have no error
+     */
+    private static boolean checkTags(String path, List<Feature> features, GlueReader.Glue glue,
+                                     GherkinLanguage language, Messager messager) {
+        MetaTagValidator validator = MetaTagValidator.of(glue.tags().stream()
+                        .map(GlueReader.TagDeclaration::type)
+                        .toList())
+                .valueSyntax(language.valueSyntax());
+        boolean clean = true;
+        for (MetaTagViolation violation : validator.validate(features)) {
+            boolean error = violation.kind() != MetaTagViolation.Kind.DEPRECATED;
+            clean &= !error;
+            messager.printMessage(error ? Kind.ERROR : Kind.WARNING, "PickleFlow: " + path + ":" + violation.line()
+                    + (violation.column() > 0 ? ":" + violation.column() : "") + ": @" + violation.tag() + ": "
+                    + violation.message() + " [" + violation.kind() + "]");
+        }
+        return clean;
+    }
+
+    private void write(JavaFile file) {
+        try {
+            file.writeTo(processingEnv.getFiler());
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot write " + file.packageName() + "." + file.typeSpec().name(), e);
+        }
+    }
+
+    private void services(String resource, Set<String> classes) {
+        try {
+            FileObject services = processingEnv.getFiler().createResource(StandardLocation.CLASS_OUTPUT, "",
+                    resource);
+            try (Writer writer = new OutputStreamWriter(services.openOutputStream(), StandardCharsets.UTF_8)) {
+                for (String name : classes) {
+                    writer.write(name);
+                    writer.write('\n');
+                }
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot write " + resource, e);
+        }
+    }
+}

@@ -1,0 +1,492 @@
+package io.pickleflow.processor.cucumber;
+
+import io.pickleflow.platform.api.Event;
+import io.pickleflow.platform.api.Result;
+import io.pickleflow.platform.api.Status;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.tools.Diagnostic;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class CucumberProcessorTest {
+
+    @TempDir
+    Path temp;
+
+    @Test
+    void runsEnglishAndLocalizedStepAnnotationsWithExpressionsRegexAndRepeats() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .feature("features/cukes.feature", """
+                        Feature: Cukes
+                          Scenario: Eat cukes
+                            Given I have 5 cukes
+                            And I say "hello"
+                            When I eat 2 cukes
+                            But I do not drop any
+                            Then I have 3 cukes left
+                        """)
+                .feature("features/pt.feature", """
+                        # language: pt
+                        Funcionalidade: Frutas
+                          Cenario: Contar
+                            Dado que tenho 4 mangas
+                            Entao restam 4 mangas
+                        """)
+                .source("cukes.StepDefs", """
+                        package cukes;
+
+                        import io.cucumber.java.en.And;
+                        import io.cucumber.java.en.But;
+                        import io.cucumber.java.en.Given;
+                        import io.cucumber.java.en.Then;
+                        import io.cucumber.java.en.When;
+                        import io.cucumber.java.pt.Dado;
+                        import io.cucumber.java.pt.Entao;
+
+                        import java.util.ArrayList;
+                        import java.util.List;
+
+                        public class StepDefs {
+                            public static final List<String> LOG = new ArrayList<>();
+                            private int count;
+
+                            @Given("I have {int} cukes")
+                            public void have(int n) {
+                                count = n;
+                                LOG.add("given:" + n);
+                            }
+
+                            @And("I say {string}")
+                            public void say(String word) {
+                                LOG.add("say:" + word);
+                            }
+
+                            @When("^I eat (\\\\d+) cukes$")
+                            public void eat(int n) {
+                                count -= n;
+                                LOG.add("eat:" + n);
+                            }
+
+                            @But("I do not drop any")
+                            @But("I keep them safe")
+                            public void keepSafe() {
+                                LOG.add("safe");
+                            }
+
+                            @Then("I have {int} cukes left")
+                            public void left(int expected) {
+                                if (count != expected) {
+                                    throw new AssertionError("expected " + expected + " got " + count);
+                                }
+                                LOG.add("left:" + expected);
+                            }
+
+                            @Dado("que tenho {int} mangas")
+                            public void tenho(int n) {
+                                count = n;
+                                LOG.add("pt-given:" + n);
+                            }
+
+                            @Entao("restam {int} mangas")
+                            public void restam(int expected) {
+                                if (count != expected) {
+                                    throw new AssertionError("expected " + expected + " got " + count);
+                                }
+                                LOG.add("pt-then:" + expected);
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.success()).isTrue();
+
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+
+        Class<?> stepDefs = compilation.loader().loadClass("cukes.StepDefs");
+        @SuppressWarnings("unchecked")
+        List<String> log = (List<String>) stepDefs.getField("LOG").get(null);
+        assertThat(log).containsExactly(
+                "given:5", "say:hello", "eat:2", "safe", "left:3",
+                "pt-given:4", "pt-then:4");
+    }
+
+    @Test
+    void runsLifecycleHooksWithOrderTagsScenarioAndRunScope() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .feature("features/hooks.feature", """
+                        Feature: Hooks
+                          @smoke
+                          Scenario: Passing smoke
+                            Given step "ok"
+
+                          @smoke @wip
+                          Scenario: Excluded wip
+                            Given step "wip"
+
+                          @smoke @boom
+                          Scenario: Failing smoke
+                            Given step "fail"
+                        """)
+                .source("hooks.HookDefs", """
+                        package hooks;
+
+                        import io.cucumber.java.After;
+                        import io.cucumber.java.AfterAll;
+                        import io.cucumber.java.Before;
+                        import io.cucumber.java.BeforeAll;
+                        import io.cucumber.java.Scenario;
+                        import io.cucumber.java.en.Given;
+
+                        import java.util.ArrayList;
+                        import java.util.List;
+
+                        public class HookDefs {
+                            public static final List<String> LOG = new ArrayList<>();
+
+                            @BeforeAll(order = 1)
+                            public static void beforeAll() {
+                                LOG.add("beforeAll");
+                            }
+
+                            @AfterAll(order = 1)
+                            public static void afterAll() {
+                                LOG.add("afterAll");
+                            }
+
+                            @Before(value = "@smoke and not @wip", order = 1)
+                            public void beforeFirst(Scenario scenario) {
+                                LOG.add("before1:" + scenario.getName() + ":" + scenario.getSourceTagNames());
+                            }
+
+                            @Before(value = "@smoke and not @wip", order = 2)
+                            public void beforeSecond() {
+                                LOG.add("before2");
+                            }
+
+                            @After(value = "@smoke and not @wip", order = 1)
+                            public void afterOuter(Scenario scenario) {
+                                LOG.add("after1:" + scenario.getName() + ":failed=" + scenario.isFailed()
+                                        + ":status=" + scenario.getStatus());
+                            }
+
+                            @After(value = "@smoke and not @wip", order = 2)
+                            public void afterInner() {
+                                LOG.add("after2");
+                            }
+
+                            @Given("step {string}")
+                            public void step(String mode) {
+                                LOG.add("step:" + mode);
+                                if ("fail".equals(mode)) {
+                                    throw new IllegalStateException("boom");
+                                }
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.success()).isTrue();
+
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+
+        Class<?> hookDefs = compilation.loader().loadClass("hooks.HookDefs");
+        @SuppressWarnings("unchecked")
+        List<String> log = (List<String>) hookDefs.getField("LOG").get(null);
+        assertThat(log).containsExactly(
+                "beforeAll",
+                "before1:Passing smoke:[@smoke]",
+                "before2",
+                "step:ok",
+                "after2",
+                "after1:Passing smoke:failed=false:status=PASSED",
+                "step:wip",
+                "before1:Failing smoke:[@smoke, @boom]",
+                "before2",
+                "step:fail",
+                "after2",
+                "after1:Failing smoke:failed=true:status=FAILED",
+                "afterAll");
+    }
+
+    @Test
+    void convertsParameterTypesDataTablesDocStringsAndTransposedTables() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .feature("features/convert.feature", """
+                        Feature: Converters
+                          Scenario: All converters
+                            Given the color is red and the shade is blue
+                            And a catalog table:
+                              | name | count |
+                              | pen  | 3     |
+                              | book | 7     |
+                            And authors by entry:
+                              | name  |
+                              | Alice |
+                              | Bob   |
+                            And numbers by row:
+                              | 10 |
+                              | 20 |
+                            And a payload:
+                              \"\"\"json
+                              {"ok":true}
+                              \"\"\"
+                            And a transposed key-value table:
+                              | a | b |
+                              | 1 | 2 |
+                        """)
+                .source("convert.ConverterDefs", """
+                        package convert;
+
+                        import io.cucumber.datatable.DataTable;
+                        import io.cucumber.java.DataTableType;
+                        import io.cucumber.java.DocStringType;
+                        import io.cucumber.java.ParameterType;
+                        import io.cucumber.java.Transpose;
+                        import io.cucumber.java.en.Given;
+
+                        import java.util.ArrayList;
+                        import java.util.List;
+                        import java.util.Map;
+
+                        public class ConverterDefs {
+                            public static final List<String> LOG = new ArrayList<>();
+
+                            public record Color(String name) {}
+                            public record Catalog(int totalRows) {}
+                            public record Author(String name) {}
+                            public record JsonBody(String raw) {}
+
+                            @ParameterType("red|green|blue")
+                            public Color color(String value) {
+                                return new Color(value);
+                            }
+
+                            @ParameterType(name = "shade", value = "red|green|blue")
+                            public String shadeType(String value) {
+                                return value.toUpperCase();
+                            }
+
+                            @DataTableType
+                            public Catalog toCatalog(DataTable table) {
+                                return new Catalog(table.height());
+                            }
+
+                            @DataTableType
+                            public Author toAuthor(Map<String, String> entry) {
+                                return new Author(entry.get("name"));
+                            }
+
+                            @DataTableType
+                            public Integer toRowNumber(List<String> row) {
+                                return Integer.parseInt(row.get(0));
+                            }
+
+                            @DocStringType
+                            public JsonBody json(String body) {
+                                return new JsonBody(body.strip());
+                            }
+
+                            @Given("the color is {color} and the shade is {shade}")
+                            public void colors(Color color, String shade) {
+                                LOG.add("colors:" + color.name() + "," + shade);
+                            }
+
+                            @Given("a catalog table:")
+                            public void catalog(Catalog catalog) {
+                                LOG.add("catalog:" + catalog.totalRows());
+                            }
+
+                            @Given("authors by entry:")
+                            public void authors(List<Author> authors) {
+                                LOG.add("authors:" + authors.stream().map(Author::name).toList());
+                            }
+
+                            @Given("numbers by row:")
+                            public void numbers(List<Integer> numbers) {
+                                LOG.add("numbers:" + numbers);
+                            }
+
+                            @Given("a payload:")
+                            public void payload(JsonBody body) {
+                                LOG.add("json:" + body.raw());
+                            }
+
+                            @Given("a transposed key-value table:")
+                            public void transposed(@Transpose Catalog catalog) {
+                                LOG.add("transposed:" + catalog.totalRows());
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.success()).isTrue();
+
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+
+        Class<?> defs = compilation.loader().loadClass("convert.ConverterDefs");
+        @SuppressWarnings("unchecked")
+        List<String> log = (List<String>) defs.getField("LOG").get(null);
+        assertThat(log).containsExactly(
+                "colors:red,BLUE",
+                "catalog:3",
+                "authors:[Alice, Bob]",
+                "numbers:[10, 20]",
+                "json:{\"ok\":true}",
+                "transposed:2");
+    }
+
+    @Test
+    void passesCucumberDataTableAndDocStringDirectlyIncludingTranspose() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .feature("features/direct.feature", """
+                        Feature: Direct blocks
+                          Scenario: Direct table and docString
+                            Given a table:
+                              | k1 | k2 |
+                              | v1 | v2 |
+                            And a doc:
+                              \"\"\"yaml
+                              key: value
+                              \"\"\"
+                        """)
+                .source("direct.DirectDefs", """
+                        package direct;
+
+                        import io.cucumber.datatable.DataTable;
+                        import io.cucumber.docstring.DocString;
+                        import io.cucumber.java.Transpose;
+                        import io.cucumber.java.en.Given;
+
+                        import java.util.ArrayList;
+                        import java.util.List;
+
+                        public class DirectDefs {
+                            public static final List<String> LOG = new ArrayList<>();
+
+                            @Given("a table:")
+                            public void table(@Transpose DataTable table) {
+                                LOG.add("rows=" + table.asLists());
+                            }
+
+                            @Given("a doc:")
+                            public void doc(DocString doc) {
+                                LOG.add("doc=" + doc.getContentType() + ":" + doc.getContent().strip());
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.success()).isTrue();
+
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+
+        Class<?> defs = compilation.loader().loadClass("direct.DirectDefs");
+        @SuppressWarnings("unchecked")
+        List<String> log = (List<String>) defs.getField("LOG").get(null);
+        assertThat(log).containsExactly(
+                "rows=[[k1, v1], [k2, v2]]",
+                "doc=yaml:key: value");
+    }
+
+    @Test
+    void supportsMixedCucumberAndPickleFlowGlueInSameCompilation() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .feature("features/mixed.feature", """
+                        Feature: Mixed
+                          Scenario: Gradual migration
+                            Given cucumber setup with 10
+                            When pickleflow adds 5
+                            Then total is 15
+                        """)
+                .source("mixed.MixedDefs", """
+                        package mixed;
+
+                        import io.cucumber.java.en.Given;
+                        import io.cucumber.java.en.Then;
+                        import io.pickleflow.glue.annotation.api.When;
+
+                        public class MixedDefs {
+                            private int total;
+
+                            @Given("cucumber setup with {int}")
+                            public void setup(int value) {
+                                total = value;
+                            }
+
+                            @When("pickleflow adds {int}")
+                            public void add(int delta) {
+                                total += delta;
+                            }
+
+                            @Then("total is {int}")
+                            public void verify(int expected) {
+                                if (total != expected) {
+                                    throw new AssertionError("expected " + expected + " got " + total);
+                                }
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.success()).isTrue();
+
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+    }
+
+    @Test
+    void reportsDiagnosticsForInvalidCucumberHooksAndConverters() {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .source("invalid.BadGlue", """
+                        package invalid;
+
+                        import io.cucumber.java.Before;
+                        import io.cucumber.java.BeforeAll;
+                        import io.cucumber.java.DataTableType;
+
+                        public class BadGlue {
+
+                            @BeforeAll
+                            public void nonStaticBeforeAll() {}
+
+                            @BeforeAll
+                            public static void beforeAllWithParam(String bad) {}
+
+                            @Before
+                            public void badBeforeParam(String bad) {}
+
+                            @DataTableType
+                            public String badTableParam(Integer bad) {
+                                return "";
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR))
+                .anyMatch(msg -> msg.contains("@BeforeAll method must be static"))
+                .anyMatch(msg -> msg.contains("@BeforeAll takes no parameters"))
+                .anyMatch(msg -> msg.contains("@Before takes no parameters or a single io.cucumber.java.Scenario"))
+                .anyMatch(msg -> msg.contains("unsupported @DataTableType parameter type"));
+    }
+}

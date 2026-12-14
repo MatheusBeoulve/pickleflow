@@ -29,9 +29,12 @@ dependencies {
     jacocoAggregation(project(":pickleflow-annotation-api"))
     jacocoAggregation(project(":pickleflow-platform-api"))
     jacocoAggregation(project(":pickleflow-glue-annotation-api"))
-    jacocoAggregation(project(":pickleflow-processor-api"))
     jacocoAggregation(project(":pickleflow-runtime"))
+
+    // Processor
+    jacocoAggregation(project(":pickleflow-processor-api"))
     jacocoAggregation(project(":pickleflow-processor"))
+    jacocoAggregation(project(":pickleflow-processor-cucumber"))
 
     // Gherkin toolkit & dialects
     jacocoAggregation(project(":pickleflow-gherkin-model"))

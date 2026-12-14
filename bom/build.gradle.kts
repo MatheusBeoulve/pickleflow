@@ -13,9 +13,12 @@ dependencies {
         api(project(":pickleflow-annotation-api"))
         api(project(":pickleflow-platform-api"))
         api(project(":pickleflow-glue-annotation-api"))
-        api(project(":pickleflow-processor-api"))
         api(project(":pickleflow-runtime"))
+
+        // Processor
+        api(project(":pickleflow-processor-api"))
         api(project(":pickleflow-processor"))
+        api(project(":pickleflow-processor-cucumber"))
 
         // Gherkin toolkit & dialects
         api(project(":pickleflow-gherkin-model"))

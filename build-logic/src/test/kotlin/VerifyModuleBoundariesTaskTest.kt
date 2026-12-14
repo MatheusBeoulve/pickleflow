@@ -14,11 +14,13 @@ class VerifyModuleBoundariesTaskTest {
     fun `classifies module directories into expected architectural layers`() {
         assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("config/api"))
         assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("core/platform-api"))
+        assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("processor/api"))
         assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("gherkin/model"))
         assertEquals(VerifyModuleBoundariesTask.Layer.DOMAIN_IMPL, VerifyModuleBoundariesTask.classify("expression/cel"))
         assertEquals(VerifyModuleBoundariesTask.Layer.DOMAIN_IMPL, VerifyModuleBoundariesTask.classify("reporting/console"))
         assertEquals(VerifyModuleBoundariesTask.Layer.CORE_IMPL, VerifyModuleBoundariesTask.classify("core/runtime"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.CORE_IMPL, VerifyModuleBoundariesTask.classify("core/processor"))
+        assertEquals(VerifyModuleBoundariesTask.Layer.PROCESSOR, VerifyModuleBoundariesTask.classify("processor/core"))
+        assertEquals(VerifyModuleBoundariesTask.Layer.PROCESSOR, VerifyModuleBoundariesTask.classify("processor/cucumber"))
         assertEquals(VerifyModuleBoundariesTask.Layer.RUNNER, VerifyModuleBoundariesTask.classify("runners/core"))
         assertEquals(VerifyModuleBoundariesTask.Layer.STARTER, VerifyModuleBoundariesTask.classify("starters/standalone"))
         assertEquals(VerifyModuleBoundariesTask.Layer.OTHER, VerifyModuleBoundariesTask.classify("gherkin/wasm-integration-test"))
@@ -112,16 +114,44 @@ class VerifyModuleBoundariesTaskTest {
         assertTrue(domainEx.message!!.contains("config/spring"))
         assertTrue(domainEx.message!!.contains("starters/standalone"))
 
-        // Core impl cannot depend on concrete domain impls or runners
+        // Core impl cannot depend on concrete domain impls, processors, or runners
         val badCore = createTask(
             tempDir,
             ":pickleflow-runtime",
             "core/runtime",
-            mainProjectDeps = mapOf("implementation" to listOf("expression/cel", "runners/core"))
+            mainProjectDeps = mapOf("implementation" to listOf("expression/cel", "processor/core", "runners/core"))
         )
         val coreEx = assertThrows(GradleException::class.java) { badCore.verify() }
         assertTrue(coreEx.message!!.contains("expression/cel"))
+        assertTrue(coreEx.message!!.contains("processor/core"))
         assertTrue(coreEx.message!!.contains("runners/core"))
+
+        // Valid processors
+        createTask(
+            tempDir,
+            ":pickleflow-processor",
+            "processor/core",
+            mainProjectDeps = mapOf("implementation" to listOf("processor/api", "core/runtime", "gherkin/core"))
+        ).verify()
+        createTask(
+            tempDir,
+            ":pickleflow-processor-cucumber",
+            "processor/cucumber",
+            mainProjectDeps = mapOf("implementation" to listOf("processor/api", "processor/core"))
+        ).verify()
+
+        // Processor cannot depend on unrelated domain impls, runners, or starters
+        val badProcessor = createTask(
+            tempDir,
+            ":pickleflow-processor",
+            "processor/core",
+            mainProjectDeps = mapOf("implementation" to listOf("reporting/console", "runners/core")),
+            testProjectDeps = mapOf("testImplementation" to listOf("starters/standalone"))
+        )
+        val processorEx = assertThrows(GradleException::class.java) { badProcessor.verify() }
+        assertTrue(processorEx.message!!.contains("reporting/console"))
+        assertTrue(processorEx.message!!.contains("runners/core"))
+        assertTrue(processorEx.message!!.contains("starters/standalone"))
 
         // Runner cannot depend on concrete domain impls or starters
         val badRunner = createTask(

@@ -21,6 +21,7 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
         API,
         DOMAIN_IMPL,
         CORE_IMPL,
+        PROCESSOR,
         RUNNER,
         STARTER,
         OTHER
@@ -59,6 +60,7 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
             Layer.API -> verifyApi(dir, violations)
             Layer.DOMAIN_IMPL -> verifyDomainImpl(dir, violations)
             Layer.CORE_IMPL -> verifyCoreImpl(violations)
+            Layer.PROCESSOR -> verifyProcessor(dir, violations)
             Layer.RUNNER -> verifyRunner(violations)
             Layer.STARTER -> verifyStarter(dir, violations)
             Layer.OTHER -> {}
@@ -139,6 +141,22 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
         }
     }
 
+    private fun verifyProcessor(dir: String, violations: MutableList<String>) {
+        mainProjectDeps.get().forEach { (config, targets) ->
+            targets.forEach { target ->
+                val targetLayer = classify(target)
+                val allowedGherkin = targetLayer == Layer.DOMAIN_IMPL && topLevelDomain(target) == "gherkin"
+                val allowedCoreOrProcessor = targetLayer == Layer.CORE_IMPL || targetLayer == Layer.PROCESSOR
+                if (targetLayer != Layer.API && !allowedGherkin && !allowedCoreOrProcessor) {
+                    violations.add(
+                        "Processor module may not depend on '$target' ($targetLayer) in '$config'"
+                    )
+                }
+            }
+        }
+        checkNoRunnerOrStarterTestDeps(dir, violations)
+    }
+
     private fun verifyRunner(violations: MutableList<String>) {
         mainProjectDeps.get().forEach { (config, targets) ->
             targets.forEach { target ->
@@ -195,13 +213,16 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
             if (normalized.endsWith("/api") || normalized.endsWith("-api") || normalized.endsWith("/model")) {
                 return Layer.API
             }
+            if (normalized.startsWith("processor/")) {
+                return Layer.PROCESSOR
+            }
             if (normalized.startsWith("runners/")) {
                 return Layer.RUNNER
             }
             if (normalized.startsWith("starters/")) {
                 return Layer.STARTER
             }
-            if (normalized == "core/runtime" || normalized == "core/processor") {
+            if (normalized == "core/runtime") {
                 return Layer.CORE_IMPL
             }
             val domain = topLevelDomain(normalized)

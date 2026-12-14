@@ -24,9 +24,12 @@ includeAt("pickleflow-bom", "bom")
 includeAt("pickleflow-annotation-api", "core/annotation-api")
 includeAt("pickleflow-platform-api", "core/platform-api")
 includeAt("pickleflow-glue-annotation-api", "core/glue-annotation-api")
-includeAt("pickleflow-processor-api", "core/processor-api")
 includeAt("pickleflow-runtime", "core/runtime")
-includeAt("pickleflow-processor", "core/processor")
+
+// Processor
+includeAt("pickleflow-processor-api", "processor/api")
+includeAt("pickleflow-processor", "processor/core")
+includeAt("pickleflow-processor-cucumber", "processor/cucumber")
 
 // Gherkin toolkit & dialects
 includeAt("pickleflow-gherkin-model", "gherkin/model")
