@@ -21,11 +21,13 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class RenameOutlineColumnIntention implements IntentionAction {
 
+    @SuppressWarnings("DialogTitleCapitalization") // Scenario Outline is a Gherkin keyword
     @Override
     public @IntentionName @NotNull String getText() {
         return ExtendedGherkinBundle.message("intention.rename.outline.column");
     }
 
+    @SuppressWarnings("DialogTitleCapitalization") // delegates to getText() whose Gherkin keyword is capitalized
     @Override
     public @NotNull @IntentionFamilyName String getFamilyName() {
         return getText();

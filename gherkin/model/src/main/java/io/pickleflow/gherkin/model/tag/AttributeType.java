@@ -68,7 +68,7 @@ public record AttributeType(Kind kind, boolean array, String name, List<String> 
         if (kind != Kind.ENUM && !constants.isEmpty()) {
             throw new IllegalArgumentException("only an enum has constants, not " + kind);
         }
-        if ((kind == Kind.TAG) != (nested != null)) {
+        if ((kind == Kind.TAG) == (nested == null)) {
             throw new IllegalArgumentException("a nested tag type is given exactly for TAG, not " + kind);
         }
     }

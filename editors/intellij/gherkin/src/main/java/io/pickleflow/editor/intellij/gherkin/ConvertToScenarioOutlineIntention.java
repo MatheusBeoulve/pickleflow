@@ -21,11 +21,13 @@ import java.util.Optional;
  */
 public final class ConvertToScenarioOutlineIntention implements IntentionAction {
 
+    @SuppressWarnings("DialogTitleCapitalization") // Scenario and Scenario Outline are Gherkin keywords
     @Override
     public @IntentionName @NotNull String getText() {
         return ExtendedGherkinBundle.message("intention.convert.to.outline");
     }
 
+    @SuppressWarnings("DialogTitleCapitalization") // delegates to getText() whose Gherkin keywords are capitalized
     @Override
     public @NotNull @IntentionFamilyName String getFamilyName() {
         return getText();

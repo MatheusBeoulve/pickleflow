@@ -183,9 +183,9 @@ public class PickleFlowFeatureHoverIntegrationTest extends LightJavaCodeInsightF
                       |<item>|
                       | book |
                     And the payload:
-                      \"\"\"json
+                      \"""json
                       {}
-                      \"\"\"
+                      \"""
                     Examples:
                       | item |
                       | a    |

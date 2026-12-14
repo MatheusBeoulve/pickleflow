@@ -78,7 +78,7 @@ public final class ExtendedGherkinConfigurable implements Configurable {
                 .addComponentFillVertically(new JPanel(), 0)
                 .getPanel();
         reset();
-        return panel;
+        return Objects.requireNonNull(panel);
     }
 
     @Override

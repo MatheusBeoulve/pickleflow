@@ -27,6 +27,7 @@ import java.util.regex.Pattern;
  * <p>The chunk helpers build the pieces: {@link #code} colors text as the editor does, {@link #link} leads to another
  * element's documentation. Every text given is escaped here, so a subject passes plain text.</p>
  */
+@SuppressWarnings("UnstableApiUsage") // DocumentationSettings is experimental and is the only platform doc API
 final class FeatureDocBuilder {
 
     /** What separates paragraphs: a blank line. */

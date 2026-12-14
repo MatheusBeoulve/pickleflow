@@ -2,6 +2,8 @@ package io.pickleflow.platform.api;
 
 import org.jspecify.annotations.Nullable;
 
+import java.io.Serial;
+
 /**
  * Thrown by a step, or anything it calls, that is not implemented yet: the node ends {@link Status#PENDING} instead of
  * {@link Status#FAILED}, and under {@link OnChildFailure#STOP} the remaining steps of its scenario are skipped and the
@@ -11,6 +13,7 @@ import org.jspecify.annotations.Nullable;
  */
 public class PendingException extends RuntimeException {
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
     /**

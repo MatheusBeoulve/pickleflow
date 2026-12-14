@@ -92,6 +92,7 @@ public class ExtendedGherkinHoverIntegrationTest extends BasePlatformTestCase {
         myFixture.configureByText("shop.feature", SHOP);
     }
 
+    @SuppressWarnings("UnstableApiUsage") // test-only probe of IDE internals
     public void testEveryHoverHasTheOneLayout() {
         for (String at : List.of("Feature: Shop", "Background:", "Scenario: Browse", "Rule: Cart",
                 "Scenario Outline", "Examples: Small", "@retry", "<item>", "| item |")) {
@@ -99,7 +100,7 @@ public class ExtendedGherkinHoverIntegrationTest extends BasePlatformTestCase {
             assertTrue(at + ": a definition", hover.html().contains("class='definition'")
                     || hover.html().contains("class=\"definition\""));
             assertTrue(at + ": a location line at the bottom", hover.html().contains(DocumentationMarkup.CLASS_BOTTOM));
-            assertTrue(at + ": a title", !hover.title().isBlank());
+            assertFalse(at + ": a title", hover.title().isBlank());
             assertNotNull(at + ": a one-line hint", hover.hint());
         }
     }
@@ -166,6 +167,7 @@ public class ExtendedGherkinHoverIntegrationTest extends BasePlatformTestCase {
                 definition.contains("&lt;item&gt;") && !definition.contains("<item>"));
     }
 
+    @SuppressWarnings({"UnstableApiUsage", "OverrideOnly"}) // test-only probe of IDE internals
     public void testTheHoverNamesItsSubjectWithItsIconAndLeadsToItsText() {
         HoverDocs scenario = hover("Scenario: Browse", 1);
 
@@ -197,9 +199,9 @@ public class ExtendedGherkinHoverIntegrationTest extends BasePlatformTestCase {
                       | key |
                       | val |
                     And a body:
-                      \"\"\"
+                      \"""
                       hello
-                      \"\"\"
+                      \"""
                 """;
         myFixture.configureByText("payload.feature", text);
 

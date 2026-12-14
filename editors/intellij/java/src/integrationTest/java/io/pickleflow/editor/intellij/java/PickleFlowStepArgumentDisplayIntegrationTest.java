@@ -205,6 +205,7 @@ public class PickleFlowStepArgumentDisplayIntegrationTest extends LightJavaCodeI
     }
 
     /** The hint's text, as the declarative inlay hints render it. */
+    @SuppressWarnings("UnstableApiUsage") // test-only probe of IDE internals
     private static String label(Inlay<?> inlay) {
         if (!(inlay.getRenderer() instanceof DeclarativeInlayRenderer renderer)) {
             return inlay.getRenderer().toString();

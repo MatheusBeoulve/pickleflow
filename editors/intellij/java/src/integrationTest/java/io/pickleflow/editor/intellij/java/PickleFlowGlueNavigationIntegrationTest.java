@@ -28,6 +28,7 @@ import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiNamedElement;
+import com.intellij.psi.PsiReference;
 import com.intellij.testFramework.fixtures.CodeInsightTestUtil;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import com.intellij.usageView.UsageInfo;
@@ -36,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 
 /**
@@ -721,7 +723,8 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
             wrapped.addAll(targetsOf(gutter));
         }
         assertEquals(List.of("Scenario: Pay", "Scenario Outline: Refund <item>"), wrapped.stream()
-                .map(node -> ((NavigationItem) node).getPresentation().getPresentableText()).toList());
+                .map(node -> Objects.requireNonNull(((NavigationItem) node).getPresentation()).getPresentableText())
+                .toList());
         PsiFile feature = wrapped.get(0).getContainingFile();
         assertEquals("it leads to the header, past the tags above it",
                 feature.getText().indexOf("Scenario: Pay"), wrapped.get(0).getTextOffset());
@@ -809,7 +812,8 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
             return List.of();
         }
         return session.getImplementationElements().stream()
-                .map(element -> describe(((PsiImplementationViewElement) element).getPsiElement()))
+                .map(element -> describe(Objects.requireNonNull(
+                        ((PsiImplementationViewElement) element).getPsiElement())))
                 .toList();
     }
 
@@ -818,13 +822,15 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         myFixture.openFileInEditor(feature.getVirtualFile());
         myFixture.getEditor().getCaretModel().moveToOffset(offset);
         GotoTargetHandler.GotoData data = CodeInsightTestUtil.gotoImplementation(myFixture.getEditor(), feature);
-        return data == null ? List.of() : Arrays.stream(data.targets).map(this::describe).toList();
+        return Arrays.stream(data.targets).map(this::describe).toList();
     }
 
     /** The one-line description Ctrl+hover shows at {@code offset} of {@code feature}. */
+    @SuppressWarnings({"UnstableApiUsage", "OverrideOnly"}) // test-only probe of IDE internals
     private String quickNavigateInfo(PsiFile feature, int offset) {
         PsiElement leaf = feature.findElementAt(offset);
-        PsiElement target = feature.findReferenceAt(offset) != null ? feature.findReferenceAt(offset).resolve() : null;
+        PsiReference ref = feature.findReferenceAt(offset);
+        PsiElement target = ref != null ? ref.resolve() : null;
         assertNotNull("nothing to hover at " + offset, target);
         List<DocumentationTarget> targets = UtilKt.psiDocumentationTargets(target, leaf);
         return targets.isEmpty() ? null : targets.get(0).computeDocumentationHint();

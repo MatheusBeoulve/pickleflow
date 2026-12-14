@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
 public final class ExtendedGherkinLineIndentProvider implements LineIndentProvider {
 
     @Override
-    public @Nullable String getLineIndent(@NotNull Project project,
+    public @NotNull String getLineIndent(@NotNull Project project,
                                           @NotNull Editor editor,
                                           @Nullable Language language,
                                           int offset) {

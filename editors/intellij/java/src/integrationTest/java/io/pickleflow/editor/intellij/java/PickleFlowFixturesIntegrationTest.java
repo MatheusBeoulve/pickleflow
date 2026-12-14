@@ -52,6 +52,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -151,7 +152,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
         ExtendedGherkinStepElement firstStep =
                 PsiTreeUtil.findChildOfType(standard.file(), ExtendedGherkinStepElement.class);
         assertThat(firstStep).isNotNull();
-        PsiElement resolvedStep = firstResolved(firstStep.getReferences());
+        PsiElement resolvedStep = Objects.requireNonNull(firstResolved(firstStep.getReferences()));
         assertThat(resolvedStep).isInstanceOf(PsiMethod.class);
         assertThat(((PsiMethod) resolvedStep).getName()).isEqualTo("stock");
 
@@ -160,7 +161,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
         ExtendedGherkinTagElement smokeTag =
                 PsiTreeUtil.findChildOfType(extended.file(), ExtendedGherkinTagElement.class);
         assertThat(smokeTag).isNotNull();
-        PsiElement resolvedTag = firstResolved(smokeTag.getReferences());
+        PsiElement resolvedTag = Objects.requireNonNull(firstResolved(smokeTag.getReferences()));
         assertThat(resolvedTag).isInstanceOf(PsiClass.class);
         assertThat(((PsiClass) resolvedTag).getQualifiedName()).isEqualTo("demo.Smoke");
 
@@ -179,8 +180,8 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
 
         OpenedFixture starSteps = openFixture("passing/placeholders-expressions-and-star-steps.feature");
         assertPassing(starSteps);
-        StructureViewBuilder structureBuilder =
-                new ExtendedGherkinStructureViewFactory().getStructureViewBuilder(starSteps.file());
+        StructureViewBuilder structureBuilder = Objects.requireNonNull(
+                new ExtendedGherkinStructureViewFactory().getStructureViewBuilder(starSteps.file()));
         assertThat(structureBuilder).isInstanceOf(TreeBasedStructureViewBuilder.class);
         StructureViewModel structureModel = ((TreeBasedStructureViewBuilder) structureBuilder)
                 .createStructureViewModel(myFixture.getEditor());
@@ -203,7 +204,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
                 .findFirst()
                 .orElse(null);
         assertThat(lockTag).isNotNull();
-        PsiElement resolvedLock = firstResolved(lockTag.getReferences());
+        PsiElement resolvedLock = Objects.requireNonNull(firstResolved(lockTag.getReferences()));
         assertThat(resolvedLock).isInstanceOf(PsiClass.class);
         assertThat(((PsiClass) resolvedLock).getQualifiedName()).isEqualTo("demo.ResourceLock");
 
@@ -216,7 +217,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
                 .findFirst()
                 .orElse(null);
         assertThat(profileStep).isNotNull();
-        PsiElement resolvedProfile = firstResolved(profileStep.getReferences());
+        PsiElement resolvedProfile = Objects.requireNonNull(firstResolved(profileStep.getReferences()));
         assertThat(resolvedProfile).isInstanceOf(PsiMethod.class);
         assertThat(((PsiMethod) resolvedProfile).getName()).isEqualTo("accountProfile");
 
@@ -234,20 +235,20 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
         ExtendedGherkinStepElement payStep =
                 PsiTreeUtil.findChildOfType(pkgPayments.file(), ExtendedGherkinStepElement.class);
         assertThat(payStep).isNotNull();
-        PsiElement resolvedPay = firstResolved(payStep.getReferences());
+        PsiElement resolvedPay = Objects.requireNonNull(firstResolved(payStep.getReferences()));
         assertThat(resolvedPay).isInstanceOf(PsiMethod.class);
-        assertThat(((PsiMethod) resolvedPay).getContainingClass().getQualifiedName())
-                .isEqualTo("payments.PaymentGlue");
+        PsiClass payOwner = Objects.requireNonNull(((PsiMethod) resolvedPay).getContainingClass());
+        assertThat(payOwner.getQualifiedName()).isEqualTo("payments.PaymentGlue");
         OpenedFixture pkgRefunds = openProjectFixture("refunds/package-refunds.feature",
                 "fixtures/features/passing/refunds/package-refunds.feature");
         assertPassing(pkgRefunds);
         ExtendedGherkinStepElement refundStep =
                 PsiTreeUtil.findChildOfType(pkgRefunds.file(), ExtendedGherkinStepElement.class);
         assertThat(refundStep).isNotNull();
-        PsiElement resolvedRefund = firstResolved(refundStep.getReferences());
+        PsiElement resolvedRefund = Objects.requireNonNull(firstResolved(refundStep.getReferences()));
         assertThat(resolvedRefund).isInstanceOf(PsiMethod.class);
-        assertThat(((PsiMethod) resolvedRefund).getContainingClass().getQualifiedName())
-                .isEqualTo("refunds.RefundGlue");
+        PsiClass refundOwner = Objects.requireNonNull(((PsiMethod) resolvedRefund).getContainingClass());
+        assertThat(refundOwner.getQualifiedName()).isEqualTo("refunds.RefundGlue");
 
         // 2. Warning fixtures
         OpenedFixture deprecated = openFixture("warnings/deprecated-usage.feature");
@@ -391,7 +392,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
         }
 
         // 4. Live edit clears diagnostics on previously failing feature
-        WriteCommandAction.runWriteCommandAction(getProject(), (Runnable) () -> {
+        WriteCommandAction.runWriteCommandAction(getProject(), () -> {
             myFixture.getEditor().getDocument().setText("""
                     Feature: Fixed Arguments
                       Scenario: All Valid
@@ -439,18 +440,17 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
                 .getResource("fixtures/features/passing/standard-gherkin.feature");
         assertThat(anchor).as("fixtures on the class path").isNotNull();
         URI uri = anchor.toURI();
-        Path root;
         if ("jar".equals(uri.getScheme())) {
-            FileSystem jar;
-            try {
-                jar = FileSystems.newFileSystem(uri, Map.of());
-            } catch (FileSystemAlreadyExistsException e) {
-                jar = FileSystems.getFileSystem(uri);
+            try (FileSystem jar = FileSystems.newFileSystem(uri, Map.of())) {
+                return unreadFixturesIn(jar.getPath("/fixtures"));
+            } catch (FileSystemAlreadyExistsException ignored) {
+                return unreadFixturesIn(FileSystems.getFileSystem(uri).getPath("/fixtures"));
             }
-            root = jar.getPath("/fixtures");
-        } else {
-            root = Path.of(uri).getParent().getParent().getParent();
         }
+        return unreadFixturesIn(Path.of(uri).getParent().getParent().getParent());
+    }
+
+    private List<String> unreadFixturesIn(Path root) throws IOException {
         try (Stream<Path> walk = Files.walk(root)) {
             return walk.filter(Files::isRegularFile)
                     .map(file -> root.relativize(file).toString().replace(File.separatorChar, '/'))

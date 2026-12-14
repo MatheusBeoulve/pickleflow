@@ -85,11 +85,11 @@ public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
                 Feature: Rich
                   Scenario Outline: Order <sku>
                     Given payload <sku>:
-                      \"\"\"xml
+                      \"""xml
                       <order sku="1">
                         <!-- \\"\\"\\" -->
                       </order>
-                      \"\"\"
+                      \"""
                 And misaligned table:
                 | a | b |
                 | longer | 1 |
@@ -111,7 +111,9 @@ public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
         assertEquals("XML", injected.get(0).first.getLanguage().getID());
         String injectedXml = injected.get(0).first.getText();
         String expectedXml = "<order sku=\"1\">\n  <!-- \"\"\" -->\n</order>";
-        assertEquals(expectedXml, xmlHost.docStringInjection().content());
+        var injection = xmlHost.docStringInjection();
+        assertNotNull(injection);
+        assertEquals(expectedXml, injection.content());
         assertEquals(expectedXml, injectedXml);
 
         // Outline <sku> reference resolves to the Examples header cell
@@ -179,9 +181,9 @@ public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
                     Feature: JSON Expressions
                       Scenario Outline: Payload
                         When payload:
-                          \"\"\"json
+                          \"""json
                           {"sum": #{1 + 2}, "qty": <qty>, "feature": "#{#feature.name}"}
-                          \"\"\"
+                          \"""
                         Examples:
                           | qty |
                           | 3   |
@@ -201,9 +203,9 @@ public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
                     Feature: Broken JSON
                       Scenario: Broken
                         When payload:
-                          \"\"\"json
+                          \"""json
                           { "broken": }
-                          \"\"\"
+                          \"""
                     """);
             ExtendedGherkinDocStringElement brokenHost =
                     PsiTreeUtil.findChildOfType(brokenJson, ExtendedGherkinDocStringElement.class);

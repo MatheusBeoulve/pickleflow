@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * Colors what the {@linkplain ExtendedGherkinLanguageService#analyze analysis} of a feature tells apart (outline
+ * Colors what the analysis ({@code ExtendedGherkinLanguageService#analyze}) of a feature tells apart (outline
  * parameters, step arguments, tag attributes, ...), and marks its syntax errors, which no setting turns off. Every
  * other problem is an inspection's, which the inspection profile turns off or on and sets the severity of.
  */

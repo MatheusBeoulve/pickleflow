@@ -346,7 +346,7 @@ final class JavaPsiConverterReader {
                 List<IntentionAction> fixes = new ArrayList<>();
                 PsiClass owner = converter.method().getContainingClass();
                 Glue.Visibility visibility = converter.reach().visibilityReaching(targetModule);
-                if (owner != null && converter.reach().module() != null && visibility != null) {
+                if (owner != null && converter.reach().module() != null) {
                     fixes.add(JavaGlueVisibilityFix.of(owner, visibility));
                 }
                 unavailable.put(key, new GherkinUnavailableDocStringType(contentType,

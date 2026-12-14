@@ -13,6 +13,7 @@ import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagValues;
 import org.jspecify.annotations.Nullable;
 
+import java.io.Serial;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -151,7 +152,7 @@ public final class Vocabularies {
         data.put("repeatable", type.repeatable());
         data.put("deprecatedReason", type.deprecatedReason());
         data.put("attributes", type.attributes().stream().map(attribute -> {
-            Map<String, Object> entry = new LinkedHashMap<>();
+            Map<String, @Nullable Object> entry = new LinkedHashMap<>();
             entry.put("name", attribute.name());
             entry.put("type", write(attribute.type()));
             entry.put("default", printable(attribute.defaultValue()));
@@ -230,8 +231,8 @@ public final class Vocabularies {
         };
     }
 
-    private static Map<String, Object> write(ValueSyntax syntax) {
-        Map<String, Object> data = new LinkedHashMap<>();
+    private static Map<String, @Nullable Object> write(ValueSyntax syntax) {
+        Map<String, @Nullable Object> data = new LinkedHashMap<>();
         data.put("placeholder", delimiters(syntax.placeholder()));
         data.put("placeholderDefault", syntax.placeholderDefault());
         data.put("expression", delimiters(syntax.expression()));
@@ -258,6 +259,7 @@ public final class Vocabularies {
 
     /** Leaves out the entry being read; its problem is already reported. */
     private static final class Skip extends RuntimeException {
+        @Serial
         private static final long serialVersionUID = 1L;
 
         Skip() {
@@ -603,26 +605,27 @@ public final class Vocabularies {
 
         /** Refuses data nested deeper than {@link #MAX_DEPTH}, without recursing. */
         private void tooDeep(@Nullable Object data) {
-            Deque<Object[]> pending = new ArrayDeque<>();
-            pending.push(new Object[]{data, 1});
+            record Pending(@Nullable Object value, int depth) {}
+
+            Deque<Pending> pending = new ArrayDeque<>();
+            pending.push(new Pending(data, 1));
             int seen = 0;
             while (!pending.isEmpty()) {
-                Object[] next = pending.pop();
-                int depth = (Integer) next[1];
-                if (depth > MAX_DEPTH) {
+                Pending next = pending.pop();
+                if (next.depth() > MAX_DEPTH) {
                     throw problem(VocabularyProblem.Code.TOO_LARGE, "", "the data nests deeper than " + MAX_DEPTH
                             + " levels");
                 }
                 if (++seen > MAX_VALUES) {
                     throw problem(VocabularyProblem.Code.TOO_LARGE, "", "the data holds too many values");
                 }
-                Iterable<?> children = switch (next[0]) {
+                Iterable<?> children = switch (next.value()) {
                     case Map<?, ?> map -> map.values();
                     case List<?> list -> list;
                     case null, default -> List.of();
                 };
                 for (Object child : children) {
-                    pending.push(new Object[]{child, depth + 1});
+                    pending.push(new Pending(child, next.depth() + 1));
                 }
             }
         }

@@ -1,3 +1,4 @@
+import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.runner.junit.PickleFlowTestEngine;
 import org.junit.platform.engine.TestEngine;
 
@@ -11,5 +12,6 @@ module io.pickleflow.runner.junit {
 
     exports io.pickleflow.runner.junit;
 
+    uses ExecutableSpecification;
     provides TestEngine with PickleFlowTestEngine;
 }

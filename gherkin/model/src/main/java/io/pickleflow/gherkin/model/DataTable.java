@@ -1,5 +1,7 @@
 package io.pickleflow.gherkin.model;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -20,6 +22,7 @@ import java.util.Objects;
 public record DataTable(List<List<String>> rows) {
 
     /** Copies the rows, reading {@code null} rows, or no rows, as empty. */
+    @SuppressWarnings("ConstantValue") // defensive: callers outside NullAway (Wasm/JS data, reflection, JSON) may pass null
     public DataTable {
         if (rows == null || rows.isEmpty()) {
             rows = List.of();
@@ -118,6 +121,7 @@ public record DataTable(List<List<String>> rows) {
      *
      * @return unmodifiable list of row maps, or empty list if fewer than two rows exist
      */
+    @SuppressWarnings("DataFlowIssue") // preserves Map<String, String> API (CucumberAdapters) and null for missing cells
     public List<Map<String, String>> asMaps() {
         if (rows.size() <= 1) {
             return List.of();
@@ -158,6 +162,7 @@ public record DataTable(List<List<String>> rows) {
      *
      * @return unmodifiable key-value map
      */
+    @SuppressWarnings("DataFlowIssue") // preserves Map<String, String> API and null for missing cells
     public Map<String, String> asMap() {
         if (rows.isEmpty()) {
             return Map.of();
@@ -234,7 +239,7 @@ public record DataTable(List<List<String>> rows) {
          * @param rows the rows, replacing any given before; {@code null} ones are left out
          * @return this builder
          */
-        public Builder rows(List<List<String>> rows) {
+        public Builder rows(@Nullable List<? extends @Nullable List<String>> rows) {
             this.rows.clear();
             if (rows != null) {
                 for (List<String> row : rows) {
@@ -250,7 +255,7 @@ public record DataTable(List<List<String>> rows) {
          * @param row a row to add after the others; {@code null} adds nothing
          * @return this builder
          */
-        public Builder addRow(List<String> row) {
+        public Builder addRow(@Nullable List<String> row) {
             if (row != null) {
                 this.rows.add(new ArrayList<>(row));
             }
@@ -261,7 +266,7 @@ public record DataTable(List<List<String>> rows) {
          * @param cells the cells of a row to add after the others
          * @return this builder
          */
-        public Builder addRow(String... cells) {
+        public Builder addRow(String @Nullable... cells) {
             if (cells != null) {
                 this.rows.add(new ArrayList<>(Arrays.asList(cells)));
             }

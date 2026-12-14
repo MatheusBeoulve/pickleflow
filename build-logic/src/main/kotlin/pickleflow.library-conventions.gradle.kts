@@ -30,22 +30,22 @@ tasks.withType<Javadoc>().configureEach {
     }
 }
 
-val mainDependencyConfigs = listOf(
+val mainDependencyConfigs: List<String> = listOf(
     "api",
     "implementation",
     "compileOnly",
     "compileOnlyApi",
     "runtimeOnly"
 )
-val mainExternalConfigs = mainDependencyConfigs + "annotationProcessor"
-val testDependencyConfigs = listOf(
+val mainExternalConfigs: List<String> = mainDependencyConfigs + "annotationProcessor"
+val testDependencyConfigs: List<String> = listOf(
     "testImplementation",
     "testCompileOnly",
     "testRuntimeOnly"
 )
 
 val rootDirPath = rootProject.projectDir
-val projectRelativeDir = project.projectDir.relativeTo(rootDirPath).invariantSeparatorsPath
+val projectRelativeDir: String = project.projectDir.relativeTo(rootDirPath).invariantSeparatorsPath
 
 val verifyModuleBoundaries = tasks.register<VerifyModuleBoundariesTask>("verifyModuleBoundaries") {
     group = "verification"

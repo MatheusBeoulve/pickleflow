@@ -1,6 +1,7 @@
 package io.pickleflow.config.spring;
 
 import io.pickleflow.config.api.Configuration;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.ConversionException;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.core.convert.TypeDescriptor;
@@ -88,18 +89,23 @@ public final class SpringConfiguration implements Configuration {
                 throw new ClassCastException("Cannot convert configuration key '" + key + "' to List<"
                         + elementType.getName() + ">");
             }
-            List<T> result = new ArrayList<>(list.size());
-            for (Object item : list) {
-                if (item == null) {
-                    throw new ClassCastException(
-                            "Configuration key '" + key + "' contains a null element");
-                }
-                result.add(elementType.cast(item));
-            }
-            return List.copyOf(result);
+            return copyNonNullElements(key, elementType, list);
         } catch (ConversionException | IllegalArgumentException e) {
             throw conversionFailure(key, elementType, e);
         }
+    }
+
+    private static <T> List<T> copyNonNullElements(String key, Class<T> elementType,
+                                                   List<? extends @Nullable Object> list) {
+        List<T> result = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (item == null) {
+                throw new ClassCastException(
+                        "Configuration key '" + key + "' contains a null element");
+            }
+            result.add(elementType.cast(item));
+        }
+        return List.copyOf(result);
     }
 
     private <T> List<T> convertCommaSeparated(String key, String text, Class<T> elementType) {

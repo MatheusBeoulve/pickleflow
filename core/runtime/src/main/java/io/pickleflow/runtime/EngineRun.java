@@ -496,6 +496,7 @@ final class EngineRun {
     }
 
     /** Takes {@code permits} of {@code semaphore}, unless the run is or gets cancelled. */
+    @SuppressWarnings("ResultOfMethodCallIgnored") // Thread.interrupted() intentionally clears cancel() wake-up flag
     private boolean await(Semaphore semaphore, int permits) {
         Thread current = Thread.currentThread();
         synchronized (waiting) {

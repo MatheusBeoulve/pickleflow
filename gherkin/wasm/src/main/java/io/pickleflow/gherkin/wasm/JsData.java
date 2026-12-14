@@ -63,6 +63,7 @@ final class JsData {
         return read(value, 1, new int[]{0}, false);
     }
 
+    @SuppressWarnings("deprecation") // TeaVM 0.16 deprecates JSObject.cast() without a Wasm-GC replacement
     private static @Nullable Object read(@Nullable JSObject value, int depth, int[] seen, boolean vocabulary) {
         if (value == null || JSObjects.isUndefined(value)) {
             return null;
@@ -157,6 +158,7 @@ final class JsData {
     }
 
     /** @return {@code list} as a JS array */
+    @SuppressWarnings("deprecation") // TeaVM 0.16 deprecates JSArray.create(int)
     static JSArray<@Nullable JSObject> toJsArray(List<?> list) {
         JSArray<@Nullable JSObject> array = JSArray.create(list.size());
         for (int i = 0; i < list.size(); i++) {

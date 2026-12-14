@@ -22,6 +22,7 @@ import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.expression.api.ExpressionException;
 import org.jspecify.annotations.Nullable;
 
+import java.io.Serial;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -241,6 +242,7 @@ public final class CelExpressionEngine implements ExpressionEngine {
 
     private static final class BoundedLruCache<V> extends LinkedHashMap<String, V> {
 
+        @Serial
         private static final long serialVersionUID = 1L;
         private final int maxEntries;
 
@@ -393,7 +395,8 @@ public final class CelExpressionEngine implements ExpressionEngine {
         }
     }
 
-    private static List<Object> normalizeList(List<?> list, IdentityHashMap<Object, Boolean> visiting) {
+    private static List<Object> normalizeList(List<? extends @Nullable Object> list,
+                                              IdentityHashMap<Object, Boolean> visiting) {
         if (list.isEmpty()) {
             return List.of();
         }

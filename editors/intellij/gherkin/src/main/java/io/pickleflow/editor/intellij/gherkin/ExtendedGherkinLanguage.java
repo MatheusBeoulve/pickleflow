@@ -1,6 +1,7 @@
 package io.pickleflow.editor.intellij.gherkin;
 
 import com.intellij.lang.Language;
+import org.jetbrains.annotations.NotNull;
 
 /**
  * Extended Gherkin language registered in IntelliJ Platform and backed in-process by {@code pickleflow-gherkin-syntax}.
@@ -15,7 +16,7 @@ public final class ExtendedGherkinLanguage extends Language {
     }
 
     @Override
-    public String getDisplayName() {
+    public @NotNull String getDisplayName() {
         return "Extended Gherkin";
     }
 }

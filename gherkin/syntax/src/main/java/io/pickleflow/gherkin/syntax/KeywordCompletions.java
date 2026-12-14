@@ -53,7 +53,7 @@ final class KeywordCompletions {
             if (!seenLabels.add(candidate.label)) {
                 continue;
             }
-            if (lowerTyped.isEmpty() || candidate.label.toLowerCase(Locale.ROOT).startsWith(lowerTyped)) {
+            if (candidate.label.toLowerCase(Locale.ROOT).startsWith(lowerTyped)) {
                 items.add(new Item(
                         Kind.KEYWORD,
                         candidate.label,
@@ -97,9 +97,7 @@ final class KeywordCompletions {
         }
         if (cursor > prefixStart) {
             SyntaxToken before = tree.tokenAt(cursor - 1);
-            if (before != null && before.kind() == TokenKind.STEP_TEXT) {
-                return true;
-            }
+            return before != null && before.kind() == TokenKind.STEP_TEXT;
         }
         return false;
     }

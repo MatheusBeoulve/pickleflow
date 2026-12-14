@@ -58,7 +58,7 @@ public class ExtendedGherkinAnalysisCacheIntegrationTest extends BasePlatformTes
         service().analyze(file);
 
         for (ExtendedGherkinStepElement step : PsiTreeUtil.findChildrenOfType(file, ExtendedGherkinStepElement.class)) {
-            step.getReferences();
+            assertTrue(step.getReferences().length > 0);
         }
 
         assertEquals("every step reused the cached analysis", 1, contributions.get());
@@ -76,7 +76,7 @@ public class ExtendedGherkinAnalysisCacheIntegrationTest extends BasePlatformTes
         ExtendedGherkinLanguageService.ResolvedAnalysis after = service().analyze(file);
 
         assertNotSame(before, after);
-        assertTrue(after.tree().text().toString().contains("the total is shown"));
+        assertTrue(after.tree().text().contains("the total is shown"));
     }
 
     public void testGlueChangeReanalyzesTheFile() {

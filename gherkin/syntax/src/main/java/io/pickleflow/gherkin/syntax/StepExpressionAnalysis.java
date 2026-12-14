@@ -171,7 +171,7 @@ public final class StepExpressionAnalysis {
                 if (depth > 0 || capturing) {
                     depth++;
                 }
-            } else if (c == ')' && depth > 0 && --depth == 0 && open >= 0) {
+            } else if (c == ')' && depth > 0 && --depth == 0) {
                 highlights.add(new Highlight(HighlightKind.PARAMETER, open, i + 1));
                 open = -1;
             }

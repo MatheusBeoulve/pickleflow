@@ -246,7 +246,7 @@ final class JavaPsiStepReader {
             if (notReaching != null) {
                 List<IntentionAction> fixes = new ArrayList<>();
                 Glue.Visibility reaching = step.reach().visibilityReaching(targetModule);
-                if (step.owner() != null && step.reach().module() != null && reaching != null) {
+                if (step.owner() != null && step.reach().module() != null) {
                     fixes.add(JavaGlueVisibilityFix.of(step.owner(), reaching));
                 }
                 unavailable.add(new GherkinUnavailableStep(stepType, step.parameterTypes(),
@@ -497,7 +497,7 @@ final class JavaPsiStepReader {
         List<String> names = new ArrayList<>();
         for (PsiRecordComponent component : element.getRecordComponents()) {
             String name = component.getName();
-            if (name == null || name.isBlank()) {
+            if (name.isBlank()) {
                 return StepType.TableHeader.NONE;
             }
             names.add(name);

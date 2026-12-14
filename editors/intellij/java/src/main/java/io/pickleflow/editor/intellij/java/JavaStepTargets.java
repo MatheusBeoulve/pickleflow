@@ -92,7 +92,7 @@ final class JavaStepTargets {
     /** The feature's package, or the default package when its directory names no valid one. */
     private static String packageOf(Project project, PsiFile feature) {
         String resolved = JavaPsiGlueContributor.resolveFeaturePackage(project, feature);
-        return resolved != null && PsiNameHelper.getInstance(project).isQualifiedName(resolved) ? resolved : "";
+        return PsiNameHelper.getInstance(project).isQualifiedName(resolved) ? resolved : "";
     }
 
     /** The writable classes of {@code module} defining steps that reach its features of {@code featurePackage}. */

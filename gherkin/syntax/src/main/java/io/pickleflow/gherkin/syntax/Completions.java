@@ -177,49 +177,48 @@ public final class Completions {
         if (offset < 0 || offset > text.length()) {
             return List.of();
         }
-        int cursor = offset;
-        int line = tree.line(cursor);
+        int line = tree.line(offset);
         int lineStart = tree.lineStart(line);
         int lineEnd = lineEndOffset(text, lineStart);
 
         // 1. Placeholders and expressions (${...} / #{...}) can sit inside steps, names, tables, DocStrings, and tags
-        List<Item> valueItems = ValueCompletions.completeValueExpression(language, tree, text, lineStart, lineEnd, cursor);
+        List<Item> valueItems = ValueCompletions.completeValueExpression(language, tree, text, lineStart, lineEnd, offset);
         if (!valueItems.isEmpty()) {
             return List.copyOf(valueItems);
         }
 
         // 2. Inside a tag (@Name, attributes, values, nested tags)
-        Optional<TagContext> tagContext = TagContext.at(tree, cursor);
+        Optional<TagContext> tagContext = TagContext.at(tree, offset);
         if (tagContext.isPresent()) {
-            return List.copyOf(TagCompletions.completeTag(language, tree, tagContext.get(), cursor));
+            return List.copyOf(TagCompletions.completeTag(language, tree, tagContext.get(), offset));
         }
 
         // 3. Scenario Outline <parameter>
-        List<Item> parameterItems = completeOutlineParameter(tree, text, lineStart, lineEnd, cursor);
+        List<Item> parameterItems = completeOutlineParameter(tree, text, lineStart, lineEnd, offset);
         if (!parameterItems.isEmpty()) {
             return List.copyOf(parameterItems);
         }
 
         // 4. DocString opening fence content type ("""json / ```sql)
-        List<Item> docStringItems = completeDocStringType(language, tree, text, lineStart, lineEnd, cursor);
+        List<Item> docStringItems = completeDocStringType(language, tree, text, lineStart, lineEnd, offset);
         if (!docStringItems.isEmpty()) {
             return List.copyOf(docStringItems);
         }
 
         // 5. File header directives (# extended: true / # language: xx)
-        List<Item> directiveItems = completeDirectives(language, tree, text, lineStart, lineEnd, cursor);
+        List<Item> directiveItems = completeDirectives(language, tree, text, lineStart, lineEnd, offset);
         if (!directiveItems.isEmpty()) {
             return List.copyOf(directiveItems);
         }
 
         // 6. Step definitions on a step line after its step keyword
-        List<Item> stepItems = completeSteps(language, tree, text, line, lineStart, cursor);
+        List<Item> stepItems = completeSteps(language, tree, text, line, lineStart, offset);
         if (!stepItems.isEmpty()) {
             return List.copyOf(stepItems);
         }
 
         // 7. Active dialect keywords at line start
-        return List.copyOf(KeywordCompletions.completeKeywords(language, tree, text, lineStart, cursor));
+        return List.copyOf(KeywordCompletions.completeKeywords(language, tree, text, lineStart, offset));
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -373,7 +372,7 @@ public final class Completions {
 
         List<Item> items = new ArrayList<>();
         for (String contentType : candidates) {
-            if (prefix.isEmpty() || contentType.toLowerCase(Locale.ROOT).startsWith(prefix)) {
+            if (contentType.toLowerCase(Locale.ROOT).startsWith(prefix)) {
                 items.add(new Item(
                         Kind.DOCSTRING_TYPE,
                         contentType,
@@ -414,7 +413,7 @@ public final class Completions {
         }
         String typed = text.substring(hashOffset + 1, cursor).stripLeading().toLowerCase(Locale.ROOT);
         List<Item> items = new ArrayList<>();
-        if (typed.isEmpty() || "extended: true".startsWith(typed)) {
+        if ("extended: true".startsWith(typed)) {
             items.add(new Item(
                     Kind.DIRECTIVE,
                     "# extended: true",

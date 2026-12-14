@@ -16,6 +16,7 @@ import io.pickleflow.gherkin.syntax.StepSnippets;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * End-to-end integration tests for Java glue adapters: implicit usage, step creation, reverse Find Usages &amp;
@@ -527,7 +528,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 """);
         LookupElement[] stepLookups = myFixture.completeBasic();
         assertNotNull(stepLookups);
-        assertTrue(List.of(stepLookups).stream().anyMatch(el -> "{int}".equals(el.getLookupString())));
+        assertTrue(Stream.of(stepLookups).anyMatch(el -> "{int}".equals(el.getLookupString())));
 
         myFixture.configureByText("QuerySteps.java", """
                 package demo;
@@ -540,8 +541,8 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 """);
         LookupElement[] queryLookups = myFixture.completeBasic();
         assertNotNull(queryLookups);
-        assertTrue(List.of(queryLookups).stream().anyMatch(el -> "@Smoke".equals(el.getLookupString())));
-        assertTrue(List.of(queryLookups).stream().anyMatch(el -> "@Slow".equals(el.getLookupString())));
+        assertTrue(Stream.of(queryLookups).anyMatch(el -> "@Smoke".equals(el.getLookupString())));
+        assertTrue(Stream.of(queryLookups).anyMatch(el -> "@Slow".equals(el.getLookupString())));
     }
 
     public void testCrossFileMetaTagRenameUpdatesFeatureFiles() {

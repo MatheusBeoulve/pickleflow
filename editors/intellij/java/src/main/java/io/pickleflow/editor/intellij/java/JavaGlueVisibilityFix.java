@@ -78,6 +78,7 @@ final class JavaGlueVisibilityFix implements IntentionAction, PriorityAction {
     }
 
     @Override
+    @SuppressWarnings("DialogTitleCapitalization") // "@Glue(visibility = ...)" is literal Java annotation syntax
     public void invoke(@NotNull Project project, @Nullable Editor editor, @Nullable PsiFile file) {
         PsiClass owner = target.getElement();
         if (owner == null || !FileModificationService.getInstance().preparePsiElementForWrite(owner)) {

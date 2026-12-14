@@ -80,7 +80,7 @@ artifacts {
     }
 }
 
-val wasmTestSkip = providers.gradleProperty("wasmTestSkip").map { it.toBoolean() }.getOrElse(false)
+val wasmTestSkip: Boolean = providers.gradleProperty("wasmTestSkip").map { it.toBoolean() }.getOrElse(false)
 val wasmTestStamp = layout.buildDirectory.file("reports/wasm/node-test.stamp")
 
 val testInNode = tasks.register<Exec>("testInNode") {

@@ -481,9 +481,13 @@ public final class TreeBuilder {
                 TagDefinition.Policy policy = Objects.requireNonNull(definition.policy());
                 Middleware middleware;
                 if (hasDynamicValues(tag, valueSyntax)) {
-                    middleware = execution -> policy.factory()
-                            .apply(resolved(tag, execution.lifetime().getInstance(Resolver.class), valueSyntax))
-                            .execute(execution);
+                    middleware = execution -> {
+                        @SuppressWarnings("resource") // borrowed from the engine, not opened here
+                        Resolver resolver = execution.lifetime().getInstance(Resolver.class);
+                        policy.factory()
+                                .apply(resolved(tag, resolver, valueSyntax))
+                                .execute(execution);
+                    };
                 } else {
                     try {
                         middleware = Objects.requireNonNull(policy.factory().apply(tag),

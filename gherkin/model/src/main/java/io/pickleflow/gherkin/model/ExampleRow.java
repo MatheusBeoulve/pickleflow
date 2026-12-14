@@ -21,6 +21,7 @@ public record ExampleRow(Scenario outline, Examples examples, int index, Map<Str
     /**
      * @throws IllegalArgumentException if {@code index} is not a row of {@code examples}
      */
+    @SuppressWarnings("ConstantValue") // defensive: callers outside NullAway (Wasm/JS data, reflection, JSON) may pass null
     public ExampleRow {
         Objects.requireNonNull(outline, "outline");
         Objects.requireNonNull(examples, "examples");
@@ -29,7 +30,9 @@ public record ExampleRow(Scenario outline, Examples examples, int index, Map<Str
                     + " rows of the Examples");
         }
         values = values != null ? Collections.unmodifiableMap(new LinkedHashMap<>(values)) : Map.of();
-        location = location != null ? location : Location.UNKNOWN;
+        if (location == null) {
+            location = Location.UNKNOWN;
+        }
     }
 
     /**

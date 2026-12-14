@@ -72,7 +72,7 @@ public final class Outlines {
      * @return the text with each {@code <column>} replaced by its value
      */
     public static String substitute(String text, Map<String, String> values) {
-        if (text == null || values.isEmpty() || text.indexOf('<') < 0) {
+        if (values.isEmpty() || text.indexOf('<') < 0) {
             return text;
         }
         StringBuilder out = new StringBuilder();

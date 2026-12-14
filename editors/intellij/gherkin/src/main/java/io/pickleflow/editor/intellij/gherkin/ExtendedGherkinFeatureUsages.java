@@ -44,7 +44,7 @@ import java.util.function.Supplier;
 
 /**
  * {@link GherkinFeatureUsages} over the project's {@code .feature} files: each file's references are resolved once,
- * and kept with the file's {@linkplain ExtendedGherkinLanguageService#analyze analysis}, so finding the usages of one
+ * and kept with the file's analysis ({@code ExtendedGherkinLanguageService#analyze}), so finding the usages of one
  * declaration after another resolves nothing again until a feature or the glue changes.
  */
 public final class ExtendedGherkinFeatureUsages implements GherkinFeatureUsages {

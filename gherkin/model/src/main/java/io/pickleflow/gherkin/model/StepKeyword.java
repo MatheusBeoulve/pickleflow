@@ -54,7 +54,9 @@ public enum StepKeyword {
      * @throws IllegalArgumentException if the keyword string is unrecognized
      */
     public static StepKeyword fromString(String value) {
-        if (value == null || value.isBlank()) {
+        @SuppressWarnings("ConstantValue") // defensive: throws IAE if unannotated callers pass null
+        boolean invalid = value == null || value.isBlank();
+        if (invalid) {
             throw new IllegalArgumentException("Step keyword cannot be null or blank");
         }
         String clean = value.trim();

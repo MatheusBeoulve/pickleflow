@@ -32,8 +32,8 @@ pickleflow.testJavacLint.convention(pickleflow.javacLint.map { "$it,-missing-exp
 pickleflow.allowedThirdPartyImplTypes.convention(emptySet())
 
 version = providers.gradleProperty("version").getOrElse("0.1.0-SNAPSHOT")
-val projectVersion = providers.gradleProperty("projectVersion").getOrElse("0.1.0")
-val failOnWarning = providers.gradleProperty("failOnWarning").map { it.toBoolean() }.getOrElse(true)
+val projectVersion: String = providers.gradleProperty("projectVersion").getOrElse("0.1.0")
+val failOnWarning: Boolean = providers.gradleProperty("failOnWarning").map { it.toBoolean() }.getOrElse(true)
 
 repositories {
     mavenCentral()

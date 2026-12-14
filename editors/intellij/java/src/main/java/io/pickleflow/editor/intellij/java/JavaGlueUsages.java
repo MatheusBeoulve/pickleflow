@@ -51,7 +51,7 @@ final class JavaGlueUsages {
      */
     static boolean process(@NotNull PsiElement target, @NotNull GlobalSearchScope scope,
                            @NotNull Processor<? super PsiReference> processor) {
-        Collection<String> words = ReadAction.compute(() -> target.isValid() ? words(target) : List.<String>of());
+        Collection<String> words = ReadAction.compute(() -> target.isValid() ? words(target) : List.of());
         return target.getProject().getService(GherkinFeatureUsages.class)
                 .processReferences(target, scope, words, processor);
     }
@@ -64,7 +64,7 @@ final class JavaGlueUsages {
      */
     static boolean processUses(@NotNull PsiElement target, @NotNull GlobalSearchScope scope,
                                @NotNull Processor<? super GherkinUse> processor) {
-        Collection<String> words = ReadAction.compute(() -> target.isValid() ? words(target) : List.<String>of());
+        Collection<String> words = ReadAction.compute(() -> target.isValid() ? words(target) : List.of());
         return target.getProject().getService(GherkinFeatureUsages.class)
                 .processUses(target, scope, words, processor);
     }

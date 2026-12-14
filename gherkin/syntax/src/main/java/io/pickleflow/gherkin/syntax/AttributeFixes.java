@@ -377,17 +377,23 @@ final class AttributeFixes {
         TextEdit lines = TextEdit.delete(own.start(), own.end());
         SyntaxNode prev = index > 0 ? attrs.get(index - 1) : null;
         SyntaxNode next = index < attrs.size() - 1 ? attrs.get(index + 1) : null;
-        if (prev == null && next == null) {
-            boolean otherComment = arguments.tokens().stream().anyMatch(token -> token.kind() == TokenKind.COMMENT
-                    && (token.offset() < own.start() || token.offset() >= own.end()));
-            if (otherComment) {
-                return List.of(lines);
+        if (next == null) {
+            if (prev == null) {
+                boolean otherComment = arguments.tokens().stream().anyMatch(token -> token.kind() == TokenKind.COMMENT
+                        && (token.offset() < own.start() || token.offset() >= own.end()));
+                if (otherComment) {
+                    return List.of(lines);
+                }
+                int from = tagToken != null ? tagToken.end() : arguments.offset();
+                return List.of(TextEdit.delete(from, arguments.end()));
             }
-            int from = tagToken != null ? tagToken.end() : arguments.offset();
-            return List.of(TextEdit.delete(from, arguments.end()));
+            // the last: the comma before it goes too, unless it ended in a comma of its own, as a list may
+            SyntaxToken before = own.commaBefore() || own.commaAfter() ? null
+                    : findCommaBetween(arguments, prev.end(), own.start());
+            return before == null ? List.of(lines) : List.of(TextEdit.delete(before.offset(), before.end()), lines);
         }
         String text = tree.text();
-        if (prev != null && next != null) {
+        if (prev != null) {
             if (own.commaBefore() && own.commaAfter()) {
                 return List.of(TextEdit.insert(prev.end(), ","), lines);
             }
@@ -402,15 +408,9 @@ final class AttributeFixes {
             SyntaxToken before = findCommaBetween(arguments, prev.end(), own.start());
             return before == null ? List.of(lines) : List.of(TextEdit.delete(before.offset(), before.end()), lines);
         }
-        if (prev != null) {
-            // the last: the comma before it goes too, unless it ended in a comma of its own, as a list may
-            SyntaxToken before = own.commaBefore() || own.commaAfter() ? null
-                    : findCommaBetween(arguments, prev.end(), own.start());
-            return before == null ? List.of(lines) : List.of(TextEdit.delete(before.offset(), before.end()), lines);
-        }
         // the first: the comma after it goes too
-        SyntaxToken after = own.commaAfter() || next == null ? null : findCommaBetween(arguments, own.end(), next.offset());
-        if (after == null || next == null) {
+        SyntaxToken after = own.commaAfter() ? null : findCommaBetween(arguments, own.end(), next.offset());
+        if (after == null) {
             return List.of(lines);
         }
         return List.of(lines, TextEdit.delete(after.offset(),

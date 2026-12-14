@@ -26,7 +26,7 @@ final class NameSimilarity {
         String lowerCandidate = candidate.toLowerCase(Locale.ROOT);
         int maxLen = Math.max(lowerUnknown.length(), lowerCandidate.length());
         int distance = damerauLevenshtein(lowerUnknown, lowerCandidate);
-        int limit = maxLen <= 3 ? 1 : (maxLen <= 5 ? 2 : Math.min(3, maxLen / 2));
+        int limit = maxLen <= 3 ? 1 : (maxLen <= 5 ? 2 : 3);
         if (distance == 0 || (distance < maxLen && distance <= limit)) {
             int caseDiff = candidate.equals(unknown) ? 0 : 1;
             out.add(new CandidateMatch(candidate, distance, alias, caseDiff));

@@ -71,7 +71,7 @@ final class DocumentStructure {
         GherkinWriter writer = new GherkinWriter(state.vocabulary().dialects(), state.docStringLanguages(), options);
         String rendered = writer.write(feature);
         if (features.isEmpty()) {
-            if (text.isEmpty() || text.isBlank()) {
+            if (text.isBlank()) {
                 return state.apply(TextEdit.replace(0, text.length(), rendered));
             }
             int insertAt = text.length();
@@ -119,7 +119,7 @@ final class DocumentStructure {
             SyntaxNode firstRule = rules.get(0);
             int insertAt = tree.lineStart(tree.line(firstRule.offset()));
             String prefix = state.hasBlankLineBefore(insertAt) ? "" : eol;
-            String suffix = rendered.endsWith(eol) ? eol : eol + eol;
+            String suffix = trailingBreak(rendered, eol);
             edits.add(TextEdit.insert(insertAt, prefix + rendered + suffix));
             return state.apply(edits);
         }
@@ -129,7 +129,7 @@ final class DocumentStructure {
         String prefix = state.endsWithBreak(insertAt) ? eol : eol + eol;
         String suffix = "";
         if (insertAt < text.length() && !state.isBlankLineAt(insertAt) && !rendered.endsWith(eol + eol)) {
-            suffix = rendered.endsWith(eol) ? eol : eol + eol;
+            suffix = trailingBreak(rendered, eol);
         }
         edits.add(TextEdit.insert(insertAt, prefix + rendered + suffix));
         return state.apply(edits);
@@ -161,10 +161,14 @@ final class DocumentStructure {
         String prefix = state.endsWithBreak(insertAt) ? eol : eol + eol;
         String suffix = "";
         if (insertAt < text.length() && !state.isBlankLineAt(insertAt) && !rendered.endsWith(eol + eol)) {
-            suffix = rendered.endsWith(eol) ? eol : eol + eol;
+            suffix = trailingBreak(rendered, eol);
         }
         edits.add(TextEdit.insert(insertAt, prefix + rendered + suffix));
         return state.apply(edits);
+    }
+
+    private static String trailingBreak(String rendered, String eol) {
+        return rendered.endsWith(eol) ? eol : eol + eol;
     }
 
     /**

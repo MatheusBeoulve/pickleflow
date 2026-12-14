@@ -328,7 +328,7 @@ public final class SpringObjectContainer implements ObjectContainer {
                 return Optional.empty();
             }
             try (Scope ignored = enter()) {
-                return Optional.ofNullable(container.context.getBean(name));
+                return Optional.of(container.context.getBean(name));
             } catch (NoSuchBeanDefinitionException e) {
                 return Optional.empty();
             } catch (BeansException e) {
@@ -546,6 +546,7 @@ public final class SpringObjectContainer implements ObjectContainer {
             return null;
         }
 
+        @SuppressWarnings("SynchronizationOnLocalVariableOrMethodParameter") // guard is caller's shared state lock
         private static @Nullable Object findUniqueAssignableByKey(Map<Class<?>, Object> map, Class<?> wanted,
                                                                    Object guard) {
             Object found = null;
@@ -566,7 +567,8 @@ public final class SpringObjectContainer implements ObjectContainer {
             return found;
         }
 
-        @SuppressWarnings("ReferenceEquality") // exact bean instance identity when checking ambiguity
+        // exact bean instance identity when checking ambiguity; guard is caller's shared state lock
+        @SuppressWarnings({"ReferenceEquality", "SynchronizationOnLocalVariableOrMethodParameter"})
         private static @Nullable Object findUniqueAssignableValue(Map<?, Object> map, Class<?> wanted, Object guard) {
             Object found = null;
             synchronized (guard) {

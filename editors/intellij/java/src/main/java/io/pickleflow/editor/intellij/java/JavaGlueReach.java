@@ -116,9 +116,9 @@ record JavaGlueReach(@NotNull Glue.Visibility visibility,
 
     /**
      * @param featureModule the build module of a feature this glue does not reach
-     * @return the visibility that would make it reach the feature, or {@code null} if none would
+     * @return the visibility that would make it reach the feature
      */
-    @Nullable Glue.Visibility visibilityReaching(@Nullable Module featureModule) {
+    @NotNull Glue.Visibility visibilityReaching(@Nullable Module featureModule) {
         if (featureModule == null) {
             return Glue.Visibility.LIBRARY;
         }

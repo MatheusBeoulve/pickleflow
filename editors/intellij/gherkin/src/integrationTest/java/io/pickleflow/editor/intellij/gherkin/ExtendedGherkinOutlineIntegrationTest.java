@@ -32,9 +32,9 @@ public class ExtendedGherkinOutlineIntegrationTest extends BasePlatformTestCase 
                   | item | price |
                   | book | 12    |
                 And a note
-                  \"\"\"json
+                  \"""json
                   {"paid": true}
-                  \"\"\"
+                  \"""
 
               @slow
               Scenario: Refund
@@ -47,15 +47,7 @@ public class ExtendedGherkinOutlineIntegrationTest extends BasePlatformTestCase 
 
         FoldingDescriptor[] regions = new ExtendedGherkinFoldingBuilder().buildFoldRegions(file, document, false);
 
-        List<String> folds = new ArrayList<>();
-        for (FoldingDescriptor region : regions) {
-            int line = document.getLineNumber(region.getRange().getStartOffset());
-            String kept = document.getText().substring(document.getLineStartOffset(line),
-                    region.getRange().getStartOffset());
-            String folded = region.getRange().substring(document.getText());
-            folds.add(kept.strip() + " " + region.getPlaceholderText() + " "
-                    + folded.substring(folded.lastIndexOf('\n') + 1).strip());
-        }
+        List<String> folds = foldSummaries(document, regions);
         assertEquals(List.of(
                 "Feature: Cart ... Given a paid cart",
                 "Scenario: Pay ... \"\"\"",
@@ -86,6 +78,19 @@ public class ExtendedGherkinOutlineIntegrationTest extends BasePlatformTestCase 
         } finally {
             Disposer.dispose(model);
         }
+    }
+
+    private static List<String> foldSummaries(Document document, FoldingDescriptor[] regions) {
+        List<String> folds = new ArrayList<>();
+        for (FoldingDescriptor region : regions) {
+            int line = document.getLineNumber(region.getRange().getStartOffset());
+            String kept = document.getText().substring(document.getLineStartOffset(line),
+                    region.getRange().getStartOffset());
+            String folded = region.getRange().substring(document.getText());
+            folds.add(kept.strip() + " " + region.getPlaceholderText() + " "
+                    + folded.substring(folded.lastIndexOf('\n') + 1).strip());
+        }
+        return folds;
     }
 
     private static String text(TreeElement element) {

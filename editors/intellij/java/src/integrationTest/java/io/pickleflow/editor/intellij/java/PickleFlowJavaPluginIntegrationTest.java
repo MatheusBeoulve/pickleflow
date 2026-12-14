@@ -250,9 +250,9 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
                     And the customer submits dual payload:
                       | a | b |
                     And the customer submits dual payload:
-                      \"\"\"json
+                      \"""json
                       {"value": "ok"}
-                      \"\"\"
+                      \"""
                     And the customer submits raw payload:
                       | x |
                     And the customer supplies transposed items:

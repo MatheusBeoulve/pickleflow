@@ -30,7 +30,7 @@ import java.util.Set;
  * named Examples by name, and their tags, each occurrence on its own. An item reads where it is, such as
  * {@code Checkout › Pay by card · checkout.feature}, a tag naming what it tags, and opens at its name.
  *
- * <p>The symbols are those {@link DocumentOutline#symbols} outlines, read from the syntax tree each feature file keeps
+ * <p>The symbols are those {@code DocumentOutline#symbols} outlines, read from the syntax tree each feature file keeps
  * until it changes; a search reads every feature file in its scope.</p>
  */
 public final class ExtendedGherkinSymbolContributor implements ChooseByNameContributorEx {

@@ -99,11 +99,8 @@ public final class ClasspathVocabulary {
          * @return the annotation's binary class name, or empty if unknown or not backed by a scanned JVM class
          */
         public Optional<String> tagClass(String tag) {
-            Optional<TagType> found = vocabulary.tagType(Objects.requireNonNull(tag, "tag"));
-            if (found.isEmpty()) {
-                return Optional.empty();
-            }
-            return Optional.ofNullable(tagClasses.get(found.get().name()));
+            return vocabulary.tagType(Objects.requireNonNull(tag, "tag"))
+                    .map(type -> tagClasses.get(type.name()));
         }
     }
 

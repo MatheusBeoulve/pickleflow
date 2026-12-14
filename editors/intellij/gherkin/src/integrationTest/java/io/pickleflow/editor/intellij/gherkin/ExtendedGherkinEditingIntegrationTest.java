@@ -26,9 +26,9 @@ public class ExtendedGherkinEditingIntegrationTest extends BasePlatformTestCase 
             Feature: Payloads
               Scenario: Send
                 Given a payload:
-                  \"\"\"json
+                  \"""json
                   {"a": 1}
-                  \"\"\"
+                  \"""
                 Then it is accepted
             """;
 
@@ -87,6 +87,7 @@ public class ExtendedGherkinEditingIntegrationTest extends BasePlatformTestCase 
         assertNotNull(NotificationGroupManager.getInstance().getNotificationGroup("Extended Gherkin"));
     }
 
+    @SuppressWarnings("UnstableApiUsage") // test-only probe of IDE internals
     public void testThePluginIsIncompatibleWithJetBrainsGherkin() {
         IdeaPluginDescriptorImpl plugin = (IdeaPluginDescriptorImpl) PluginManagerCore.getPlugin(
                 PluginId.getId("io.pickleflow.gherkin"));

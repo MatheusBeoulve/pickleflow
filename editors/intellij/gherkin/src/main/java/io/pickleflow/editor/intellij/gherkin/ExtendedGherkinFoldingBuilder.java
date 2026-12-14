@@ -21,7 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Folds the regions {@link DocumentOutline#folds} finds (Features, Rules, Backgrounds, Scenarios, Examples, tables,
+ * Folds the regions {@code DocumentOutline#folds} finds (Features, Rules, Backgrounds, Scenarios, Examples, tables,
  * DocStrings, descriptions and tag blocks) below their first line, which stays in sight: a header's keyword line, a
  * table's first row, a DocString's opening fence. A region whose rest is blank is not folded.
  */
@@ -89,7 +89,7 @@ public final class ExtendedGherkinFoldingBuilder extends FoldingBuilderEx implem
     }
 
     @Override
-    public @Nullable String getPlaceholderText(@NotNull ASTNode node) {
+    public @NotNull String getPlaceholderText(@NotNull ASTNode node) {
         return PLACEHOLDER;
     }
 

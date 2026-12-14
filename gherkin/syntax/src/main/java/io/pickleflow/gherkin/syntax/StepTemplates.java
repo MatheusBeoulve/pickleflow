@@ -129,8 +129,11 @@ final class StepTemplates {
                     choices.add(column);
                 }
             }
-            if (!choices.isEmpty() && !choices.contains(value.text().substring(value.start(), value.end()))) {
-                choices.add(0, value.text().substring(value.start(), value.end()));
+            if (!choices.isEmpty()) {
+                String current = value.text().substring(value.start(), value.end());
+                if (!choices.contains(current)) {
+                    choices.add(0, current);
+                }
             }
             int at = text.length();
             text.append(value.text());

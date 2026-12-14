@@ -1,8 +1,9 @@
 package io.pickleflow.gherkin.model;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Immutable representation of a Background section in a Gherkin feature or rule.
@@ -28,6 +29,7 @@ public record Background(
      * Fills what is missing: a {@code null} name, description or step list becomes empty, a line below 1 becomes 1 and
      * a negative column 0.
      */
+    @SuppressWarnings("ConstantValue") // defensive: callers outside NullAway (Wasm/JS data, reflection, JSON) may pass null
     public Background {
         name = name != null ? name : "";
         description = description != null ? description : "";
@@ -105,10 +107,14 @@ public record Background(
          * @param steps the steps, replacing any given before; {@code null} ones are left out
          * @return this builder
          */
-        public Builder steps(List<StepNode> steps) {
+        public Builder steps(@Nullable List<? extends @Nullable StepNode> steps) {
             this.steps.clear();
             if (steps != null) {
-                steps.stream().filter(Objects::nonNull).forEach(this.steps::add);
+                for (StepNode step : steps) {
+                    if (step != null) {
+                        this.steps.add(step);
+                    }
+                }
             }
             return this;
         }
@@ -117,7 +123,7 @@ public record Background(
          * @param step a step to add after the others; {@code null} adds nothing
          * @return this builder
          */
-        public Builder addStep(StepNode step) {
+        public Builder addStep(@Nullable StepNode step) {
             if (step != null) {
                 this.steps.add(step);
             }

@@ -2,6 +2,8 @@ package io.pickleflow.gherkin.model.tag;
 
 import io.pickleflow.gherkin.model.GherkinException;
 
+import java.io.Serial;
+
 /**
  * Thrown when a {@link io.pickleflow.gherkin.model.Tag} cannot be bound to its {@link Meta @Meta} annotation: a required
  * attribute is missing, or a value cannot be converted to its attribute's type.
@@ -10,6 +12,7 @@ import io.pickleflow.gherkin.model.GherkinException;
  */
 public class MetaTagException extends GherkinException {
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
     /**

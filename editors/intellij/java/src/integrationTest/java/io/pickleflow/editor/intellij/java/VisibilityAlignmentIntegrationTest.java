@@ -38,6 +38,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -237,7 +238,7 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
         fixture.getEditor().getCaretModel().moveToOffset(feature.getText().indexOf("the sh") + "the sh".length());
 
         LookupElement[] first = fixture.complete(CompletionType.BASIC, 1);
-        assertThat(first == null ? List.<String>of() : lookupStrings(first)).doesNotContain("the shop opens");
+        assertThat(first == null ? List.of() : lookupStrings(first)).doesNotContain("the shop opens");
 
         LookupElement[] second = fixture.complete(CompletionType.BASIC, 2);
         assertThat(second).isNotNull();
@@ -320,7 +321,8 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
 
     private String text(String path) {
         VirtualFile file = fixture.findFileInTempDir(path);
-        return fixture.getPsiManager().findFile(file).getText();
+        assertThat(file).as(path).isNotNull();
+        return Objects.requireNonNull(fixture.getPsiManager().findFile(Objects.requireNonNull(file))).getText();
     }
 
     private static boolean describes(HighlightInfo info, String text) {

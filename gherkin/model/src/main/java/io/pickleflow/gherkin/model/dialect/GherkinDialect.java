@@ -60,6 +60,7 @@ public record GherkinDialect(
      *
      * @throws IllegalArgumentException if the language code or name is {@code null} or blank
      */
+    @SuppressWarnings("ConstantValue") // defensive: callers outside NullAway (Wasm/JS data, reflection, JSON) may pass null
     public GherkinDialect {
         if (languageCode == null || languageCode.isBlank()) {
             throw new IllegalArgumentException("languageCode must not be blank");
@@ -83,7 +84,7 @@ public record GherkinDialect(
     }
 
     /** An unmodifiable copy in declared order. */
-    private static List<String> copy(List<String> input) {
+    private static List<String> copy(@Nullable List<String> input) {
         return Collections.unmodifiableList(new ArrayList<>(Objects.requireNonNullElse(input, List.of())));
     }
 
@@ -126,7 +127,7 @@ public record GherkinDialect(
      * @return the keyword a writer uses for it: the first that is not {@code *}, else the English one ({@code *} for
      *         {@link StepKeyword#STAR})
      */
-    public String defaultStepKeyword(StepKeyword keyword) {
+    public String defaultStepKeyword(@Nullable StepKeyword keyword) {
         if (keyword == null) {
             return defaultStepKeyword(StepKeyword.GIVEN);
         }

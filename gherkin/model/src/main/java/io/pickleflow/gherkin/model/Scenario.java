@@ -5,7 +5,6 @@ import org.jspecify.annotations.Nullable;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Immutable representation of a Scenario (or Scenario Outline) in a Gherkin feature file.
@@ -40,6 +39,7 @@ public record Scenario(
      * Fills what is missing: a {@code null} name, description, tag, step or Examples list becomes empty, a line below 1
      * becomes 1 and a negative column 0.
      */
+    @SuppressWarnings("ConstantValue") // defensive: callers outside NullAway (Wasm/JS data, reflection, JSON) may pass null
     public Scenario {
         name = name != null ? name : "";
         description = description != null ? description : "";
@@ -158,10 +158,14 @@ public record Scenario(
          * @param tags the tags, replacing any given before; {@code null} ones are left out
          * @return this builder
          */
-        public Builder tags(List<Tag> tags) {
+        public Builder tags(@Nullable List<? extends @Nullable Tag> tags) {
             this.tags.clear();
             if (tags != null) {
-                tags.stream().filter(Objects::nonNull).forEach(this.tags::add);
+                for (Tag tag : tags) {
+                    if (tag != null) {
+                        this.tags.add(tag);
+                    }
+                }
             }
             return this;
         }
@@ -170,7 +174,7 @@ public record Scenario(
          * @param tag a tag to add after the others; {@code null} adds nothing
          * @return this builder
          */
-        public Builder addTag(Tag tag) {
+        public Builder addTag(@Nullable Tag tag) {
             if (tag != null) {
                 this.tags.add(tag);
             }
@@ -181,10 +185,14 @@ public record Scenario(
          * @param steps the steps, replacing any given before; {@code null} ones are left out
          * @return this builder
          */
-        public Builder steps(List<StepNode> steps) {
+        public Builder steps(@Nullable List<? extends @Nullable StepNode> steps) {
             this.steps.clear();
             if (steps != null) {
-                steps.stream().filter(Objects::nonNull).forEach(this.steps::add);
+                for (StepNode step : steps) {
+                    if (step != null) {
+                        this.steps.add(step);
+                    }
+                }
             }
             return this;
         }
@@ -193,7 +201,7 @@ public record Scenario(
          * @param step a step to add after the others; {@code null} adds nothing
          * @return this builder
          */
-        public Builder addStep(StepNode step) {
+        public Builder addStep(@Nullable StepNode step) {
             if (step != null) {
                 this.steps.add(step);
             }
@@ -204,10 +212,14 @@ public record Scenario(
          * @param examples the Examples tables, replacing any given before; {@code null} ones are left out
          * @return this builder
          */
-        public Builder examples(List<Examples> examples) {
+        public Builder examples(@Nullable List<? extends @Nullable Examples> examples) {
             this.examples.clear();
             if (examples != null) {
-                examples.stream().filter(Objects::nonNull).forEach(this.examples::add);
+                for (Examples example : examples) {
+                    if (example != null) {
+                        this.examples.add(example);
+                    }
+                }
             }
             return this;
         }
@@ -216,7 +228,7 @@ public record Scenario(
          * @param examples an Examples table to add after the others; {@code null} adds nothing
          * @return this builder
          */
-        public Builder addExamples(Examples examples) {
+        public Builder addExamples(@Nullable Examples examples) {
             if (examples != null) {
                 this.examples.add(examples);
             }

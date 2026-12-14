@@ -121,7 +121,9 @@ public class PickleFlowStepPatternDocIntegrationTest extends LightJavaCodeInsigh
 
         PsiReference ref = myFixture.getFile().findReferenceAt(offset);
         assertNotNull(ref);
-        assertEquals("shopName", ((PsiMethod) ref.resolve()).getName());
+        PsiElement resolved = ref.resolve();
+        assertTrue(resolved instanceof PsiMethod);
+        assertEquals("shopName", ((PsiMethod) resolved).getName());
     }
 
     public void testOutOfReachParameterTypeShowsWarningAndNavigatesToDeclaration() {

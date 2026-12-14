@@ -9,7 +9,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Immutable representation of an Examples table in a Gherkin Scenario Outline.
@@ -44,6 +43,7 @@ public record Examples(
      *
      * @throws IllegalArgumentException if row locations are given but not one per row
      */
+    @SuppressWarnings("ConstantValue") // defensive: callers outside NullAway (Wasm/JS data, reflection, JSON) may pass null
     public Examples {
         name = name != null ? name : "";
         description = description != null ? description : "";
@@ -107,6 +107,7 @@ public record Examples(
      *
      * @return unmodifiable list of parameter maps
      */
+    @SuppressWarnings("DataFlowIssue") // preserves Map<String, String> API and null for missing cells
     public List<Map<String, String>> asMaps() {
         if (rows.isEmpty()) {
             return List.of();
@@ -188,10 +189,14 @@ public record Examples(
          * @param tags the tags, replacing any given before; {@code null} ones are left out
          * @return this builder
          */
-        public Builder tags(List<Tag> tags) {
+        public Builder tags(@Nullable List<? extends @Nullable Tag> tags) {
             this.tags.clear();
             if (tags != null) {
-                tags.stream().filter(Objects::nonNull).forEach(this.tags::add);
+                for (Tag tag : tags) {
+                    if (tag != null) {
+                        this.tags.add(tag);
+                    }
+                }
             }
             return this;
         }
@@ -200,7 +205,7 @@ public record Examples(
          * @param tag a tag to add after the others; {@code null} adds nothing
          * @return this builder
          */
-        public Builder addTag(Tag tag) {
+        public Builder addTag(@Nullable Tag tag) {
             if (tag != null) {
                 this.tags.add(tag);
             }
@@ -211,7 +216,7 @@ public record Examples(
          * @param headers the column names, replacing any given before
          * @return this builder
          */
-        public Builder headers(List<String> headers) {
+        public Builder headers(@Nullable List<String> headers) {
             this.headers.clear();
             if (headers != null) {
                 this.headers.addAll(headers);
@@ -223,7 +228,7 @@ public record Examples(
          * @param headers the column names, replacing any given before
          * @return this builder
          */
-        public Builder headers(String... headers) {
+        public Builder headers(String @Nullable... headers) {
             this.headers.clear();
             if (headers != null) {
                 this.headers.addAll(Arrays.asList(headers));
@@ -237,7 +242,7 @@ public record Examples(
          * @param rows the rows
          * @return this builder
          */
-        public Builder rows(List<List<String>> rows) {
+        public Builder rows(@Nullable List<? extends @Nullable List<String>> rows) {
             this.rows.clear();
             this.rowLocations.clear();
             if (rows != null) {
@@ -254,7 +259,7 @@ public record Examples(
          * @param row a row to add after the others, read from no known place; {@code null} adds nothing
          * @return this builder
          */
-        public Builder addRow(List<String> row) {
+        public Builder addRow(@Nullable List<String> row) {
             return addRow(row, Location.UNKNOWN);
         }
 
@@ -263,7 +268,7 @@ public record Examples(
          * @param location where the row was read from
          * @return this builder
          */
-        public Builder addRow(List<String> row, Location location) {
+        public Builder addRow(@Nullable List<String> row, @Nullable Location location) {
             if (row != null) {
                 this.rows.add(new ArrayList<>(row));
                 this.rowLocations.add(location != null ? location : Location.UNKNOWN);
@@ -275,7 +280,7 @@ public record Examples(
          * @param cells the cells of a row to add after the others, read from no known place
          * @return this builder
          */
-        public Builder addRow(String... cells) {
+        public Builder addRow(String @Nullable... cells) {
             if (cells != null) {
                 addRow(Arrays.asList(cells));
             }
@@ -288,7 +293,9 @@ public record Examples(
          * @throws IllegalArgumentException if there is not one location per row
          */
         public Builder rowLocations(List<Location> locations) {
-            if (locations == null || locations.size() != rows.size()) {
+            @SuppressWarnings("ConstantValue") // defensive: throws IAE if unannotated callers pass null
+            boolean invalid = locations == null || locations.size() != rows.size();
+            if (invalid) {
                 throw new IllegalArgumentException("Give one location per row: " + rows.size());
             }
             this.rowLocations.clear();

@@ -5,6 +5,7 @@ import io.pickleflow.gherkin.model.ValueSpan;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import org.jspecify.annotations.Nullable;
 
+import java.io.Serial;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -90,11 +91,12 @@ public final class StepMatcher {
             if (escape.length() > 1) {
                 throw new IllegalArgumentException("An escape is one character or none");
             }
-            if ((text == null) != (value == null)) {
+            if (text != null && value != null) {
+                if (value.offset() < text.offset() || value.end() > text.end()) {
+                    throw new IllegalArgumentException("The value " + value + " is not within its text " + text);
+                }
+            } else if (text != null || value != null) {
                 throw new IllegalArgumentException("An argument has both its text and its value, or neither");
-            }
-            if (text != null && value != null && (value.offset() < text.offset() || value.end() > text.end())) {
-                throw new IllegalArgumentException("The value " + value + " is not within its text " + text);
             }
         }
 
@@ -302,6 +304,7 @@ public final class StepMatcher {
     /** Thrown, without a stack trace, when a match runs out of its budget. */
     private static final class OverBudget extends RuntimeException {
 
+        @Serial
         private static final long serialVersionUID = 1L;
 
         OverBudget() {

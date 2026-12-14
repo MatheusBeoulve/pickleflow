@@ -6,7 +6,6 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Immutable representation of a Gherkin feature AST loaded by a {@code FeatureSource} and
@@ -46,6 +45,7 @@ public record Feature(
      * name, description, tag, scenario, rule or comment list becomes empty, a line below 1 becomes 1 and a negative
      * column 0.
      */
+    @SuppressWarnings("ConstantValue") // defensive: callers outside NullAway (Wasm/JS data, reflection, JSON) may pass null
     public Feature {
         language = (language == null || language.isBlank()) ? "en" : language.trim();
         name = name != null ? name : "";
@@ -203,10 +203,14 @@ public record Feature(
          * @param tags the tags, replacing any given before; {@code null} ones are left out
          * @return this builder
          */
-        public Builder tags(List<Tag> tags) {
+        public Builder tags(@Nullable List<? extends @Nullable Tag> tags) {
             this.tags.clear();
             if (tags != null) {
-                tags.stream().filter(Objects::nonNull).forEach(this.tags::add);
+                for (Tag tag : tags) {
+                    if (tag != null) {
+                        this.tags.add(tag);
+                    }
+                }
             }
             return this;
         }
@@ -215,7 +219,7 @@ public record Feature(
          * @param tag a tag to add after the others; {@code null} adds nothing
          * @return this builder
          */
-        public Builder addTag(Tag tag) {
+        public Builder addTag(@Nullable Tag tag) {
             if (tag != null) {
                 this.tags.add(tag);
             }
@@ -235,10 +239,14 @@ public record Feature(
          * @param scenarios the scenarios outside rules, replacing any given before; {@code null} ones are left out
          * @return this builder
          */
-        public Builder scenarios(List<Scenario> scenarios) {
+        public Builder scenarios(@Nullable List<? extends @Nullable Scenario> scenarios) {
             this.scenarios.clear();
             if (scenarios != null) {
-                scenarios.stream().filter(Objects::nonNull).forEach(this.scenarios::add);
+                for (Scenario scenario : scenarios) {
+                    if (scenario != null) {
+                        this.scenarios.add(scenario);
+                    }
+                }
             }
             return this;
         }
@@ -247,7 +255,7 @@ public record Feature(
          * @param scenario a scenario to add after the others; {@code null} adds nothing
          * @return this builder
          */
-        public Builder addScenario(Scenario scenario) {
+        public Builder addScenario(@Nullable Scenario scenario) {
             if (scenario != null) {
                 this.scenarios.add(scenario);
             }
@@ -258,10 +266,14 @@ public record Feature(
          * @param rules the rules, replacing any given before; {@code null} ones are left out
          * @return this builder
          */
-        public Builder rules(List<Rule> rules) {
+        public Builder rules(@Nullable List<? extends @Nullable Rule> rules) {
             this.rules.clear();
             if (rules != null) {
-                rules.stream().filter(Objects::nonNull).forEach(this.rules::add);
+                for (Rule rule : rules) {
+                    if (rule != null) {
+                        this.rules.add(rule);
+                    }
+                }
             }
             return this;
         }
@@ -270,7 +282,7 @@ public record Feature(
          * @param rule a rule to add after the others; {@code null} adds nothing
          * @return this builder
          */
-        public Builder addRule(Rule rule) {
+        public Builder addRule(@Nullable Rule rule) {
             if (rule != null) {
                 this.rules.add(rule);
             }
@@ -281,10 +293,14 @@ public record Feature(
          * @param comments the source comments, replacing any given before; {@code null} ones are left out
          * @return this builder
          */
-        public Builder comments(List<Comment> comments) {
+        public Builder comments(@Nullable List<? extends @Nullable Comment> comments) {
             this.comments.clear();
             if (comments != null) {
-                comments.stream().filter(Objects::nonNull).forEach(this.comments::add);
+                for (Comment comment : comments) {
+                    if (comment != null) {
+                        this.comments.add(comment);
+                    }
+                }
             }
             return this;
         }
@@ -293,7 +309,7 @@ public record Feature(
          * @param comment a comment to add after the others; {@code null} adds nothing
          * @return this builder
          */
-        public Builder addComment(Comment comment) {
+        public Builder addComment(@Nullable Comment comment) {
             if (comment != null) {
                 this.comments.add(comment);
             }

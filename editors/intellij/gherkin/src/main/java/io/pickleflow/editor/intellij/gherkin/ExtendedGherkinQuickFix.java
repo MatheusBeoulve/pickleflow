@@ -50,6 +50,7 @@ public final class ExtendedGherkinQuickFix extends LocalQuickFixAndIntentionActi
     }
 
     /** One family per kind of fix, such as all that add a missing attribute. */
+    @SuppressWarnings("DialogTitleCapitalization") // Extended Gherkin is a proper noun
     @Override
     public @IntentionFamilyName @NotNull String getFamilyName() {
         return switch (fix.kind()) {

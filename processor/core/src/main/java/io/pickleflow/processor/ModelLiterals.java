@@ -54,7 +54,7 @@ final class ModelLiterals {
         };
     }
 
-    private static CodeBlock list(List<?> list) {
+    private static CodeBlock list(List<? extends @Nullable Object> list) {
         List<CodeBlock> items = new ArrayList<>(list.size());
         boolean nulls = false;
         for (Object item : list) {

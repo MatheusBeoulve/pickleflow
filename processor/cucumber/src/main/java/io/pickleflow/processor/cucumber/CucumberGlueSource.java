@@ -135,26 +135,20 @@ public final class CucumberGlueSource implements GlueSource {
             return;
         }
         if (isStepAnnotation(context, type)) {
-            StepDeclaration step = readStep(context, annotation);
-            if (step != null) {
-                steps.add(step);
-            }
+            steps.add(readStep(context, annotation));
             return;
         }
         if (hasAnnotation(context, type, STEP_DEFINITION_ANNOTATIONS)) {
             for (AnnotationMirror nested : nestedAnnotations(context.elements(), annotation)) {
                 TypeElement nestedType = annotationType(nested);
                 if (nestedType != null && isStepAnnotation(context, nestedType)) {
-                    StepDeclaration step = readStep(context, nested);
-                    if (step != null) {
-                        steps.add(step);
-                    }
+                    steps.add(readStep(context, nested));
                 }
             }
         }
     }
 
-    private static @Nullable StepDeclaration readStep(Context context, AnnotationMirror annotation) {
+    private static StepDeclaration readStep(Context context, AnnotationMirror annotation) {
         Object raw = values(context.elements(), annotation).get("value");
         String pattern = raw instanceof String text ? text.strip() : "";
         StepType.PatternKind patternKind = isRegex(pattern)

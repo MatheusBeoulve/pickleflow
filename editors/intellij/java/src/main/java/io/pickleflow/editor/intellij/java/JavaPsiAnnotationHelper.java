@@ -168,8 +168,8 @@ final class JavaPsiAnnotationHelper {
         return explicit;
     }
 
-    static @Nullable Map<String, Object> plainAnnotationMap(@NotNull PsiAnnotation nested,
-                                                              @NotNull PsiConstantEvaluationHelper eval) {
+    static @NotNull Map<String, Object> plainAnnotationMap(@NotNull PsiAnnotation nested,
+                                                             @NotNull PsiConstantEvaluationHelper eval) {
         Map<String, Object> attrs = readAnnotationAttributes(nested, eval);
         Map<String, PsiType> types = annotationAttributeTypes(nested.resolveAnnotationType());
         List<Map.Entry<String, Object>> entries = new ArrayList<>(attrs.entrySet());

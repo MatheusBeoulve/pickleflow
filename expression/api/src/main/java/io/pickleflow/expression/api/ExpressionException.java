@@ -2,6 +2,7 @@ package io.pickleflow.expression.api;
 
 import org.jspecify.annotations.Nullable;
 
+import java.io.Serial;
 import java.util.Objects;
 
 /**
@@ -9,6 +10,7 @@ import java.util.Objects;
  */
 public class ExpressionException extends RuntimeException {
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
     /**

@@ -47,7 +47,7 @@ public final class GherkinLexer {
     private static final int DIALECT_SHIFT = 13;
     private static final int DIALECT_BITS = 0x1FF;
     private static final int PENDING_DIALECT_SHIFT = 22;
-    private static final int FILE_BITS = ~(EXTENDED - 1);
+    private static final int FILE_BITS = -EXTENDED;
 
     /** The state for text that is only tags, read as Extended Gherkin whatever its lines start with. */
     public static final int TAG_TEXT_STATE = TAG_TEXT | EXTENDED;

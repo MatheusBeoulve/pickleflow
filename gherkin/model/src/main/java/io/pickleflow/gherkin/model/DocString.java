@@ -25,6 +25,7 @@ public record DocString(@Nullable String contentType, String content, String del
     /**
      * @throws IllegalArgumentException if {@code delimiter} is neither {@link #QUOTES} nor {@link #BACKTICKS}
      */
+    @SuppressWarnings("ConstantValue") // defensive: callers outside NullAway (Wasm/JS data, reflection, JSON) may pass null
     public DocString {
         content = content != null ? content : "";
         delimiter = delimiter != null ? delimiter : QUOTES;

@@ -288,7 +288,7 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
         }
 
         @Override
-        public boolean isStartMatch(String name) {
+        public boolean isStartMatch(@NotNull String name) {
             return true;
         }
 

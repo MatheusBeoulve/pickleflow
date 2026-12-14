@@ -46,9 +46,9 @@ public final class ExtendedGherkinColorSettingsPage implements ColorSettingsPage
                   Scenario Outline: Buy <param><sku></param>
                     Given env <placeholder>${env}</placeholder> and count <expr>#{1 + 2}</expr>
                     When customer buys <arg>SKU-42</arg>
-                      \"\"\"json
+                      \"""json
                       {"sku": "SKU-42"}
-                      \"\"\"
+                      \"""
                     Then receipt shows <param><sku></param>:
                       | sku    |
                       | SKU-42 |
@@ -60,7 +60,7 @@ public final class ExtendedGherkinColorSettingsPage implements ColorSettingsPage
     }
 
     @Override
-    public @Nullable Map<String, TextAttributesKey> getAdditionalHighlightingTagToDescriptorMap() {
+    public @NotNull Map<String, TextAttributesKey> getAdditionalHighlightingTagToDescriptorMap() {
         return ADDITIONAL_HIGHLIGHTING;
     }
 

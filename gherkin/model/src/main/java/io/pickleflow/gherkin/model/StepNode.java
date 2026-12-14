@@ -31,8 +31,11 @@ public record StepNode(
      * Fills what is missing: a {@code null} keyword becomes {@link StepKeyword#GIVEN}, a {@code null} text empty, a
      * line below 1 becomes 1 and a negative column 0.
      */
+    @SuppressWarnings("ConstantValue") // defensive: callers outside NullAway (Wasm/JS data, reflection, JSON) may pass null
     public StepNode {
-        keyword = keyword != null ? keyword : StepKeyword.GIVEN;
+        if (keyword == null) {
+            keyword = StepKeyword.GIVEN;
+        }
         text = text != null ? text : "";
         line = line > 0 ? line : 1;
         column = Math.max(column, 0);

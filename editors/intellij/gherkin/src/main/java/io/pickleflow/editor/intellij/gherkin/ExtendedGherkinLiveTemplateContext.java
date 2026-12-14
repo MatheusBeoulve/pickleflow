@@ -10,6 +10,7 @@ import org.jetbrains.annotations.NotNull;
  */
 public final class ExtendedGherkinLiveTemplateContext extends TemplateContextType {
 
+    @SuppressWarnings("DialogTitleCapitalization") // Extended Gherkin is a proper noun
     public ExtendedGherkinLiveTemplateContext() {
         super(ExtendedGherkinLanguage.INSTANCE.getDisplayName());
     }

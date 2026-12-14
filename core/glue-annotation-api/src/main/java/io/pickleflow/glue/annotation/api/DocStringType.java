@@ -24,7 +24,7 @@ import java.lang.annotation.Target;
  *     return mapper.readValue(body, Order.class);
  * }
  *
- * @When("the shopper submits the order:")
+ * }{@literal @}{@code When("the shopper submits the order:")
  * void submit(Order order) { ... }
  * }</pre>
  *

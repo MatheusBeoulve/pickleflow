@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The Structure tool window of a feature, as {@link DocumentOutline#symbols} outlines it: its Feature, Rules,
+ * The Structure tool window of a feature, as {@code DocumentOutline#symbols} outlines it: its Feature, Rules,
  * Backgrounds, Scenarios and Examples, with their tags. Each element is the PSI element of its syntax node, so the view
  * follows the caret, and a scenario shows the tags it inherits beside its name.
  */

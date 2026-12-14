@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import static io.pickleflow.editor.intellij.java.JavaPsiStepReader.WHERE;
@@ -61,7 +62,7 @@ final class JavaGlueMethods {
         while (!queue.isEmpty()) {
             int size = queue.size();
             for (int i = 0; i < size; i++) {
-                PsiClass current = queue.poll();
+                PsiClass current = Objects.requireNonNull(queue.poll());
                 for (PsiClass found : AnnotatedElementsSearch.searchPsiClasses(current, scope).findAll()) {
                     if (found.isAnnotationType() && carriers.add(found)) {
                         queue.add(found);

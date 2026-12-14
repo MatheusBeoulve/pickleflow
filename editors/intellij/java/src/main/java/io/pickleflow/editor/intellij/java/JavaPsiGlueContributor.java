@@ -89,7 +89,7 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
         return () -> java.getModificationCount() + roots.getModificationCount() + indexing.getModificationCount();
     }
 
-    static @Nullable String resolveFeaturePackage(@NotNull Project project, @NotNull PsiFile original) {
+    static @NotNull String resolveFeaturePackage(@NotNull Project project, @NotNull PsiFile original) {
         PsiDirectory dir = original.getContainingDirectory();
         if (dir != null) {
             PsiPackage pkg = JavaDirectoryService.getInstance().getPackage(dir);

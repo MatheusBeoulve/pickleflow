@@ -397,9 +397,9 @@ public final class ScenarioRefactorings {
             }
             if (i + 1 < text.length() && text.charAt(i) == '.' && Character.isDigit(text.charAt(i + 1))) {
                 i++;
-                while (i < text.length() && Character.isDigit(text.charAt(i))) {
+                do {
                     i++;
-                }
+                } while (i < text.length() && Character.isDigit(text.charAt(i)));
             }
             return boundaryAfter(text, i) ? i : -1;
         }

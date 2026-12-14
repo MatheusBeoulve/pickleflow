@@ -1,6 +1,7 @@
 package io.pickleflow.editor.intellij.gherkin;
 
 import com.intellij.lang.Commenter;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -9,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
 public final class ExtendedGherkinCommenter implements Commenter {
 
     @Override
-    public @Nullable String getLineCommentPrefix() {
+    public @NotNull String getLineCommentPrefix() {
         return "# ";
     }
 

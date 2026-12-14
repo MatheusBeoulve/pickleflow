@@ -1,3 +1,5 @@
+@file:Suppress("UnstableApiUsage") // @Incubating Gradle DSL API
+
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.ArchiveOperations
@@ -88,16 +90,20 @@ tasks.named("check") {
 
 abstract class InstallLocalPluginsTask : DefaultTask() {
 
+    @Suppress("unused") // used by Gradle (@get:InputFiles)
     @get:InputFiles
     abstract val pluginZips: ConfigurableFileCollection
 
+    @Suppress("unused") // used by Gradle (@get:Input)
     @get:Optional
     @get:Input
     abstract val configuredPluginsDir: Property<String>
 
+    @Suppress("unused") // used by Gradle (@get:Inject)
     @get:Inject
     abstract val fs: FileSystemOperations
 
+    @Suppress("unused") // used by Gradle (@get:Inject)
     @get:Inject
     abstract val archives: ArchiveOperations
 
@@ -125,6 +131,7 @@ abstract class InstallLocalPluginsTask : DefaultTask() {
         logger.lifecycle("Restart IntelliJ IDEA (or set -Didea.auto.reload.plugins=true in custom VM options) to load updates.")
     }
 
+    @Suppress("unused") // called locally by install() in Gradle Kotlin DSL script
     private fun resolvePluginsDirectory(): File {
         val override = configuredPluginsDir.orNull?.trim()?.takeIf { it.isNotEmpty() }
         if (override != null) {

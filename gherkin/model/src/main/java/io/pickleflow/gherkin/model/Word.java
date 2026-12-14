@@ -1,5 +1,7 @@
 package io.pickleflow.gherkin.model;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.Objects;
 
 /**
@@ -31,7 +33,7 @@ public record Word(String text) {
      * @param text a text
      * @return whether it is a word
      */
-    public static boolean isWord(String text) {
+    public static boolean isWord(@Nullable String text) {
         if (text == null || text.isEmpty() || text.startsWith("@") || text.equals("true") || text.equals("false")
                 || text.equals("null")) {
             return false;

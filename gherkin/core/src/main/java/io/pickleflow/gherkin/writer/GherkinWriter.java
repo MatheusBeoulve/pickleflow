@@ -417,7 +417,7 @@ public final class GherkinWriter {
         }
 
         private static String cell(String value) {
-            return value == null ? "" : value.replace("\\", "\\\\").replace("|", "\\|").replace("\n", "\\n");
+            return value.replace("\\", "\\\\").replace("|", "\\|").replace("\n", "\\n");
         }
 
         private static int nextLineBreak(String text, int from) {

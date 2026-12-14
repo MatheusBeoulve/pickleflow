@@ -169,7 +169,7 @@ public final class QueryAnalysis {
                             && SELECTORS.contains(token.text().toLowerCase(Locale.ROOT))) {
                         yield HighlightKind.KEYWORD;
                     }
-                    if ((inTagFilter || braceDepth > 0) && prev != null
+                    if (prev != null && (inTagFilter || braceDepth > 0)
                             && prev.kind() != QTokenKind.OPERATOR && next != null
                             && (next.kind() == QTokenKind.OPERATOR || next.kind() == QTokenKind.LBRACE)) {
                         yield HighlightKind.ATTRIBUTE;
@@ -273,12 +273,12 @@ public final class QueryAnalysis {
             }
         }
         for (String kw : KEYWORDS) {
-            if (lower.isEmpty() || kw.startsWith(lower)) {
+            if (kw.startsWith(lower)) {
                 items.add(new Completion(kw, kw, "keyword", "Boolean query operator", wordStart, offset));
             }
         }
         for (String selector : List.of("feature:", "rule:", "scenario:", "step:", "file:", "is:")) {
-            if (lower.isEmpty() || selector.startsWith(lower)) {
+            if (selector.startsWith(lower)) {
                 items.add(new Completion(selector, selector, "selector",
                         "Filter by " + selector.substring(0, selector.length() - 1), wordStart, offset));
             }
@@ -437,7 +437,7 @@ public final class QueryAnalysis {
         Set<String> seen = new LinkedHashSet<>();
         for (TagType type : tagTypes) {
             for (String name : type.names()) {
-                if ((lower.isEmpty() || name.toLowerCase(Locale.ROOT).startsWith(lower))
+                if (name.toLowerCase(Locale.ROOT).startsWith(lower)
                         && seen.add(name.toLowerCase(Locale.ROOT))) {
                     items.add(new Completion("@" + name, "@" + name, type.id(), type.description(), start, end));
                 }
@@ -464,13 +464,13 @@ public final class QueryAnalysis {
         AttributeType type = attr.type();
         if (type.kind() == AttributeType.Kind.ENUM) {
             for (String constant : type.constants()) {
-                if (lower.isEmpty() || constant.toLowerCase(Locale.ROOT).startsWith(lower)) {
+                if (constant.toLowerCase(Locale.ROOT).startsWith(lower)) {
                     items.add(new Completion(constant, constant, type.name(), "", start, end));
                 }
             }
         } else if (type.kind() == AttributeType.Kind.BOOLEAN) {
             for (String bool : List.of("true", "false")) {
-                if (lower.isEmpty() || bool.startsWith(lower)) {
+                if (bool.startsWith(lower)) {
                     items.add(new Completion(bool, bool, "boolean", "", start, end));
                 }
             }

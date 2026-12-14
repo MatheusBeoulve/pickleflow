@@ -18,6 +18,7 @@ import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * How much work the glue and the features' analyses take: what is read once and kept, what is read again after which
@@ -70,7 +71,7 @@ public class PickleFlowGlueCachingIntegrationTest extends LightJavaCodeInsightFi
         service.analyze(feature);
         assertEquals("a step's pattern is glue: it is read again", reads + 1, JavaPsiStepReader.moduleReads());
         assertNull("and the feature no longer matches it",
-                feature.findReferenceAt(feature.getText().indexOf("the cart")).resolve());
+                Objects.requireNonNull(feature.findReferenceAt(feature.getText().indexOf("the cart"))).resolve());
     }
 
     public void testFeaturePackagesShareOneReadOfTheModulesGlue() {
@@ -99,9 +100,9 @@ public class PickleFlowGlueCachingIntegrationTest extends LightJavaCodeInsightFi
         long reads = JavaPsiStepReader.moduleReads();
 
         assertNotNull("package glue reaches its own package",
-                north.findReferenceAt(north.getText().indexOf("north door")).resolve());
-        assertNotNull(north.findReferenceAt(north.getText().indexOf("the cart")).resolve());
-        assertNotNull(south.findReferenceAt(south.getText().indexOf("the cart")).resolve());
+                Objects.requireNonNull(north.findReferenceAt(north.getText().indexOf("north door"))).resolve());
+        assertNotNull(Objects.requireNonNull(north.findReferenceAt(north.getText().indexOf("the cart"))).resolve());
+        assertNotNull(Objects.requireNonNull(south.findReferenceAt(south.getText().indexOf("the cart"))).resolve());
         assertTrue("and is out of reach of another one's, which is told so",
                 ExtendedGherkinLanguageService.getInstance(getProject()).analyze(south).unavailable()
                         .stepAt(ExtendedGherkinLanguageService.getInstance(getProject()).analyze(south).tree(),

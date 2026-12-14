@@ -71,7 +71,9 @@ final class TagValueMatcher {
             }
         } else if (current instanceof Collection<?> items) {
             for (Object item : items) {
-                if (item != null) {
+                @SuppressWarnings("ConstantValue") // defensive: user-supplied collections may hold null
+                boolean present = item != null;
+                if (present) {
                     collectValues(item, segments, offset, out);
                 }
             }
@@ -102,7 +104,9 @@ final class TagValueMatcher {
                     continue;
                 }
                 for (Object item : items) {
-                    if (item == null || item instanceof Map<?, ?> || item instanceof Collection<?>) {
+                    @SuppressWarnings("ConstantValue") // defensive: user-supplied collections may hold null
+                    boolean skip = item == null || item instanceof Map<?, ?> || item instanceof Collection<?>;
+                    if (skip) {
                         continue;
                     }
                     sawScalar = true;
@@ -115,7 +119,7 @@ final class TagValueMatcher {
                         return true;
                     }
                 }
-            } else if (candidate != null && !(candidate instanceof Map<?, ?>)) {
+            } else if (!(candidate instanceof Map<?, ?>)) {
                 sawScalar = true;
                 boolean matched = compares(text(candidate), operator, expected, regex);
                 if (operator == TagOperator.NOT_EQUALS) {

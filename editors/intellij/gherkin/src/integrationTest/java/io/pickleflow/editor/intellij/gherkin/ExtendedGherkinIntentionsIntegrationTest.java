@@ -109,6 +109,7 @@ public class ExtendedGherkinIntentionsIntegrationTest extends BasePlatformTestCa
                 .generatePreview(getProject(), myFixture.getEditor(), myFixture.getFile()));
     }
 
+    @SuppressWarnings("DialogTitleCapitalization") // intention text uses sentence case, matching IDE command invocation
     private void assertDoesWhatItsDescriptionShows(IntentionAction intention) throws IOException {
         String directory = "intentionDescriptions/" + intention.getClass().getSimpleName() + "/";
         assertNotNull(resource(directory + "description.html"));

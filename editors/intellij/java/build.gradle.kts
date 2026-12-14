@@ -98,6 +98,7 @@ val verifyNoJarSharedWithGherkinPlugin = tasks.register("verifyNoJarSharedWithGh
     inputs.file(own)
     inputs.file(gherkin)
     doLast {
+        @Suppress("unused") // used by Gradle (@Classpath / @InputDirectory) or locally
         fun jars(zip: File) = zipTree(zip).files.map { it.name }.filter { it.endsWith(".jar") }.toSet()
         val shared = jars(own.get().asFile) intersect jars(gherkin.get().asFile)
         check(shared.isEmpty()) {
@@ -162,7 +163,9 @@ intellijPlatform {
 }
 
 class PickleFlowApiJarsArgumentProvider(
+    @Suppress("unused") // used by Gradle (@Classpath / @InputDirectory) or locally
     @get:Classpath val jars: FileCollection,
+    @Suppress("unused") // used by Gradle (@Classpath / @InputDirectory) or locally
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     val executionItTestDir: File

@@ -12,7 +12,6 @@ import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.syntax.GherkinFormatter;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.Set;
 
@@ -23,7 +22,7 @@ import java.util.Set;
 public final class ExtendedGherkinFormattingService extends AsyncDocumentFormattingService {
 
     @Override
-    protected @Nullable FormattingTask createFormattingTask(@NotNull AsyncFormattingRequest request) {
+    protected @NotNull FormattingTask createFormattingTask(@NotNull AsyncFormattingRequest request) {
         PsiFile file = request.getContext().getContainingFile();
         String text = request.getDocumentText();
         CodeStyleSettings codeStyle = request.getContext().getCodeStyleSettings();

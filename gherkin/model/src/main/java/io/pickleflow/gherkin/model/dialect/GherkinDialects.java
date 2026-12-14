@@ -1,5 +1,7 @@
 package io.pickleflow.gherkin.model.dialect;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -69,7 +71,7 @@ public final class GherkinDialects {
      * @param language a language code or alias, such as {@code pt-BR}
      * @return its dialect, or empty if there is none
      */
-    public Optional<GherkinDialect> find(String language) {
+    public Optional<GherkinDialect> find(@Nullable String language) {
         if (language == null || language.isBlank()) {
             return Optional.empty();
         }

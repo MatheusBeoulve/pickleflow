@@ -181,7 +181,7 @@ final class ClasspathFingerprint {
     }
 
     private static void hashRoot(Path root, MessageDigest digest) {
-        feed(digest, root.toString() + "\n");
+        feed(digest, root + "\n");
         try {
             BasicFileAttributes attrs = Files.readAttributes(root, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             Path walked = root;

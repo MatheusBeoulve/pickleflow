@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -74,7 +75,7 @@ public class ExecutionItAlignmentIntegrationTest extends LightJavaCodeInsightFix
             VirtualFile contentRoot = contentEntry.getFile();
             if (contentRoot != null) {
                 for (SourceFolder folder : List.of(contentEntry.getSourceFolders())) {
-                    contentEntry.removeSourceFolder(folder);
+                    contentEntry.removeSourceFolder(Objects.requireNonNull(folder));
                 }
                 try {
                     VirtualFile testJava = createChildDir(contentRoot, "test-java");
@@ -228,11 +229,10 @@ public class ExecutionItAlignmentIntegrationTest extends LightJavaCodeInsightFix
 
     private static void assertResolvedMethod(ExtendedGherkinStepElement step, String ownerFqn, String methodName) {
         assertThat(step).isNotNull();
-        PsiElement target = firstResolved(step.getReferences());
+        PsiElement target = Objects.requireNonNull(firstResolved(step.getReferences()));
         assertThat(target).isInstanceOf(PsiMethod.class);
         PsiMethod method = (PsiMethod) target;
-        assertThat(method.getContainingClass()).isNotNull();
-        assertThat(method.getContainingClass().getQualifiedName()).isEqualTo(ownerFqn);
+        assertThat(Objects.requireNonNull(method.getContainingClass()).getQualifiedName()).isEqualTo(ownerFqn);
         assertThat(method.getName()).isEqualTo(methodName);
     }
 

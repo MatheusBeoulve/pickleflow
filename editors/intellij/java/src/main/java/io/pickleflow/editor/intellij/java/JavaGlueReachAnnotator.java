@@ -179,13 +179,17 @@ public final class JavaGlueReachAnnotator implements Annotator {
         return switch (a.kind()) {
             case PARAMETER_TYPE -> Objects.requireNonNull(a.parameterType()).placeholder()
                     .equals(Objects.requireNonNull(b.parameterType()).placeholder());
-            case DATA_TABLE_TYPE -> !a.returnType().isEmpty() && a.returnType().equals(b.returnType());
-            case DOC_STRING_TYPE -> !a.returnType().isEmpty() && a.returnType().equals(b.returnType())
+            case DATA_TABLE_TYPE -> sameReturnType(a, b);
+            case DOC_STRING_TYPE -> sameReturnType(a, b)
                     && (a.contentTypes().isEmpty()
                     ? b.contentTypes().isEmpty()
                     : lowerCase(b.contentTypes()).stream().anyMatch(lowerCase(a.contentTypes())::contains));
             case DEFAULT -> true;
         };
+    }
+
+    private static boolean sameReturnType(JavaPsiConverterReader.Converter a, JavaPsiConverterReader.Converter b) {
+        return !a.returnType().isEmpty() && a.returnType().equals(b.returnType());
     }
 
     private static List<String> lowerCase(List<String> values) {
@@ -270,11 +274,8 @@ public final class JavaGlueReachAnnotator implements Annotator {
             }
             for (VirtualFile file : features.featureFiles(GlobalSearchScope.moduleScope(candidate))) {
                 PsiFile feature = psiManager.findFile(file);
-                String featurePackage = feature != null
-                        ? JavaPsiGlueContributor.resolveFeaturePackage(project, feature)
-                        : null;
-                if (featurePackage != null) {
-                    packages.add(featurePackage);
+                if (feature != null) {
+                    packages.add(JavaPsiGlueContributor.resolveFeaturePackage(project, feature));
                 }
             }
         }

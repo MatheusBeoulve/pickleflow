@@ -46,6 +46,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -315,7 +317,7 @@ public final class Launcher {
             }
             result = engine.run(plan, lifetime, new Listeners(all));
         } catch (RuntimeException | Error e) {
-            closeObservers(observerCloseables, e);
+            closeObservers(observerCloseables, suppressed -> suppress(e, suppressed));
             try {
                 lifetime.close();
             } catch (VirtualMachineError closing) {
@@ -326,7 +328,10 @@ public final class Launcher {
             throw e;
         }
         Result outcome = result.status() == Status.FAILED ? result : outcomes.of(result);
-        Throwable closeFailure = closeObservers(observerCloseables, null);
+        AtomicReference<@Nullable Throwable> closeFailureRef = new AtomicReference<>();
+        closeObservers(observerCloseables,
+                closing -> closeFailureRef.set(recordCloseFailure(closeFailureRef.get(), closing)));
+        Throwable closeFailure = closeFailureRef.get();
         try {
             lifetime.close();
         } catch (VirtualMachineError closing) {
@@ -344,8 +349,7 @@ public final class Launcher {
         return outcome;
     }
 
-    private static @Nullable Throwable closeObservers(List<AutoCloseable> closeables, @Nullable Throwable primary) {
-        Throwable failure = primary;
+    private static void closeObservers(List<AutoCloseable> closeables, Consumer<Throwable> onFailure) {
         for (int i = closeables.size() - 1; i >= 0; i--) {
             try {
                 closeables.get(i).close();
@@ -355,10 +359,9 @@ public final class Launcher {
                 if (e instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
                 }
-                failure = recordCloseFailure(failure, e);
+                onFailure.accept(e);
             }
         }
-        return failure;
     }
 
     private static Throwable recordCloseFailure(@Nullable Throwable existing, Throwable next) {

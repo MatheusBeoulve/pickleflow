@@ -76,7 +76,7 @@ public final class SyntaxToken implements SyntaxElement {
     }
 
     @Override
-    @SuppressWarnings("ReferenceEquality") // O(1) same-source fast path before regionMatches
+    @SuppressWarnings({"ReferenceEquality", "StringEquality"}) // O(1) same-source fast path before regionMatches
     public boolean equals(@Nullable Object obj) {
         if (this == obj) {
             return true;

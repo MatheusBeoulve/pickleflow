@@ -112,7 +112,8 @@ public final class GuiceObjectContainer implements ObjectContainer {
             return existing;
         }
         synchronized (lock) {
-            if (resolved == null) {
+            ResolvedInjector current = resolved;
+            if (current == null) {
                 Set<Key<?>> userBoundKeys = collectBoundKeys(userModules);
                 List<Module> modules = new ArrayList<>();
                 modules.add(new PickleFlowScopeModule(
@@ -120,12 +121,13 @@ public final class GuiceObjectContainer implements ObjectContainer {
                 modules.addAll(userModules);
                 try {
                     Injector created = Guice.createInjector(modules);
-                    resolved = new ResolvedInjector(created, indexNamedBindings(created));
+                    current = new ResolvedInjector(created, indexNamedBindings(created));
+                    resolved = current;
                 } catch (CreationException e) {
                     throw new IllegalArgumentException("Cannot configure Guice injector for glue classes", e);
                 }
             }
-            return resolved;
+            return current;
         }
     }
 
@@ -238,7 +240,6 @@ public final class GuiceObjectContainer implements ObjectContainer {
             }
         }
 
-        @SuppressWarnings({"unchecked", "rawtypes"})
         private void bindMissingLifetimeDependencies(Class<?> glueClass, Set<Class<?>> boundDynamicTypes) {
             Constructor<?> constructor = targetConstructor(glueClass);
             if (constructor == null) {
@@ -246,21 +247,25 @@ public final class GuiceObjectContainer implements ObjectContainer {
             }
             for (Class<?> paramType : constructor.getParameterTypes()) {
                 if (shouldBindLifetimeDependency(paramType) && boundDynamicTypes.add(paramType)) {
-                    Class rawType = paramType;
-                    bind(rawType).toProvider(() -> {
-                        GuiceLifetime active = currentLifetime();
-                        if (active == null) {
-                            throw new ProvisionException("No active PickleFlow lifetime for " + rawType.getName());
-                        }
-                        Object added = active.findAdded(rawType);
-                        if (added != null) {
-                            return added;
-                        }
-                        throw new ProvisionException("No object available for " + rawType.getName(),
-                                new NoSuchElementException("No object available for " + rawType.getName()));
-                    });
+                    bindDynamicDependency(paramType);
                 }
             }
+        }
+
+        private <T> void bindDynamicDependency(Class<T> type) {
+            bind(type).toProvider(() -> {
+                @SuppressWarnings("resource") // borrowed from ACTIVE_LIFETIME, owned by caller
+                GuiceLifetime active = currentLifetime();
+                if (active == null) {
+                    throw new ProvisionException("No active PickleFlow lifetime for " + type.getName());
+                }
+                Object added = active.findAdded(type);
+                if (added != null) {
+                    return type.cast(added);
+                }
+                throw new ProvisionException("No object available for " + type.getName(),
+                        new NoSuchElementException("No object available for " + type.getName()));
+            });
         }
 
         private boolean shouldBindLifetimeDependency(Class<?> paramType) {
@@ -364,6 +369,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
         @Override
         public <T> Provider<T> scope(Key<T> key, Provider<T> unscoped) {
             return () -> {
+                @SuppressWarnings("resource") // borrowed from ACTIVE_LIFETIME, owned by caller
                 GuiceLifetime active = currentLifetime();
                 if (active == null) {
                     throw new ProvisionException("No active PickleFlow lifetime for " + key);
@@ -586,7 +592,9 @@ public final class GuiceObjectContainer implements ObjectContainer {
                     return (T) again;
                 }
                 T created = unscoped.get();
-                if (created == null || Scopes.isCircularProxy(created)) {
+                @SuppressWarnings("ConstantValue") // Guice Provider.get() may return null at runtime
+                boolean skipCache = created == null || Scopes.isCircularProxy(created);
+                if (skipCache) {
                     return created;
                 }
                 synchronized (stateLock) {
@@ -641,6 +649,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
             return findUniqueAssignable(container.rootInstances, type, container.lock);
         }
 
+        @SuppressWarnings("SynchronizationOnLocalVariableOrMethodParameter") // guard is caller's shared state lock
         private static @Nullable Object findUniqueAssignable(Map<Class<?>, Object> map, Class<?> wanted,
                                                              Object guard) {
             Object found = null;

@@ -9,7 +9,6 @@ import io.pickleflow.expression.spel.SpelCustomizer;
 import io.pickleflow.expression.spel.SpelExpressionEngine;
 import io.pickleflow.runner.core.ExpressionEngineProvider;
 import io.pickleflow.runner.core.PickleFlowRuntime;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.expression.spel.support.StandardTypeConverter;
 
@@ -67,14 +66,11 @@ public final class SpringBootExpressionEngineProvider implements ExpressionEngin
         if (!(configuration instanceof SpringBootConfiguration bootConfig)) {
             return builder.build();
         }
-        ConversionService conversionService = resolveConversionService(bootConfig);
-        if (conversionService != null) {
-            builder.typeConverter(new StandardTypeConverter(conversionService));
-        }
+        builder.typeConverter(new StandardTypeConverter(resolveConversionService(bootConfig)));
         return new SpringBeanExpressionEngine(builder.build(), bootConfig);
     }
 
-    private static @Nullable ConversionService resolveConversionService(SpringBootConfiguration bootConfig) {
+    private static ConversionService resolveConversionService(SpringBootConfiguration bootConfig) {
         ConversionService bean = bootConfig.context()
                 .getBeanProvider(ConversionService.class)
                 .getIfAvailable();

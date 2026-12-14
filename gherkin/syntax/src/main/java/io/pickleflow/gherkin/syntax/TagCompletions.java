@@ -256,7 +256,7 @@ final class TagCompletions {
         }
         if (valueType.kind() == AttributeType.Kind.TAG) {
             TagType nested = valueType.nested();
-            if (nested == null || !(typed.isEmpty() || "{".startsWith(typed))) {
+            if (nested == null || !"{".startsWith(typed)) {
                 return List.of();
             }
             Snippet object = new Snippet();

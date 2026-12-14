@@ -36,7 +36,7 @@ import java.util.Set;
 /**
  * The problems of a feature file, with their fixes: the diagnostics of its {@link GherkinLanguage}, and what the glue it
  * cannot use explains. They are computed once per file and kept as long as its
- * {@linkplain ExtendedGherkinLanguageService#analyze analysis} is, for the annotator and every inspection to read.
+ * analysis ({@code ExtendedGherkinLanguageService#analyze}) is, for the annotator and every inspection to read.
  *
  * <p>A step that matches a definition the feature cannot use is told why rather than that nothing matches it: glue out
  * of the feature's reach (a warning, fixed by creating a definition or widening the glue's reach) or broken glue (an

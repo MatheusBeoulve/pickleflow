@@ -54,7 +54,9 @@ public class ExtendedGherkinEditorFeaturesIntegrationTest extends BasePlatformTe
 
         var tag = PsiTreeUtil.findChildOfType(file, ExtendedGherkinTagElement.class);
         assertNotNull(tag);
-        assertTrue(tag.getPresentation().getLocationString().startsWith("Store › Cart"));
+        String location = tag.getPresentation().getLocationString();
+        assertNotNull(location);
+        assertTrue(location.startsWith("Store › Cart"));
     }
 
     public void testBraceMatcherAndBreadcrumbs() {

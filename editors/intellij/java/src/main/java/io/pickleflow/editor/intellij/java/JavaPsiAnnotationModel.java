@@ -31,7 +31,8 @@ import java.util.function.Function;
  * Thin IntelliJ PSI adapter implementing {@link TagTypeReader.TagAnnotationModel} over uncompiled Java sources and
  * library dependencies.
  */
-final class JavaPsiAnnotationModel implements TagTypeReader.TagAnnotationModel<PsiClass, PsiAnnotation> {
+final class JavaPsiAnnotationModel
+        implements TagTypeReader.TagAnnotationModel<@NotNull PsiClass, @NotNull PsiAnnotation> {
 
     private final @NotNull PsiConstantEvaluationHelper eval;
 
@@ -152,7 +153,7 @@ final class JavaPsiAnnotationModel implements TagTypeReader.TagAnnotationModel<P
     @Override
     public @Nullable AttributeType attributeType(@NotNull PsiClass type,
                                                  AnnotationModel.@NotNull Member member,
-                                                 @NotNull Function<PsiClass, @Nullable TagType> nestedTagType) {
+                                                 @NotNull Function<@NotNull PsiClass, @Nullable TagType> nestedTagType) {
         PsiAnnotationMethod method = findAttributeMethod(type, member.name());
         return toAttributeType(method != null ? method.getReturnType() : null, nestedTagType);
     }

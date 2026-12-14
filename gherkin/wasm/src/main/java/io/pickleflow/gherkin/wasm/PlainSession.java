@@ -246,7 +246,7 @@ final class PlainSession {
     }
 
     @Nullable Map<String, @Nullable Object> formatTableAt(String text, int offset) {
-        return edit(TableEdits.formatTableAt(parse(text), offset));
+        return edit(TableEdits.formatTableAt(parse(text), offset).orElse(null));
     }
 
     @Nullable Map<String, @Nullable Object> nextTableCell(String text, int offset) {
@@ -261,15 +261,15 @@ final class PlainSession {
     }
 
     @Nullable Map<String, @Nullable Object> insertTableRow(String text, int offset) {
-        return edit(TableEdits.insertRowAfter(parse(text), offset));
+        return edit(TableEdits.insertRowAfter(parse(text), offset).orElse(null));
     }
 
     @Nullable Map<String, @Nullable Object> insertTableColumn(String text, int offset, String header) {
-        return edit(TableEdits.insertColumnAfter(parse(text), offset, Objects.requireNonNull(header, "header")));
+        return edit(TableEdits.insertColumnAfter(parse(text), offset, Objects.requireNonNull(header, "header")).orElse(null));
     }
 
     @Nullable Map<String, @Nullable Object> convertToOutline(String text, int offset) {
-        return edit(TableEdits.convertToOutline(parse(text), offset));
+        return edit(TableEdits.convertToOutline(parse(text), offset).orElse(null));
     }
 
     /**
@@ -327,8 +327,8 @@ final class PlainSession {
         return language.parse(Objects.requireNonNull(text, "text"));
     }
 
-    private static @Nullable Map<String, @Nullable Object> edit(Optional<TextEdit> edit) {
-        return edit.map(SyntaxMapper::textEdit).orElse(null);
+    private static @Nullable Map<String, @Nullable Object> edit(@Nullable TextEdit edit) {
+        return edit != null ? SyntaxMapper.textEdit(edit) : null;
     }
 
     /** The variables {@link #expand} resolves with; no beans, and expressions restricted. */

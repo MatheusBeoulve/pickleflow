@@ -479,7 +479,7 @@ public final class QuickFixes {
                 }
             }
         }
-        return pipes >= 2 && lastPipe != null && Objects.equals(lastNonTrivia, lastPipe) ? lastPipe : null;
+        return pipes >= 2 && Objects.equals(lastNonTrivia, lastPipe) ? lastPipe : null;
     }
 
     private static String escapeCell(String text) {

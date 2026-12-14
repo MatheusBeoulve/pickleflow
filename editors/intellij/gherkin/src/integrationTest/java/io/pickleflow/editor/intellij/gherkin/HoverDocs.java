@@ -35,6 +35,7 @@ import static org.junit.Assert.assertTrue;
  * @param html   the documentation, as HTML
  * @param hint   the one-line hint, as HTML
  */
+@SuppressWarnings({"UnstableApiUsage", "OverrideOnly"}) // test-only probe of IDE internals
 record HoverDocs(@NotNull DocumentationTarget target, @NotNull String title, @NotNull String html,
                  @Nullable String hint) {
 

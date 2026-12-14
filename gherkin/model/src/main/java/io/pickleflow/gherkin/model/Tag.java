@@ -37,6 +37,7 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
      *
      * @throws IllegalArgumentException if the name holds whitespace
      */
+    @SuppressWarnings("ConstantValue") // defensive: callers outside NullAway (Wasm/JS data, reflection, JSON) may pass null
     public Tag {
         name = normalizeName(name);
         if (name.codePoints().anyMatch(Character::isWhitespace)) {
@@ -164,7 +165,7 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
             return Optional.ofNullable(attributes.get("value"));
         }
         if (attributes.size() == 1) {
-            return Optional.ofNullable(attributes.values().iterator().next());
+            return Optional.of(attributes.values().iterator().next());
         }
         return Optional.empty();
     }
@@ -175,7 +176,7 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
      * @param key attribute name
      * @return optional attribute value
      */
-    public Optional<Object> attribute(String key) {
+    public Optional<Object> attribute(@Nullable String key) {
         return key == null ? Optional.empty() : Optional.ofNullable(attributes.get(key));
     }
 
@@ -185,7 +186,7 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
      * @param key attribute name
      * @return {@code true} if present
      */
-    public boolean hasAttribute(String key) {
+    public boolean hasAttribute(@Nullable String key) {
         return key != null && attributes.containsKey(key);
     }
 
@@ -195,14 +196,14 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
      * @param tagName tag name to match
      * @return {@code true} if names match
      */
-    public boolean matchesName(String tagName) {
+    public boolean matchesName(@Nullable String tagName) {
         if (tagName == null) {
             return false;
         }
         return name.equalsIgnoreCase(normalizeName(tagName));
     }
 
-    private static String normalizeName(String name) {
+    private static String normalizeName(@Nullable String name) {
         if (name == null) {
             return "@";
         }
@@ -302,7 +303,7 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
          * @param value its {@code value} attribute; {@code null} sets nothing
          * @return this builder
          */
-        public Builder value(Object value) {
+        public Builder value(@Nullable Object value) {
             if (value != null) {
                 this.attributes.put("value", value);
             }
@@ -314,7 +315,7 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
          * @param value its value; {@code null} sets nothing
          * @return this builder
          */
-        public Builder attribute(String key, Object value) {
+        public Builder attribute(@Nullable String key, @Nullable Object value) {
             if (key != null && value != null) {
                 this.attributes.put(key, value);
             }
@@ -325,13 +326,15 @@ public record Tag(String name, Map<String, Object> attributes, int line, int col
          * @param attrs attributes to set, keeping the others; {@code null} keys and values are left out
          * @return this builder
          */
-        public Builder attributes(Map<String, Object> attrs) {
+        public Builder attributes(@Nullable Map<? extends @Nullable String, ? extends @Nullable Object> attrs) {
             if (attrs != null) {
-                attrs.forEach((k, v) -> {
+                for (Map.Entry<? extends @Nullable String, ? extends @Nullable Object> entry : attrs.entrySet()) {
+                    String k = entry.getKey();
+                    Object v = entry.getValue();
                     if (k != null && v != null) {
                         this.attributes.put(k, v);
                     }
-                });
+                }
             }
             return this;
         }

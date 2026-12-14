@@ -5,7 +5,6 @@ import org.jspecify.annotations.Nullable;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Immutable representation of a business Rule block in a Gherkin feature file.
@@ -35,6 +34,7 @@ public record Rule(
      * Fills what is missing: a {@code null} name, description, tag or scenario list becomes empty, a line below 1
      * becomes 1 and a negative column 0.
      */
+    @SuppressWarnings("ConstantValue") // defensive: callers outside NullAway (Wasm/JS data, reflection, JSON) may pass null
     public Rule {
         name = name != null ? name : "";
         description = description != null ? description : "";
@@ -133,10 +133,14 @@ public record Rule(
          * @param tags the tags, replacing any given before; {@code null} ones are left out
          * @return this builder
          */
-        public Builder tags(List<Tag> tags) {
+        public Builder tags(@Nullable List<? extends @Nullable Tag> tags) {
             this.tags.clear();
             if (tags != null) {
-                tags.stream().filter(Objects::nonNull).forEach(this.tags::add);
+                for (Tag tag : tags) {
+                    if (tag != null) {
+                        this.tags.add(tag);
+                    }
+                }
             }
             return this;
         }
@@ -145,7 +149,7 @@ public record Rule(
          * @param tag a tag to add after the others; {@code null} adds nothing
          * @return this builder
          */
-        public Builder addTag(Tag tag) {
+        public Builder addTag(@Nullable Tag tag) {
             if (tag != null) {
                 this.tags.add(tag);
             }
@@ -165,10 +169,14 @@ public record Rule(
          * @param scenarios the scenarios, replacing any given before; {@code null} ones are left out
          * @return this builder
          */
-        public Builder scenarios(List<Scenario> scenarios) {
+        public Builder scenarios(@Nullable List<? extends @Nullable Scenario> scenarios) {
             this.scenarios.clear();
             if (scenarios != null) {
-                scenarios.stream().filter(Objects::nonNull).forEach(this.scenarios::add);
+                for (Scenario scenario : scenarios) {
+                    if (scenario != null) {
+                        this.scenarios.add(scenario);
+                    }
+                }
             }
             return this;
         }
@@ -177,7 +185,7 @@ public record Rule(
          * @param scenario a scenario to add after the others; {@code null} adds nothing
          * @return this builder
          */
-        public Builder addScenario(Scenario scenario) {
+        public Builder addScenario(@Nullable Scenario scenario) {
             if (scenario != null) {
                 this.scenarios.add(scenario);
             }

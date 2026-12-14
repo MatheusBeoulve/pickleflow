@@ -36,6 +36,7 @@ public class ExtendedGherkinEditorSettingsIntegrationTest extends BasePlatformTe
         assertTrue(ExtendedGherkinEditorSettings.getInstance().highlightStepArguments());
     }
 
+    @SuppressWarnings("UnstableApiUsage") // test-only probe of IDE internals
     public void testOnlyStepParameterNamesAreInlayHints() {
         List<String> providers = InlayHintsProviderFactory.Companion
                 .getProvidersForLanguage(ExtendedGherkinLanguage.INSTANCE)

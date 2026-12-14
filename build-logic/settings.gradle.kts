@@ -1,3 +1,5 @@
+@file:Suppress("UnstableApiUsage") // @Incubating Gradle DSL API
+
 dependencyResolutionManagement {
     repositories {
         gradlePluginPortal()

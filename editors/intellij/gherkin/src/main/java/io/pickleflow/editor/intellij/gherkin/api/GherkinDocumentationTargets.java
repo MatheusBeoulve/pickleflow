@@ -30,6 +30,7 @@ import java.util.Set;
  * Public-API {@link DocumentationTarget} adapters for foreign {@link PsiElement}s, avoiding IntelliJ Platform's internal
  * {@code UtilKt.createPsiDocumentationTarget} helper.
  */
+@SuppressWarnings("UnstableApiUsage") // DocumentationTarget/Pointer/TargetPresentation are the only platform doc APIs
 public final class GherkinDocumentationTargets {
 
     private GherkinDocumentationTargets() {}
@@ -127,7 +128,7 @@ public final class GherkinDocumentationTargets {
             TargetPresentationBuilder builder = TargetPresentation.builder(text).icon(icon);
             String location = presentation != null ? presentation.getLocationString() : null;
             if (location != null && !location.isBlank()) {
-                builder.containerText(location);
+                builder = builder.containerText(location);
             }
             return builder.presentation();
         }

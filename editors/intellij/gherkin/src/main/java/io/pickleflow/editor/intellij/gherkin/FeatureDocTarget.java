@@ -20,6 +20,7 @@ import java.util.Objects;
  * The documentation of what a feature file documents at an offset: its {@link FeatureDocSubject}, presented with its
  * icon and file, leading to its source (Jump to Source), with a one-line hint and its documentation.
  */
+@SuppressWarnings("UnstableApiUsage") // DocumentationTarget/Pointer/TargetPresentation are the only platform doc APIs
 final class FeatureDocTarget implements DocumentationTarget {
 
     private final FeatureDocContext context;

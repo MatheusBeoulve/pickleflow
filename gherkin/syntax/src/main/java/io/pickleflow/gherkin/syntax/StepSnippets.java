@@ -193,9 +193,9 @@ public final class StepSnippets {
         if (i + 1 < text.length() && text.charAt(i) == '.' && isAsciiDigit(text.charAt(i + 1))) {
             decimal = true;
             i++;
-            while (i < text.length() && isAsciiDigit(text.charAt(i))) {
+            do {
                 i++;
-            }
+            } while (i < text.length() && isAsciiDigit(text.charAt(i)));
         }
         if (i < text.length() && isWordChar(text.charAt(i))) {
             return null;

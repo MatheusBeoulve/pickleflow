@@ -507,7 +507,7 @@ public final class MetaTagValidator {
                         TagValues.values(type, tag);
                     } catch (MetaTagException e) {
                         findings.add(new Finding(MetaTagViolation.Kind.INVALID, Problem.META_TAG_INVALID, index, name,
-                                "reason", Objects.requireNonNullElse(e.getMessage(), "@" + name + " does not bind")));
+                                "reason", e.getMessage()));
                     }
                 } else {
                     String conflict = TagValues.aliasConflict(type, tag, valueSyntax).orElse(null);

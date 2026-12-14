@@ -266,13 +266,18 @@ final class AnnotationSupport {
     }
 
     private static Object copy(Object value) {
-        if (!value.getClass().isArray()) {
-            return value;
-        }
-        int length = Array.getLength(value);
-        Object copy = Array.newInstance(value.getClass().getComponentType(), length);
-        System.arraycopy(value, 0, copy, 0, length);
-        return copy;
+        return switch (value) {
+            case Object[] array -> array.clone();
+            case boolean[] array -> array.clone();
+            case byte[] array -> array.clone();
+            case short[] array -> array.clone();
+            case char[] array -> array.clone();
+            case int[] array -> array.clone();
+            case long[] array -> array.clone();
+            case float[] array -> array.clone();
+            case double[] array -> array.clone();
+            default -> value;
+        };
     }
 
     /** An annotation instance honouring the {@link Annotation} contract. */

@@ -52,7 +52,7 @@ public final class TagQueryExpression implements QueryExpression {
         this.attribute = attribute;
         this.operator = operator;
         this.value = value;
-        this.regex = operator == TagOperator.MATCHES ? Pattern.compile(value) : null;
+        this.regex = operator == TagOperator.MATCHES ? Pattern.compile(Objects.requireNonNull(value, "value")) : null;
         this.objectFilter = objectFilter;
     }
 

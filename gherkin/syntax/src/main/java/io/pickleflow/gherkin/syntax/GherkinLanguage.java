@@ -485,14 +485,14 @@ public final class GherkinLanguage {
     private static boolean mayContainValue(String source, int start, int end,
                                            @Nullable String pOpen, char pFirst,
                                            @Nullable String eOpen, char eFirst) {
-        int pLen = pOpen != null ? pOpen.length() : 0;
-        int eLen = eOpen != null ? eOpen.length() : 0;
-        for (int i = start; i < end; i++) {
-            char c = source.charAt(i);
-            if (pOpen != null && c == pFirst && i + pLen <= end && source.regionMatches(i, pOpen, 0, pLen)) {
-                return true;
-            }
-            if (eOpen != null && c == eFirst && i + eLen <= end && source.regionMatches(i, eOpen, 0, eLen)) {
+        return (pOpen != null && containsOpen(source, start, end, pOpen, pFirst))
+                || (eOpen != null && containsOpen(source, start, end, eOpen, eFirst));
+    }
+
+    private static boolean containsOpen(String source, int start, int end, String open, char first) {
+        int len = open.length();
+        for (int i = start; i + len <= end; i++) {
+            if (source.charAt(i) == first && source.regionMatches(i, open, 0, len)) {
                 return true;
             }
         }

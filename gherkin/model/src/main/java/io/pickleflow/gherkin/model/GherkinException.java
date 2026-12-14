@@ -2,6 +2,7 @@ package io.pickleflow.gherkin.model;
 
 import org.jspecify.annotations.Nullable;
 
+import java.io.Serial;
 import java.util.Objects;
 
 /**
@@ -11,6 +12,7 @@ import java.util.Objects;
  */
 public class GherkinException extends RuntimeException {
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
     /**

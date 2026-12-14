@@ -360,7 +360,7 @@ final class GlueReader {
     private final ElementAnnotations annotations;
     private final GlueFilterReader filters;
     private final ConverterResolver converters;
-    private final Map<TypeElement, TagType> tagTypesByElement = new HashMap<>();
+    private final Map<TypeElement, @Nullable TagType> tagTypesByElement = new HashMap<>();
     private final Map<ExecutableElement, Integer> bindings = new HashMap<>();
     private final Map<ExecutableElement, GlueSource.Contribution> contributions = new HashMap<>();
     private final Map<TypeElement, String> projects = new HashMap<>();

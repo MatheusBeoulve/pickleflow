@@ -29,6 +29,7 @@ import org.springframework.expression.spel.support.ReflectivePropertyAccessor;
 import org.springframework.expression.spel.support.SimpleEvaluationContext;
 import org.springframework.expression.spel.support.StandardEvaluationContext;
 
+import java.io.Serial;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -143,6 +144,7 @@ public final class SpelExpressionEngine implements ExpressionEngine {
 
     private static final class BoundedLruCache<V> extends LinkedHashMap<String, V> {
 
+        @Serial
         private static final long serialVersionUID = 1L;
         private final int maxEntries;
 
@@ -172,17 +174,25 @@ public final class SpelExpressionEngine implements ExpressionEngine {
                     return (T) targetClass.cast(converted);
                 }
             } catch (EvaluationException | ConversionException e) {
-                ClassCastException failure = new ClassCastException("Expression '" + expression + "' evaluated to "
-                        + raw.getClass().getName() + ", which cannot be converted to " + clazz.getName());
-                failure.initCause(e);
-                throw failure;
+                throw conversionFailure(expression, raw, clazz, e);
             }
         }
         if (targetClass == String.class) {
             return (T) targetClass.cast(String.valueOf(raw));
         }
-        throw new ClassCastException("Expression '" + expression + "' evaluated to "
+        throw conversionFailure(expression, raw, clazz, null);
+    }
+
+    private static ClassCastException conversionFailure(String expression,
+                                                        Object raw,
+                                                        Class<?> clazz,
+                                                        @Nullable Throwable cause) {
+        ClassCastException failure = new ClassCastException("Expression '" + expression + "' evaluated to "
                 + raw.getClass().getName() + ", which cannot be converted to " + clazz.getName());
+        if (cause != null) {
+            failure.initCause(cause);
+        }
+        return failure;
     }
 
     private static Class<?> boxPrimitive(Class<?> type) {
@@ -248,8 +258,6 @@ public final class SpelExpressionEngine implements ExpressionEngine {
             try {
                 return context.bean(beanName)
                         .orElseThrow(() -> new AccessException("No bean named '" + beanName + "' is available"));
-            } catch (AccessException e) {
-                throw e;
             } catch (RuntimeException e) {
                 throw new AccessException("Failed resolving bean '" + beanName + "': " + e.getMessage(), e);
             }

@@ -60,7 +60,7 @@ final class FormatSession {
                 }
                 case SyntaxNode node -> {
                     boolean separated = isSeparated(node, fileLevel, gap, leading, emitted);
-                    flushGapBeforeNode(gap, leading, separated && emitted, commentDepth, childDepth);
+                    flushGapBeforeNode(gap, leading, separated, commentDepth, childDepth);
                     gap.clear();
                     formatNode(node, childDepth);
                     emitted = true;

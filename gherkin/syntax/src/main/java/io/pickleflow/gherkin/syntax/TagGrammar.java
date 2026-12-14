@@ -4,6 +4,7 @@ import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import org.jspecify.annotations.Nullable;
 
+import java.io.Serial;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -17,6 +18,7 @@ abstract class TagGrammar extends TokenCursor {
 
     /** Unwinds a tag whose grammar failed; the problem is reported already. */
     static final class TagFailure extends RuntimeException {
+        @Serial
         private static final long serialVersionUID = 1L;
 
         TagFailure() {

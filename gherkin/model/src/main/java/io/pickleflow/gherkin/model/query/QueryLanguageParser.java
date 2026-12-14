@@ -74,7 +74,7 @@ public final class QueryLanguageParser {
      * @return the expression; one matching every target ({@code *}) for null or blank text
      * @throws QuerySyntaxException if the text is malformed
      */
-    public static QueryExpression parse(String query) {
+    public static QueryExpression parse(@Nullable String query) {
         if (query == null || query.isBlank()) {
             return MatchAll.INSTANCE;
         }

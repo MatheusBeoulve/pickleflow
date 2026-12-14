@@ -323,14 +323,13 @@ public final class PickleFlowRuntime {
             throw new IllegalStateException("No ExpressionEngine matching " + EXPRESSION_ENGINE_KEY
                     + "='" + target + "' found on classpath");
         }
-        Optional<ExpressionEngineProvider> provider = ServiceLoader.load(ExpressionEngineProvider.class, loader)
+        return ServiceLoader.load(ExpressionEngineProvider.class, loader)
                 .stream()
                 .map(ServiceLoader.Provider::get)
-                .max(Comparator.comparingInt(ExpressionEngineProvider::priority));
-        if (provider.isPresent()) {
-            return provider.get().create(configuration, loader);
-        }
-        return ServiceLoader.load(ExpressionEngine.class, loader).findFirst().orElse(null);
+                .max(Comparator.comparingInt(ExpressionEngineProvider::priority))
+                .map(provider -> provider.create(configuration, loader))
+                .or(() -> ServiceLoader.load(ExpressionEngine.class, loader).findFirst())
+                .orElse(null);
     }
 
     private static boolean matchesEngineName(ExpressionEngine engine, String target) {
@@ -664,7 +663,7 @@ public final class PickleFlowRuntime {
             if (restricted) {
                 return Optional.empty();
             }
-            return configuration.get(name, String.class).map(value -> (Object) value);
+            return configuration.get(name, String.class).map(value -> value);
         }
 
         @Override

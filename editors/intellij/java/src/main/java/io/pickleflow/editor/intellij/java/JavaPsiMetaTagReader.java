@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -53,7 +54,7 @@ final class JavaPsiMetaTagReader {
         while (!queue.isEmpty()) {
             int size = queue.size();
             for (int i = 0; i < size; i++) {
-                PsiClass carrier = queue.poll();
+                PsiClass carrier = Objects.requireNonNull(queue.poll());
                 for (PsiClass found : AnnotatedElementsSearch.searchPsiClasses(carrier, scope).findAll()) {
                     if (found.isAnnotationType()
                             && !found.equals(metaClass)

@@ -19,6 +19,7 @@ final class SlugHelper {
      * Every BMP character whose canonical decomposition is one base character and combining marks, sorted (generated
      * from Unicode 16.0, as {@link java.text.Normalizer} decomposes on Java 25) ...
      */
+    @SuppressWarnings("UnnecessaryUnicodeEscape") // generated Unicode data includes chars NFC editors rewrite
     private static final char[] DECOMPOSABLE = (
             "\u00C0\u00C1\u00C2\u00C3\u00C4\u00C5\u00C7\u00C8\u00C9\u00CA\u00CB\u00CC\u00CD\u00CE\u00CF\u00D1"
             + "\u00D2\u00D3\u00D4\u00D5\u00D6\u00D9\u00DA\u00DB\u00DC\u00DD\u00E0\u00E1\u00E2\u00E3\u00E4\u00E5"
@@ -115,6 +116,7 @@ final class SlugHelper {
     /**
      * ... and that base character, as code points: a few bases are outside the BMP, written as surrogate pairs.
      */
+    @SuppressWarnings("UnnecessaryUnicodeEscape") // generated Unicode data includes chars NFC editors rewrite
     private static final int[] BASES = codePoints("AAAAAACEEEEIIIIN"
             + "OOOOOUUUUYaaaaaa"
             + "ceeeeiiiinooooou"
@@ -227,9 +229,6 @@ final class SlugHelper {
     }
 
     static String toSlug(String name) {
-        if (name == null) {
-            return "";
-        }
         StringBuilder slug = new StringBuilder(name.length());
         boolean inWhitespace = false;
         for (int i = 0; i < name.length(); ) {

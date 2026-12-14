@@ -17,8 +17,8 @@ dependencies {
     wasmBundle(project(path = ":pickleflow-gherkin-wasm", configuration = "wasmBundle"))
 }
 
-val wasmItSkip = providers.gradleProperty("wasmItSkip").map { it.toBoolean() }.getOrElse(false)
-val wasmItBrowserSkip = providers.gradleProperty("wasmItBrowserSkip").map { it.toBoolean() }.getOrElse(wasmItSkip)
+val wasmItSkip: Boolean = providers.gradleProperty("wasmItSkip").map { it.toBoolean() }.getOrElse(false)
+val wasmItBrowserSkip: Boolean = providers.gradleProperty("wasmItBrowserSkip").map { it.toBoolean() }.getOrElse(wasmItSkip)
 
 val nodeStamp = layout.buildDirectory.file("reports/wasm-it/node.stamp")
 val browserStamp = layout.buildDirectory.file("reports/wasm-it/browser.stamp")

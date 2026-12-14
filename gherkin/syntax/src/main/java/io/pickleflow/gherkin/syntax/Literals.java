@@ -2,6 +2,7 @@ package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.Word;
 
+import java.io.Serial;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 
@@ -23,6 +24,7 @@ public final class Literals {
      */
     public static final class LiteralException extends IllegalArgumentException {
 
+        @Serial
         private static final long serialVersionUID = 1L;
 
         /** What is wrong. */

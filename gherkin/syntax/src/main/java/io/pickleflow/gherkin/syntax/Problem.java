@@ -225,89 +225,100 @@ public enum Problem {
      * @return the problem in English
      */
     public String message(Map<String, String> arguments) {
-        Map<String, String> a = arguments;
         return switch (this) {
-            case UNEXPECTED_HEADER ->
-                    "Did not expect " + article(a.get("keyword")) + " " + a.get("keyword") + " header here";
-            case UNEXPECTED_STEP -> "Did not expect the step '" + a.get("text") + "' outside a Background or Scenario";
+            case UNEXPECTED_HEADER -> "Did not expect " + article(arguments.get("keyword")) + " "
+                    + arguments.get("keyword") + " header here";
+            case UNEXPECTED_STEP ->
+                    "Did not expect the step '" + arguments.get("text") + "' outside a Background or Scenario";
             case UNEXPECTED_TABLE -> "Did not expect a table row here";
             case UNEXPECTED_DOCSTRING -> "Did not expect a DocString here";
-            case UNEXPECTED_TEXT -> "Did not expect '" + a.get("text") + "'";
-            case BACKGROUND_MISPLACED -> "rule".equals(a.get("scope"))
+            case UNEXPECTED_TEXT -> "Did not expect '" + arguments.get("text") + "'";
+            case BACKGROUND_MISPLACED -> "rule".equals(arguments.get("scope"))
                     ? "A Background comes once, before the scenarios of its Rule"
                     : "A Background comes once, before the scenarios and rules";
             case STEP_AFTER_EXAMPLES -> "Steps come before the Examples of their scenario";
             case ARGUMENT_REPEATED -> "A step takes one DocString or one table, not both";
             case ARGUMENT_WITHOUT_STEP -> "A table or DocString must follow a step";
             case ROW_NOT_CLOSED -> "A table row must start and end with '|'";
-            case ROW_WIDTH -> "This row has " + a.get("cells") + ("1".equals(a.get("cells")) ? " cell" : " cells")
-                    + ", the table has " + a.get("width");
-            case DOCSTRING_NOT_CLOSED -> "DocString is never closed with " + a.get("fence");
+            case ROW_WIDTH -> "This row has " + arguments.get("cells")
+                    + ("1".equals(arguments.get("cells")) ? " cell" : " cells")
+                    + ", the table has " + arguments.get("width");
+            case DOCSTRING_NOT_CLOSED -> "DocString is never closed with " + arguments.get("fence");
             case TAGS_WITHOUT_ELEMENT -> "Tags must be followed by a Feature, Rule, Scenario or Examples";
             case TAGS_ON_BACKGROUND -> "A Background cannot have tags";
-            case UNKNOWN_LANGUAGE -> "No dialect for language '" + a.get("language") + "'; known: "
-                    + String.join(", ", a.getOrDefault("known", "").split(","));
-            case EXTENDED_FLAG_INVALID -> "'# extended:' takes true or false, not '" + a.get("value") + "'";
+            case UNKNOWN_LANGUAGE -> "No dialect for language '" + arguments.get("language") + "'; known: "
+                    + String.join(", ", arguments.getOrDefault("known", "").split(","));
+            case EXTENDED_FLAG_INVALID -> "'# extended:' takes true or false, not '" + arguments.get("value") + "'";
             case TAG_NOT_CLOSED -> "Tag is never closed";
             case TAGS_NOT_SEPARATED -> "Tags must be separated by whitespace";
-            case NOT_A_TAG -> "'" + a.get("text") + "' is not a tag: tags start with '@'";
+            case NOT_A_TAG -> "'" + arguments.get("text") + "' is not a tag: tags start with '@'";
             case TAG_WITHOUT_NAME -> "A tag needs a name after '@'";
-            case ATTRIBUTE_REPEATED -> "Attribute '" + a.get("name") + "' is given twice";
-            case TAG_INCOMPLETE -> "VALUE".equals(a.get("expected")) ? "The tag ends before its value"
-                    : "Expected " + expected(a.get("expected")) + " before the end of the tag";
-            case UNEXPECTED_TOKEN -> "Expected " + expected(a.get("expected")) + " but found '" + a.get("found") + "'";
+            case ATTRIBUTE_REPEATED -> "Attribute '" + arguments.get("name") + "' is given twice";
+            case TAG_INCOMPLETE -> "VALUE".equals(arguments.get("expected")) ? "The tag ends before its value"
+                    : "Expected " + expected(arguments.get("expected")) + " before the end of the tag";
+            case UNEXPECTED_TOKEN -> "Expected " + expected(arguments.get("expected")) + " but found '"
+                    + arguments.get("found") + "'";
             case NULL_VALUE -> "A tag attribute cannot be null";
             case STRING_NOT_CLOSED -> "String is never closed";
-            case TAG_TOO_DEEP -> "Tag values cannot nest more than " + a.get("max") + " lists or objects deep";
-            case ESCAPE_INVALID -> String.valueOf(a.get("escape")).startsWith("\\u")
-                    ? "Invalid \\u escape '" + a.get("escape") + "'" : "Unknown escape " + a.get("escape");
-            case META_TAG_UNKNOWN -> "No @Meta annotation declares @" + a.get("tag");
-            case META_TAG_AMBIGUOUS -> "@" + a.get("tag") + " is ambiguous; declared by more than one @Meta annotation: "
-                    + String.join(", ", a.getOrDefault("types", "").split(","));
-            case META_TAG_UNKNOWN_ATTRIBUTE -> "@" + a.get("tag") + " has no attribute '" + a.get("attribute") + "'";
-            case META_TAG_NOT_ALLOWED_HERE -> "@" + a.get("tag") + " is allowed on ["
-                    + String.join(", ", a.getOrDefault("allowed", "").split(",")) + "], not on a "
-                    + String.valueOf(a.get("target")).toLowerCase(Locale.ROOT);
-            case META_TAG_REPEATED -> "@" + a.get("tag") + " is not repeatable";
-            case META_TAG_INVALID -> String.valueOf(a.get("reason"));
+            case TAG_TOO_DEEP -> "Tag values cannot nest more than " + arguments.get("max") + " lists or objects deep";
+            case ESCAPE_INVALID -> String.valueOf(arguments.get("escape")).startsWith("\\u")
+                    ? "Invalid \\u escape '" + arguments.get("escape") + "'"
+                    : "Unknown escape " + arguments.get("escape");
+            case META_TAG_UNKNOWN -> "No @Meta annotation declares @" + arguments.get("tag");
+            case META_TAG_AMBIGUOUS -> "@" + arguments.get("tag")
+                    + " is ambiguous; declared by more than one @Meta annotation: "
+                    + String.join(", ", arguments.getOrDefault("types", "").split(","));
+            case META_TAG_UNKNOWN_ATTRIBUTE ->
+                    "@" + arguments.get("tag") + " has no attribute '" + arguments.get("attribute") + "'";
+            case META_TAG_NOT_ALLOWED_HERE -> "@" + arguments.get("tag") + " is allowed on ["
+                    + String.join(", ", arguments.getOrDefault("allowed", "").split(",")) + "], not on a "
+                    + String.valueOf(arguments.get("target")).toLowerCase(Locale.ROOT);
+            case META_TAG_REPEATED -> "@" + arguments.get("tag") + " is not repeatable";
+            case META_TAG_INVALID, DOCSTRING_INVALID -> String.valueOf(arguments.get("reason"));
             case META_TAG_ATTRIBUTE_MISSING ->
-                    "Meta tag @" + a.get("tag") + " is missing required attribute '" + a.get("attribute") + "'";
-            case META_TAG_ATTRIBUTE_INVALID -> "Attribute '" + a.get("attribute") + "' of @" + a.get("tag") + " must be "
-                    + (a.getOrDefault("allowed", "").isEmpty() ? a.get("expected") + ": " + a.get("reason")
-                    : "one of [" + String.join(", ", a.getOrDefault("allowed", "").split(",")) + "], not '"
-                    + a.get("found") + "'");
-            case META_TAG_DEPRECATED -> "@" + a.get("tag") + " is deprecated: " + a.get("reason");
-            case META_TAG_MISSING -> "@" + a.get("tag") + " is required on every " + element(a.get("target"));
-            case DOCSTRING_INVALID -> String.valueOf(a.get("reason"));
-            case OUTLINE_UNKNOWN_PARAMETER -> "<" + a.get("name") + "> names no column of the Examples";
-            case STEP_UNIMPLEMENTED -> "No step definition matches '" + a.get("text") + "'";
-            case STEP_AMBIGUOUS -> "Step '" + a.get("text") + "' matches more than one step definition: "
-                    + String.join(", ", a.getOrDefault("patterns", "").split(","));
-            case STEP_ARGUMENT_MISMATCH -> "none".equals(a.get("expected"))
-                    ? "Step '" + a.get("pattern") + "' takes no table or DocString, but a "
-                    + ("table".equals(a.get("found")) ? "table" : "DocString") + " was given"
-                    : "Step '" + a.get("pattern") + "' requires a "
-                    + ("table".equals(a.get("expected")) ? "table" : "DocString")
-                    + ("none".equals(a.get("found")) ? ", but none was given"
-                    : ", not a " + ("table".equals(a.get("found")) ? "table" : "DocString"));
-            case STEP_DEPRECATED -> "Step '" + a.get("pattern") + "' is deprecated: " + a.get("reason");
-            case STEP_ARGUMENT_INVALID -> "'" + a.get("value") + "' is not " + article(a.get("parameterType")) + " "
-                    + a.get("parameterType")
-                    + (a.getOrDefault("description", "").isEmpty() ? "" : " (" + a.get("description") + ")")
-                    + ": expected text matching " + String.join(" or ", a.getOrDefault("regexps", "").split("\n"))
-                    + (a.getOrDefault("sample", "").isEmpty() ? "" : ", such as " + a.get("sample"));
-            case STEP_KEYWORD_MISMATCH -> "Step '" + a.get("pattern") + "' is for " + keyword(a.get("kind"))
-                    + " steps, but is used as " + article(a.get("keyword")) + " " + keyword(a.get("keyword")) + " step";
+                    "Meta tag @" + arguments.get("tag") + " is missing required attribute '"
+                            + arguments.get("attribute") + "'";
+            case META_TAG_ATTRIBUTE_INVALID ->
+                    "Attribute '" + arguments.get("attribute") + "' of @" + arguments.get("tag") + " must be "
+                            + (arguments.getOrDefault("allowed", "").isEmpty()
+                            ? arguments.get("expected") + ": " + arguments.get("reason")
+                            : "one of [" + String.join(", ", arguments.getOrDefault("allowed", "").split(","))
+                            + "], not '" + arguments.get("found") + "'");
+            case META_TAG_DEPRECATED -> "@" + arguments.get("tag") + " is deprecated: " + arguments.get("reason");
+            case META_TAG_MISSING -> "@" + arguments.get("tag") + " is required on every "
+                    + element(arguments.get("target"));
+            case OUTLINE_UNKNOWN_PARAMETER -> "<" + arguments.get("name") + "> names no column of the Examples";
+            case STEP_UNIMPLEMENTED -> "No step definition matches '" + arguments.get("text") + "'";
+            case STEP_AMBIGUOUS -> "Step '" + arguments.get("text") + "' matches more than one step definition: "
+                    + String.join(", ", arguments.getOrDefault("patterns", "").split(","));
+            case STEP_ARGUMENT_MISMATCH -> "none".equals(arguments.get("expected"))
+                    ? "Step '" + arguments.get("pattern") + "' takes no table or DocString, but a "
+                    + ("table".equals(arguments.get("found")) ? "table" : "DocString") + " was given"
+                    : "Step '" + arguments.get("pattern") + "' requires a "
+                    + ("table".equals(arguments.get("expected")) ? "table" : "DocString")
+                    + ("none".equals(arguments.get("found")) ? ", but none was given"
+                    : ", not a " + ("table".equals(arguments.get("found")) ? "table" : "DocString"));
+            case STEP_DEPRECATED -> "Step '" + arguments.get("pattern") + "' is deprecated: " + arguments.get("reason");
+            case STEP_ARGUMENT_INVALID -> "'" + arguments.get("value") + "' is not "
+                    + article(arguments.get("parameterType")) + " " + arguments.get("parameterType")
+                    + (arguments.getOrDefault("description", "").isEmpty()
+                    ? "" : " (" + arguments.get("description") + ")")
+                    + ": expected text matching "
+                    + String.join(" or ", arguments.getOrDefault("regexps", "").split("\n"))
+                    + (arguments.getOrDefault("sample", "").isEmpty() ? "" : ", such as " + arguments.get("sample"));
+            case STEP_KEYWORD_MISMATCH -> "Step '" + arguments.get("pattern") + "' is for "
+                    + keyword(arguments.get("kind")) + " steps, but is used as "
+                    + article(arguments.get("keyword")) + " " + keyword(arguments.get("keyword")) + " step";
             case EXTENDED_SYNTAX_WITHOUT_HEADER ->
                     "Annotation tags need '# extended: true' before the feature; without it they are read as plain tags";
             case NO_FEATURE -> "The text holds no Feature";
-            case NAME_MISSING -> "The " + a.get("element") + " has no name";
-            case FEATURE_NAME_REPEATED -> "Another feature of this text is named '" + a.get("name") + "'";
-            case SCENARIO_WITHOUT_STEPS -> a.getOrDefault("name", "").isEmpty() ? "The scenario has no steps"
-                    : "Scenario '" + a.get("name") + "' has no steps";
-            case OUTLINE_WITHOUT_EXAMPLES -> a.getOrDefault("name", "").isEmpty()
+            case NAME_MISSING -> "The " + arguments.get("element") + " has no name";
+            case FEATURE_NAME_REPEATED -> "Another feature of this text is named '" + arguments.get("name") + "'";
+            case SCENARIO_WITHOUT_STEPS -> arguments.getOrDefault("name", "").isEmpty() ? "The scenario has no steps"
+                    : "Scenario '" + arguments.get("name") + "' has no steps";
+            case OUTLINE_WITHOUT_EXAMPLES -> arguments.getOrDefault("name", "").isEmpty()
                     ? "The scenario outline has no Examples"
-                    : "Scenario outline '" + a.get("name") + "' has no Examples";
+                    : "Scenario outline '" + arguments.get("name") + "' has no Examples";
         };
     }
 

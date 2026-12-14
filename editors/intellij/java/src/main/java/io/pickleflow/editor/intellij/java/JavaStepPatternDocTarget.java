@@ -42,6 +42,7 @@ import java.util.regex.Pattern;
  * shows its type, description, accepted regular expressions, example, and a link to its {@code @ParameterType}
  * declaration.
  */
+@SuppressWarnings("UnstableApiUsage") // experimental Platform docs APIs are the only ones; Plugin Verifier passes
 final class JavaStepPatternDocTarget implements DocumentationTarget {
 
     private static final Pattern PARAGRAPHS = Pattern.compile("\\n\\s*\\n");
@@ -111,12 +112,16 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
                 continue;
             }
             TextRange docRange = rel.shiftRight(literalStart);
-            if (offset >= docRange.getStartOffset() && offset < docRange.getEndOffset()) {
-                return new Match(docRange, stepTarget.pattern().substring(h.offset(), h.end()));
+            boolean inside = offset >= docRange.getStartOffset() && offset < docRange.getEndOffset();
+            boolean atEnd = offset == docRange.getEndOffset() && boundary == null;
+            if (!inside && !atEnd) {
+                continue;
             }
-            if (offset == docRange.getEndOffset() && boundary == null) {
-                boundary = new Match(docRange, stepTarget.pattern().substring(h.offset(), h.end()));
+            Match match = new Match(docRange, stepTarget.pattern().substring(h.offset(), h.end()));
+            if (inside) {
+                return match;
             }
+            boundary = match;
         }
         return boundary;
     }

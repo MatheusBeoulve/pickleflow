@@ -15,6 +15,7 @@ import io.pickleflow.gherkin.syntax.tag.TagNodes;
 import io.pickleflow.gherkin.syntax.TokenKind;
 import org.jspecify.annotations.Nullable;
 
+import java.io.Serial;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -56,6 +57,7 @@ public final class TagSyntax {
      */
     public static final class Malformed extends GherkinException {
 
+        @Serial
         private static final long serialVersionUID = 1L;
 
         /** The 0-based offset of the problem in the text read. */

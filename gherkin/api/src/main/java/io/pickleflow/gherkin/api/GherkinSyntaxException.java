@@ -3,6 +3,7 @@ package io.pickleflow.gherkin.api;
 import io.pickleflow.gherkin.model.GherkinException;
 import org.jspecify.annotations.Nullable;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.net.URI;
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.Objects;
  */
 public class GherkinSyntaxException extends GherkinException {
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
     /**

@@ -14,6 +14,7 @@ package io.pickleflow.gherkin.model;
 public record Comment(String text, int line) {
 
     /** Reads a {@code null} text as empty. */
+    @SuppressWarnings("ConstantValue") // defensive: callers outside NullAway (Wasm/JS data, reflection, JSON) may pass null
     public Comment {
         text = text != null ? text : "";
     }
