@@ -28,3 +28,7 @@ exclude:
       - reporting/
       - runners/
       - starters/
+  # Gradle kotlin-dsl does not enable Kotlin 2.1's -Xmulti-dollar-interpolation ($$"...").
+  - name: CanConvertToMultiDollarString
+    paths:
+      - build-logic/

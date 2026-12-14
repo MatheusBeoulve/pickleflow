@@ -141,19 +141,23 @@ final class Plain {
         }
         List<List<String>> table = new ArrayList<>(rows.size());
         for (int r = 0; r < rows.size(); r++) {
-            if (!(rows.get(r) instanceof List<?> cells)) {
-                throw new IllegalArgumentException("Expected array row at '" + key + "[" + r + "]'");
-            }
-            List<String> row = new ArrayList<>(cells.size());
-            for (int c = 0; c < cells.size(); c++) {
-                if (!(cells.get(c) instanceof String text)) {
-                    throw new IllegalArgumentException("Expected string cell at '" + key + "[" + r + "][" + c + "]'");
-                }
-                row.add(text);
-            }
-            table.add(row);
+            table.add(readTableRow(rows.get(r), key, r));
         }
         return table;
+    }
+
+    private static List<String> readTableRow(@Nullable Object rawRow, String key, int rowIndex) {
+        if (!(rawRow instanceof List<?> cells)) {
+            throw new IllegalArgumentException("Expected array row at '" + key + "[" + rowIndex + "]'");
+        }
+        List<String> row = new ArrayList<>(cells.size());
+        for (int c = 0; c < cells.size(); c++) {
+            if (!(cells.get(c) instanceof String text)) {
+                throw new IllegalArgumentException("Expected string cell at '" + key + "[" + rowIndex + "][" + c + "]'");
+            }
+            row.add(text);
+        }
+        return row;
     }
 
     /** @return {@code number} as an {@code int} when it is a whole number in range, else {@code null} */

@@ -817,21 +817,25 @@ public final class StepMatcher {
             try {
                 Pattern pattern = Pattern.compile(stepType.pattern());
                 List<Integer> groups = Regexps.outermostGroups(stepType.pattern(), pattern.matcher("").groupCount());
-                List<StepType.Parameter> declared = stepType.parameters();
-                List<Capture> captures = new ArrayList<>(groups.size());
-                for (int index = 0; index < groups.size(); index++) {
-                    String name = index < declared.size() && !declared.get(index).name().isEmpty()
-                            ? declared.get(index).name() : "arg" + index;
-                    String type = index < declared.size() ? declared.get(index).type() : "";
-                    captures.add(new Capture(name, type, "", "", groups.get(index), List.of(), null, null));
-                }
-                return new CompiledStep(stepType, pattern, pattern, null, List.copyOf(captures), null);
+                List<Capture> captures = regexCaptures(groups, stepType.parameters());
+                return new CompiledStep(stepType, pattern, pattern, null, captures, null);
             } catch (PatternSyntaxException e) {
                 return CompiledStep.invalid(stepType, "Invalid regular expression '" + stepType.pattern() + "': "
                         + e.getDescription());
             }
         }
         return compileExpression(stepType, notation);
+    }
+
+    private static List<Capture> regexCaptures(List<Integer> groups, List<StepType.Parameter> declared) {
+        List<Capture> captures = new ArrayList<>(groups.size());
+        for (int index = 0; index < groups.size(); index++) {
+            String name = index < declared.size() && !declared.get(index).name().isEmpty()
+                    ? declared.get(index).name() : "arg" + index;
+            String type = index < declared.size() ? declared.get(index).type() : "";
+            captures.add(new Capture(name, type, "", "", groups.get(index), List.of(), null, null));
+        }
+        return List.copyOf(captures);
     }
 
     private static CompiledStep compileExpression(StepType stepType, Notation notation) {
