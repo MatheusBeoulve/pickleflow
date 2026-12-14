@@ -31,6 +31,7 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ServiceLoader;
@@ -248,9 +249,69 @@ class SpringBootStarterTest {
                 assertThat(engine.evaluate("#deduped", emptyContext(), String.class)).contains("once");
                 assertThat(DuplicateSpelCustomizer.CALLS.get()).isEqualTo(1);
                 assertThat(bootConfig.context().isActive()).isTrue();
+                assertThat(bootConfig.findBean("missingBean")).isEmpty();
+                assertThat(bootConfig.getList("missing.list", String.class)).isEmpty();
+
+                // Restricted mode skips Spring bean fallback on SpringBeanExpressionEngine
+                ExpressionContext restricted = new ExpressionContext() {
+                    @Override
+                    public Optional<Object> variable(String name) {
+                        return Optional.empty();
+                    }
+
+                    @Override
+                    public Optional<Object> bean(String name) {
+                        return Optional.empty();
+                    }
+
+                    @Override
+                    public boolean restricted() {
+                        return true;
+                    }
+                };
+                assertThatThrownBy(() -> engine.evaluate("@greeter", restricted, Object.class))
+                        .isInstanceOf(ExpressionException.class);
             }
+            ((SpringBootConfiguration) config).close(); // idempotent
             assertThat(((SpringBootConfiguration) config).context().isActive()).isFalse();
         }
+    }
+
+    @Test
+    void coversSpringBootConfigurationDefaultsProfilesInvalidClassAndNonBootFallbacks() {
+        ClassLoader loader = SpringBootStarterTest.class.getClassLoader();
+
+        // Invalid class name fails with IllegalArgumentException
+        assertThatThrownBy(() -> SpringBootConfiguration.bootstrap(
+                loader, Map.of(SpringBootConfiguration.CLASSES_KEY, "com.example.NoSuchSpringClass")))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // Blank classes boots EmptySpringConfiguration; profiles & NONE web-type accepted
+        try (SpringBootConfiguration emptyConfig = SpringBootConfiguration.bootstrap(loader, Map.of(
+                SpringBootConfiguration.CLASSES_KEY, " , ",
+                SpringBootConfiguration.PROFILES_KEY, "dev, ,test",
+                SpringBootConfiguration.WEB_TYPE_KEY, "none"))) {
+            assertThat(emptyConfig.context().getEnvironment().getActiveProfiles()).containsExactly("dev", "test");
+            assertThat(emptyConfig.findBean("nonexistent")).isEmpty();
+        }
+
+        // Providers gracefully handle a non-SpringBootConfiguration Configuration
+        Configuration plainConfig = new Configuration() {
+            @Override
+            public <T> Optional<T> get(String key, Class<T> clazz) {
+                return Optional.empty();
+            }
+
+            @Override
+            public <T> List<T> getList(String key, Class<T> elementType) {
+                return List.of();
+            }
+        };
+        try (Lifetime run = new SpringBootObjectContainerProvider().create(plainConfig, loader).open("run")) {
+            assertThat(run).isNotNull();
+        }
+        ExpressionEngine plainEngine = new SpringBootExpressionEngineProvider().create(plainConfig, loader);
+        assertThat(plainEngine.evaluate("1 + 2", emptyContext(), Integer.class)).contains(3);
     }
 
     private static ExpressionContext emptyContext() {

@@ -58,7 +58,11 @@ class StandaloneStarterTest {
         Path services = tempDir.resolve("META-INF/services");
         Files.createDirectories(services);
         Files.writeString(services.resolve(GuiceModuleProvider.class.getName()),
-                SecondModuleProvider.class.getName() + "\n" + FirstModuleProvider.class.getName() + "\n");
+                SecondModuleProvider.class.getName() + "\n"
+                        + FirstModuleProvider.class.getName() + "\n"
+                        + DefaultOrderModuleProvider.class.getName() + "\n");
+        Files.writeString(services.resolve(Module.class.getName()),
+                DirectServiceModule.class.getName() + "\n");
         ORDER_LOG.clear();
 
         try (URLClassLoader loader = new URLClassLoader(
@@ -78,10 +82,28 @@ class StandaloneStarterTest {
 
             try (Lifetime run = container.open("run")) {
                 assertThat(run.findInstance("mode")).contains("configured");
+                assertThat(run.findInstance("direct")).contains("from-module");
                 assertThat(run.findInstance("plain")).isEmpty();
             }
         }
-        assertThat(ORDER_LOG).containsExactly("first", "second");
+        assertThat(ORDER_LOG).containsExactly("first", "default", "second");
+    }
+
+    /** GuiceModuleProvider using default order() and returning null. */
+    public static final class DefaultOrderModuleProvider implements GuiceModuleProvider {
+        @Override
+        public Module create(Configuration configuration, ClassLoader loader) {
+            ORDER_LOG.add("default");
+            return null;
+        }
+    }
+
+    /** Direct Guice Module discovered via ServiceLoader. */
+    public static final class DirectServiceModule extends AbstractModule {
+        @Override
+        protected void configure() {
+            bind(Key.get(String.class, Names.named("direct"))).toInstance("from-module");
+        }
     }
 
     private static final List<String> ORDER_LOG = new ArrayList<>();

@@ -1,5 +1,6 @@
 package io.pickleflow.expression.cel;
 
+import dev.cel.common.types.SimpleType;
 import dev.cel.compiler.CelCompilerBuilder;
 import dev.cel.parser.CelStandardMacro;
 import dev.cel.runtime.CelFunctionBinding;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.ServiceLoader;
@@ -301,6 +303,151 @@ class CelExpressionEngineTest {
                 String.class);
 
         assertThat(evaluated).contains("CEL Scenario:EUR");
+    }
+
+    @Test
+    void coversResultConversionsPropFailuresNormalizationsCacheAndCustomizerHooks() {
+        assertThatThrownBy(() -> CelExpressionEngine.builder().cacheSize(-1))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        CelCustomizer customizer = new CelCustomizer() {
+            @Override
+            public void customizeCompiler(CelCompilerBuilder builder) {
+                builder.addVar("customVar", SimpleType.STRING);
+            }
+
+            @Override
+            public void customizeRestrictedCompiler(CelCompilerBuilder builder) {
+                builder.setStandardMacros(CelStandardMacro.STANDARD_MACROS);
+            }
+
+            @Override
+            public void customizeRuntime(CelRuntimeBuilder builder) {
+                builder.addFunctionBindings(CelFunctionBinding.from(
+                        "tagPrefix", String.class, s -> "tag:" + s));
+            }
+
+            @Override
+            public void customizeRestrictedRuntime(CelRuntimeBuilder builder) {
+                builder.addFunctionBindings(CelFunctionBinding.from(
+                        "safeEcho", String.class, s -> "safe:" + s));
+            }
+        };
+        assertThat(customizer.order()).isEqualTo(0);
+
+        CelExpressionEngine engine = CelExpressionEngine.builder()
+                .cacheSize(0)
+                .function(CelFunctionBinding.from("directFn", String.class, s -> s.toUpperCase(Locale.ROOT)))
+                .customizer(customizer)
+                .build();
+
+        List<Object> listWithNull = new ArrayList<>();
+        listWithNull.add((short) 4);
+        listWithNull.add((byte) 2);
+        listWithNull.add(1.5f);
+        listWithNull.add(null);
+
+        List<Object> cyclicList = new ArrayList<>();
+        cyclicList.add(cyclicList);
+
+        ExpressionContext ctx = new ExpressionContext() {
+            @Override
+            public Optional<Object> variable(String name) {
+                return switch (name) {
+                    case "customVar" -> Optional.of("ok");
+                    case "shortVal" -> Optional.of((short) 7);
+                    case "byteVal" -> Optional.of((byte) 3);
+                    case "floatVal" -> Optional.of(2.5f);
+                    case "emptyMap" -> Optional.of(Map.of());
+                    case "emptyList" -> Optional.of(List.of());
+                    case "listWithNull" -> Optional.of(listWithNull);
+                    case "cyclicList" -> Optional.of(cyclicList);
+                    case "badNum" -> Optional.of("not-a-number");
+                    case "badBool" -> Optional.of("maybe");
+                    case "wrongType" -> Optional.of(List.of(1));
+                    case "falseStr" -> Optional.of("FALSE");
+                    default -> Optional.empty();
+                };
+            }
+
+            @Override
+            public Optional<Object> bean(String name) {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean restricted() {
+                return false;
+            }
+        };
+
+        assertThat(engine.evaluate("customVar", ctx, String.class)).contains("ok");
+        assertThat(engine.evaluate("directFn('hi')", ctx, String.class)).contains("HI");
+        assertThat(engine.evaluate("tagPrefix('a')", ctx, String.class)).contains("tag:a");
+        assertThat(engine.evaluate("prop('missing.only')", ctx, Object.class)).isEmpty();
+        assertThat(engine.evaluate("prop('falseStr', true)", ctx, Boolean.class)).contains(false);
+        assertThat(engine.evaluate("emptyMap.size() + emptyList.size()", ctx, Integer.class)).contains(0);
+        assertThat(engine.evaluate("listWithNull[0] + listWithNull[1]", ctx, int.class)).contains(6);
+        assertThat(engine.evaluate("listWithNull[2]", ctx, float.class)).contains(1.5f);
+        assertThat(engine.evaluate("listWithNull[3]", ctx, Object.class)).isEmpty();
+        assertThat(engine.evaluate("shortVal", ctx, short.class)).contains((short) 7);
+        assertThat(engine.evaluate("byteVal", ctx, byte.class)).contains((byte) 3);
+        assertThat(engine.evaluate("shortVal", ctx, double.class)).contains(7.0d);
+        assertThat(engine.evaluate("shortVal", ctx, float.class)).contains(7.0f);
+        assertThat(engine.evaluate("floatVal", ctx, Double.class)).contains(2.5d);
+        assertThat(engine.evaluate("shortVal", ctx, String.class)).contains("7");
+        assertThat(engine.evaluate("true", ctx, boolean.class)).contains(true);
+        assertThat(engine.evaluate("1 == 1", ctx, Boolean.class)).contains(true);
+
+        // Overflow & invalid cast conversions
+        assertThatThrownBy(() -> engine.evaluate("9223372036854775807", ctx, int.class))
+                .isInstanceOf(ClassCastException.class);
+        assertThatThrownBy(() -> engine.evaluate("40000", ctx, Short.class))
+                .isInstanceOf(ClassCastException.class);
+        assertThatThrownBy(() -> engine.evaluate("-40000", ctx, Short.class))
+                .isInstanceOf(ClassCastException.class);
+        assertThatThrownBy(() -> engine.evaluate("200", ctx, Byte.class))
+                .isInstanceOf(ClassCastException.class);
+        assertThatThrownBy(() -> engine.evaluate("-200", ctx, Byte.class))
+                .isInstanceOf(ClassCastException.class);
+        assertThatThrownBy(() -> engine.evaluate("1", ctx, char.class))
+                .isInstanceOf(ClassCastException.class);
+
+        // Cyclic list and invalid prop conversions
+        assertThatThrownBy(() -> engine.evaluate("cyclicList", ctx, Object.class))
+                .isInstanceOf(ExpressionException.class)
+                .hasMessageContaining("Cyclic");
+        assertThatThrownBy(() -> engine.evaluate("prop('badNum', 1)", ctx, Long.class))
+                .isInstanceOf(ExpressionException.class);
+        assertThatThrownBy(() -> engine.evaluate("prop('wrongType', 1)", ctx, Long.class))
+                .isInstanceOf(ExpressionException.class);
+        assertThatThrownBy(() -> engine.evaluate("prop('badBool', false)", ctx, Boolean.class))
+                .isInstanceOf(ExpressionException.class);
+        assertThatThrownBy(() -> engine.evaluate("prop('wrongType', false)", ctx, Boolean.class))
+                .isInstanceOf(ExpressionException.class);
+        assertThatThrownBy(() -> engine.evaluate("prop('badNum', 1.0)", ctx, Double.class))
+                .isInstanceOf(ExpressionException.class);
+        assertThatThrownBy(() -> engine.evaluate("prop('wrongType', 1.0)", ctx, Double.class))
+                .isInstanceOf(ExpressionException.class);
+
+        // Restricted customizer hook
+        ExpressionContext restrictedCtx = new ExpressionContext() {
+            @Override
+            public Optional<Object> variable(String name) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<Object> bean(String name) {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean restricted() {
+                return true;
+            }
+        };
+        assertThat(engine.evaluate("safeEcho('ok')", restrictedCtx, String.class)).contains("safe:ok");
     }
 
     private static ExpressionContext contextOf(Map<String, Object> variables,

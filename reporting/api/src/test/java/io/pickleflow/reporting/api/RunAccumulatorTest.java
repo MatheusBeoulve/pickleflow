@@ -118,6 +118,51 @@ class RunAccumulatorTest {
                         Tuple.tuple("broken.feature", Status.FAILED));
     }
 
+    @Test
+    void handlesEmptyRunOutOfOrderTimestampsSkippedScenariosAndFeatureLevelFailures() {
+        RunAccumulator empty = new RunAccumulator();
+        assertThat(empty.snapshot()).isEmpty();
+
+        RunAccumulator acc = new RunAccumulator(new Resolver() {
+            @Override
+            public String text(String raw) {
+                return "   "; // blank resolved name falls back to raw
+            }
+
+            @Override
+            public Object value(String raw) {
+                return raw;
+            }
+        });
+
+        Leaf skipped = scenario("s1", "Skipped scenario");
+        Container feature = new Container(
+                descriptor("f1", Descriptor.Kind.FEATURE, "Failing hook feature"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(skipped));
+        Container run = new Container(
+                descriptor("run", Descriptor.Kind.RUN, "PickleFlow"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
+
+        Instant later = Instant.parse("2026-01-01T10:00:05Z");
+        Instant earlier = Instant.parse("2026-01-01T10:00:01Z");
+        acc.record(new Started(feature, 1, later));
+        acc.record(new Started(run, 1, earlier));
+        acc.record(new Completed(feature, 1,
+                new Result(Status.FAILED, new AssertionError("feature-hook-failed"), Duration.ofMillis(3)), later));
+        acc.record(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(4)), later));
+
+        RunSnapshot snapshot = acc.snapshot().orElseThrow();
+        assertThat(snapshot.startedAt()).isEqualTo(earlier);
+        assertThat(snapshot.status()).isEqualTo(Status.FAILED);
+        assertThat(snapshot.result().status()).isEqualTo(Status.FAILED);
+        assertThat(snapshot.features().get(0).status()).isEqualTo(Status.FAILED);
+        assertThat(snapshot.counts()).isEqualTo(new RunSnapshot.Counts(0, 0, 0, 1));
+        assertThat(snapshot.features().get(0).scenarios().get(0).status()).isEqualTo(Status.SKIPPED);
+        assertThat(snapshot.failures())
+                .extracting(RunSnapshot.FailureSnapshot::label, RunSnapshot.FailureSnapshot::message)
+                .containsExactly(Tuple.tuple("Failing hook feature", "feature-hook-failed"));
+    }
+
     private static Leaf scenario(String id, String name) {
         return new Leaf(descriptor(id, Descriptor.Kind.SCENARIO, name), List.of(), List.of(), List.of(), l -> { });
     }

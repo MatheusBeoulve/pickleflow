@@ -302,6 +302,71 @@ class SpelExpressionEngineTest {
         assertThat(engine.evaluate("1 + 1", empty, Integer.class)).contains(2);
     }
 
+    @Test
+    void coversBuilderValidationPrimitiveConversionsMapWriteErrorAndBeanFailure() throws Exception {
+        assertThatThrownBy(() -> SpelExpressionEngine.builder().cacheSize(-1))
+                .isInstanceOf(IllegalArgumentException.class);
+        Method instanceMethod = IdGenerator.class.getMethod("nextKey", String.class);
+        assertThatThrownBy(() -> SpelExpressionEngine.builder().function(" ", instanceMethod))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> SpelExpressionEngine.builder().function("next", instanceMethod))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        SpelExpressionEngine engine = SpelExpressionEngine.builder()
+                .typeConverter(new StandardTypeConverter(new DefaultConversionService()))
+                .build();
+
+        RuntimeException beanBoom = new IllegalStateException("bean-explode");
+        ExpressionContext ctx = new ExpressionContext() {
+            @Override
+            public Optional<Object> variable(String name) {
+                return "readOnlyMap".equals(name) ? Optional.of(Map.of("k", "v")) : Optional.empty();
+            }
+
+            @Override
+            public Optional<Object> bean(String name) {
+                if ("boom".equals(name)) {
+                    throw beanBoom;
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean restricted() {
+                return false;
+            }
+        };
+
+        // Primitive & boxed result conversions
+        assertThat(engine.evaluate("5", ctx, int.class)).contains(5);
+        assertThat(engine.evaluate("5", ctx, long.class)).contains(5L);
+        assertThat(engine.evaluate("5", ctx, short.class)).contains((short) 5);
+        assertThat(engine.evaluate("5", ctx, byte.class)).contains((byte) 5);
+        assertThat(engine.evaluate("5.5", ctx, double.class)).contains(5.5d);
+        assertThat(engine.evaluate("5.5", ctx, float.class)).contains(5.5f);
+        assertThat(engine.evaluate("true", ctx, boolean.class)).contains(true);
+        assertThat(engine.evaluate("'a'", ctx, char.class)).contains('a');
+        assertThat(engine.evaluate("123", ctx, String.class)).contains("123");
+
+        // Conversion failures & parse failure
+        assertThatThrownBy(() -> engine.evaluate("'not-int'", ctx, Integer.class))
+                .isInstanceOf(ClassCastException.class);
+        assertThatThrownBy(() -> engine.evaluate("123", ctx, Duration.class))
+                .isInstanceOf(ClassCastException.class);
+        assertThatThrownBy(() -> engine.evaluate("1 + (", ctx, Integer.class))
+                .isInstanceOf(ExpressionException.class);
+
+        // Read-only MapPropertyAccessor rejects writes & bean exceptions wrap in ExpressionException
+        assertThatThrownBy(() -> engine.evaluate("#readOnlyMap.k = 'new'", ctx, String.class))
+                .isInstanceOf(ExpressionException.class);
+        assertThatThrownBy(() -> engine.evaluate("@boom", ctx, Object.class))
+                .isInstanceOf(ExpressionException.class);
+
+        // Direct assignVariable coverage via SpelCustomizer
+        SpelCustomizer defaultCustomizer = (evalCtx, exprCtx) -> {};
+        assertThat(defaultCustomizer.order()).isEqualTo(0);
+    }
+
     private static ExpressionContext contextOf(Map<String, Object> variables, Map<String, Object> beans,
                                                boolean restricted) {
         return new ExpressionContext() {

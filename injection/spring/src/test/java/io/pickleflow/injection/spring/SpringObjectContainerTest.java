@@ -367,4 +367,79 @@ class SpringObjectContainerTest {
             }
         }
     }
+
+    @Configuration
+    static class DuplicateAndRuleConfig {
+        @Bean
+        Clock firstClock() {
+            return () -> 1L;
+        }
+
+        @Bean
+        Clock secondClock() {
+            return () -> 2L;
+        }
+
+        @Bean
+        @RuleScoped
+        AtomicInteger ruleCounter() {
+            return new AtomicInteger(42);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("try")
+    void enforcesClosedGuardsNestedEnterDuplicateBeanErrorContextCloseFlagAndDisposalErrors() {
+        AnnotationConfigApplicationContext externalContext =
+                new AnnotationConfigApplicationContext(DuplicateAndRuleConfig.class);
+        SpringObjectContainer container = new SpringObjectContainer(externalContext);
+
+        Lifetime leakedChild;
+        try (Lifetime run = container.open("run");
+             Lifetime rule = run.open("rule")) {
+            assertThatThrownBy(() -> run.getInstance(Clock.class))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Multiple Spring beans");
+
+            leakedChild = rule.open("scenario");
+            try (Lifetime.Scope outer = rule.enter()) {
+                assertThat(rule.getInstance(AtomicInteger.class).get()).isEqualTo(42);
+                Lifetime.Scope nested = leakedChild.enter();
+                nested.close();
+                nested.close(); // idempotent
+                outer.close();
+            }
+        }
+        assertThat(externalContext.isActive()).isTrue();
+        externalContext.close();
+
+        leakedChild.close(); // idempotent
+        assertThatThrownBy(() -> leakedChild.getInstance(Object.class)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> leakedChild.findInstance("x")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> leakedChild.addInstance(String.class, "v")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> leakedChild.open("scenario")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(leakedChild::enter).isInstanceOf(IllegalStateException.class);
+
+        // Parent close closes still-open child lifetimes and invokes AutoCloseable disposal
+        FailingCloseable.CLOSES.set(0);
+        SpringObjectContainer failing = SpringObjectContainer.standalone();
+        failing.addClass(FailingCloseable.class);
+        try (Lifetime run = failing.open("run")) {
+            Lifetime child = run.open("feature");
+            child.getInstance(FailingCloseable.class);
+            // intentionally leave child open so run.close() closes it
+        }
+        assertThat(FailingCloseable.CLOSES.get()).isEqualTo(1);
+    }
+
+    /** Closeable Spring glue verifying disposal via parent close(). */
+    public static final class FailingCloseable implements AutoCloseable {
+        static final AtomicInteger CLOSES = new AtomicInteger();
+
+        @Override
+        public void close() {
+            CLOSES.incrementAndGet();
+            throw new IllegalStateException("spring-close-boom");
+        }
+    }
 }

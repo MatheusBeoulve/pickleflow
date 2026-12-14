@@ -359,4 +359,72 @@ class GuiceObjectContainerTest {
             }
         }
     }
+
+    @Test
+    @SuppressWarnings("try")
+    void enforcesClosedLifetimeGuardsNestedEnterIdempotencyRuleScopeAndCloseErrors() {
+        // Invalid Guice module wraps CreationException in IllegalArgumentException
+        ObjectContainer broken = new GuiceObjectContainer(List.of(new AbstractModule() {
+            @Override
+            protected void configure() {
+                bind(Clock.class); // interface with no implementation
+            }
+        }));
+        assertThatThrownBy(() -> broken.open("run")).isInstanceOf(IllegalArgumentException.class);
+
+        ObjectContainer container = new GuiceObjectContainer(List.of(new AbstractModule() {
+            @Override
+            protected void configure() {
+                bind(AtomicInteger.class).in(RuleScoped.class);
+                bind(ProviderHolder.class);
+            }
+        }));
+
+        Lifetime leakedChild;
+        try (Lifetime run = container.open("run");
+             Lifetime rule = run.open("rule")) {
+            leakedChild = rule.open("scenario");
+            try (Lifetime.Scope outer = rule.enter()) {
+                ProviderHolder holder = rule.getInstance(ProviderHolder.class);
+                assertThat(holder.next()).isEqualTo(1);
+
+                Lifetime.Scope nested = leakedChild.enter();
+                assertThat(holder.next()).isEqualTo(2);
+                nested.close();
+                nested.close(); // idempotent
+
+                assertThat(holder.next()).isEqualTo(3);
+                outer.close();
+            }
+        }
+        // run.close() closed rule and leakedChild; idempotent close() does nothing
+        leakedChild.close();
+
+        assertThatThrownBy(() -> leakedChild.getInstance(Object.class)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> leakedChild.findInstance("x")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> leakedChild.addInstance(String.class, "v")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> leakedChild.open("scenario")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(leakedChild::enter).isInstanceOf(IllegalStateException.class);
+
+        // AutoCloseable failure propagation and suppression across child and parent lifetimes
+        ObjectContainer failingClose = new GuiceObjectContainer();
+        failingClose.addClass(FailingCloseable.class);
+        assertThatThrownBy(() -> {
+            try (Lifetime run = failingClose.open("run")) {
+                run.getInstance(FailingCloseable.class);
+                Lifetime child = run.open("feature");
+                child.getInstance(FailingCloseable.class);
+                // intentionally leave child open so run.close() closes both
+            }
+        }).isInstanceOf(IllegalStateException.class)
+                .hasMessage("close-boom");
+    }
+
+    /** Closeable glue throwing on close to test disposal error handling. */
+    public static final class FailingCloseable implements AutoCloseable {
+        @Override
+        public void close() {
+            throw new IllegalStateException("close-boom");
+        }
+    }
 }

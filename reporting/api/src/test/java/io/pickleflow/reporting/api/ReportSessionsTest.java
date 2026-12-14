@@ -187,4 +187,51 @@ class ReportSessionsTest {
         assertThat(ReportSessions.configurationOf(populated)).contains(config);
         assertThat(ReportSessions.resolverOf(populated)).contains(resolver);
     }
+
+    @Test
+    void propagatesIllegalStateOnClosedLifetimeAndWrapsCheckedExceptionsAndInterrupts() throws Exception {
+        Lifetime closed = new Lifetime() {
+            @Override
+            public <T> T getInstance(Class<T> type) {
+                throw new IllegalStateException("closed");
+            }
+
+            @Override
+            public <T> void addInstance(Class<T> type, T instance) {
+            }
+
+            @Override
+            public Lifetime open(String scope) {
+                return this;
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        assertThatThrownBy(() -> ReportSessions.configurationOf(closed))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> ReportSessions.resolverOf(closed))
+                .isInstanceOf(IllegalStateException.class);
+
+        Container run = new Container(
+                new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of());
+
+        ReportSession interruptedSession = ReportSessions.onComplete(snapshot -> {
+            throw new InterruptedException("stop");
+        });
+        interruptedSession.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ZERO), Instant.now()));
+        try {
+            assertThatThrownBy(interruptedSession::close)
+                    .isInstanceOf(IOException.class)
+                    .hasCauseInstanceOf(InterruptedException.class);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+
+        ReportSession noop = event -> { };
+        noop.close();
+    }
 }

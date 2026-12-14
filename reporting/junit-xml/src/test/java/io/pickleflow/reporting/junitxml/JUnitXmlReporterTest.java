@@ -126,6 +126,44 @@ class JUnitXmlReporterTest {
                 .isEqualTo("badmsgendmidpair\uD83D\uDE00ok");
     }
 
+    @Test
+    void supportsSharedOutputDirKeySkippedCasesBrokenFeatureLeavesAndNullFailureMessages(@TempDir Path tempDir)
+            throws Exception {
+        JUnitXmlReporter reporter = new JUnitXmlReporter();
+        Leaf skipped = scenario("s1", "Skipped scenario");
+        Leaf nullMsgFailure = scenario("s2", "Null message failure");
+        Container feature = new Container(
+                descriptor("f1", Descriptor.Kind.FEATURE, "Mixed"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(skipped, nullMsgFailure));
+        Leaf brokenFeature = new Leaf(
+                descriptor("broken.feature", Descriptor.Kind.FEATURE, "Broken"),
+                List.of(), List.of(), List.of(), l -> { });
+        Container run = new Container(
+                descriptor("run", Descriptor.Kind.RUN, "PickleFlow"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature, brokenFeature));
+
+        Instant now = Instant.now();
+        Configuration cfg = config(Map.of(Reporter.OUTPUT_DIR_KEY, tempDir.toString()));
+        try (ReportSession session = reporter.open(lifetimeWith(cfg))) {
+            session.on(new Completed(skipped, 0, new Result(Status.SKIPPED, null, Duration.ZERO), now));
+            session.on(new Completed(nullMsgFailure, 1,
+                    new Result(Status.FAILED, new AssertionError(), Duration.ofMillis(3)), now));
+            session.on(new Completed(feature, 1, new Result(Status.PASSED, null, Duration.ofMillis(4)), now));
+            session.on(new Completed(brokenFeature, 1,
+                    new Result(Status.FAILED, new IllegalStateException("broken-leaf"), Duration.ofMillis(2)), now));
+            session.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
+        }
+
+        Path report = tempDir.resolve("TEST-pickleflow.xml");
+        assertThat(Files.isRegularFile(report)).isTrue();
+        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(report.toFile());
+        assertThat(doc.getElementsByTagName("testsuite").getLength()).isEqualTo(2);
+        assertThat(Files.readString(report))
+                .contains("<skipped")
+                .contains("Broken")
+                .contains("broken-leaf");
+    }
+
     private static Leaf scenario(String id, String name) {
         return new Leaf(descriptor(id, Descriptor.Kind.SCENARIO, name), List.of(), List.of(), List.of(), l -> { });
     }

@@ -117,7 +117,7 @@ public final class RunAccumulator {
             }
         }
 
-        Status effectiveRunStatus = effectiveStatus(rawRunResult.status(), totalCounts);
+        Status effectiveRunStatus = effectiveRunStatus(rawRunResult.status(), totalCounts, features);
         Result effectiveRunResult = effectiveRunResult(rawRunResult, effectiveRunStatus, failures);
         RunSnapshot.Counts counts = toCounts(totalCounts);
 
@@ -246,6 +246,25 @@ public final class RunAccumulator {
             }
         }
         return new Result(effectiveStatus, cause, raw.duration());
+    }
+
+    private static Status effectiveRunStatus(Status reported,
+                                               Map<Status, Integer> counts,
+                                               List<RunSnapshot.FeatureSnapshot> features) {
+        Status base = effectiveStatus(reported, counts);
+        if (base == Status.FAILED) {
+            return Status.FAILED;
+        }
+        boolean anyPending = base == Status.PENDING;
+        for (RunSnapshot.FeatureSnapshot feature : features) {
+            if (feature.status() == Status.FAILED) {
+                return Status.FAILED;
+            }
+            if (feature.status() == Status.PENDING) {
+                anyPending = true;
+            }
+        }
+        return anyPending ? Status.PENDING : base;
     }
 
     private static Status effectiveStatus(Status reported, Map<Status, Integer> counts) {

@@ -429,6 +429,242 @@ class PickleFlowRuntimeTest {
                 "close:first");
     }
 
+    @Test
+    void coversAssembleEmptyConfigurationConversionsNegativeParallelismAndEngineDiscovery(@TempDir Path tempDir)
+            throws Exception {
+        // Negative parallelism fails
+        assertThatThrownBy(() -> PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
+                .discover(false)
+                .overrides(Map.of(PickleFlowRuntime.PARALLELISM_KEY, "-1"))
+                .objects(new MapContainer())
+                .build())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(PickleFlowRuntime.PARALLELISM_KEY);
+
+        // assemble() + emptyConfiguration conversion checks (Integer, Boolean, failures, unsupported type, getList)
+        List<String> seen = new CopyOnWriteArrayList<>();
+        Leaf step = new Leaf(
+                new Descriptor("s1", Descriptor.Kind.SCENARIO, "One", "scenario", null, Location.UNKNOWN, List.of()),
+                List.of(), List.of(), List.of(),
+                lifetime -> {
+                    Configuration cfg = lifetime.getInstance(Configuration.class);
+                    seen.add(cfg.get("n", Integer.class).orElseThrow() + "|"
+                            + cfg.get("flag", Boolean.class).orElseThrow() + "|"
+                            + cfg.getList("any", String.class));
+                    assertThatThrownBy(() -> cfg.get("badInt", Integer.class)).isInstanceOf(ClassCastException.class);
+                    assertThatThrownBy(() -> cfg.get("badInt", Long.class)).isInstanceOf(ClassCastException.class);
+                    assertThatThrownBy(() -> cfg.get("badInt", Double.class)).isInstanceOf(ClassCastException.class);
+                    assertThatThrownBy(() -> cfg.get("badInt", Duration.class)).isInstanceOf(ClassCastException.class);
+                    assertThatThrownBy(() -> cfg.get("n", Object.class)).isInstanceOf(ClassCastException.class);
+                });
+        Container feature = new Container(
+                new Descriptor("f1", Descriptor.Kind.FEATURE, "F", "feature", null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(step));
+
+        // assemble with ServiceLoader Engine & ObjectContainerProvider
+        Path services = tempDir.resolve("META-INF/services");
+        Files.createDirectories(services);
+        Files.writeString(services.resolve(ObjectContainerProvider.class.getName()),
+                StubContainerProvider.class.getName() + "\n");
+        Files.writeString(services.resolve(ExpressionEngine.class.getName()),
+                StubExpressionEngine.class.getName() + "\n");
+        Files.writeString(tempDir.resolve("pickleflow.properties"),
+                PickleFlowRuntime.QUERY_KEY + "=@smoke\n");
+        Files.writeString(tempDir.resolve("junit-platform.properties"),
+                PickleFlowRuntime.QUERY_KEY + "=@junit\n");
+
+        List<Event> events = new CopyOnWriteArrayList<>();
+        try (URLClassLoader loader = new URLClassLoader(
+                new URL[]{tempDir.toUri().toURL()}, PickleFlowRuntimeTest.class.getClassLoader())) {
+            Result result = PickleFlowRuntime.assemble(
+                    loader,
+                    Map.of("n", "7", "flag", "true", "badInt", "nope",
+                            PickleFlowRuntime.PARALLELISM_KEY, "1",
+                            PickleFlowRuntime.EXPRESSION_ENGINE_KEY, "Stub"),
+                    node -> true,
+                    List.of(events::add))
+                    .run();
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+            assertThat(events).isNotEmpty();
+
+            // ServiceLoader ExpressionEngine matching by FQCN, simple name, and default
+            Map<String, String> typedOverrides = Map.of("n", "7", "flag", "true", "badInt", "nope");
+            assertThat(PickleFlowRuntime.builder(loader)
+                    .discover(false)
+                    .overrides(Map.of("n", "7", "flag", "true", "badInt", "nope",
+                            PickleFlowRuntime.EXPRESSION_ENGINE_KEY, StubExpressionEngine.class.getName()))
+                    .features(List.of(feature))
+                    .build()
+                    .run()
+                    .status()).isEqualTo(Status.PASSED);
+            assertThat(PickleFlowRuntime.builder(loader)
+                    .discover(false)
+                    .overrides(Map.of("n", "7", "flag", "true", "badInt", "nope",
+                            PickleFlowRuntime.EXPRESSION_ENGINE_KEY, "StubExpressionEngine"))
+                    .features(List.of(feature))
+                    .build()
+                    .run()
+                    .status()).isEqualTo(Status.PASSED);
+            assertThat(PickleFlowRuntime.builder(loader)
+                    .discover(false)
+                    .overrides(typedOverrides)
+                    .features(List.of(feature))
+                    .build()
+                    .run()
+                    .status()).isEqualTo(Status.PASSED);
+
+            // discoverPlan reading pickleflow.properties, junit-platform.properties, system property, and blank override
+            Container emptyDiscovered = PickleFlowRuntime.discoverPlan(loader, Map.of(), node -> true);
+            assertThat(emptyDiscovered.children()).isEmpty();
+            Container blankQuery = PickleFlowRuntime.discoverPlan(
+                    loader, Map.of(PickleFlowRuntime.QUERY_KEY, "   "), node -> true);
+            assertThat(blankQuery.children()).isEmpty();
+
+            // discoverPlan with specs and system property query
+            URI uri = URI.create("classpath:features/q.feature");
+            Scenario s = new Scenario("S1", "", List.of(new Tag("sys", Map.of(), 2, 1)),
+                    List.of(), List.of(), uri, 3, 1, null);
+            Feature f = new Feature("en", false, "Q", "", List.of(), null,
+                    List.of(s), List.of(), List.of(), uri, 1, 1);
+            ExecutableSpecification spec = singleFeatureSpec("features/q.feature", uri, f);
+            System.setProperty(PickleFlowRuntime.QUERY_KEY, "@sys");
+            try {
+                Container sysFiltered = PickleFlowRuntime.discoverPlan(
+                        loader, Map.of(), node -> true, List.of(spec));
+                assertThat(sysFiltered.children()).hasSize(1);
+            } finally {
+                System.clearProperty(PickleFlowRuntime.QUERY_KEY);
+            }
+            Container propFiltered = PickleFlowRuntime.discoverPlan(
+                    loader, Map.of(), node -> true, List.of(spec));
+            assertThat(propFiltered.children()).isEmpty();
+
+            // Check junit-platform.properties fallback in isolated dir without pickleflow.properties
+            Path junitOnlyDir = tempDir.resolve("junit-only");
+            Files.createDirectories(junitOnlyDir);
+            Files.writeString(junitOnlyDir.resolve("junit-platform.properties"),
+                    PickleFlowRuntime.QUERY_KEY + "=@missing\n");
+            try (URLClassLoader junitLoader = new URLClassLoader(
+                    new URL[]{junitOnlyDir.toUri().toURL()}, PickleFlowRuntimeTest.class.getClassLoader())) {
+                Container junitFiltered = PickleFlowRuntime.discoverPlan(
+                        junitLoader, Map.of(), node -> true, List.of(spec));
+                assertThat(junitFiltered.children()).isEmpty();
+            }
+        }
+        assertThat(seen).containsExactly("7|true|[]", "7|true|[]", "7|true|[]");
+    }
+
+    @Test
+    void suppressesCloseExceptionWhenBuildFailsWithClosableConfiguration(@TempDir Path tempDir) throws Exception {
+        Path services = tempDir.resolve("META-INF/services");
+        Files.createDirectories(services);
+        Files.writeString(services.resolve(ConfigurationProvider.class.getName()),
+                FailingCloseConfigProvider.class.getName() + "\n");
+
+        try (URLClassLoader loader = new URLClassLoader(
+                new URL[]{tempDir.toUri().toURL()}, PickleFlowRuntimeTest.class.getClassLoader())) {
+            assertThatThrownBy(() -> PickleFlowRuntime.builder(loader)
+                    .discover(false)
+                    .overrides(Map.of(PickleFlowRuntime.EXPRESSION_ENGINE_KEY, "nonexistent"))
+                    .objects(new MapContainer())
+                    .build())
+                    .isInstanceOf(IllegalStateException.class)
+                    .satisfies(e -> assertThat(e.getSuppressed())
+                            .hasSize(1)
+                            .allSatisfy(s -> assertThat(s).hasMessage("close-failed")));
+        }
+    }
+
+    private static ExecutableSpecification singleFeatureSpec(String location, URI uri, Feature feature) {
+        return new ExecutableSpecification() {
+            @Override
+            public List<FeatureLocation> features() {
+                return List.of(new FeatureLocation.Read(location, uri, List.of(feature)));
+            }
+
+            @Override
+            public List<StepDefinition> steps() {
+                return List.of();
+            }
+
+            @Override
+            public List<ParameterTypeDefinition> parameterTypes() {
+                return List.of();
+            }
+
+            @Override
+            public List<AroundDefinition> arounds() {
+                return List.of();
+            }
+
+            @Override
+            public List<ObserverDefinition> observers() {
+                return List.of();
+            }
+
+            @Override
+            public List<TagDefinition> tags() {
+                return List.of();
+            }
+        };
+    }
+
+    /** Test ObjectContainerProvider for assemble() tests. */
+    public static final class StubContainerProvider implements ObjectContainerProvider {
+        @Override
+        public ObjectContainer create(Configuration configuration, ClassLoader loader) {
+            return new MapContainer();
+        }
+    }
+
+    /** Test ExpressionEngine discovered via ServiceLoader. */
+    public static final class StubExpressionEngine implements ExpressionEngine {
+        @Override
+        public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
+            return Optional.of(clazz.cast(expression));
+        }
+    }
+
+    /** ConfigurationProvider whose close() throws to test exception suppression on build failure. */
+    public static final class FailingCloseConfigProvider implements ConfigurationProvider {
+        @Override
+        public int priority() {
+            return 2000;
+        }
+
+        @Override
+        public Configuration create(ClassLoader loader, Map<String, String> overrides) {
+            return new FailingCloseConfiguration(Map.copyOf(overrides));
+        }
+
+        private static final class FailingCloseConfiguration implements Configuration, AutoCloseable {
+            private final Map<String, String> values;
+
+            private FailingCloseConfiguration(Map<String, String> values) {
+                this.values = values;
+            }
+
+            @Override
+            public <T> Optional<T> get(String key, Class<T> clazz) {
+                String raw = values.get(key);
+                if (raw != null && clazz == String.class) {
+                    return Optional.of(clazz.cast(raw));
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public <T> List<T> getList(String key, Class<T> elementType) {
+                return List.of();
+            }
+
+            @Override
+            public void close() {
+                throw new IllegalStateException("close-failed");
+            }
+        }
+    }
+
     /** First ordered test observer provider. */
     public static final class FirstObserverProvider implements ObserverProvider {
         @Override

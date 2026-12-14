@@ -33,6 +33,12 @@ class SmallRyeConfigurationTest {
         assertThat(config.get("retries", Integer.class)).contains(3);
         assertThat(config.getList("tags", String.class)).containsExactly("smoke", "fast");
         assertThat(config.getList("missing.list", String.class)).isEmpty();
+        assertThat(config.unwrap()).isNotNull();
+        assertThat(SmallRyeConfiguration.of(config.unwrap()).get("retries", Integer.class)).contains(3);
+
+        SmallRyeConfiguration missingProfile = SmallRyeConfiguration.defaults(
+                loader, Map.of("pickleflow.profile", "nonexistent-profile"));
+        assertThat(missingProfile.get("pickleflow.base", String.class)).contains("from-pickleflow-properties");
     }
 
     @Test

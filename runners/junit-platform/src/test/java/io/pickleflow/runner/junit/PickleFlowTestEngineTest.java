@@ -1,32 +1,60 @@
 package io.pickleflow.runner.junit;
 
+import io.pickleflow.config.api.Configuration;
+import io.pickleflow.gherkin.model.Examples;
+import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
 import io.pickleflow.platform.api.Action;
+import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
+import io.pickleflow.platform.api.ExecutableSpecification;
+import io.pickleflow.platform.api.FeatureLocation;
 import io.pickleflow.platform.api.Leaf;
 import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.Node;
+import io.pickleflow.platform.api.ObserverDefinition;
 import io.pickleflow.platform.api.OnChildFailure;
+import io.pickleflow.platform.api.ParameterTypeDefinition;
 import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.platform.api.Resolver;
+import io.pickleflow.platform.api.StepDefinition;
+import io.pickleflow.platform.api.TagDefinition;
+import io.pickleflow.runner.core.ConfigurationProvider;
+import io.pickleflow.runner.core.ObjectContainerProvider;
+import io.pickleflow.runner.core.PickleFlowRuntime;
 import io.pickleflow.runtime.DefaultEngine;
 import io.pickleflow.runtime.Launcher;
 import io.pickleflow.runtime.ResolverFactory;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.platform.engine.ConfigurationParameters;
+import org.junit.platform.engine.DiscoveryFilter;
+import org.junit.platform.engine.DiscoverySelector;
+import org.junit.platform.engine.EngineDiscoveryListener;
+import org.junit.platform.engine.EngineDiscoveryRequest;
 import org.junit.platform.engine.EngineExecutionListener;
 import org.junit.platform.engine.ExecutionRequest;
 import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.TestExecutionResult;
+import org.junit.platform.engine.TestTag;
 import org.junit.platform.engine.UniqueId;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
 import org.junit.platform.engine.reporting.ReportEntry;
+import org.junit.platform.engine.support.descriptor.EngineDescriptor;
+import org.junit.platform.engine.support.descriptor.FileSource;
+import org.junit.platform.engine.support.descriptor.UriSource;
 import org.junit.platform.testkit.engine.EngineTestKit;
 
+import java.net.URI;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,6 +62,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -257,6 +286,257 @@ class PickleFlowTestEngineTest {
         assertThat(closeRecorded.results.get("PickleFlow").getStatus()).isEqualTo(TestExecutionResult.Status.FAILED);
         assertThat(closeRecorded.results.get("PickleFlow").getThrowable())
                 .hasValueSatisfying(t -> assertThat(t).hasMessage("close-boom"));
+    }
+
+    @Test
+    void discoversAndExecutesExplicitSpecViaJUnitSelectorsSourcesAndQueryParameters(@TempDir Path tempDir)
+            throws Exception {
+        Path featureFile = tempDir.resolve("checkout.feature");
+        Files.writeString(featureFile, "Feature: Checkout\n");
+        Path services = tempDir.resolve("META-INF/services");
+        Files.createDirectories(services);
+        Files.writeString(services.resolve(ConfigurationProvider.class.getName()),
+                StaticConfigProvider.class.getName() + "\n");
+        Files.writeString(services.resolve(ObjectContainerProvider.class.getName()),
+                StaticContainerProvider.class.getName() + "\n");
+
+        URI fileUri = featureFile.toUri();
+        URI cpUri = URI.create("classpath:features/billing.feature");
+        Examples examples = new Examples("Rows", "", List.of(), List.of("item"),
+                List.of(List.of("widget")), List.of(new Location(7, 3)), fileUri, 5, 0);
+        Scenario outline = new Scenario("", "", List.of(new Tag("smoke", Map.of(), 4, 3)),
+                List.of(), List.of(examples), fileUri, 5, 1, null);
+        Feature checkoutFeature = new Feature("en", false, "Checkout", "",
+                List.of(new Tag("smoke", Map.of(), 1, 1), new Tag("bad,tag", Map.of(), 1, 1)),
+                null, List.of(outline), List.of(), List.of(), fileUri, 1, 1);
+
+        Scenario billingScenario = new Scenario("Slow billing", "",
+                List.of(new Tag("slow", Map.of(), 3, 1)), List.of(), List.of(), cpUri, 4, 1, null);
+        Feature billingFeature = new Feature("en", false, "Billing", "", List.of(),
+                null, List.of(billingScenario), List.of(), List.of(), cpUri, 1, 1);
+
+        TestSpec.setLocations(List.of(
+                new FeatureLocation.Read("features/checkout.feature", fileUri, List.of(checkoutFeature)),
+                new FeatureLocation.Read("features/billing.feature", cpUri, List.of(billingFeature))));
+
+        StaticContainerProvider.RAN.clear();
+        ClassLoader original = Thread.currentThread().getContextClassLoader();
+        try (URLClassLoader loader = new URLClassLoader(
+                new URL[]{tempDir.toUri().toURL()}, PickleFlowTestEngineTest.class.getClassLoader())) {
+            Thread.currentThread().setContextClassLoader(loader);
+
+            EngineTestKit.engine(PickleFlowTestEngine.ENGINE_ID)
+                    .selectors(selectClass(TestSpec.class))
+                    .configurationParameter(PickleFlowRuntime.QUERY_KEY, "@smoke")
+                    .execute()
+                    .testEvents()
+                    .assertStatistics(stats -> stats.started(1).succeeded(1).failed(0));
+
+            PickleFlowTestEngine engine = new PickleFlowTestEngine();
+            UniqueId engineId = UniqueId.forEngine(PickleFlowTestEngine.ENGINE_ID);
+
+            TestDescriptor fileRoot = engine.discover(
+                    discoveryRequest(selectClass(TestSpec.class), DiscoverySelectors.selectFile(featureFile.toFile())),
+                    engineId);
+            TestDescriptor rowDescriptor = fileRoot.getDescendants().stream()
+                    .filter(d -> d.getType() == TestDescriptor.Type.TEST)
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(rowDescriptor.getSource()).containsInstanceOf(FileSource.class);
+            assertThat(rowDescriptor.getTags()).extracting(TestTag::getName)
+                    .containsExactly("smoke");
+            assertThat(fileRoot.getDescendants())
+                    .anyMatch(d -> d.getUniqueId().toString().contains("[outline:"));
+
+            TestDescriptor uriRoot = engine.discover(
+                    discoveryRequest(selectClass(TestSpec.class), DiscoverySelectors.selectUri(cpUri)),
+                    engineId);
+            assertThat(uriRoot.getDescendants())
+                    .anyMatch(d -> "Slow billing".equals(d.getDisplayName())
+                            && d.getSource().orElse(null) instanceof UriSource);
+
+            TestDescriptor cpResRoot = engine.discover(
+                    discoveryRequest(selectClass(TestSpec.class),
+                            DiscoverySelectors.selectClasspathResource("features/billing.feature")),
+                    engineId);
+            assertThat(cpResRoot.getDescendants())
+                    .anyMatch(d -> "Slow billing".equals(d.getDisplayName()));
+
+            TestDescriptor uidRoot = engine.discover(
+                    discoveryRequest(selectClass(TestSpec.class),
+                            DiscoverySelectors.selectUniqueId(rowDescriptor.getUniqueId())),
+                    engineId);
+            assertThat(uidRoot.getDescendants())
+                    .filteredOn(TestDescriptor::isTest)
+                    .hasSize(1);
+
+            // ServiceLoader discovery with DirectorySelector & query parameter
+            Files.writeString(services.resolve(ExecutableSpecification.class.getName()),
+                    TestSpec.class.getName() + "\n");
+            EngineTestKit.engine(PickleFlowTestEngine.ENGINE_ID)
+                    .selectors(DiscoverySelectors.selectDirectory(tempDir.toFile()))
+                    .configurationParameter(PickleFlowRuntime.QUERY_KEY, "@slow")
+                    .execute()
+                    .testEvents()
+                    .assertStatistics(stats -> stats.started(1).succeeded(1).failed(0));
+        } finally {
+            Thread.currentThread().setContextClassLoader(original);
+            TestSpec.setLocations(List.of());
+        }
+    }
+
+    private static EngineDiscoveryRequest discoveryRequest(DiscoverySelector... selectors) {
+        List<DiscoverySelector> selectorList = List.of(selectors);
+        return new EngineDiscoveryRequest() {
+            @Override
+            public <T extends DiscoverySelector> List<T> getSelectorsByType(Class<T> selectorType) {
+                return selectorList.stream()
+                        .filter(selectorType::isInstance)
+                        .map(selectorType::cast)
+                        .toList();
+            }
+
+            @Override
+            public <T extends DiscoveryFilter<?>> List<T> getFiltersByType(Class<T> filterType) {
+                return List.of();
+            }
+
+            @Override
+            public ConfigurationParameters getConfigurationParameters() {
+                return new EmptyConfig();
+            }
+
+            @Override
+            public EngineDiscoveryListener getDiscoveryListener() {
+                return EngineDiscoveryListener.NOOP;
+            }
+        };
+    }
+
+    @Test
+    void handlesNonPickleFlowAndEmptyEngineDescriptorsAndBrokenFeatureLeaf() {
+        PickleFlowTestEngine engine = new PickleFlowTestEngine();
+        UniqueId rootId = UniqueId.forEngine(PickleFlowTestEngine.ENGINE_ID);
+
+        EngineDescriptor nonPickleFlowRoot = new EngineDescriptor(rootId, "Plain");
+        RecordingListener plainRecorded = new RecordingListener();
+        engine.execute(new ExecutionRequest(nonPickleFlowRoot, plainRecorded, new EmptyConfig()));
+        assertThat(plainRecorded.results.get("Plain").getStatus()).isEqualTo(TestExecutionResult.Status.SUCCESSFUL);
+
+        // Empty prebuilt launcher produces plain EngineDescriptor
+        ResolverFactory resolvers = noopResolvers();
+        PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
+        Launcher emptyLauncher = Launcher.builder(new DefaultEngine(resolvers), new TestContainer(), resolvers)
+                .build();
+        TestDescriptor emptyRoot = PickleFlowTestEngine.discover(rootId, emptyLauncher, delegating);
+        assertThat(emptyRoot.getChildren()).isEmpty();
+
+        // Broken feature leaf fails both the leaf test and does not duplicate failure on engine descriptor
+        Leaf brokenFeature = new Leaf(
+                new Descriptor("broken.feature:1", Descriptor.Kind.FEATURE, "Broken feature", "feature",
+                        null, Location.UNKNOWN, List.of()),
+                List.of(), List.of(), List.of(),
+                lifetime -> {
+                    throw new IllegalStateException("parse failed");
+                });
+        Launcher brokenLauncher = Launcher.builder(new DefaultEngine(resolvers), new TestContainer(), resolvers)
+                .features(List.of(brokenFeature))
+                .listener(delegating)
+                .build();
+        TestDescriptor brokenRoot = PickleFlowTestEngine.discover(rootId, brokenLauncher, delegating);
+        RecordingListener brokenRecorded = new RecordingListener();
+        engine.execute(new ExecutionRequest(brokenRoot, brokenRecorded, new EmptyConfig()));
+        assertThat(brokenRecorded.results.get("Broken feature").getStatus())
+                .isEqualTo(TestExecutionResult.Status.FAILED);
+        assertThat(brokenRecorded.results.get("PickleFlow").getStatus())
+                .isEqualTo(TestExecutionResult.Status.SUCCESSFUL);
+    }
+
+    /** Explicit ExecutableSpecification used by selector discovery tests. */
+    public static final class TestSpec implements ExecutableSpecification {
+        private static volatile List<FeatureLocation> locations = List.of();
+
+        static void setLocations(List<FeatureLocation> next) {
+            locations = next;
+        }
+
+        @Override
+        public List<FeatureLocation> features() {
+            return locations;
+        }
+
+        @Override
+        public List<StepDefinition> steps() {
+            return List.of();
+        }
+
+        @Override
+        public List<ParameterTypeDefinition> parameterTypes() {
+            return List.of();
+        }
+
+        @Override
+        public List<AroundDefinition> arounds() {
+            return List.of();
+        }
+
+        @Override
+        public List<ObserverDefinition> observers() {
+            return List.of();
+        }
+
+        @Override
+        public List<TagDefinition> tags() {
+            return List.of();
+        }
+    }
+
+    /** Test ConfigurationProvider registered in temporary URLClassLoader. */
+    public static final class StaticConfigProvider implements ConfigurationProvider {
+        @Override
+        public int priority() {
+            return 1000;
+        }
+
+        @Override
+        public Configuration create(ClassLoader loader, Map<String, String> overrides) {
+            return new Configuration() {
+                @Override
+                public <T> Optional<T> get(String key, Class<T> clazz) {
+                    String raw = overrides.get(key);
+                    if (raw == null) {
+                        return Optional.empty();
+                    }
+                    if (clazz == Integer.class) {
+                        return Optional.of(clazz.cast(Integer.valueOf(raw)));
+                    }
+                    if (clazz == Boolean.class) {
+                        return Optional.of(clazz.cast(Boolean.valueOf(raw)));
+                    }
+                    return clazz == String.class ? Optional.of(clazz.cast(raw)) : Optional.empty();
+                }
+
+                @Override
+                public <T> List<T> getList(String key, Class<T> elementType) {
+                    return List.of();
+                }
+            };
+        }
+    }
+
+    /** Test ObjectContainerProvider registered in temporary URLClassLoader. */
+    public static final class StaticContainerProvider implements ObjectContainerProvider {
+        static final List<String> RAN = new CopyOnWriteArrayList<>();
+
+        @Override
+        public int priority() {
+            return 1000;
+        }
+
+        @Override
+        public ObjectContainer create(Configuration configuration, ClassLoader loader) {
+            return new TestContainer();
+        }
     }
 
     private static ResolverFactory noopResolvers() {

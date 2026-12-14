@@ -30,6 +30,7 @@ class SpringConfigurationTest {
 
         SpringConfiguration config = SpringConfiguration.of(env);
 
+        assertThat(config.unwrap()).isSameAs(env);
         assertThat(config.get("app.url", String.class)).contains("https://override.test");
         assertThat(config.get("app.retries", Integer.class)).contains(3);
         assertThat(config.get("app.missing", String.class)).isEmpty();

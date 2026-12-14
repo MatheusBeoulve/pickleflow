@@ -43,8 +43,10 @@ import org.junit.platform.engine.support.descriptor.FilePosition;
 import org.junit.platform.engine.support.descriptor.FileSource;
 import org.junit.platform.engine.support.descriptor.UriSource;
 
+import java.io.IOException;
 import java.lang.reflect.Modifier;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -349,8 +351,9 @@ public final class PickleFlowTestEngine implements TestEngine {
     private static Set<TestTag> toTestTags(List<Tag> tags) {
         Set<TestTag> result = new LinkedHashSet<>();
         for (Tag tag : tags) {
-            if (TestTag.isValid(tag.name())) {
-                result.add(TestTag.create(tag.name()));
+            String tagName = tag.nameWithoutPrefix();
+            if (TestTag.isValid(tagName)) {
+                result.add(TestTag.create(tagName));
             }
         }
         return Set.copyOf(result);
@@ -449,8 +452,18 @@ public final class PickleFlowTestEngine implements TestEngine {
         }
         Path nodePath = Path.of(uri).normalize().toAbsolutePath();
         for (FileSelector selector : selectors) {
-            if (nodePath.equals(selector.getPath().normalize().toAbsolutePath())) {
+            Path selectorPath = selector.getPath().normalize().toAbsolutePath();
+            if (nodePath.equals(selectorPath)) {
                 return true;
+            }
+            if (Files.exists(nodePath) && Files.exists(selectorPath)) {
+                try {
+                    if (Files.isSameFile(nodePath, selectorPath)) {
+                        return true;
+                    }
+                } catch (IOException ignored) {
+                    // Treat inaccessible paths as non-matching.
+                }
             }
         }
         return false;

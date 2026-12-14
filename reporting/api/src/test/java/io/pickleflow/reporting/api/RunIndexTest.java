@@ -53,5 +53,36 @@ class RunIndexTest {
         assertThat(index.featureOf(step)).contains(feature);
         assertThat(index.pathOf(step)).containsExactly(run, feature, rule, scenario, step);
         assertThat(index.resolvedName(step)).isEqualTo("Given user pays");
+
+        RunIndex rawIndex = RunIndex.of(run);
+        assertThat(rawIndex.resolvedName(step)).isEqualTo("${stepName}");
+
+        Leaf blankStep = new Leaf(
+                new Descriptor("blank-id", Descriptor.Kind.STEP, "  ", null, null, Location.UNKNOWN, List.of()),
+                List.of(), List.of(), List.of(), l -> { });
+        RunIndex throwingIndex = RunIndex.of(blankStep, new Resolver() {
+            @Override
+            public String text(String raw) {
+                throw new IllegalStateException("broken");
+            }
+
+            @Override
+            public Object value(String raw) {
+                return raw;
+            }
+        });
+        assertThat(throwingIndex.resolvedName(blankStep)).isEqualTo("blank-id");
+        RunIndex brokenResolverIndex = RunIndex.of(step, new Resolver() {
+            @Override
+            public String text(String raw) {
+                throw new IllegalStateException("broken");
+            }
+
+            @Override
+            public Object value(String raw) {
+                return raw;
+            }
+        });
+        assertThat(brokenResolverIndex.resolvedName(step)).isEqualTo("${stepName}");
     }
 }

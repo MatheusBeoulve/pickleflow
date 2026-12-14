@@ -114,6 +114,33 @@ class ConsoleReporterTest {
                 .contains("Summary: 1 scenario(s) — 0 passed, 1 failed, 0 pending, 0 skipped");
     }
 
+    @Test
+    void printsSkippedScenariosAndIgnoresEmptyRuns() throws Exception {
+        ByteArrayOutputStream emptyBytes = new ByteArrayOutputStream();
+        ConsoleReporter emptyReporter = new ConsoleReporter(new PrintStream(emptyBytes, true, StandardCharsets.UTF_8));
+        emptyReporter.open(emptyLifetime()).close();
+        assertThat(emptyBytes.toString(StandardCharsets.UTF_8)).isEmpty();
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ConsoleReporter reporter = new ConsoleReporter(new PrintStream(bytes, true, StandardCharsets.UTF_8));
+        Leaf skipped = scenario("s-skip", "Skipped checkout");
+        Container feature = new Container(
+                descriptor("f1", Descriptor.Kind.FEATURE, "Orders"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(skipped));
+        Container run = new Container(
+                descriptor("run", Descriptor.Kind.RUN, "PickleFlow"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
+        Instant now = Instant.now();
+        try (ReportSession session = reporter.open(emptyLifetime())) {
+            session.on(new Completed(skipped, 0, new Result(Status.SKIPPED, null, Duration.ZERO), now));
+            session.on(new Completed(feature, 1, new Result(Status.PASSED, null, Duration.ofMillis(1)), now));
+            session.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(2)), now));
+        }
+        assertThat(bytes.toString(StandardCharsets.UTF_8))
+                .contains("Scenario: Skipped checkout [SKIPPED]")
+                .contains("0 passed, 0 failed, 0 pending, 1 skipped");
+    }
+
     private static Leaf scenario(String id, String name) {
         return new Leaf(descriptor(id, Descriptor.Kind.SCENARIO, name), List.of(), List.of(), List.of(), l -> { });
     }

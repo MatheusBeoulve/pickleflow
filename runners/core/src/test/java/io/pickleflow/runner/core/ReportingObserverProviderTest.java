@@ -82,6 +82,7 @@ class ReportingObserverProviderTest {
         Files.writeString(services.resolve(Reporter.class.getName()), FailingOpenReporter.class.getName() + "\n");
 
         ReportingObserverProvider provider = new ReportingObserverProvider();
+        assertThat(provider.order()).isEqualTo(0);
         try (URLClassLoader loader = new URLClassLoader(
                 new URL[]{tempDir.toUri().toURL()}, ReportingObserverProviderTest.class.getClassLoader())) {
             List<Function<Lifetime, EventListener>> observers = provider.observers(config(Map.of()), loader);
@@ -89,6 +90,40 @@ class ReportingObserverProviderTest {
             assertThatThrownBy(() -> observers.get(0).apply(new EmptyLifetime()))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("failing");
+        }
+    }
+
+    @Test
+    void supportsListPropertiesWithCommasAndRethrowsRuntimeExceptions(@TempDir Path tempDir) throws Exception {
+        Path services = tempDir.resolve("META-INF/services");
+        Files.createDirectories(services);
+        Files.writeString(services.resolve(Reporter.class.getName()),
+                FirstReporter.class.getName() + "\n" + RuntimeFailingReporter.class.getName() + "\n");
+
+        Configuration listConfig = new Configuration() {
+            @Override
+            public <T> Optional<T> get(String key, Class<T> clazz) {
+                return Optional.empty();
+            }
+
+            @Override
+            public <T> List<T> getList(String key, Class<T> elementType) {
+                if (Reporter.ENABLED_KEY.equals(key) && elementType == String.class) {
+                    return List.of(elementType.cast(" first , , "), elementType.cast("runtime-fail"));
+                }
+                return List.of();
+            }
+        };
+
+        ReportingObserverProvider provider = new ReportingObserverProvider();
+        try (URLClassLoader loader = new URLClassLoader(
+                new URL[]{tempDir.toUri().toURL()}, ReportingObserverProviderTest.class.getClassLoader())) {
+            List<Function<Lifetime, EventListener>> observers = provider.observers(listConfig, loader);
+            assertThat(observers).hasSize(2);
+            assertThat(((RecordingSession) observers.get(0).apply(new EmptyLifetime())).id).isEqualTo("first");
+            assertThatThrownBy(() -> observers.get(1).apply(new EmptyLifetime()))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("boom-runtime");
         }
     }
 
@@ -190,6 +225,19 @@ class ReportingObserverProviderTest {
         @Override
         public ReportSession open(Lifetime lifetime) throws Exception {
             throw new Exception("cannot open");
+        }
+    }
+
+    /** Reporter failing on open with a RuntimeException. */
+    public static final class RuntimeFailingReporter implements Reporter {
+        @Override
+        public String id() {
+            return "runtime-fail";
+        }
+
+        @Override
+        public ReportSession open(Lifetime lifetime) {
+            throw new IllegalArgumentException("boom-runtime");
         }
     }
 
