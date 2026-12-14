@@ -93,10 +93,13 @@ final class GlueReader {
      * @param reach          the features and glue it applies to
      * @param parameterType  for a {@code @ParameterType}, its schema; {@code null} otherwise
      * @param dataTableInput for a {@code @DataTableType}, how the method receives the table
+     * @param defaultAdapter for a {@code @DefaultConverter}, an optional adapter around the method; {@code null}
+     *                       otherwise
      */
     record Converter(TypeElement owner, ExecutableElement method, ConverterKind kind, String bridgeMethod,
                      TypeMirror type, List<String> contentTypes, Reach reach,
-                     @Nullable ParameterTypeSchema parameterType, GlueSource.DataTableInput dataTableInput) {
+                     @Nullable ParameterTypeSchema parameterType, GlueSource.DataTableInput dataTableInput,
+                     GlueSource.@Nullable TypeAdapter defaultAdapter) {
 
         boolean isStatic() {
             return method.getModifiers().contains(Modifier.STATIC);

@@ -489,4 +489,100 @@ class CucumberProcessorTest {
                 .anyMatch(msg -> msg.contains("@Before takes no parameters or a single io.cucumber.java.Scenario"))
                 .anyMatch(msg -> msg.contains("unsupported @DataTableType parameter type"));
     }
+
+    @Test
+    void runsMultiCaptureParameterTypeAndDefaultTransformers() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .feature("features/defaults.feature", """
+                        Feature: Defaults
+                          Scenario: Multi-capture and default conversions
+                            Given today is 2024-05-10
+                            And the items:
+                              | name  | qty |
+                              | apple | 2   |
+                              | pear  | 3   |
+                            When I pay 15
+                            Then date is 2024-05-10, qty 5, paid 15.0
+                        """)
+                .source("defaults.DefaultsGlue", """
+                        package defaults;
+
+                        import io.cucumber.java.DefaultDataTableCellTransformer;
+                        import io.cucumber.java.DefaultDataTableEntryTransformer;
+                        import io.cucumber.java.DefaultParameterTransformer;
+                        import io.cucumber.java.ParameterType;
+                        import io.cucumber.java.en.Given;
+                        import io.cucumber.java.en.Then;
+                        import io.cucumber.java.en.When;
+
+                        import java.lang.reflect.Type;
+                        import java.time.LocalDate;
+                        import java.util.List;
+                        import java.util.Map;
+
+                        public class DefaultsGlue {
+                            private LocalDate currentDate;
+                            private int totalQty;
+                            private double paid;
+
+                            @ParameterType("([0-9]{4})-([0-9]{2})-([0-9]{2})")
+                            public LocalDate iso8601Date(String year, String month, String day) {
+                                return LocalDate.of(
+                                        Integer.parseInt(year),
+                                        Integer.parseInt(month),
+                                        Integer.parseInt(day));
+                            }
+
+                            @DefaultParameterTransformer
+                            @DefaultDataTableEntryTransformer
+                            @DefaultDataTableCellTransformer
+                            public Object transformer(Object fromValue, Type toValueType) {
+                                if (toValueType == LocalDate.class) {
+                                    return LocalDate.parse(String.valueOf(fromValue));
+                                }
+                                if (toValueType == double.class || toValueType == Double.class) {
+                                    return Double.parseDouble(String.valueOf(fromValue));
+                                }
+                                if (toValueType == Item.class && fromValue instanceof Map<?, ?> row) {
+                                    return new Item(
+                                            String.valueOf(row.get("name")),
+                                            Integer.parseInt(String.valueOf(row.get("qty"))));
+                                }
+                                throw new IllegalArgumentException("Unsupported: " + toValueType);
+                            }
+
+                            @Given("today is {iso8601Date}")
+                            public void todayIs(LocalDate date) {
+                                currentDate = date;
+                            }
+
+                            @Given("the items:")
+                            public void theItems(List<Item> items) {
+                                totalQty = items.stream().mapToInt(Item::qty).sum();
+                            }
+
+                            @When("I pay {}")
+                            public void iPay(double amount) {
+                                paid = amount;
+                            }
+
+                            @Then("^date is ([0-9]{4}-[0-9]{2}-[0-9]{2}), qty (\\\\d+), paid (\\\\d+\\\\.\\\\d+)$")
+                            public void verify(LocalDate date, int qty, double expectedPaid) {
+                                if (!date.equals(currentDate) || qty != totalQty || Double.compare(paid, expectedPaid) != 0) {
+                                    throw new AssertionError("mismatch");
+                                }
+                            }
+
+                            public record Item(String name, int qty) {}
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.success()).isTrue();
+
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+    }
 }

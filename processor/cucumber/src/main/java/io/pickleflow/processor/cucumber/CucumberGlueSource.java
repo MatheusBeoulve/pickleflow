@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * {@link GlueSource} recognizing {@code io.cucumber.java} step definitions (including localized annotations marked
@@ -46,6 +47,11 @@ public final class CucumberGlueSource implements GlueSource {
     private static final String PARAMETER_TYPE = "io.cucumber.java.ParameterType";
     private static final String DATA_TABLE_TYPE = "io.cucumber.java.DataTableType";
     private static final String DOC_STRING_TYPE = "io.cucumber.java.DocStringType";
+    private static final String DEFAULT_PARAMETER_TRANSFORMER = "io.cucumber.java.DefaultParameterTransformer";
+    private static final String DEFAULT_DATA_TABLE_ENTRY_TRANSFORMER =
+            "io.cucumber.java.DefaultDataTableEntryTransformer";
+    private static final String DEFAULT_DATA_TABLE_CELL_TRANSFORMER =
+            "io.cucumber.java.DefaultDataTableCellTransformer";
     private static final String TRANSPOSE = "io.cucumber.java.Transpose";
 
     private static final String SCENARIO = "io.cucumber.java.Scenario";
@@ -56,6 +62,7 @@ public final class CucumberGlueSource implements GlueSource {
     private static final String ADAPTERS_CLASS = CucumberAdapters.class.getName();
     private static final TypeAdapter DATA_TABLE_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toDataTable");
     private static final TypeAdapter DOC_STRING_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toDocString");
+    private static final TypeAdapter DEFAULT_CONVERTER_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "convertDefault");
 
     /** Creates a new {@link CucumberGlueSource} for {@link java.util.ServiceLoader}. */
     public CucumberGlueSource() {}
@@ -66,10 +73,11 @@ public final class CucumberGlueSource implements GlueSource {
         List<HookDeclaration> hooks = new ArrayList<>();
         List<ConverterDeclaration> converters = new ArrayList<>();
 
+        boolean defaultSeen = false;
         for (AnnotationMirror annotation : method.getAnnotationMirrors()) {
             collectSteps(context, annotation, steps);
             collectHooks(context, method, annotation, hooks);
-            collectConverters(context, method, annotation, converters);
+            defaultSeen = collectConverters(context, method, annotation, converters, defaultSeen);
         }
 
         if (steps.isEmpty() && hooks.isEmpty() && converters.isEmpty()) {
@@ -88,7 +96,9 @@ public final class CucumberGlueSource implements GlueSource {
             if (isStepAnnotation(context, type)
                     || hasAnnotation(context, type, STEP_DEFINITION_ANNOTATIONS)
                     || isAny(context, type, BEFORE, AFTER, BEFORE_ALL, AFTER_ALL,
-                    PARAMETER_TYPE, DATA_TABLE_TYPE, DOC_STRING_TYPE)
+                    PARAMETER_TYPE, DATA_TABLE_TYPE, DOC_STRING_TYPE,
+                    DEFAULT_PARAMETER_TRANSFORMER, DEFAULT_DATA_TABLE_ENTRY_TRANSFORMER,
+                    DEFAULT_DATA_TABLE_CELL_TRANSFORMER)
                     || !repeated(context, annotation, BEFORE).isEmpty()
                     || !repeated(context, annotation, AFTER).isEmpty()) {
                 return true;
@@ -235,11 +245,11 @@ public final class CucumberGlueSource implements GlueSource {
         return new HookDeclaration("run", phase, order, "", new HookParameter.None());
     }
 
-    private static void collectConverters(Context context, ExecutableElement method, AnnotationMirror annotation,
-                                          List<ConverterDeclaration> converters) {
+    private static boolean collectConverters(Context context, ExecutableElement method, AnnotationMirror annotation,
+                                             List<ConverterDeclaration> converters, boolean defaultSeen) {
         TypeElement type = annotationType(annotation);
         if (type == null) {
-            return;
+            return defaultSeen;
         }
         Elements elements = context.elements();
         if (isTypeName(elements, type, PARAMETER_TYPE)) {
@@ -257,14 +267,36 @@ public final class CucumberGlueSource implements GlueSource {
             if (converter != null) {
                 converters.add(converter);
             }
+        } else if (!defaultSeen && isAny(context, type, DEFAULT_PARAMETER_TRANSFORMER,
+                DEFAULT_DATA_TABLE_ENTRY_TRANSFORMER, DEFAULT_DATA_TABLE_CELL_TRANSFORMER)) {
+            ConverterDeclaration converter = readDefaultConverter(context, method);
+            if (converter != null) {
+                converters.add(converter);
+            }
+            return true;
         }
+        return defaultSeen;
+    }
+
+    private static @Nullable ConverterDeclaration readDefaultConverter(Context context, ExecutableElement method) {
+        List<? extends VariableElement> parameters = method.getParameters();
+        if (parameters.size() != 2 || !erased(parameters.get(0).asType()).equals("java.lang.Object")
+                || !erased(parameters.get(1).asType()).equals("java.lang.reflect.Type")) {
+            context.reportError(method, "a Cucumber default transformer takes (Object, java.lang.reflect.Type)");
+            return null;
+        }
+        if (method.getReturnType().getKind() == TypeKind.VOID) {
+            context.reportError(method, "a converter returns what it converts into");
+            return null;
+        }
+        return new ConverterDeclaration.DefaultConverter(DEFAULT_CONVERTER_ADAPTER);
     }
 
     private static @Nullable ConverterDeclaration readParameterType(Context context, ExecutableElement method,
                                                                   AnnotationMirror annotation) {
         List<? extends VariableElement> parameters = method.getParameters();
-        if (parameters.size() != 1 || !erased(parameters.get(0).asType()).equals("java.lang.String")) {
-            context.reportError(method, "a @ParameterType method takes the captured value, a String");
+        if (parameters.isEmpty() || !allStrings(parameters)) {
+            context.reportError(method, "a @ParameterType method takes one or more String captures");
             return null;
         }
         TypeMirror returned = method.getReturnType();
@@ -280,11 +312,25 @@ public final class CucumberGlueSource implements GlueSource {
         try {
             ParameterTypeSchema schema = new ParameterTypeSchema(placeholder, List.of(regexp), 0, "",
                     simpleType(returned), "", "");
+            if (parameters.size() > 1 && Pattern.compile(regexp).matcher("").groupCount() < parameters.size()) {
+                context.reportError(method, "@ParameterType regexp '" + regexp + "' needs at least "
+                        + parameters.size() + " capturing groups");
+                return null;
+            }
             return new ConverterDeclaration.ParameterType(schema, returned);
         } catch (IllegalArgumentException e) {
             context.reportError(method, String.valueOf(e.getMessage()));
             return null;
         }
+    }
+
+    private static boolean allStrings(List<? extends VariableElement> parameters) {
+        for (VariableElement parameter : parameters) {
+            if (!erased(parameter.asType()).equals("java.lang.String")) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static @Nullable ConverterDeclaration readDataTableType(Context context, ExecutableElement method) {

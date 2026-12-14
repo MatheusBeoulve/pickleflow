@@ -157,7 +157,7 @@ final class ConverterResolver {
                 return null;
             }
             return new Converter(owner, method, ConverterKind.PARAMETER_TYPE, bridgeName.get(), returned,
-                    List.of(), reach, schema, new GlueSource.DataTableInput.PickleFlowTable());
+                    List.of(), reach, schema, new GlueSource.DataTableInput.PickleFlowTable(), null);
         }
         if (dataTableType != null) {
             if (parameters.size() != 1 || !ElementAnnotations.isType(parameters.get(0).asType(), GlueReader.DATA_TABLE)) {
@@ -168,7 +168,7 @@ final class ConverterResolver {
                 return null;
             }
             return new Converter(owner, method, ConverterKind.DATA_TABLE_TYPE, bridgeName.get(), returned,
-                    List.of(), reach, null, new GlueSource.DataTableInput.PickleFlowTable());
+                    List.of(), reach, null, new GlueSource.DataTableInput.PickleFlowTable(), null);
         }
         if (docStringType != null) {
             if (parameters.size() != 1 || !ElementAnnotations.isType(parameters.get(0).asType(), "java.lang.String")) {
@@ -186,7 +186,7 @@ final class ConverterResolver {
                 return null;
             }
             return new Converter(owner, method, ConverterKind.DOC_STRING_TYPE, bridgeName.get(), returned,
-                    List.copyOf(contentTypes), reach, null, new GlueSource.DataTableInput.PickleFlowTable());
+                    List.copyOf(contentTypes), reach, null, new GlueSource.DataTableInput.PickleFlowTable(), null);
         }
         if (parameters.size() != 2 || !ElementAnnotations.isType(parameters.get(0).asType(), "java.lang.Object")
                 || !ElementAnnotations.isType(parameters.get(1).asType(), "java.lang.reflect.Type")) {
@@ -202,7 +202,7 @@ final class ConverterResolver {
             }
         }
         return new Converter(owner, method, ConverterKind.DEFAULT, bridgeName.get(), returned, List.of(),
-                reach, null, new GlueSource.DataTableInput.PickleFlowTable());
+                reach, null, new GlueSource.DataTableInput.PickleFlowTable(), null);
     }
 
     @Nullable Converter readContributedConverter(TypeElement owner,
@@ -227,14 +227,14 @@ final class ConverterResolver {
                 }
                 yield new Converter(owner, method, ConverterKind.PARAMETER_TYPE, bridgeName.get(),
                         parameterType.targetType(), List.of(), reach, schema,
-                        new GlueSource.DataTableInput.PickleFlowTable());
+                        new GlueSource.DataTableInput.PickleFlowTable(), null);
             }
             case GlueSource.ConverterDeclaration.DataTableType dataTableType -> {
                 if (hasDuplicateDataTableType(method, dataTableType.targetType(), reach, known)) {
                     yield null;
                 }
                 yield new Converter(owner, method, ConverterKind.DATA_TABLE_TYPE, bridgeName.get(),
-                        dataTableType.targetType(), List.of(), reach, null, dataTableType.input());
+                        dataTableType.targetType(), List.of(), reach, null, dataTableType.input(), null);
             }
             case GlueSource.ConverterDeclaration.DocStringType docStringType -> {
                 if (hasDuplicateDocStringType(method, docStringType.targetType(), docStringType.contentTypes(),
@@ -243,7 +243,25 @@ final class ConverterResolver {
                 }
                 yield new Converter(owner, method, ConverterKind.DOC_STRING_TYPE, bridgeName.get(),
                         docStringType.targetType(), docStringType.contentTypes(), reach, null,
-                        new GlueSource.DataTableInput.PickleFlowTable());
+                        new GlueSource.DataTableInput.PickleFlowTable(), null);
+            }
+            case GlueSource.ConverterDeclaration.DefaultConverter defaultConverter -> {
+                List<? extends VariableElement> parameters = method.getParameters();
+                if (parameters.size() != 2 || !ElementAnnotations.isType(parameters.get(0).asType(), "java.lang.Object")
+                        || !ElementAnnotations.isType(parameters.get(1).asType(), "java.lang.reflect.Type")) {
+                    diagnostics.report(method, "a @DefaultConverter method takes what it converts, an Object, and the "
+                            + "java.lang.reflect.Type wanted");
+                    yield null;
+                }
+                for (Converter other : known) {
+                    if (other.kind() == ConverterKind.DEFAULT && other.reach().overlaps(reach)) {
+                        diagnostics.report(method, "there is one @DefaultConverter, " + other.owner().getSimpleName()
+                                + "." + other.method().getSimpleName());
+                        yield null;
+                    }
+                }
+                yield new Converter(owner, method, ConverterKind.DEFAULT, bridgeName.get(), returned, List.of(),
+                        reach, null, new GlueSource.DataTableInput.PickleFlowTable(), defaultConverter.adapter());
             }
         };
     }

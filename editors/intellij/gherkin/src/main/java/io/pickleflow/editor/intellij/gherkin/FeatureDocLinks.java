@@ -1,16 +1,16 @@
 package io.pickleflow.editor.intellij.gherkin;
 
-import com.intellij.lang.documentation.psi.UtilKt;
+import com.intellij.openapi.util.TextRange;
 import com.intellij.platform.backend.documentation.DocumentationLinkHandler;
 import com.intellij.platform.backend.documentation.DocumentationTarget;
 import com.intellij.platform.backend.documentation.LinkResolveResult;
-import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiPolyVariantReference;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.ResolveResult;
 import com.intellij.psi.impl.source.resolve.reference.impl.PsiMultiReference;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinDocumentationTargets;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -70,7 +70,12 @@ public final class FeatureDocLinks implements DocumentationLinkHandler {
 
     @Override
     public @Nullable LinkResolveResult resolveLink(@NotNull DocumentationTarget target, @NotNull String url) {
-        if (!(target instanceof FeatureDocTarget from) || !url.startsWith(SCHEME)) {
+        if (!(target instanceof FeatureDocTarget from)) {
+            PsiElement linked = GherkinDocumentationTargets.resolvePsiLink(target, url);
+            DocumentationTarget resolved = targetOf(linked);
+            return resolved != null ? LinkResolveResult.resolvedTarget(resolved) : null;
+        }
+        if (!url.startsWith(SCHEME)) {
             return null;
         }
         PsiFile file = from.file();
@@ -167,6 +172,6 @@ public final class FeatureDocLinks implements DocumentationLinkHandler {
         if (element.getContainingFile() instanceof ExtendedGherkinFile feature) {
             return FeatureDocTarget.at(feature, element.getTextOffset());
         }
-        return UtilKt.createPsiDocumentationTarget(element, null);
+        return GherkinDocumentationTargets.forElement(element);
     }
 }

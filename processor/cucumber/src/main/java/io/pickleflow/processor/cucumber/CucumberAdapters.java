@@ -15,9 +15,15 @@ import io.pickleflow.platform.api.PendingException;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Runtime adapters bridging PickleFlow model/execution types to Cucumber's {@link io.cucumber.datatable.DataTable},
@@ -51,6 +57,83 @@ public final class CucumberAdapters {
      */
     public static io.cucumber.docstring.DocString toDocString(DocString docString) {
         return io.cucumber.docstring.DocString.create(docString.content(), docString.contentType());
+    }
+
+    /**
+     * Functional interface matching Cucumber's {@code @DefaultParameterTransformer},
+     * {@code @DefaultDataTableEntryTransformer}, and {@code @DefaultDataTableCellTransformer} method signature.
+     */
+    @FunctionalInterface
+    public interface DefaultTransformer {
+
+        /**
+         * Converts {@code fromValue} into {@code toValueType}.
+         *
+         * @param fromValue   raw value (String, Map, List, etc.)
+         * @param toValueType target Java type
+         * @return converted value
+         * @throws Throwable if conversion fails
+         */
+        @Nullable Object transform(@Nullable Object fromValue, Type toValueType) throws Throwable;
+    }
+
+    /**
+     * Adapts PickleFlow's {@link DataTable} and {@link DocString} arguments for Cucumber default transformer methods.
+     *
+     * @param transformer underlying Cucumber default transformer method
+     * @param from        source value
+     * @param to          target Java type
+     * @return converted value
+     * @throws Throwable if {@code transformer} throws
+     */
+    public static @Nullable Object convertDefault(DefaultTransformer transformer, @Nullable Object from, Type to)
+            throws Throwable {
+        if (from instanceof DataTable table) {
+            if (to instanceof ParameterizedType pt
+                    && pt.getRawType() instanceof Class<?> raw
+                    && (raw == List.class || raw == Collection.class || raw == Iterable.class)
+                    && pt.getActualTypeArguments().length == 1) {
+                Type elementType = pt.getActualTypeArguments()[0];
+                if (isStringMap(elementType)) {
+                    return table.asMaps();
+                }
+                if (isStringList(elementType)) {
+                    return table.asLists();
+                }
+                List<@Nullable Object> rows = new ArrayList<>();
+                for (Map<String, String> row : table.asMaps()) {
+                    rows.add(transformer.transform(row, elementType));
+                }
+                return Collections.unmodifiableList(rows);
+            }
+            return transformer.transform(table.asMaps(), to);
+        }
+        if (from instanceof DocString docString) {
+            return transformer.transform(docString.content(), to);
+        }
+        return transformer.transform(from, to);
+    }
+
+    private static boolean isStringMap(Type type) {
+        if (type == Map.class) {
+            return true;
+        }
+        if (!(type instanceof ParameterizedType pt) || pt.getRawType() != Map.class) {
+            return false;
+        }
+        Type[] args = pt.getActualTypeArguments();
+        return args.length == 2 && args[0] == String.class && args[1] == String.class;
+    }
+
+    private static boolean isStringList(Type type) {
+        if (type == List.class) {
+            return true;
+        }
+        if (!(type instanceof ParameterizedType pt) || pt.getRawType() != List.class) {
+            return false;
+        }
+        Type[] args = pt.getActualTypeArguments();
+        return args.length == 1 && args[0] == String.class;
     }
 
     /**

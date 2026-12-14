@@ -42,6 +42,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Writes the bridge of a glue class: a public class in the glue's package whose static methods call its step methods,
@@ -100,6 +102,14 @@ final class BridgeWriter {
                         .build())
                 .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
         for (Converter converter : converters) {
+            if (converter.kind() == GlueReader.ConverterKind.PARAMETER_TYPE
+                    && converter.method().getParameters().size() > 1) {
+                String regexp = Objects.requireNonNull(converter.parameterType()).regexps().get(0);
+                type.addField(FieldSpec.builder(Pattern.class, patternField(converter.bridgeMethod()),
+                                Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
+                        .initializer("$T.compile($S)", Pattern.class, regexp)
+                        .build());
+            }
             type.addMethod(converter(glue, converter));
         }
         for (GlueReader.GlueAround around : arounds) {
@@ -294,22 +304,50 @@ final class BridgeWriter {
             }
             return method.build();
         }
-        String argument = switch (converter.kind()) {
+        switch (converter.kind()) {
             case PARAMETER_TYPE -> {
                 method.addParameter(String.class, "value");
-                yield "value";
+                int paramCount = converter.method().getParameters().size();
+                if (paramCount > 1) {
+                    String field = patternField(converter.bridgeMethod());
+                    method.addStatement("$T matcher = $N.matcher(value)", Matcher.class, field);
+                    method.beginControlFlow("if (!matcher.matches())");
+                    method.addStatement(
+                            "throw new $T($S + value + $S + $N.pattern())",
+                            IllegalArgumentException.class, "Parameter value '", "' did not match ", field);
+                    method.endControlFlow();
+                    List<CodeBlock> groups = new ArrayList<>(paramCount);
+                    for (int i = 1; i <= paramCount; i++) {
+                        groups.add(CodeBlock.of("matcher.group($L)", i));
+                    }
+                    addConverterReturn(method, glue, name, converter.isStatic(), CodeBlock.join(groups, ", "));
+                    return method.build();
+                }
+                addConverterReturn(method, glue, name, converter.isStatic(), CodeBlock.of("value"));
             }
             case DATA_TABLE_TYPE -> throw new AssertionError();
             case DOC_STRING_TYPE -> {
                 method.addParameter(String.class, "body");
-                yield "body";
+                addConverterReturn(method, glue, name, converter.isStatic(), CodeBlock.of("body"));
             }
             case DEFAULT -> {
                 method.addParameter(Object.class, "from").addParameter(Type.class, "to");
-                yield "from, to";
+                GlueSource.TypeAdapter adapter = converter.defaultAdapter();
+                if (adapter != null) {
+                    ClassName adapterClass = ClassName.bestGuess(adapter.adapterClass());
+                    if (converter.isStatic()) {
+                        method.addStatement("return $T.$N($T::$N, from, to)", adapterClass, adapter.adapterMethod(),
+                                glue, name);
+                    } else {
+                        method.addStatement("$T instance = lifetime.getInstance($T.class)", glue, glue);
+                        method.addStatement("return $T.$N(instance::$N, from, to)", adapterClass,
+                                adapter.adapterMethod(), name);
+                    }
+                    return method.build();
+                }
+                addConverterReturn(method, glue, name, converter.isStatic(), CodeBlock.of("from, to"));
             }
-        };
-        addConverterReturn(method, glue, name, converter.isStatic(), CodeBlock.of("$L", argument));
+        }
         return method.build();
     }
 
@@ -471,6 +509,10 @@ final class BridgeWriter {
     private CodeBlock defaulted(Converter converter, CodeBlock from, TypeMirror type, GlueStep step, int parameter) {
         return CodeBlock.of("($T) $T.$N(lifetime, $L, $N[$L])", typeName(type), bridgeName(converter.owner()),
                 converter.bridgeMethod(), from, typesField(step), parameter);
+    }
+
+    private static String patternField(String bridgeMethod) {
+        return "PATTERN_" + bridgeMethod;
     }
 
     private static String typesField(GlueStep step) {

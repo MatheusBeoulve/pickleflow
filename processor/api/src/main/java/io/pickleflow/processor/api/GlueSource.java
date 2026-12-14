@@ -309,7 +309,8 @@ public interface GlueSource {
      * @since 0.1.0
      */
     sealed interface ConverterDeclaration permits ConverterDeclaration.ParameterType,
-            ConverterDeclaration.DataTableType, ConverterDeclaration.DocStringType {
+            ConverterDeclaration.DataTableType, ConverterDeclaration.DocStringType,
+            ConverterDeclaration.DefaultConverter {
 
         /**
          * A parameter type converter taking a captured {@code String} and returning {@code targetType}.
@@ -367,6 +368,15 @@ public interface GlueSource {
                 contentTypes = List.copyOf(contentTypes);
             }
         }
+
+        /**
+         * A default fallback converter taking an {@code Object} and a target {@link java.lang.reflect.Type}.
+         *
+         * @param adapter optional {@code public static} helper converting PickleFlow model values (such as
+         *                {@link io.pickleflow.gherkin.model.DataTable} or {@link io.pickleflow.gherkin.model.DocString})
+         *                before invoking the underlying glue method, or {@code null} to invoke the glue method directly
+         */
+        record DefaultConverter(@Nullable TypeAdapter adapter) implements ConverterDeclaration {}
     }
 
     /**

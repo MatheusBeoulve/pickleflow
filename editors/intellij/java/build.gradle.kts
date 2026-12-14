@@ -137,6 +137,15 @@ intellijPlatform {
     }
     // ./gradlew verifyPlugin checks the binary compatibility with these IDEs, which it downloads, so check leaves it out
     pluginVerification {
+        // These packages are shipped by the sibling io.pickleflow.gherkin local plugin (not published on JetBrains
+        // Marketplace), so Plugin Verifier must not flag references to them as unresolved classes.
+        externalPrefixes.set(
+            listOf(
+                "io.pickleflow.annotation",
+                "io.pickleflow.gherkin",
+                "io.pickleflow.editor.intellij.gherkin"
+            )
+        )
         ides {
             create(IntelliJPlatformType.IntellijIdeaCommunity, providers.gradleProperty("platformVersion"))
             create(IntelliJPlatformType.IntellijIdeaCommunity, providers.gradleProperty("verifierPlatformVersion"))

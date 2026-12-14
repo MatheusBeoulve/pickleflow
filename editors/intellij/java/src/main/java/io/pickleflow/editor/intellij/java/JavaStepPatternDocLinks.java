@@ -1,11 +1,11 @@
 package io.pickleflow.editor.intellij.java;
 
-import com.intellij.lang.documentation.psi.UtilKt;
 import com.intellij.platform.backend.documentation.DocumentationLinkHandler;
 import com.intellij.platform.backend.documentation.DocumentationTarget;
 import com.intellij.platform.backend.documentation.LinkResolveResult;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiMethod;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinDocumentationTargets;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -42,6 +42,6 @@ public final class JavaStepPatternDocLinks implements DocumentationLinkHandler {
         if (method == null || !method.isValid()) {
             return null;
         }
-        return LinkResolveResult.resolvedTarget(UtilKt.createPsiDocumentationTarget(method, null));
+        return LinkResolveResult.resolvedTarget(GherkinDocumentationTargets.forElement(method));
     }
 }
