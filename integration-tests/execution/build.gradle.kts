@@ -4,7 +4,7 @@ plugins {
     id("pickleflow.java-conventions")
 }
 
-group = "io.pickleflow.it"
+group = "io.github.matheusbeoulve.pickleflow.it"
 description = "End-to-end compilation, execution, and cross-tooling fixture alignment tests (never published)."
 
 dependencies {

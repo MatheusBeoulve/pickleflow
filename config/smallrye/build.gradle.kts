@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.pickleflow.config"
+group = "io.github.matheusbeoulve.pickleflow.config"
 description = "SmallRye Config implementation of PickleFlow's Configuration and ConfigurationSource contracts."
 
 pickleflow {

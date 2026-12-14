@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.pickleflow.injection"
+group = "io.github.matheusbeoulve.pickleflow.injection"
 description = "Guice 7 implementation of PickleFlow's ObjectContainer and Lifetime contracts."
 
 pickleflow {

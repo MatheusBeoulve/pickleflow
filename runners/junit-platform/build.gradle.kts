@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.pickleflow.runner"
+group = "io.github.matheusbeoulve.pickleflow.runner"
 description = "JUnit Platform TestEngine running PickleFlow ExecutableSpecifications."
 
 pickleflow {

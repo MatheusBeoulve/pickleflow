@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>io.pickleflow.gherkin</id>
     <name>Extended Gherkin (PickleFlow)</name>
-    <vendor url="https://github.com/pickleflow/pickleflow">PickleFlow</vendor>
+    <vendor url="https://github.com/MatheusBeoulve/pickleflow">PickleFlow</vendor>
     <resource-bundle>messages.ExtendedGherkinBundle</resource-bundle>
 
     <depends>com.intellij.modules.platform</depends>

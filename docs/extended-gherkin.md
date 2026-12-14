@@ -380,7 +380,7 @@ Either kind can also be turned off, such as expressions for projects that only w
 
 ```xml
 <dependency>
-    <groupId>io.pickleflow.gherkin</groupId>
+    <groupId>io.github.matheusbeoulve.pickleflow.gherkin</groupId>
     <artifactId>pickleflow-gherkin-dialect-pt</artifactId>
     <scope>test</scope>
 </dependency>

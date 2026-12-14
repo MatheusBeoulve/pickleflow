@@ -7,7 +7,7 @@ plugins {
     alias(libs.plugins.intellij.platform)
 }
 
-group = "io.pickleflow.editor"
+group = "io.github.matheusbeoulve.pickleflow.editor"
 description = "Pure IntelliJ Platform PSI support for Extended Gherkin."
 
 sourceSets {
@@ -69,7 +69,7 @@ intellijPlatform {
         description = "Pure IntelliJ Platform PSI support for Extended Gherkin: syntax highlighting, diagnostics, quick fixes, completions, hover documentation, formatting, folding, structure view, and DocString injection."
         vendor {
             name = "PickleFlow"
-            url = "https://github.com/pickleflow/pickleflow"
+            url = "https://github.com/MatheusBeoulve/pickleflow"
         }
         ideaVersion {
             sinceBuild = "243"

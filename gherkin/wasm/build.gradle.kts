@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.teavm)
 }
 
-group = "io.pickleflow.gherkin"
+group = "io.github.matheusbeoulve.pickleflow.gherkin"
 description = "Thin TeaVM WebAssembly GC wrapper over the portable Gherkin core, plus ES module facade, TypeScript types, and Node test suite."
 
 pickleflow {

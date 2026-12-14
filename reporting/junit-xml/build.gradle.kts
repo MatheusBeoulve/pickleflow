@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.pickleflow.reporting"
+group = "io.github.matheusbeoulve.pickleflow.reporting"
 description = "JUnit XML reporter for PickleFlow runs."
 
 pickleflow {

@@ -1,0 +1,175 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-check:
+    name: Build & Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify Chrome availability for WasmGC browser IT
+        run: google-chrome --version
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Gradle check
+        run: ./gradlew check --no-daemon --stacktrace
+
+      - name: Upload JaCoCo aggregated coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-coverage-report
+          path: build/reports/jacoco/testCodeCoverageReport/
+          if-no-files-found: ignore
+
+      - name: Upload test results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: "**/build/test-results/**"
+          if-no-files-found: ignore
+
+  intellij-plugins:
+    name: IntelliJ Plugins (IT & Verifier)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run IntelliJ integration tests and plugin verifier
+        run: >
+          ./gradlew
+          :pickleflow-intellij-gherkin:integrationTest
+          :pickleflow-intellij-java:integrationTest
+          :pickleflow-intellij-gherkin:verifyPlugin
+          :pickleflow-intellij-java:verifyPlugin
+          --no-daemon --stacktrace
+
+      - name: Upload plugin verifier reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: intellij-plugin-verifier-reports
+          path: editors/intellij/*/build/reports/pluginVerifier
+          if-no-files-found: ignore
+
+  qodana:
+    name: Qodana
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Qodana Scan
+        uses: JetBrains/qodana-action@v2025.2
+        env:
+          QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }}
+
+  cucumber-compatibility:
+    name: Cucumber Compat (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: cucumber-java-skeleton
+            repo: https://github.com/cucumber/cucumber-java-skeleton.git
+            ref: main
+            subdir: maven
+            exclude: "**/Run*Test.java,**/Run*IT.java"
+            extra_deps: ""
+          - name: cucumber-jvm-calculator-junit5
+            repo: https://github.com/cucumber/cucumber-jvm.git
+            ref: main
+            subdir: examples/calculator-java-junit5
+            exclude: "**/Run*Test.java,**/Run*IT.java"
+            extra_deps: "junit:junit:4.13.2,org.hamcrest:hamcrest:2.2,com.fasterxml.jackson.core:jackson-databind:2.18.2"
+          - name: cucumber-jvm-calculator-junit4
+            repo: https://github.com/cucumber/cucumber-jvm.git
+            ref: main
+            subdir: examples/calculator-java-junit4
+            exclude: "**/Run*Test.java,**/Run*IT.java"
+            extra_deps: "junit:junit:4.13.2,org.hamcrest:hamcrest:2.2,com.fasterxml.jackson.core:jackson-databind:2.18.2"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Publish PickleFlow artifacts to Maven Local
+        run: ./gradlew publishToMavenLocal --no-daemon --stacktrace
+
+      - name: Run compatibility suite (${{ matrix.name }})
+        run: >
+          .github/compat/run-compat.sh
+          "${{ matrix.name }}"
+          "${{ matrix.repo }}"
+          "${{ matrix.ref }}"
+          "${{ matrix.subdir }}"
+          "${{ matrix.exclude }}"
+          "${{ matrix.extra_deps }}"
+
+      - name: Upload compatibility JUnit XML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compat-report-${{ matrix.name }}
+          path: build/compat-reports/${{ matrix.name }}
+          if-no-files-found: ignore

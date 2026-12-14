@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.pickleflow.reporting"
+group = "io.github.matheusbeoulve.pickleflow.reporting"
 description = "Reporting contracts and composable event-session utilities for PickleFlow."
 
 dependencies {

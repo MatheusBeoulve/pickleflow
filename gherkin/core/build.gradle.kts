@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.pickleflow.gherkin"
+group = "io.github.matheusbeoulve.pickleflow.gherkin"
 description = "Extended Gherkin implementation: model parser, writer, outline expansion, interpolation, DocString validation, and surgical edits."
 
 dependencies {

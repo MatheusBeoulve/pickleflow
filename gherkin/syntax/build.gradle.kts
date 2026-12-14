@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.pickleflow.gherkin"
+group = "io.github.matheusbeoulve.pickleflow.gherkin"
 description = "Lossless Extended Gherkin syntax trees, incremental-safe lexer/parser, editor analysis, completions, hovers, and quick fixes."
 
 dependencies {

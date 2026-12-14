@@ -17,7 +17,7 @@ plugins {
     `jacoco-report-aggregation`
 }
 
-group = "io.pickleflow"
+group = "io.github.matheusbeoulve.pickleflow"
 version = providers.gradleProperty("version").getOrElse("0.1.0-SNAPSHOT")
 
 repositories {

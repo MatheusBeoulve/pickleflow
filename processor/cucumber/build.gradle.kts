@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.pickleflow"
+group = "io.github.matheusbeoulve.pickleflow"
 description = "Cucumber-java compatibility glue source and runtime adapters for the PickleFlow annotation processor."
 
 pickleflow {

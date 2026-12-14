@@ -3,7 +3,7 @@ plugins {
     `maven-publish`
 }
 
-group = "io.pickleflow"
+group = "io.github.matheusbeoulve.pickleflow"
 version = providers.gradleProperty("version").getOrElse("0.1.0-SNAPSHOT")
 description = "Bill of Materials (BOM) for PickleFlow libraries and starters."
 
@@ -65,12 +65,17 @@ publishing {
         register<MavenPublication>("mavenJavaPlatform") {
             from(components["javaPlatform"])
             pom {
-                url.set("https://github.com/pickleflow/pickleflow")
+                url.set("https://github.com/MatheusBeoulve/pickleflow")
                 licenses {
                     license {
                         name.set("Apache License, Version 2.0")
                         url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
                     }
+                }
+                scm {
+                    url.set("https://github.com/MatheusBeoulve/pickleflow")
+                    connection.set("scm:git:https://github.com/MatheusBeoulve/pickleflow.git")
+                    developerConnection.set("scm:git:ssh://git@github.com/MatheusBeoulve/pickleflow.git")
                 }
             }
         }

@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>io.pickleflow.java</id>
     <name>PickleFlow for Java</name>
-    <vendor url="https://github.com/pickleflow/pickleflow">PickleFlow</vendor>
+    <vendor url="https://github.com/MatheusBeoulve/pickleflow">PickleFlow</vendor>
     <resource-bundle>messages.PickleFlowJavaBundle</resource-bundle>
 
     <depends>com.intellij.modules.platform</depends>

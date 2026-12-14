@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.pickleflow.starter"
+group = "io.github.matheusbeoulve.pickleflow.starter"
 description = "Spring Boot starter wiring Spring Environment, Spring ApplicationContext scopes, SpEL bean resolution, JUnit Platform runner, and reporters."
 
 pickleflow {

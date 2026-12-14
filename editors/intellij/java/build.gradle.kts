@@ -12,7 +12,7 @@ plugins {
     alias(libs.plugins.intellij.platform)
 }
 
-group = "io.pickleflow.editor"
+group = "io.github.matheusbeoulve.pickleflow.editor"
 description = "Live IntelliJ Java PSI integration for Extended Gherkin."
 
 val apiJars = configurations.create("apiJars") {
@@ -129,7 +129,7 @@ intellijPlatform {
         description = "Live IntelliJ Java PSI integration for Extended Gherkin: discovers uncompiled @Meta tags, @Step/@Given/@When/@Then definitions, @ParameterType, @DataTableType, @DocStringType, and provides Go to Definition."
         vendor {
             name = "PickleFlow"
-            url = "https://github.com/pickleflow/pickleflow"
+            url = "https://github.com/MatheusBeoulve/pickleflow"
         }
         ideaVersion {
             sinceBuild = "243"
