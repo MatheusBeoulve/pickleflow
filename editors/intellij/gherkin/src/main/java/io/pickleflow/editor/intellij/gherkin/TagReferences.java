@@ -202,7 +202,7 @@ final class TagReferences {
         @Override
         public PsiElement bindToElement(@NotNull PsiElement element) {
             ExtendedGherkinLanguageService.ResolvedAnalysis analysis = GherkinReferences.analysis(myElement);
-            PsiManager manager = myElement.getManager();
+            PsiManager manager = PsiManager.getInstance(myElement.getProject());
             for (TagType named : analysis.language().tagTypes(tagName)) {
                 if (manager.areElementsEquivalent(analysis.glue().tagResolver().apply(named.id()), element)) {
                     return myElement;

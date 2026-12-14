@@ -92,7 +92,7 @@ val testInNode = tasks.register<Exec>("testInNode") {
     outputs.file(wasmTestStamp)
     outputs.cacheIf { true }
     environment("PICKLEFLOW_WASM_DIR", "build/wasm")
-    commandLine("node", "--test", "src/test/js/pickleflow-gherkin.test.mjs")
+    commandLine("node", "--test", "--test-isolation=none", "--test-reporter=spec", "src/test/js/pickleflow-gherkin.test.mjs")
     doLast {
         val stamp = wasmTestStamp.get().asFile
         stamp.parentFile.mkdirs()

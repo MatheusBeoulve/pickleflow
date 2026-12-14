@@ -25,6 +25,7 @@ apiguardianApi = "1.1.2"
 errorpronePlugin = "5.2.0"
 intellijPlatform = "2.20.1"
 foojay = "1.0.0"
+asm = "9.7.1"
 
 [libraries]
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
@@ -61,6 +62,7 @@ teavm-jso-apis = { module = "org.teavm:teavm-jso-apis", version.ref = "teavm" }
 teavm-tooling = { module = "org.teavm:teavm-tooling", version.ref = "teavm" }
 teavm-core = { module = "org.teavm:teavm-core", version.ref = "teavm" }
 errorprone-gradle-plugin = { module = "net.ltgt.gradle:gradle-errorprone-plugin", version.ref = "errorpronePlugin" }
+asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
 
 [plugins]
 errorprone = { id = "net.ltgt.errorprone", version.ref = "errorpronePlugin" }

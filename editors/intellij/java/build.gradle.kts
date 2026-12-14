@@ -15,6 +15,14 @@ plugins {
 group = "io.github.matheusbeoulve.pickleflow.editor"
 description = "Live IntelliJ Java PSI integration for Extended Gherkin."
 
+pickleflow {
+    // Legacy IntelliJ Platform public APIs that historically live in *.impl.* packages (not @ApiStatus.Internal).
+    allowedThirdPartyImplTypes.addAll(
+        "com.intellij.codeInsight.daemon.impl.quickfix.SafeDeleteFix",
+        "com.intellij.psi.impl.PsiTreeChangeEventImpl"
+    )
+}
+
 val apiJars = configurations.create("apiJars") {
     isCanBeConsumed = false
     isCanBeResolved = true

@@ -10,6 +10,21 @@ plugins {
 group = "io.github.matheusbeoulve.pickleflow.editor"
 description = "Pure IntelliJ Platform PSI support for Extended Gherkin."
 
+pickleflow {
+    // Legacy IntelliJ Platform public APIs that historically live in *.impl.* packages (not @ApiStatus.Internal).
+    allowedThirdPartyImplTypes.addAll(
+        "com.intellij.codeInsight.completion.impl.CamelHumpMatcher",
+        "com.intellij.codeInsight.hints.declarative.impl.DeclarativeInlayHintsPassFactory",
+        "com.intellij.codeInsight.template.impl.ConstantNode",
+        "com.intellij.codeInsight.template.impl.Variable",
+        "com.intellij.ide.structureView.impl.common.PsiTreeElementBase",
+        "com.intellij.psi.impl.source.resolve.reference.ReferenceProvidersRegistry",
+        "com.intellij.psi.impl.source.resolve.reference.impl.PsiMultiReference",
+        "com.intellij.psi.impl.source.tree.LeafElement",
+        "com.intellij.psi.impl.source.tree.LeafPsiElement"
+    )
+}
+
 sourceSets {
     create("integrationTest") {
         compileClasspath += sourceSets.main.get().output + configurations.testCompileClasspath.get()

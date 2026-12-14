@@ -3,6 +3,7 @@ import org.gradle.accessors.dm.LibrariesForLibs
 import org.gradle.api.plugins.quality.Checkstyle
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
+import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.api.tasks.testing.Test
@@ -22,11 +23,13 @@ val libs = the<LibrariesForLibs>()
 interface PickleFlowConventionsExtension {
     val javacLint: Property<String>
     val testJavacLint: Property<String>
+    val allowedThirdPartyImplTypes: SetProperty<String>
 }
 
 val pickleflow = extensions.create<PickleFlowConventionsExtension>("pickleflow")
 pickleflow.javacLint.convention("all,-processing")
 pickleflow.testJavacLint.convention(pickleflow.javacLint.map { "$it,-missing-explicit-ctor" })
+pickleflow.allowedThirdPartyImplTypes.convention(emptySet())
 
 version = providers.gradleProperty("version").getOrElse("0.1.0-SNAPSHOT")
 val projectVersion = providers.gradleProperty("projectVersion").getOrElse("0.1.0")
@@ -144,6 +147,16 @@ tasks.named<JacocoReport>("jacocoTestReport").configure {
     }
 }
 
+val verifyNoInternalThirdPartyApis = tasks.register<VerifyNoInternalThirdPartyApisTask>("verifyNoInternalThirdPartyApis") {
+    group = "verification"
+    description = "Blocks usages of third-party internal or implementation classes and internal-annotated APIs."
+    projectPath.set(project.path)
+    allowedImplTypes.set(pickleflow.allowedThirdPartyImplTypes)
+    classesDirs.from(sourceSets.named("main").map { it.output.classesDirs })
+    compileClasspath.from(configurations.named("compileClasspath"))
+    reportFile.set(layout.buildDirectory.file("reports/internal-api-check/verified.txt"))
+}
+
 tasks.named("check") {
-    dependsOn(tasks.named("jacocoTestReport"))
+    dependsOn(tasks.named("jacocoTestReport"), verifyNoInternalThirdPartyApis)
 }

@@ -27,23 +27,25 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Node.js 22
+      - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
 
       - name: Verify Chrome availability for WasmGC browser IT
         run: google-chrome --version
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-strict-match: true
 
       - name: Run Gradle check
         run: >
           ./gradlew check
           -x :pickleflow-intellij-gherkin:check
           -x :pickleflow-intellij-java:check
-          --max-workers=2 --no-daemon --stacktrace
+          --max-workers=2 --no-daemon --console=plain --stacktrace
 
       - name: Upload JaCoCo aggregated coverage report
         if: always()
@@ -76,6 +78,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-strict-match: true
 
       - name: Run IntelliJ checks, integration tests, and plugin verifier
         run: >
@@ -158,6 +162,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-strict-match: true
 
       - name: Publish PickleFlow artifacts to Maven Local
         run: ./gradlew publishToMavenLocal --max-workers=2 --no-daemon --stacktrace
