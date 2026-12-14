@@ -141,11 +141,8 @@ abstract class VerifyNoInternalThirdPartyApisTask : DefaultTask() {
 
         val packagePath = internalName.substringBeforeLast('/', "")
         if (packagePath.isNotEmpty()) {
-            val pkgMeta = lookup.findClass("$packagePath/package-info")
-            if (pkgMeta != null) {
-                pkgMeta.classAnnotations.forEach { ann ->
-                    reasons.add("$ann on package ${packagePath.replace('/', '.')}")
-                }
+            lookup.findClass("$packagePath/package-info")?.classAnnotations?.forEach { ann ->
+                reasons.add("$ann on package ${packagePath.replace('/', '.')}")
             }
         }
 

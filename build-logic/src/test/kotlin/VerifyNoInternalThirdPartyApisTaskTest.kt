@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
-import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.jar.JarEntry

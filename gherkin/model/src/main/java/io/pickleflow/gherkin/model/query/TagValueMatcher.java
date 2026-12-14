@@ -59,6 +59,7 @@ final class TagValueMatcher {
         return results;
     }
 
+    @SuppressWarnings("ConstantValue") // defensive: user-supplied collections may hold null
     private static void collectValues(Object current, String[] segments, int offset, List<Object> out) {
         if (offset == segments.length) {
             out.add(current);
@@ -71,9 +72,7 @@ final class TagValueMatcher {
             }
         } else if (current instanceof Collection<?> items) {
             for (Object item : items) {
-                @SuppressWarnings("ConstantValue") // defensive: user-supplied collections may hold null
-                boolean present = item != null;
-                if (present) {
+                if (item != null) {
                     collectValues(item, segments, offset, out);
                 }
             }

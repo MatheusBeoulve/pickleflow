@@ -557,6 +557,7 @@ public final class CelExpressionEngine implements ExpressionEngine {
          * @param loader class loader for service discovery
          * @return this builder
          */
+        @SuppressWarnings("Java9UndeclaredServiceUsage") // module has no module-info (dev.cel is unmodularized)
         public Builder discover(ClassLoader loader) {
             Objects.requireNonNull(loader, "loader");
             ServiceLoader.load(CelCustomizer.class, loader).stream()
