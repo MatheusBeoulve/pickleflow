@@ -96,6 +96,26 @@ intellijPlatform {
             create(IntelliJPlatformType.IntellijIdeaCommunity, providers.gradleProperty("verifierPlatformVersion"))
         }
     }
+    signing {
+        certificateChain = providers.environmentVariable("JETBRAINS_CERTIFICATE_CHAIN")
+        privateKey = providers.environmentVariable("JETBRAINS_PRIVATE_KEY")
+        password = providers.environmentVariable("JETBRAINS_PRIVATE_KEY_PASSWORD")
+    }
+    publishing {
+        token = providers.environmentVariable("JETBRAINS_PUBLISH_TOKEN")
+        channels = listOf("default")
+    }
+}
+
+tasks.named("publishPlugin").configure {
+    doFirst {
+        val ver = project.version.toString()
+        if (ver.endsWith("-SNAPSHOT", ignoreCase = true)) {
+            throw org.gradle.api.GradleException(
+                "Refusing to publish SNAPSHOT IntelliJ plugin version '$ver' to JetBrains Marketplace."
+            )
+        }
+    }
 }
 
 intellijPlatformTesting.testIde.register("integrationTest") {

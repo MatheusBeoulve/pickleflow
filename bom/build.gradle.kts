@@ -1,6 +1,9 @@
+import org.gradle.api.GradleException
+
 plugins {
     `java-platform`
     `maven-publish`
+    signing
 }
 
 group = "io.github.matheusbeoulve.pickleflow"
@@ -66,16 +69,29 @@ publishing {
             name = "consumerRepo"
             url = uri(rootProject.layout.buildDirectory.dir("consumer-m2"))
         }
+        maven {
+            name = "releaseStaging"
+            url = uri(rootProject.layout.buildDirectory.dir("release-staging"))
+        }
     }
     publications {
         register<MavenPublication>("mavenJavaPlatform") {
             from(components["javaPlatform"])
             pom {
+                name.set(project.name)
+                description.set(provider { project.description ?: "Bill of Materials (BOM) for PickleFlow." })
                 url.set("https://github.com/MatheusBeoulve/pickleflow")
                 licenses {
                     license {
                         name.set("Apache License, Version 2.0")
                         url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                    }
+                }
+                developers {
+                    developer {
+                        id.set("MatheusBeoulve")
+                        name.set("Matheus Beoulve")
+                        url.set("https://github.com/MatheusBeoulve")
                     }
                 }
                 scm {
@@ -84,6 +100,36 @@ publishing {
                     developerConnection.set("scm:git:ssh://git@github.com/MatheusBeoulve/pickleflow.git")
                 }
             }
+        }
+    }
+}
+
+val signingKey = providers.gradleProperty("signingKey")
+    .orElse(providers.environmentVariable("SIGNING_KEY"))
+val signingPassword = providers.gradleProperty("signingPassword")
+    .orElse(providers.environmentVariable("SIGNING_PASSWORD"))
+val requireSigning = providers.gradleProperty("requireSigning")
+    .map(String::toBoolean)
+    .getOrElse(false)
+
+signing {
+    isRequired = requireSigning
+    if (signingKey.isPresent && signingPassword.isPresent) {
+        useInMemoryPgpKeys(signingKey.get(), signingPassword.get())
+    }
+    sign(publishing.publications["mavenJavaPlatform"])
+}
+
+tasks.matching {
+    it.name == "publishAllPublicationsToReleaseStagingRepository" ||
+        it.name == "publishMavenJavaPlatformPublicationToReleaseStagingRepository"
+}.configureEach {
+    doFirst {
+        val ver = project.version.toString()
+        if (ver.endsWith("-SNAPSHOT", ignoreCase = true)) {
+            throw GradleException(
+                "Refusing to stage SNAPSHOT version '$ver' for Maven Central release. Pass a non-SNAPSHOT -Pversion=<x.y.z>."
+            )
         }
     }
 }

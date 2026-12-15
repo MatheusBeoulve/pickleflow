@@ -1,4 +1,5 @@
 import org.gradle.accessors.dm.LibrariesForLibs
+import org.gradle.api.GradleException
 import org.gradle.api.artifacts.ExternalModuleDependency
 import org.gradle.api.artifacts.ProjectDependency
 import org.gradle.api.publish.maven.MavenPublication
@@ -8,6 +9,7 @@ plugins {
     id("pickleflow.java-conventions")
     `java-library`
     `maven-publish`
+    signing
 }
 
 val libs = the<LibrariesForLibs>()
@@ -95,16 +97,29 @@ publishing {
             name = "consumerRepo"
             url = uri(rootProject.layout.buildDirectory.dir("consumer-m2"))
         }
+        maven {
+            name = "releaseStaging"
+            url = uri(rootProject.layout.buildDirectory.dir("release-staging"))
+        }
     }
     publications {
         register<MavenPublication>("mavenJava") {
             from(components["java"])
             pom {
+                name.set(project.name)
+                description.set(provider { project.description ?: "PickleFlow module ${project.name}" })
                 url.set("https://github.com/MatheusBeoulve/pickleflow")
                 licenses {
                     license {
                         name.set("Apache License, Version 2.0")
                         url.set("https://www.apache.org/licenses/LICENSE-2.0.txt")
+                    }
+                }
+                developers {
+                    developer {
+                        id.set("MatheusBeoulve")
+                        name.set("Matheus Beoulve")
+                        url.set("https://github.com/MatheusBeoulve")
                     }
                 }
                 scm {
@@ -113,6 +128,36 @@ publishing {
                     developerConnection.set("scm:git:ssh://git@github.com/MatheusBeoulve/pickleflow.git")
                 }
             }
+        }
+    }
+}
+
+val signingKey = providers.gradleProperty("signingKey")
+    .orElse(providers.environmentVariable("SIGNING_KEY"))
+val signingPassword = providers.gradleProperty("signingPassword")
+    .orElse(providers.environmentVariable("SIGNING_PASSWORD"))
+val requireSigning = providers.gradleProperty("requireSigning")
+    .map(String::toBoolean)
+    .getOrElse(false)
+
+signing {
+    isRequired = requireSigning
+    if (signingKey.isPresent && signingPassword.isPresent) {
+        useInMemoryPgpKeys(signingKey.get(), signingPassword.get())
+    }
+    sign(publishing.publications["mavenJava"])
+}
+
+tasks.matching {
+    it.name == "publishAllPublicationsToReleaseStagingRepository" ||
+        it.name == "publishMavenJavaPublicationToReleaseStagingRepository"
+}.configureEach {
+    doFirst {
+        val ver = project.version.toString()
+        if (ver.endsWith("-SNAPSHOT", ignoreCase = true)) {
+            throw GradleException(
+                "Refusing to stage SNAPSHOT version '$ver' for Maven Central release. Pass a non-SNAPSHOT -Pversion=<x.y.z>."
+            )
         }
     }
 }

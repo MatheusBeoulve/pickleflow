@@ -196,7 +196,31 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
         <artifactId>pickleflow-starter-standalone</artifactId>
         <scope>test</scope>
     </dependency>
-</dependencies>`,
+</dependencies>
+
+<build>
+    <plugins>
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-compiler-plugin</artifactId>
+            <version>3.13.0</version>
+            <configuration>
+                <annotationProcessorPaths>
+                    <path>
+                        <groupId>${group}</groupId>
+                        <artifactId>pickleflow-processor</artifactId>
+                        <version>${version}</version>
+                    </path>
+                </annotationProcessorPaths>
+            </configuration>
+        </plugin>
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <version>3.5.2</version>
+        </plugin>
+    </plugins>
+</build>`,
       gradleSpringBoot: `dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
     testImplementation("${group}:pickleflow-starter-spring-boot")
@@ -309,6 +333,12 @@ public class CheckoutSteps {
         repoPath: "docs/extended-gherkin.md",
         siteHref: "extended-gherkin.html",
         description: "Complete syntax, @Meta tag schemas, strict/required tags, DocStrings, placeholders, expressions, dialects, parameter types, and queries."
+      },
+      {
+        title: "Migrating from Cucumber-JVM",
+        repoPath: "docs/cucumber-migration.md",
+        siteHref: "cucumber-migration.html",
+        description: "5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-processor-cucumber."
       },
       {
         title: "Agent & Contributor Engineering Rules",

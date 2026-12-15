@@ -72,6 +72,30 @@ dependencies {
         <scope>test</scope>
     </dependency>
 </dependencies>
+
+<build>
+    <plugins>
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-compiler-plugin</artifactId>
+            <version>3.13.0</version>
+            <configuration>
+                <annotationProcessorPaths>
+                    <path>
+                        <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+                        <artifactId>pickleflow-processor</artifactId>
+                        <version>0.1.0-SNAPSHOT</version>
+                    </path>
+                </annotationProcessorPaths>
+            </configuration>
+        </plugin>
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <version>3.5.2</version>
+        </plugin>
+    </plugins>
+</build>
 ```
 
 Using Spring Boot? Replace `pickleflow-starter-standalone` with `io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot`:
@@ -267,6 +291,7 @@ The [`website/`](website) module (`:pickleflow-website`) builds a zero-dependenc
 ## Documentation
 
 - [Extended Gherkin Specification](docs/extended-gherkin.md) — Complete syntax, @Meta tag schemas, strict/required tags, DocStrings, placeholders, expressions, dialects, parameter types, and queries.
+- [Migrating from Cucumber-JVM](docs/cucumber-migration.md) — 5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-processor-cucumber.
 - [Agent & Contributor Engineering Rules](docs/agent-instructions.md) — Module boundary rules, centralized version catalog, JPMS, NullAway, ErrorProne, Checkstyle, and Javadoc conventions.
 
 ---

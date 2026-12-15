@@ -51,7 +51,8 @@ val generateSiteAndReadme = tasks.register<Exec>("generateSiteAndReadme") {
         layout.projectDirectory.file("src/markdown.mjs"),
         layout.projectDirectory.file("src/render-readme.mjs"),
         layout.projectDirectory.file("src/render-site.mjs"),
-        rootProject.layout.projectDirectory.file("docs/extended-gherkin.md")
+        rootProject.layout.projectDirectory.file("docs/extended-gherkin.md"),
+        rootProject.layout.projectDirectory.file("docs/cucumber-migration.md")
     ).withPathSensitivity(PathSensitivity.RELATIVE)
 
     outputs.dir(siteCoreDir)

@@ -1,0 +1,349 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Non-SNAPSHOT semantic release version (e.g. 0.1.0 or 0.1.0-rc.1)"
+        required: true
+        type: string
+      dry_run:
+        description: "Build, bundle, and upload workflow artifacts without publishing externally"
+        required: false
+        default: true
+        type: boolean
+      publish_maven_central:
+        description: "Stage/publish Maven Central Portal bundle"
+        required: false
+        default: true
+        type: boolean
+      publish_jetbrains_marketplace:
+        description: "Build/publish IntelliJ plugins to JetBrains Marketplace"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    name: Validate Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      is_prerelease: ${{ steps.resolve.outputs.is_prerelease }}
+      dry_run: ${{ steps.resolve.outputs.dry_run }}
+    steps:
+      - name: Resolve and enforce non-SNAPSHOT version
+        id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${{ github.ref_name }}"
+            VERSION="${TAG#v}"
+            DRY_RUN="false"
+          else
+            VERSION="${{ inputs.version }}"
+            TAG="v${VERSION}"
+            DRY_RUN="${{ inputs.dry_run }}"
+          fi
+
+          if echo "${VERSION}" | grep -qi "snapshot"; then
+            echo "::error::Refusing to release SNAPSHOT version '${VERSION}'."
+            exit 1
+          fi
+
+          if ! echo "${VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Invalid release version '${VERSION}'. Expected semantic version such as '0.1.0' or '0.1.0-rc.1'."
+            exit 1
+          fi
+
+          IS_PRERELEASE="false"
+          if [[ "${VERSION}" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "dry_run=${DRY_RUN}" >> "$GITHUB_OUTPUT"
+          echo "Validated release version=${VERSION} tag=${TAG} prerelease=${IS_PRERELEASE} dry_run=${DRY_RUN}"
+
+  verify:
+    name: Verify Release Artifacts
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Verify Chrome availability for WasmGC browser IT
+        run: google-chrome --version
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-strict-match: true
+
+      - name: Run library, Wasm, consumer, and website checks
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          DRY_RUN: ${{ needs.validate.outputs.dry_run }}
+        run: |
+          set -euo pipefail
+          EXTRA_EXCLUDES=""
+          if [ "${DRY_RUN}" = "true" ]; then
+            # Allow workflow_dispatch dry runs on main while root README.md still tracks SNAPSHOT
+            EXTRA_EXCLUDES="-x :pickleflow-website:verifySiteAndReadme"
+          fi
+          ./gradlew check :pickleflow-website:packageSite \
+            -Pversion="${RELEASE_VERSION}" \
+            -PprojectVersion="${RELEASE_VERSION}" \
+            -x :pickleflow-intellij-gherkin:check \
+            -x :pickleflow-intellij-java:check \
+            ${EXTRA_EXCLUDES} \
+            --max-workers=2 --no-daemon --console=plain --stacktrace
+
+      - name: Run IntelliJ checks and Plugin Verifier
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          ./gradlew \
+            :pickleflow-intellij-gherkin:check \
+            :pickleflow-intellij-java:check \
+            :pickleflow-intellij-gherkin:verifyPlugin \
+            :pickleflow-intellij-java:verifyPlugin \
+            -Pversion="${RELEASE_VERSION}" \
+            -PprojectVersion="${RELEASE_VERSION}" \
+            --no-parallel --no-daemon --stacktrace
+
+      - name: Upload static website archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: pickleflow-website-${{ needs.validate.outputs.version }}
+          path: website/build/distributions/pickleflow-website-*.zip
+
+  publish-maven-central:
+    name: Maven Central Bundle & Publish
+    needs: [validate, verify]
+    if: github.event_name == 'push' || inputs.publish_maven_central
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-strict-match: true
+
+      - name: Validate Maven Central & signing secrets
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          DRY_RUN: ${{ needs.validate.outputs.dry_run }}
+        run: |
+          set -euo pipefail
+          if [ "${DRY_RUN}" != "true" ]; then
+            : "${SIGNING_KEY:?Missing SIGNING_KEY secret for PGP signing}"
+            : "${SIGNING_PASSWORD:?Missing SIGNING_PASSWORD secret for PGP signing}"
+            : "${MAVEN_CENTRAL_USERNAME:?Missing MAVEN_CENTRAL_USERNAME secret}"
+            : "${MAVEN_CENTRAL_PASSWORD:?Missing MAVEN_CENTRAL_PASSWORD secret}"
+          fi
+
+      - name: Stage and bundle Maven Central artifacts
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          DRY_RUN: ${{ needs.validate.outputs.dry_run }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          REQUIRE_SIGNING="true"
+          if [ "${DRY_RUN}" = "true" ] && [ -z "${SIGNING_KEY:-}" ]; then
+            REQUIRE_SIGNING="false"
+            echo "Dry run without SIGNING_KEY secret: building unsigned staging bundle for inspection."
+          fi
+          ./gradlew bundleMavenCentralRelease \
+            -Pversion="${RELEASE_VERSION}" \
+            -PprojectVersion="${RELEASE_VERSION}" \
+            -PrequireSigning="${REQUIRE_SIGNING}" \
+            --max-workers=2 --no-daemon --console=plain --stacktrace
+
+      - name: Upload Maven Central bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pickleflow-maven-central-${{ needs.validate.outputs.version }}
+          path: build/distributions/pickleflow-maven-central-*.zip
+
+      - name: Publish bundle to Sonatype Central Portal
+        if: needs.validate.outputs.dry_run != 'true'
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: |
+          set -euo pipefail
+          AUTH_TOKEN="$(printf '%s:%s' "${MAVEN_CENTRAL_USERNAME}" "${MAVEN_CENTRAL_PASSWORD}" | base64 | tr -d '\n')"
+          BUNDLE_PATH="build/distributions/pickleflow-maven-central-${RELEASE_VERSION}.zip"
+          curl --fail-with-body --silent --show-error \
+            -X POST \
+            -H "Authorization: Bearer ${AUTH_TOKEN}" \
+            -F "bundle=@${BUNDLE_PATH}" \
+            "https://central.sonatype.com/api/v1/publisher/upload?name=pickleflow-${RELEASE_VERSION}&publishingType=AUTOMATIC"
+
+  publish-jetbrains-marketplace:
+    name: JetBrains Marketplace Build & Publish
+    needs: [validate, verify]
+    if: github.event_name == 'push' || inputs.publish_jetbrains_marketplace
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-strict-match: true
+
+      - name: Validate JetBrains Marketplace secrets
+        if: needs.validate.outputs.dry_run != 'true'
+        env:
+          JETBRAINS_PUBLISH_TOKEN: ${{ secrets.JETBRAINS_PUBLISH_TOKEN }}
+          JETBRAINS_CERTIFICATE_CHAIN: ${{ secrets.JETBRAINS_CERTIFICATE_CHAIN }}
+          JETBRAINS_PRIVATE_KEY: ${{ secrets.JETBRAINS_PRIVATE_KEY }}
+          JETBRAINS_PRIVATE_KEY_PASSWORD: ${{ secrets.JETBRAINS_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${JETBRAINS_PUBLISH_TOKEN:?Missing JETBRAINS_PUBLISH_TOKEN secret}"
+          : "${JETBRAINS_CERTIFICATE_CHAIN:?Missing JETBRAINS_CERTIFICATE_CHAIN secret}"
+          : "${JETBRAINS_PRIVATE_KEY:?Missing JETBRAINS_PRIVATE_KEY secret}"
+          : "${JETBRAINS_PRIVATE_KEY_PASSWORD:?Missing JETBRAINS_PRIVATE_KEY_PASSWORD secret}"
+
+      - name: Build IntelliJ plugin distributions
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          set -euo pipefail
+          ./gradlew \
+            :pickleflow-intellij-gherkin:buildPlugin \
+            :pickleflow-intellij-java:buildPlugin \
+            -Pversion="${RELEASE_VERSION}" \
+            -PprojectVersion="${RELEASE_VERSION}" \
+            --no-parallel --no-daemon --stacktrace
+
+      - name: Upload IntelliJ plugin distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: pickleflow-intellij-plugins-${{ needs.validate.outputs.version }}
+          path: editors/intellij/*/build/distributions/*.zip
+
+      - name: Publish plugins to JetBrains Marketplace
+        if: needs.validate.outputs.dry_run != 'true'
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          JETBRAINS_PUBLISH_TOKEN: ${{ secrets.JETBRAINS_PUBLISH_TOKEN }}
+          JETBRAINS_CERTIFICATE_CHAIN: ${{ secrets.JETBRAINS_CERTIFICATE_CHAIN }}
+          JETBRAINS_PRIVATE_KEY: ${{ secrets.JETBRAINS_PRIVATE_KEY }}
+          JETBRAINS_PRIVATE_KEY_PASSWORD: ${{ secrets.JETBRAINS_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew \
+            :pickleflow-intellij-gherkin:publishPlugin \
+            :pickleflow-intellij-java:publishPlugin \
+            -Pversion="${RELEASE_VERSION}" \
+            -PprojectVersion="${RELEASE_VERSION}" \
+            --no-parallel --no-daemon --stacktrace
+
+  github-release:
+    name: Create GitHub Release
+    needs: [validate, verify, publish-maven-central, publish-jetbrains-marketplace]
+    if: >
+      needs.validate.outputs.dry_run != 'true' &&
+      always() &&
+      needs.validate.result == 'success' &&
+      needs.verify.result == 'success' &&
+      (needs.publish-maven-central.result == 'success' || needs.publish-maven-central.result == 'skipped') &&
+      (needs.publish-jetbrains-marketplace.result == 'success' || needs.publish-jetbrains-marketplace.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          IS_PRERELEASE: ${{ needs.validate.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          PRERELEASE_FLAG=""
+          if [ "${IS_PRERELEASE}" = "true" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          gh release create "${TAG}" \
+            release-artifacts/*/*.zip \
+            --title "PickleFlow ${VERSION}" \
+            --generate-notes \
+            ${PRERELEASE_FLAG}

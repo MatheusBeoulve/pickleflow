@@ -50,8 +50,25 @@ fs.writeFileSync(
   path.join(outSiteDir, "extended-gherkin.html"),
   renderDocsPage(project, {
     title: "Extended Gherkin",
+    eyebrow: "Specification",
+    activePage: "extended-gherkin",
     html: parsedExtended.html,
     toc: parsedExtended.toc
+  }),
+  "utf8"
+);
+
+// 4b. Render cucumber-migration.html from docs/cucumber-migration.md
+const cucumberMigrationMd = fs.readFileSync(path.join(docsDir, "cucumber-migration.md"), "utf8");
+const parsedMigration = renderMarkdown(cucumberMigrationMd);
+fs.writeFileSync(
+  path.join(outSiteDir, "cucumber-migration.html"),
+  renderDocsPage(project, {
+    title: "Migrating from Cucumber-JVM",
+    eyebrow: "Migration Guide",
+    activePage: "cucumber-migration",
+    html: parsedMigration.html,
+    toc: parsedMigration.toc
   }),
   "utf8"
 );

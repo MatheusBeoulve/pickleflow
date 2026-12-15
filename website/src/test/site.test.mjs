@@ -18,6 +18,7 @@ test("static bundle contains all expected site, asset, and wasm files", () => {
   const expectedFiles = [
     "index.html",
     "extended-gherkin.html",
+    "cucumber-migration.html",
     "styles.css",
     "app.js",
     ".nojekyll",
@@ -46,7 +47,7 @@ test("styles.css uses Frosted Aura color palette (#D4DDE2 and #5C7E8F)", () => {
 });
 
 test("local links and internal anchors in generated HTML resolve cleanly", () => {
-  for (const page of ["index.html", "extended-gherkin.html"]) {
+  for (const page of ["index.html", "extended-gherkin.html", "cucumber-migration.html"]) {
     const html = fs.readFileSync(path.join(distDir, page), "utf8");
     const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
     const refs = [...html.matchAll(/\b(?:href|src)="([^"]+)"/g)].map((m) => m[1]);

@@ -6,10 +6,12 @@ import org.gradle.api.file.ArchiveOperations
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Delete
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.bundling.Zip
 import org.gradle.testing.jacoco.plugins.JacocoCoverageReport
 import org.gradle.testing.jacoco.tasks.JacocoReport
 import javax.inject.Inject
@@ -175,4 +177,108 @@ tasks.register<InstallLocalPluginsTask>("installLocalPlugins") {
         project(":pickleflow-intellij-gherkin").tasks.named("buildPlugin"),
         project(":pickleflow-intellij-java").tasks.named("buildPlugin")
     )
+}
+
+val publishedProjects = listOf(
+    ":pickleflow-bom",
+    ":pickleflow-annotation-api",
+    ":pickleflow-platform-api",
+    ":pickleflow-glue-annotation-api",
+    ":pickleflow-runtime",
+    ":pickleflow-processor-api",
+    ":pickleflow-processor",
+    ":pickleflow-processor-cucumber",
+    ":pickleflow-gherkin-model",
+    ":pickleflow-gherkin-api",
+    ":pickleflow-gherkin-syntax",
+    ":pickleflow-gherkin",
+    ":pickleflow-gherkin-jvm",
+    ":pickleflow-gherkin-wasm",
+    ":pickleflow-gherkin-dialect-es",
+    ":pickleflow-gherkin-dialect-pt",
+    ":pickleflow-config-api",
+    ":pickleflow-config-smallrye",
+    ":pickleflow-config-spring",
+    ":pickleflow-expression-api",
+    ":pickleflow-expression-spel",
+    ":pickleflow-expression-cel",
+    ":pickleflow-injection-api",
+    ":pickleflow-injection-guice",
+    ":pickleflow-injection-spring",
+    ":pickleflow-reporting-api",
+    ":pickleflow-reporting-console",
+    ":pickleflow-reporting-junit-xml",
+    ":pickleflow-runner-core",
+    ":pickleflow-runner-junit-platform",
+    ":pickleflow-starter-standalone",
+    ":pickleflow-starter-spring-boot"
+)
+
+val releaseStagingDir = layout.buildDirectory.dir("release-staging")
+val releaseVersionPattern = Regex("^\\d+\\.\\d+\\.\\d+([.-][0-9A-Za-z.-]+)?$")
+
+val verifyReleaseVersion = tasks.register("verifyReleaseVersion") {
+    group = "publishing"
+    description = "Verifies that the configured version is a valid non-SNAPSHOT release version."
+    val ver = project.version.toString()
+    doLast {
+        if (ver.endsWith("-SNAPSHOT", ignoreCase = true)) {
+            throw GradleException(
+                "Refusing to release SNAPSHOT version '$ver'. Pass a non-SNAPSHOT -Pversion=<x.y.z> -PprojectVersion=<x.y.z>."
+            )
+        }
+        if (!releaseVersionPattern.matches(ver)) {
+            throw GradleException(
+                "Invalid release version '$ver'. Expected semantic version like '0.1.0' or '0.1.0-rc.1'."
+            )
+        }
+    }
+}
+
+val cleanReleaseStaging = tasks.register<Delete>("cleanReleaseStaging") {
+    group = "publishing"
+    description = "Cleans the local Maven Central release staging directory."
+    delete(releaseStagingDir)
+}
+
+val stageReleaseTasks = publishedProjects.map { "$it:publishAllPublicationsToReleaseStagingRepository" }
+publishedProjects.forEach { path ->
+    project(path).tasks.matching { it.name == "publishAllPublicationsToReleaseStagingRepository" }.configureEach {
+        mustRunAfter(cleanReleaseStaging)
+    }
+}
+
+val stageMavenCentralRelease = tasks.register("stageMavenCentralRelease") {
+    group = "publishing"
+    description = "Stages all 32 non-SNAPSHOT PickleFlow artifacts into build/release-staging."
+    dependsOn(verifyReleaseVersion, cleanReleaseStaging)
+    dependsOn(stageReleaseTasks)
+}
+
+tasks.register<Zip>("bundleMavenCentralRelease") {
+    group = "publishing"
+    description = "Creates a signed Sonatype Central Portal bundle ZIP for non-SNAPSHOT releases."
+    dependsOn(stageMavenCentralRelease)
+    from(releaseStagingDir) {
+        exclude("**/maven-metadata.xml*")
+    }
+    archiveFileName.set(provider { "pickleflow-maven-central-${project.version}.zip" })
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+
+    val requireSigning = providers.gradleProperty("requireSigning")
+        .map(String::toBoolean)
+        .getOrElse(false)
+    doFirst {
+        if (requireSigning) {
+            val stagingRoot = releaseStagingDir.get().asFile
+            val missingAsc = stagingRoot.walkTopDown()
+                .filter { it.isFile && it.extension == "pom" }
+                .filter { !File(it.parentFile, "${it.name}.asc").isFile }
+                .map { it.relativeTo(stagingRoot).invariantSeparatorsPath }
+                .toList()
+            if (missingAsc.isNotEmpty()) {
+                throw GradleException("Missing PGP signature (.asc) files for staged POMs: $missingAsc")
+            }
+        }
+    }
 }

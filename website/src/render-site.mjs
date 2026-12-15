@@ -35,6 +35,7 @@ function renderFooter(project) {
     </div>
     <div class="footer-links">
       <a href="extended-gherkin.html">Extended Gherkin Spec</a>
+      <a href="cucumber-migration.html">Cucumber-JVM Migration</a>
       <a href="${escapeHtml(project.repoUrl)}" target="_blank" rel="noopener noreferrer">Repository</a>
       <a href="${escapeHtml(project.ciWorkflowUrl)}" target="_blank" rel="noopener noreferrer">CI Pipeline</a>
       <a href="${escapeHtml(project.palette.source)}" target="_blank" rel="noopener noreferrer">Frosted Aura Palette</a>
@@ -364,7 +365,7 @@ Feature: Checkout \${flow:card}
   });
 }
 
-export function renderDocsPage(project, { title, html, toc }) {
+export function renderDocsPage(project, { title, html, toc, eyebrow = "Documentation", activePage = "docs" }) {
   const tocItems = toc
     .filter((item) => item.level === 2)
     .map((item) => `<a href="#${escapeHtml(item.id)}">${escapeHtml(item.text)}</a>`)
@@ -375,7 +376,7 @@ export function renderDocsPage(project, { title, html, toc }) {
       <div class="container docs-layout">
         <aside class="docs-sidebar glass-card" aria-label="Table of Contents">
           <div class="docs-sidebar-head">
-            <span class="eyebrow">Specification</span>
+            <span class="eyebrow">${escapeHtml(eyebrow)}</span>
             <h2>${escapeHtml(title)}</h2>
           </div>
           <nav class="docs-toc">
@@ -393,7 +394,7 @@ export function renderDocsPage(project, { title, html, toc }) {
   return renderLayout({
     title: `${title} — ${project.name}`,
     description: `${title} documentation for ${project.name}.`,
-    activePage: "extended-gherkin",
+    activePage,
     project,
     bodyHtml
   });
