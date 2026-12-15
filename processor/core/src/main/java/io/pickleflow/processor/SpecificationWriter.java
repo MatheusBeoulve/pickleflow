@@ -90,7 +90,7 @@ final class SpecificationWriter {
         String key = classOutput != null
                 ? classOutput.toAbsolutePath().normalize().toString()
                 : project + "\n" + locationKeys(locations);
-        return ClassName.get(PACKAGE + ".s" + hash(key), "Specification");
+        return ClassName.get(PACKAGE + ".s" + hash(key), "SpecificationTest");
     }
 
     private static String locationKeys(List<FeatureLocation> locations) {

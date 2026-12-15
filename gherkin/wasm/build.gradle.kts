@@ -1,6 +1,10 @@
+import org.gradle.api.artifacts.Configuration
+import org.gradle.api.file.RegularFile
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.Sync
+import org.gradle.api.tasks.TaskProvider
 import org.teavm.gradle.api.OptimizationLevel
 
 plugins {
@@ -20,12 +24,12 @@ configurations.named("annotationProcessor") {
     exclude(group = "org.teavm", module = "teavm-extension-annotation-processor")
 }
 
-val wasmRuntime = configurations.create("wasmRuntime") {
+val wasmRuntime: Configuration = configurations.create("wasmRuntime") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
 
-val wasmBundle = configurations.create("wasmBundle") {
+val wasmBundle: Configuration = configurations.create("wasmBundle") {
     isCanBeConsumed = true
     isCanBeResolved = false
 }
@@ -54,7 +58,7 @@ teavm {
     }
 }
 
-val assembleWasmBundle = tasks.register<Sync>("assembleWasmBundle") {
+val assembleWasmBundle: TaskProvider<Sync> = tasks.register<Sync>("assembleWasmBundle") {
     dependsOn(tasks.named("generateWasmGC"))
     into(layout.buildDirectory.dir("wasm"))
     from(layout.buildDirectory.dir("teavm-wasm")) {
@@ -80,9 +84,9 @@ artifacts {
 }
 
 val wasmTestSkip: Boolean = providers.gradleProperty("wasmTestSkip").map { it.toBoolean() }.getOrElse(false)
-val wasmTestStamp = layout.buildDirectory.file("reports/wasm/node-test.stamp")
+val wasmTestStamp: Provider<RegularFile> = layout.buildDirectory.file("reports/wasm/node-test.stamp")
 
-val testInNode = tasks.register<Exec>("testInNode") {
+val testInNode: TaskProvider<Exec> = tasks.register<Exec>("testInNode") {
     dependsOn(assembleWasmBundle)
     onlyIf { !wasmTestSkip }
     workingDir = projectDir

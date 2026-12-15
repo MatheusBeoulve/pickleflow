@@ -45,6 +45,7 @@ import org.junit.platform.engine.TestTag;
 import org.junit.platform.engine.UniqueId;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
 import org.junit.platform.engine.reporting.ReportEntry;
+import org.junit.platform.engine.support.descriptor.ClassSource;
 import org.junit.platform.engine.support.descriptor.EngineDescriptor;
 import org.junit.platform.engine.support.descriptor.FileSource;
 import org.junit.platform.engine.support.descriptor.UriSource;
@@ -338,6 +339,19 @@ class PickleFlowTestEngineTest {
             TestDescriptor fileRoot = engine.discover(
                     discoveryRequest(selectClass(TestSpec.class), DiscoverySelectors.selectFile(featureFile.toFile())),
                     engineId);
+            assertThat(fileRoot.getChildren())
+                    .singleElement()
+                    .satisfies(specChild -> {
+                        assertThat(specChild.getType()).isEqualTo(TestDescriptor.Type.CONTAINER);
+                        assertThat(specChild.getDisplayName()).isEqualTo("TestSpec");
+                        assertThat(specChild.getSource()).contains(ClassSource.from(TestSpec.class));
+                    });
+            RecordingListener explicitSpecRecorded = new RecordingListener();
+            engine.execute(new ExecutionRequest(fileRoot, explicitSpecRecorded, new EmptyConfig()));
+            assertThat(explicitSpecRecorded.started.get("TestSpec")).isEqualTo(1);
+            assertThat(explicitSpecRecorded.results.get("TestSpec").getStatus())
+                    .isEqualTo(TestExecutionResult.Status.SUCCESSFUL);
+
             TestDescriptor rowDescriptor = fileRoot.getDescendants().stream()
                     .filter(d -> d.getType() == TestDescriptor.Type.TEST)
                     .findFirst()

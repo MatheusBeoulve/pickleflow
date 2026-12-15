@@ -38,6 +38,7 @@ import org.junit.platform.engine.discovery.PackageSelector;
 import org.junit.platform.engine.discovery.UniqueIdSelector;
 import org.junit.platform.engine.discovery.UriSelector;
 import org.junit.platform.engine.support.descriptor.AbstractTestDescriptor;
+import org.junit.platform.engine.support.descriptor.ClassSource;
 import org.junit.platform.engine.support.descriptor.EngineDescriptor;
 import org.junit.platform.engine.support.descriptor.FilePosition;
 import org.junit.platform.engine.support.descriptor.FileSource;
@@ -187,16 +188,31 @@ public final class PickleFlowTestEngine implements TestEngine {
         };
 
         Launcher launcher = resolveLauncher(engineDescriptor, activeTestNodeIds, eventListener);
+        PickleFlowSpecificationDescriptor specDescriptor = findSpecificationDescriptor(engineDescriptor);
         listener.executionStarted(engineDescriptor);
+        if (specDescriptor != null) {
+            listener.executionStarted(specDescriptor);
+        }
         try {
             Result finalResult = launcher.run();
             Throwable engineFailure = resolveEngineFailure(
                     finalResult, runFailure.get(), anyChildFailed.get(), childFailures);
-            listener.executionFinished(engineDescriptor, engineFailure == null
+            TestExecutionResult specOrEngineResult = engineFailure == null
                     ? TestExecutionResult.successful()
-                    : TestExecutionResult.failed(engineFailure));
+                    : TestExecutionResult.failed(engineFailure);
+            if (specDescriptor != null) {
+                listener.executionFinished(specDescriptor, specOrEngineResult);
+                listener.executionFinished(engineDescriptor, TestExecutionResult.successful());
+            } else {
+                listener.executionFinished(engineDescriptor, specOrEngineResult);
+            }
         } catch (RuntimeException | Error e) {
-            listener.executionFinished(engineDescriptor, TestExecutionResult.failed(e));
+            if (specDescriptor != null) {
+                listener.executionFinished(specDescriptor, TestExecutionResult.failed(e));
+                listener.executionFinished(engineDescriptor, TestExecutionResult.successful());
+            } else {
+                listener.executionFinished(engineDescriptor, TestExecutionResult.failed(e));
+            }
         } finally {
             DelegatingListener delegating = engineDescriptor.delegatingListener();
             if (delegating != null) {
@@ -268,6 +284,15 @@ public final class PickleFlowTestEngine implements TestEngine {
         }
     }
 
+    private static @Nullable PickleFlowSpecificationDescriptor findSpecificationDescriptor(TestDescriptor root) {
+        for (TestDescriptor child : root.getChildren()) {
+            if (child instanceof PickleFlowSpecificationDescriptor specDescriptor) {
+                return specDescriptor;
+            }
+        }
+        return null;
+    }
+
     private static TestDescriptor toEngineDescriptor(UniqueId uniqueId, Container plan, ClassLoader loader,
                                                      Map<String, String> overrides,
                                                      @Nullable List<ExecutableSpecification> selectedSpecs) {
@@ -276,8 +301,16 @@ public final class PickleFlowTestEngine implements TestEngine {
         }
         PickleFlowEngineDescriptor engine = new PickleFlowEngineDescriptor(
                 uniqueId, plan.descriptor().name(), loader, overrides, selectedSpecs, null, null);
+        TestDescriptor parent = engine;
+        if (selectedSpecs != null && !selectedSpecs.isEmpty()) {
+            Class<?> specClass = selectedSpecs.getFirst().getClass();
+            PickleFlowSpecificationDescriptor specDescriptor = new PickleFlowSpecificationDescriptor(
+                    uniqueId.append("specification", specClass.getName()), specClass);
+            engine.addChild(specDescriptor);
+            parent = specDescriptor;
+        }
         for (Node child : plan.children()) {
-            attachNode(engine, child);
+            attachNode(parent, child);
         }
         return engine;
     }
@@ -577,6 +610,19 @@ public final class PickleFlowTestEngine implements TestEngine {
 
         @Nullable DelegatingListener delegatingListener() {
             return delegatingListener;
+        }
+    }
+
+    /** Class-backed JUnit container descriptor grouping features for an explicitly selected specification class. */
+    private static final class PickleFlowSpecificationDescriptor extends AbstractTestDescriptor {
+
+        private PickleFlowSpecificationDescriptor(UniqueId uniqueId, Class<?> specificationClass) {
+            super(uniqueId, specificationClass.getSimpleName(), ClassSource.from(specificationClass));
+        }
+
+        @Override
+        public Type getType() {
+            return Type.CONTAINER;
         }
     }
 

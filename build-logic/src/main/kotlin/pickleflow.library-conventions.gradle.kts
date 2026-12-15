@@ -2,6 +2,7 @@ import org.gradle.accessors.dm.LibrariesForLibs
 import org.gradle.api.GradleException
 import org.gradle.api.artifacts.ExternalModuleDependency
 import org.gradle.api.artifacts.ProjectDependency
+import org.gradle.api.provider.Provider
 import org.gradle.api.publish.maven.MavenPublication
 import org.gradle.external.javadoc.StandardJavadocDocletOptions
 
@@ -132,11 +133,11 @@ publishing {
     }
 }
 
-val signingKey = providers.gradleProperty("signingKey")
+val signingKey: Provider<String> = providers.gradleProperty("signingKey")
     .orElse(providers.environmentVariable("SIGNING_KEY"))
-val signingPassword = providers.gradleProperty("signingPassword")
+val signingPassword: Provider<String> = providers.gradleProperty("signingPassword")
     .orElse(providers.environmentVariable("SIGNING_PASSWORD"))
-val requireSigning = providers.gradleProperty("requireSigning")
+val requireSigning: Boolean = providers.gradleProperty("requireSigning")
     .map(String::toBoolean)
     .getOrElse(false)
 

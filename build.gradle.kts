@@ -2,15 +2,19 @@
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.Task
 import org.gradle.api.file.ArchiveOperations
 import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.Directory
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Delete
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.bundling.Zip
 import org.gradle.testing.jacoco.plugins.JacocoCoverageReport
 import org.gradle.testing.jacoco.tasks.JacocoReport
@@ -109,6 +113,7 @@ abstract class InstallLocalPluginsTask : DefaultTask() {
     @get:Inject
     abstract val archives: ArchiveOperations
 
+    @Suppress("unused") // used by Gradle (@TaskAction)
     @TaskAction
     fun install() {
         val targetDir = resolvePluginsDirectory()
@@ -179,7 +184,7 @@ tasks.register<InstallLocalPluginsTask>("installLocalPlugins") {
     )
 }
 
-val publishedProjects = listOf(
+val publishedProjects: List<String> = listOf(
     ":pickleflow-bom",
     ":pickleflow-annotation-api",
     ":pickleflow-platform-api",
@@ -214,10 +219,10 @@ val publishedProjects = listOf(
     ":pickleflow-starter-spring-boot"
 )
 
-val releaseStagingDir = layout.buildDirectory.dir("release-staging")
-val releaseVersionPattern = Regex("^\\d+\\.\\d+\\.\\d+([.-][0-9A-Za-z.-]+)?$")
+val releaseStagingDir: Provider<Directory> = layout.buildDirectory.dir("release-staging")
+val releaseVersionPattern: Regex = Regex("^\\d+\\.\\d+\\.\\d+([.-][0-9A-Za-z.-]+)?$")
 
-val verifyReleaseVersion = tasks.register("verifyReleaseVersion") {
+val verifyReleaseVersion: TaskProvider<Task> = tasks.register("verifyReleaseVersion") {
     group = "publishing"
     description = "Verifies that the configured version is a valid non-SNAPSHOT release version."
     val ver = project.version.toString()
@@ -235,20 +240,20 @@ val verifyReleaseVersion = tasks.register("verifyReleaseVersion") {
     }
 }
 
-val cleanReleaseStaging = tasks.register<Delete>("cleanReleaseStaging") {
+val cleanReleaseStaging: TaskProvider<Delete> = tasks.register<Delete>("cleanReleaseStaging") {
     group = "publishing"
     description = "Cleans the local Maven Central release staging directory."
     delete(releaseStagingDir)
 }
 
-val stageReleaseTasks = publishedProjects.map { "$it:publishAllPublicationsToReleaseStagingRepository" }
+val stageReleaseTasks: List<String> = publishedProjects.map { "$it:publishAllPublicationsToReleaseStagingRepository" }
 publishedProjects.forEach { path ->
     project(path).tasks.matching { it.name == "publishAllPublicationsToReleaseStagingRepository" }.configureEach {
         mustRunAfter(cleanReleaseStaging)
     }
 }
 
-val stageMavenCentralRelease = tasks.register("stageMavenCentralRelease") {
+val stageMavenCentralRelease: TaskProvider<Task> = tasks.register("stageMavenCentralRelease") {
     group = "publishing"
     description = "Stages all 32 non-SNAPSHOT PickleFlow artifacts into build/release-staging."
     dependsOn(verifyReleaseVersion, cleanReleaseStaging)

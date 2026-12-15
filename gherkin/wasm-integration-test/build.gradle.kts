@@ -1,5 +1,9 @@
+import org.gradle.api.artifacts.Configuration
+import org.gradle.api.file.RegularFile
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskProvider
 
 plugins {
     base
@@ -8,7 +12,7 @@ plugins {
 group = "io.github.matheusbeoulve.pickleflow"
 description = "WebAssembly integration test (Node and headless Chrome); never published."
 
-val wasmBundle = configurations.create("wasmBundle") {
+val wasmBundle: Configuration = configurations.create("wasmBundle") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
@@ -20,10 +24,10 @@ dependencies {
 val wasmItSkip: Boolean = providers.gradleProperty("wasmItSkip").map { it.toBoolean() }.getOrElse(false)
 val wasmItBrowserSkip: Boolean = providers.gradleProperty("wasmItBrowserSkip").map { it.toBoolean() }.getOrElse(wasmItSkip)
 
-val nodeStamp = layout.buildDirectory.file("reports/wasm-it/node.stamp")
-val browserStamp = layout.buildDirectory.file("reports/wasm-it/browser.stamp")
+val nodeStamp: Provider<RegularFile> = layout.buildDirectory.file("reports/wasm-it/node.stamp")
+val browserStamp: Provider<RegularFile> = layout.buildDirectory.file("reports/wasm-it/browser.stamp")
 
-val runInNode = tasks.register<Exec>("runInNode") {
+val runInNode: TaskProvider<Exec> = tasks.register<Exec>("runInNode") {
     onlyIf { !wasmItSkip }
     workingDir = projectDir
     inputs.files(wasmBundle).withPathSensitivity(PathSensitivity.RELATIVE)
@@ -41,7 +45,7 @@ val runInNode = tasks.register<Exec>("runInNode") {
     }
 }
 
-val runInBrowser = tasks.register<Exec>("runInBrowser") {
+val runInBrowser: TaskProvider<Exec> = tasks.register<Exec>("runInBrowser") {
     onlyIf { !wasmItBrowserSkip }
     workingDir = projectDir
     inputs.files(wasmBundle).withPathSensitivity(PathSensitivity.RELATIVE)

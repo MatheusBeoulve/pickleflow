@@ -1,3 +1,6 @@
+import org.gradle.api.file.Directory
+import org.gradle.api.provider.Provider
+
 plugins {
     id("pickleflow.java-conventions")
 }
@@ -8,7 +11,7 @@ dependencies {
     testImplementation(gradleTestKit())
 }
 
-val publishedProjects = listOf(
+val publishedProjects: List<String> = listOf(
     ":pickleflow-bom",
     ":pickleflow-annotation-api",
     ":pickleflow-platform-api",
@@ -43,7 +46,7 @@ val publishedProjects = listOf(
     ":pickleflow-starter-spring-boot"
 )
 
-val consumerRepoDir = rootProject.layout.buildDirectory.dir("consumer-m2")
+val consumerRepoDir: Provider<Directory> = rootProject.layout.buildDirectory.dir("consumer-m2")
 
 tasks.named<Test>("test") {
     dependsOn(publishedProjects.map { "$it:publishAllPublicationsToConsumerRepoRepository" })

@@ -1,8 +1,11 @@
 import net.ltgt.gradle.errorprone.errorprone
+import org.gradle.api.Task
+import org.gradle.api.artifacts.Configuration
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskProvider
 import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
@@ -22,7 +25,7 @@ pickleflow {
     )
 }
 
-val apiJars = configurations.create("apiJars") {
+val apiJars: Configuration = configurations.create("apiJars") {
     isCanBeConsumed = false
     isCanBeResolved = true
     isTransitive = false
@@ -91,7 +94,7 @@ configurations.named("runtimeClasspath") {
 }
 
 // Fails the build when this plugin would ship a jar the Gherkin plugin ships too.
-val verifyNoJarSharedWithGherkinPlugin = tasks.register("verifyNoJarSharedWithGherkinPlugin") {
+val verifyNoJarSharedWithGherkinPlugin: TaskProvider<Task> = tasks.register("verifyNoJarSharedWithGherkinPlugin") {
     val own = tasks.named<Zip>("buildPlugin").flatMap { it.archiveFile }
     val gherkin = project(":pickleflow-intellij-gherkin").tasks.named<Zip>("buildPlugin").flatMap { it.archiveFile }
     inputs.file(own)

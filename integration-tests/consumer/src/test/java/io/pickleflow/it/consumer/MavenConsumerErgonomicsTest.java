@@ -149,14 +149,14 @@ class MavenConsumerErgonomicsTest {
         assertThat(process.exitValue()).as("Maven build failed:\n%s", output).isZero();
 
         Path surefireDir = projectDir.resolve("target/surefire-reports");
-        assertThat(Files.isDirectory(surefireDir)).isTrue();
+        assertThat(Files.isDirectory(surefireDir)).as("Expected surefire reports directory:\n%s", output).isTrue();
         StringBuilder surefireXml = new StringBuilder();
         try (Stream<Path> files = Files.list(surefireDir)) {
             List<Path> xmlFiles = files
                     .filter(p -> p.getFileName().toString().endsWith(".xml"))
                     .sorted()
                     .toList();
-            assertThat(xmlFiles).isNotEmpty();
+            assertThat(xmlFiles).as("Expected surefire XML reports:\n%s", output).isNotEmpty();
             for (Path xmlFile : xmlFiles) {
                 surefireXml.append(Files.readString(xmlFile, StandardCharsets.UTF_8));
             }

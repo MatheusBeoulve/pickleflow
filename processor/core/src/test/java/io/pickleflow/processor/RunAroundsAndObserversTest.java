@@ -257,9 +257,9 @@ class RunAroundsAndObserversTest {
         List<String> appSpecification = app.generatedWithIndex().stream()
                 .filter(name -> name.startsWith(SpecificationWriter.PACKAGE + ".")).toList();
         assertThat(librarySpecification).as("each compilation's in a package of its own")
-                .singleElement().asString().startsWith("pickleflow.specification.s").endsWith(".Specification");
+                .singleElement().asString().startsWith("pickleflow.specification.s").endsWith(".SpecificationTest");
         assertThat(appSpecification).singleElement().asString()
-                .startsWith("pickleflow.specification.s").endsWith(".Specification");
+                .startsWith("pickleflow.specification.s").endsWith(".SpecificationTest");
         assertThat(librarySpecification).isNotEqualTo(appSpecification);
 
         assertThat(app.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
