@@ -2,7 +2,6 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.github.matheusbeoulve.pickleflow.expression"
 description = "Google Common Expression Language (CEL) implementation of PickleFlow's ExpressionEngine."
 
 pickleflow {

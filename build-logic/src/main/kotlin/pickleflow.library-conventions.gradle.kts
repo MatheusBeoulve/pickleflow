@@ -90,6 +90,12 @@ tasks.named("check") {
 }
 
 publishing {
+    repositories {
+        maven {
+            name = "consumerRepo"
+            url = uri(rootProject.layout.buildDirectory.dir("consumer-m2"))
+        }
+    }
     publications {
         register<MavenPublication>("mavenJava") {
             from(components["java"])

@@ -61,6 +61,12 @@ dependencies {
 }
 
 publishing {
+    repositories {
+        maven {
+            name = "consumerRepo"
+            url = uri(rootProject.layout.buildDirectory.dir("consumer-m2"))
+        }
+    }
     publications {
         register<MavenPublication>("mavenJavaPlatform") {
             from(components["javaPlatform"])

@@ -5,7 +5,7 @@ plugins {
     base
 }
 
-group = "io.github.matheusbeoulve.pickleflow.gherkin"
+group = "io.github.matheusbeoulve.pickleflow"
 description = "WebAssembly integration test (Node and headless Chrome); never published."
 
 val wasmBundle = configurations.create("wasmBundle") {

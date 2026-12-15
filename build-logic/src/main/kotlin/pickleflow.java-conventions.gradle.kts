@@ -31,6 +31,7 @@ pickleflow.javacLint.convention("all,-processing")
 pickleflow.testJavacLint.convention(pickleflow.javacLint.map { "$it,-missing-explicit-ctor" })
 pickleflow.allowedThirdPartyImplTypes.convention(emptySet())
 
+group = "io.github.matheusbeoulve.pickleflow"
 version = providers.gradleProperty("version").getOrElse("0.1.0-SNAPSHOT")
 val projectVersion: String = providers.gradleProperty("projectVersion").getOrElse("0.1.0")
 val failOnWarning: Boolean = providers.gradleProperty("failOnWarning").map { it.toBoolean() }.getOrElse(true)

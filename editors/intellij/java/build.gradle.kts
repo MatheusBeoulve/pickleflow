@@ -12,7 +12,6 @@ plugins {
     alias(libs.plugins.intellij.platform)
 }
 
-group = "io.github.matheusbeoulve.pickleflow.editor"
 description = "Live IntelliJ Java PSI integration for Extended Gherkin."
 
 pickleflow {

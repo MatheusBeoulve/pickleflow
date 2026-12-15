@@ -1,0 +1,52 @@
+plugins {
+    id("pickleflow.java-conventions")
+}
+
+description = "End-to-end consumer ergonomics verification from blank Gradle and Maven projects using published PickleFlow artifacts."
+
+dependencies {
+    testImplementation(gradleTestKit())
+}
+
+val publishedProjects = listOf(
+    ":pickleflow-bom",
+    ":pickleflow-annotation-api",
+    ":pickleflow-platform-api",
+    ":pickleflow-glue-annotation-api",
+    ":pickleflow-runtime",
+    ":pickleflow-processor-api",
+    ":pickleflow-processor",
+    ":pickleflow-processor-cucumber",
+    ":pickleflow-gherkin-model",
+    ":pickleflow-gherkin-api",
+    ":pickleflow-gherkin-syntax",
+    ":pickleflow-gherkin",
+    ":pickleflow-gherkin-jvm",
+    ":pickleflow-gherkin-wasm",
+    ":pickleflow-gherkin-dialect-es",
+    ":pickleflow-gherkin-dialect-pt",
+    ":pickleflow-config-api",
+    ":pickleflow-config-smallrye",
+    ":pickleflow-config-spring",
+    ":pickleflow-expression-api",
+    ":pickleflow-expression-spel",
+    ":pickleflow-expression-cel",
+    ":pickleflow-injection-api",
+    ":pickleflow-injection-guice",
+    ":pickleflow-injection-spring",
+    ":pickleflow-reporting-api",
+    ":pickleflow-reporting-console",
+    ":pickleflow-reporting-junit-xml",
+    ":pickleflow-runner-core",
+    ":pickleflow-runner-junit-platform",
+    ":pickleflow-starter-standalone",
+    ":pickleflow-starter-spring-boot"
+)
+
+val consumerRepoDir = rootProject.layout.buildDirectory.dir("consumer-m2")
+
+tasks.named<Test>("test") {
+    dependsOn(publishedProjects.map { "$it:publishAllPublicationsToConsumerRepoRepository" })
+    systemProperty("pickleflow.consumer.repo", consumerRepoDir.get().asFile.absolutePath)
+    systemProperty("pickleflow.version", project.version.toString())
+}

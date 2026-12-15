@@ -2,7 +2,6 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.github.matheusbeoulve.pickleflow"
 description = "Generates the ExecutableSpecification of a compilation and checks its features at compile time."
 
 pickleflow {

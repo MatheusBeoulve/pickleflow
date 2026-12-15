@@ -2,7 +2,6 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.github.matheusbeoulve.pickleflow.runner"
 description = "Shared runner bootstrap, SPIs, query filtering, and Launcher assembly for PickleFlow."
 
 pickleflow {

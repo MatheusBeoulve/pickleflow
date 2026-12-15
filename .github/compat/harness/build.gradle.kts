@@ -81,7 +81,7 @@ dependencies {
     implementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:$pickleflowVersion"))
 
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:$pickleflowVersion"))
-    testImplementation("io.github.matheusbeoulve.pickleflow.starter:pickleflow-starter-standalone")
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone")
     testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-processor")
     testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-processor-cucumber")
 

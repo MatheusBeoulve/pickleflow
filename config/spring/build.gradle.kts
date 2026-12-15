@@ -2,7 +2,6 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.github.matheusbeoulve.pickleflow.config"
 description = "Spring Environment implementation of PickleFlow's Configuration contract."
 
 pickleflow {

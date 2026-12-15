@@ -7,7 +7,6 @@ plugins {
     alias(libs.plugins.intellij.platform)
 }
 
-group = "io.github.matheusbeoulve.pickleflow.editor"
 description = "Pure IntelliJ Platform PSI support for Extended Gherkin."
 
 pickleflow {

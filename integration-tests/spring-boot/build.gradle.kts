@@ -4,7 +4,6 @@ plugins {
     id("pickleflow.java-conventions")
 }
 
-group = "io.github.matheusbeoulve.pickleflow.it"
 description = "End-to-end verification of pickleflow-starter-spring-boot running .feature files directly via JUnit Platform."
 
 dependencies {

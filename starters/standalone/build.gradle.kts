@@ -2,7 +2,6 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.github.matheusbeoulve.pickleflow.starter"
 description = "Standalone starter bundling JUnit Platform runner, Guice DI, SpEL expressions, SmallRye Config, and reporters."
 
 pickleflow {

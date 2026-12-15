@@ -2,7 +2,6 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.github.matheusbeoulve.pickleflow.gherkin"
 description = "The Portuguese Gherkin dialect (# language: pt), as data: pickleflow/dialects/pt/dialect.json."
 
 dependencies {

@@ -2,7 +2,6 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-group = "io.github.matheusbeoulve.pickleflow.expression"
 description = "Spring Expression Language (SpEL) implementation of PickleFlow's ExpressionEngine."
 
 pickleflow {
