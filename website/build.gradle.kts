@@ -1,0 +1,178 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.Exec
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.Sync
+import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.bundling.Zip
+import javax.inject.Inject
+
+plugins {
+    base
+}
+
+group = "io.github.matheusbeoulve.pickleflow"
+version = providers.gradleProperty("version").getOrElse("0.1.0-SNAPSHOT")
+description = "Zero-dependency static website bundle (Frosted Aura) and root README generator for PickleFlow."
+
+val javaVersion: String = providers.gradleProperty("javaVersion").getOrElse("21")
+
+val wasmBundle = configurations.create("wasmBundle") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+dependencies {
+    wasmBundle(project(":pickleflow-gherkin-wasm", configuration = "wasmBundle"))
+}
+
+val siteCoreDir = layout.buildDirectory.dir("site-core")
+val generatedReadmeFile = layout.buildDirectory.file("generated/README.md")
+val distDir = layout.buildDirectory.dir("dist")
+val verifyStampFile = layout.buildDirectory.file("reports/website/verify.stamp")
+
+val generateSiteAndReadme = tasks.register<Exec>("generateSiteAndReadme") {
+    group = "documentation"
+    description = "Generates the Frosted Aura static website core and README.md from website/src/data/project.mjs."
+    workingDir = projectDir
+
+    inputs.property("version", project.version.toString())
+    inputs.property("group", project.group.toString())
+    inputs.property("javaVersion", javaVersion)
+    inputs.dir(layout.projectDirectory.dir("src/data")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(layout.projectDirectory.dir("src/assets")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(layout.projectDirectory.dir("src/static")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(
+        layout.projectDirectory.file("src/build.mjs"),
+        layout.projectDirectory.file("src/markdown.mjs"),
+        layout.projectDirectory.file("src/render-readme.mjs"),
+        layout.projectDirectory.file("src/render-site.mjs"),
+        rootProject.layout.projectDirectory.file("docs/extended-gherkin.md")
+    ).withPathSensitivity(PathSensitivity.RELATIVE)
+
+    outputs.dir(siteCoreDir)
+    outputs.file(generatedReadmeFile)
+    outputs.cacheIf { true }
+
+    environment("PICKLEFLOW_VERSION", project.version.toString())
+    environment("PICKLEFLOW_GROUP", project.group.toString())
+    environment("PICKLEFLOW_JAVA_VERSION", javaVersion)
+    environment("PICKLEFLOW_OUT_SITE", siteCoreDir.get().asFile.absolutePath)
+    environment("PICKLEFLOW_OUT_README", generatedReadmeFile.get().asFile.absolutePath)
+    environment("PICKLEFLOW_DOCS_DIR", rootProject.layout.projectDirectory.dir("docs").asFile.absolutePath)
+
+    commandLine("node", "src/build.mjs")
+}
+
+val assembleSite = tasks.register<Sync>("assembleSite") {
+    group = "build"
+    description = "Assembles the complete static website bundle including the WebAssembly GC playground."
+    dependsOn(generateSiteAndReadme)
+    into(distDir)
+    from(siteCoreDir)
+    from(wasmBundle) {
+        into("wasm")
+        exclude("sample.html")
+    }
+}
+
+val packageSite = tasks.register<Zip>("packageSite") {
+    group = "distribution"
+    description = "Packages the static website bundle into a distributable ZIP archive."
+    dependsOn(assembleSite)
+    from(assembleSite)
+    archiveBaseName.set("pickleflow-website")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+}
+
+abstract class SyncReadmeAndLogosTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val generatedReadme: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceLogoIcon: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceLogoHorizontal: RegularFileProperty
+
+    @get:OutputFile
+    abstract val targetReadme: RegularFileProperty
+
+    @get:OutputFile
+    abstract val targetLogoIcon: RegularFileProperty
+
+    @get:OutputFile
+    abstract val targetLogoHorizontal: RegularFileProperty
+
+    @get:Inject
+    abstract val fs: FileSystemOperations
+
+    @TaskAction
+    fun sync() {
+        fs.copy {
+            from(generatedReadme)
+            into(targetReadme.get().asFile.parentFile)
+            rename { targetReadme.get().asFile.name }
+        }
+        fs.copy {
+            from(sourceLogoIcon, sourceLogoHorizontal)
+            into(targetLogoIcon.get().asFile.parentFile)
+        }
+    }
+}
+
+val syncReadme = tasks.register<SyncReadmeAndLogosTask>("syncReadme") {
+    group = "documentation"
+    description = "Updates root README.md and docs/assets/logo-*.svg from the website module."
+    dependsOn(generateSiteAndReadme)
+    generatedReadme.set(generatedReadmeFile)
+    sourceLogoIcon.set(layout.projectDirectory.file("src/assets/logo-icon.svg"))
+    sourceLogoHorizontal.set(layout.projectDirectory.file("src/assets/logo-horizontal.svg"))
+    targetReadme.set(rootProject.layout.projectDirectory.file("README.md"))
+    targetLogoIcon.set(rootProject.layout.projectDirectory.file("docs/assets/logo-icon.svg"))
+    targetLogoHorizontal.set(rootProject.layout.projectDirectory.file("docs/assets/logo-horizontal.svg"))
+}
+
+val verifySiteAndReadme = tasks.register<Exec>("verifySiteAndReadme") {
+    group = "verification"
+    description = "Verifies the static website bundle, Frosted Aura tokens, internal links, and README/logo sync."
+    dependsOn(assembleSite, generateSiteAndReadme)
+    mustRunAfter(syncReadme)
+    workingDir = projectDir
+
+    inputs.dir(distDir).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(generatedReadmeFile).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(layout.projectDirectory.file("src/test/site.test.mjs")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.layout.projectDirectory.file("README.md")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.layout.projectDirectory.file("docs/assets/logo-icon.svg")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.layout.projectDirectory.file("docs/assets/logo-horizontal.svg")).withPathSensitivity(PathSensitivity.RELATIVE)
+
+    outputs.file(verifyStampFile)
+    outputs.cacheIf { true }
+
+    environment("PICKLEFLOW_DIST_DIR", distDir.get().asFile.absolutePath)
+    environment("PICKLEFLOW_GENERATED_README", generatedReadmeFile.get().asFile.absolutePath)
+
+    commandLine("node", "--test", "--test-reporter=spec", "src/test/site.test.mjs")
+
+    doLast {
+        val stamp = verifyStampFile.get().asFile
+        stamp.parentFile.mkdirs()
+        stamp.writeText("ok\n")
+    }
+}
+
+tasks.named("assemble") {
+    dependsOn(assembleSite, packageSite)
+}
+
+tasks.named("check") {
+    dependsOn(verifySiteAndReadme)
+}

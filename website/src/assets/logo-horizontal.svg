@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 220" width="760" height="220" role="img" aria-label="PickleFlow for Java">
+  <defs>
+    <linearGradient id="pf-h-aura-grad" x1="28" y1="34" x2="224" y2="216" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7A9FB2"/>
+      <stop offset="55%" stop-color="#5C7E8F"/>
+      <stop offset="100%" stop-color="#476778"/>
+    </linearGradient>
+    <linearGradient id="pf-h-frost-rim" x1="40" y1="42" x2="206" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#D4DDE2" stop-opacity="0.08"/>
+    </linearGradient>
+    <style>
+      .pf-word-primary { fill: #1B2B34; }
+      .pf-word-accent { fill: #5C7E8F; }
+      .pf-word-sub { fill: #4A6270; }
+      @media (prefers-color-scheme: dark) {
+        .pf-word-primary { fill: #EEF4F7; }
+        .pf-word-accent { fill: #9AB7C7; }
+        .pf-word-sub { fill: #B7C9D3; }
+      }
+    </style>
+  </defs>
+  <svg x="10" y="2" width="216" height="216" viewBox="0 0 256 256">
+    <path
+      d="M 80 182
+         C 66 196, 52 204, 42 206
+         C 40 206.4, 38.6 204.6, 39.6 202.6
+         C 45 191, 51 178, 53 166
+         C 41 157, 34 143, 34 127
+         C 34 101, 54 81, 79 80
+         C 89 55, 113 38, 141 38
+         C 175 38, 203 63, 206 96
+         C 221 103, 230 118, 230 135
+         C 230 161, 209 182, 183 182
+         Z"
+      fill="url(#pf-h-aura-grad)"
+      stroke="url(#pf-h-frost-rim)"
+      stroke-width="3"
+      stroke-linejoin="round"
+    />
+    <circle cx="96" cy="132" r="9.5" fill="#F6F9FB"/>
+    <circle cx="130" cy="132" r="9.5" fill="#F6F9FB" fill-opacity="0.88"/>
+    <circle cx="164" cy="132" r="9.5" fill="#D4DDE2" fill-opacity="0.92"/>
+  </svg>
+  <text x="242" y="128" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="88" letter-spacing="-2.5">
+    <tspan class="pf-word-primary" font-weight="800">Pickle</tspan><tspan class="pf-word-accent" font-weight="500">Flow</tspan>
+  </text>
+  <text x="246" y="170" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="26" font-weight="600" class="pf-word-sub" letter-spacing="4.5">
+    FOR JAVA
+  </text>
+</svg>

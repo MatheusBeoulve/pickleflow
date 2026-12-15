@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const websiteRoot = path.resolve(__dirname, "../..");
+const repoRoot = path.resolve(websiteRoot, "..");
+
+const distDir = path.resolve(process.env.PICKLEFLOW_DIST_DIR || path.join(websiteRoot, "build/dist"));
+const generatedReadmePath = path.resolve(
+  process.env.PICKLEFLOW_GENERATED_README || path.join(websiteRoot, "build/generated/README.md")
+);
+const rootReadmePath = path.join(repoRoot, "README.md");
+
+test("static bundle contains all expected site, asset, and wasm files", () => {
+  const expectedFiles = [
+    "index.html",
+    "extended-gherkin.html",
+    "styles.css",
+    "app.js",
+    ".nojekyll",
+    "assets/logo-icon.svg",
+    "assets/logo-horizontal.svg",
+    "assets/favicon.svg",
+    "wasm/pickleflow-gherkin.wasm",
+    "wasm/pickleflow-gherkin.mjs",
+    "wasm/wasm-gc-module-runtime.min.js"
+  ];
+
+  for (const rel of expectedFiles) {
+    const full = path.join(distDir, rel);
+    assert.ok(fs.existsSync(full), `Expected static bundle file missing: ${rel} (${full})`);
+    if (rel !== ".nojekyll") {
+      assert.ok(fs.statSync(full).size > 0, `Expected non-empty static bundle file: ${rel}`);
+    }
+  }
+  assert.ok(!fs.existsSync(path.join(distDir, "wasm/sample.html")), "sample.html should not be bundled in dist/wasm/");
+});
+
+test("styles.css uses Frosted Aura color palette (#D4DDE2 and #5C7E8F)", () => {
+  const css = fs.readFileSync(path.join(distDir, "styles.css"), "utf8");
+  assert.match(css, /#D4DDE2/i, "styles.css should define Frosted Aura #D4DDE2");
+  assert.match(css, /#5C7E8F/i, "styles.css should define Frosted Aura #5C7E8F");
+});
+
+test("local links and internal anchors in generated HTML resolve cleanly", () => {
+  for (const page of ["index.html", "extended-gherkin.html"]) {
+    const html = fs.readFileSync(path.join(distDir, page), "utf8");
+    const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+    const refs = [...html.matchAll(/\b(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
+
+    for (const ref of refs) {
+      if (/^(?:https?:|mailto:|data:|javascript:)/i.test(ref)) {
+        continue;
+      }
+      if (ref.startsWith("#")) {
+        const targetId = ref.slice(1);
+        assert.ok(ids.has(targetId), `${page} links to missing anchor #${targetId}`);
+        continue;
+      }
+      const [filePart] = ref.split("#");
+      if (!filePart) continue;
+      const resolved = path.join(distDir, filePart);
+      assert.ok(fs.existsSync(resolved), `${page} references missing local asset/page: ${ref}`);
+    }
+  }
+});
+
+test("root README.md is synchronized with generated README.md", () => {
+  assert.ok(
+    fs.existsSync(rootReadmePath),
+    "Root README.md is missing. Run `./gradlew :pickleflow-website:syncReadme` to generate it."
+  );
+  const expected = fs.readFileSync(generatedReadmePath, "utf8");
+  const actual = fs.readFileSync(rootReadmePath, "utf8");
+  assert.equal(
+    actual,
+    expected,
+    "Root README.md is out of date with generated README.md. Run `./gradlew :pickleflow-website:syncReadme`."
+  );
+});
+
+test("docs/assets/logo-*.svg match canonical website/src/assets/logo-*.svg", () => {
+  for (const logoName of ["logo-icon.svg", "logo-horizontal.svg"]) {
+    const canonical = fs.readFileSync(path.join(websiteRoot, "src/assets", logoName), "utf8");
+    const docsLogoPath = path.join(repoRoot, "docs/assets", logoName);
+    assert.ok(
+      fs.existsSync(docsLogoPath),
+      `Missing docs asset ${logoName}. Run \`./gradlew :pickleflow-website:syncReadme\`.`
+    );
+    const docsLogo = fs.readFileSync(docsLogoPath, "utf8");
+    assert.equal(
+      docsLogo,
+      canonical,
+      `docs/assets/${logoName} is out of date. Run \`./gradlew :pickleflow-website:syncReadme\`.`
+    );
+  }
+});

@@ -61,6 +61,14 @@ jobs:
           path: build/reports/jacoco/testCodeCoverageReport/
           if-no-files-found: ignore
 
+      - name: Upload static website bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pickleflow-website-bundle
+          path: website/build/dist/
+          if-no-files-found: ignore
+
       - name: Upload test results on failure
         if: failure()
         uses: actions/upload-artifact@v4

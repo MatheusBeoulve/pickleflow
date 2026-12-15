@@ -80,3 +80,6 @@ includeAt("pickleflow-execution-it", "integration-tests/execution")
 includeAt("pickleflow-standalone-it", "integration-tests/standalone")
 includeAt("pickleflow-spring-boot-it", "integration-tests/spring-boot")
 includeAt("pickleflow-consumer-it", "integration-tests/consumer")
+
+// Website & documentation generator
+includeAt("pickleflow-website", "website")
