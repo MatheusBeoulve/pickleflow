@@ -8,13 +8,13 @@ import io.pickleflow.starter.standalone.StandaloneExpressionEngineProvider;
 import io.pickleflow.starter.standalone.StandaloneObjectContainerProvider;
 
 /**
- * Standalone closed-box PickleFlow starter wiring SmallRye Config, Guice 7, SpEL, JUnit Platform runner, and reporters.
+ * Standalone closed-box PickleFlow starter wiring SmallRye Config, Guice 7, SpEL, JUnit 5 runner, and reporters.
  */
 module io.pickleflow.starter.standalone {
     requires transitive io.pickleflow.glue.annotation.api;
     requires transitive io.pickleflow.processor.api;
     requires transitive io.pickleflow.runtime;
-    requires transitive io.pickleflow.runner.junit;
+    requires transitive io.pickleflow.runner.junit5;
     requires transitive io.pickleflow.injection.guice;
     requires transitive io.pickleflow.expression.spel;
     requires transitive io.pickleflow.config.smallrye;

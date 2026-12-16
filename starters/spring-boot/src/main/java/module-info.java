@@ -8,14 +8,14 @@ import io.pickleflow.starter.springboot.SpringBootExpressionEngineProvider;
 import io.pickleflow.starter.springboot.SpringBootObjectContainerProvider;
 
 /**
- * Spring Boot starter wiring Spring Environment, Spring ApplicationContext lifetimes, SpEL bean lookup, JUnit
- * Platform runner, and reporters.
+ * Spring Boot starter wiring Spring Environment, Spring ApplicationContext lifetimes, SpEL bean lookup, JUnit 5
+ * runner, and reporters.
  */
 module io.pickleflow.starter.springboot {
     requires transitive io.pickleflow.glue.annotation.api;
     requires transitive io.pickleflow.processor.api;
     requires transitive io.pickleflow.runtime;
-    requires transitive io.pickleflow.runner.junit;
+    requires transitive io.pickleflow.runner.junit5;
     requires transitive io.pickleflow.injection.spring;
     requires transitive io.pickleflow.expression.spel;
     requires transitive io.pickleflow.config.spring;

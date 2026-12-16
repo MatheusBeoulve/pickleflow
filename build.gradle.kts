@@ -75,11 +75,14 @@ dependencies {
 
     // Runners
     jacocoAggregation(project(":pickleflow-runner-core"))
-    jacocoAggregation(project(":pickleflow-runner-junit-platform"))
+    jacocoAggregation(project(":pickleflow-runner-junit5"))
 
     // Starters
     jacocoAggregation(project(":pickleflow-starter-standalone"))
     jacocoAggregation(project(":pickleflow-starter-spring-boot"))
+
+    // CLI
+    jacocoAggregation(project(":pickleflow-cli"))
 }
 
 reporting {
@@ -214,9 +217,10 @@ val publishedProjects: List<String> = listOf(
     ":pickleflow-reporting-console",
     ":pickleflow-reporting-junit-xml",
     ":pickleflow-runner-core",
-    ":pickleflow-runner-junit-platform",
+    ":pickleflow-runner-junit5",
     ":pickleflow-starter-standalone",
-    ":pickleflow-starter-spring-boot"
+    ":pickleflow-starter-spring-boot",
+    ":pickleflow-cli"
 )
 
 val releaseStagingDir: Provider<Directory> = layout.buildDirectory.dir("release-staging")

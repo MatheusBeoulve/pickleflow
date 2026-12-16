@@ -159,7 +159,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-reporting-console", path: "reporting/console", role: "Structured console reporter" },
           { artifact: "pickleflow-reporting-junit-xml", path: "reporting/junit-xml", role: "JUnit XML report writer" },
           { artifact: "pickleflow-runner-core", path: "runners/core", role: "PickleFlowRuntime builder, discovery, and execution coordinator" },
-          { artifact: "pickleflow-runner-junit-platform", path: "runners/junit-platform", role: "JUnit Platform TestEngine integration" }
+          { artifact: "pickleflow-runner-junit5", path: "runners/junit5", role: "JUnit 5 (JUnit Platform) TestEngine integration" }
         ]
       },
       {
@@ -168,6 +168,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
         modules: [
           { artifact: "pickleflow-intellij-gherkin", path: "editors/intellij/gherkin", role: "IntelliJ plugin for Extended Gherkin editing, inspections, and tag queries" },
           { artifact: "pickleflow-intellij-java", path: "editors/intellij/java", role: "IntelliJ plugin linking Java glue, step usages, and unused-glue inspections" },
+          { artifact: "pickleflow-cli", path: "cli", role: "Platform host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting" },
           { artifact: "pickleflow-website", path: "website", role: "Zero-dependency Frosted Aura static website bundle & README generator" }
         ]
       }

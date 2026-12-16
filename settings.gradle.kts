@@ -64,11 +64,14 @@ includeAt("pickleflow-reporting-junit-xml", "reporting/junit-xml")
 
 // Runners
 includeAt("pickleflow-runner-core", "runners/core")
-includeAt("pickleflow-runner-junit-platform", "runners/junit-platform")
+includeAt("pickleflow-runner-junit5", "runners/junit5")
 
 // Starters
 includeAt("pickleflow-starter-standalone", "starters/standalone")
 includeAt("pickleflow-starter-spring-boot", "starters/spring-boot")
+
+// CLI
+includeAt("pickleflow-cli", "cli")
 
 // Editors
 includeAt("pickleflow-intellij-gherkin", "editors/intellij/gherkin")

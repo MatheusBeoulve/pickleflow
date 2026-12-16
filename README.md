@@ -218,7 +218,7 @@ Pluggable SPI adapters for enterprise Java stacks.
 | `pickleflow-reporting-console` | [`reporting/console/`](reporting/console) | Structured console reporter |
 | `pickleflow-reporting-junit-xml` | [`reporting/junit-xml/`](reporting/junit-xml) | JUnit XML report writer |
 | `pickleflow-runner-core` | [`runners/core/`](runners/core) | PickleFlowRuntime builder, discovery, and execution coordinator |
-| `pickleflow-runner-junit-platform` | [`runners/junit-platform/`](runners/junit-platform) | JUnit Platform TestEngine integration |
+| `pickleflow-runner-junit5` | [`runners/junit5/`](runners/junit5) | JUnit 5 (JUnit Platform) TestEngine integration |
 
 ### IDE Plugins & Project Website
 
@@ -228,6 +228,7 @@ Developer experience and static documentation generator.
 |---|---|---|
 | `pickleflow-intellij-gherkin` | [`editors/intellij/gherkin/`](editors/intellij/gherkin) | IntelliJ plugin for Extended Gherkin editing, inspections, and tag queries |
 | `pickleflow-intellij-java` | [`editors/intellij/java/`](editors/intellij/java) | IntelliJ plugin linking Java glue, step usages, and unused-glue inspections |
+| `pickleflow-cli` | [`cli/`](cli) | Platform host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting |
 | `pickleflow-website` | [`website/`](website) | Zero-dependency Frosted Aura static website bundle & README generator |
 
 ---

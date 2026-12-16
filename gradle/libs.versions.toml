@@ -26,6 +26,8 @@ errorpronePlugin = "5.2.0"
 intellijPlatform = "2.20.1"
 foojay = "1.0.0"
 asm = "9.7.1"
+picocli = "4.7.7"
+mcpSdk = "2.2.1"
 
 [libraries]
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
@@ -63,6 +65,9 @@ teavm-tooling = { module = "org.teavm:teavm-tooling", version.ref = "teavm" }
 teavm-core = { module = "org.teavm:teavm-core", version.ref = "teavm" }
 errorprone-gradle-plugin = { module = "net.ltgt.gradle:gradle-errorprone-plugin", version.ref = "errorpronePlugin" }
 asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
+picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
+mcp-bom = { module = "io.modelcontextprotocol.sdk:mcp-bom", version.ref = "mcpSdk" }
+mcp-sdk = { module = "io.modelcontextprotocol.sdk:mcp" }
 
 [plugins]
 errorprone = { id = "net.ltgt.errorprone", version.ref = "errorpronePlugin" }

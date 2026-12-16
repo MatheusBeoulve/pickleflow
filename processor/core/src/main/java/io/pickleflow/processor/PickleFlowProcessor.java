@@ -8,11 +8,13 @@ import io.pickleflow.gherkin.jvm.ClasspathDialects;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.GherkinException;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagValues;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
+import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import io.pickleflow.gherkin.parser.GherkinParser;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
@@ -53,8 +55,10 @@ import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -97,6 +101,7 @@ import java.util.function.Function;
 public final class PickleFlowProcessor extends AbstractProcessor {
 
     private static final String SERVICES = "META-INF/services/" + ExecutableSpecification.class.getName();
+    private static final String VOCABULARY = "META-INF/pickleflow/vocabulary.json";
 
     /**
      * The option naming the project being compiled, which sees the {@code PROJECT} and {@code PACKAGE} glue of its
@@ -192,6 +197,9 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         Path classOutput = featureFiles.classOutput();
         FeatureFiles.Found found = featureFiles.find(processingEnv.getOptions().get(FeatureFiles.OPTION));
         List<FeatureFile> files = found.files();
+        if (!glue.localGlue().isEmpty() || !glue.localTags().isEmpty() || !files.isEmpty()) {
+            writeVocabulary(glue, files);
+        }
         if (!files.isEmpty() && check(files, glue, tags, messager)) {
             ClassName name = SpecificationWriter.name(project, classOutput, found.locations());
             write(SpecificationWriter.write(name, project, found.locations(), glue, tags, implementations));
@@ -503,5 +511,67 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         } catch (IOException e) {
             throw new UncheckedIOException("cannot write " + resource, e);
         }
+    }
+
+    private void writeVocabulary(GlueReader.Glue glue, List<FeatureFile> files) {
+        GherkinDialects dialects = dialectsFor(files);
+        GherkinVocabulary base = buildVocabulary(glue, dialects, null);
+        String fingerprint = VocabularyJson.sha256(VocabularyJson.write(Vocabularies.write(base)));
+        GherkinVocabulary exported = buildVocabulary(glue, dialects,
+                new GherkinVocabulary.Origin("pickleflow-processor", Instant.now().toString(), fingerprint));
+        String json = VocabularyJson.write(Vocabularies.write(exported));
+        try {
+            FileObject resource = processingEnv.getFiler().createResource(StandardLocation.CLASS_OUTPUT, "",
+                    VOCABULARY);
+            try (Writer writer = new OutputStreamWriter(resource.openOutputStream(), StandardCharsets.UTF_8)) {
+                writer.write(json);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot write " + VOCABULARY, e);
+        }
+    }
+
+    private GherkinDialects dialectsFor(List<FeatureFile> files) {
+        Set<String> codes = new LinkedHashSet<>();
+        for (FeatureFile file : files) {
+            if (file.text() != null) {
+                codes.addAll(GherkinSyntaxParser.languages(file.text()));
+            }
+        }
+        if (codes.isEmpty()) {
+            return GherkinDialects.standard();
+        }
+        return ClasspathDialects.find(codes, path -> {
+            try {
+                return processingEnv.getFiler().getResource(StandardLocation.CLASS_PATH, "", path).openInputStream();
+            } catch (IOException | IllegalArgumentException e) {
+                return null;
+            }
+        }).dialects();
+    }
+
+    private static GherkinVocabulary buildVocabulary(GlueReader.Glue glue, GherkinDialects dialects,
+                                                     GherkinVocabulary.@Nullable Origin origin) {
+        Map<String, TagType> tagTypes = new LinkedHashMap<>();
+        for (GlueReader.TagDeclaration declaration : glue.tags()) {
+            tagTypes.putIfAbsent(declaration.type().id(), declaration.type());
+        }
+        Map<String, StepType> stepTypes = new LinkedHashMap<>();
+        for (GlueStep step : glue.steps()) {
+            stepTypes.putIfAbsent(step.stepType().id(), step.stepType());
+        }
+        GherkinVocabulary.Builder builder = GherkinVocabulary.builder()
+                .dialects(dialects)
+                .tagTypes(tagTypes.values())
+                .stepTypes(stepTypes.values());
+        Set<String> docStringTypes = new LinkedHashSet<>();
+        for (GlueReader.Converter converter : glue.converters()) {
+            if (converter.kind() == GlueReader.ConverterKind.PARAMETER_TYPE && converter.parameterType() != null) {
+                builder.parameterType(converter.parameterType());
+            } else if (converter.kind() == GlueReader.ConverterKind.DOC_STRING_TYPE) {
+                docStringTypes.addAll(converter.contentTypes());
+            }
+        }
+        return builder.docStringTypes(docStringTypes).origin(origin).build();
     }
 }

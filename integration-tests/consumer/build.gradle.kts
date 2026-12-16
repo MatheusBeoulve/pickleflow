@@ -41,9 +41,10 @@ val publishedProjects: List<String> = listOf(
     ":pickleflow-reporting-console",
     ":pickleflow-reporting-junit-xml",
     ":pickleflow-runner-core",
-    ":pickleflow-runner-junit-platform",
+    ":pickleflow-runner-junit5",
     ":pickleflow-starter-standalone",
-    ":pickleflow-starter-spring-boot"
+    ":pickleflow-starter-spring-boot",
+    ":pickleflow-cli"
 )
 
 val consumerRepoDir: Provider<Directory> = rootProject.layout.buildDirectory.dir("consumer-m2")

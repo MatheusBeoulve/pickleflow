@@ -56,11 +56,14 @@ dependencies {
 
         // Runners
         api(project(":pickleflow-runner-core"))
-        api(project(":pickleflow-runner-junit-platform"))
+        api(project(":pickleflow-runner-junit5"))
 
         // Starters
         api(project(":pickleflow-starter-standalone"))
         api(project(":pickleflow-starter-spring-boot"))
+
+        // CLI
+        api(project(":pickleflow-cli"))
     }
 }
 

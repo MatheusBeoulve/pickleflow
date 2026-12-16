@@ -1,0 +1,30 @@
+plugins {
+    id("pickleflow.library-conventions")
+}
+
+description = "PickleFlow platform CLI and MCP server for live vocabulary indexing, feature validation, querying, and formatting."
+
+pickleflow {
+    javacLint.set("all,-processing,-requires-automatic,-exports")
+}
+
+dependencies {
+    implementation(project(":pickleflow-gherkin"))
+    implementation(libs.picocli)
+    implementation(platform(libs.mcp.bom))
+    implementation(libs.mcp.sdk)
+    implementation(libs.jakarta.json.api)
+    runtimeOnly(libs.parsson)
+
+    testImplementation(libs.parsson)
+}
+
+tasks.jar {
+    manifest {
+        attributes("Main-Class" to "io.pickleflow.cli.PickleFlowCli")
+    }
+}
+
+tasks.test {
+    modularity.inferModulePath.set(false)
+}
