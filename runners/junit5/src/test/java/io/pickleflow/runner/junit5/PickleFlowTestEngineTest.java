@@ -39,11 +39,14 @@ import org.junit.platform.engine.EngineDiscoveryListener;
 import org.junit.platform.engine.EngineDiscoveryRequest;
 import org.junit.platform.engine.EngineExecutionListener;
 import org.junit.platform.engine.ExecutionRequest;
+import org.junit.platform.engine.Filter;
 import org.junit.platform.engine.TestDescriptor;
 import org.junit.platform.engine.TestExecutionResult;
 import org.junit.platform.engine.TestTag;
 import org.junit.platform.engine.UniqueId;
+import org.junit.platform.engine.discovery.ClassNameFilter;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
+import org.junit.platform.engine.discovery.PackageNameFilter;
 import org.junit.platform.engine.reporting.ReportEntry;
 import org.junit.platform.engine.support.descriptor.ClassSource;
 import org.junit.platform.engine.support.descriptor.EngineDescriptor;
@@ -300,6 +303,8 @@ class PickleFlowTestEngineTest {
                 StaticConfigProvider.class.getName() + "\n");
         Files.writeString(services.resolve(ObjectContainerProvider.class.getName()),
                 StaticContainerProvider.class.getName() + "\n");
+        Files.writeString(services.resolve(ExecutableSpecification.class.getName()),
+                TestSpec.class.getName() + "\n");
 
         URI fileUri = featureFile.toUri();
         URI cpUri = URI.create("classpath:features/billing.feature");
@@ -333,13 +338,39 @@ class PickleFlowTestEngineTest {
                     .testEvents()
                     .assertStatistics(stats -> stats.started(1).succeeded(1).failed(0));
 
+            EngineTestKit.engine(PickleFlowTestEngine.ENGINE_ID)
+                    .selectors(selectClass(TestSpec.class))
+                    .filters((Filter<?>) ClassNameFilter.excludeClassNamePatterns(".*TestSpec"))
+                    .execute()
+                    .testEvents()
+                    .assertStatistics(stats -> stats.started(0));
+            EngineTestKit.engine(PickleFlowTestEngine.ENGINE_ID)
+                    .selectors(selectClass(TestSpec.class))
+                    .filters((Filter<?>) ClassNameFilter.includeClassNamePatterns(".*TestSpec"))
+                    .configurationParameter(PickleFlowRuntime.QUERY_KEY, "@smoke")
+                    .execute()
+                    .testEvents()
+                    .assertStatistics(stats -> stats.started(1).succeeded(1).failed(0));
+            EngineTestKit.engine(PickleFlowTestEngine.ENGINE_ID)
+                    .selectors(selectClass(TestSpec.class))
+                    .filters((Filter<?>) PackageNameFilter.excludePackageNames("features"))
+                    .execute()
+                    .testEvents()
+                    .assertStatistics(stats -> stats.started(0));
+            EngineTestKit.engine(PickleFlowTestEngine.ENGINE_ID)
+                    .selectors(selectClass(TestSpec.class))
+                    .filters((Filter<?>) PackageNameFilter.includePackageNames("features"))
+                    .configurationParameter(PickleFlowRuntime.QUERY_KEY, "@smoke")
+                    .execute()
+                    .testEvents()
+                    .assertStatistics(stats -> stats.started(1).succeeded(1).failed(0));
+
             PickleFlowTestEngine engine = new PickleFlowTestEngine();
             UniqueId engineId = UniqueId.forEngine(PickleFlowTestEngine.ENGINE_ID);
 
-            TestDescriptor fileRoot = engine.discover(
-                    discoveryRequest(selectClass(TestSpec.class), DiscoverySelectors.selectFile(featureFile.toFile())),
-                    engineId);
-            assertThat(fileRoot.getChildren())
+            TestDescriptor classRoot = engine.discover(
+                    discoveryRequest(selectClass(TestSpec.class)), engineId);
+            assertThat(classRoot.getChildren())
                     .singleElement()
                     .satisfies(specChild -> {
                         assertThat(specChild.getType()).isEqualTo(TestDescriptor.Type.CONTAINER);
@@ -347,10 +378,17 @@ class PickleFlowTestEngineTest {
                         assertThat(specChild.getSource()).contains(ClassSource.from(TestSpec.class));
                     });
             RecordingListener explicitSpecRecorded = new RecordingListener();
-            engine.execute(new ExecutionRequest(fileRoot, explicitSpecRecorded, new EmptyConfig()));
+            engine.execute(new ExecutionRequest(classRoot, explicitSpecRecorded, new EmptyConfig()));
             assertThat(explicitSpecRecorded.started.get("TestSpec")).isEqualTo(1);
             assertThat(explicitSpecRecorded.results.get("TestSpec").getStatus())
                     .isEqualTo(TestExecutionResult.Status.SUCCESSFUL);
+
+            TestDescriptor fileRoot = engine.discover(
+                    discoveryRequest(DiscoverySelectors.selectFile(featureFile.toFile())),
+                    engineId);
+            assertThat(fileRoot.getDescendants())
+                    .anyMatch(d -> "Checkout".equals(d.getDisplayName()))
+                    .noneMatch(d -> "Slow billing".equals(d.getDisplayName()));
 
             TestDescriptor rowDescriptor = fileRoot.getDescendants().stream()
                     .filter(d -> d.getType() == TestDescriptor.Type.TEST)
@@ -363,39 +401,76 @@ class PickleFlowTestEngineTest {
                     .anyMatch(d -> d.getUniqueId().toString().contains("[outline:"));
 
             TestDescriptor uriRoot = engine.discover(
-                    discoveryRequest(selectClass(TestSpec.class), DiscoverySelectors.selectUri(cpUri)),
+                    discoveryRequest(DiscoverySelectors.selectUri(cpUri)),
                     engineId);
             assertThat(uriRoot.getDescendants())
                     .anyMatch(d -> "Slow billing".equals(d.getDisplayName())
                             && d.getSource().orElse(null) instanceof UriSource);
 
             TestDescriptor cpResRoot = engine.discover(
-                    discoveryRequest(selectClass(TestSpec.class),
-                            DiscoverySelectors.selectClasspathResource("features/billing.feature")),
+                    discoveryRequest(DiscoverySelectors.selectClasspathResource("features/billing.feature")),
                     engineId);
             assertThat(cpResRoot.getDescendants())
                     .anyMatch(d -> "Slow billing".equals(d.getDisplayName()));
 
             TestDescriptor uidRoot = engine.discover(
-                    discoveryRequest(selectClass(TestSpec.class),
-                            DiscoverySelectors.selectUniqueId(rowDescriptor.getUniqueId())),
+                    discoveryRequest(DiscoverySelectors.selectUniqueId(rowDescriptor.getUniqueId())),
                     engineId);
             assertThat(uidRoot.getDescendants())
                     .filteredOn(TestDescriptor::isTest)
                     .hasSize(1);
 
+            TestDescriptor packageRoot = engine.discover(
+                    discoveryRequest(selectPackage("features")), engineId);
+            assertThat(packageRoot.getDescendants())
+                    .anyMatch(d -> "Checkout".equals(d.getDisplayName()))
+                    .anyMatch(d -> "Slow billing".equals(d.getDisplayName()));
+            assertThat(engine.discover(discoveryRequest(selectPackage("not.a.real.package")), engineId)
+                    .getDescendants()).isEmpty();
+            assertThat(engine.discover(discoveryRequest(DiscoverySelectors.selectModule("not.a.real.module")),
+                    engineId).getDescendants()).isEmpty();
+
             // ServiceLoader discovery with DirectorySelector & query parameter
-            Files.writeString(services.resolve(ExecutableSpecification.class.getName()),
-                    TestSpec.class.getName() + "\n");
             EngineTestKit.engine(PickleFlowTestEngine.ENGINE_ID)
                     .selectors(DiscoverySelectors.selectDirectory(tempDir.toFile()))
-                    .configurationParameter(PickleFlowRuntime.QUERY_KEY, "@slow")
+                    .configurationParameter(PickleFlowRuntime.QUERY_KEY, "@smoke")
                     .execute()
                     .testEvents()
                     .assertStatistics(stats -> stats.started(1).succeeded(1).failed(0));
+            Files.createDirectories(tempDir.resolve("empty"));
+            EngineTestKit.engine(PickleFlowTestEngine.ENGINE_ID)
+                    .selectors(DiscoverySelectors.selectDirectory(tempDir.resolve("empty").toFile()))
+                    .execute()
+                    .testEvents()
+                    .assertStatistics(stats -> stats.started(0));
+
+            // Class and file selectors are a union: the class selector keeps all TestSpec features while the file
+            // selector adds a feature of another specification.
+            Path elsewhereFile = tempDir.resolve("elsewhere.feature");
+            Files.writeString(elsewhereFile, "Feature: Elsewhere\n");
+            Scenario elsewhereScenario = new Scenario("Elsewhere scenario", "",
+                    List.of(), List.of(), List.of(), elsewhereFile.toUri(), 3, 1, null);
+            Feature elsewhereFeature = new Feature("en", false, "Elsewhere", "", List.of(), null,
+                    List.of(elsewhereScenario), List.of(), List.of(), elsewhereFile.toUri(), 1, 1);
+            OtherSpec.setLocations(List.of(new FeatureLocation.Read(
+                    "features/elsewhere.feature", elsewhereFile.toUri(), List.of(elsewhereFeature))));
+            Files.writeString(services.resolve(ExecutableSpecification.class.getName()),
+                    TestSpec.class.getName() + "\n" + OtherSpec.class.getName() + "\n");
+            TestDescriptor mixedRoot = engine.discover(discoveryRequest(
+                    selectClass(TestSpec.class), DiscoverySelectors.selectFile(elsewhereFile.toFile())), engineId);
+            assertThat(mixedRoot.getDescendants())
+                    .anyMatch(d -> "Slow billing".equals(d.getDisplayName()))
+                    .anyMatch(d -> "Elsewhere scenario".equals(d.getDisplayName()));
+            RecordingListener mixedRecorded = new RecordingListener();
+            engine.execute(new ExecutionRequest(mixedRoot, mixedRecorded, new EmptyConfig()));
+            assertThat(mixedRecorded.results.get("Elsewhere scenario").getStatus())
+                    .isEqualTo(TestExecutionResult.Status.SUCCESSFUL);
+            assertThat(mixedRecorded.results.get("Slow billing").getStatus())
+                    .isEqualTo(TestExecutionResult.Status.SUCCESSFUL);
         } finally {
             Thread.currentThread().setContextClassLoader(original);
             TestSpec.setLocations(List.of());
+            OtherSpec.setLocations(List.of());
         }
     }
 
@@ -468,6 +543,45 @@ class PickleFlowTestEngineTest {
 
     /** Explicit ExecutableSpecification used by selector discovery tests. */
     public static final class TestSpec implements ExecutableSpecification {
+        private static volatile List<FeatureLocation> locations = List.of();
+
+        static void setLocations(List<FeatureLocation> next) {
+            locations = next;
+        }
+
+        @Override
+        public List<FeatureLocation> features() {
+            return locations;
+        }
+
+        @Override
+        public List<StepDefinition> steps() {
+            return List.of();
+        }
+
+        @Override
+        public List<ParameterTypeDefinition> parameterTypes() {
+            return List.of();
+        }
+
+        @Override
+        public List<AroundDefinition> arounds() {
+            return List.of();
+        }
+
+        @Override
+        public List<ObserverDefinition> observers() {
+            return List.of();
+        }
+
+        @Override
+        public List<TagDefinition> tags() {
+            return List.of();
+        }
+    }
+
+    /** A second ExecutableSpecification, for a mixed class/file selector union. */
+    public static final class OtherSpec implements ExecutableSpecification {
         private static volatile List<FeatureLocation> locations = List.of();
 
         static void setLocations(List<FeatureLocation> next) {

@@ -1,6 +1,7 @@
 package io.pickleflow.gherkin.writer;
 
 import io.pickleflow.gherkin.model.Comment;
+import io.pickleflow.gherkin.model.DataTable;
 import io.pickleflow.gherkin.model.Examples;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.GherkinException;
@@ -68,6 +69,22 @@ class GherkinWriterTest {
                         | n |
                         | 1 |
                 """);
+        assertThat(writer.write(parser.read(written, null).get(0))).isEqualTo(written);
+    }
+
+    @Test
+    void escapesCarriageReturnsInTableCells() {
+        StepNode step = StepNode.builder()
+                .keyword(StepKeyword.GIVEN)
+                .text("values:")
+                .dataTable(DataTable.of(List.of(List.of("a\rb", "plain"))))
+                .build();
+        Feature feature = Feature.builder().name("CR").addScenario(
+                Scenario.builder().name("Carriage return").addStep(step).build()).build();
+
+        String written = writer.write(feature);
+
+        assertThat(written).contains("a\\rb");
         assertThat(writer.write(parser.read(written, null).get(0))).isEqualTo(written);
     }
 

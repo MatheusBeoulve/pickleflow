@@ -64,7 +64,7 @@ public final class DefaultGherkin implements Gherkin {
         this.writer = new GherkinWriter(dialects, languages);
         this.expressions = builder.expressions;
         this.interpolator = DefaultInterpolator.of(vocabulary.valueSyntax(), this.expressions);
-        this.tagValidator = MetaTagValidator.of(this.vocabulary.tagTypes());
+        this.tagValidator = MetaTagValidator.of(this.vocabulary.tagTypes()).valueSyntax(vocabulary.valueSyntax());
     }
 
     /**

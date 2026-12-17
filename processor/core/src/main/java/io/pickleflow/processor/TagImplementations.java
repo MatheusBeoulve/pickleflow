@@ -220,7 +220,9 @@ final class TagImplementations {
                 TypeElement element = (TypeElement) ((DeclaredType) type).asElement();
                 if (element.getQualifiedName().contentEquals("java.lang.Class")) {
                     namesClasses = true;
-                    yield CodeBlock.of("type($T.valueOf($L))", String.class, value);
+                    // type(...) returns Class<?>; the member may narrow it (Class<? extends Number>), so cast raw.
+                    // of(...) is already annotated @SuppressWarnings({"unchecked", "rawtypes"}).
+                    yield CodeBlock.of("($T) type($T.valueOf($L))", Class.class, String.class, value);
                 }
                 if (element.getKind() == ElementKind.ENUM) {
                     yield CodeBlock.of("$T.valueOf($T.valueOf($L))", ClassName.get(element), String.class, value);

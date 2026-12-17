@@ -5,15 +5,18 @@ import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -22,6 +25,9 @@ class WorkspaceIndexTest {
 
     @TempDir
     Path workspace;
+
+    @TempDir
+    Path outside;
 
     @Test
     void discoversAndMergesVocabulariesWithoutConfig() throws Exception {
@@ -149,5 +155,61 @@ class WorkspaceIndexTest {
         assertThatThrownBy(() -> index.resolveWorkspacePath("../outside.feature"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("escapes workspace root");
+    }
+
+    @Test
+    void runnerPlaceholdersAreShellQuotedSoValuesCannotInjectCommands() throws Exception {
+        Assumptions.assumeFalse(System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"));
+        Path marker = workspace.resolve("injected");
+        String query = "\"'$(touch " + marker + ")'\"";
+        String path = "x'; touch " + marker + "; echo '";
+        Files.writeString(workspace.resolve("pickleflow.json"), """
+                { "runners": { "default": "printf '%s|%s' {query} {path}" } }
+                """, StandardCharsets.UTF_8);
+
+        WorkspaceIndex index = new WorkspaceIndex(WorkspaceConfig.load(workspace, null, false, false));
+        WorkspaceIndex.RunnerResult result = index.runScenarios(null, query, path);
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.output()).isEqualTo(query + "|" + path);
+        assertThat(marker).doesNotExist();
+    }
+
+    @Test
+    void quoteForShellMakesPosixValuesSingleWordsAndRejectsUnsafeWindowsValues() {
+        assertThat(WorkspaceIndex.quoteForShell("a b", false)).isEqualTo("'a b'");
+        assertThat(WorkspaceIndex.quoteForShell("it's", false)).isEqualTo("'it'\\''s'");
+        assertThat(WorkspaceIndex.quoteForShell("a b", true)).isEqualTo("\"a b\"");
+        assertThatThrownBy(() -> WorkspaceIndex.quoteForShell("a%b", true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("cmd.exe");
+    }
+
+    @Test
+    void rejectsSymlinksThatEscapeTheWorkspace() throws Exception {
+        Files.writeString(outside.resolve("secret.feature"), "Feature: Secret\n", StandardCharsets.UTF_8);
+        Path featureLink = workspace.resolve("link.feature");
+        Path dirLink = workspace.resolve("linkdir");
+        try {
+            Files.createSymbolicLink(featureLink, outside.resolve("secret.feature"));
+            Files.createDirectories(outside.resolve("dir"));
+            Files.writeString(outside.resolve("dir/nested.feature"), "Feature: Nested\n", StandardCharsets.UTF_8);
+            Files.createSymbolicLink(dirLink, outside.resolve("dir"));
+        } catch (UnsupportedOperationException | IOException e) {
+            Assumptions.assumeTrue(false, "Symbolic links are not supported on this platform");
+        }
+
+        WorkspaceIndex index = new WorkspaceIndex(WorkspaceConfig.defaults(workspace));
+
+        assertThatThrownBy(() -> index.resolveWorkspacePath("link.feature"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("escapes workspace root");
+        assertThatThrownBy(() -> index.resolveWorkspacePath("linkdir/nested.feature"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("escapes workspace root");
+        assertThatThrownBy(() -> index.resolveWorkspacePath("linkdir/new.feature"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("escapes workspace root");
+        assertThat(index.discoverFeatureFiles((List<String>) null)).isEmpty();
     }
 }

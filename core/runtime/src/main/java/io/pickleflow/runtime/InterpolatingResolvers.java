@@ -5,6 +5,7 @@ import io.pickleflow.gherkin.api.value.Interpolator;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.Resolver;
@@ -124,7 +125,7 @@ public final class InterpolatingResolvers implements ResolverFactory {
         ExpressionContext finalEvalContext = activeLifetime != null
                 ? bindLifetime(variables, activeLifetime)
                 : variables;
-        return new Bound(interpolator, variables, finalEvalContext, activeLifetime,
+        return new Bound(this, interpolator, variables, finalEvalContext, activeLifetime,
                 path.isEmpty() ? null : path.get(path.size() - 1));
     }
 
@@ -213,7 +214,8 @@ public final class InterpolatingResolvers implements ResolverFactory {
     }
 
     /** A resolver evaluating against one context. */
-    private record Bound(Interpolator interpolator, ExpressionContext variables, ExpressionContext evalContext,
+    private record Bound(InterpolatingResolvers owner, Interpolator interpolator,
+                         ExpressionContext variables, ExpressionContext evalContext,
                          @Nullable Lifetime lifetime, @Nullable Node anchor) implements Resolver {
 
         @Override
@@ -231,5 +233,37 @@ public final class InterpolatingResolvers implements ResolverFactory {
                 return interpolator.value(raw, evalContext);
             }
         }
+
+        @Override
+        public String nameOf(Node node) {
+            if (anchor == null) {
+                return text(node.descriptor().name());
+            }
+            List<Node> path = pathFrom(anchor, node);
+            if (path == null) {
+                return text(node.descriptor().name());
+            }
+            return owner.resolver(path, this, lifetime).text(node.descriptor().name());
+        }
+    }
+
+    /** The path from {@code ancestor} to {@code node}, both included, or {@code null} when not a descendant. */
+    @SuppressWarnings("ReferenceEquality") // tree nodes are identified by their place in this tree
+    private static @Nullable List<Node> pathFrom(Node ancestor, Node node) {
+        if (ancestor == node) {
+            return List.of(ancestor);
+        }
+        if (ancestor instanceof Container container) {
+            for (Node child : container.children()) {
+                List<Node> tail = pathFrom(child, node);
+                if (tail != null) {
+                    List<Node> path = new ArrayList<>(tail.size() + 1);
+                    path.add(ancestor);
+                    path.addAll(tail);
+                    return List.copyOf(path);
+                }
+            }
+        }
+        return null;
     }
 }

@@ -21,6 +21,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,6 +51,50 @@ public final class CucumberAdapters {
     }
 
     /**
+     * Converts a PickleFlow {@link DataTable} to a header-keyed map, as Cucumber's built-in {@code Map<String,
+     * String>} conversion does.
+     *
+     * @param table PickleFlow data table
+     * @return the table as a map
+     */
+    public static Map<String, String> toStringMap(DataTable table) {
+        return table.asMap();
+    }
+
+    /**
+     * Converts a PickleFlow {@link DataTable} to a flat list of cells, as Cucumber's built-in {@code List<String>}
+     * conversion does.
+     *
+     * @param table PickleFlow data table
+     * @return all cells in row order
+     */
+    public static List<String> toStringList(DataTable table) {
+        return table.asList();
+    }
+
+    /**
+     * Converts a PickleFlow {@link DataTable} to a header-keyed map per row, as Cucumber's built-in
+     * {@code List<Map<String, String>>} conversion does.
+     *
+     * @param table PickleFlow data table
+     * @return the table rows as maps
+     */
+    public static List<Map<String, String>> toListOfStringMaps(DataTable table) {
+        return table.asMaps();
+    }
+
+    /**
+     * Converts a PickleFlow {@link DataTable} to a list per row, as Cucumber's built-in {@code List<List<String>>}
+     * conversion does.
+     *
+     * @param table PickleFlow data table
+     * @return the table rows as lists
+     */
+    public static List<List<String>> toListOfStringLists(DataTable table) {
+        return table.asLists();
+    }
+
+    /**
      * Converts a PickleFlow {@link DocString} into Cucumber's {@link io.cucumber.docstring.DocString}.
      *
      * @param docString PickleFlow doc string
@@ -75,6 +120,40 @@ public final class CucumberAdapters {
          * @throws Throwable if conversion fails
          */
         @Nullable Object transform(@Nullable Object fromValue, Type toValueType) throws Throwable;
+    }
+
+    /**
+     * Functional interface matching a Cucumber default transformer whose value parameter is a {@code String}.
+     */
+    @FunctionalInterface
+    public interface StringDefaultTransformer {
+
+        /**
+         * Converts {@code fromValue} into {@code toValueType}.
+         *
+         * @param fromValue   raw string value
+         * @param toValueType target Java type
+         * @return converted value
+         * @throws Throwable if conversion fails
+         */
+        @Nullable Object transform(String fromValue, Type toValueType) throws Throwable;
+    }
+
+    /**
+     * Functional interface matching a Cucumber default data table entry transformer whose entry is a map.
+     */
+    @FunctionalInterface
+    public interface EntryDefaultTransformer {
+
+        /**
+         * Converts one table entry row into {@code toValueType}.
+         *
+         * @param fromValue   header-keyed row
+         * @param toValueType target Java type
+         * @return converted value
+         * @throws Throwable if conversion fails
+         */
+        @Nullable Object transform(Map<String, String> fromValue, Type toValueType) throws Throwable;
     }
 
     /**
@@ -112,6 +191,184 @@ public final class CucumberAdapters {
             return transformer.transform(docString.content(), to);
         }
         return transformer.transform(from, to);
+    }
+
+    /**
+     * Adapts a default transformer that takes a {@code String} first parameter.
+     *
+     * @param transformer underlying transformer method
+     * @param from        source value
+     * @param to          target Java type
+     * @return converted value
+     * @throws Throwable if {@code transformer} throws
+     */
+    public static @Nullable Object convertDefaultString(StringDefaultTransformer transformer, @Nullable Object from,
+                                                        Type to) throws Throwable {
+        if (!(from instanceof String text)) {
+            throw new IllegalArgumentException("A default transformer taking a String cannot convert "
+                    + (from == null ? "null" : from.getClass().getName()));
+        }
+        return transformer.transform(text, to);
+    }
+
+    /**
+     * Adapts a default data table entry transformer that takes a {@code Map<String, String>} first parameter.
+     *
+     * @param transformer underlying transformer method
+     * @param from        source table or row
+     * @param to          target Java type
+     * @return converted value
+     * @throws Throwable if {@code transformer} throws
+     */
+    public static @Nullable Object convertDefaultEntry(EntryDefaultTransformer transformer, @Nullable Object from,
+                                                      Type to) throws Throwable {
+        if (from instanceof DataTable table) {
+            if (to instanceof ParameterizedType pt
+                    && pt.getRawType() instanceof Class<?> raw
+                    && (raw == List.class || raw == Collection.class || raw == Iterable.class)
+                    && pt.getActualTypeArguments().length == 1) {
+                Type elementType = pt.getActualTypeArguments()[0];
+                if (isStringMap(elementType)) {
+                    return table.asMaps();
+                }
+                if (isStringList(elementType)) {
+                    return table.asLists();
+                }
+                List<@Nullable Object> rows = new ArrayList<>();
+                for (Map<String, String> row : table.asMaps()) {
+                    rows.add(transformer.transform(row, elementType));
+                }
+                return Collections.unmodifiableList(rows);
+            }
+            List<Map<String, String>> rows = table.asMaps();
+            if (rows.size() == 1) {
+                return transformer.transform(rows.get(0), to);
+            }
+            throw new IllegalArgumentException(
+                    "A default data table entry transformer converts one row or a list of rows, not " + to);
+        }
+        if (from instanceof Map<?, ?> map) {
+            @SuppressWarnings("unchecked")
+            Map<String, String> row = (Map<String, String>) map;
+            return transformer.transform(row, to);
+        }
+        throw new IllegalArgumentException("A default data table entry transformer takes a Map entry, not "
+                + (from == null ? "null" : from.getClass().getName()));
+    }
+
+    /**
+     * Adapts a default data table cell transformer that takes an {@code Object} first parameter.
+     *
+     * @param transformer underlying transformer method
+     * @param from        source value or table
+     * @param to          target Java type
+     * @return converted value
+     * @throws Throwable if {@code transformer} throws
+     */
+    public static @Nullable Object convertDefaultCell(DefaultTransformer transformer, @Nullable Object from, Type to)
+            throws Throwable {
+        return convertCells(transformer::transform, from, to);
+    }
+
+    /**
+     * Adapts a default data table cell transformer that takes a {@code String} first parameter.
+     *
+     * @param transformer underlying transformer method
+     * @param from        source value or table
+     * @param to          target Java type
+     * @return converted value
+     * @throws Throwable if {@code transformer} throws
+     */
+    public static @Nullable Object convertDefaultCellString(StringDefaultTransformer transformer,
+                                                            @Nullable Object from, Type to) throws Throwable {
+        return convertCells(transformer::transform, from, to);
+    }
+
+    @FunctionalInterface
+    private interface CellTransformer {
+        @Nullable Object transform(String fromValue, Type toValueType) throws Throwable;
+    }
+
+    private static @Nullable Object convertCells(CellTransformer transformer, @Nullable Object from, Type to)
+            throws Throwable {
+        if (from instanceof String text) {
+            return transformer.transform(text, to);
+        }
+        if (!(from instanceof DataTable table)) {
+            throw new IllegalArgumentException("A default data table cell transformer takes a table cell, not "
+                    + (from == null ? "null" : from.getClass().getName()));
+        }
+        if (to instanceof ParameterizedType pt
+                && pt.getRawType() instanceof Class<?> raw
+                && (raw == List.class || raw == Collection.class || raw == Iterable.class)
+                && pt.getActualTypeArguments().length == 1) {
+            Type elementType = pt.getActualTypeArguments()[0];
+            if (isStringList(elementType)) {
+                return table.asLists();
+            }
+            if (isStringMap(elementType)) {
+                return table.asMaps();
+            }
+            if (elementType instanceof ParameterizedType element
+                    && element.getRawType() instanceof Class<?> elementRaw) {
+                if (elementRaw == List.class && element.getActualTypeArguments().length == 1) {
+                    Type cellType = element.getActualTypeArguments()[0];
+                    List<List<@Nullable Object>> rows = new ArrayList<>();
+                    for (List<String> row : table.asLists()) {
+                        List<@Nullable Object> converted = new ArrayList<>(row.size());
+                        for (String cell : row) {
+                            converted.add(transformer.transform(cell, cellType));
+                        }
+                        rows.add(Collections.unmodifiableList(converted));
+                    }
+                    return Collections.unmodifiableList(rows);
+                }
+                if (elementRaw == Map.class && element.getActualTypeArguments().length == 2) {
+                    Type valueType = element.getActualTypeArguments()[1];
+                    List<Map<String, @Nullable Object>> rows = new ArrayList<>();
+                    for (Map<String, String> row : table.asMaps()) {
+                        Map<String, @Nullable Object> converted = new LinkedHashMap<>();
+                        row.forEach((key, value) -> converted.put(key, transformUnchecked(transformer, value, valueType)));
+                        rows.add(Collections.unmodifiableMap(converted));
+                    }
+                    return Collections.unmodifiableList(rows);
+                }
+            }
+            if (!elementType.getTypeName().equals("java.lang.String")) {
+                List<@Nullable Object> values = new ArrayList<>();
+                for (List<String> row : table.asLists()) {
+                    if (row.size() != 1) {
+                        throw new IllegalArgumentException(
+                                "A default data table cell transformer can build a list of scalars only from a "
+                                        + "single-column table, not " + to);
+                    }
+                    values.add(transformer.transform(row.get(0), elementType));
+                }
+                return Collections.unmodifiableList(values);
+            }
+        }
+        if (to instanceof ParameterizedType pt
+                && pt.getRawType() instanceof Class<?> raw
+                && raw == Map.class
+                && pt.getActualTypeArguments().length == 2) {
+            Type valueType = pt.getActualTypeArguments()[1];
+            Map<String, @Nullable Object> converted = new LinkedHashMap<>();
+            table.asMaps().get(0).forEach((key, value) ->
+                    converted.put(key, transformUnchecked(transformer, value, valueType)));
+            return Collections.unmodifiableMap(converted);
+        }
+        throw new IllegalArgumentException(
+                "A default data table cell transformer cannot build " + to + " from this table");
+    }
+
+    private static @Nullable Object transformUnchecked(CellTransformer transformer, String value, Type type) {
+        try {
+            return transformer.transform(value, type);
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static boolean isStringMap(Type type) {

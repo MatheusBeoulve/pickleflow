@@ -22,6 +22,18 @@ public interface Resolver {
     String text(String raw);
 
     /**
+     * Resolves the display name of {@code node}. A resolver bound to the node or to an ancestor that can reach the
+     * node should resolve the names of the elements around it on the way; the default only resolves against this
+     * resolver's own context and is therefore correct only for the node this resolver is bound to.
+     *
+     * @param node the node whose descriptor name to resolve
+     * @return the node's resolved name
+     */
+    default String nameOf(Node node) {
+        return text(node.descriptor().name());
+    }
+
+    /**
      * @param raw the text as written
      * @return the typed value when {@code raw} is a single placeholder or expression (such as a number), the resolved
      *         text otherwise, or {@code null} when it resolves to nothing

@@ -452,6 +452,8 @@ class PoliciesTest {
 
                             Class<?> array();
 
+                            Class<? extends Number> number();
+
                             final class Policy implements Middleware {
                                 private final TypesTag tag;
 
@@ -461,7 +463,8 @@ class PoliciesTest {
 
                                 @Override
                                 public void execute(Execution execution) throws Throwable {
-                                    Calls.add(tag.primitive().getName() + " " + tag.array().isArray());
+                                    Calls.add(tag.primitive().getName() + " " + tag.array().isArray() + " "
+                                            + tag.number().getName());
                                     execution.proceed();
                                 }
                             }
@@ -472,7 +475,7 @@ class PoliciesTest {
                         # extended: true
                         Feature: Types
                           @Marker
-                          @TypesTag(primitive = "int", array = "java.lang.String[]")
+                          @TypesTag(primitive = "int", array = "java.lang.String[]", number = "java.lang.Integer")
                           Scenario: Tagged
                             Given a flaky step
                         """)
@@ -480,7 +483,7 @@ class PoliciesTest {
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
-        assertThat(Calls.take()).containsExactlyInAnyOrder("marker true", "int true", "passed");
+        assertThat(Calls.take()).containsExactlyInAnyOrder("marker true", "int true java.lang.Integer", "passed");
     }
 
     @Test

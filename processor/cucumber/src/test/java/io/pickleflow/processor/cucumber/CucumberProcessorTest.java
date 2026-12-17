@@ -585,4 +585,269 @@ class CucumberProcessorTest {
         Result result = compilation.run(events);
         assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
     }
+
+    @Test
+    void singleCaptureParameterTypeReceivesTheFirstCaptureGroupValue() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .feature("features/width.feature", """
+                        Feature: Width
+                          Scenario: Parse a width
+                            Given the width is 10px
+                        """)
+                .source("width.WidthGlue", """
+                        package width;
+
+                        import io.cucumber.java.ParameterType;
+                        import io.cucumber.java.en.Given;
+                        import java.util.ArrayList;
+                        import java.util.List;
+
+                        public class WidthGlue {
+                            public static final List<Integer> SEEN = new ArrayList<>();
+
+                            @ParameterType("(\\\\d+)px")
+                            public int px(String value) {
+                                return Integer.parseInt(value);
+                            }
+
+                            @Given("the width is {px}")
+                            public void width(int width) {
+                                SEEN.add(width);
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.success()).isTrue();
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+    }
+
+    @Test
+    void reportsCucumberExpressionOptionalTextAndAlternativesInsteadOfMismatchingSilently() {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .source("optional.OptionalGlue", """
+                        package optional;
+
+                        import io.cucumber.java.en.Given;
+
+                        public class OptionalGlue {
+                            @Given("I have {int} cucumber(s)")
+                            public void cucumbers(int count) {}
+
+                            @Given("I see (red|blue) lights")
+                            public void lights(String color) {}
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR))
+                .anyMatch(msg -> msg.contains("I have {int} cucumber(s)")
+                        && msg.contains("optional text"))
+                .anyMatch(msg -> msg.contains("I see (red|blue) lights")
+                        && msg.contains("alternatives"));
+    }
+
+    @Test
+    void recognizesCucumberSlashDelimitedRegularExpressions() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .feature("features/slash.feature", """
+                        Feature: Slash regexp
+                          Scenario: Slash delimited
+                            Given I have 3 cukes
+                        """)
+                .source("slash.SlashGlue", """
+                        package slash;
+
+                        import io.cucumber.java.en.Given;
+
+                        public class SlashGlue {
+                            public static int seen;
+
+                            @Given("/^I have (\\\\d+) cukes$/")
+                            public void cukes(int count) {
+                                seen = count;
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.success()).isTrue();
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+    }
+
+    @Test
+    void runsSeparateDefaultTransformersWithTheirDocumentedSignatures() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .feature("features/split-defaults.feature", """
+                        Feature: Separate defaults
+                          Scenario: Defaults by role
+                            Given today is 2024-05-10
+                            And the items:
+                              | name  | qty |
+                              | apple | 2   |
+                              | pear  | 3   |
+                            And the scores:
+                              | a | b |
+                              | 1 | 2 |
+                            When I pay 1500
+                            Then the totals are 5 and 1500 and 2024-05-10
+                        """)
+                .source("split.SplitGlue", """
+                        package split;
+
+                        import io.cucumber.java.DefaultDataTableCellTransformer;
+                        import io.cucumber.java.DefaultDataTableEntryTransformer;
+                        import io.cucumber.java.DefaultParameterTransformer;
+                        import io.cucumber.java.en.Given;
+                        import io.cucumber.java.en.Then;
+                        import io.cucumber.java.en.When;
+
+                        import java.lang.reflect.Type;
+                        import java.time.LocalDate;
+                        import java.util.List;
+                        import java.util.Map;
+
+                        public class SplitGlue {
+                            private LocalDate currentDate;
+                            private int totalQty;
+                            private Money paid;
+
+                            public record Item(String name, int qty) {}
+                            public record Money(String value) {}
+
+                            @DefaultParameterTransformer
+                            public Object parameter(String from, Type to) {
+                                if (to == LocalDate.class) {
+                                    return LocalDate.parse(from);
+                                }
+                                if (to == Money.class) {
+                                    return new Money(from);
+                                }
+                                throw new IllegalArgumentException("parameter " + to);
+                            }
+
+                            @DefaultDataTableEntryTransformer
+                            public Object entry(Map<String, String> row, Type to) {
+                                if (to == Item.class) {
+                                    return new Item(row.get("name"), Integer.parseInt(row.get("qty")));
+                                }
+                                throw new IllegalArgumentException("entry " + to);
+                            }
+
+                            @DefaultDataTableCellTransformer
+                            public Object cell(String from, Type to) {
+                                if (to == Integer.class || to == int.class) {
+                                    return Integer.parseInt(from);
+                                }
+                                throw new IllegalArgumentException("cell " + to);
+                            }
+
+                            @Given("^today is ([0-9]{4}-[0-9]{2}-[0-9]{2})$")
+                            public void today(LocalDate date) {
+                                currentDate = date;
+                            }
+
+                            @Given("the items:")
+                            public void items(List<Item> items) {
+                                totalQty = items.stream().mapToInt(Item::qty).sum();
+                            }
+
+                            @Given("the scores:")
+                            public void scores(List<Map<String, Integer>> scores) {
+                                if (scores.size() != 1
+                                        || scores.get(0).get("a") != 1
+                                        || scores.get(0).get("b") != 2) {
+                                    throw new AssertionError("scores: " + scores);
+                                }
+                            }
+
+                            @When("I pay {}")
+                            public void pay(Money money) {
+                                paid = money;
+                            }
+
+                            @Then("^the totals are ([0-9]+) and ([0-9]+) and "
+                                    + "([0-9]{4}-[0-9]{2}-[0-9]{2})$")
+                            public void totals(int qty, int paidCents, LocalDate date) {
+                                if (totalQty != qty
+                                        || !paid.value().equals(String.valueOf(paidCents))
+                                        || !currentDate.equals(date)) {
+                                    throw new AssertionError("totals did not match");
+                                }
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.success()).isTrue();
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+    }
+
+    @Test
+    void convertsBuiltInCucumberDataTableShapes() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .feature("features/builtin-tables.feature", """
+                        Feature: Built-in tables
+                          Scenario: Built-in table shapes
+                            Given string maps:
+                              | name  | qty |
+                              | apple | 2   |
+                            And string lists:
+                              | a | b |
+                              | c | d |
+                            And a string list:
+                              | x |
+                              | y |
+                        """)
+                .source("builtin.BuiltinGlue", """
+                        package builtin;
+
+                        import io.cucumber.java.en.Given;
+
+                        import java.util.List;
+                        import java.util.Map;
+
+                        public class BuiltinGlue {
+                            @Given("string maps:")
+                            public void maps(List<Map<String, String>> rows) {
+                                if (rows.size() != 1
+                                        || !"apple".equals(rows.get(0).get("name"))
+                                        || !"2".equals(rows.get(0).get("qty"))) {
+                                    throw new AssertionError("maps: " + rows);
+                                }
+                            }
+
+                            @Given("string lists:")
+                            public void lists(List<List<String>> rows) {
+                                if (!rows.equals(List.of(List.of("a", "b"), List.of("c", "d")))) {
+                                    throw new AssertionError("lists: " + rows);
+                                }
+                            }
+
+                            @Given("a string list:")
+                            public void list(List<String> values) {
+                                if (!values.equals(List.of("x", "y"))) {
+                                    throw new AssertionError("list: " + values);
+                                }
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.success()).isTrue();
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+    }
 }

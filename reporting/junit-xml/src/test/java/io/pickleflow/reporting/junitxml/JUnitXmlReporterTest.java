@@ -164,6 +164,65 @@ class JUnitXmlReporterTest {
                 .contains("broken-leaf");
     }
 
+    @Test
+    void reportsFeatureLevelFailureEvenWhenAllScenariosPassed(@TempDir Path tempDir) throws Exception {
+        JUnitXmlReporter reporter = new JUnitXmlReporter(tempDir);
+        Leaf passed = scenario("s1", "Passed scenario");
+        Container feature = new Container(
+                descriptor("f1", Descriptor.Kind.FEATURE, "Failing feature hook"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(passed));
+        Container run = new Container(
+                descriptor("run", Descriptor.Kind.RUN, "PickleFlow"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
+
+        Instant now = Instant.now();
+        try (ReportSession session = reporter.open(lifetimeWith(config(Map.of())))) {
+            session.on(new Completed(passed, 1, new Result(Status.PASSED, null, Duration.ofMillis(5)), now));
+            session.on(new Completed(feature, 1,
+                    new Result(Status.FAILED, new AssertionError("feature hook failed"), Duration.ofMillis(7)), now));
+            session.on(new Completed(run, 1,
+                    new Result(Status.FAILED, new AssertionError("run cleanup failed"), Duration.ofMillis(8)), now));
+        }
+
+        String xml = Files.readString(tempDir.resolve("TEST-pickleflow.xml"));
+        assertThat(xml).contains("feature hook failed");
+        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(tempDir.resolve("TEST-pickleflow.xml").toFile());
+        Element suite = (Element) doc.getElementsByTagName("testsuite").item(0);
+        assertThat(suite.getAttribute("failures")).isEqualTo("1");
+        assertThat(suite.getAttribute("tests")).isEqualTo("2");
+    }
+
+    @Test
+    void reportsRunLevelFailureWhenNoFeatureFailed(@TempDir Path tempDir) throws Exception {
+        JUnitXmlReporter reporter = new JUnitXmlReporter(tempDir);
+        Leaf passed = scenario("s1", "Passed scenario");
+        Container feature = new Container(
+                descriptor("f1", Descriptor.Kind.FEATURE, "Passing feature"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(passed));
+        Container run = new Container(
+                descriptor("run", Descriptor.Kind.RUN, "PickleFlow"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
+
+        Instant now = Instant.now();
+        try (ReportSession session = reporter.open(lifetimeWith(config(Map.of())))) {
+            session.on(new Completed(passed, 1, new Result(Status.PASSED, null, Duration.ofMillis(5)), now));
+            session.on(new Completed(feature, 1, new Result(Status.PASSED, null, Duration.ofMillis(7)), now));
+            session.on(new Completed(run, 1,
+                    new Result(Status.FAILED, new AssertionError("run cleanup failed"), Duration.ofMillis(8)), now));
+        }
+
+        String xml = Files.readString(tempDir.resolve("TEST-pickleflow.xml"));
+        assertThat(xml).contains("run cleanup failed");
+        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(tempDir.resolve("TEST-pickleflow.xml").toFile());
+        NodeList suites = doc.getElementsByTagName("testsuite");
+        assertThat(suites.getLength()).isEqualTo(2);
+        Element runSuite = (Element) suites.item(1);
+        assertThat(runSuite.getAttribute("name")).isEqualTo("PickleFlow");
+        assertThat(runSuite.getAttribute("failures")).isEqualTo("1");
+    }
+
     private static Leaf scenario(String id, String name) {
         return new Leaf(descriptor(id, Descriptor.Kind.SCENARIO, name), List.of(), List.of(), List.of(), l -> { });
     }

@@ -1,6 +1,8 @@
 # Migrating from Cucumber-JVM
 
-Move an existing `cucumber-java` test suite onto PickleFlow's JUnit Platform engine in about five minutes—without rewriting step definitions, hooks, or `.feature` files.
+Move an existing `cucumber-java` test suite onto PickleFlow's JUnit Platform engine in about five minutes—most step
+definitions, hooks, and `.feature` files run unchanged. See [Known limits](#known-limits) for the constructs that
+need a regular expression or annotation change first.
 
 The `pickleflow-processor-cucumber` module bridges `io.cucumber.java` annotations and parameter/table types directly into PickleFlow's compile-time index and runtime.
 
@@ -172,3 +174,29 @@ Once your suite passes on PickleFlow, you can adopt Extended Gherkin features on
 1. Opt into `# extended: true` at the top of individual `.feature` files to unlock typed `@Meta` tag attributes, placeholders (`${config.key:default}`), and runtime expressions (`#{#scenario.name}`).
 2. Model critical tags (such as `@Owner`, `@Retry`, or `@Jira`) as Java `@Meta` annotations so `javac` and the IntelliJ plugins validate tag names, types, targets, and required tags before tests even run.
 3. Gradually migrate step classes from `io.cucumber.java.*` to `io.pickleflow.glue.annotation.api.*` (`@Given`, `@When`, `@Then`, `@Before`, `@After`, `@ParameterType`) and drop `cucumber-java` when ready.
+
+---
+
+## Known limits
+
+* **Cucumber Expressions with optional text or alternatives** (`I have {int} cucumber(s)`, `(red|blue)`) are rejected at
+  compile time with an explicit message. PickleFlow step expressions have no optional text or alternatives; use an
+  anchored regular expression (`^...$`) for those steps. Slash-delimited regular expressions (`/.../`) are accepted.
+* **Default transformer signatures**: the two-parameter `(Object|String, Type)` and
+  `(Object|Map<String, String>, Type)` forms of `@DefaultParameterTransformer`,
+  `@DefaultDataTableEntryTransformer`, and `@DefaultDataTableCellTransformer` are supported, and the three annotations
+  may be on separate methods or on one method. The three-argument entry transformer overload that also takes a
+  `TableCellByTypeTransformer`, plus the `headersToProperties` and `replaceWithEmptyString` attributes, are not
+  supported yet.
+* **DataTable cell `@DataTableType` methods** (`String -> T`) are not supported. Use a `@DefaultDataTableCellTransformer`
+  or a table/entry converter. A `@DataTableType` method may take Cucumber's `DataTable`, a `Map<String, String>` entry,
+  or a `List<String>` row. The built-in `List<Map<String, String>>`, `List<List<String>>`, `List<String>` and
+  `Map<String, String>` step arguments are converted directly.
+* **Regular-expression capture typing**: regex captures convert to `String` and the built-in scalar types, or through a
+  default parameter transformer. `@ParameterType` lookup for regex groups is not implemented; use a placeholder
+  expression such as `{color}` or a `@DefaultParameterTransformer`.
+* **Glue in a dependency module** needs PickleFlow's library visibility opt-in (for example
+  `@Glue(visibility = Glue.Visibility.LIBRARY)`); plain Cucumber annotations in another compilation unit are not picked
+  up automatically.
+* `io.cucumber.java.Scenario` hooks expose status derived from the hook invocation; scenario attachments and `log(...)`
+  are currently not forwarded to PickleFlow's reporters.

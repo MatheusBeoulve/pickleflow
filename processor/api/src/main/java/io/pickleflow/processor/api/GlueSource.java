@@ -304,6 +304,23 @@ public interface GlueSource {
     }
 
     /**
+     * Which conversions a default converter applies to. PickleFlow's {@code @DefaultConverter} is
+     * {@link #ANY}; Cucumber's three default transformer annotations map to the other roles.
+     *
+     * @since 0.1.0
+     */
+    enum DefaultKind {
+        /** Captures, tables and DocStrings alike: PickleFlow's {@code @DefaultConverter}. */
+        ANY,
+        /** Step captures only: Cucumber's {@code @DefaultParameterTransformer}. */
+        PARAMETER,
+        /** DataTable entries (a header-keyed row), producing each element: Cucumber's data table entry transformer. */
+        TABLE_ENTRY,
+        /** Individual DataTable cells: Cucumber's data table cell transformer. */
+        TABLE_CELL
+    }
+
+    /**
      * A converter declaration read from a method.
      *
      * @since 0.1.0
@@ -375,8 +392,28 @@ public interface GlueSource {
          * @param adapter optional {@code public static} helper converting PickleFlow model values (such as
          *                {@link io.pickleflow.gherkin.model.DataTable} or {@link io.pickleflow.gherkin.model.DocString})
          *                before invoking the underlying glue method, or {@code null} to invoke the glue method directly
+         * @param kind    which conversions this default applies to
          */
-        record DefaultConverter(@Nullable TypeAdapter adapter) implements ConverterDeclaration {}
+        record DefaultConverter(@Nullable TypeAdapter adapter, DefaultKind kind) implements ConverterDeclaration {
+
+            /**
+             * Validates the kind.
+             *
+             * @throws NullPointerException if {@code kind} is {@code null}
+             */
+            public DefaultConverter {
+                Objects.requireNonNull(kind, "kind");
+            }
+
+            /**
+             * Creates an {@link DefaultKind#ANY} default converter.
+             *
+             * @param adapter optional adapter, or {@code null}
+             */
+            public DefaultConverter(@Nullable TypeAdapter adapter) {
+                this(adapter, DefaultKind.ANY);
+            }
+        }
     }
 
     /**

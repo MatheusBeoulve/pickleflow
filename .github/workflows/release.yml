@@ -42,16 +42,21 @@ jobs:
       - name: Resolve and enforce non-SNAPSHOT version
         id: resolve
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "push" ]; then
-            TAG="${{ github.ref_name }}"
+          if [ "${EVENT_NAME}" = "push" ]; then
+            TAG="${REF_NAME}"
             VERSION="${TAG#v}"
             DRY_RUN="false"
           else
-            VERSION="${{ inputs.version }}"
+            VERSION="${INPUT_VERSION}"
             TAG="v${VERSION}"
-            DRY_RUN="${{ inputs.dry_run }}"
+            DRY_RUN="${INPUT_DRY_RUN}"
           fi
 
           if echo "${VERSION}" | grep -qi "snapshot"; then
@@ -111,20 +116,19 @@ jobs:
       - name: Run library, Wasm, consumer, and website checks
         env:
           RELEASE_VERSION: ${{ needs.validate.outputs.version }}
-          DRY_RUN: ${{ needs.validate.outputs.dry_run }}
         run: |
           set -euo pipefail
-          EXTRA_EXCLUDES=""
-          if [ "${DRY_RUN}" = "true" ]; then
-            # Allow workflow_dispatch dry runs on main while root README.md still tracks SNAPSHOT
-            EXTRA_EXCLUDES="-x :pickleflow-website:verifySiteAndReadme"
-          fi
+          # The generated README records the project version, while main's committed copy tracks SNAPSHOT.
+          # Regenerate it for this release so the README sync verification checks the release documentation.
+          ./gradlew :pickleflow-website:syncReadme \
+            -Pversion="${RELEASE_VERSION}" \
+            -PprojectVersion="${RELEASE_VERSION}" \
+            --max-workers=2 --no-daemon --console=plain --stacktrace
           ./gradlew check :pickleflow-website:packageSite \
             -Pversion="${RELEASE_VERSION}" \
             -PprojectVersion="${RELEASE_VERSION}" \
             -x :pickleflow-intellij-gherkin:check \
             -x :pickleflow-intellij-java:check \
-            ${EXTRA_EXCLUDES} \
             --max-workers=2 --no-daemon --console=plain --stacktrace
 
       - name: Run IntelliJ checks and Plugin Verifier

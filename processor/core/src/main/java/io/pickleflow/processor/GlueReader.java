@@ -95,11 +95,12 @@ final class GlueReader {
      * @param dataTableInput for a {@code @DataTableType}, how the method receives the table
      * @param defaultAdapter for a {@code @DefaultConverter}, an optional adapter around the method; {@code null}
      *                       otherwise
+     * @param defaultKind    which conversions a default converter applies to
      */
     record Converter(TypeElement owner, ExecutableElement method, ConverterKind kind, String bridgeMethod,
                      TypeMirror type, List<String> contentTypes, Reach reach,
                      @Nullable ParameterTypeSchema parameterType, GlueSource.DataTableInput dataTableInput,
-                     GlueSource.@Nullable TypeAdapter defaultAdapter) {
+                     GlueSource.@Nullable TypeAdapter defaultAdapter, GlueSource.DefaultKind defaultKind) {
 
         boolean isStatic() {
             return method.getModifiers().contains(Modifier.STATIC);
@@ -129,6 +130,40 @@ final class GlueReader {
 
     /** What the step method takes after its captures. */
     enum Block { NONE, DATA_TABLE, DOC_STRING, ANY }
+
+    /**
+     * The visible default converters, by the conversions they serve. A role-specific converter takes precedence over
+     * an {@link GlueSource.DefaultKind#ANY} one for that role.
+     *
+     * @param any        PickleFlow's generic {@code @DefaultConverter}, or {@code null}
+     * @param parameter  the default for step captures only, or {@code null}
+     * @param tableEntry the default for DataTable entries, or {@code null}
+     * @param tableCell  the default for DataTable cells, or {@code null}
+     */
+    record Defaults(@Nullable Converter any, @Nullable Converter parameter,
+                    @Nullable Converter tableEntry, @Nullable Converter tableCell) {
+
+        /** No default converters. */
+        static final Defaults NONE = new Defaults(null, null, null, null);
+
+        /** @return the converter used for step captures */
+        @Nullable Converter forCapture() {
+            return parameter != null ? parameter : any;
+        }
+
+        /** @return the converter used for a DataTable block */
+        @Nullable Converter forTable() {
+            if (tableEntry != null) {
+                return tableEntry;
+            }
+            return any != null ? any : tableCell;
+        }
+
+        /** @return the converter used for a DocString block */
+        @Nullable Converter forDocString() {
+            return any;
+        }
+    }
 
     /**
      * How a table becomes the trailing argument: transposed first when it says so, then through {@code converter}, else
@@ -483,20 +518,37 @@ final class GlueReader {
                     read.add(converter);
                     claimed.add(method);
                 } else if (!contributed.isEmpty()) {
-                    if (contributed.size() > 1) {
+                    if (contributed.size() > 1 && !distinctDefaultKinds(contributed)) {
                         report(method, "a method converts one way: it cannot declare multiple converter annotations");
                         continue;
                     }
-                    Converter fromSource = converters.readContributedConverter(type, method, contributed.get(0), read,
-                            () -> bridgeName(type, method));
-                    if (fromSource != null) {
-                        read.add(fromSource);
+                    boolean readAny = false;
+                    for (GlueSource.ConverterDeclaration declaration : contributed) {
+                        Converter fromSource = converters.readContributedConverter(type, method, declaration, read,
+                                () -> bridgeName(type, method));
+                        if (fromSource != null) {
+                            read.add(fromSource);
+                            readAny = true;
+                        }
+                    }
+                    if (readAny) {
                         claimed.add(method);
                     }
                 }
             }
         }
         return read;
+    }
+
+    private static boolean distinctDefaultKinds(List<GlueSource.ConverterDeclaration> declarations) {
+        Set<GlueSource.DefaultKind> kinds = new HashSet<>();
+        for (GlueSource.ConverterDeclaration declaration : declarations) {
+            if (!(declaration instanceof GlueSource.ConverterDeclaration.DefaultConverter defaultConverter)
+                    || !kinds.add(defaultConverter.kind())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private List<GlueStep> readSteps(List<TypeElement> glueTypes, List<Converter> readConverters) {
@@ -782,7 +834,10 @@ final class GlueReader {
         for (ParameterTypeSchema builtIn : ParameterTypeSchema.defaults()) {
             visibleParameterTypes.put(builtIn.placeholder(), builtIn);
         }
-        Converter defaultConverter = null;
+        Converter anyDefault = null;
+        Converter parameterDefault = null;
+        Converter tableEntryDefault = null;
+        Converter tableCellDefault = null;
         for (Converter converter : allConverters) {
             if (!converter.reach().covers(stepReach)) {
                 continue;
@@ -791,10 +846,16 @@ final class GlueReader {
             if (converter.kind() == ConverterKind.PARAMETER_TYPE && converter.parameterType() != null) {
                 byPlaceholder.put(converter.parameterType().placeholder(), converter);
                 visibleParameterTypes.put(converter.parameterType().placeholder(), converter.parameterType());
-            } else if (converter.kind() == ConverterKind.DEFAULT && defaultConverter == null) {
-                defaultConverter = converter;
+            } else if (converter.kind() == ConverterKind.DEFAULT) {
+                switch (converter.defaultKind()) {
+                    case ANY -> anyDefault = anyDefault == null ? converter : anyDefault;
+                    case PARAMETER -> parameterDefault = parameterDefault == null ? converter : parameterDefault;
+                    case TABLE_ENTRY -> tableEntryDefault = tableEntryDefault == null ? converter : tableEntryDefault;
+                    case TABLE_CELL -> tableCellDefault = tableCellDefault == null ? converter : tableCellDefault;
+                }
             }
         }
+        Defaults defaults = new Defaults(anyDefault, parameterDefault, tableEntryDefault, tableCellDefault);
         List<ParameterTypeSchema> parameterTypes = List.copyOf(visibleParameterTypes.values());
         String pattern = rawPattern.strip();
         if (pattern.isEmpty()) {
@@ -820,7 +881,7 @@ final class GlueReader {
         for (int i = 0; i < captures.size(); i++) {
             VariableElement parameter = parameters.get(i);
             Conversion conversion = converters.captureConversion(captures.get(i), parameter.asType(), i,
-                    byPlaceholder, defaultConverter, parameterTypes);
+                    byPlaceholder, defaults.forCapture(), parameterTypes);
             if (conversion == null) {
                 report(method, "parameter '" + parameter.getSimpleName() + "' is " + parameter.asType()
                         + ", which " + ConverterResolver.describe(captures.get(i))
@@ -837,7 +898,7 @@ final class GlueReader {
         if (parameters.size() == captures.size() + 1) {
             VariableElement last = parameters.get(parameters.size() - 1);
             ConverterResolver.BlockResolution resolved = converters.resolveBlock(
-                    method, last, pattern, visibleConverters, defaultConverter);
+                    method, last, pattern, visibleConverters, defaults);
             if (resolved == null) {
                 return null;
             }

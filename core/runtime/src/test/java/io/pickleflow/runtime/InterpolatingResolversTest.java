@@ -117,6 +117,21 @@ class InterpolatingResolversTest {
     }
 
     @Test
+    void aRunScopedResolverResolvesDescendantNamesByTheirPath() {
+        Container scenario = new Container(descriptor("pay", Descriptor.Kind.SCENARIO, "Pay in #{#feature.name}",
+                "scenario"), 1, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of());
+        Container feature = new Container(descriptor("checkout", Descriptor.Kind.FEATURE,
+                "Checkout for ${env.target}", "feature"), 1, OnChildFailure.CONTINUE,
+                List.of(), List.of(), List.of(), List.of(scenario));
+        Container run = new Container(descriptor("run", Descriptor.Kind.RUN, "Run", null), 1,
+                OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
+        Resolver runResolver = resolvers.resolver(List.of(run));
+
+        assertThat(runResolver.nameOf(feature)).isEqualTo("Checkout for staging");
+        assertThat(runResolver.nameOf(scenario)).isEqualTo("Pay in Checkout for staging");
+    }
+
+    @Test
     void theEngineGivesEachLifetimeTheResolverOfItsNode() {
         List<String> seen = Collections.synchronizedList(new ArrayList<>());
         Leaf step = new Leaf(descriptor("step", Descriptor.Kind.STEP, "Given a cart", null), List.of(), List.of(),

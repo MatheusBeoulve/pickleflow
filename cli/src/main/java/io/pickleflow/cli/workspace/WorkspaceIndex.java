@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.PathMatcher;
 import java.nio.file.SimpleFileVisitor;
@@ -162,22 +163,27 @@ public final class WorkspaceIndex {
     public Snapshot refresh() {
         synchronized (refreshLock) {
             dirty.set(false);
-            List<Path> vocabFiles = discoverVocabularyFiles();
-            List<GherkinVocabulary> loaded = new ArrayList<>();
-            List<VocabularyProblem> problems = new ArrayList<>();
+            try {
+                List<Path> vocabFiles = discoverVocabularyFiles();
+                List<GherkinVocabulary> loaded = new ArrayList<>();
+                List<VocabularyProblem> problems = new ArrayList<>();
 
-            for (Path file : vocabFiles) {
-                readVocabularyFile(file, loaded, problems);
-            }
+                for (Path file : vocabFiles) {
+                    readVocabularyFile(file, loaded, problems);
+                }
 
-            GherkinVocabulary merged = mergeVocabularies(loaded);
-            GherkinLanguage.Builder languageBuilder = GherkinLanguage.builder().vocabulary(merged);
-            if (config.strictTags()) {
-                languageBuilder.strictTags(false);
+                GherkinVocabulary merged = mergeVocabularies(loaded);
+                GherkinLanguage.Builder languageBuilder = GherkinLanguage.builder().vocabulary(merged);
+                if (config.strictTags()) {
+                    languageBuilder.strictTags(false);
+                }
+                Snapshot snapshot = new Snapshot(merged, languageBuilder.build(), problems, vocabFiles);
+                this.current = snapshot;
+                return snapshot;
+            } catch (RuntimeException | Error e) {
+                dirty.set(true);
+                throw e;
             }
-            Snapshot snapshot = new Snapshot(merged, languageBuilder.build(), problems, vocabFiles);
-            this.current = snapshot;
-            return snapshot;
         }
     }
 
@@ -203,6 +209,9 @@ public final class WorkspaceIndex {
     /**
      * Executes a configured runner command template from {@code pickleflow.json}.
      *
+     * <p>The {@code {query}} and {@code {path}} placeholders are replaced with shell-quoted values, so a command
+     * template should not add its own quotes around them.</p>
+     *
      * @param runnerName optional runner name (defaults to {@code "default"} or sole configured runner)
      * @param query      optional PickleFlow Query Language expression
      * @param path       optional feature path relative to the workspace
@@ -220,9 +229,10 @@ public final class WorkspaceIndex {
             Path target = resolveWorkspacePath(path.trim());
             resolvedPath = relativize(target);
         }
+        boolean windows = isWindows();
         String command = selected.getValue()
-                .replace("{query}", resolvedQuery)
-                .replace("{path}", resolvedPath);
+                .replace("{query}", quoteForShell(resolvedQuery, windows))
+                .replace("{path}", quoteForShell(resolvedPath, windows));
         CommandResult result = runShellCommand("runner '" + selected.getKey() + "'", command);
         return new RunnerResult(selected.getKey(), command, result.exitCode(), result.output());
     }
@@ -276,7 +286,7 @@ public final class WorkspaceIndex {
 
     /**
      * Resolves {@code pathText} inside {@link WorkspaceConfig#workspaceRoot()} and rejects directory traversal outside
-     * the workspace.
+     * the workspace, including traversal through symbolic links.
      *
      * @param pathText relative or absolute path within the workspace
      * @return normalized absolute path inside the workspace
@@ -288,7 +298,31 @@ public final class WorkspaceIndex {
         if (!resolved.startsWith(config.workspaceRoot())) {
             throw new IllegalArgumentException("Path escapes workspace root: " + pathText);
         }
+        verifyRealPathInsideRoot(resolved, pathText);
         return resolved;
+    }
+
+    private void verifyRealPathInsideRoot(Path resolved, String pathText) {
+        Path realRoot;
+        try {
+            realRoot = config.workspaceRoot().toRealPath();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed resolving workspace root " + config.workspaceRoot(), e);
+        }
+        Path probe = resolved;
+        while (probe != null && !Files.exists(probe, LinkOption.NOFOLLOW_LINKS)) {
+            probe = probe.getParent();
+        }
+        if (probe == null) {
+            throw new IllegalArgumentException("Path escapes workspace root: " + pathText);
+        }
+        try {
+            if (!probe.toRealPath().startsWith(realRoot)) {
+                throw new IllegalArgumentException("Path escapes workspace root: " + pathText);
+            }
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Path escapes workspace root: " + pathText, e);
+        }
     }
 
     /**
@@ -372,7 +406,7 @@ public final class WorkspaceIndex {
         if (runners.isEmpty()) {
             throw new IllegalArgumentException(
                     "No runners configured; add a \"runners\" map in pickleflow.json (e.g. "
-                            + "{\"default\": \"./gradlew test -Dpickleflow.query='{query}'\"}).");
+                            + "{\"default\": \"./gradlew test -Dpickleflow.query={query}\"}).");
         }
         if (runnerName != null && !runnerName.isBlank()) {
             String wanted = runnerName.trim();
@@ -405,9 +439,7 @@ public final class WorkspaceIndex {
     }
 
     private CommandResult runShellCommand(String label, String command) {
-        boolean windows = System.getProperty("os.name", "")
-                .toLowerCase(Locale.ROOT)
-                .contains("win");
+        boolean windows = isWindows();
         ProcessBuilder builder = windows
                 ? new ProcessBuilder("cmd.exe", "/c", command)
                 : new ProcessBuilder("/bin/sh", "-c", command);
@@ -426,6 +458,38 @@ public final class WorkspaceIndex {
         }
     }
 
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "")
+                .toLowerCase(Locale.ROOT)
+                .contains("win");
+    }
+
+    /**
+     * Quotes a runner placeholder value for the shell used to execute the command.
+     *
+     * <p>POSIX shells accept single-quoted strings in which every character is literal; an embedded single quote is
+     * written by closing the string, escaping the quote and reopening it. On Windows, values that cmd.exe would
+     * expand or treat specially cannot be interpolated safely and are rejected.</p>
+     *
+     * @param value   placeholder value
+     * @param windows whether the command runs through {@code cmd.exe}
+     * @return the value as a single shell word
+     */
+    static String quoteForShell(String value, boolean windows) {
+        if (windows) {
+            for (int i = 0; i < value.length(); i++) {
+                char ch = value.charAt(i);
+                if (ch == '%' || ch == '!' || ch == '"' || ch == '\r' || ch == '\n' || ch == '\0') {
+                    throw new IllegalArgumentException(
+                            "Runner query/path value cannot be quoted safely for cmd.exe: it must not contain "
+                                    + "'%', '!', '\"', or line breaks");
+                }
+            }
+            return '"' + value + '"';
+        }
+        return "'" + value.replace("'", "'\\''") + "'";
+    }
+
     private record CommandResult(int exitCode, String output) {}
 
     private List<Path> discoverVocabularyFiles() {
@@ -436,13 +500,13 @@ public final class WorkspaceIndex {
         Set<Path> discovered = new LinkedHashSet<>();
 
         Path primary = root.resolve(".pickleflow/vocabulary.json");
-        if (Files.isRegularFile(primary)) {
+        if (Files.isRegularFile(primary) && !Files.isSymbolicLink(primary)) {
             discovered.add(primary);
         }
         Path vocabDir = root.resolve(".pickleflow/vocabularies");
         if (Files.isDirectory(vocabDir)) {
             try (var stream = Files.list(vocabDir)) {
-                stream.filter(Files::isRegularFile)
+                stream.filter(path -> Files.isRegularFile(path) && !Files.isSymbolicLink(path))
                         .filter(path -> path.getFileName().toString().endsWith(".json"))
                         .sorted()
                         .forEach(discovered::add);
@@ -467,6 +531,9 @@ public final class WorkspaceIndex {
 
                     @Override
                     public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                        if (attrs.isSymbolicLink()) {
+                            return FileVisitResult.CONTINUE;
+                        }
                         String normalized = file.toString().replace('\\', '/');
                         if (normalized.endsWith("/META-INF/pickleflow/vocabulary.json")) {
                             discovered.add(file);
@@ -557,6 +624,9 @@ public final class WorkspaceIndex {
 
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                    if (attrs.isSymbolicLink()) {
+                        return FileVisitResult.CONTINUE;
+                    }
                     sink.accept(file);
                     return FileVisitResult.CONTINUE;
                 }

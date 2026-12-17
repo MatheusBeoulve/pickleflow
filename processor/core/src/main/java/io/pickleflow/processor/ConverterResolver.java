@@ -16,6 +16,7 @@ import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.Types;
@@ -157,7 +158,8 @@ final class ConverterResolver {
                 return null;
             }
             return new Converter(owner, method, ConverterKind.PARAMETER_TYPE, bridgeName.get(), returned,
-                    List.of(), reach, schema, new GlueSource.DataTableInput.PickleFlowTable(), null);
+                    List.of(), reach, schema, new GlueSource.DataTableInput.PickleFlowTable(), null,
+                    GlueSource.DefaultKind.ANY);
         }
         if (dataTableType != null) {
             if (parameters.size() != 1 || !ElementAnnotations.isType(parameters.get(0).asType(), GlueReader.DATA_TABLE)) {
@@ -168,7 +170,8 @@ final class ConverterResolver {
                 return null;
             }
             return new Converter(owner, method, ConverterKind.DATA_TABLE_TYPE, bridgeName.get(), returned,
-                    List.of(), reach, null, new GlueSource.DataTableInput.PickleFlowTable(), null);
+                    List.of(), reach, null, new GlueSource.DataTableInput.PickleFlowTable(), null,
+                    GlueSource.DefaultKind.ANY);
         }
         if (docStringType != null) {
             if (parameters.size() != 1 || !ElementAnnotations.isType(parameters.get(0).asType(), "java.lang.String")) {
@@ -186,7 +189,8 @@ final class ConverterResolver {
                 return null;
             }
             return new Converter(owner, method, ConverterKind.DOC_STRING_TYPE, bridgeName.get(), returned,
-                    List.copyOf(contentTypes), reach, null, new GlueSource.DataTableInput.PickleFlowTable(), null);
+                    List.copyOf(contentTypes), reach, null, new GlueSource.DataTableInput.PickleFlowTable(), null,
+                    GlueSource.DefaultKind.ANY);
         }
         if (parameters.size() != 2 || !ElementAnnotations.isType(parameters.get(0).asType(), "java.lang.Object")
                 || !ElementAnnotations.isType(parameters.get(1).asType(), "java.lang.reflect.Type")) {
@@ -195,14 +199,15 @@ final class ConverterResolver {
             return null;
         }
         for (Converter other : known) {
-            if (other.kind() == ConverterKind.DEFAULT && other.reach().overlaps(reach)) {
+            if (other.kind() == ConverterKind.DEFAULT && other.defaultKind() == GlueSource.DefaultKind.ANY
+                    && other.reach().overlaps(reach)) {
                 diagnostics.report(method, "there is one @DefaultConverter, " + other.owner().getSimpleName() + "."
                         + other.method().getSimpleName());
                 return null;
             }
         }
         return new Converter(owner, method, ConverterKind.DEFAULT, bridgeName.get(), returned, List.of(),
-                reach, null, new GlueSource.DataTableInput.PickleFlowTable(), null);
+                reach, null, new GlueSource.DataTableInput.PickleFlowTable(), null, GlueSource.DefaultKind.ANY);
     }
 
     @Nullable Converter readContributedConverter(TypeElement owner,
@@ -227,14 +232,15 @@ final class ConverterResolver {
                 }
                 yield new Converter(owner, method, ConverterKind.PARAMETER_TYPE, bridgeName.get(),
                         parameterType.targetType(), List.of(), reach, schema,
-                        new GlueSource.DataTableInput.PickleFlowTable(), null);
+                        new GlueSource.DataTableInput.PickleFlowTable(), null, GlueSource.DefaultKind.ANY);
             }
             case GlueSource.ConverterDeclaration.DataTableType dataTableType -> {
                 if (hasDuplicateDataTableType(method, dataTableType.targetType(), reach, known)) {
                     yield null;
                 }
                 yield new Converter(owner, method, ConverterKind.DATA_TABLE_TYPE, bridgeName.get(),
-                        dataTableType.targetType(), List.of(), reach, null, dataTableType.input(), null);
+                        dataTableType.targetType(), List.of(), reach, null, dataTableType.input(), null,
+                        GlueSource.DefaultKind.ANY);
             }
             case GlueSource.ConverterDeclaration.DocStringType docStringType -> {
                 if (hasDuplicateDocStringType(method, docStringType.targetType(), docStringType.contentTypes(),
@@ -243,26 +249,65 @@ final class ConverterResolver {
                 }
                 yield new Converter(owner, method, ConverterKind.DOC_STRING_TYPE, bridgeName.get(),
                         docStringType.targetType(), docStringType.contentTypes(), reach, null,
-                        new GlueSource.DataTableInput.PickleFlowTable(), null);
+                        new GlueSource.DataTableInput.PickleFlowTable(), null, GlueSource.DefaultKind.ANY);
             }
             case GlueSource.ConverterDeclaration.DefaultConverter defaultConverter -> {
+                GlueSource.DefaultKind kind = defaultConverter.kind();
                 List<? extends VariableElement> parameters = method.getParameters();
-                if (parameters.size() != 2 || !ElementAnnotations.isType(parameters.get(0).asType(), "java.lang.Object")
-                        || !ElementAnnotations.isType(parameters.get(1).asType(), "java.lang.reflect.Type")) {
-                    diagnostics.report(method, "a @DefaultConverter method takes what it converts, an Object, and the "
-                            + "java.lang.reflect.Type wanted");
+                if (!validDefaultSignature(kind, parameters)) {
+                    diagnostics.report(method, defaultSignatureMessage(kind));
                     yield null;
                 }
                 for (Converter other : known) {
-                    if (other.kind() == ConverterKind.DEFAULT && other.reach().overlaps(reach)) {
+                    if (other.kind() == ConverterKind.DEFAULT && other.defaultKind() == kind
+                            && other.reach().overlaps(reach)) {
                         diagnostics.report(method, "there is one @DefaultConverter, " + other.owner().getSimpleName()
                                 + "." + other.method().getSimpleName());
                         yield null;
                     }
                 }
                 yield new Converter(owner, method, ConverterKind.DEFAULT, bridgeName.get(), returned, List.of(),
-                        reach, null, new GlueSource.DataTableInput.PickleFlowTable(), defaultConverter.adapter());
+                        reach, null, new GlueSource.DataTableInput.PickleFlowTable(), defaultConverter.adapter(), kind);
             }
+        };
+    }
+
+    private static boolean validDefaultSignature(GlueSource.DefaultKind kind,
+                                                  List<? extends VariableElement> parameters) {
+        if (parameters.size() != 2
+                || !ElementAnnotations.isType(parameters.get(1).asType(), "java.lang.reflect.Type")) {
+            return false;
+        }
+        TypeMirror first = parameters.get(0).asType();
+        return switch (kind) {
+            case ANY -> ElementAnnotations.isType(first, "java.lang.Object");
+            case PARAMETER, TABLE_CELL -> ElementAnnotations.isType(first, "java.lang.Object")
+                    || ElementAnnotations.isType(first, "java.lang.String");
+            case TABLE_ENTRY -> ElementAnnotations.isType(first, "java.lang.Object") || isStringMap(first);
+        };
+    }
+
+    private static boolean isStringMap(TypeMirror type) {
+        if (!(type instanceof DeclaredType declared)
+                || !(declared.asElement() instanceof TypeElement element)
+                || !element.getQualifiedName().contentEquals("java.util.Map")) {
+            return false;
+        }
+        List<? extends TypeMirror> arguments = declared.getTypeArguments();
+        return arguments.isEmpty()
+                || (arguments.size() == 2
+                && ElementAnnotations.isType(arguments.get(0), "java.lang.String")
+                && ElementAnnotations.isType(arguments.get(1), "java.lang.String"));
+    }
+
+    private static String defaultSignatureMessage(GlueSource.DefaultKind kind) {
+        return switch (kind) {
+            case ANY -> "a @DefaultConverter method takes what it converts, an Object, and the "
+                    + "java.lang.reflect.Type wanted";
+            case PARAMETER, TABLE_CELL -> "a default parameter/cell transformer takes the value (Object or String) "
+                    + "and the java.lang.reflect.Type wanted";
+            case TABLE_ENTRY -> "a default table entry transformer takes the entry (Object or Map<String, String>) "
+                    + "and the java.lang.reflect.Type wanted";
         };
     }
 
@@ -352,7 +397,7 @@ final class ConverterResolver {
                                            VariableElement last,
                                            String pattern,
                                            List<Converter> converters,
-                                           @Nullable Converter defaultConverter) {
+                                           GlueReader.Defaults defaults) {
         TypeMirror type = last.asType();
         boolean isPickleFlowDataTable = ElementAnnotations.isType(type, GlueReader.DATA_TABLE);
         boolean isPickleFlowDocString = ElementAnnotations.isType(type, GlueReader.DOC_STRING);
@@ -370,8 +415,28 @@ final class ConverterResolver {
                 .filter(converter -> converter.kind() == ConverterKind.DOC_STRING_TYPE
                         && types.isSameType(converter.type(), type))
                 .toList();
-        StepType.Argument argument = StepType.Argument.resolve(isDataTable, isDocString, transpose,
-                tableConverter != null, !docConverters.isEmpty(), defaultConverter != null);
+        Converter tableDefault = tableDefault(type, defaults);
+        Converter docDefault = defaults.forDocString();
+        StepType.Argument argument;
+        if (isDataTable) {
+            argument = StepType.Argument.DATA_TABLE;
+        } else if (isDocString) {
+            argument = transpose ? null : StepType.Argument.DOC_STRING;
+        } else if (transpose) {
+            argument = tableConverter != null || tableDefault != null ? StepType.Argument.DATA_TABLE : null;
+        } else if (tableConverter != null && !docConverters.isEmpty()) {
+            argument = StepType.Argument.ANY;
+        } else if (tableConverter != null) {
+            argument = StepType.Argument.DATA_TABLE;
+        } else if (!docConverters.isEmpty()) {
+            argument = StepType.Argument.DOC_STRING;
+        } else if (docDefault != null) {
+            argument = StepType.Argument.ANY;
+        } else if (tableDefault != null) {
+            argument = StepType.Argument.DATA_TABLE;
+        } else {
+            argument = null;
+        }
         if (argument == null) {
             if (isDocString && transpose) {
                 diagnostics.report(method, "@Transpose transposes a DataTable, not a DocString");
@@ -387,7 +452,7 @@ final class ConverterResolver {
         }
         if (isDataTable) {
             return new BlockResolution(Block.DATA_TABLE,
-                    new TableConversion(transpose, null, null, dataTableAdapter), null);
+                    new TableConversion(transpose, tableConverter, null, dataTableAdapter), null);
         }
         if (isDocString) {
             return new BlockResolution(Block.DOC_STRING, null,
@@ -395,20 +460,24 @@ final class ConverterResolver {
         }
         if (transpose) {
             return new BlockResolution(Block.DATA_TABLE,
-                    new TableConversion(true, tableConverter, defaultConverter, null), null);
+                    new TableConversion(true, tableConverter, tableDefault, null), null);
         }
         if (tableConverter != null || !docConverters.isEmpty()) {
             TableConversion table = tableConverter != null
-                    ? new TableConversion(false, tableConverter, defaultConverter, null) : null;
+                    ? new TableConversion(false, tableConverter, tableDefault, null) : null;
             DocConversion docString = !docConverters.isEmpty()
-                    ? new DocConversion(false, docConverters, defaultConverter, null) : null;
+                    ? new DocConversion(false, docConverters, docDefault, null) : null;
             Block block = table != null && docString != null ? Block.ANY
                     : table != null ? Block.DATA_TABLE : Block.DOC_STRING;
             return new BlockResolution(block, table, docString);
         }
-        return new BlockResolution(Block.ANY,
-                new TableConversion(false, null, defaultConverter, null),
-                new DocConversion(false, List.of(), defaultConverter, null));
+        if (docDefault != null) {
+            return new BlockResolution(Block.ANY,
+                    new TableConversion(false, null, tableDefault, null),
+                    new DocConversion(false, List.of(), docDefault, null));
+        }
+        return new BlockResolution(Block.DATA_TABLE,
+                new TableConversion(false, null, tableDefault, null), null);
     }
 
     private boolean isTransposed(VariableElement parameter) {
@@ -418,6 +487,47 @@ final class ConverterResolver {
             }
         }
         return false;
+    }
+
+    /**
+     * Picks the default converter for a DataTable block of {@code type}: a scalar element list and a nested
+     * map/list table use the cell role, an entry object uses the entry role. A generic {@code @DefaultConverter}
+     * applies when no role-specific converter is visible.
+     */
+    private static @Nullable Converter tableDefault(TypeMirror type, GlueReader.Defaults defaults) {
+        Converter entry = defaults.tableEntry();
+        Converter cell = defaults.tableCell();
+        if (entry == null && cell == null) {
+            return defaults.any();
+        }
+        if (entry == null) {
+            return cell;
+        }
+        if (cell == null) {
+            return entry;
+        }
+        TypeMirror element = listElementType(type);
+        if (element instanceof DeclaredType declared && declared.asElement() instanceof TypeElement elementType) {
+            String name = elementType.getQualifiedName().toString();
+            if (name.equals("java.util.Map") || name.equals("java.util.List") || name.startsWith("java.lang.")) {
+                return cell;
+            }
+        }
+        return entry;
+    }
+
+    private static @Nullable TypeMirror listElementType(TypeMirror type) {
+        if (!(type instanceof DeclaredType declared)
+                || !(declared.asElement() instanceof TypeElement element)) {
+            return null;
+        }
+        String name = element.getQualifiedName().toString();
+        if (!name.equals("java.util.List") && !name.equals("java.util.Collection")
+                && !name.equals("java.lang.Iterable")) {
+            return null;
+        }
+        List<? extends TypeMirror> arguments = declared.getTypeArguments();
+        return arguments.size() == 1 ? arguments.get(0) : null;
     }
 
     private GlueSource.@Nullable TypeAdapter findDataTableAdapter(TypeMirror type) {

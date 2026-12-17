@@ -6,6 +6,7 @@ import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Finished;
 import io.pickleflow.platform.api.Leaf;
+import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.platform.api.Resolver;
@@ -165,6 +166,46 @@ class RunAccumulatorTest {
 
     private static Leaf scenario(String id, String name) {
         return new Leaf(descriptor(id, Descriptor.Kind.SCENARIO, name), List.of(), List.of(), List.of(), l -> { });
+    }
+
+    @Test
+    void resolvesTheNamesOfEveryNodeThroughResolverNameOf() {
+        Resolver resolver = new Resolver() {
+            @Override
+            public String text(String raw) {
+                return raw;
+            }
+
+            @Override
+            public Object value(String raw) {
+                return raw;
+            }
+
+            @Override
+            public String nameOf(Node node) {
+                return "named:" + node.descriptor().id();
+            }
+        };
+        RunAccumulator accumulator = new RunAccumulator(resolver);
+        Leaf scenario = scenario("s1", "Raw scenario");
+        Container feature = new Container(
+                descriptor("f1", Descriptor.Kind.FEATURE, "Raw feature"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(scenario));
+        Container run = new Container(
+                descriptor("run", Descriptor.Kind.RUN, "Raw run"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
+        Instant now = Instant.parse("2026-01-01T10:00:00Z");
+        accumulator.record(new Completed(scenario, 1,
+                new Result(Status.PASSED, null, Duration.ofMillis(2)), now));
+        accumulator.record(new Completed(feature, 1,
+                new Result(Status.PASSED, null, Duration.ofMillis(3)), now));
+        accumulator.record(new Completed(run, 1,
+                new Result(Status.PASSED, null, Duration.ofMillis(4)), now));
+
+        RunSnapshot snapshot = accumulator.snapshot().orElseThrow();
+        assertThat(snapshot.name()).isEqualTo("named:run");
+        assertThat(snapshot.features().get(0).name()).isEqualTo("named:f1");
+        assertThat(snapshot.features().get(0).scenarios().get(0).name()).isEqualTo("named:s1");
     }
 
     private static Descriptor descriptor(String id, Descriptor.Kind kind, String name) {

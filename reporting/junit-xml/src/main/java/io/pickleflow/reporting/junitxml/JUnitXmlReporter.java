@@ -118,8 +118,12 @@ public final class JUnitXmlReporter implements Reporter {
                 try {
                     xml.writeStartDocument(StandardCharsets.UTF_8.name(), "1.0");
                     xml.writeStartElement("testsuites");
+                    boolean representedFailure = false;
                     for (RunSnapshot.FeatureSnapshot feature : snapshot.features()) {
-                        writeTestSuite(xml, feature);
+                        representedFailure |= writeTestSuite(xml, feature);
+                    }
+                    if (!representedFailure && snapshot.status() == Status.FAILED) {
+                        writeRunFailureSuite(xml, snapshot);
                     }
                     xml.writeEndElement();
                     xml.writeEndDocument();
@@ -141,11 +145,13 @@ public final class JUnitXmlReporter implements Reporter {
         }
     }
 
-    private void writeTestSuite(XMLStreamWriter xml, RunSnapshot.FeatureSnapshot feature) throws XMLStreamException {
+    private boolean writeTestSuite(XMLStreamWriter xml, RunSnapshot.FeatureSnapshot feature)
+            throws XMLStreamException {
         String suiteName = feature.name();
-        int tests = feature.brokenLeaf() ? 1 : feature.scenarios().size();
         RunSnapshot.Counts counts = feature.counts();
-        int failures = counts.failed();
+        boolean featureFailureCase = !feature.brokenLeaf() && feature.failure() != null && counts.failed() == 0;
+        int tests = feature.brokenLeaf() ? 1 : feature.scenarios().size() + (featureFailureCase ? 1 : 0);
+        int failures = counts.failed() + (featureFailureCase ? 1 : 0);
         int skipped = counts.skipped() + counts.pending();
 
         xml.writeStartElement("testsuite");
@@ -163,7 +169,28 @@ public final class JUnitXmlReporter implements Reporter {
                 writeTestCase(xml, suiteName, scenario.name(), scenario.status(),
                         scenario.duration(), scenario.failure());
             }
+            if (featureFailureCase) {
+                writeTestCase(xml, suiteName, suiteName, Status.FAILED, feature.duration(), feature.failure());
+            }
         }
+        xml.writeEndElement();
+        return failures > 0;
+    }
+
+    /**
+     * Records a failure of the run itself (for example an around hook or a lifetime that failed to close) when no
+     * feature or scenario already represents it.
+     */
+    private void writeRunFailureSuite(XMLStreamWriter xml, RunSnapshot snapshot) throws XMLStreamException {
+        Duration duration = snapshot.result().duration();
+        xml.writeStartElement("testsuite");
+        xml.writeAttribute("name", sanitize(snapshot.name()));
+        xml.writeAttribute("tests", "1");
+        xml.writeAttribute("failures", "1");
+        xml.writeAttribute("errors", "0");
+        xml.writeAttribute("skipped", "0");
+        xml.writeAttribute("time", formatSeconds(duration));
+        writeTestCase(xml, snapshot.name(), snapshot.name(), Status.FAILED, duration, snapshot.result().failure());
         xml.writeEndElement();
     }
 

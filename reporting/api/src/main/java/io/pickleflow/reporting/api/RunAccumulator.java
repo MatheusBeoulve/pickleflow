@@ -123,7 +123,7 @@ public final class RunAccumulator {
 
         return Optional.of(new RunSnapshot(
                 root,
-                resolveName(root.descriptor()),
+                resolveName(root),
                 effectiveRunStatus,
                 effectiveRunResult,
                 startedAt.get(),
@@ -139,7 +139,7 @@ public final class RunAccumulator {
         Status reportedStatus = featureCompleted != null ? featureCompleted.result().status() : Status.SKIPPED;
         Duration featureDuration = featureCompleted != null ? featureCompleted.result().duration() : Duration.ZERO;
         Throwable featureFailure = featureCompleted != null ? featureCompleted.result().failure() : null;
-        String featureName = resolveName(descriptor);
+        String featureName = resolveName(node);
 
         if (node instanceof Leaf) {
             Map<Status, Integer> leafCounts = emptyCounts();
@@ -182,7 +182,7 @@ public final class RunAccumulator {
             Throwable failure = completed != null ? completed.result().failure() : null;
             List<Result> attemptResults = attemptResultsFor(descriptor.id());
             int attempts = completed != null ? completed.attempts() : attemptResults.size();
-            String scenarioName = resolveName(descriptor);
+            String scenarioName = resolveName(node);
 
             counts.merge(status, 1, Integer::sum);
             scenarios.add(new RunSnapshot.ScenarioSnapshot(
@@ -217,13 +217,14 @@ public final class RunAccumulator {
         return results;
     }
 
-    private String resolveName(Descriptor descriptor) {
+    private String resolveName(Node node) {
+        Descriptor descriptor = node.descriptor();
         String raw = descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
         if (resolver == null || descriptor.name().isBlank()) {
             return raw;
         }
         try {
-            String resolved = resolver.text(descriptor.name());
+            String resolved = resolver.nameOf(node);
             return resolved.isBlank() ? raw : resolved;
         } catch (RuntimeException ignored) {
             return raw;

@@ -1,6 +1,9 @@
 package io.pickleflow.platform.api;
 
 import io.pickleflow.injection.api.Lifetime;
+import org.jspecify.annotations.Nullable;
+
+import java.util.NoSuchElementException;
 
 /**
  * The run of a node, as a {@link Middleware} sees it.
@@ -19,6 +22,20 @@ public interface Execution {
      *         {@link Engine#run}; for an around, the node's own, or the nearest enclosing one when the node opens none
      */
     Lifetime lifetime();
+
+    /**
+     * Returns a resolver bound to this node, for reading the node's own name, tags and steps with the elements
+     * around it. For a policy this is the resolver the node's lifetime would receive, before that lifetime opens.
+     *
+     * @return the node-bound resolver, or {@code null} when the execution carries none
+     */
+    default @Nullable Resolver resolver() {
+        try {
+            return lifetime().getInstance(Resolver.class);
+        } catch (NoSuchElementException e) {
+            return null;
+        }
+    }
 
     /**
      * @return for an around, the attempt it wraps; for a policy, the one its next {@link #proceed()} starts, that is

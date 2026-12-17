@@ -47,6 +47,12 @@ jobs:
           set -euo pipefail
           if [ "${{ github.ref_type }}" = "tag" ]; then
             VERSION="${GITHUB_REF_NAME#v}"
+            # The committed README records the SNAPSHOT version; regenerate it from the tag's version so the
+            # README sync gate verifies the release documentation instead of failing on the version difference.
+            ./gradlew :pickleflow-website:syncReadme \
+              -Pversion="${VERSION}" \
+              -PprojectVersion="${VERSION}" \
+              --max-workers=2 --no-daemon --console=plain --stacktrace
             ./gradlew :pickleflow-website:check \
               -Pversion="${VERSION}" \
               -PprojectVersion="${VERSION}" \

@@ -337,6 +337,61 @@ class SpecificationsTest {
         assertThat(built.errors()).singleElement().asString().contains("must be a constant", "[[db]]");
     }
 
+    @Test
+    void dynamicPolicyTagValuesSeeTheScenarioVariable() throws Exception {
+        write("features/dynamic-policy.feature", """
+                # extended: true
+                Feature: Dynamic policy
+                  @Note("${scenario.name}")
+                  Scenario: Named scenario
+                    Given ok
+                """);
+        TagType noteType = new TagType("tags.Note", "Note", List.of(), "",
+                List.of(MetaTarget.SCENARIO), false, "",
+                List.of(TagAttribute.of("value", AttributeType.of(AttributeType.Kind.STRING), null)));
+        List<String> seen = new ArrayList<>();
+        TagDefinition note = new TagDefinition(noteType, null, null,
+                new TagDefinition.Policy(0, tag -> execution -> {
+                    seen.add(String.valueOf(tag.attributes().get("value")));
+                    execution.proceed();
+                }));
+        ExecutableSpecification specification = new LauncherTest.Specification(
+                List.of(location()), List.of(step("ok", (lifetime, values, argument) -> ran.add("ok"))),
+                List.of(), List.of(), List.of(note));
+
+        ExpressionContext context = new ExpressionContext() {
+            @Override
+            public Optional<Object> variable(String name) {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<Object> bean(String name) {
+                return Optional.empty();
+            }
+
+            @Override
+            public boolean restricted() {
+                return false;
+            }
+        };
+        ResolverFactory dynamicResolvers = new InterpolatingResolvers(DefaultInterpolator.standard(), context);
+        URLClassLoader loader = new URLClassLoader(
+                new URL[]{classes.toUri().toURL()}, getClass().getClassLoader());
+        Result result = Launcher.builder(
+                        new DefaultEngine(dynamicResolvers, 1, Clock.systemUTC()),
+                        new TestObjectContainer(),
+                        dynamicResolvers)
+                .discover(loader)
+                .specifications(List.of(specification))
+                .build()
+                .run();
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(seen).containsExactly("Named scenario");
+        assertThat(ran).containsExactly("ok");
+    }
+
     private Result run(ExecutableSpecification specification) {
         return launcher(specification).build().run();
     }

@@ -15,8 +15,9 @@ module io.pickleflow.runtime {
     requires transitive io.pickleflow.gherkin.jvm;
 
     exports io.pickleflow.runtime;
-    // internal: how features bind to glue, shared with the processor so it checks features as a run binds them
-    exports io.pickleflow.runtime.binding to io.pickleflow.processor;
+    // internal: how features bind to glue, shared with the processor so it checks features as a run binds them, and
+    // with the JUnit engine so package / package-name selectors and filters use the same feature-to-package mapping
+    exports io.pickleflow.runtime.binding to io.pickleflow.processor, io.pickleflow.runner.junit5;
 
     uses ExecutableSpecification;
 }

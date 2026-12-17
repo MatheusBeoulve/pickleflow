@@ -187,4 +187,29 @@ class GherkinTest {
                 .as("without the tag type, @owner is not validated")
                 .isEmpty();
     }
+
+    @Test
+    void validateDefersDynamicTagAttributeTypesLikeTheEditorDoes() {
+        TagType retry = new TagType(
+                "com.acme.Retry",
+                "retry",
+                List.of(),
+                "",
+                List.of(MetaTarget.SCENARIO),
+                false,
+                "",
+                List.of(TagAttribute.of("max", AttributeType.of(AttributeType.Kind.INT), null)));
+        Gherkin gherkin = DefaultGherkin.builder()
+                .vocabulary(GherkinVocabulary.builder().tagType(retry).build())
+                .build();
+        Feature feature = gherkin.parse("""
+                # extended: true
+                Feature: Dynamic tag attribute
+                  @retry(max = "${x}")
+                  Scenario: Valid
+                    Given a step
+                """, null).get(0);
+
+        assertThat(gherkin.validate(List.of(feature))).isEmpty();
+    }
 }

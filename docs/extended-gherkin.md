@@ -361,6 +361,13 @@ When the customer submits payment with payload:
   """
 ```
 
+Expressions are **unrestricted by default**: a SpEL expression can reference Java types, call methods and use beans
+from the surrounding Spring context (for example `#{T(java.lang.Runtime).getRuntime()}`). Treat specifications as
+code and review feature-file changes like source changes. Set the configuration property
+`pickleflow.expression.restricted=true` to evaluate expressions with a restricted context: SpEL then uses
+`SimpleEvaluationContext`, without type references, constructors, reflection or bean access. The setting applies to
+expression evaluation in the runner (and CEL's restricted options where the CEL engine is used).
+
 ### Other delimiters
 
 `${key:default}` and `#{expression}` are the default way to write values. A project can choose other delimiters, and another default separator, for placeholders and expressions alike, for example to avoid a clash with a template language its specifications carry:

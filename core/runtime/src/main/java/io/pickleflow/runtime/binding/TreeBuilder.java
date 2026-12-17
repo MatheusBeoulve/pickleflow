@@ -483,7 +483,10 @@ public final class TreeBuilder {
                 if (hasDynamicValues(tag, valueSyntax)) {
                     middleware = execution -> {
                         @SuppressWarnings("resource") // borrowed from the engine, not opened here
-                        Resolver resolver = execution.lifetime().getInstance(Resolver.class);
+                        Resolver resolver = execution.resolver();
+                        if (resolver == null) {
+                            resolver = execution.lifetime().getInstance(Resolver.class);
+                        }
                         policy.factory()
                                 .apply(resolved(tag, resolver, valueSyntax))
                                 .execute(execution);

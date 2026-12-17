@@ -219,6 +219,14 @@ final class EngineRun {
         }
 
         @Override
+        public @Nullable Resolver resolver() {
+            if (parentResolver == null) {
+                return null;
+            }
+            return resolvers.resolver(path(node), parentResolver, parent);
+        }
+
+        @Override
         public void proceed() throws Throwable {
             runPolicy(node, parent, parentResolver, childrenHold, index + 1, attempts, last, attemptCancelled);
         }
@@ -326,6 +334,11 @@ final class EngineRun {
         @Override
         public int attempt() {
             return attempt;
+        }
+
+        @Override
+        public @Nullable Resolver resolver() {
+            return resolver;
         }
 
         @Override

@@ -5,8 +5,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * The values of a table row's cells: the text between its pipes, escapes ({@code \|}, {@code \\}, {@code \n}) read,
- * then trimmed.
+ * The values of a table row's cells: the text between its pipes, escapes ({@code \|}, {@code \\}, {@code \n},
+ * {@code \r}) read, then trimmed.
  *
  * @since 0.1.0
  */
@@ -57,6 +57,7 @@ public final class TableCells {
                     case '|' -> cell.append('|');
                     case '\\' -> cell.append('\\');
                     case 'n' -> cell.append('\n');
+                    case 'r' -> cell.append('\r');
                     default -> cell.append('\\').append(next);
                 }
             } else {

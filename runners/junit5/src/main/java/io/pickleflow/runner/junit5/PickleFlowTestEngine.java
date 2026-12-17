@@ -16,6 +16,7 @@ import io.pickleflow.platform.api.Started;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.runner.core.PickleFlowRuntime;
 import io.pickleflow.runtime.Launcher;
+import io.pickleflow.runtime.binding.FeaturePaths;
 import org.jspecify.annotations.Nullable;
 import org.junit.platform.engine.ConfigurationParameters;
 import org.junit.platform.engine.DiscoverySelector;
@@ -29,11 +30,13 @@ import org.junit.platform.engine.TestSource;
 import org.junit.platform.engine.TestTag;
 import org.junit.platform.engine.UniqueId;
 import org.junit.platform.engine.discovery.ClassSelector;
+import org.junit.platform.engine.discovery.ClassNameFilter;
 import org.junit.platform.engine.discovery.ClasspathResourceSelector;
 import org.junit.platform.engine.discovery.ClasspathRootSelector;
 import org.junit.platform.engine.discovery.DirectorySelector;
 import org.junit.platform.engine.discovery.FileSelector;
 import org.junit.platform.engine.discovery.ModuleSelector;
+import org.junit.platform.engine.discovery.PackageNameFilter;
 import org.junit.platform.engine.discovery.PackageSelector;
 import org.junit.platform.engine.discovery.UniqueIdSelector;
 import org.junit.platform.engine.discovery.UriSelector;
@@ -63,6 +66,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 /**
  * JUnit Platform {@link TestEngine} discovering and executing PickleFlow {@link ExecutableSpecification}s.
@@ -76,6 +80,9 @@ public final class PickleFlowTestEngine implements TestEngine {
 
     /** JUnit Platform engine id ({@value}). */
     public static final String ENGINE_ID = "pickleflow";
+
+    /** The {@code :line@scenario#duplicate} suffix of a node id. */
+    private static final Pattern ID_SUFFIX = Pattern.compile(":\\d+(?:@\\d+)?(?:#\\d+)?$");
 
     /** Creates a new PickleFlow JUnit Platform test engine. */
     public PickleFlowTestEngine() {}
@@ -91,29 +98,69 @@ public final class PickleFlowTestEngine implements TestEngine {
         Objects.requireNonNull(uniqueId, "uniqueId");
 
         ClassLoader loader = resolveClassLoader();
-        boolean broadSelector = hasBroadSelector(request, uniqueId);
-        boolean explicitNodeSelector = hasExplicitNodeSelector(request, uniqueId);
         List<ExecutableSpecification> selectedSpecs = collectSpecificationClasses(request);
+        boolean selectAll = isBroadSelectorRequest(request, uniqueId);
+        boolean nodeSelectors = hasNodeSelector(request, uniqueId);
+        List<ModuleSelector> moduleSelectors = request.getSelectorsByType(ModuleSelector.class);
+        boolean discoverAll = selectAll || nodeSelectors || !moduleSelectors.isEmpty();
 
-        if (!broadSelector && !explicitNodeSelector && selectedSpecs.isEmpty()) {
+        if (!discoverAll && selectedSpecs.isEmpty()) {
             return new EngineDescriptor(uniqueId, "PickleFlow");
+        }
+
+        List<ExecutableSpecification> serviceSpecs = discoverAll
+                ? serviceLoaderSpecifications(loader)
+                : List.of();
+        List<ClassNameFilter> classFilters = request.getFiltersByType(ClassNameFilter.class);
+        List<PackageNameFilter> packageFilters = request.getFiltersByType(PackageNameFilter.class);
+
+        Map<Class<?>, ExecutableSpecification> wholeSpecs = new LinkedHashMap<>();
+        Map<Class<?>, ExecutableSpecification> nodeSpecs = new LinkedHashMap<>();
+        for (ExecutableSpecification spec : selectedSpecs) {
+            if (passesClassFilters(spec, classFilters)) {
+                wholeSpecs.putIfAbsent(spec.getClass(), spec);
+            }
+        }
+        for (ExecutableSpecification spec : serviceSpecs) {
+            if (wholeSpecs.containsKey(spec.getClass()) || !passesClassFilters(spec, classFilters)) {
+                continue;
+            }
+            if (selectAll || matchesModule(spec, moduleSelectors)) {
+                wholeSpecs.putIfAbsent(spec.getClass(), spec);
+            } else if (nodeSelectors) {
+                nodeSpecs.putIfAbsent(spec.getClass(), spec);
+            }
         }
 
         Map<String, String> overrides = extractParameters(request.getConfigurationParameters());
         Predicate<Node> selectorPredicate = buildSelectorPredicate(request, uniqueId);
-        Container plan;
-        List<ExecutableSpecification> explicitSpecs;
-        if (broadSelector || (explicitNodeSelector && selectedSpecs.isEmpty())) {
-            if (ServiceLoader.load(ExecutableSpecification.class, loader).findFirst().isEmpty()) {
-                return new EngineDescriptor(uniqueId, "PickleFlow");
-            }
-            plan = PickleFlowRuntime.discoverPlan(loader, overrides, selectorPredicate);
-            explicitSpecs = null;
-        } else {
-            plan = PickleFlowRuntime.discoverPlan(loader, overrides, selectorPredicate, selectedSpecs);
-            explicitSpecs = List.copyOf(selectedSpecs);
+        Predicate<Node> packageNamePredicate = node -> matchesPackageNameFilters(node, packageFilters);
+        List<Container> plans = new ArrayList<>();
+        if (!wholeSpecs.isEmpty()) {
+            plans.add(PickleFlowRuntime.discoverPlan(loader, overrides, packageNamePredicate, wholeSpecs.values()));
         }
+        if (!nodeSpecs.isEmpty()) {
+            plans.add(PickleFlowRuntime.discoverPlan(loader, overrides,
+                    packageNamePredicate.and(selectorPredicate), nodeSpecs.values()));
+        }
+        if (plans.isEmpty()) {
+            return new EngineDescriptor(uniqueId, "PickleFlow");
+        }
+        Container plan = mergePlans(plans);
+        if (plan.children().isEmpty()) {
+            return new EngineDescriptor(uniqueId, "PickleFlow");
+        }
+        List<ExecutableSpecification> explicitSpecs = selectedSpecs.isEmpty()
+                ? null : executionSpecs(wholeSpecs, nodeSpecs);
         return toEngineDescriptor(uniqueId, plan, loader, overrides, explicitSpecs);
+    }
+
+    private static List<ExecutableSpecification> executionSpecs(
+            Map<Class<?>, ExecutableSpecification> wholeSpecs,
+            Map<Class<?>, ExecutableSpecification> nodeSpecs) {
+        Map<Class<?>, ExecutableSpecification> all = new LinkedHashMap<>(wholeSpecs);
+        all.putAll(nodeSpecs);
+        return List.copyOf(all.values());
     }
 
     static TestDescriptor discover(UniqueId uniqueId, Launcher launcher, DelegatingListener delegatingListener) {
@@ -408,29 +455,62 @@ public final class PickleFlowTestEngine implements TestEngine {
         return overrides;
     }
 
-    private static boolean hasBroadSelector(EngineDiscoveryRequest request, UniqueId engineId) {
+    private static boolean isBroadSelectorRequest(EngineDiscoveryRequest request, UniqueId engineId) {
         if (request.getSelectorsByType(DiscoverySelector.class).isEmpty()) {
             return true;
         }
-        if (!request.getSelectorsByType(ClasspathRootSelector.class).isEmpty()
-                || !request.getSelectorsByType(PackageSelector.class).isEmpty()
-                || !request.getSelectorsByType(DirectorySelector.class).isEmpty()
-                || !request.getSelectorsByType(ModuleSelector.class).isEmpty()) {
+        if (!request.getSelectorsByType(ClasspathRootSelector.class).isEmpty()) {
             return true;
         }
         return request.getSelectorsByType(UniqueIdSelector.class).stream()
                 .anyMatch(selector -> selector.getUniqueId().equals(engineId));
     }
 
-    private static boolean hasExplicitNodeSelector(EngineDiscoveryRequest request, UniqueId engineId) {
+    private static boolean hasNodeSelector(EngineDiscoveryRequest request, UniqueId engineId) {
         if (!request.getSelectorsByType(FileSelector.class).isEmpty()
                 || !request.getSelectorsByType(UriSelector.class).isEmpty()
-                || !request.getSelectorsByType(ClasspathResourceSelector.class).isEmpty()) {
+                || !request.getSelectorsByType(ClasspathResourceSelector.class).isEmpty()
+                || !request.getSelectorsByType(PackageSelector.class).isEmpty()
+                || !request.getSelectorsByType(DirectorySelector.class).isEmpty()) {
             return true;
         }
         return request.getSelectorsByType(UniqueIdSelector.class).stream()
                 .map(UniqueIdSelector::getUniqueId)
                 .anyMatch(id -> !id.equals(engineId) && id.getEngineId().map(ENGINE_ID::equals).orElse(false));
+    }
+
+    private static List<ExecutableSpecification> serviceLoaderSpecifications(ClassLoader loader) {
+        List<ExecutableSpecification> specs = new ArrayList<>();
+        for (ExecutableSpecification spec : ServiceLoader.load(ExecutableSpecification.class, loader)) {
+            specs.add(spec);
+        }
+        return specs;
+    }
+
+    private static boolean passesClassFilters(ExecutableSpecification spec, List<ClassNameFilter> filters) {
+        String className = spec.getClass().getName();
+        for (ClassNameFilter filter : filters) {
+            if (!filter.apply(className).included()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesModule(ExecutableSpecification spec, List<ModuleSelector> selectors) {
+        if (selectors.isEmpty()) {
+            return false;
+        }
+        Module module = spec.getClass().getModule();
+        if (!module.isNamed()) {
+            return false;
+        }
+        for (ModuleSelector selector : selectors) {
+            if (module.getName().equals(selector.getModuleName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<ExecutableSpecification> collectSpecificationClasses(EngineDiscoveryRequest request) {
@@ -462,19 +542,24 @@ public final class PickleFlowTestEngine implements TestEngine {
         List<FileSelector> fileSelectors = request.getSelectorsByType(FileSelector.class);
         List<UriSelector> uriSelectors = request.getSelectorsByType(UriSelector.class);
         List<ClasspathResourceSelector> resourceSelectors = request.getSelectorsByType(ClasspathResourceSelector.class);
+        List<PackageSelector> packageSelectors = request.getSelectorsByType(PackageSelector.class);
+        List<DirectorySelector> directorySelectors = request.getSelectorsByType(DirectorySelector.class);
         List<UniqueIdSelector> uniqueIdSelectors = request.getSelectorsByType(UniqueIdSelector.class).stream()
                 .filter(selector -> !selector.getUniqueId().equals(engineId)
                         && selector.getUniqueId().getEngineId().map(ENGINE_ID::equals).orElse(false))
                 .toList();
 
         if (fileSelectors.isEmpty() && uriSelectors.isEmpty()
-                && resourceSelectors.isEmpty() && uniqueIdSelectors.isEmpty()) {
+                && resourceSelectors.isEmpty() && packageSelectors.isEmpty()
+                && directorySelectors.isEmpty() && uniqueIdSelectors.isEmpty()) {
             return node -> true;
         }
 
         return node -> matchesFile(node, fileSelectors)
                 || matchesUri(node, uriSelectors)
                 || matchesResource(node, resourceSelectors)
+                || matchesPackage(node, packageSelectors)
+                || matchesDirectory(node, directorySelectors)
                 || matchesUniqueId(node, uniqueIdSelectors);
     }
 
@@ -528,6 +613,75 @@ public final class PickleFlowTestEngine implements TestEngine {
             }
         }
         return false;
+    }
+
+    private static boolean matchesPackage(Node node, List<PackageSelector> selectors) {
+        if (selectors.isEmpty()) {
+            return false;
+        }
+        String featurePackage = FeaturePaths.packageOf(featurePath(node));
+        for (PackageSelector selector : selectors) {
+            String wanted = selector.getPackageName();
+            if (wanted.isEmpty() || featurePackage.equals(wanted) || featurePackage.startsWith(wanted + ".")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesDirectory(Node node, List<DirectorySelector> selectors) {
+        URI uri = node.descriptor().uri();
+        if (uri == null || !"file".equalsIgnoreCase(uri.getScheme())) {
+            return false;
+        }
+        Path nodePath = Path.of(uri).normalize().toAbsolutePath();
+        for (DirectorySelector selector : selectors) {
+            Path directory = selector.getPath().normalize().toAbsolutePath();
+            if (nodePath.startsWith(directory) || isRealPathUnder(nodePath, directory)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isRealPathUnder(Path file, Path directory) {
+        try {
+            return Files.exists(file) && Files.exists(directory)
+                    && file.toRealPath().startsWith(directory.toRealPath());
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean matchesPackageNameFilters(Node node, List<PackageNameFilter> filters) {
+        if (filters.isEmpty()) {
+            return true;
+        }
+        String featurePackage = FeaturePaths.packageOf(featurePath(node));
+        for (PackageNameFilter filter : filters) {
+            if (!filter.apply(featurePackage).included()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The feature file path a node id begins with, without its line, scenario and duplicate suffix. */
+    private static String featurePath(Node node) {
+        return ID_SUFFIX.matcher(node.descriptor().id()).replaceFirst("");
+    }
+
+    private static Container mergePlans(List<Container> plans) {
+        Container first = plans.get(0);
+        if (plans.size() == 1) {
+            return first;
+        }
+        List<Node> children = new ArrayList<>();
+        for (Container plan : plans) {
+            children.addAll(plan.children());
+        }
+        return new Container(first.descriptor(), first.parallelism(), first.onChildFailure(), first.policies(),
+                first.arounds(), first.constraints(), children);
     }
 
     private static boolean matchesUniqueId(Node node, List<UniqueIdSelector> selectors) {
