@@ -77,7 +77,7 @@ public final class DocStrings {
             if (language.isEmpty()) {
                 continue;
             }
-            int opening = step.line() + 1;
+            int opening = docString.line() > 0 ? docString.line() : step.line() + 1;
             for (DocStringProblem problem : language.get().validate(docString.content())) {
                 int line = problem.line() > 0 ? opening + problem.line() : opening;
                 violations.add(new DocStringViolation(source, line, type, problem.message()));

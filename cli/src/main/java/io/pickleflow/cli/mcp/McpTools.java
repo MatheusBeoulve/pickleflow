@@ -473,6 +473,9 @@ final class McpTools {
         if (write && input.path() == null) {
             throw new IllegalArgumentException("write=true requires 'path'");
         }
+        if (write && input.path() != null && !input.path().getFileName().toString().endsWith(".feature")) {
+            throw new IllegalArgumentException("write=true only accepts a .feature file: " + input.path());
+        }
         SyntaxTree tree = snapshot.language().parse(input.text());
         String formatted = snapshot.language().format(tree);
         boolean changed = !formatted.equals(input.text());

@@ -163,7 +163,8 @@ class CucumberProcessorTest {
 
                             @Before(value = "@smoke and not @wip", order = 1)
                             public void beforeFirst(Scenario scenario) {
-                                LOG.add("before1:" + scenario.getName() + ":" + scenario.getSourceTagNames());
+                                LOG.add("before1:" + scenario.getName() + ":" + scenario.getSourceTagNames()
+                                        + ":" + scenario.getStatus());
                             }
 
                             @Before(value = "@smoke and not @wip", order = 2)
@@ -205,13 +206,13 @@ class CucumberProcessorTest {
         List<String> log = (List<String>) hookDefs.getField("LOG").get(null);
         assertThat(log).containsExactly(
                 "beforeAll",
-                "before1:Passing smoke:[@smoke]",
+                "before1:Passing smoke:[@smoke]:UNDEFINED",
                 "before2",
                 "step:ok",
                 "after2",
                 "after1:Passing smoke:failed=false:status=PASSED",
                 "step:wip",
-                "before1:Failing smoke:[@smoke, @boom]",
+                "before1:Failing smoke:[@smoke, @boom]:UNDEFINED",
                 "before2",
                 "step:fail",
                 "after2",
@@ -934,6 +935,44 @@ class CucumberProcessorTest {
         assertThat(compilation.success()).isTrue();
         List<Event> events = new ArrayList<>();
         Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+    }
+
+    @Test
+    void cucumberGlueInADependencyModuleAppliesWithoutAPickleFlowGlueAnnotation() throws Exception {
+        CucumberCompilation library = new CucumberCompilation(temp.resolve("library"))
+                .source("library.SharedSteps", """
+                        package library;
+
+                        import io.cucumber.java.en.Given;
+
+                        public class SharedSteps {
+                            public static boolean ran;
+
+                            @Given("a shared step")
+                            public void shared() {
+                                ran = true;
+                            }
+                        }
+                        """)
+                .compile();
+        assertThat(library.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(library.success()).isTrue();
+
+        CucumberCompilation application = new CucumberCompilation(temp.resolve("app"))
+                .dependsOn(library)
+                .source("app.Nothing", "package app; class Nothing {}")
+                .feature("features/shared.feature", """
+                        Feature: Shared
+                          Scenario: Uses library glue
+                            Given a shared step
+                        """)
+                .compile();
+
+        assertThat(application.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(application.success()).isTrue();
+        List<Event> events = new ArrayList<>();
+        Result result = application.run(events);
         assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
     }
 }

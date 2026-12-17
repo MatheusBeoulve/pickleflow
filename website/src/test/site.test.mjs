@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { renderMarkdown } from "../markdown.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const websiteRoot = path.resolve(__dirname, "../..");
@@ -13,6 +14,13 @@ const generatedReadmePath = path.resolve(
   process.env.PICKLEFLOW_GENERATED_README || path.join(websiteRoot, "build/generated/README.md")
 );
 const rootReadmePath = path.join(repoRoot, "README.md");
+
+test("markdown link hrefs escape ampersands exactly once", () => {
+  const { html } = renderMarkdown("[search](https://example.com/search?a=1&b=2)");
+
+  assert.match(html, /href="https:\/\/example\.com\/search\?a=1&amp;b=2"/);
+  assert.ok(!html.includes("&amp;amp;"), "href ampersands must not be double escaped");
+});
 
 test("static bundle contains all expected site, asset, and wasm files", () => {
   const expectedFiles = [

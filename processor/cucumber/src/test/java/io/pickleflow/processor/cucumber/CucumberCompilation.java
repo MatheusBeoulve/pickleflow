@@ -46,6 +46,7 @@ final class CucumberCompilation {
     private final Map<String, String> sources = new LinkedHashMap<>();
     private final Map<String, String> features = new LinkedHashMap<>();
     private final Path classes;
+    private final List<Path> extraClasspath = new ArrayList<>();
     private final List<Diagnostic<? extends JavaFileObject>> diagnostics = new ArrayList<>();
     private @Nullable ClassLoader cachedLoader;
     private boolean success;
@@ -62,6 +63,11 @@ final class CucumberCompilation {
 
     CucumberCompilation feature(String path, String text) {
         features.put(path, text);
+        return this;
+    }
+
+    CucumberCompilation dependsOn(CucumberCompilation dependency) {
+        extraClasspath.add(dependency.classes);
         return this;
     }
 
@@ -101,12 +107,16 @@ final class CucumberCompilation {
         }
     }
 
-    private static String classpath() {
+    private String classpath() {
         String modulePath = System.getProperty("jdk.module.path");
+        StringBuilder classpath = new StringBuilder(System.getProperty("java.class.path"));
         if (modulePath != null && !modulePath.isBlank()) {
-            return System.getProperty("java.class.path") + File.pathSeparator + modulePath;
+            classpath.append(File.pathSeparator).append(modulePath);
         }
-        return System.getProperty("java.class.path");
+        for (Path dependency : extraClasspath) {
+            classpath.append(File.pathSeparator).append(dependency);
+        }
+        return classpath.toString();
     }
 
     boolean success() {
@@ -123,7 +133,12 @@ final class CucumberCompilation {
     ClassLoader loader() {
         if (cachedLoader == null) {
             try {
-                cachedLoader = new URLClassLoader(new URL[] {classes.toUri().toURL()},
+                List<URL> urls = new ArrayList<>();
+                urls.add(classes.toUri().toURL());
+                for (Path dependency : extraClasspath) {
+                    urls.add(dependency.toUri().toURL());
+                }
+                cachedLoader = new URLClassLoader(urls.toArray(URL[]::new),
                         CucumberCompilation.class.getClassLoader());
             } catch (MalformedURLException e) {
                 throw new IllegalStateException(e);

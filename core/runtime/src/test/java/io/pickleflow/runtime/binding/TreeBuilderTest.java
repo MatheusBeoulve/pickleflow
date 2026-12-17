@@ -306,7 +306,7 @@ class TreeBuilderTest {
         ((Leaf) s1.children().get(2)).action().run(lifetime);
         ((Leaf) s1.children().get(3)).action().run(lifetime);
         assertThat(receivedBlocks.get(0)).isEqualTo(DataTable.of(List.of(List.of("env"), List.of("prod"))));
-        assertThat(receivedBlocks.get(1)).isEqualTo(new DocString("JSON", "{\"env\":\"prod\"}", "\"\"\""));
+        assertThat(receivedBlocks.get(1)).isEqualTo(new DocString("JSON", "{\"env\":\"prod\"}", "\"\"\"", 10));
         assertThatThrownBy(() -> ((Leaf) s1.children().get(1)).action().run(lifetime))
                 .isInstanceOf(PendingException.class);
 

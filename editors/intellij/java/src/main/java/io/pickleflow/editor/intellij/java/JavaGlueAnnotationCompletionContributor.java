@@ -34,7 +34,8 @@ public final class JavaGlueAnnotationCompletionContributor extends CompletionCon
         int caret = parameters.getOffset();
         int literalStart = literal.getTextRange().getStartOffset();
         String literalText = literal.getText();
-        int relCaret = Math.max(0, caret - literalStart - 1);
+        int relCaret = JavaAnnotationStrings.valueOffsetInLiteral(literalText,
+                Math.max(0, caret - literalStart));
         String dummy = CompletionUtilCore.DUMMY_IDENTIFIER_TRIMMED;
 
         if (target instanceof JavaAnnotationStrings.StepPatternTarget stepTarget) {

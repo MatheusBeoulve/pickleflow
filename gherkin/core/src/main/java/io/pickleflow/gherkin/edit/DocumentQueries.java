@@ -164,7 +164,8 @@ final class DocumentQueries {
             SyntaxNode table = node.node(NodeKind.DATA_TABLE);
             if (docString != null) {
                 DocStringInjection injection = DocStringInjection.of(tree, docString, DocStringLanguages.none());
-                step.docString(new DocString(injection.contentType(), injection.content(), injection.fence()));
+                step.docString(new DocString(injection.contentType(), injection.content(), injection.fence(),
+                        injection.line()));
             } else if (table != null) {
                 List<List<String>> rows = new ArrayList<>();
                 for (SyntaxNode row : table.nodes(NodeKind.ROW)) {

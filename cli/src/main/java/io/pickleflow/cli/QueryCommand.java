@@ -149,6 +149,6 @@ public final class QueryCommand implements Callable<Integer> {
             }
             out.println(JsonCodec.toJson(payload));
         }
-        return CommandLine.ExitCode.OK;
+        return parseErrors.isEmpty() ? CommandLine.ExitCode.OK : CommandLine.ExitCode.SOFTWARE;
     }
 }

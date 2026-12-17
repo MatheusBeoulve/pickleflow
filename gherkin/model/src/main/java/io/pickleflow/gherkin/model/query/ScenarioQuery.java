@@ -168,21 +168,21 @@ public final class ScenarioQuery {
     // ── Structure and text filters ──────────────────────────────────────────
 
     /**
-     * The scenario is an outline (has {@code Examples}).
+     * The scenario is an outline (has {@code Examples}) or an expanded row of one.
      *
      * @return a new query that also keeps only such scenarios
      */
     public ScenarioQuery outlines() {
-        return addScenario(Scenario::isOutline);
+        return addScenario(scenario -> scenario.isOutline() || scenario.origin() != null);
     }
 
     /**
-     * The scenario is not an outline.
+     * The scenario is not an outline and is not an expanded outline row.
      *
      * @return a new query that also keeps only such scenarios
      */
     public ScenarioQuery regular() {
-        return addScenario(scenario -> !scenario.isOutline());
+        return addScenario(scenario -> !scenario.isOutline() && scenario.origin() == null);
     }
 
     /**

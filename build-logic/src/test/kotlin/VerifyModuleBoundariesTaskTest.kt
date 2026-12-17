@@ -59,11 +59,7 @@ class VerifyModuleBoundariesTaskTest {
         val moduleInfo = tempDir.resolve("module-info.java")
         Files.writeString(
             moduleInfo,
-            """
-            module io.pickleflow.bad.api {
-                provides io.pickleflow.Foo with io.pickleflow.Bar;
-            }
-            """.trimIndent()
+            "module io.pickleflow.bad.api { provides io.pickleflow.Foo with io.pickleflow.Bar; }"
         )
         val serviceFile = tempDir.resolve("META-INF/services/io.pickleflow.Foo")
         Files.createDirectories(serviceFile.parent)

@@ -282,7 +282,7 @@ function wrapDocument(wasmDoc) {
         const ruleIndex = match.rule === null ? -1 : match.rule;
         current = invokeEdit(fn, wrapScenarioEdit(current, match.feature, ruleIndex, match.scenario));
       }
-      return current === wasmDoc ? this : wrapDocument(current);
+      return wrapDocument(current);
     }
   }, wasmDoc);
 }

@@ -49,6 +49,9 @@ jobs:
         with:
           gradle-home-cache-strict-match: true
 
+      - name: Run build-logic tests
+        run: ./gradlew -p build-logic test --no-daemon --console=plain --stacktrace
+
       - name: Run Gradle check
         run: >
           ./gradlew check

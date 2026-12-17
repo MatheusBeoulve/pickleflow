@@ -11,6 +11,7 @@ The `pickleflow-processor-cucumber` module bridges `io.cucumber.java` annotation
 ## What works out of the box
 
 * **Step definitions**: `@Given`, `@When`, `@Then`, `@And`, `@But`, and localized annotations marked with `@StepDefinitionAnnotation` / `@StepDefinitionAnnotations`.
+  Glue compiled in a dependency module is picked up without a PickleFlow `@Glue` annotation.
 * **Lifecycle hooks**: `@Before`, `@After`, `@BeforeAll`, and `@AfterAll` (including tag filter expressions and order).
 * **Converters & transformers**: `@ParameterType`, `@DataTableType`, `@DocStringType`, `@DefaultParameterTransformer`, `@DefaultDataTableEntryTransformer`, `@DefaultDataTableCellTransformer`, and `@Transpose`.
 * **Cucumber types**: `io.cucumber.java.Scenario`, `io.cucumber.datatable.DataTable`, and `io.cucumber.docstring.DocString` step/hook parameters.
@@ -192,11 +193,8 @@ Once your suite passes on PickleFlow, you can adopt Extended Gherkin features on
   use entry/row converters or a default cell transformer. A `@DataTableType` method may take Cucumber's `DataTable`, a
   `Map<String, String>` entry, a `List<String>` row, or a `String` cell. The built-in `List<Map<String, String>>`,
   `List<List<String>>`, `List<String>` and `Map<String, String>` step arguments are converted directly.
-* **Regular-expression capture typing**: regex captures convert to `String` and the built-in scalar types, or through a
-  default parameter transformer. `@ParameterType` lookup for regex groups is not implemented; use a placeholder
-  expression such as `{color}` or a `@DefaultParameterTransformer`.
-* **Glue in a dependency module** needs PickleFlow's library visibility opt-in (for example
-  `@Glue(visibility = Glue.Visibility.LIBRARY)`); plain Cucumber annotations in another compilation unit are not picked
-  up automatically.
-* `io.cucumber.java.Scenario` hooks expose status derived from the hook invocation; scenario attachments and `log(...)`
-  are currently not forwarded to PickleFlow's reporters.
+* **Regular-expression capture typing**: regex captures convert through a `@ParameterType` whose regexp equals the
+  capture group, or through a default parameter transformer.
+* `io.cucumber.java.Scenario` hooks expose the scenario status (`getStatus()`, `isFailed()`): `@Before` sees
+  `UNDEFINED`, and `@After` sees the real outcome. Scenario attachments and `log(...)` are currently not forwarded to
+  PickleFlow's reporters.

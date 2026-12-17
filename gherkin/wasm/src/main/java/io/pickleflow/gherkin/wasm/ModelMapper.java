@@ -141,6 +141,7 @@ final class ModelMapper {
                 doc.put("contentType", docString.contentType());
                 doc.put("content", docString.content());
                 doc.put("delimiter", docString.delimiter());
+                doc.put("line", docString.line());
                 item.put("docString", doc);
             } else {
                 item.put("docString", null);
@@ -281,9 +282,9 @@ final class ModelMapper {
             String contentType = Plain.getString(doc, "contentType");
             String content = Plain.requireString(doc, "content");
             String delimiter = Plain.getString(doc, "delimiter");
-            docString = delimiter != null
-                    ? new DocString(contentType, content, delimiter)
-                    : new DocString(contentType, content);
+            Integer line = Plain.getInt(doc, "line");
+            docString = new DocString(contentType, content,
+                    delimiter != null ? delimiter : DocString.QUOTES, line != null ? line : 0);
         }
         return StepNode.builder()
                 .keyword(keyword)

@@ -9,8 +9,10 @@ import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
+import io.pickleflow.gherkin.syntax.SyntaxToken;
 import io.pickleflow.gherkin.syntax.TableEdits;
 import io.pickleflow.gherkin.syntax.TextEdit;
+import io.pickleflow.gherkin.syntax.TokenKind;
 import io.pickleflow.gherkin.syntax.tag.TagContext;
 import org.jetbrains.annotations.NotNull;
 
@@ -59,7 +61,7 @@ public final class ExtendedGherkinTypedHandler extends TypedHandlerDelegate {
             return Result.CONTINUE;
         }
         if (c == '"') {
-            handleQuote(editor);
+            handleQuote(project, editor);
             return Result.CONTINUE;
         }
         if (c == '|') {
@@ -69,7 +71,7 @@ public final class ExtendedGherkinTypedHandler extends TypedHandlerDelegate {
         return Result.CONTINUE;
     }
 
-    private static void handleQuote(Editor editor) {
+    private static void handleQuote(Project project, Editor editor) {
         Document document = editor.getDocument();
         int caret = editor.getCaretModel().getOffset();
         CharSequence chars = document.getCharsSequence();
@@ -83,6 +85,16 @@ public final class ExtendedGherkinTypedHandler extends TypedHandlerDelegate {
         int lineEnd = document.getLineEndOffset(line);
         String afterCaret = chars.subSequence(caret, lineEnd).toString();
         if (!afterCaret.isBlank() && !isOnlyQuotesAndSpaces(afterCaret)) {
+            return;
+        }
+        SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(document.getCharsSequence(), project);
+        int fencesBefore = 0;
+        for (SyntaxToken token : tree.root().tokens()) {
+            if (token.kind() == TokenKind.DOCSTRING_FENCE && token.end() <= lineStart) {
+                fencesBefore++;
+            }
+        }
+        if ((fencesBefore & 1) == 1) {
             return;
         }
         String indent = prefix.substring(0, prefix.length() - 3);

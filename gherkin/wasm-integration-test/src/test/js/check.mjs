@@ -76,6 +76,9 @@ export function check(runtime, vocabularyData, featureText) {
   expect(throwsTypeError(() => doc.editFeature(f => f.editScenario(0, s => s.removeStep(NaN)))),
       "removeStep(NaN) is refused rather than remove the first step");
   expect(doc.text() === table, "the refused edits leave the document as it was");
+  const detachedEditScenarios = doc.editScenarios;
+  expect(detachedEditScenarios.call(undefined, "zzzzzz", scenario => scenario).text() === table,
+      "a detached editScenarios call with no matches still returns a document wrapper");
   expect(throwsTypeError(() => plain.diagnostics(42)) && throwsTypeError(() => plain.complete(table, 2 ** 32)),
       "a number for text, or an offset out of int range, is a TypeError");
   passed.push("refuses indices and texts that are none");

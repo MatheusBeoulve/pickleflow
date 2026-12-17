@@ -25,6 +25,14 @@ tasks.jar {
     }
 }
 
+tasks.processResources {
+    val version = project.version.toString()
+    inputs.property("pickleflowVersion", version)
+    filesMatching("io/pickleflow/cli/pickleflow-version.properties") {
+        expand("version" to version)
+    }
+}
+
 tasks.test {
     modularity.inferModulePath.set(false)
 }

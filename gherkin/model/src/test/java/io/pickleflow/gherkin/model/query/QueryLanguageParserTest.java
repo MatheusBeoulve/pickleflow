@@ -50,6 +50,10 @@ class QueryLanguageParserTest {
         assertThat(QueryLanguageParser.parse("feature:and")).isEqualTo(new FeatureQueryExpression(NamePattern.of("and")));
         assertThat(QueryLanguageParser.parse("@Gate(not = ie)"))
                 .isEqualTo(TagQueryExpression.attribute("Gate", "not", TagOperator.EQUALS, "ie"));
+        assertThat(QueryLanguageParser.parse("@Mode(mode = AND)"))
+                .isEqualTo(TagQueryExpression.attribute("Mode", "mode", TagOperator.EQUALS, "AND"));
+        assertThat(QueryLanguageParser.parse("@Mode = NOT"))
+                .isEqualTo(TagQueryExpression.value("Mode", TagOperator.EQUALS, "NOT"));
         assertThat(QueryLanguageParser.parse("@Audit(by.role = admin)"))
                 .isEqualTo(TagQueryExpression.attribute("Audit", "by.role", TagOperator.EQUALS, "admin"));
         assertThat(QueryLanguageParser.parse("@Owners({ name = Julia })"))

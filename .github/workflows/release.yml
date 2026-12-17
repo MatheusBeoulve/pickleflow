@@ -131,7 +131,7 @@ jobs:
             -x :pickleflow-intellij-java:check \
             --max-workers=2 --no-daemon --console=plain --stacktrace
 
-      - name: Run IntelliJ checks and Plugin Verifier
+      - name: Run IntelliJ checks, integration tests, and Plugin Verifier
         env:
           RELEASE_VERSION: ${{ needs.validate.outputs.version }}
         run: |
@@ -139,6 +139,8 @@ jobs:
           ./gradlew \
             :pickleflow-intellij-gherkin:check \
             :pickleflow-intellij-java:check \
+            :pickleflow-intellij-gherkin:integrationTest \
+            :pickleflow-intellij-java:integrationTest \
             :pickleflow-intellij-gherkin:verifyPlugin \
             :pickleflow-intellij-java:verifyPlugin \
             -Pversion="${RELEASE_VERSION}" \

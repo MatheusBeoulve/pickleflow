@@ -6,6 +6,7 @@ import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
+import picocli.CommandLine;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -54,6 +55,17 @@ class PickleFlowCliTest {
         int exit = PickleFlowCli.execute(new PrintWriter(out, true), new PrintWriter(err, true), "--unknown-flag");
         assertThat(exit).isEqualTo(2);
         assertThat(err.toString()).contains("Unknown option");
+    }
+
+    @Test
+    void reportsTheBuildVersion() {
+        StringWriter out = new StringWriter();
+        StringWriter err = new StringWriter();
+
+        int exit = PickleFlowCli.execute(new PrintWriter(out, true), new PrintWriter(err, true), "--version");
+
+        assertThat(exit).isZero();
+        assertThat(out.toString()).contains(PickleFlowVersion.current());
     }
 
     @Test
@@ -156,5 +168,26 @@ class PickleFlowCliTest {
                 "-C", workspace.toString(), "vocabulary", "refresh");
         assertThat(refreshExit).isZero();
         assertThat(refreshOut.toString()).contains("echo: exit 0");
+    }
+
+    @Test
+    void queryReturnsSoftwareExitWhenAFeatureCannotBeParsed() throws Exception {
+        Files.writeString(workspace.resolve("broken.feature"), """
+                Feature: Broken
+                  Scenario: Bad row
+                    Given a
+                      | a | b |
+                      | c |
+                """, StandardCharsets.UTF_8);
+
+        StringWriter out = new StringWriter();
+        StringWriter err = new StringWriter();
+        int exit = PickleFlowCli.execute(
+                new PrintWriter(out, true),
+                new PrintWriter(err, true),
+                "-C", workspace.toString(), "query", "--format=json", "@Smoke");
+
+        assertThat(exit).isEqualTo(CommandLine.ExitCode.SOFTWARE);
+        assertThat(out.toString()).contains("parseErrors");
     }
 }

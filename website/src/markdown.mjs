@@ -39,7 +39,7 @@ function renderInline(text) {
     const safeHref = href.startsWith("javascript:") ? "#" : href;
     const isExternal = /^https?:\/\//i.test(safeHref);
     const attrs = isExternal ? ` target="_blank" rel="noopener noreferrer"` : "";
-    return `<a href="${escapeHtml(safeHref)}"${attrs}>${label}</a>`;
+    return `<a href="${safeHref}"${attrs}>${label}</a>`;
   });
 
   // Strong & emphasis

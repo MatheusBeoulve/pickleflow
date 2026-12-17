@@ -164,4 +164,26 @@ class DocStringsTest {
                 tuple(6, "oops on line 1"),
                 tuple(11, "not a JSON object"));
     }
+
+    @Test
+    void reportsTheActualOpeningFenceLineWhenTriviaSeparatesItFromTheStep() {
+        String text = """
+                Feature: F
+                  Scenario: S
+                    Given payload:
+
+                    # comment
+
+                    \"\"\"json
+                    {"oops": 1}
+                    \"\"\"
+                """;
+        Feature feature = DefaultGherkin.standard().parse(text, null).get(0);
+
+        List<DocStringViolation> violations = DocStrings.validate(List.of(feature),
+                DocStringLanguages.of(new Json()));
+
+        assertThat(violations).extracting(DocStringViolation::line, DocStringViolation::message)
+                .containsExactly(tuple(8, "oops on line 1"));
+    }
 }

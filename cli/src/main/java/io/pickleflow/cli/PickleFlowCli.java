@@ -22,7 +22,6 @@ import java.util.concurrent.Callable;
 @Command(
         name = "pickleflow",
         mixinStandardHelpOptions = true,
-        version = "0.1.0",
         description = "PickleFlow platform CLI for Extended Gherkin, vocabularies, and AI tooling.",
         subcommands = {
                 McpCommand.class,
@@ -94,8 +93,10 @@ public final class PickleFlowCli implements Callable<Integer> {
     }
 
     private static CommandLine newCommandLine() {
-        return new CommandLine(new PickleFlowCli())
+        CommandLine commandLine = new CommandLine(new PickleFlowCli())
                 .setCaseInsensitiveEnumValuesAllowed(true);
+        commandLine.getCommandSpec().version(PickleFlowVersion.current());
+        return commandLine;
     }
 
     @Override

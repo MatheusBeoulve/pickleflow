@@ -7,6 +7,7 @@ import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
 import io.modelcontextprotocol.spec.McpSchema;
+import io.pickleflow.cli.PickleFlowVersion;
 import io.pickleflow.cli.workspace.JsonCodec;
 import io.pickleflow.cli.workspace.WorkspaceIndex;
 import org.jspecify.annotations.Nullable;
@@ -29,7 +30,7 @@ public final class PickleFlowMcpServer {
     public static final String VOCABULARY_URI = McpContent.VOCABULARY_URI;
 
     private static final String SERVER_NAME = "pickleflow";
-    private static final String SERVER_VERSION = "0.1.0";
+    private static final String SERVER_VERSION = PickleFlowVersion.current();
 
     private PickleFlowMcpServer() {}
 

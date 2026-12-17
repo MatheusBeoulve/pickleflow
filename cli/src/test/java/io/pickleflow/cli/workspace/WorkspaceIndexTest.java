@@ -246,4 +246,15 @@ class WorkspaceIndexTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("timed out");
     }
+
+    @Test
+    void explicitFeaturePathsMustBeFeatureFiles() throws Exception {
+        Files.writeString(workspace.resolve("notes.txt"), "Feature: Not a feature file\n",
+                StandardCharsets.UTF_8);
+        WorkspaceIndex index = new WorkspaceIndex(WorkspaceConfig.defaults(workspace));
+
+        assertThatThrownBy(() -> index.discoverFeatureFiles(List.of("notes.txt")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(".feature");
+    }
 }

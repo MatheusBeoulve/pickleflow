@@ -37,15 +37,17 @@ public final class DocStringInjection {
     private final @Nullable DocStringLanguage language;
     private final String content;
     private final int[] offsets;
+    private final int line;
 
     private DocStringInjection(SyntaxNode node, String fence, @Nullable String contentType,
-                               @Nullable DocStringLanguage language, String content, int[] offsets) {
+                               @Nullable DocStringLanguage language, String content, int[] offsets, int line) {
         this.node = node;
         this.fence = fence;
         this.contentType = contentType;
         this.language = language;
         this.content = content;
         this.offsets = offsets;
+        this.line = line;
     }
 
     /**
@@ -67,6 +69,7 @@ public final class DocStringInjection {
             throw new IllegalArgumentException(docString + " is not a DocString");
         }
         SyntaxToken open = fences.get(0);
+        int openingLine = tree.line(open.offset());
         String fence = open.text();
         String escapedFence = "\\" + fence.charAt(0) + "\\" + fence.charAt(1) + "\\" + fence.charAt(2);
         int margin = tree.column(open.offset()) - 1;
@@ -107,7 +110,7 @@ public final class DocStringInjection {
         String contentType = type != null ? type.text() : null;
         DocStringLanguage language = contentType != null ? languages.find(contentType).orElse(null) : null;
         return new DocStringInjection(docString, fence, contentType, language, content.toString(),
-                Arrays.copyOf(offsets, size));
+                Arrays.copyOf(offsets, size), openingLine);
     }
 
     /**
@@ -115,6 +118,11 @@ public final class DocStringInjection {
      */
     public SyntaxNode node() {
         return node;
+    }
+
+    /** @return the 1-based line of the opening delimiter */
+    public int line() {
+        return line;
     }
 
     /**

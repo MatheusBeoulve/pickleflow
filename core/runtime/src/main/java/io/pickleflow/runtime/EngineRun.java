@@ -309,6 +309,7 @@ final class EngineRun {
         private final int index;
         private final AtomicBoolean bodyRan;
         private final AtomicBoolean proceeded = new AtomicBoolean();
+        private volatile @Nullable Status status;
 
         AroundExecution(Node node, Lifetime lifetime, @Nullable Resolver resolver, Hold childrenHold, int attempt,
                         int index, AtomicBoolean bodyRan) {
@@ -342,11 +343,25 @@ final class EngineRun {
         }
 
         @Override
+        public @Nullable Status status() {
+            return status;
+        }
+
+        @Override
         public void proceed() throws Throwable {
             if (!proceeded.compareAndSet(false, true)) {
                 throw new IllegalStateException("an around of '" + node.descriptor().id() + "' proceeded twice");
             }
-            runAround(node, lifetime, resolver, childrenHold, attempt, index + 1, bodyRan);
+            try {
+                runAround(node, lifetime, resolver, childrenHold, attempt, index + 1, bodyRan);
+                status = Status.PASSED;
+            } catch (PendingException e) {
+                status = Status.PENDING;
+                throw e;
+            } catch (Throwable e) {
+                status = Status.FAILED;
+                throw e;
+            }
         }
     }
 

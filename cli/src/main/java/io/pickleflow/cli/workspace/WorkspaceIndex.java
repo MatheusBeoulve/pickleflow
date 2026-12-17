@@ -270,6 +270,9 @@ public final class WorkspaceIndex {
                     throw new IllegalArgumentException("Path does not exist: " + item);
                 }
                 if (Files.isRegularFile(resolved)) {
+                    if (!resolved.getFileName().toString().endsWith(".feature")) {
+                        throw new IllegalArgumentException("Not a .feature file: " + item);
+                    }
                     found.add(resolved);
                 } else {
                     collectFeatureTree(resolved, found, BUILD_IGNORED_FEATURE_DIRS);

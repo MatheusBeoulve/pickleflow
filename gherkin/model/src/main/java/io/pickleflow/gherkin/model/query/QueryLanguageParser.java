@@ -461,7 +461,7 @@ public final class QueryLanguageParser {
 
     private Token parseValue() {
         Token token = peek();
-        if (token == null || (token.type() != Type.WORD && token.type() != Type.STRING)) {
+        if (token == null || (!isWordOrKeyword(token) && token.type() != Type.STRING)) {
             throw error("Expected a value", token == null ? query.length() : token.position());
         }
         index++;

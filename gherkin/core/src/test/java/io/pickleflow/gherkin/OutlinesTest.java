@@ -7,6 +7,7 @@ import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.query.ScenarioQuery;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -60,6 +61,7 @@ class OutlinesTest {
         assertThat(scenarios).extracting(Scenario::name).containsExactly("Discount for member", "Discount for vip");
         Scenario member = scenarios.get(0);
         assertThat(member.isOutline()).isFalse();
+        assertThat(member.keyword()).isEqualTo("Scenario Outline");
         assertThat(member.tags()).extracting(Tag::nameWithoutPrefix).containsExactly("Smoke", "Members");
         assertThat(member.steps().get(0).text()).isEqualTo("a member customer of \"${staging.url}\"");
         assertThat(member.steps().get(1).dataTable().rows()).containsExactly(List.of("item", "price"), List.of("book", "90"));
@@ -75,6 +77,9 @@ class OutlinesTest {
         assertThat(scenarios.get(1).origin().index()).isEqualTo(1);
         assertThat(outline.origin()).isNull();
         assertThat(Outlines.expand(FEATURE.scenarios().get(0))).containsExactly(FEATURE.scenarios().get(0));
+        assertThat(ScenarioQuery.from(List.of(Outlines.expand(FEATURE))).outlines().find())
+                .extracting(Scenario::name)
+                .contains("Discount for member", "Discount for vip");
     }
 
     @Test

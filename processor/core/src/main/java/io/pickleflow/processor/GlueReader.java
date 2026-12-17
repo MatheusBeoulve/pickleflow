@@ -947,7 +947,17 @@ final class GlueReader {
     /** Whether {@code type}'s glue methods are read: source class, same project, or {@code LIBRARY} glue. */
     private boolean visible(TypeElement type) {
         String project = projects.get(type);
-        return project == null || project.equals(thisProject) || annotations.reach(type).visibility().equals("LIBRARY");
+        return project == null || project.equals(thisProject) || annotations.reach(type).visibility().equals("LIBRARY")
+                || declaresContributedGlue(type);
+    }
+
+    private boolean declaresContributedGlue(TypeElement type) {
+        for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
+            if (declaresContributedGlue(method)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

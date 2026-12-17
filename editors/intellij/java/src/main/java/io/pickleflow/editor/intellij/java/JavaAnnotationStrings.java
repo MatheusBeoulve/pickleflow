@@ -7,7 +7,6 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
-import com.intellij.psi.PsiAnnotationMemberValue;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiCodeBlock;
 import com.intellij.psi.PsiConstantEvaluationHelper;
@@ -17,10 +16,10 @@ import com.intellij.psi.PsiNameValuePair;
 import com.intellij.psi.PsiStatement;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.util.PsiTreeUtil;
+import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
-import io.pickleflow.glue.annotation.api.Step;
 import io.pickleflow.glue.annotation.api.Where;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -227,6 +226,38 @@ final class JavaAnnotationStrings {
         return Math.min(src, maxSrc);
     }
 
+    /**
+     * Maps a UTF-16 offset in the Java string literal source text (including its opening quote) back to an offset in
+     * its unescaped value, so completion honours {@code \\n}, {@code \\uXXXX} and other escapes before the caret.
+     */
+    static int valueOffsetInLiteral(@NotNull String literalText, int sourceOffset) {
+        if (!literalText.startsWith("\"")) {
+            return Math.max(0, Math.min(sourceOffset, literalText.length()));
+        }
+        int src = 1;
+        int val = 0;
+        int maxSrc = literalText.endsWith("\"") ? literalText.length() - 1 : literalText.length();
+        while (src < maxSrc && src < sourceOffset) {
+            char c = literalText.charAt(src);
+            if (c == '\\' && src + 1 < maxSrc) {
+                char esc = literalText.charAt(src + 1);
+                if (esc == 'u') {
+                    int u = src + 2;
+                    while (u < maxSrc && literalText.charAt(u) == 'u') {
+                        u++;
+                    }
+                    src = Math.min(maxSrc, u + 4);
+                } else {
+                    src += 2;
+                }
+            } else {
+                src++;
+            }
+            val++;
+        }
+        return val;
+    }
+
     static @NotNull GlobalSearchScope searchScope(@NotNull PsiLiteralExpression literal) {
         Module module = ModuleUtilCore.findModuleForPsiElement(literal);
         return module != null
@@ -235,18 +266,14 @@ final class JavaAnnotationStrings {
     }
 
     private static StepType.PatternKind resolvePatternKind(PsiAnnotation annotation) {
-        PsiAnnotationMemberValue kindVal = annotation.findAttributeValue("patternKind");
-        if (kindVal != null && kindVal.getText().contains("REGEX")) {
-            return StepType.PatternKind.REGEX;
-        }
-        PsiClass annClass = annotation.resolveAnnotationType();
-        if (annClass != null) {
-            PsiAnnotation stepMeta = annClass.getAnnotation(Step.class.getName());
-            if (stepMeta != null) {
-                PsiAnnotationMemberValue metaKind = stepMeta.findAttributeValue("patternKind");
-                if (metaKind != null && metaKind.getText().contains("REGEX")) {
-                    return StepType.PatternKind.REGEX;
-                }
+        Project project = annotation.getProject();
+        PsiConstantEvaluationHelper eval = JavaPsiFacade.getInstance(project).getConstantEvaluationHelper();
+        List<Map<String, Object>> bindings = new ArrayList<>();
+        ComposedAnnotations.collectBindings(new JavaPsiAnnotationModel(eval), annotation,
+                JavaPsiStepReader.STEP, bindings);
+        for (Map<String, Object> binding : bindings) {
+            if (JavaPsiStepReader.parsePatternKind(binding.get("patternKind")) == StepType.PatternKind.REGEX) {
+                return StepType.PatternKind.REGEX;
             }
         }
         return StepType.PatternKind.EXPRESSION;

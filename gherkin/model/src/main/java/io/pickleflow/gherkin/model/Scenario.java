@@ -84,12 +84,13 @@ public record Scenario(
     }
 
     /**
-     * Returns the canonical Gherkin keyword ({@code "Scenario Outline"} or {@code "Scenario"}).
+     * Returns the canonical Gherkin keyword ({@code "Scenario Outline"} or {@code "Scenario"}), including for an
+     * expanded row an outline produced.
      *
      * @return keyword string
      */
     public String keyword() {
-        return isOutline() ? "Scenario Outline" : "Scenario";
+        return isOutline() || origin != null ? "Scenario Outline" : "Scenario";
     }
 
     /**

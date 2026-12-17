@@ -150,7 +150,7 @@ final class GherkinAssembler {
     /** The DocString's content, as {@link DocStringInjection} reads it. */
     private DocString docString(SyntaxNode node) {
         DocStringInjection injection = DocStringInjection.of(tree, node, DocStringLanguages.none());
-        return new DocString(injection.contentType(), injection.content(), injection.fence());
+        return new DocString(injection.contentType(), injection.content(), injection.fence(), injection.line());
     }
 
     private List<String> cells(SyntaxNode row) {
@@ -220,13 +220,17 @@ final class GherkinAssembler {
             }
             Comment comment = new Comment(token.text().substring(1), line(token));
             lastCommentLine = comment.line();
-            int owner = features.size() - 1;
-            for (int i = 0; i < features.size(); i++) {
-                if (comment.line() <= lastLines.get(i)) {
-                    owner = i;
-                    break;
+            int low = 0;
+            int high = features.size() - 1;
+            while (low < high) {
+                int mid = (low + high) >>> 1;
+                if (comment.line() <= lastLines.get(mid)) {
+                    high = mid;
+                } else {
+                    low = mid + 1;
                 }
             }
+            int owner = comment.line() <= lastLines.get(low) ? low : features.size() - 1;
             owned.get(owner).add(comment);
         }
         List<Feature> result = new ArrayList<>();

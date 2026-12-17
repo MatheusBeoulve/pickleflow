@@ -44,6 +44,13 @@ public interface Execution {
     int attempt();
 
     /**
+     * @return how what {@link #proceed()} wrapped most recently ended, or {@code null} before it ran or for a policy
+     */
+    default @Nullable Status status() {
+        return null;
+    }
+
+    /**
      * Runs what the middleware wraps: the next middleware, or the node itself; {@link Node} says how many times a
      * policy and an around may call it.
      *

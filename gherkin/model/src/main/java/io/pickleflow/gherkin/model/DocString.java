@@ -12,9 +12,10 @@ import org.jspecify.annotations.Nullable;
  * @param contentType optional content type hint (e.g. {@code "json"}, {@code "xml"}), or {@code null}
  * @param content     the doc string body content
  * @param delimiter   the marker it is written between: {@link #QUOTES} (the default) or {@link #BACKTICKS}
+ * @param line        1-based line of the opening delimiter in the source, or {@code 0} if unknown
  * @since 0.1.0
  */
-public record DocString(@Nullable String contentType, String content, String delimiter) {
+public record DocString(@Nullable String contentType, String content, String delimiter, int line) {
 
     /** The {@code """} delimiter, the default. */
     public static final String QUOTES = "\"\"\"";
@@ -29,6 +30,7 @@ public record DocString(@Nullable String contentType, String content, String del
     public DocString {
         content = content != null ? content : "";
         delimiter = delimiter != null ? delimiter : QUOTES;
+        line = Math.max(line, 0);
         if (!delimiter.equals(QUOTES) && !delimiter.equals(BACKTICKS)) {
             throw new IllegalArgumentException("A DocString is delimited by " + QUOTES + " or " + BACKTICKS + ", not "
                     + delimiter);
@@ -42,7 +44,18 @@ public record DocString(@Nullable String contentType, String content, String del
      * @param content     the doc string body content
      */
     public DocString(@Nullable String contentType, String content) {
-        this(contentType, content, QUOTES);
+        this(contentType, content, QUOTES, 0);
+    }
+
+    /**
+     * A doc string whose opening delimiter line is unknown.
+     *
+     * @param contentType optional content type hint, or {@code null}
+     * @param content     the doc string body content
+     * @param delimiter   the marker it is written between
+     */
+    public DocString(@Nullable String contentType, String content, String delimiter) {
+        this(contentType, content, delimiter, 0);
     }
 
     /**
@@ -81,7 +94,7 @@ public record DocString(@Nullable String contentType, String content, String del
      * @return a pre-populated builder
      */
     public Builder toBuilder() {
-        return new Builder().contentType(contentType).content(content).delimiter(delimiter);
+        return new Builder().contentType(contentType).content(content).delimiter(delimiter).line(line);
     }
 
     /**
@@ -92,6 +105,7 @@ public record DocString(@Nullable String contentType, String content, String del
         private @Nullable String contentType;
         private String content = "";
         private String delimiter = QUOTES;
+        private int line;
 
         private Builder() {}
 
@@ -122,9 +136,18 @@ public record DocString(@Nullable String contentType, String content, String del
             return this;
         }
 
+        /**
+         * @param line 1-based line of the opening delimiter, or {@code 0} if unknown
+         * @return this builder
+         */
+        public Builder line(int line) {
+            this.line = line;
+            return this;
+        }
+
         /** @return the DocString */
         public DocString build() {
-            return new DocString(contentType, content, delimiter);
+            return new DocString(contentType, content, delimiter, line);
         }
     }
 }

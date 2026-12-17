@@ -707,7 +707,7 @@ public final class TreeBuilder {
                 yield DataTable.of(rows);
             }
             case DocString docString -> new DocString(docString.contentType(), resolver.text(docString.content()),
-                    docString.delimiter());
+                    docString.delimiter(), docString.line());
             default -> block;
         };
     }

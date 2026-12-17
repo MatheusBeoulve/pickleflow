@@ -206,7 +206,7 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
         private val ALLOWED_API_EXTERNAL_DEPS = setOf("org.jspecify:jspecify")
         private val BLOCK_COMMENT = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
         private val LINE_COMMENT = Regex("//[^\\r\\n]*")
-        private val PROVIDES_DIRECTIVE = Regex("(?m)^\\s*provides\\s+")
+        private val PROVIDES_DIRECTIVE = Regex("\\bprovides\\s+")
 
         fun classify(relativeDir: String): Layer {
             val normalized = relativeDir.trim('/')

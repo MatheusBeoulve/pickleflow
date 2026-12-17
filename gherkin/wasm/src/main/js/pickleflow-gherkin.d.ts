@@ -378,6 +378,7 @@ export interface DocString {
   contentType: string | null;
   content: string;
   delimiter: string;
+  line: number;
 }
 
 export interface StepNode {
@@ -471,7 +472,7 @@ export interface StepInput {
   rawKeyword?: string;
   text: string;
   dataTable?: string[][];
-  docString?: { contentType?: string; content: string; delimiter?: "\"\"\"" | "```" };
+  docString?: { contentType?: string; content: string; delimiter?: "\"\"\"" | "```"; line?: number };
 }
 
 export interface ScenarioMatch {

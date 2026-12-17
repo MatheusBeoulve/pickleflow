@@ -400,7 +400,7 @@ public final class CucumberAdapters {
      * @return Cucumber scenario adapter
      */
     public static Scenario beforeScenario(Execution execution) {
-        return newScenario(execution.node().descriptor(), null);
+        return newScenario(execution.node().descriptor(), execution.status(), null);
     }
 
     /**
@@ -411,12 +411,13 @@ public final class CucumberAdapters {
      * @return Cucumber scenario adapter
      */
     public static Scenario afterScenario(Execution execution, @Nullable Throwable failure) {
-        return newScenario(execution.node().descriptor(), failure);
+        return newScenario(execution.node().descriptor(), execution.status(), failure);
     }
 
-    private static Scenario newScenario(Descriptor descriptor, @Nullable Throwable failure) {
+    private static Scenario newScenario(Descriptor descriptor, io.pickleflow.platform.api.@Nullable Status status,
+                                        @Nullable Throwable failure) {
         try {
-            return SCENARIO_CONSTRUCTOR.newInstance(new AdaptedTestCaseState(descriptor, failure));
+            return SCENARIO_CONSTRUCTOR.newInstance(new AdaptedTestCaseState(descriptor, status, failure));
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Cannot instantiate io.cucumber.java.Scenario", e);
         }
@@ -435,10 +436,13 @@ public final class CucumberAdapters {
     private static final class AdaptedTestCaseState implements TestCaseState {
 
         private final Descriptor descriptor;
+        private final io.pickleflow.platform.api.@Nullable Status status;
         private final @Nullable Throwable failure;
 
-        private AdaptedTestCaseState(Descriptor descriptor, @Nullable Throwable failure) {
+        private AdaptedTestCaseState(Descriptor descriptor, io.pickleflow.platform.api.@Nullable Status status,
+                                     @Nullable Throwable failure) {
             this.descriptor = descriptor;
+            this.status = status;
             this.failure = failure;
         }
 
@@ -449,8 +453,16 @@ public final class CucumberAdapters {
 
         @Override
         public Status getStatus() {
+            if (status != null) {
+                return switch (status) {
+                    case PASSED -> Status.PASSED;
+                    case FAILED -> Status.FAILED;
+                    case SKIPPED -> Status.SKIPPED;
+                    case PENDING -> Status.PENDING;
+                };
+            }
             if (failure == null) {
-                return Status.PASSED;
+                return Status.UNDEFINED;
             }
             if (failure instanceof PendingException) {
                 return Status.PENDING;
