@@ -212,4 +212,38 @@ class WorkspaceIndexTest {
                 .hasMessageContaining("escapes workspace root");
         assertThat(index.discoverFeatureFiles((List<String>) null)).isEmpty();
     }
+
+    @Test
+    void boundsCommandRunTimeOutputAndStdin() throws Exception {
+        Assumptions.assumeFalse(System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win"));
+        Files.writeString(workspace.resolve("pickleflow.json"), """
+                {
+                  "runners": {
+                    "limit": "printf '123456789012345678901234567890'",
+                    "slow": "sleep 30",
+                    "stdin": "if read line; then echo got:$line; else echo eof; fi"
+                  },
+                  "commandTimeoutSeconds": 1,
+                  "maxCommandOutputBytes": 20
+                }
+                """, StandardCharsets.UTF_8);
+        WorkspaceConfig config = WorkspaceConfig.load(workspace, null, false, false);
+        assertThat(config.commandTimeoutSeconds()).isEqualTo(1);
+        assertThat(config.maxCommandOutputBytes()).isEqualTo(20);
+        WorkspaceIndex index = new WorkspaceIndex(config);
+
+        WorkspaceIndex.RunnerResult limited = index.runScenarios("limit", null, null);
+        assertThat(limited.exitCode()).isZero();
+        assertThat(limited.output())
+                .startsWith("12345678901234567890")
+                .contains("truncated");
+
+        WorkspaceIndex.RunnerResult pending = index.runScenarios("stdin", null, null);
+        assertThat(pending.exitCode()).isZero();
+        assertThat(pending.output()).contains("eof");
+
+        assertThatThrownBy(() -> index.runScenarios("slow", null, null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("timed out");
+    }
 }

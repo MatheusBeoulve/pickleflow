@@ -268,7 +268,7 @@ public interface GlueSource {
      * @since 0.1.0
      */
     sealed interface DataTableInput permits DataTableInput.PickleFlowTable, DataTableInput.AdaptedTable,
-            DataTableInput.EntryMap, DataTableInput.RowList {
+            DataTableInput.EntryMap, DataTableInput.RowList, DataTableInput.CellList {
 
         /** The converter method takes PickleFlow's {@link io.pickleflow.gherkin.model.DataTable} directly. */
         record PickleFlowTable() implements DataTableInput {}
@@ -301,6 +301,12 @@ public interface GlueSource {
          * producing a {@code List<T>} for the whole table via {@code DataTable.asLists()}.
          */
         record RowList() implements DataTableInput {}
+
+        /**
+         * The converter method transforms one cell {@code String} into an element type {@code T}, producing a
+         * {@code List<T>} for the whole table by reading every cell in row order.
+         */
+        record CellList() implements DataTableInput {}
     }
 
     /**

@@ -76,7 +76,8 @@ public final class ExtendedGherkinParses {
             Parsed syntax = parsed != null && parsed.dialects() == dialects && parsed.tree().text().equals(text)
                     ? parsed
                     : new Parsed(dialects, parse(dialects, text));
-            return CachedValueProvider.Result.create(syntax, file, ProjectRootModificationTracker.getInstance(project));
+            return CachedValueProvider.Result.create(syntax, file, ProjectRootModificationTracker.getInstance(project),
+                    project.getService(ExtendedGherkinDialects.class).dialectChanges());
         });
     }
 }

@@ -817,7 +817,8 @@ public final class StepMatcher {
             try {
                 Pattern pattern = Pattern.compile(stepType.pattern());
                 List<Integer> groups = Regexps.outermostGroups(stepType.pattern(), pattern.matcher("").groupCount());
-                List<Capture> captures = regexCaptures(groups, stepType.parameters());
+                List<Capture> captures = regexCaptures(groups, stepType.parameters(), stepType.pattern(),
+                        notation.types());
                 return new CompiledStep(stepType, pattern, pattern, null, captures, null);
             } catch (PatternSyntaxException e) {
                 return CompiledStep.invalid(stepType, "Invalid regular expression '" + stepType.pattern() + "': "
@@ -827,15 +828,36 @@ public final class StepMatcher {
         return compileExpression(stepType, notation);
     }
 
-    private static List<Capture> regexCaptures(List<Integer> groups, List<StepType.Parameter> declared) {
+    private static List<Capture> regexCaptures(List<Integer> groups, List<StepType.Parameter> declared,
+                                               String pattern, List<ParameterTypeSchema> parameterTypes) {
+        Map<Integer, String> sources = Regexps.outermostGroupSources(pattern);
         List<Capture> captures = new ArrayList<>(groups.size());
         for (int index = 0; index < groups.size(); index++) {
             String name = index < declared.size() && !declared.get(index).name().isEmpty()
                     ? declared.get(index).name() : "arg" + index;
             String type = index < declared.size() ? declared.get(index).type() : "";
-            captures.add(new Capture(name, type, "", "", groups.get(index), List.of(), null, null));
+            int group = groups.get(index);
+            ParameterTypeSchema parameter = parameterTypeForRegexp(sources.get(group), parameterTypes);
+            List<Integer> valueGroups = parameter == null || parameter.valueGroup() == 0
+                    ? List.of()
+                    : List.of(group + parameter.valueGroup());
+            captures.add(new Capture(name, type, parameter == null ? "" : parameter.placeholder(),
+                    parameter == null ? "" : parameter.escape(), group, valueGroups, parameter, null));
         }
         return List.copyOf(captures);
+    }
+
+    private static @Nullable ParameterTypeSchema parameterTypeForRegexp(
+            @Nullable String groupSource, List<ParameterTypeSchema> parameterTypes) {
+        if (groupSource == null) {
+            return null;
+        }
+        for (ParameterTypeSchema parameterType : parameterTypes) {
+            if (parameterType.regexps().contains(groupSource)) {
+                return parameterType;
+            }
+        }
+        return null;
     }
 
     private static CompiledStep compileExpression(StepType stepType, Notation notation) {

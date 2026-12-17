@@ -850,4 +850,90 @@ class CucumberProcessorTest {
         Result result = compilation.run(events);
         assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
     }
+
+    @Test
+    void regexStepCapturesResolveRegisteredParameterTypesByRegexp() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .feature("features/regex-type.feature", """
+                        Feature: Regex parameter type
+                          Scenario: Regex capture converted by a parameter type
+                            Given the chosen color is blue
+                        """)
+                .source("regexcolor.RegexColorGlue", """
+                        package regexcolor;
+
+                        import io.cucumber.java.ParameterType;
+                        import io.cucumber.java.en.Given;
+
+                        public class RegexColorGlue {
+                            public record Color(String value) {}
+                            public static Color seen;
+
+                            @ParameterType("red|blue")
+                            public Color color(String value) {
+                                return new Color(value);
+                            }
+
+                            @Given("^the chosen color is (red|blue)$")
+                            public void chosen(Color color) {
+                                seen = color;
+                                if (!"blue".equals(color.value())) {
+                                    throw new AssertionError("color: " + color);
+                                }
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.success()).isTrue();
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+    }
+
+    @Test
+    void dataTableTypeWithStringParameterConvertsEveryCell() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .feature("features/cell-types.feature", """
+                        Feature: Cell types
+                          Scenario: Cells converted by a data table type
+                            Given the colors:
+                              | red  |
+                              | blue |
+                        """)
+                .source("celltype.CellGlue", """
+                        package celltype;
+
+                        import io.cucumber.java.DataTableType;
+                        import io.cucumber.java.en.Given;
+
+                        import java.util.List;
+
+                        public class CellGlue {
+                            public record Color(String value) {}
+                            public static List<Color> seen;
+
+                            @DataTableType
+                            public Color color(String value) {
+                                return new Color(value);
+                            }
+
+                            @Given("the colors:")
+                            public void colors(List<Color> colors) {
+                                seen = colors;
+                                if (!colors.equals(List.of(new Color("red"), new Color("blue")))) {
+                                    throw new AssertionError("colors: " + colors);
+                                }
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.success()).isTrue();
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+    }
 }

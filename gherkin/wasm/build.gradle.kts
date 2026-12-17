@@ -1,6 +1,7 @@
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Provider
+import org.gradle.api.publish.maven.MavenPublication
 import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.Sync
@@ -80,6 +81,24 @@ val assembleWasmBundle: TaskProvider<Sync> = tasks.register<Sync>("assembleWasmB
 artifacts {
     add(wasmBundle.name, layout.buildDirectory.dir("wasm")) {
         builtBy(assembleWasmBundle)
+    }
+}
+
+val wasmArchive: TaskProvider<Zip> = tasks.register<Zip>("wasmArchive") {
+    group = "distribution"
+    description = "Packages the browser/Node Wasm distribution as the wasm classifier artifact."
+    dependsOn(assembleWasmBundle)
+    from(layout.buildDirectory.dir("wasm"))
+    archiveBaseName.set("pickleflow-gherkin-wasm")
+    archiveClassifier.set("wasm")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+}
+
+publishing {
+    publications {
+        named<MavenPublication>("mavenJava") {
+            artifact(wasmArchive)
+        }
     }
 }
 

@@ -188,10 +188,10 @@ Once your suite passes on PickleFlow, you can adopt Extended Gherkin features on
   may be on separate methods or on one method. The three-argument entry transformer overload that also takes a
   `TableCellByTypeTransformer`, plus the `headersToProperties` and `replaceWithEmptyString` attributes, are not
   supported yet.
-* **DataTable cell `@DataTableType` methods** (`String -> T`) are not supported. Use a `@DefaultDataTableCellTransformer`
-  or a table/entry converter. A `@DataTableType` method may take Cucumber's `DataTable`, a `Map<String, String>` entry,
-  or a `List<String>` row. The built-in `List<Map<String, String>>`, `List<List<String>>`, `List<String>` and
-  `Map<String, String>` step arguments are converted directly.
+* **DataTable cell `@DataTableType` methods** (`String -> T`) convert the table's cells to `List<T>`; other table shapes
+  use entry/row converters or a default cell transformer. A `@DataTableType` method may take Cucumber's `DataTable`, a
+  `Map<String, String>` entry, a `List<String>` row, or a `String` cell. The built-in `List<Map<String, String>>`,
+  `List<List<String>>`, `List<String>` and `Map<String, String>` step arguments are converted directly.
 * **Regular-expression capture typing**: regex captures convert to `String` and the built-in scalar types, or through a
   default parameter transformer. `@ParameterType` lookup for regex groups is not implemented; use a placeholder
   expression such as `{color}` or a `@DefaultParameterTransformer`.

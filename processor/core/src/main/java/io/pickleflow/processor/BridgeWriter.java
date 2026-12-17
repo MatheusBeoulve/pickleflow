@@ -301,6 +301,7 @@ final class BridgeWriter {
                         ParameterizedTypeName.get(Map.class, String.class, String.class), "asMaps");
                 case GlueSource.DataTableInput.RowList ignored -> addMappedTableConverter(method, glue, converter, name,
                         ParameterizedTypeName.get(List.class, String.class), "asLists");
+                case GlueSource.DataTableInput.CellList ignored -> addCellListConverter(method, glue, converter, name);
             }
             return method.build();
         }
@@ -378,6 +379,30 @@ final class BridgeWriter {
         } else {
             method.addStatement("result.add(instance.$N(row))", name);
         }
+        method.endControlFlow();
+        method.addStatement("return $T.unmodifiableList(result)", Collections.class);
+    }
+
+    private void addCellListConverter(MethodSpec.Builder method, ClassName glue, Converter converter, String name) {
+        TypeMirror rawElement = converter.method().getReturnType();
+        TypeMirror elementMirror = rawElement.getKind().isPrimitive()
+                ? types.boxedClass((PrimitiveType) rawElement).asType()
+                : rawElement;
+        TypeName elementType = typeName(elementMirror);
+        method.addStatement("$T result = new $T<>()", ParameterizedTypeName.get(ClassName.get(List.class), elementType),
+                ArrayList.class);
+        if (!converter.isStatic()) {
+            method.addStatement("$T instance = lifetime.getInstance($T.class)", glue, glue);
+        }
+        method.beginControlFlow("for ($T row : table.asLists())",
+                ParameterizedTypeName.get(List.class, String.class));
+        method.beginControlFlow("for ($T cell : row)", String.class);
+        if (converter.isStatic()) {
+            method.addStatement("result.add($T.$N(cell))", glue, name);
+        } else {
+            method.addStatement("result.add(instance.$N(cell))", name);
+        }
+        method.endControlFlow();
         method.endControlFlow();
         method.addStatement("return $T.unmodifiableList(result)", Collections.class);
     }

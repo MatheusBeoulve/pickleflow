@@ -350,7 +350,9 @@ Feature: Checkout
 
 ### Expression languages
 
-The expression language can be chosen per project. A richer expression language adds operators, conditions (`#isCI ? 60 : 15`), fallbacks (`?:`), safe navigation (`?.`) and calls into the application under test:
+The expression language can be chosen per project. A richer expression language adds operators, conditions
+(`#isCI ? 60 : 15`), fallbacks (`?:`), safe navigation (`?.`) and, with `pickleflow.expression.restricted=false`,
+calls into the application under test:
 
 ```gherkin
 When the customer submits payment with payload:
@@ -361,12 +363,13 @@ When the customer submits payment with payload:
   """
 ```
 
-Expressions are **unrestricted by default**: a SpEL expression can reference Java types, call methods and use beans
-from the surrounding Spring context (for example `#{T(java.lang.Runtime).getRuntime()}`). Treat specifications as
-code and review feature-file changes like source changes. Set the configuration property
-`pickleflow.expression.restricted=true` to evaluate expressions with a restricted context: SpEL then uses
-`SimpleEvaluationContext`, without type references, constructors, reflection or bean access. The setting applies to
-expression evaluation in the runner (and CEL's restricted options where the CEL engine is used).
+Expressions are **restricted by default**: SpEL evaluates them with `SimpleEvaluationContext`, so specifications can
+use variables, literals, operators and read-only property/map access but cannot reference Java types, call
+constructors, use reflection or reach Spring beans (for example `#{T(java.lang.Runtime).getRuntime()}` and
+`#{@idGenerator.nextKey(...)}` are rejected). A project that deliberately needs the full SpEL sets the configuration
+property `pickleflow.expression.restricted=false`; treat its feature files as code and review them like source
+changes. The setting applies to runner expression evaluation and to CEL's restricted options when the CEL engine is
+used.
 
 ### Other delimiters
 

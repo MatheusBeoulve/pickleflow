@@ -127,6 +127,24 @@ public final class PickleFlowRuntime {
         return discoverPlan(loader, overrides, selection, specifications, false);
     }
 
+    /**
+     * Creates the resolver factory for the configured placeholder/expression syntax and expression engine, without
+     * constructing a runner. Discovery uses it to resolve the display names of nodes before the run starts.
+     *
+     * @param loader    class loader for configuration and expression provider discovery
+     * @param overrides explicit configuration overrides
+     * @return a resolver factory for paths from a run node to a node
+     */
+    public static ResolverFactory resolverFactory(ClassLoader loader, Map<String, String> overrides) {
+        Objects.requireNonNull(loader, "loader");
+        Objects.requireNonNull(overrides, "overrides");
+        Configuration configuration = resolveConfiguration(loader, overrides);
+        ExpressionEngine engine = resolveExpressionEngine(configuration, loader);
+        boolean restricted = configuration.get(RESTRICTED_KEY, Boolean.class).orElse(true);
+        return new InterpolatingResolvers(DefaultInterpolator.of(ValueSyntax.DEFAULT, engine),
+                new ConfigurationExpressionContext(configuration, restricted));
+    }
+
     private static Container discoverPlan(ClassLoader loader, Map<String, String> overrides,
                                           Predicate<Node> selection,
                                           @Nullable Iterable<? extends ExecutableSpecification> specifications,
@@ -572,7 +590,7 @@ public final class PickleFlowRuntime {
                 ExpressionEngine resolvedEngine = expressionEngine != null
                         ? expressionEngine
                         : resolveExpressionEngine(resolvedConfig, loader);
-                boolean restricted = resolvedConfig.get(RESTRICTED_KEY, Boolean.class).orElse(false);
+                boolean restricted = resolvedConfig.get(RESTRICTED_KEY, Boolean.class).orElse(true);
                 ExpressionContext baseContext = new ConfigurationExpressionContext(resolvedConfig, restricted);
                 DefaultInterpolator interpolator = DefaultInterpolator.of(valueSyntax, resolvedEngine);
                 InterpolatingResolvers resolvers = new InterpolatingResolvers(interpolator, baseContext);
@@ -660,9 +678,6 @@ public final class PickleFlowRuntime {
 
         @Override
         public Optional<Object> variable(String name) {
-            if (restricted) {
-                return Optional.empty();
-            }
             return configuration.get(name, String.class).map(value -> value);
         }
 

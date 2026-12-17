@@ -467,6 +467,29 @@ class PickleFlowTestEngineTest {
                     .isEqualTo(TestExecutionResult.Status.SUCCESSFUL);
             assertThat(mixedRecorded.results.get("Slow billing").getStatus())
                     .isEqualTo(TestExecutionResult.Status.SUCCESSFUL);
+
+            TestDescriptor multiRoot = engine.discover(discoveryRequest(
+                    selectClass(TestSpec.class), selectClass(OtherSpec.class)), engineId);
+            assertThat(multiRoot.getChildren())
+                    .extracting(TestDescriptor::getDisplayName)
+                    .containsExactly("TestSpec", "OtherSpec");
+            TestDescriptor otherContainer = multiRoot.getChildren().stream()
+                    .filter(d -> "OtherSpec".equals(d.getDisplayName()))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(otherContainer.getDescendants())
+                    .anyMatch(d -> "Elsewhere scenario".equals(d.getDisplayName()))
+                    .noneMatch(d -> "Slow billing".equals(d.getDisplayName()));
+
+            TestDescriptor selectedSpec = engine.discover(
+                    discoveryRequest(DiscoverySelectors.selectUniqueId(otherContainer.getUniqueId())), engineId);
+            assertThat(selectedSpec.getChildren())
+                    .singleElement()
+                    .satisfies(child -> {
+                        assertThat(child.getDisplayName()).isEqualTo("OtherSpec");
+                        assertThat(child.getDescendants())
+                                .anyMatch(d -> "Elsewhere scenario".equals(d.getDisplayName()));
+                    });
         } finally {
             Thread.currentThread().setContextClassLoader(original);
             TestSpec.setLocations(List.of());
@@ -684,6 +707,47 @@ class PickleFlowTestEngineTest {
                 };
             }
         };
+    }
+
+    @Test
+    void resolvesDisplayNamesWithTheNodePath() {
+        Leaf passed = scenario("f.feature:4", "Pays in ${feature.name}", List.of(), l -> {});
+        Container feature = new Container(
+                new Descriptor("f.feature:1", Descriptor.Kind.FEATURE, "Checkout", "feature", null,
+                        Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(passed));
+        ResolverFactory resolvers = new ResolverFactory() {
+            @Override
+            public Resolver resolver(List<Node> path) {
+                String featureName = path.stream()
+                        .filter(node -> node.descriptor().kind() == Descriptor.Kind.FEATURE)
+                        .findFirst()
+                        .map(node -> node.descriptor().name())
+                        .orElse("");
+                return new Resolver() {
+                    @Override
+                    public String text(String raw) {
+                        return raw.replace("${feature.name}", featureName);
+                    }
+
+                    @Override
+                    public Object value(String raw) {
+                        return text(raw);
+                    }
+                };
+            }
+        };
+        Launcher launcher = Launcher.builder(new DefaultEngine(resolvers), new TestContainer(), resolvers)
+                .features(List.of(feature))
+                .build();
+        PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
+
+        TestDescriptor root = PickleFlowTestEngine.discover(
+                UniqueId.forEngine(PickleFlowTestEngine.ENGINE_ID), launcher, delegating);
+
+        assertThat(root.getDescendants())
+                .extracting(TestDescriptor::getDisplayName)
+                .contains("Checkout", "Pays in Checkout");
     }
 
     private static Leaf scenario(String id, String name, List<Tag> tags, Action action) {

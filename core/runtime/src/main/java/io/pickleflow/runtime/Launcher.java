@@ -268,6 +268,13 @@ public final class Launcher {
     }
 
     /**
+     * @return the factory that made this launcher's resolvers; its paths start at {@link #plan()}
+     */
+    public ResolverFactory resolverFactory() {
+        return resolvers;
+    }
+
+    /**
      * @return the glue classes registered before the run's lifetime opens: those added to the builder, then those the
      *         specifications' selected and unselected features, run arounds and observers run on, without repeats
      */

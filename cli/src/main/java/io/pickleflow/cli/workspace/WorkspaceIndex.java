@@ -13,7 +13,9 @@ import io.pickleflow.gherkin.model.vocabulary.VocabularyProblem;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import org.jspecify.annotations.Nullable;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -35,6 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -445,16 +448,90 @@ public final class WorkspaceIndex {
                 : new ProcessBuilder("/bin/sh", "-c", command);
         builder.directory(config.workspaceRoot().toFile());
         builder.redirectErrorStream(true);
+        Process process = null;
         try {
-            Process process = builder.start();
-            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            int exitCode = process.waitFor();
-            return new CommandResult(exitCode, output);
+            process = builder.start();
+            process.getOutputStream().close();
+            BoundedOutput output = new BoundedOutput(config.maxCommandOutputBytes());
+            Process running = process;
+            Thread reader = Thread.ofVirtual().name("pickleflow-command-output")
+                    .start(() -> copyOutput(running, output));
+            boolean finished = process.waitFor(config.commandTimeoutSeconds(), TimeUnit.SECONDS);
+            if (!finished) {
+                stop(process);
+                reader.join(1000);
+                throw new IllegalStateException("The " + label + " command timed out after "
+                        + config.commandTimeoutSeconds() + " seconds");
+            }
+            reader.join(5000);
+            if (reader.isAlive()) {
+                process.getInputStream().close();
+                reader.join(1000);
+            }
+            return new CommandResult(process.exitValue(), output.text());
         } catch (IOException e) {
+            if (process != null) {
+                stop(process);
+            }
             throw new UncheckedIOException("Failed running " + label, e);
         } catch (InterruptedException e) {
+            if (process != null) {
+                stop(process);
+            }
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while running " + label, e);
+        }
+    }
+
+    private static void copyOutput(Process process, BoundedOutput output) {
+        try (InputStream in = process.getInputStream()) {
+            byte[] chunk = new byte[8192];
+            int read;
+            while ((read = in.read(chunk)) >= 0) {
+                output.append(chunk, read);
+            }
+        } catch (IOException ignored) {
+            // The stream closes with the process or after a timeout; partial output still stands.
+        }
+    }
+
+    private static void stop(Process process) {
+        process.destroy();
+        try {
+            process.waitFor(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (process.isAlive()) {
+            process.destroyForcibly();
+        }
+    }
+
+    /** Combined command output, keeping at most {@code maxBytes} bytes. */
+    private static final class BoundedOutput {
+
+        private final long maxBytes;
+        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        private boolean truncated;
+
+        BoundedOutput(long maxBytes) {
+            this.maxBytes = maxBytes;
+        }
+
+        synchronized void append(byte[] chunk, int length) {
+            long room = maxBytes - bytes.size();
+            int keep = (int) Math.min(length, Math.max(0, room));
+            if (keep > 0) {
+                bytes.write(chunk, 0, keep);
+            }
+            if (keep < length) {
+                truncated = true;
+            }
+        }
+
+        synchronized String text() {
+            String text = bytes.toString(StandardCharsets.UTF_8);
+            return truncated ? text + "\n... (output truncated at " + maxBytes + " bytes)" : text;
         }
     }
 

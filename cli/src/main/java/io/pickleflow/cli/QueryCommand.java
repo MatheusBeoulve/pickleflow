@@ -10,6 +10,7 @@ import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
+import io.pickleflow.gherkin.model.query.QueryExpressions;
 import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.parser.GherkinParser;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
@@ -81,17 +82,16 @@ public final class QueryCommand implements Callable<Integer> {
         PrintWriter out = PickleFlowCli.out(spec);
         PrintWriter err = PickleFlowCli.err(spec);
 
+        WorkspaceConfig config = PickleFlowCli.loadConfig(spec, false, false);
+        WorkspaceIndex index = new WorkspaceIndex(config);
+        GherkinLanguage language = index.snapshot().language();
         QueryExpression query;
         try {
-            query = Queries.parse(expression);
+            query = QueryExpressions.withTagAliases(Queries.parse(expression), language.tagTypes());
         } catch (QuerySyntaxException e) {
             err.println("Invalid query: " + e.getMessage());
             return CommandLine.ExitCode.USAGE;
         }
-
-        WorkspaceConfig config = PickleFlowCli.loadConfig(spec, false, false);
-        WorkspaceIndex index = new WorkspaceIndex(config);
-        GherkinLanguage language = index.snapshot().language();
         List<Path> files = index.discoverFeatureFiles(paths);
 
         List<Map<String, @Nullable Object>> matches = new ArrayList<>();

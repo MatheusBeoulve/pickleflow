@@ -10,6 +10,7 @@ import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
+import io.pickleflow.gherkin.model.query.QueryExpressions;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
@@ -417,7 +418,8 @@ final class McpTools {
             throw new IllegalArgumentException("Missing required argument: query");
         }
         String scopePath = optionalString(arguments, "path");
-        QueryExpression expression = Queries.parse(queryText);
+        QueryExpression expression = QueryExpressions.withTagAliases(
+                Queries.parse(queryText), snapshot.language().tagTypes());
         List<Path> files = index.discoverFeatureFiles(scopePath);
 
         List<Map<String, @Nullable Object>> matches = new ArrayList<>();

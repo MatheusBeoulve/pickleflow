@@ -24,6 +24,8 @@ import java.util.Objects;
  * @param runners       configured named runner command templates ({@code {query}} and {@code {path}} placeholders)
  * @param strictTags    whether unknown tags are reported as strict-tag errors
  * @param watch         whether background file watching is enabled
+ * @param commandTimeoutSeconds maximum time a runner or producer command may run before it is stopped
+ * @param maxCommandOutputBytes maximum combined command output kept in memory
  */
 public record WorkspaceConfig(
         Path workspaceRoot,
@@ -32,8 +34,15 @@ public record WorkspaceConfig(
         List<ProducerConfig> producers,
         Map<String, String> runners,
         boolean strictTags,
-        boolean watch
+        boolean watch,
+        long commandTimeoutSeconds,
+        long maxCommandOutputBytes
 ) {
+
+    /** Default time a runner or producer command may run: ten minutes. */
+    public static final long DEFAULT_COMMAND_TIMEOUT_SECONDS = 600;
+    /** Default combined runner or producer output kept in memory: eight MiB. */
+    public static final long DEFAULT_MAX_COMMAND_OUTPUT_BYTES = 8L * 1024 * 1024;
 
     /**
      * Validates and normalizes configuration fields.
@@ -44,6 +53,34 @@ public record WorkspaceConfig(
         vocabularies = cleanStrings(vocabularies);
         producers = List.copyOf(Objects.requireNonNull(producers, "producers"));
         runners = cleanRunners(runners);
+        if (commandTimeoutSeconds <= 0) {
+            throw new IllegalArgumentException("commandTimeoutSeconds must be positive: " + commandTimeoutSeconds);
+        }
+        if (maxCommandOutputBytes <= 0) {
+            throw new IllegalArgumentException("maxCommandOutputBytes must be positive: " + maxCommandOutputBytes);
+        }
+    }
+
+    /**
+     * Convenience constructor using the default command timeout and output limit.
+     *
+     * @param workspaceRoot workspace root directory
+     * @param features      feature paths or glob patterns
+     * @param vocabularies  vocabulary JSON paths or glob patterns
+     * @param producers     configured vocabulary producer commands
+     * @param runners       configured named runner command templates
+     * @param strictTags    whether unknown tags are reported as strict-tag errors
+     * @param watch         whether background file watching is enabled
+     */
+    public WorkspaceConfig(Path workspaceRoot,
+                           List<String> features,
+                           List<String> vocabularies,
+                           List<ProducerConfig> producers,
+                           Map<String, String> runners,
+                           boolean strictTags,
+                           boolean watch) {
+        this(workspaceRoot, features, vocabularies, producers, runners, strictTags, watch,
+                DEFAULT_COMMAND_TIMEOUT_SECONDS, DEFAULT_MAX_COMMAND_OUTPUT_BYTES);
     }
 
     /**
@@ -117,7 +154,12 @@ public record WorkspaceConfig(
         List<ProducerConfig> producers = parseProducers(data.get("producers"));
         Map<String, String> runners = parseRunners(data.get("runners"));
         boolean strictTags = strictTagsOverride || optionalBoolean(data.get("strictTags"), "strictTags");
-        return new WorkspaceConfig(root, features, vocabularies, producers, runners, strictTags, watch);
+        long commandTimeoutSeconds = optionalPositiveLong(
+                data.get("commandTimeoutSeconds"), "commandTimeoutSeconds", DEFAULT_COMMAND_TIMEOUT_SECONDS);
+        long maxCommandOutputBytes = optionalPositiveLong(
+                data.get("maxCommandOutputBytes"), "maxCommandOutputBytes", DEFAULT_MAX_COMMAND_OUTPUT_BYTES);
+        return new WorkspaceConfig(root, features, vocabularies, producers, runners, strictTags, watch,
+                commandTimeoutSeconds, maxCommandOutputBytes);
     }
 
     private static List<String> cleanStrings(List<String> values) {
@@ -218,5 +260,19 @@ public record WorkspaceConfig(
             throw new IllegalArgumentException("Config field '" + field + "' must be a boolean");
         }
         return flag;
+    }
+
+    private static long optionalPositiveLong(@Nullable Object raw, String field, long fallback) {
+        if (raw == null) {
+            return fallback;
+        }
+        if (!(raw instanceof Number number)) {
+            throw new IllegalArgumentException("Config field '" + field + "' must be a positive integer");
+        }
+        long value = number.longValue();
+        if (value <= 0 || number.doubleValue() != (double) value) {
+            throw new IllegalArgumentException("Config field '" + field + "' must be a positive integer");
+        }
+        return value;
     }
 }

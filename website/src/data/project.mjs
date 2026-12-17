@@ -137,7 +137,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-gherkin-syntax", path: "gherkin/syntax", role: "Lexer, token highlighting, and Extended Gherkin syntax parser" },
           { artifact: "pickleflow-gherkin", path: "gherkin/core", role: "Portable Gherkin analysis, validation, editing, and query engine" },
           { artifact: "pickleflow-gherkin-jvm", path: "gherkin/jvm", role: "JVM classpath vocabulary and dialect discovery" },
-          { artifact: "pickleflow-gherkin-wasm", path: "gherkin/wasm", role: "TeaVM WebAssembly GC module, ES facade, and TypeScript types" },
+          { artifact: "pickleflow-gherkin-wasm", path: "gherkin/wasm", role: "TeaVM WebAssembly GC module, ES facade, and TypeScript types (the distribution is the `wasm` classifier ZIP)" },
           { artifact: "pickleflow-gherkin-dialect-es", path: "gherkin/dialects/es", role: "Spanish localized Gherkin dialect pack" },
           { artifact: "pickleflow-gherkin-dialect-pt", path: "gherkin/dialects/pt", role: "Portuguese localized Gherkin dialect pack" }
         ]

@@ -13,6 +13,7 @@ import io.pickleflow.gherkin.model.query.NotQueryExpression;
 import io.pickleflow.gherkin.model.query.OrQueryExpression;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
+import io.pickleflow.gherkin.model.query.QueryExpressions;
 import io.pickleflow.gherkin.model.query.QueryLanguageParser;
 import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.query.QueryTarget;
@@ -296,9 +297,25 @@ public final class QueryAnalysis {
      * @throws QuerySyntaxException if {@code query} is syntactically invalid
      */
     public static List<DocumentOutline.RunTarget> matchingScenarios(SyntaxTree tree, String query) {
+        return matchingScenarios(tree, query, List.of());
+    }
+
+    /**
+     * Evaluates a PickleFlow tag query against scenarios in {@code tree}, treating a tag type's aliases as the same
+     * tag as its canonical name.
+     *
+     * @param tree     a parsed syntax tree
+     * @param query    PickleFlow query string (blank matches all scenarios)
+     * @param tagTypes known project {@code @Meta} tag types, or empty to match literal names only
+     * @return matching scenario targets
+     * @throws QuerySyntaxException if {@code query} is syntactically invalid
+     */
+    public static List<DocumentOutline.RunTarget> matchingScenarios(SyntaxTree tree, String query,
+                                                                     List<TagType> tagTypes) {
         Objects.requireNonNull(tree, "tree");
         Objects.requireNonNull(query, "query");
-        QueryExpression expression = Queries.parse(query);
+        Objects.requireNonNull(tagTypes, "tagTypes");
+        QueryExpression expression = QueryExpressions.withTagAliases(Queries.parse(query), tagTypes);
         List<DocumentOutline.RunTarget> matches = new ArrayList<>();
         collectMatchingScenarios(tree, tree.root(), null, null, expression, matches);
         return List.copyOf(matches);

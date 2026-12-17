@@ -137,6 +137,14 @@ public final class TagQueryExpression implements QueryExpression {
         return name;
     }
 
+    /**
+     * @param otherName the tag name to test instead
+     * @return a term with the same attribute, operator, value and object filter for {@code otherName}
+     */
+    public TagQueryExpression withName(String otherName) {
+        return new TagQueryExpression(otherName, attribute, operator, value, objectFilter);
+    }
+
     /** @return the attribute or dotted path compared, or empty when the tag's own value is */
     public Optional<String> attribute() {
         return Optional.ofNullable(attribute);

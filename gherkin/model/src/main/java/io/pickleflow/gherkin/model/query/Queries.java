@@ -3,6 +3,7 @@ package io.pickleflow.gherkin.model.query;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
+import io.pickleflow.gherkin.model.tag.TagType;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -64,6 +65,20 @@ public final class Queries {
     }
 
     /**
+     * Scenarios matching the Query Language text {@code query}, with tag aliases from {@code tagTypes} treated like
+     * their canonical tag names.
+     *
+     * @param features  features to search
+     * @param query     Query Language text
+     * @param tagTypes  the vocabulary's tag types, for alias matching
+     * @return the matching scenarios, in order
+     * @throws QuerySyntaxException if the text is malformed
+     */
+    public static List<Scenario> filterScenarios(List<Feature> features, String query, List<TagType> tagTypes) {
+        return filterScenarios(features, QueryExpressions.withTagAliases(parse(query), tagTypes));
+    }
+
+    /**
      * Features matching {@code query}, each reduced to its matching scenarios; rules left without scenarios are
      * dropped.
      *
@@ -117,6 +132,21 @@ public final class Queries {
      */
     public static List<Feature> filterFeatures(List<Feature> features, String query) {
         return filterFeatures(features, parse(query));
+    }
+
+    /**
+     * Features matching the Query Language text {@code query}, pruned like
+     * {@link #filterFeatures(List, QueryExpression)}, with tag aliases from {@code tagTypes} treated like their
+     * canonical tag names.
+     *
+     * @param features features to search
+     * @param query    Query Language text
+     * @param tagTypes the vocabulary's tag types, for alias matching
+     * @return matching, pruned features
+     * @throws QuerySyntaxException if the text is malformed
+     */
+    public static List<Feature> filterFeatures(List<Feature> features, String query, List<TagType> tagTypes) {
+        return filterFeatures(features, QueryExpressions.withTagAliases(parse(query), tagTypes));
     }
 
     /**

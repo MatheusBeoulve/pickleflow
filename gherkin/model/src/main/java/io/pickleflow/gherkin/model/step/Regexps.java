@@ -4,7 +4,9 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Reading the regular expressions of step definitions and parameter types as {@link StepMatcher} combines them: which
@@ -230,6 +232,79 @@ final class Regexps {
             }
         }
         return List.copyOf(outermost);
+    }
+
+    /**
+     * The source text of each outermost capturing group, by its 1-based group number: the regexp a
+     * {@code @ParameterType} may match, as Cucumber looks parameter types up by regexp.
+     */
+    static Map<Integer, String> outermostGroupSources(String regex) {
+        Map<Integer, String> sources = new LinkedHashMap<>();
+        record Frame(int number, int contentStart, boolean outer) {}
+
+        ArrayDeque<Frame> open = new ArrayDeque<>();
+        int capturingDepth = 0;
+        int number = 0;
+        int classDepth = 0;
+        int len = regex.length();
+        for (int i = 0; i < len; i++) {
+            char c = regex.charAt(i);
+            if (c == '\\') {
+                if (i + 1 < len && regex.charAt(i + 1) == 'Q') {
+                    int quoteEnd = regex.indexOf("\\E", i + 2);
+                    i = quoteEnd < 0 ? len : quoteEnd + 1;
+                } else {
+                    i++;
+                }
+                continue;
+            }
+            if (classDepth > 0) {
+                if (c == '[') {
+                    classDepth++;
+                } else if (c == ']') {
+                    classDepth--;
+                }
+                continue;
+            }
+            if (c == '[') {
+                classDepth = 1;
+                int next = i + 1;
+                if (next < len && regex.charAt(next) == '^') {
+                    next++;
+                }
+                if (next < len && regex.charAt(next) == ']') {
+                    next++;
+                }
+                i = next - 1;
+                continue;
+            }
+            if (c == '(') {
+                boolean named = isNamedGroup(regex, i);
+                boolean capturing = i + 1 >= len || regex.charAt(i + 1) != '?' || named;
+                int contentStart = i + 1;
+                if (named) {
+                    int nameEnd = regex.indexOf('>', i + 3);
+                    if (nameEnd > 0) {
+                        contentStart = nameEnd + 1;
+                    }
+                }
+                boolean outer = capturing && capturingDepth == 0;
+                if (capturing) {
+                    number++;
+                    capturingDepth++;
+                }
+                open.push(new Frame(capturing ? number : 0, contentStart, outer));
+            } else if (c == ')' && !open.isEmpty()) {
+                Frame frame = open.pop();
+                if (frame.number() != 0) {
+                    capturingDepth--;
+                    if (frame.outer()) {
+                        sources.put(frame.number(), regex.substring(frame.contentStart(), i));
+                    }
+                }
+            }
+        }
+        return sources;
     }
 
 }

@@ -65,4 +65,29 @@ class QueryAnalysisTest {
                 .extracting(DocumentOutline.RunTarget::name)
                 .containsExactly("Checkout");
     }
+
+    @Test
+    void matchingScenariosTreatsTagAliasesAsTheCanonicalName() {
+        TagType flaky = new TagType("tags.Flaky", "Flaky", List.of("Retry"), "Flaky suite",
+                List.of(MetaTarget.SCENARIO), false, "", List.of());
+        List<TagType> tags = List.of(flaky);
+        SyntaxTree tree = GherkinLanguage.standard().parse("""
+                Feature: Alias
+                  @Retry
+                  Scenario: Alias spelled
+                    Given ready
+
+                  @Flaky
+                  Scenario: Canonical spelled
+                    Given ready
+                """);
+
+        assertThat(QueryAnalysis.matchingScenarios(tree, "@Flaky", tags))
+                .extracting(DocumentOutline.RunTarget::name)
+                .containsExactly("Alias spelled", "Canonical spelled");
+        assertThat(QueryAnalysis.matchingScenarios(tree, "@Retry", tags))
+                .extracting(DocumentOutline.RunTarget::name)
+                .containsExactly("Alias spelled", "Canonical spelled");
+        assertThat(QueryAnalysis.matchingScenarios(tree, "not @Flaky", tags)).isEmpty();
+    }
 }

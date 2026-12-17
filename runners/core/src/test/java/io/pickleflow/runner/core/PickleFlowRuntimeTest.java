@@ -208,7 +208,7 @@ class PickleFlowRuntimeTest {
     }
 
     @Test
-    void hidesPropertiesWhenRestrictedAndSupportsTypedOverridesAndEngineSelection() {
+    void restrictedContextStillReadsConfigurationAndSupportsTypedOverridesAndEngineSelection() {
         List<String> captured = new CopyOnWriteArrayList<>();
         Leaf step = new Leaf(
                 new Descriptor("s1", Descriptor.Kind.SCENARIO, "Restricted", "scenario",
@@ -243,7 +243,7 @@ class PickleFlowRuntimeTest {
                 .run();
 
         assertThat(restrictedResult.status()).isEqualTo(Status.PASSED);
-        assertThat(captured).containsExactly("true|false|Restricted");
+        assertThat(captured).containsExactly("true|true|Restricted");
 
         List<String> typedSummaries = new CopyOnWriteArrayList<>();
         Leaf typedStep = new Leaf(

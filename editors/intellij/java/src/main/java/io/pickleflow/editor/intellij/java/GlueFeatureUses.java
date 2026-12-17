@@ -110,12 +110,21 @@ final class GlueFeatureUses {
      */
     static void navigate(@NotNull PsiElement declaration, @NotNull GlueKind kind,
                          @Nullable Editor editor, @Nullable MouseEvent event) {
-        if (!declaration.isValid()) {
+        record NavigateContext(SmartPsiElementPointer<PsiElement> pointer, Project project, String popupTitle) {}
+
+        NavigateContext context = ReadAction.compute(() -> {
+            if (!declaration.isValid()) {
+                return null;
+            }
+            Project project = declaration.getProject();
+            String name = declaration instanceof PsiNamedElement named ? Objects.toString(named.getName(), "") : "";
+            return new NavigateContext(SmartPointerManager.createPointer(declaration), project,
+                    kind.popupTitle(name));
+        });
+        if (context == null) {
             return;
         }
-        Project project = declaration.getProject();
-        String name = declaration instanceof PsiNamedElement named ? Objects.toString(named.getName(), "") : "";
-        navigate(SmartPointerManager.createPointer(declaration), project, kind.popupTitle(name), editor, event);
+        navigate(context.pointer(), context.project(), context.popupTitle(), editor, event);
     }
 
     /**

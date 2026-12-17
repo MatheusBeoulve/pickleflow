@@ -195,7 +195,7 @@ Zero-reflection portable parser, AST, formatter, query engine, and WasmGC distri
 | `pickleflow-gherkin-syntax` | [`gherkin/syntax/`](gherkin/syntax) | Lexer, token highlighting, and Extended Gherkin syntax parser |
 | `pickleflow-gherkin` | [`gherkin/core/`](gherkin/core) | Portable Gherkin analysis, validation, editing, and query engine |
 | `pickleflow-gherkin-jvm` | [`gherkin/jvm/`](gherkin/jvm) | JVM classpath vocabulary and dialect discovery |
-| `pickleflow-gherkin-wasm` | [`gherkin/wasm/`](gherkin/wasm) | TeaVM WebAssembly GC module, ES facade, and TypeScript types |
+| `pickleflow-gherkin-wasm` | [`gherkin/wasm/`](gherkin/wasm) | TeaVM WebAssembly GC module, ES facade, and TypeScript types (the distribution is the `wasm` classifier ZIP) |
 | `pickleflow-gherkin-dialect-es` | [`gherkin/dialects/es/`](gherkin/dialects/es) | Spanish localized Gherkin dialect pack |
 | `pickleflow-gherkin-dialect-pt` | [`gherkin/dialects/pt/`](gherkin/dialects/pt) | Portuguese localized Gherkin dialect pack |
 

@@ -218,6 +218,7 @@ public final class ExtendedGherkinLanguageService implements Disposable {
     @NotNull List<ModificationTracker> analysisInputs() {
         List<ModificationTracker> trackers = new ArrayList<>();
         trackers.add(inputs);
+        trackers.add(project.getService(ExtendedGherkinDialects.class).dialectChanges());
         for (GherkinGlueContributor contributor : GherkinGlueContributor.EP_NAME.getExtensionList()) {
             trackers.add(contributor.modificationTracker(project));
         }

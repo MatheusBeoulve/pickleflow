@@ -647,7 +647,8 @@ public final class GherkinLanguage {
     }
 
     /**
-     * Evaluates a PickleFlow tag query against scenarios in {@code tree}.
+     * Evaluates a PickleFlow tag query against scenarios in {@code tree}, matching a tag type's aliases like its
+     * canonical name.
      *
      * @param tree  a tree this language parsed
      * @param query query text (blank matches all scenarios)
@@ -655,7 +656,7 @@ public final class GherkinLanguage {
      */
     public List<DocumentOutline.RunTarget> matchingScenarios(SyntaxTree tree, String query) {
         return QueryAnalysis.matchingScenarios(Objects.requireNonNull(tree, "tree"),
-                Objects.requireNonNull(query, "query"));
+                Objects.requireNonNull(query, "query"), tagTypes);
     }
 
     /**

@@ -508,8 +508,14 @@ public final class CucumberGlueSource implements GlueSource {
                     ? new ConverterDeclaration.DataTableType(listTarget, new DataTableInput.RowList())
                     : null;
         }
+        if (paramErased.equals("java.lang.String")) {
+            TypeMirror listTarget = listOf(context, returned);
+            return listTarget != null
+                    ? new ConverterDeclaration.DataTableType(listTarget, new DataTableInput.CellList())
+                    : null;
+        }
         context.reportError(method, "unsupported @DataTableType parameter type: " + paramType
-                + "; expected io.cucumber.datatable.DataTable, Map<String, String>, or List<String>");
+                + "; expected io.cucumber.datatable.DataTable, Map<String, String>, List<String>, or String");
         return null;
     }
 

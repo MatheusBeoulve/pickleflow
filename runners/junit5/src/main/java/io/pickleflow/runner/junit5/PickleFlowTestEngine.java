@@ -16,6 +16,7 @@ import io.pickleflow.platform.api.Started;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.runner.core.PickleFlowRuntime;
 import io.pickleflow.runtime.Launcher;
+import io.pickleflow.runtime.ResolverFactory;
 import io.pickleflow.runtime.binding.FeaturePaths;
 import org.jspecify.annotations.Nullable;
 import org.junit.platform.engine.ConfigurationParameters;
@@ -102,6 +103,7 @@ public final class PickleFlowTestEngine implements TestEngine {
         boolean selectAll = isBroadSelectorRequest(request, uniqueId);
         boolean nodeSelectors = hasNodeSelector(request, uniqueId);
         List<ModuleSelector> moduleSelectors = request.getSelectorsByType(ModuleSelector.class);
+        Set<String> uniqueSpecSelectors = specificationSelectors(request, uniqueId);
         boolean discoverAll = selectAll || nodeSelectors || !moduleSelectors.isEmpty();
 
         if (!discoverAll && selectedSpecs.isEmpty()) {
@@ -113,6 +115,10 @@ public final class PickleFlowTestEngine implements TestEngine {
                 : List.of();
         List<ClassNameFilter> classFilters = request.getFiltersByType(ClassNameFilter.class);
         List<PackageNameFilter> packageFilters = request.getFiltersByType(PackageNameFilter.class);
+        Set<Class<?>> classSelectedTypes = new LinkedHashSet<>();
+        for (ExecutableSpecification spec : selectedSpecs) {
+            classSelectedTypes.add(spec.getClass());
+        }
 
         Map<Class<?>, ExecutableSpecification> wholeSpecs = new LinkedHashMap<>();
         Map<Class<?>, ExecutableSpecification> nodeSpecs = new LinkedHashMap<>();
@@ -125,7 +131,8 @@ public final class PickleFlowTestEngine implements TestEngine {
             if (wholeSpecs.containsKey(spec.getClass()) || !passesClassFilters(spec, classFilters)) {
                 continue;
             }
-            if (selectAll || matchesModule(spec, moduleSelectors)) {
+            if (selectAll || uniqueSpecSelectors.contains(spec.getClass().getName())
+                    || matchesModule(spec, moduleSelectors)) {
                 wholeSpecs.putIfAbsent(spec.getClass(), spec);
             } else if (nodeSelectors) {
                 nodeSpecs.putIfAbsent(spec.getClass(), spec);
@@ -135,13 +142,20 @@ public final class PickleFlowTestEngine implements TestEngine {
         Map<String, String> overrides = extractParameters(request.getConfigurationParameters());
         Predicate<Node> selectorPredicate = buildSelectorPredicate(request, uniqueId);
         Predicate<Node> packageNamePredicate = node -> matchesPackageNameFilters(node, packageFilters);
+        List<SpecPlan> planGroups = new ArrayList<>();
         List<Container> plans = new ArrayList<>();
-        if (!wholeSpecs.isEmpty()) {
-            plans.add(PickleFlowRuntime.discoverPlan(loader, overrides, packageNamePredicate, wholeSpecs.values()));
+        for (ExecutableSpecification spec : wholeSpecs.values()) {
+            Container plan = PickleFlowRuntime.discoverPlan(loader, overrides, packageNamePredicate, List.of(spec));
+            boolean classLevel = classSelectedTypes.contains(spec.getClass())
+                    || uniqueSpecSelectors.contains(spec.getClass().getName());
+            planGroups.add(new SpecPlan(spec, plan, classLevel));
+            plans.add(plan);
         }
-        if (!nodeSpecs.isEmpty()) {
-            plans.add(PickleFlowRuntime.discoverPlan(loader, overrides,
-                    packageNamePredicate.and(selectorPredicate), nodeSpecs.values()));
+        for (ExecutableSpecification spec : nodeSpecs.values()) {
+            Container plan = PickleFlowRuntime.discoverPlan(loader, overrides,
+                    packageNamePredicate.and(selectorPredicate), List.of(spec));
+            planGroups.add(new SpecPlan(spec, plan, false));
+            plans.add(plan);
         }
         if (plans.isEmpty()) {
             return new EngineDescriptor(uniqueId, "PickleFlow");
@@ -152,8 +166,33 @@ public final class PickleFlowTestEngine implements TestEngine {
         }
         List<ExecutableSpecification> explicitSpecs = selectedSpecs.isEmpty()
                 ? null : executionSpecs(wholeSpecs, nodeSpecs);
-        return toEngineDescriptor(uniqueId, plan, loader, overrides, explicitSpecs);
+        ResolverFactory resolvers = null;
+        try {
+            resolvers = PickleFlowRuntime.resolverFactory(loader, overrides);
+        } catch (RuntimeException ignored) {
+            // A broken configuration still fails during execution; names fall back to their written form here.
+        }
+        return toEngineDescriptor(uniqueId, plan, loader, overrides, explicitSpecs, planGroups, resolvers);
     }
+
+    /** Names of specification classes a {@code specification} unique-id selector targets on its own. */
+    private static Set<String> specificationSelectors(EngineDiscoveryRequest request, UniqueId engineId) {
+        Set<String> names = new LinkedHashSet<>();
+        for (UniqueIdSelector selector : request.getSelectorsByType(UniqueIdSelector.class)) {
+            UniqueId uniqueId = selector.getUniqueId();
+            if (!uniqueId.getEngineId().map(ENGINE_ID::equals).orElse(false) || uniqueId.equals(engineId)) {
+                continue;
+            }
+            List<UniqueId.Segment> segments = uniqueId.getSegments();
+            if (!segments.isEmpty() && "specification".equals(segments.get(segments.size() - 1).getType())) {
+                names.add(segments.get(segments.size() - 1).getValue());
+            }
+        }
+        return names;
+    }
+
+    /** The features of one specification that survived filtering, and whether its selected container is shown. */
+    private record SpecPlan(ExecutableSpecification specification, Container plan, boolean classLevel) {}
 
     private static List<ExecutableSpecification> executionSpecs(
             Map<Class<?>, ExecutableSpecification> wholeSpecs,
@@ -235,9 +274,9 @@ public final class PickleFlowTestEngine implements TestEngine {
         };
 
         Launcher launcher = resolveLauncher(engineDescriptor, activeTestNodeIds, eventListener);
-        PickleFlowSpecificationDescriptor specDescriptor = findSpecificationDescriptor(engineDescriptor);
+        List<PickleFlowSpecificationDescriptor> specDescriptors = specificationDescriptors(engineDescriptor);
         listener.executionStarted(engineDescriptor);
-        if (specDescriptor != null) {
+        for (PickleFlowSpecificationDescriptor specDescriptor : specDescriptors) {
             listener.executionStarted(specDescriptor);
         }
         try {
@@ -247,19 +286,17 @@ public final class PickleFlowTestEngine implements TestEngine {
             TestExecutionResult specOrEngineResult = engineFailure == null
                     ? TestExecutionResult.successful()
                     : TestExecutionResult.failed(engineFailure);
-            if (specDescriptor != null) {
+            for (PickleFlowSpecificationDescriptor specDescriptor : specDescriptors) {
                 listener.executionFinished(specDescriptor, specOrEngineResult);
-                listener.executionFinished(engineDescriptor, TestExecutionResult.successful());
-            } else {
-                listener.executionFinished(engineDescriptor, specOrEngineResult);
             }
+            listener.executionFinished(engineDescriptor, specDescriptors.isEmpty()
+                    ? specOrEngineResult : TestExecutionResult.successful());
         } catch (RuntimeException | Error e) {
-            if (specDescriptor != null) {
+            for (PickleFlowSpecificationDescriptor specDescriptor : specDescriptors) {
                 listener.executionFinished(specDescriptor, TestExecutionResult.failed(e));
-                listener.executionFinished(engineDescriptor, TestExecutionResult.successful());
-            } else {
-                listener.executionFinished(engineDescriptor, TestExecutionResult.failed(e));
             }
+            listener.executionFinished(engineDescriptor, specDescriptors.isEmpty()
+                    ? TestExecutionResult.failed(e) : TestExecutionResult.successful());
         } finally {
             DelegatingListener delegating = engineDescriptor.delegatingListener();
             if (delegating != null) {
@@ -331,33 +368,41 @@ public final class PickleFlowTestEngine implements TestEngine {
         }
     }
 
-    private static @Nullable PickleFlowSpecificationDescriptor findSpecificationDescriptor(TestDescriptor root) {
+    private static List<PickleFlowSpecificationDescriptor> specificationDescriptors(TestDescriptor root) {
+        List<PickleFlowSpecificationDescriptor> specs = new ArrayList<>();
         for (TestDescriptor child : root.getChildren()) {
             if (child instanceof PickleFlowSpecificationDescriptor specDescriptor) {
-                return specDescriptor;
+                specs.add(specDescriptor);
             }
         }
-        return null;
+        return specs;
     }
 
     private static TestDescriptor toEngineDescriptor(UniqueId uniqueId, Container plan, ClassLoader loader,
                                                      Map<String, String> overrides,
-                                                     @Nullable List<ExecutableSpecification> selectedSpecs) {
+                                                     @Nullable List<ExecutableSpecification> selectedSpecs,
+                                                     List<SpecPlan> groups,
+                                                     @Nullable ResolverFactory resolvers) {
         if (plan.children().isEmpty()) {
             return new EngineDescriptor(uniqueId, "PickleFlow");
         }
         PickleFlowEngineDescriptor engine = new PickleFlowEngineDescriptor(
                 uniqueId, plan.descriptor().name(), loader, overrides, selectedSpecs, null, null);
-        TestDescriptor parent = engine;
-        if (selectedSpecs != null && !selectedSpecs.isEmpty()) {
-            Class<?> specClass = selectedSpecs.getFirst().getClass();
-            PickleFlowSpecificationDescriptor specDescriptor = new PickleFlowSpecificationDescriptor(
-                    uniqueId.append("specification", specClass.getName()), specClass);
-            engine.addChild(specDescriptor);
-            parent = specDescriptor;
-        }
-        for (Node child : plan.children()) {
-            attachNode(parent, child);
+        for (SpecPlan group : groups) {
+            if (group.plan().children().isEmpty()) {
+                continue;
+            }
+            TestDescriptor parent = engine;
+            if (group.classLevel()) {
+                Class<?> specClass = group.specification().getClass();
+                PickleFlowSpecificationDescriptor specDescriptor = new PickleFlowSpecificationDescriptor(
+                        uniqueId.append("specification", specClass.getName()), specClass);
+                engine.addChild(specDescriptor);
+                parent = specDescriptor;
+            }
+            for (Node child : group.plan().children()) {
+                attachNode(parent, child, List.of(group.plan(), child), resolvers);
+            }
         }
         return engine;
     }
@@ -371,17 +416,18 @@ public final class PickleFlowTestEngine implements TestEngine {
         PickleFlowEngineDescriptor engine = new PickleFlowEngineDescriptor(
                 uniqueId, plan.descriptor().name(), null, null, null, launcher, delegatingListener);
         for (Node child : plan.children()) {
-            attachNode(engine, child);
+            attachNode(engine, child, List.of(plan, child), launcher.resolverFactory());
         }
         return engine;
     }
 
-    private static void attachNode(TestDescriptor parent, Node node) {
+    private static void attachNode(TestDescriptor parent, Node node, List<Node> path,
+                                   @Nullable ResolverFactory resolvers) {
         Descriptor descriptor = node.descriptor();
         String segmentType = segmentType(descriptor.kind());
         UniqueId childId = parent.getUniqueId().append(segmentType, descriptor.id());
         boolean isTest = descriptor.kind() == Descriptor.Kind.SCENARIO || node instanceof Leaf;
-        String displayName = descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
+        String displayName = resolvedDisplayName(descriptor, path, resolvers);
 
         PickleFlowNodeDescriptor nodeDescriptor = new PickleFlowNodeDescriptor(
                 childId, displayName, isTest ? TestDescriptor.Type.TEST : TestDescriptor.Type.CONTAINER,
@@ -390,8 +436,26 @@ public final class PickleFlowTestEngine implements TestEngine {
 
         if (!isTest && node instanceof Container container) {
             for (Node child : container.children()) {
-                attachNode(nodeDescriptor, child);
+                List<Node> childPath = new ArrayList<>(path);
+                childPath.add(child);
+                attachNode(nodeDescriptor, child, List.copyOf(childPath), resolvers);
             }
+        }
+    }
+
+    private static String resolvedDisplayName(Descriptor descriptor, List<Node> path,
+                                              @Nullable ResolverFactory resolvers) {
+        if (descriptor.name().isBlank()) {
+            return descriptor.id();
+        }
+        if (resolvers == null) {
+            return descriptor.name();
+        }
+        try {
+            String resolved = resolvers.resolver(path).text(descriptor.name());
+            return resolved.isBlank() ? descriptor.name() : resolved;
+        } catch (RuntimeException ignored) {
+            return descriptor.name();
         }
     }
 

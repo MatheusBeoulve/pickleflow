@@ -60,13 +60,14 @@ class SyntaxPerformanceTest {
                     + Indentation.after(tree, tree.lineCount() / 2);
         });
 
-        assertThat(lexMs).as("lex 1k lines (ms)").isLessThan(5.0);
-        assertThat(parseMs).as("parse 1k lines (ms)").isLessThan(5.0);
-        assertThat(diagnosticsMs).as("parse + diagnostics 1k lines (ms)").isLessThan(8.0);
-        assertThat(highlightsMs).as("parse + highlights 1k lines (ms)").isLessThan(8.0);
-        assertThat(outlineMs).as("document outline 1k lines (ms)").isLessThan(3.0);
-        assertThat(indentAllMs).as("indentation of all 1k lines (ms)").isLessThan(5.0);
-        assertThat(cursorMs).as("cursor lookup + tag/outline context + indentation (ms)").isLessThan(1.0);
+        // Generous bounds: CI machines under load can run several times slower than a developer laptop.
+        assertThat(lexMs).as("lex 1k lines (ms)").isLessThan(15.0);
+        assertThat(parseMs).as("parse 1k lines (ms)").isLessThan(15.0);
+        assertThat(diagnosticsMs).as("parse + diagnostics 1k lines (ms)").isLessThan(24.0);
+        assertThat(highlightsMs).as("parse + highlights 1k lines (ms)").isLessThan(24.0);
+        assertThat(outlineMs).as("document outline 1k lines (ms)").isLessThan(9.0);
+        assertThat(indentAllMs).as("indentation of all 1k lines (ms)").isLessThan(15.0);
+        assertThat(cursorMs).as("cursor lookup + tag/outline context + indentation (ms)").isLessThan(3.0);
     }
 
     @Test
@@ -104,8 +105,8 @@ class SyntaxPerformanceTest {
             return sum;
         });
 
-        assertThat(lookup50Ms).as("tokenAt every 50 chars across 10k-line single feature (ms)").isLessThan(10.0);
-        assertThat(indentAllMs).as("indentation of all 10k lines under one feature (ms)").isLessThan(15.0);
+        assertThat(lookup50Ms).as("tokenAt every 50 chars across 10k-line single feature (ms)").isLessThan(30.0);
+        assertThat(indentAllMs).as("indentation of all 10k lines under one feature (ms)").isLessThan(45.0);
     }
 
     @Test

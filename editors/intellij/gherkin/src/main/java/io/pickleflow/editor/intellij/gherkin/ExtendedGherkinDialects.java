@@ -6,8 +6,12 @@ import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.project.IndexNotReadyException;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.roots.ProjectRootModificationTracker;
+import com.intellij.openapi.util.ModificationTracker;
+import com.intellij.openapi.util.SimpleModificationTracker;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.openapi.vfs.VirtualFileManager;
+import com.intellij.openapi.vfs.newvfs.BulkFileListener;
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent;
 import com.intellij.psi.search.FilenameIndex;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.util.CachedValueProvider;
@@ -18,6 +22,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -31,9 +36,38 @@ public final class ExtendedGherkinDialects {
     private static final Logger LOG = Logger.getInstance(ExtendedGherkinDialects.class);
 
     private final Project project;
+    private final SimpleModificationTracker changes = new SimpleModificationTracker();
 
     public ExtendedGherkinDialects(@NotNull Project project) {
         this.project = project;
+        project.getMessageBus().connect(project).subscribe(VirtualFileManager.VFS_CHANGES, new BulkFileListener() {
+            @Override
+            public void after(@NotNull List<? extends VFileEvent> events) {
+                for (VFileEvent event : events) {
+                    VirtualFile file = event.getFile();
+                    if (file != null ? path(file) != null : isDialectPath(event.getPath())) {
+                        changes.incModificationCount();
+                        return;
+                    }
+                }
+            }
+        });
+    }
+
+    /**
+     * @return a tracker that changes when a dialect file's content or existence changes in the project's VFS
+     */
+    public @NotNull ModificationTracker dialectChanges() {
+        return changes;
+    }
+
+    private static boolean isDialectPath(@Nullable String path) {
+        if (path == null) {
+            return false;
+        }
+        String normalized = path.replace('\\', '/');
+        return normalized.contains("/" + ClasspathDialects.DIRECTORY + "/")
+                && normalized.endsWith("/" + ClasspathDialects.FILE);
     }
 
     /**
@@ -53,7 +87,8 @@ public final class ExtendedGherkinDialects {
     public @NotNull GherkinDialects dialects() {
         return CachedValuesManager.getManager(project).getCachedValue(project, () -> CachedValueProvider.Result.create(
                 read(), ProjectRootModificationTracker.getInstance(project),
-                VirtualFileManager.VFS_STRUCTURE_MODIFICATIONS, DumbService.getInstance(project).getModificationTracker()));
+                VirtualFileManager.VFS_STRUCTURE_MODIFICATIONS, DumbService.getInstance(project).getModificationTracker(),
+                changes));
     }
 
     private GherkinDialects read() {
