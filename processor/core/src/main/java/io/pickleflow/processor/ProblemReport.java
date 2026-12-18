@@ -5,6 +5,8 @@ import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
+import io.pickleflow.interchange.catalog.CodeCatalog;
+import io.pickleflow.interchange.catalog.CodeCatalogs;
 import io.pickleflow.interchange.diagnostic.DiagnosticReport;
 import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import io.pickleflow.runtime.binding.BuildProblem;
@@ -37,6 +39,9 @@ final class ProblemReport {
 
     /** Where the report is written in the class output. */
     static final String DIAGNOSTICS = "META-INF/pickleflow/diagnostics.json";
+
+    /** Where the catalogs of its codes are written in the class output, one per owner. */
+    static final String CATALOGS = "META-INF/pickleflow/catalogs/";
 
     private static final String PRODUCER = "pickleflow-processor";
 
@@ -139,6 +144,18 @@ final class ProblemReport {
             }
         } catch (IOException e) {
             throw new UncheckedIOException("cannot write " + DIAGNOSTICS, e);
+        }
+        // the report explains its codes itself, to tools that know neither owner
+        for (CodeCatalog catalog : List.of(JvmProblem.catalog(), InterchangeDiagnostics.catalog())) {
+            String resource = CATALOGS + catalog.owner() + ".json";
+            try {
+                FileObject file = filer.createResource(StandardLocation.CLASS_OUTPUT, "", resource);
+                try (Writer writer = new OutputStreamWriter(file.openOutputStream(), StandardCharsets.UTF_8)) {
+                    writer.write(VocabularyJson.write(CodeCatalogs.write(catalog)));
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException("cannot write " + resource, e);
+            }
         }
     }
 

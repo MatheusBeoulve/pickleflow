@@ -1,6 +1,11 @@
 package io.pickleflow.runtime.binding;
 
 import io.pickleflow.gherkin.syntax.Diagnostic.Severity;
+import io.pickleflow.interchange.catalog.CodeCatalog;
+import io.pickleflow.interchange.diagnostic.DiagnosticReport;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * What PickleFlow on the JVM finds wrong that Gherkin alone cannot: in the glue as the processor reads it, and in
@@ -117,6 +122,19 @@ public enum JvmProblem {
      */
     public String summary() {
         return summary;
+    }
+
+    /**
+     * @return the catalog of the codes {@value #OWNER} owns, for tools to explain them
+     */
+    public static CodeCatalog catalog() {
+        List<CodeCatalog.Code> codes = new ArrayList<>();
+        for (JvmProblem problem : values()) {
+            codes.add(new CodeCatalog.Code(problem.name(), problem.severity() == Severity.ERROR
+                    ? DiagnosticReport.Severity.ERROR : DiagnosticReport.Severity.WARNING, problem.summary(), "",
+                    List.of()));
+        }
+        return new CodeCatalog(OWNER, codes);
     }
 
     /**

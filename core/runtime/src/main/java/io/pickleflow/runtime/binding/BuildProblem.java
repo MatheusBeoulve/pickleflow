@@ -58,7 +58,22 @@ public record BuildProblem(Kind kind, String code, String path, int line, int co
      */
     static BuildProblem of(Kind kind, Problem problem, String path, int line, String message,
                            Map<String, String> texts, Map<String, List<String>> lists) {
+        // as a Diagnostic does, so a run's arguments are the ones the catalog documents
+        for (String name : texts.keySet()) {
+            declared(problem, name, false);
+        }
+        for (String name : lists.keySet()) {
+            declared(problem, name, true);
+        }
         return new BuildProblem(kind, "gherkin/" + problem.name(), path, line, 0, message, texts, lists);
+    }
+
+    private static void declared(Problem problem, String name, boolean list) {
+        if (problem.arguments().stream().noneMatch(argument -> argument.name().equals(name)
+                && argument.list() == list)) {
+            throw new IllegalArgumentException(problem + " declares no " + (list ? "list" : "text") + " argument '"
+                    + name + "'");
+        }
     }
 
     /**

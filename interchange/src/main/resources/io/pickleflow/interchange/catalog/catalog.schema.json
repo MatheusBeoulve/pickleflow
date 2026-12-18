@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pickleflow:schema:catalog:1",
+  "title": "PickleFlow code catalog",
+  "description": "The codes one owner defines, as owner/NAME in diagnostics: what each means and the arguments its diagnostics carry.",
+  "type": "object",
+  "required": ["format", "owner", "codes"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": 1 },
+    "owner": {
+      "description": "The owner, as in gherkin/STEP_AMBIGUOUS.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9.-]*$"
+    },
+    "codes": { "type": "array", "items": { "$ref": "#/$defs/code" } }
+  },
+  "$defs": {
+    "code": {
+      "type": "object",
+      "required": ["name", "severity", "summary"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+        "severity": {
+          "description": "How bad its diagnostics are, unless one says otherwise.",
+          "enum": ["ERROR", "WARNING", "INFORMATION"]
+        },
+        "summary": { "description": "What it means, in a line.", "type": "string", "minLength": 1 },
+        "related": { "description": "What its diagnostics' related places are.", "type": "string" },
+        "arguments": {
+          "description": "The arguments its diagnostics carry, in order.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "list": { "description": "Whether it is an array of texts, not a text.", "type": "boolean" },
+              "description": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

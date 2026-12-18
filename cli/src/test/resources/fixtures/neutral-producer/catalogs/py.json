@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "owner": "py",
+  "codes": [
+    {
+      "name": "STEP_PARAMETER_UNANNOTATED",
+      "severity": "ERROR",
+      "summary": "A step function parameter has no type its pattern can convert to",
+      "arguments": [
+        {
+          "name": "parameter",
+          "description": "the parameter"
+        },
+        {
+          "name": "accepted",
+          "list": true,
+          "description": "the types it may have"
+        }
+      ]
+    }
+  ]
+}

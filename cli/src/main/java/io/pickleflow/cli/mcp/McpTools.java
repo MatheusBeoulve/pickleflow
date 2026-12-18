@@ -35,6 +35,8 @@ import io.pickleflow.gherkin.syntax.TextEdit;
 import io.pickleflow.gherkin.syntax.TokenKind;
 import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
 import io.pickleflow.gherkin.tag.TagSyntax;
+import io.pickleflow.interchange.catalog.CodeCatalog;
+import io.pickleflow.interchange.catalog.CodeCatalogs;
 import io.pickleflow.interchange.diagnostic.DiagnosticReport;
 import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import org.jspecify.annotations.Nullable;
@@ -75,6 +77,7 @@ final class McpTools {
     static final String TOOL_RENAME_TAG = "pickleflow_rename_tag";
     static final String TOOL_RUN_SCENARIOS = "pickleflow_run_scenarios";
     static final String TOOL_PRODUCER_DIAGNOSTICS = "pickleflow_producer_diagnostics";
+    static final String TOOL_PROBLEM_CODES = "pickleflow_problem_codes";
 
     private McpTools() {}
 
@@ -152,6 +155,15 @@ final class McpTools {
                                 "path", prop("string", "Optional workspace-relative file: only diagnostics there."),
                                 "owner", prop("string", "Optional code owner, such as 'jvm' or 'gherkin'.")
                         ), List.of())),
+                tool(TOOL_PROBLEM_CODES,
+                        "Explains diagnostic codes (owner/NAME) from their owners' catalogs: Gherkin's, and those "
+                                + "producers ship, in any host language: severity, summary, what related places are, "
+                                + "and each argument, with whether it is a list.",
+                        schema(Map.of(
+                                "code", prop("string", "Optional code to explain, such as 'gherkin/STEP_AMBIGUOUS'."),
+                                "owner", prop("string", "Optional owner whose codes to list, such as 'jvm'."),
+                                "query", prop("string", "Optional case-insensitive substring of a name or summary.")
+                        ), List.of())),
                 tool(TOOL_FEATURE_OUTLINE,
                         "Returns the structural outline (features, rules, scenarios, Examples, tags, and line ranges) "
                                 + "of a .feature file or inline Gherkin text.",
@@ -200,8 +212,40 @@ final class McpTools {
             case TOOL_RENAME_TAG -> renameTag(index, index.snapshot(), arguments);
             case TOOL_RUN_SCENARIOS -> runScenarios(index, arguments);
             case TOOL_PRODUCER_DIAGNOSTICS -> producerDiagnostics(index.snapshot(), arguments);
+            case TOOL_PROBLEM_CODES -> problemCodes(index.snapshot(), arguments);
             default -> throw new UnknownToolException(name);
         };
+    }
+
+    /** The codes of the loaded catalogs, as their catalogs write them, filtered by code, owner and text. */
+    private static Map<String, Object> problemCodes(WorkspaceIndex.Snapshot snapshot,
+                                                    Map<String, @Nullable Object> arguments) {
+        String code = arguments.get("code") instanceof String text && !text.isBlank() ? text.strip() : null;
+        String owner = arguments.get("owner") instanceof String text && !text.isBlank() ? text.strip() : null;
+        String query = arguments.get("query") instanceof String text && !text.isBlank()
+                ? text.strip().toLowerCase(Locale.ROOT) : null;
+        List<Map<String, Object>> codes = new ArrayList<>();
+        for (CodeCatalog catalog : snapshot.catalogs()) {
+            if (owner != null && !catalog.owner().equals(owner)) {
+                continue;
+            }
+            for (CodeCatalog.Code entry : catalog.codes()) {
+                String full = catalog.owner() + "/" + entry.name();
+                if ((code == null || code.equals(full)) && (query == null
+                        || full.toLowerCase(Locale.ROOT).contains(query)
+                        || entry.summary().toLowerCase(Locale.ROOT).contains(query))) {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("code", full);
+                    item.putAll(CodeCatalogs.write(entry));
+                    item.remove("name");
+                    codes.add(item);
+                }
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("owners", snapshot.catalogs().stream().map(CodeCatalog::owner).toList());
+        result.put("codes", codes);
+        return result;
     }
 
     /** The producers' reports, their diagnostics in the interchange shape, filtered by file and owner. */

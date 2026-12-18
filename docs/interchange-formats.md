@@ -97,3 +97,37 @@ MCP tool `pickleflow_producer_diagnostics`, their places relative to the workspa
 `fingerprint` is a loaded vocabulary's, `STALE` when it is none's (the glue changed since: run the producer again) and
 `UNKNOWN` without one. The CLI shows a producer's codes and messages as they are, never parsing them, so a producer in
 any language reports its own problems without the CLI knowing that language.
+
+## Code catalogs
+
+What each code an owner defines means, so a tool explains a diagnostic it never saw, in a language it does not know.
+A catalog holds one owner's codes; its schema's `$id` is `urn:pickleflow:schema:catalog:1`.
+
+```json
+{
+  "format": 1,
+  "owner": "gherkin",
+  "codes": [
+    {
+      "name": "STEP_AMBIGUOUS",
+      "severity": "ERROR",
+      "summary": "A step matching more than one declared step definition where it runs",
+      "arguments": [
+        { "name": "text", "description": "the step's text" },
+        { "name": "definitions", "list": true, "description": "the matching definitions' ids" },
+        { "name": "patterns", "list": true, "description": "their patterns, in the same order" }
+      ]
+    }
+  ]
+}
+```
+
+* **`severity`** is how bad the code's diagnostics are, unless one says otherwise.
+* **`related`**, when given, says what the code's diagnostics' related places are.
+* **`arguments`** are the arguments its diagnostics carry, in order; a `list` one is an array of texts. A diagnostic
+  carries no argument its code does not declare.
+
+A producer ships the catalogs of the codes it reports as `catalogs/<owner>.json` beside its report; the PickleFlow
+annotation processor writes `META-INF/pickleflow/catalogs/jvm.json` and `gherkin.json`. The CLI knows Gherkin's catalog
+itself and reads the others `pickleflow.json` lists under `catalogs`, or else every JSON file in `.pickleflow/catalogs`
+and `META-INF/pickleflow/catalogs`; the MCP tool `pickleflow_problem_codes` explains a code, or lists an owner's.

@@ -7,6 +7,7 @@ import com.networknt.schema.SpecificationVersion;
 import io.pickleflow.cli.workspace.WorkspaceConfig;
 import io.pickleflow.cli.workspace.WorkspaceIndex;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
+import io.pickleflow.interchange.catalog.CodeCatalogs;
 import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,11 +35,13 @@ class NeutralProducerFixtureTest {
     private static final String FEATURE = "features/paying%20online.feature";
 
     private WorkspaceIndex index;
+    private Path root;
 
     @BeforeEach
     void setUp() throws URISyntaxException {
         Path workspace = Path.of(Objects.requireNonNull(
                 getClass().getResource("/fixtures/neutral-producer/pickleflow.json")).toURI()).getParent();
+        root = workspace;
         index = new WorkspaceIndex(WorkspaceConfig.load(workspace, null, false, false));
     }
 
@@ -155,6 +158,31 @@ class NeutralProducerFixtureTest {
                 McpTools.TOOL_PRODUCER_DIAGNOSTICS, filter).get("reports");
         assertThat((List<?>) filtered.get(0).get("diagnostics")).hasSize(1);
         assertThat((List<?>) filtered.get(1).get("diagnostics")).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void codesAreExplainedFromGherkinsCatalogAndTheProducersOwn() throws IOException {
+        Map<String, Object> result = McpTools.call(index, McpTools.TOOL_PROBLEM_CODES,
+                Map.of("code", "gherkin/STEP_FILTERED_OUT"));
+
+        assertThat((List<String>) result.get("owners")).containsExactly("gherkin", "py");
+        Map<String, Object> filtered = ((List<Map<String, Object>>) result.get("codes")).getFirst();
+        assertThat(filtered).containsEntry("severity", "WARNING");
+        assertThat((List<Map<String, Object>>) filtered.get("arguments")).extracting(argument -> argument.get("name"))
+                .containsExactly("text", "definitions", "filters");
+        assertThat(((List<Map<String, Object>>) filtered.get("arguments")).get(1)).containsEntry("list", true);
+
+        // every code the producer reports is explained by its own catalog, though the CLI knows no Python
+        List<Map<String, Object>> reports = (List<Map<String, Object>>) McpTools.call(index,
+                McpTools.TOOL_PRODUCER_DIAGNOSTICS, Map.of()).get("reports");
+        for (Map<String, Object> diagnostic : (List<Map<String, Object>>) reports.getFirst().get("diagnostics")) {
+            List<?> explained = (List<?>) McpTools.call(index, McpTools.TOOL_PROBLEM_CODES,
+                    Map.of("code", diagnostic.get("code"))).get("codes");
+            assertThat(explained).as(String.valueOf(diagnostic.get("code"))).hasSize(1);
+        }
+        assertThat(errors(schema(CodeCatalogs.class, CodeCatalogs.SCHEMA), JSON.readValue(
+                Files.readString(root.resolve("catalogs/py.json")), Map.class))).isEmpty();
     }
 
     @Test

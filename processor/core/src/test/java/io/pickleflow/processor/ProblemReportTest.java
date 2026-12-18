@@ -1,5 +1,6 @@
 package io.pickleflow.processor;
 
+import io.pickleflow.interchange.catalog.CodeCatalogs;
 import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import jakarta.json.Json;
 import jakarta.json.JsonArray;
@@ -49,6 +50,7 @@ class ProblemReportTest {
         assertThat(Path.of(report.getParent().toUri().resolve(location.getString("uri"))))
                 .isEqualTo(directory.resolve("src/shop/Steps.java"));
         assertThat(location.getJsonObject("region").getInt("startLine")).isEqualTo(6);
+        assertExplained(report);
     }
 
     @Test
@@ -92,6 +94,7 @@ class ProblemReportTest {
         assertThat(Path.of(report.getParent().toUri().resolve(definition.getString("uri"))))
                 .isEqualTo(directory.resolve("src/shop/WebSteps.java"));
         assertThat(definition.getJsonObject("region").getInt("startLine")).isEqualTo(7);
+        assertExplained(report);
     }
 
     @Test
@@ -116,6 +119,25 @@ class ProblemReportTest {
 
         assertThat(compilation.success()).isTrue();
         assertThat(diagnostics(compilation.classes().resolve(ProblemReport.DIAGNOSTICS))).isEmpty();
+    }
+
+    /** Every code in the report is in a catalog written beside it, with the arguments its diagnostic carries. */
+    private static void assertExplained(Path report) throws IOException {
+        Path catalogs = report.resolveSibling("catalogs");
+        for (JsonObject diagnostic : diagnostics(report).getValuesAs(JsonObject.class)) {
+            String[] code = diagnostic.getString("code").split("/", 2);
+            Path catalog = catalogs.resolve(code[0] + ".json");
+            assertThat(PublishedSchemas.errors(CodeCatalogs.class, CodeCatalogs.SCHEMA, catalog)).isEmpty();
+            JsonObject entry = read(catalog).getJsonArray("codes").getValuesAs(JsonObject.class).stream()
+                    .filter(candidate -> candidate.getString("name").equals(code[1])).findFirst().orElseThrow();
+            List<String> declared = entry.containsKey("arguments")
+                    ? entry.getJsonArray("arguments").getValuesAs(JsonObject.class).stream()
+                    .map(argument -> argument.getString("name")).toList()
+                    : List.of();
+            if (diagnostic.containsKey("arguments")) {
+                assertThat(declared).containsAll(diagnostic.getJsonObject("arguments").keySet());
+            }
+        }
     }
 
     private static JsonObject read(Path report) throws IOException {

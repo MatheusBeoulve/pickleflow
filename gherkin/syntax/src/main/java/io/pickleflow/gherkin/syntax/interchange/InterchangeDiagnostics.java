@@ -4,7 +4,9 @@ import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.syntax.Diagnostic;
+import io.pickleflow.gherkin.syntax.Problem;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
+import io.pickleflow.interchange.catalog.CodeCatalog;
 import io.pickleflow.interchange.diagnostic.DiagnosticReport;
 import org.jspecify.annotations.Nullable;
 
@@ -26,6 +28,20 @@ public final class InterchangeDiagnostics {
     public static final String OWNER = "gherkin";
 
     private InterchangeDiagnostics() {}
+
+    /**
+     * @return the catalog of the codes {@value #OWNER} owns: every {@link Problem}, with its summary and arguments
+     */
+    public static CodeCatalog catalog() {
+        List<CodeCatalog.Code> codes = new ArrayList<>();
+        for (Problem problem : Problem.values()) {
+            codes.add(new CodeCatalog.Code(problem.name(), severity(problem.severity()), problem.summary(),
+                    problem.related(), problem.arguments().stream()
+                    .map(argument -> new CodeCatalog.Argument(argument.name(), argument.list(), argument.description()))
+                    .toList()));
+        }
+        return new CodeCatalog(OWNER, codes);
+    }
 
     /**
      * @param diagnostic a diagnostic of {@code tree}

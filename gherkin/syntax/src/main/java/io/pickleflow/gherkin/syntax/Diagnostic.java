@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * A problem found in a text, at a range of it: what it is ({@link Problem}), the arguments describing it, and the
@@ -54,7 +55,8 @@ public record Diagnostic(Problem problem, Map<String, String> arguments, int off
     }
 
     /**
-     * @throws IllegalArgumentException if the range is not one, or an argument is both a text and a list
+     * @throws IllegalArgumentException if the range is not one, or an argument is both a text and a list, or is
+     *                                  not one its problem {@linkplain Problem#arguments() declares} as that
      */
     public Diagnostic {
         Objects.requireNonNull(problem, "problem");
@@ -70,6 +72,8 @@ public record Diagnostic(Problem problem, Map<String, String> arguments, int off
             copy.put(list.getKey(), List.copyOf(list.getValue()));
         }
         lists = copy.isEmpty() ? Map.of() : Collections.unmodifiableMap(copy);
+        declared(problem, arguments.keySet(), false);
+        declared(problem, lists.keySet(), true);
         related = List.copyOf(related);
         if (offset < 0 || end < offset) {
             throw new IllegalArgumentException("Not a range: " + offset + ".." + end);
@@ -139,6 +143,17 @@ public record Diagnostic(Problem problem, Map<String, String> arguments, int off
         List<Range> all = new ArrayList<>(related);
         all.add(Objects.requireNonNull(more, "more"));
         return new Diagnostic(problem, arguments, offset, end, all, severity, lists);
+    }
+
+    /** Checks the arguments against the problem's catalog, so that what tools read is what it documents. */
+    private static void declared(Problem problem, Set<String> names, boolean list) {
+        for (String name : names) {
+            if (problem.arguments().stream().noneMatch(argument -> argument.name().equals(name)
+                    && argument.list() == list)) {
+                throw new IllegalArgumentException(problem + " declares no " + (list ? "list" : "text")
+                        + " argument '" + name + "'");
+            }
+        }
     }
 
     /**

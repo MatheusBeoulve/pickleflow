@@ -13,6 +13,8 @@ import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import io.pickleflow.gherkin.model.vocabulary.VocabularyProblem;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
+import io.pickleflow.interchange.catalog.CodeCatalog;
+import io.pickleflow.interchange.catalog.CodeCatalogs;
 import io.pickleflow.interchange.diagnostic.DiagnosticReport;
 import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import org.jspecify.annotations.Nullable;
@@ -42,6 +44,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -72,7 +75,8 @@ public final class WorkspaceIndex {
             GherkinLanguage language,
             List<VocabularyProblem> problems,
             List<Path> vocabularySources,
-            List<ProducerReport> reports
+            List<ProducerReport> reports,
+            List<CodeCatalog> catalogs
     ) {
 
         /**
@@ -84,6 +88,22 @@ public final class WorkspaceIndex {
             problems = List.copyOf(problems);
             vocabularySources = List.copyOf(vocabularySources);
             reports = List.copyOf(reports);
+            catalogs = List.copyOf(catalogs);
+        }
+
+        /**
+         * @param code a code, as {@code owner/NAME}
+         * @return what it means, from its owner's catalog
+         */
+        public Optional<CodeCatalog.Code> code(String code) {
+            int slash = code.indexOf('/');
+            if (slash < 0) {
+                return Optional.empty();
+            }
+            String owner = code.substring(0, slash);
+            String name = code.substring(slash + 1);
+            return catalogs.stream().filter(catalog -> catalog.owner().equals(owner))
+                    .flatMap(catalog -> catalog.code(name).stream()).findFirst();
         }
     }
 
@@ -198,7 +218,8 @@ public final class WorkspaceIndex {
                 if (config.strictTags()) {
                     languageBuilder.strictTags(false);
                 }
-                Snapshot snapshot = new Snapshot(merged, languageBuilder.build(), problems, vocabFiles, reports);
+                Snapshot snapshot = new Snapshot(merged, languageBuilder.build(), problems, vocabFiles, reports,
+                        catalogs(problems));
                 this.current = snapshot;
                 return snapshot;
             } catch (RuntimeException | Error e) {
@@ -597,9 +618,15 @@ public final class WorkspaceIndex {
         return discover(config.diagnostics(), "diagnostics.json", false);
     }
 
+    /** The producers' code catalogs: those configured, else each found where vocabularies are. */
+    private List<Path> discoverCatalogFiles() {
+        return discover(config.catalogs(), "catalogs/", false);
+    }
+
     /**
      * The files {@code configured} names, else those named {@code name} in {@code .pickleflow} and in
      * {@code META-INF/pickleflow} directories, and, for vocabularies, every one in {@code .pickleflow/vocabularies}.
+     * A {@code name} ending with {@code /} names a directory there: each JSON file in it.
      */
     private List<Path> discover(List<String> configured, String name, boolean vocabularies) {
         if (!configured.isEmpty()) {
@@ -607,13 +634,14 @@ public final class WorkspaceIndex {
         }
         Path root = config.workspaceRoot();
         Set<Path> discovered = new LinkedHashSet<>();
+        boolean directory = name.endsWith("/");
 
         Path primary = root.resolve(".pickleflow/" + name);
-        if (Files.isRegularFile(primary) && !Files.isSymbolicLink(primary)) {
+        if (!directory && Files.isRegularFile(primary) && !Files.isSymbolicLink(primary)) {
             discovered.add(primary);
         }
-        Path vocabDir = root.resolve(".pickleflow/vocabularies");
-        if (vocabularies && Files.isDirectory(vocabDir)) {
+        Path vocabDir = directory ? primary : root.resolve(".pickleflow/vocabularies");
+        if ((vocabularies || directory) && Files.isDirectory(vocabDir)) {
             try (var stream = Files.list(vocabDir)) {
                 stream.filter(path -> Files.isRegularFile(path) && !Files.isSymbolicLink(path))
                         .filter(path -> path.getFileName().toString().endsWith(".json"))
@@ -644,7 +672,9 @@ public final class WorkspaceIndex {
                             return FileVisitResult.CONTINUE;
                         }
                         String normalized = file.toString().replace('\\', '/');
-                        if (normalized.endsWith("/META-INF/pickleflow/" + name)) {
+                        String parent = normalized.substring(0, normalized.lastIndexOf('/') + 1);
+                        if (directory ? normalized.endsWith(".json") && parent.endsWith("/META-INF/pickleflow/" + name)
+                                : normalized.endsWith("/META-INF/pickleflow/" + name)) {
                             discovered.add(file);
                         }
                         return FileVisitResult.CONTINUE;
@@ -771,6 +801,26 @@ public final class WorkspaceIndex {
             problems.add(new VocabularyProblem(VocabularyProblem.Code.INVALID, file.toString(),
                     "Failed reading vocabulary file: " + e.getMessage()));
         }
+    }
+
+    /**
+     * Gherkin's catalog, which the CLI knows, then each catalog found of another owner; a second catalog of an owner
+     * is left out, and one that cannot be read is told of as a vocabulary problem.
+     */
+    private List<CodeCatalog> catalogs(List<VocabularyProblem> problems) {
+        Map<String, CodeCatalog> byOwner = new LinkedHashMap<>();
+        CodeCatalog gherkin = InterchangeDiagnostics.catalog();
+        byOwner.put(gherkin.owner(), gherkin);
+        for (Path file : discoverCatalogFiles()) {
+            try {
+                CodeCatalog catalog = CodeCatalogs.read(JsonCodec.parse(Files.readString(file, StandardCharsets.UTF_8)));
+                byOwner.putIfAbsent(catalog.owner(), catalog);
+            } catch (IOException | RuntimeException e) {
+                problems.add(new VocabularyProblem(VocabularyProblem.Code.INVALID, file.toString(),
+                        "Failed reading code catalog: " + e.getMessage()));
+            }
+        }
+        return List.copyOf(byOwner.values());
     }
 
     /**
