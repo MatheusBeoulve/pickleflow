@@ -200,6 +200,55 @@ With those annotations on the classpath, editors automatically validate both `@R
 
 ---
 
+## Configuration bindings
+
+A `@Meta` tag can bind configuration to the nodes that carry it. `@ConfiguredBy` names a
+`io.pickleflow.platform.api.Configurer` with a public constructor taking the tag annotation (or a public
+no-argument constructor):
+
+```java
+@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
+@ConfiguredBy(ShopConfigurer.class)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Shop {
+    String profile() default "default";
+}
+
+public final class ShopConfigurer implements Configurer {
+    public ShopConfigurer(Shop tag) { ... }
+
+    @Override
+    public void configure(ConfigurationScope scope) {
+        scope.lifetime().addInstance(ShopClient.class, new ShopClient(...));
+        scope.lifetime().addInstance(Configuration.class, layeredConfiguration);
+        scope.lifetime().addInstance(ExpressionEngine.class, scopedExpressionEngine);
+    }
+}
+```
+
+The configurer runs inside each matching scope's lifetime before its arounds and children. The tag can be placed on
+a feature, rule, or scenario, and descendants inherit the configured environment. A later-scoped `Configuration`
+registered in the lifetime is used by placeholder/expression lookups for that scope, and an `ExpressionEngine`
+registered there is used to evaluate that scope's expressions (falling back to the run's engine).
+
+`@ConfiguredBy` can also be bound by a query instead of a tag. Put it with `@Where` on any class or method:
+
+```java
+@Where("@payments and not @wip")
+@ConfiguredBy(PaymentsConfigurer.class)
+final class PaymentsBinding {}
+```
+
+That form uses the same `GlueFilter` rules as steps and arounds: `@Where` expressions and `@Meta` tag annotations
+combine with `AND`, and enclosing type/package filters apply. Query-bound configurers use a public no-argument
+constructor and apply to each matching scenario.
+
+An annotation meta-annotated with `@Where` may expose an attribute that overrides `Where.value()` through
+`@AliasFor`; that attribute must declare a default so the annotation can be used bare. The processor reports an error
+otherwise.
+
+---
+
 ## Tag inheritance
 
 A scenario's effective tags combine the tags of every element that contains it:

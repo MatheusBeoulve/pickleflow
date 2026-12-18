@@ -45,4 +45,11 @@ public interface ExecutableSpecification {
      * @return the {@code @Meta} tag types known to the compilation, with any constraints or policies they declare
      */
     List<TagDefinition> tags();
+
+    /**
+     * @return configurers selected by query filters on the compilation's glue, outside any tag definition
+     */
+    default List<ConfigurerDefinition> configurers() {
+        return List.of();
+    }
 }

@@ -1,9 +1,12 @@
 package io.pickleflow.runtime;
 
+import io.pickleflow.config.api.Configuration;
 import io.pickleflow.expression.api.ExpressionContext;
+import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.gherkin.api.value.Interpolator;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.ValueSyntax;
+import io.pickleflow.gherkin.value.DefaultInterpolator;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
@@ -175,6 +178,12 @@ public final class InterpolatingResolvers implements ResolverFactory {
         return new ExpressionContext() {
             @Override
             public Optional<Object> variable(String name) {
+                if (!isBuiltInVariable(name)) {
+                    Optional<Object> scoped = scopedConfiguration(lifetime, name);
+                    if (scoped.isPresent()) {
+                        return scoped;
+                    }
+                }
                 return parent.variable(name);
             }
 
@@ -192,6 +201,16 @@ public final class InterpolatingResolvers implements ResolverFactory {
                 return parent.restricted();
             }
         };
+    }
+
+    private static boolean isBuiltInVariable(String name) {
+        return "feature".equals(name) || "rule".equals(name) || "scenario".equals(name);
+    }
+
+    private static Optional<Object> scopedConfiguration(Lifetime lifetime, String name) {
+        return lifetime.findInstance(Configuration.class)
+                .flatMap(configuration -> configuration.get(name, String.class))
+                .map(value -> (Object) value);
     }
 
     private static ExpressionContext bind(ExpressionContext parent, String variable, Object value) {
@@ -214,15 +233,32 @@ public final class InterpolatingResolvers implements ResolverFactory {
     }
 
     /** A resolver evaluating against one context. */
-    private record Bound(InterpolatingResolvers owner, Interpolator interpolator,
-                         ExpressionContext variables, ExpressionContext evalContext,
-                         @Nullable Lifetime lifetime, @Nullable Node anchor) implements Resolver {
+    private static final class Bound implements Resolver {
+
+        private final InterpolatingResolvers owner;
+        private final Interpolator interpolator;
+        private final ExpressionContext variables;
+        private final ExpressionContext evalContext;
+        private final @Nullable Lifetime lifetime;
+        private final @Nullable Node anchor;
+        private volatile boolean scopedEngineKnown;
+        private volatile @Nullable Interpolator scopedInterpolator;
+
+        Bound(InterpolatingResolvers owner, Interpolator interpolator, ExpressionContext variables,
+              ExpressionContext evalContext, @Nullable Lifetime lifetime, @Nullable Node anchor) {
+            this.owner = owner;
+            this.interpolator = interpolator;
+            this.variables = variables;
+            this.evalContext = evalContext;
+            this.lifetime = lifetime;
+            this.anchor = anchor;
+        }
 
         @Override
         @SuppressWarnings("try") // enterLifetime binds the active lifetime on the current thread
         public String text(String raw) {
             try (Lifetime.Scope ignored = enterLifetime(lifetime)) {
-                return interpolator.resolve(raw, evalContext);
+                return interpolator().resolve(raw, evalContext);
             }
         }
 
@@ -230,8 +266,24 @@ public final class InterpolatingResolvers implements ResolverFactory {
         @SuppressWarnings("try") // enterLifetime binds the active lifetime on the current thread
         public @Nullable Object value(String raw) {
             try (Lifetime.Scope ignored = enterLifetime(lifetime)) {
-                return interpolator.value(raw, evalContext);
+                return interpolator().value(raw, evalContext);
             }
+        }
+
+        private Interpolator interpolator() {
+            if (scopedEngineKnown) {
+                return scopedInterpolator != null ? scopedInterpolator : interpolator;
+            }
+            synchronized (this) {
+                if (!scopedEngineKnown) {
+                    scopedInterpolator = lifetime == null ? null
+                            : lifetime.findInstance(ExpressionEngine.class)
+                            .map(engine -> DefaultInterpolator.of(interpolator.syntax(), engine))
+                            .orElse(null);
+                    scopedEngineKnown = true;
+                }
+            }
+            return scopedInterpolator != null ? scopedInterpolator : interpolator;
         }
 
         @Override

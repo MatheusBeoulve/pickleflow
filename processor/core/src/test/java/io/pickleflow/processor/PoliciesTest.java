@@ -638,6 +638,46 @@ class PoliciesTest {
         assertThat(again.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
     }
 
+    @Test
+    void aWhereFilterOnTheTagNarrowsItsPolicyToMatchingScenarios() {
+        String filtered = RETRY.replace("@PolicyBy(value = RetryPolicy.class, order = 2)",
+                "@PolicyBy(value = RetryPolicy.class, order = 2)\n"
+                        + "@io.pickleflow.glue.annotation.api.Where(\"@smoke\")");
+        Compilation compilation = new Compilation(directory)
+                .source("policy.Retry", filtered)
+                .source("policy.RetryPolicy", RETRY_POLICY)
+                .source("shop.SimpleSteps", """
+                        package shop;
+
+                        import io.pickleflow.glue.annotation.api.Given;
+                        import io.pickleflow.processor.Calls;
+
+                        class SimpleSteps {
+                            @Given("a step")
+                            void step() {
+                                Calls.add("step");
+                            }
+                        }
+                        """)
+                .feature("features/where.feature", """
+                        # extended: true
+                        @Retry(maxAttempts = 2)
+                        Feature: Filtered
+                          @smoke
+                          Scenario: Smoked
+                            Given a step
+                          Scenario: Plain
+                            Given a step
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        Result result = compilation.run(Map.of(), new ArrayList<>());
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("attempt 1 of 2", "step", "step");
+    }
+
     /** A compilation into the same output each time, as builds without a clean are. */
     private Compilation compileRetried() {
         return new Compilation(directory)

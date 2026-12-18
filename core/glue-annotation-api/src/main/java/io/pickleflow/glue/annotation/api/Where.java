@@ -10,8 +10,9 @@ import java.lang.annotation.Target;
  * Attaches an Extended Gherkin query expression
  * ({@link io.pickleflow.gherkin.model.query.QueryLanguageParser}, for example
  * {@code "@Retry(maxAttempts >= 2) AND NOT @wip"}) to a glue class, package, method, or composed filter annotation,
- * narrowing its glue to what the expression matches: a {@link Step} binds only in the scenarios it matches, and an
- * {@link Around} method wraps only the lifetimes of the nodes it matches. It does not apply to {@link Observer}
+ * narrowing its glue to what the expression matches: a {@link Step} binds only in the scenarios it matches, an
+ * {@link Around} method wraps only the lifetimes of the nodes it matches, and a tag's {@code @PolicyBy} applies only
+ * to the nodes it matches. It does not apply to {@link Observer}
  * listeners, which observe the whole run, nor to the conversions ({@link ParameterType}, {@link DataTableType},
  * {@link DocStringType} and {@link DefaultConverter}), which apply everywhere.
  *
@@ -40,6 +41,9 @@ import java.lang.annotation.Target;
  * public @interface Smoke {
  * }
  * }</pre>
+ *
+ * <p>An attribute of a meta-annotated filter that overrides {@code Where.value()} through {@code @AliasFor} must
+ * declare a default, so the filter annotation can be used without repeating the query.</p>
  *
  * @since 0.1.0
  */

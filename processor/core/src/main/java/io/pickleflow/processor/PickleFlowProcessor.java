@@ -308,7 +308,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                 continue;
             }
             tags.add(new SpecificationWriter.Tag(declaration.type(), declaration.element(), resource, pool,
-                    declaration.policy()));
+                    declaration.policy(), declaration.configurers()));
         }
         return tags;
     }
@@ -368,10 +368,16 @@ public final class PickleFlowProcessor extends AbstractProcessor {
     private static List<TagDefinition> validationTags(List<SpecificationWriter.Tag> tags) {
         return tags.stream()
                 .map(tag -> new TagDefinition(tag.type(), tag.resource(), tag.pool(), tag.policy() == null ? null
-                        : new TagDefinition.Policy(tag.policy().order(), written -> {
+                        : new TagDefinition.Policy(tag.policy().order(), tag.policy().filter(), written -> {
                             TagValues.values(tag.type(), written);
                             return NO_MIDDLEWARE;
-                        })))
+                        }), tag.configurers().stream()
+                        .map(configurer -> new TagDefinition.ConfigurerBinding(configurer.order(),
+                                configurer.filter(), written -> {
+                                    TagValues.values(tag.type(), written);
+                                    return execution -> { };
+                                }))
+                        .toList()))
                 .toList();
     }
 

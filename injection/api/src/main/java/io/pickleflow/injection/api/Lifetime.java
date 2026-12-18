@@ -26,6 +26,23 @@ public interface Lifetime extends AutoCloseable {
     <T> T getInstance(Class<T> type);
 
     /**
+     * Looks up an already available object without treating absence as an existing-object failure.
+     * The default implementation delegates to {@link #getInstance(Class)}.
+     *
+     * @param type the wanted type
+     * @param <T>  the wanted type
+     * @return the object, or empty if absent
+     * @throws IllegalStateException if more than one is available or the lifetime is closed
+     */
+    default <T> Optional<T> findInstance(Class<T> type) {
+        try {
+            return Optional.of(getInstance(type));
+        } catch (NoSuchElementException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
      * Looks up a named object or binding visible from this lifetime (for example, a container-managed bean name or
      * named qualifier), or empty if none matches or the container does not support named lookup.
      *

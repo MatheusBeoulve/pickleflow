@@ -320,6 +320,29 @@ public final class SpringObjectContainer implements ObjectContainer {
         }
 
         @Override
+        public <T> Optional<T> findInstance(Class<T> type) {
+            Objects.requireNonNull(type, "type");
+            requireOpen();
+            Object added = findAdded(type);
+            if (added != null) {
+                return Optional.of(type.cast(added));
+            }
+            Object scoped = findScoped(type);
+            if (scoped != null) {
+                return Optional.of(type.cast(scoped));
+            }
+            Object root = findUniqueAssignableByKey(container.rootInstances, type, container.lock);
+            if (root != null) {
+                return Optional.of(type.cast(root));
+            }
+            try {
+                return Optional.ofNullable(container.context.getBeanProvider(type).getIfAvailable());
+            } catch (NoUniqueBeanDefinitionException e) {
+                throw new IllegalStateException("Multiple Spring beans match " + type.getName(), e);
+            }
+        }
+
+        @Override
         @SuppressWarnings("try") // enter() binds ACTIVE_LIFETIME for the try-with-resources scope
         public Optional<Object> findInstance(String name) {
             Objects.requireNonNull(name, "name");

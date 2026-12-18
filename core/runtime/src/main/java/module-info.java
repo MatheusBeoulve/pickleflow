@@ -10,6 +10,7 @@ import io.pickleflow.platform.api.ExecutableSpecification;
 module io.pickleflow.runtime {
     requires transitive io.pickleflow.platform.api;
     requires transitive io.pickleflow.gherkin.api;
+    requires io.pickleflow.config.api;
     requires io.pickleflow.gherkin;
     // the dialects on the class path; generated tag definitions bind tags with its TagBinder
     requires transitive io.pickleflow.gherkin.jvm;

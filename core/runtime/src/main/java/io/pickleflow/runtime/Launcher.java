@@ -176,7 +176,7 @@ public final class Launcher {
                         specification.tags().stream().map(TagDefinition::type).toList())
                 .valueSyntax(valueSyntax);
         TreeBuilder builder = new TreeBuilder(specification.steps(), specification.parameterTypes(),
-                specification.arounds(), specification.tags(), valueSyntax);
+                specification.arounds(), specification.tags(), valueSyntax, specification.configurers());
         List<Node> features = new ArrayList<>();
         Set<Class<?>> glue = new LinkedHashSet<>();
         Set<String> packages = new LinkedHashSet<>();

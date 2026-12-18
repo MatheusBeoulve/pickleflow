@@ -15,6 +15,8 @@ import java.lang.annotation.Target;
  * as an instance of its annotation, generated so that no reflection is needed, and puts it in the scenario's
  * {@link io.pickleflow.platform.api.Node#policies() policies}; the middleware finds anything else it needs through the
  * {@link io.pickleflow.platform.api.Execution#lifetime() lifetime} it runs in, its scenario's parent's.
+ * A {@code @Where} on the tag annotation, its enclosing type or its package narrows the policy with the same filter
+ * steps and arounds use.
  *
  * <ul>
  *   <li>The middleware is a public, concrete class, top-level or public static nested, with a public constructor

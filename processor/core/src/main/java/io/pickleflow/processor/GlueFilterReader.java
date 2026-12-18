@@ -54,11 +54,11 @@ final class GlueFilterReader {
      * through an annotation carrying one) and carrying every tag whose {@code @Meta} annotation is on the method, its
      * classes or its package.
      */
-    Filter filter(TypeElement owner, ExecutableElement method) {
+    Filter filter(TypeElement owner, @Nullable ExecutableElement method) {
         List<String> queries = new ArrayList<>();
         List<GlueFilter.TagCondition> tags = new ArrayList<>();
         List<String> whereParts = new ArrayList<>();
-        boolean failed = !conditions(method, queries, tags, whereParts);
+        boolean failed = method != null && !conditions(method, queries, tags, whereParts);
         for (Element enclosing = owner; enclosing instanceof TypeElement type;
              enclosing = enclosing.getEnclosingElement()) {
             failed |= !conditions(type, queries, tags, whereParts);

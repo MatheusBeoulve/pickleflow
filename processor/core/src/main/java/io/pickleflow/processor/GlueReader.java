@@ -1,6 +1,7 @@
 package io.pickleflow.processor;
 
 import io.pickleflow.gherkin.jvm.ElementTagTypes;
+import io.pickleflow.gherkin.model.annotation.AnnotationModel;
 import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QuerySyntaxException;
@@ -64,7 +65,9 @@ final class GlueReader {
     static final String WHERE = "io.pickleflow.glue.annotation.api.Where";
     static final String EXECUTION = "io.pickleflow.platform.api.Execution";
     static final String MIDDLEWARE = "io.pickleflow.platform.api.Middleware";
+    static final String CONFIGURER = "io.pickleflow.platform.api.Configurer";
     static final String POLICY_BY = "io.pickleflow.processor.api.PolicyBy";
+    static final String CONFIGURED_BY = "io.pickleflow.processor.api.ConfiguredBy";
     static final String GLUE = "io.pickleflow.glue.annotation.api.Glue";
     static final String OBSERVER = "io.pickleflow.glue.annotation.api.Observer";
     static final String EVENT = "io.pickleflow.platform.api.Event";
@@ -330,15 +333,27 @@ final class GlueReader {
      * @param element the annotation type
      * @param policy  the policy its {@code @PolicyBy} gives the scenarios carrying it, if any
      */
-    record TagDeclaration(TagType type, TypeElement element, @Nullable Policy policy) {}
+    record TagDeclaration(TagType type, TypeElement element, @Nullable Policy policy,
+                          List<Configurer> configurers) {}
 
     /**
      * A tag's policy.
      *
      * @param middleware the {@code Middleware} class, constructed with the tag
      * @param order      lower wraps outermost
+     * @param filter     the nodes the policy applies to
      */
-    record Policy(TypeElement middleware, int order) {}
+    record Policy(TypeElement middleware, int order, GlueFilter filter) {}
+
+    /**
+     * A configurer bound to a tag.
+     *
+     * @param implementation the {@link io.pickleflow.platform.api.Configurer} class
+     * @param order          lower runs first
+     * @param filter         the nodes the configurer applies to
+     * @param takesTag       whether its constructor takes the tag annotation (otherwise a no-argument constructor)
+     */
+    record Configurer(TypeElement implementation, int order, GlueFilter filter, boolean takesTag) {}
 
     /**
      * The glue of a compilation.
@@ -353,7 +368,7 @@ final class GlueReader {
      */
     record Glue(List<GlueStep> steps, List<Converter> converters, List<GlueAround> arounds,
                 List<GlueObserver> observers, List<TagDeclaration> tags, List<TypeElement> localGlue,
-                List<TypeElement> localTags) {
+                List<TypeElement> localTags, List<Configurer> configurers) {
 
         /** The parameter types reaching {@code featurePackage}: the built-in ones, replaced by declared ones. */
         List<ParameterTypeSchema> parameterTypes(String featurePackage) {
@@ -456,6 +471,9 @@ final class GlueReader {
         for (Element root : round.getRootElements()) {
             collectTypes(root, sourceTypes);
         }
+        for (TypeElement type : sourceTypes) {
+            validateWhereAliases(type);
+        }
         Set<TypeElement> all = new LinkedHashSet<>(sourceTypes);
         for (TypeElement type : external.keySet()) {
             if (!all.contains(type)) {
@@ -471,6 +489,7 @@ final class GlueReader {
         List<GlueStep> steps = readSteps(glueTypes, readConverters);
         List<GlueAround> arounds = readArounds(glueTypes);
         List<GlueObserver> observers = readObservers(glueTypes);
+        List<Configurer> configurers = readConfigured(glueTypes);
 
         Set<TypeElement> localGlue = new LinkedHashSet<>();
         steps.forEach(step -> localGlue.add(step.owner()));
@@ -483,7 +502,53 @@ final class GlueReader {
                 .filter(element -> !projects.containsKey(element))
                 .toList();
         return new Glue(List.copyOf(steps), List.copyOf(readConverters), List.copyOf(arounds), List.copyOf(observers),
-                List.copyOf(tags), List.copyOf(localGlue), localTags);
+                List.copyOf(tags), List.copyOf(localGlue), localTags, configurers);
+    }
+
+    /** A composed {@code @Where} annotation's override attribute must be optional. */
+    private void validateWhereAliases(TypeElement type) {
+        if (!metaAnnotatedWithWhere(type, new HashSet<>())) {
+            return;
+        }
+        for (AnnotationModel.Member member : annotations.attributes(type)) {
+            AnnotationModel.AliasMeta alias = member.aliasFor();
+            if (alias == null || !WHERE.equals(alias.targetAnnotation())) {
+                continue;
+            }
+            String target = alias.targetAttribute().isEmpty() ? member.name() : alias.targetAttribute();
+            if (!"value".equals(target) || member.hasDefault()) {
+                continue;
+            }
+            Element at = type;
+            for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
+                if (method.getSimpleName().contentEquals(member.name())) {
+                    at = method;
+                    break;
+                }
+            }
+            report(at, "@" + type.getSimpleName() + "." + member.name()
+                    + "() overrides @Where.value() and must declare a default");
+        }
+    }
+
+    private boolean metaAnnotatedWithWhere(TypeElement type, Set<String> seen) {
+        if (!seen.add(type.getQualifiedName().toString())) {
+            return false;
+        }
+        for (AnnotationMirror annotation : type.getAnnotationMirrors()) {
+            String name = annotations.annotationName(annotation);
+            if (WHERE.equals(name)) {
+                return true;
+            }
+            if (name.startsWith("java.lang.annotation.")) {
+                continue;
+            }
+            TypeElement annotationType = annotations.annotationType(annotation);
+            if (annotationType != null && metaAnnotatedWithWhere(annotationType, seen)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<TagDeclaration> readTags(List<TypeElement> glueTypes) {
@@ -492,13 +557,115 @@ final class GlueReader {
             TagType tagType = tagType(type);
             if (tagType != null) {
                 AnnotationMirror policyBy = annotations.annotation(type, POLICY_BY);
-                Policy policy = policyBy != null ? policy(type, policyBy) : null;
-                if (policyBy == null || policy != null) {
-                    tags.add(new TagDeclaration(tagType, type, policy));
+                List<AnnotationMirror> configuredBy = configuredByAnnotations(type);
+                GlueFilterReader.Filter filter = policyBy != null || !configuredBy.isEmpty()
+                        ? filters.filter(type, null) : null;
+                boolean filterRead = filter == null || !filter.failed();
+                GlueFilter tagFilter = filter != null ? filter.data() : GlueFilter.NONE;
+                Policy policy = policyBy != null && filterRead ? policy(type, policyBy, tagFilter) : null;
+                List<Configurer> configurers = filterRead
+                        ? configurers(type, type, configuredBy, tagFilter) : List.of();
+                if ((policyBy == null || policy != null)
+                        && (configuredBy.isEmpty() || !configurers.isEmpty())) {
+                    tags.add(new TagDeclaration(tagType, type, policy, configurers));
                 }
             }
         }
         return tags;
+    }
+
+    private List<Configurer> readConfigured(List<TypeElement> glueTypes) {
+        List<Configurer> configured = new ArrayList<>();
+        for (TypeElement type : glueTypes) {
+            if (tagType(type) == null) {
+                addConfigured(type, type, configured);
+            }
+            for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
+                addConfigured(type, method, configured);
+            }
+        }
+        return configured;
+    }
+
+    private void addConfigured(TypeElement owner, Element where, List<Configurer> configured) {
+        List<AnnotationMirror> bindings = configuredByAnnotations(where);
+        if (bindings.isEmpty()) {
+            return;
+        }
+        GlueFilterReader.Filter filter = filters.filter(owner, where instanceof ExecutableElement method
+                ? method : null);
+        if (filter.failed()) {
+            return;
+        }
+        configured.addAll(configurers(where, null, bindings, filter.data()));
+    }
+
+    private List<AnnotationMirror> configuredByAnnotations(Element type) {
+        List<AnnotationMirror> configured = new ArrayList<>();
+        for (AnnotationMirror annotation : type.getAnnotationMirrors()) {
+            String name = annotations.annotationName(annotation);
+            if (name.equals(CONFIGURED_BY)) {
+                configured.add(annotation);
+            } else if (name.equals(CONFIGURED_BY + ".List") || name.equals(CONFIGURED_BY + "$List")) {
+                configured.addAll(annotations.repeatedAnnotations(annotation));
+            }
+        }
+        return configured;
+    }
+
+    /**
+     * The configurers named by {@code annotations} on {@code tag}: public, concrete {@code Configurer} classes with a
+     * public constructor taking the tag, or a public no-argument constructor.
+     */
+    private List<Configurer> configurers(Element where, @Nullable TypeElement tag, List<AnnotationMirror> bindings,
+                                         GlueFilter filter) {
+        List<Configurer> configurers = new ArrayList<>();
+        TypeElement configurerType = elements.getTypeElement(CONFIGURER);
+        for (AnnotationMirror annotation : bindings) {
+            Map<String, Object> values = annotations.values(annotation);
+            if (!(values.get("value") instanceof DeclaredType declared)
+                    || !(declared.asElement() instanceof TypeElement implementation)) {
+                report(where, "@ConfiguredBy names no class");
+                continue;
+            }
+            boolean reachable = implementation.getKind() == ElementKind.CLASS
+                    && !implementation.getModifiers().contains(Modifier.ABSTRACT);
+            for (Element enclosing = implementation; enclosing instanceof TypeElement type;
+                 enclosing = enclosing.getEnclosingElement()) {
+                reachable &= type.getModifiers().contains(Modifier.PUBLIC)
+                        && (type.getNestingKind() == NestingKind.TOP_LEVEL
+                        || type.getModifiers().contains(Modifier.STATIC));
+            }
+            boolean isConfigurer = configurerType != null
+                    && types.isAssignable(types.erasure(implementation.asType()),
+                    types.erasure(configurerType.asType()));
+            boolean takesTag = false;
+            boolean noArguments = false;
+            for (ExecutableElement constructor : ElementFilter.constructorsIn(implementation.getEnclosedElements())) {
+                if (!constructor.getModifiers().contains(Modifier.PUBLIC)) {
+                    continue;
+                }
+                if (tag != null && constructor.getParameters().size() == 1
+                        && types.isSameType(constructor.getParameters().get(0).asType(), tag.asType())) {
+                    takesTag = true;
+                } else if (constructor.getParameters().isEmpty()) {
+                    noArguments = true;
+                }
+            }
+            boolean constructible = tag != null ? takesTag || noArguments : noArguments;
+            if (!isConfigurer || !reachable || !constructible) {
+                String expected = tag != null
+                        ? " with a public constructor taking a @" + tag.getSimpleName()
+                                + " or a public no-argument constructor"
+                        : " with a public no-argument constructor";
+                report(where, "@ConfiguredBy(" + implementation.getSimpleName() + ".class) needs a public, "
+                        + "concrete Configurer class" + expected);
+                continue;
+            }
+            int order = values.get("order") instanceof Integer value ? value : 0;
+            configurers.add(new Configurer(implementation, order, filter, tag != null && takesTag));
+        }
+        return configurers;
     }
 
     private List<Converter> readConverters(List<TypeElement> glueTypes) {
@@ -964,7 +1131,7 @@ final class GlueReader {
      * The policy {@code @PolicyBy} names on {@code tag}: a public, concrete {@code Middleware} class with a public
      * constructor taking the tag; reported on the tag's annotation type otherwise.
      */
-    private @Nullable Policy policy(TypeElement tag, AnnotationMirror policyBy) {
+    private @Nullable Policy policy(TypeElement tag, AnnotationMirror policyBy, GlueFilter filter) {
         Map<String, Object> values = annotations.values(policyBy);
         if (!(values.get("value") instanceof DeclaredType declared)
                 || !(declared.asElement() instanceof TypeElement middleware)) {
@@ -990,7 +1157,7 @@ final class GlueReader {
                     + "class with a public constructor taking a @" + tag.getSimpleName());
             return null;
         }
-        return new Policy(middleware, values.get("order") instanceof Integer order ? order : 0);
+        return new Policy(middleware, values.get("order") instanceof Integer order ? order : 0, filter);
     }
 
     /** The tag type of {@code type}, an annotation type carrying {@code @Meta}; reports one that cannot be read. */

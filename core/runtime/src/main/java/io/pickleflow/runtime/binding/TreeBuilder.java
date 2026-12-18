@@ -14,9 +14,6 @@ import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
-import io.pickleflow.gherkin.model.query.Queries;
-import io.pickleflow.gherkin.model.query.QueryExpression;
-import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.query.QueryTarget;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
@@ -29,10 +26,11 @@ import io.pickleflow.gherkin.syntax.Problem;
 import io.pickleflow.gherkin.syntax.StepProblems;
 import io.pickleflow.platform.api.Action;
 import io.pickleflow.platform.api.AroundDefinition;
+import io.pickleflow.platform.api.ConfigurerDefinition;
+import io.pickleflow.platform.api.ConfigurationScope;
 import io.pickleflow.platform.api.Constraint;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
-import io.pickleflow.platform.api.GlueFilter;
 import io.pickleflow.platform.api.Leaf;
 import io.pickleflow.platform.api.Lock;
 import io.pickleflow.platform.api.Middleware;
@@ -50,7 +48,6 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -103,10 +100,10 @@ public final class TreeBuilder {
     private final Map<String, StepDefinition> byId = new HashMap<>();
     private final List<ParameterTypeDefinition> parameterTypes;
     private final List<AroundDefinition> arounds;
+    private final List<ConfigurerDefinition> configurers;
     private final Map<String, TagDefinition> tags = new HashMap<>();
     private final ValueSyntax valueSyntax;
     private final Map<String, StepMatcher> matchers = new ConcurrentHashMap<>();
-    private final Map<String, QueryExpression> queries = new ConcurrentHashMap<>();
     /** The size each pool was first given, and by which tag, across the files built. */
     private final Map<String, Permit> pools = new HashMap<>();
     private final Map<String, String> poolTags = new HashMap<>();
@@ -119,7 +116,7 @@ public final class TreeBuilder {
      */
     public TreeBuilder(List<StepDefinition> steps, List<ParameterTypeDefinition> parameterTypes,
                        List<AroundDefinition> arounds, List<TagDefinition> tags) {
-        this(steps, parameterTypes, arounds, tags, ValueSyntax.DEFAULT);
+        this(steps, parameterTypes, arounds, tags, ValueSyntax.DEFAULT, List.of());
     }
 
     /**
@@ -131,12 +128,27 @@ public final class TreeBuilder {
      */
     public TreeBuilder(List<StepDefinition> steps, List<ParameterTypeDefinition> parameterTypes,
                        List<AroundDefinition> arounds, List<TagDefinition> tags, ValueSyntax valueSyntax) {
+        this(steps, parameterTypes, arounds, tags, valueSyntax, List.of());
+    }
+
+    /**
+     * @param steps          the step definitions
+     * @param parameterTypes the parameter types their patterns may name
+     * @param arounds        the arounds; those of the run's scope are left to the run
+     * @param tags           the tags that constrain or give policies
+     * @param valueSyntax    placeholder and expression syntax used for constraints and dynamic tag attributes
+     * @param configurers    query-selected configurers, outside tag definitions
+     */
+    public TreeBuilder(List<StepDefinition> steps, List<ParameterTypeDefinition> parameterTypes,
+                       List<AroundDefinition> arounds, List<TagDefinition> tags, ValueSyntax valueSyntax,
+                       List<ConfigurerDefinition> configurers) {
         this.steps = List.copyOf(steps);
         for (StepDefinition step : this.steps) {
             byId.putIfAbsent(step.type().id(), step);
         }
         this.parameterTypes = List.copyOf(parameterTypes);
         this.arounds = arounds.stream().filter(around -> !around.scope().equals("run")).toList();
+        this.configurers = List.copyOf(configurers);
         for (TagDefinition tag : tags) {
             for (String name : tag.type().names()) {
                 this.tags.putIfAbsent(key(name), tag);
@@ -187,46 +199,6 @@ public final class TreeBuilder {
 
     private static boolean reaches(@Nullable String gluePackage, String featurePackage) {
         return gluePackage == null || gluePackage.equals(featurePackage);
-    }
-
-    /** Whether {@code tag} is of the condition's type, with its attribute values. */
-    private static boolean carries(Tag tag, GlueFilter.TagCondition condition) {
-        TagType type = condition.type();
-        String name = tag.nameWithoutPrefix().toLowerCase(Locale.ROOT);
-        if (type.names().stream().noneMatch(known -> known.toLowerCase(Locale.ROOT).equals(name))) {
-            return false;
-        }
-        for (Map.Entry<String, Object> expected : condition.attributes().entrySet()) {
-            TagAttribute attribute = type.attribute(expected.getKey()).orElse(null);
-            Object actual = attribute == null ? null : actualAttribute(tag, type, attribute);
-            if (actual == null || !Objects.deepEquals(expected.getValue(), actual)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static @Nullable Object actualAttribute(Tag tag, TagType type, TagAttribute attribute) {
-        Object raw = tag.attributes().get(attribute.name());
-        if (raw == null && type.attributes().size() == 1) {
-            raw = tag.attributes().get("value");
-        }
-        if (raw == null) {
-            for (String alias : attribute.aliases()) {
-                raw = tag.attributes().get(alias);
-                if (raw != null) {
-                    break;
-                }
-            }
-        }
-        if (raw == null) {
-            return attribute.defaultValue();
-        }
-        try {
-            return TagValues.plain(raw, attribute.type());
-        } catch (RuntimeException e) {
-            return null;
-        }
     }
 
     private @Nullable TagDefinition definition(Tag tag) {
@@ -320,7 +292,7 @@ public final class TreeBuilder {
         private final boolean checked;
         private final Set<Class<?>> glue = new LinkedHashSet<>();
         private final List<String> errors = new ArrayList<>();
-        private final Set<String> brokenQueries = new HashSet<>();
+        private final BindingResolver bindings = new BindingResolver(errors::add);
         private final List<String> warnings = new ArrayList<>();
         private final Map<String, Integer> idCounts = new HashMap<>();
         private @Nullable Feature feature;
@@ -344,7 +316,8 @@ public final class TreeBuilder {
                 children.add(rule(rule, tags, feature.background()));
             }
             return container(Descriptor.Kind.FEATURE, feature.name(), "feature", feature.line(), feature.column(),
-                    tags, feature.tags(), ModelQueryTarget.of(feature), List.of(), OnChildFailure.CONTINUE, children);
+                    tags, feature.tags(), ModelQueryTarget.of(feature), feature.tags(), List.of(),
+                    OnChildFailure.CONTINUE, children);
         }
 
         private Container rule(Rule rule, List<Tag> featureTags, @Nullable Background featureBackground) {
@@ -356,7 +329,8 @@ public final class TreeBuilder {
             }
             this.rule = null;
             return container(Descriptor.Kind.RULE, rule.name(), "rule", rule.line(), rule.column(), tags, rule.tags(),
-                    new RuleTarget(currentFeature(), rule, tags), List.of(), OnChildFailure.CONTINUE, children);
+                    new RuleTarget(currentFeature(), rule, tags), rule.tags(), List.of(), OnChildFailure.CONTINUE,
+                    children);
         }
 
         private Container scenarioOrOutline(Scenario scenario, List<Tag> enclosingTags,
@@ -376,10 +350,10 @@ public final class TreeBuilder {
                 }
                 tables.add(container(Descriptor.Kind.EXAMPLES, examples.name(), null, examples.line(),
                         examples.column(), concat(outlineTags, examples.tags()), examples.tags(), null, List.of(),
-                        OnChildFailure.CONTINUE, scenarios));
+                        List.of(), OnChildFailure.CONTINUE, scenarios));
             }
             return container(Descriptor.Kind.OUTLINE, scenario.name(), null, scenario.line(), scenario.column(),
-                    outlineTags, scenario.tags(), null, List.of(), OnChildFailure.CONTINUE, tables);
+                    outlineTags, scenario.tags(), null, List.of(), List.of(), OnChildFailure.CONTINUE, tables);
         }
 
         /** A scenario, or a row of an outline, whose tags hold the outline's and the Examples'. */
@@ -396,9 +370,17 @@ public final class TreeBuilder {
             }
             steps(scenario.steps(), scenario, target, tags, children);
             // an outline's row carries no tags of its own: the outline's and the Examples' constrain their nodes
-            return container(Descriptor.Kind.SCENARIO, scenario.name(), "scenario", scenario.line(),
+            Container built = container(Descriptor.Kind.SCENARIO, scenario.name(), "scenario", scenario.line(),
                     scenario.column(), tags, scenario.origin() != null ? List.of() : scenario.tags(), target,
-                    policies(tags, scenario), OnChildFailure.STOP, children);
+                    List.of(), policies(tags, scenario, target), OnChildFailure.STOP, children);
+            List<Middleware> scenarioConfigurers = scenarioConfigurers(scenario.tags(), target);
+            if (scenarioConfigurers.isEmpty()) {
+                return built;
+            }
+            List<Middleware> arounds = new ArrayList<>(scenarioConfigurers);
+            arounds.addAll(built.arounds());
+            return new Container(built.descriptor(), built.parallelism(), built.onChildFailure(), built.policies(),
+                    arounds, built.constraints(), built.children());
         }
 
         /** The constraints a node's own tags give it, in their order. */
@@ -427,34 +409,6 @@ public final class TreeBuilder {
             return constraints;
         }
 
-        /** Whether {@code filter} matches {@code target}. */
-        private boolean matches(GlueFilter filter, QueryTarget target) {
-            for (String query : filter.queries()) {
-                QueryExpression expression = queries.get(query);
-                if (expression == null) {
-                    try {
-                        expression = Queries.parse(query);
-                    } catch (QuerySyntaxException e) {
-                        String message = "@Where(\"" + query + "\") cannot be read: " + e.getMessage();
-                        if (brokenQueries.add(message)) {
-                            errors.add(message);
-                        }
-                        return false;
-                    }
-                    queries.put(query, expression);
-                }
-                if (!expression.matches(target)) {
-                    return false;
-                }
-            }
-            for (GlueFilter.TagCondition condition : filter.conditions()) {
-                if (target.tags().stream().noneMatch(tag -> carries(tag, condition))) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         /**
          * The policies of a scenario: one per tag in effect whose definition has a policy, made from the tag,
          * ordered by their {@code order}, then as the tags are. A tag that is not repeatable counts once, as the node
@@ -462,7 +416,7 @@ public final class TreeBuilder {
          * a placeholder or expression is read when the policy runs, through the lifetime it runs in.
          */
         @SuppressWarnings("resource") // resolvers are borrowed from the execution's lifetime
-        private List<Middleware> policies(List<Tag> tags, Scenario scenario) {
+        private List<Middleware> policies(List<Tag> tags, Scenario scenario, QueryTarget target) {
             record Ordered(int order, Middleware middleware) {}
 
             // the tags run from the feature's to the scenario's: a later one of a non-repeatable type replaces one
@@ -480,6 +434,9 @@ public final class TreeBuilder {
             for (Tag tag : inEffect.values()) {
                 TagDefinition definition = Objects.requireNonNull(definition(tag));
                 TagDefinition.Policy policy = Objects.requireNonNull(definition.policy());
+                if (!bindings.matches(policy.filter(), target)) {
+                    continue;
+                }
                 Middleware middleware;
                 if (hasDynamicValues(tag, valueSyntax)) {
                     middleware = execution -> {
@@ -514,18 +471,23 @@ public final class TreeBuilder {
          * @param tags    its effective tags
          * @param ownTags the tags written on it, which give its constraints
          * @param target  what its arounds' filters are evaluated against, when it opens a scope
+         * @param configurerTags the tags whose configurers run at this scope
          */
         private Container container(Descriptor.Kind kind, String name, @Nullable String scope, int line, int column,
                                     List<Tag> tags, List<Tag> ownTags, @Nullable QueryTarget target,
-                                    List<Middleware> policies, OnChildFailure onChildFailure,
+                                    List<Tag> configurerTags, List<Middleware> policies,
+                                    OnChildFailure onChildFailure,
                                     List<Node> children) {
             List<Constraint> constraints = constraints(ownTags, path + ":" + line);
             List<Middleware> wrapping = new ArrayList<>();
+            if (target != null && !configurerTags.isEmpty()) {
+                wrapping.addAll(configurers(configurerTags, target));
+            }
             if (scope != null && target != null) {
                 List<AroundDefinition> matching = new ArrayList<>();
                 for (AroundDefinition around : arounds) {
                     if (around.scope().equals(scope) && reaches(around.featurePackage(), featurePackage)
-                            && matches(around.filter(), target)) {
+                            && bindings.matches(around.filter(), target)) {
                         matching.add(around);
                     }
                 }
@@ -537,6 +499,61 @@ public final class TreeBuilder {
             }
             return new Container(descriptor(uniqueId(path + ":" + line), kind, name, scope, line, column, tags), 1,
                     onChildFailure, policies, wrapping, constraints, children);
+        }
+
+        /** The configurers of {@code tags} whose filter matches {@code target}, ordered outermost first. */
+        private List<Middleware> configurers(List<Tag> tags, QueryTarget target) {
+            record Ordered(int order, Middleware middleware) {}
+
+            List<Ordered> found = new ArrayList<>();
+            for (Tag tag : tags) {
+                TagDefinition definition = definition(tag);
+                if (definition == null) {
+                    continue;
+                }
+                for (TagDefinition.ConfigurerBinding binding : definition.configurers()) {
+                    if (!bindings.matches(binding.filter(), target)) {
+                        continue;
+                    }
+                    found.add(new Ordered(binding.order(), execution -> {
+                        binding.factory().apply(tag).configure(ConfigurationScope.of(execution));
+                        execution.proceed();
+                    }));
+                }
+            }
+            found.sort(Comparator.comparingInt(Ordered::order));
+            return found.stream().map(Ordered::middleware).toList();
+        }
+
+        /** The tag and query-selected configurers of a scenario, ordered together, outermost first. */
+        private List<Middleware> scenarioConfigurers(List<Tag> tags, QueryTarget target) {
+            record Ordered(int order, Middleware middleware) {}
+
+            List<Ordered> found = new ArrayList<>();
+            for (Tag tag : tags) {
+                TagDefinition definition = definition(tag);
+                if (definition == null) {
+                    continue;
+                }
+                for (TagDefinition.ConfigurerBinding binding : definition.configurers()) {
+                    if (bindings.matches(binding.filter(), target)) {
+                        found.add(new Ordered(binding.order(), execution -> {
+                            binding.factory().apply(tag).configure(ConfigurationScope.of(execution));
+                            execution.proceed();
+                        }));
+                    }
+                }
+            }
+            for (ConfigurerDefinition definition : configurers) {
+                if (bindings.matches(definition.filter(), target)) {
+                    found.add(new Ordered(definition.order(), execution -> {
+                        definition.factory().get().configure(ConfigurationScope.of(execution));
+                        execution.proceed();
+                    }));
+                }
+            }
+            found.sort(Comparator.comparingInt(Ordered::order));
+            return found.stream().map(Ordered::middleware).toList();
         }
 
         /** Adds the leaves of {@code stepNodes}, run in {@code scenario}, their keywords continuing as Gherkin says. */
@@ -632,7 +649,7 @@ public final class TreeBuilder {
 
         /** Whether a step definition's {@code @Where} and tags take {@code target}. */
         private Predicate<StepType> applies(QueryTarget target) {
-            return stepType -> matches(Objects.requireNonNull(byId.get(stepType.id())).filter(), target);
+            return stepType -> bindings.matches(Objects.requireNonNull(byId.get(stepType.id())).filter(), target);
         }
 
         /**
