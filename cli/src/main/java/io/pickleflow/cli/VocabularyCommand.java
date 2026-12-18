@@ -64,7 +64,7 @@ public final class VocabularyCommand implements Callable<Integer> {
     )
     public static final class Show implements Callable<Integer> {
 
-        @SuppressWarnings("FieldCanBeFinal") // populated reflectively by Picocli
+        @SuppressWarnings({"FieldCanBeFinal", "FieldMayBeFinal"}) // populated reflectively by Picocli
         @Option(
                 names = "--format",
                 defaultValue = "TEXT",
@@ -79,6 +79,7 @@ public final class VocabularyCommand implements Callable<Integer> {
         public Show() {}
 
         @Override
+        @SuppressWarnings("resource") // writers come from the command line, which owns them
         public Integer call() {
             WorkspaceConfig config = PickleFlowCli.loadConfig(spec, false, false);
             WorkspaceIndex index = new WorkspaceIndex(config);
@@ -127,6 +128,7 @@ public final class VocabularyCommand implements Callable<Integer> {
         public Refresh() {}
 
         @Override
+        @SuppressWarnings("resource") // writers come from the command line, which owns them
         public Integer call() {
             WorkspaceConfig config = PickleFlowCli.loadConfig(spec, false, false);
             WorkspaceIndex index = new WorkspaceIndex(config);
@@ -157,7 +159,7 @@ public final class VocabularyCommand implements Callable<Integer> {
     )
     public static final class Check implements Callable<Integer> {
 
-        @SuppressWarnings("FieldCanBeFinal") // populated reflectively by Picocli
+        @SuppressWarnings({"FieldCanBeFinal", "FieldMayBeFinal"}) // populated reflectively by Picocli
         @Option(
                 names = "--format",
                 defaultValue = "TEXT",
@@ -172,6 +174,7 @@ public final class VocabularyCommand implements Callable<Integer> {
         public Check() {}
 
         @Override
+        @SuppressWarnings("resource") // writers come from the command line, which owns them
         public Integer call() {
             WorkspaceConfig config = PickleFlowCli.loadConfig(spec, false, false);
             WorkspaceIndex index = new WorkspaceIndex(config);

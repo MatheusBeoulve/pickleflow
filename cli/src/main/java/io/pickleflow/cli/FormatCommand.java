@@ -39,10 +39,10 @@ public final class FormatCommand implements Callable<Integer> {
         boolean write;
     }
 
-    @ArgGroup(exclusive = true)
+    @ArgGroup
     private @Nullable Mode mode;
 
-    @SuppressWarnings("FieldCanBeFinal") // populated reflectively by Picocli
+    @SuppressWarnings({"FieldCanBeFinal", "FieldMayBeFinal"}) // populated reflectively by Picocli
     @Parameters(arity = "0..*", paramLabel = "<path>", description = "Feature files or directories to format.")
     private List<String> paths = List.of();
 
@@ -53,6 +53,7 @@ public final class FormatCommand implements Callable<Integer> {
     public FormatCommand() {}
 
     @Override
+    @SuppressWarnings("resource") // writers come from the command line, which owns them
     public Integer call() throws IOException {
         boolean check = mode != null && mode.check;
         boolean write = mode != null && mode.write;

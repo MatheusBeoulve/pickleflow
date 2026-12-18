@@ -438,7 +438,7 @@ final class ConverterResolver {
             argument = null;
         }
         if (argument == null) {
-            if (isDocString && transpose) {
+            if (isDocString) {
                 diagnostics.report(method, "@Transpose transposes a DataTable, not a DocString");
             } else if (transpose) {
                 diagnostics.report(method, "its last parameter, of type " + type + ", takes a transposed DataTable, "

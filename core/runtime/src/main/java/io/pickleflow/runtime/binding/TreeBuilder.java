@@ -461,6 +461,7 @@ public final class TreeBuilder {
          * nearest the scenario writes it: a scenario's {@code @Retry} overrides its feature's. A tag value written as
          * a placeholder or expression is read when the policy runs, through the lifetime it runs in.
          */
+        @SuppressWarnings("resource") // resolvers are borrowed from the execution's lifetime
         private List<Middleware> policies(List<Tag> tags, Scenario scenario) {
             record Ordered(int order, Middleware middleware) {}
 

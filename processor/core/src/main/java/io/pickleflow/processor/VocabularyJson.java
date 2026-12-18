@@ -12,7 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Serializes plain data produced by {@link io.pickleflow.gherkin.model.vocabulary.Vocabularies#write} to UTF-8 JSON.
+ * Serializes plain data produced by {@code Vocabularies.write} to UTF-8 JSON.
  */
 final class VocabularyJson {
 

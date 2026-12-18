@@ -49,7 +49,7 @@ final class McpContent {
 
             ## 4. DataTables & DocStrings
             - Steps expecting `DATA_TABLE` may declare expected column headers in `table.names` (`table.transposed`).
-            - DocStrings can declare a content type after the opening fence (e.g. ```` ```json ```` or `\"\"\"json`).
+            - DocStrings can declare a content type after the opening fence (e.g. ```` ```json ```` or `\"""json`).
 
             ## 5. PickleFlow Query Language
             Boolean expressions over tags and attributes, e.g.:

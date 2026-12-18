@@ -20,6 +20,7 @@ exclude:
     paths:
       - bom/
       - build-logic/
+      - cli/
       - config/
       - core/
       - expression/

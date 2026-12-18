@@ -1,4 +1,5 @@
 import net.ltgt.gradle.errorprone.errorprone
+import org.gradle.api.GradleException
 import org.gradle.api.Task
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.tasks.Classpath
@@ -177,7 +178,7 @@ tasks.named("publishPlugin").configure {
     doFirst {
         val ver = project.version.toString()
         if (ver.endsWith("-SNAPSHOT", ignoreCase = true)) {
-            throw org.gradle.api.GradleException(
+            throw GradleException(
                 "Refusing to publish SNAPSHOT IntelliJ plugin version '$ver' to JetBrains Marketplace."
             )
         }

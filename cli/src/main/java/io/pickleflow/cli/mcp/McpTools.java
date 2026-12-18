@@ -435,7 +435,7 @@ final class McpTools {
             } catch (GherkinSyntaxException e) {
                 Map<String, Object> error = new LinkedHashMap<>();
                 error.put("file", index.relativize(file));
-                error.put("message", Objects.requireNonNullElse(e.getMessage(), "Invalid Gherkin syntax"));
+                error.put("message", e.getMessage());
                 parseErrors.add(error);
                 continue;
             }
@@ -470,19 +470,23 @@ final class McpTools {
                                                        Map<String, @Nullable Object> arguments) throws IOException {
         SourceInput input = readSourceInput(index, arguments);
         boolean write = optionalBoolean(arguments, "write");
-        if (write && input.path() == null) {
-            throw new IllegalArgumentException("write=true requires 'path'");
-        }
-        if (write && input.path() != null && !input.path().getFileName().toString().endsWith(".feature")) {
-            throw new IllegalArgumentException("write=true only accepts a .feature file: " + input.path());
+        Path target = null;
+        if (write) {
+            target = input.path();
+            if (target == null) {
+                throw new IllegalArgumentException("write=true requires 'path'");
+            }
+            if (!target.getFileName().toString().endsWith(".feature")) {
+                throw new IllegalArgumentException("write=true only accepts a .feature file: " + target);
+            }
         }
         SyntaxTree tree = snapshot.language().parse(input.text());
         String formatted = snapshot.language().format(tree);
         boolean changed = !formatted.equals(input.text());
         boolean written = false;
-        if (write && input.path() != null) {
+        if (target != null) {
             if (changed) {
-                Files.writeString(input.path(), formatted, StandardCharsets.UTF_8);
+                Files.writeString(target, formatted, StandardCharsets.UTF_8);
             }
             written = true;
         }
@@ -606,8 +610,9 @@ final class McpTools {
         for (Path file : files) {
             String text = Files.readString(file, StandardCharsets.UTF_8);
             SyntaxTree tree = language.parse(text);
-            List<TextEdit> edits = oldAttribute != null && newAttribute != null
-                    ? TagRenames.renameAttribute(tree, oldName, oldAttribute, newAttribute)
+            List<TextEdit> edits = renameAttr
+                    ? TagRenames.renameAttribute(tree, oldName, Objects.requireNonNull(oldAttribute),
+                            Objects.requireNonNull(newAttribute))
                     : TagRenames.renameTag(tree, oldName, Objects.requireNonNull(newName));
             if (edits.isEmpty()) {
                 continue;
@@ -664,13 +669,11 @@ final class McpTools {
                 SyntaxToken stepText = stepNode.token(TokenKind.STEP_TEXT);
                 int offset = stepText != null ? stepText.offset() : stepNode.offset();
                 Optional<StepMatcher.Match> match = language.matchedStepAt(tree, offset);
-                if (match.isPresent()) {
-                    usages.add(new StepUsage(
-                            file,
-                            tree.line(stepNode.offset()),
-                            stepText != null ? stepText.text() : "",
-                            match.get().stepType()));
-                }
+                match.ifPresent(found -> usages.add(new StepUsage(
+                        file,
+                        tree.line(stepNode.offset()),
+                        stepText != null ? stepText.text() : "",
+                        found.stepType())));
             }
         }
         return usages;

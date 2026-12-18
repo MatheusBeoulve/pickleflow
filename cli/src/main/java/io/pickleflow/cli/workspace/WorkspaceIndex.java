@@ -478,9 +478,7 @@ public final class WorkspaceIndex {
             }
             throw new UncheckedIOException("Failed running " + label, e);
         } catch (InterruptedException e) {
-            if (process != null) {
-                stop(process);
-            }
+            stop(process);
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while running " + label, e);
         }

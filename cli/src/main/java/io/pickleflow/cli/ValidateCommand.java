@@ -49,7 +49,7 @@ public final class ValidateCommand implements Callable<Integer> {
     )
     private boolean strictTags;
 
-    @SuppressWarnings("FieldCanBeFinal") // populated reflectively by Picocli
+    @SuppressWarnings({"FieldCanBeFinal", "FieldMayBeFinal"}) // populated reflectively by Picocli
     @Option(
             names = "--format",
             defaultValue = "TEXT",
@@ -57,7 +57,7 @@ public final class ValidateCommand implements Callable<Integer> {
     )
     private Format format = Format.TEXT;
 
-    @SuppressWarnings("FieldCanBeFinal") // populated reflectively by Picocli
+    @SuppressWarnings({"FieldCanBeFinal", "FieldMayBeFinal"}) // populated reflectively by Picocli
     @Parameters(arity = "0..*", paramLabel = "<path>", description = "Feature files or directories to validate.")
     private List<String> paths = List.of();
 
@@ -68,6 +68,7 @@ public final class ValidateCommand implements Callable<Integer> {
     public ValidateCommand() {}
 
     @Override
+    @SuppressWarnings("resource") // writers come from the command line, which owns them
     public Integer call() throws IOException {
         WorkspaceConfig config = PickleFlowCli.loadConfig(spec, strictTags, false);
         WorkspaceIndex index = new WorkspaceIndex(config);

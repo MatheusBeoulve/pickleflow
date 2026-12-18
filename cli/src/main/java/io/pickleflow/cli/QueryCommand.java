@@ -33,7 +33,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.Callable;
 
 /**
@@ -54,7 +53,7 @@ public final class QueryCommand implements Callable<Integer> {
         JSON
     }
 
-    @SuppressWarnings("FieldCanBeFinal") // populated reflectively by Picocli
+    @SuppressWarnings({"FieldCanBeFinal", "FieldMayBeFinal"}) // populated reflectively by Picocli
     @Option(
             names = "--format",
             defaultValue = "TEXT",
@@ -62,11 +61,11 @@ public final class QueryCommand implements Callable<Integer> {
     )
     private Format format = Format.TEXT;
 
-    @SuppressWarnings("FieldCanBeFinal") // populated reflectively by Picocli
+    @SuppressWarnings({"FieldCanBeFinal", "FieldMayBeFinal", "FieldCanBeLocal"}) // populated reflectively by Picocli
     @Parameters(index = "0", paramLabel = "<expression>", description = "PickleFlow Query Language expression.")
     private String expression = "";
 
-    @SuppressWarnings("FieldCanBeFinal") // populated reflectively by Picocli
+    @SuppressWarnings({"FieldCanBeFinal", "FieldMayBeFinal"}) // populated reflectively by Picocli
     @Parameters(index = "1..*", arity = "0..*", paramLabel = "<path>",
             description = "Optional feature files or directories to search.")
     private List<String> paths = List.of();
@@ -78,6 +77,7 @@ public final class QueryCommand implements Callable<Integer> {
     public QueryCommand() {}
 
     @Override
+    @SuppressWarnings("resource") // writers come from the command line, which owns them
     public Integer call() throws IOException {
         PrintWriter out = PickleFlowCli.out(spec);
         PrintWriter err = PickleFlowCli.err(spec);
@@ -107,7 +107,7 @@ public final class QueryCommand implements Callable<Integer> {
             } catch (GherkinSyntaxException e) {
                 Map<String, Object> error = new LinkedHashMap<>();
                 error.put("file", rel);
-                error.put("message", Objects.requireNonNullElse(e.getMessage(), "Invalid Gherkin syntax"));
+                error.put("message", e.getMessage());
                 parseErrors.add(error);
                 if (format == Format.TEXT) {
                     err.println(rel + ": syntax error: " + error.get("message"));

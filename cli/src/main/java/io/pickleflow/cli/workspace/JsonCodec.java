@@ -130,7 +130,7 @@ public final class JsonCodec {
         }
     }
 
-    private static void writeElements(List<?> list, JsonGenerator generator) {
+    private static void writeElements(List<? extends @Nullable Object> list, JsonGenerator generator) {
         for (Object item : list) {
             if (item == null) {
                 generator.writeNull();

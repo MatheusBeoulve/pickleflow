@@ -29,6 +29,7 @@ public interface Execution {
      *
      * @return the node-bound resolver, or {@code null} when the execution carries none
      */
+    @SuppressWarnings("resource") // borrowed from the lifetime, not opened here
     default @Nullable Resolver resolver() {
         try {
             return lifetime().getInstance(Resolver.class);

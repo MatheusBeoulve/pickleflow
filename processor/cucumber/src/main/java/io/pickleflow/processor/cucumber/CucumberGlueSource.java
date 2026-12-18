@@ -174,8 +174,7 @@ public final class CucumberGlueSource implements GlueSource {
 
     private static boolean isListOfStringList(TypeMirror type) {
         TypeMirror element = listElement(type);
-        if (element == null || !(element instanceof DeclaredType declared)
-                || !erased(element).equals("java.util.List")) {
+        if (!(element instanceof DeclaredType declared) || !erased(declared).equals("java.util.List")) {
             return false;
         }
         List<? extends TypeMirror> arguments = declared.getTypeArguments();
@@ -388,7 +387,7 @@ public final class CucumberGlueSource implements GlueSource {
                         + "(Object or Map<String, String>, java.lang.reflect.Type)";
                 case TABLE_CELL -> "a Cucumber default data table cell transformer takes (Object or String, "
                         + "java.lang.reflect.Type)";
-                case ANY -> "a Cucumber default transformer takes (Object, java.lang.reflect.Type)";
+                default -> "a Cucumber default transformer takes (Object, java.lang.reflect.Type)";
             });
             return null;
         }
