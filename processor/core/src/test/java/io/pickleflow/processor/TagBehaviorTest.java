@@ -1,6 +1,9 @@
 package io.pickleflow.processor;
 
 import io.pickleflow.platform.api.Container;
+import io.pickleflow.platform.api.Descriptor;
+import io.pickleflow.platform.api.Event;
+import io.pickleflow.platform.api.Finished;
 import io.pickleflow.platform.api.Lock;
 import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.Permit;
@@ -365,7 +368,44 @@ class TagBehaviorTest {
     }
 
     @Test
-    void stepsTheirFiltersLeaveTwoOfAreStillAmbiguous() {
+    void aNarrowedStepSpecializesOneThatAppliesEverywhere() {
+        Compilation compilation = new Compilation(directory)
+                .source("shop.PaySteps", """
+                        package shop;
+
+                        import io.pickleflow.glue.annotation.api.*;
+                        import io.pickleflow.processor.Calls;
+
+                        class PaySteps {
+                            @Where("@web")
+                            @Given("the shopper pays")
+                            void inTheBrowser() {
+                                Calls.add("browser");
+                            }
+
+                            @Given("the shopper pays")
+                            void anyway() {
+                                Calls.add("anyway");
+                            }
+                        }
+                        """)
+                .feature("features/pay.feature", """
+                        Feature: Paying
+                          @web
+                          Scenario: In the browser
+                            Given the shopper pays
+                          Scenario: Elsewhere
+                            Given the shopper pays
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("browser", "anyway");
+    }
+
+    @Test
+    void stepsTheirFiltersBothNarrowToAScenarioAreStillAmbiguous() {
         Compilation compilation = new Compilation(directory)
                 .source("shop.WebSteps", """
                         package shop;
@@ -378,6 +418,7 @@ class TagBehaviorTest {
                             void pay() {
                             }
 
+                            @Where("not @mobile")
                             @Given("the shopper pays")
                             void anyway() {
                             }
@@ -539,5 +580,98 @@ class TagBehaviorTest {
 
         assertThat(compilation.success()).isFalse();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).hasSize(2);
+    }
+
+    private static final String LEVEL_TAG = """
+            package tags;
+
+            import io.pickleflow.gherkin.model.tag.Meta;
+            import io.pickleflow.gherkin.model.tag.MetaTarget;
+            import java.lang.annotation.*;
+
+            @Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
+            @Retention(RetentionPolicy.RUNTIME)
+            @Target({ElementType.TYPE, ElementType.METHOD})
+            public @interface Level {
+                int value();
+            }
+            """;
+
+    private static final String LEVEL_HOOKS = """
+            package shop;
+
+            import io.pickleflow.glue.annotation.api.*;
+            import io.pickleflow.platform.api.Execution;
+            import io.pickleflow.processor.Calls;
+            import tags.Level;
+
+            class LevelHooks {
+                @Level(2)
+                @Around(scope = "scenario")
+                void levelTwo(Execution scenario) throws Throwable {
+                    Calls.add("two " + scenario.node().descriptor().name());
+                    scenario.proceed();
+                }
+
+                @Where("@Level(value >= 3)")
+                @Around(scope = "scenario")
+                void atLeastThree(Execution scenario) throws Throwable {
+                    Calls.add("three+ " + scenario.node().descriptor().name());
+                    scenario.proceed();
+                }
+
+                @Given("a step")
+                void step() {
+                    Calls.add("step");
+                }
+            }
+            """;
+
+    private static final String LEVEL_FEATURE = """
+            # extended: true
+            @Level(2)
+            Feature: Levels
+              Scenario: Inherits
+                Given a step
+              @Level("${lvl}")
+              Scenario: Configured
+                Given a step
+            """;
+
+    @Test
+    void theNearestTagDecidesGlueFiltersAndTheirPlaceholdersAreReadFromTheConfiguration() {
+        Compilation compilation = new Compilation(directory)
+                .source("tags.Level", LEVEL_TAG)
+                .source("shop.LevelHooks", LEVEL_HOOKS)
+                .feature("features/levels.feature", LEVEL_FEATURE)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        Result result = compilation.run(Map.of("lvl", "3"), new ArrayList<>());
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        // the scenario's own @Level(3) hides the feature's @Level(2), and its placeholder is read before filtering
+        assertThat(Calls.take()).containsExactly("two Inherits", "step", "three+ Configured", "step");
+    }
+
+    @Test
+    void aScenarioWithAnInvalidTagFailsAloneAndTheOthersRun() {
+        Compilation compilation = new Compilation(directory)
+                .source("tags.Level", LEVEL_TAG)
+                .source("shop.LevelHooks", LEVEL_HOOKS)
+                .feature("features/levels.feature", LEVEL_FEATURE)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(Map.of("lvl", "high"), events);
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(Calls.take()).containsExactly("two Inherits", "step");
+        assertThat(events).filteredOn(event -> event instanceof Finished finished
+                        && finished.node().descriptor().kind() == Descriptor.Kind.SCENARIO)
+                .extracting(event -> event.node().descriptor().name() + " "
+                        + ((Finished) event).result().status())
+                .containsExactly("Inherits PASSED", "Configured FAILED");
     }
 }

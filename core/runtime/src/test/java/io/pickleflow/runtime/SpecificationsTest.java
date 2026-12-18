@@ -127,7 +127,8 @@ class SpecificationsTest {
         assertThat(ran).containsExactly("fine");
         assertThat(completed(events, "features/broken.feature").result().failure())
                 .hasMessageStartingWith("features/broken.feature cannot be read: ");
-        assertThat(completed(events, "features/twice.feature").result().failure())
+        // the scenario that cannot bind fails alone, in its feature
+        assertThat(completed(events, "features/twice.feature:2").result().failure())
                 .hasMessageContaining("features/twice.feature:3: step 'a cart of 2 items' matches more than one");
     }
 
@@ -224,7 +225,7 @@ class SpecificationsTest {
     }
 
     @Test
-    void treeBuilderAccumulatesMultipleErrorsInOneFeatureFile() {
+    void treeBuilderFailsEachBrokenScenarioAloneSayingWhy() {
         List<Feature> features = new GherkinParser().read("""
                 Feature: Many errors
                   Scenario: First
@@ -245,10 +246,12 @@ class SpecificationsTest {
         TreeBuilder.Built built = builder.build("features/many.feature",
                 URI.create("classpath:features/many.feature"), features, true);
 
-        assertThat(built.features()).isEmpty();
-        assertThat(built.errors()).hasSize(2);
-        assertThat(built.errors().get(0)).contains("ambiguous 1", "matches more than one step definition");
-        assertThat(built.errors().get(1)).contains("needs table", "needs a table");
+        assertThat(built.errors()).isEmpty();
+        assertThat(built.failing()).hasSize(2);
+        assertThat(built.failing().get(0)).contains("ambiguous 1", "matches more than one step definition");
+        assertThat(built.failing().get(1)).contains("needs table", "needs a table");
+        assertThat(built.features()).singleElement().satisfies(feature -> assertThat(feature.children())
+                .extracting(node -> node.descriptor().name()).containsExactly("First", "Second"));
     }
 
     @Test
@@ -334,7 +337,7 @@ class SpecificationsTest {
                 custom);
         TreeBuilder.Built built = builder.build("features/lock.feature",
                 URI.create("classpath:features/lock.feature"), dynamicLock, true);
-        assertThat(built.errors()).singleElement().asString().contains("must be a constant", "[[db]]");
+        assertThat(built.failing()).singleElement().asString().contains("must be a constant", "[[db]]");
     }
 
     @Test

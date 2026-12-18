@@ -114,22 +114,11 @@ Declaring `@AliasFor` on one side suffices, and specifying both aliased attribut
 
 ### Strict tags
 
-By default, tags without a schema are ignored while known tags are validated. **Strict tags** is a flag that makes validation report non-provided tag information—unknown tag names (`META_TAG_UNKNOWN`) and undeclared attributes (`META_TAG_UNKNOWN_ATTRIBUTE`)—as either **warnings** or **errors**, depending on how the host or project configures strict mode. Hosts can also keep strict mode while still allowing plain bare marker flags (such as `@smoke`).
-
-In IntelliJ IDEA, strict tags are set under **Settings › Languages & Frameworks › Extended Gherkin**. The same page can read them from a properties file instead (by default `src/test/resources/junit-platform.properties`, relative to the project directory), which is read again whenever it is saved:
-
-```properties
-# off | warning | error
-pickleflow.tags.strict = error
-# whether plain flags such as @smoke stay allowed when strict
-pickleflow.tags.allow-flags = true
-```
-
-A key the file does not set, or sets to another value, keeps the value chosen on the settings page.
+By default, tags without a schema are ignored while known tags are validated. **Strict tags** is a flag that makes validation report non-provided tag information—unknown tag names (`META_TAG_UNKNOWN`) and undeclared attributes (`META_TAG_UNKNOWN_ATTRIBUTE`)—as either **warnings** or **errors**, depending on how strict mode is configured. Strict mode can also keep allowing plain bare marker flags (such as `@smoke`).
 
 ### Required tags
 
-A schema can make its tag mandatory: `required` lists the elements that must carry it. Each such element missing the tag is an error at its keyword (`META_TAG_MISSING`), whether or not strict tags are on, with a quick fix that adds the tag (with placeholders for its required attributes) on a line above the innermost element that may carry it.
+A schema can make its tag mandatory: `required` lists the elements that must carry it. Each such element missing the tag is an error at its keyword (`META_TAG_MISSING`), whether or not strict tags are on.
 
 ```java
 @Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO}, required = MetaTarget.FEATURE)
@@ -197,65 +186,6 @@ public @interface Owners {
 ```
 
 With those annotations on the classpath, editors automatically validate both `@Retry(3)` and `@Reintentar(maxAttempts = 3)`, suggest `READ`/`WRITE` for `@ResourceLock(mode = ...)`, and accept `{ name = 'Roberto da Silva', access = FULL }` and `{ name = Julia, access = "LIMITED" }` inside `@Owners([...])`.
-
----
-
-## Configuration bindings
-
-A `@Meta` tag can bind configuration to the nodes that carry it. `@ConfiguredBy` names a
-`io.pickleflow.platform.api.Configurer` with a public constructor taking the tag annotation (or a public
-no-argument constructor):
-
-```java
-@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
-@ConfiguredBy(ShopConfigurer.class)
-@Retention(RetentionPolicy.RUNTIME)
-public @interface Shop {
-    String profile() default "default";
-}
-
-public final class ShopConfigurer implements Configurer {
-    public ShopConfigurer(Shop tag) { ... }
-
-    @Override
-    public void configure(ConfigurationScope scope) {
-        ShopClient client = new ShopClient(...);
-        scope.lifetime().addInstance(ShopClient.class, client);
-        scope.lifetime().onClose(client); // closed when the scope ends
-        scope.lifetime().addInstance(Configuration.class, layeredConfiguration);
-        scope.lifetime().addInstance(ExpressionEngine.class, scopedExpressionEngine);
-    }
-}
-```
-
-The configurer runs inside each matching scope's lifetime before its arounds and children. The tag can be placed on
-a feature, rule, or scenario, and descendants inherit the configured environment. A `@Where` on the tag annotation
-itself narrows where its configurers apply; the `@Where` and tags of the package the tag is declared in do not. A later-scoped `Configuration`
-registered in the lifetime is used by placeholder/expression lookups for that scope, and an `ExpressionEngine`
-registered there is used to evaluate that scope's expressions (falling back to the run's engine).
-
-A registered instance is not closed with the scope: hand what the configurer opens to `Lifetime.onClose`, and the
-lifetime closes it after the scope's own objects, in reverse order. The configurer runs again for each attempt of a
-retried scope. A placeholder or expression in the tag, such as `@Shop(profile = "${shop.profile}")`, is resolved
-before the configurer is constructed.
-
-`@ConfiguredBy` can also be bound by a query instead of a tag. Put it with `@Where` on any class or method:
-
-```java
-@Where("@payments and not @wip")
-@ConfiguredBy(PaymentsConfigurer.class)
-final class PaymentsBinding {}
-```
-
-That form uses the same `GlueFilter` rules as steps and arounds: `@Where` expressions and `@Meta` tag annotations
-combine with `AND`, and enclosing type/package filters apply. `@Where` and `@ConfiguredBy` can be composed into an
-annotation of your own, such as `@Payments`; it binds where it is used, as on `PaymentsBinding` above, and declaring
-it alone binds nothing. Query-bound configurers use a public no-argument
-constructor and apply to each matching scenario.
-
-An annotation meta-annotated with `@Where` may expose an attribute that overrides `Where.value()` through
-`@AliasFor`; that attribute must declare a default so the annotation can be used bare. The processor reports an error
-otherwise.
 
 ---
 
@@ -409,9 +339,9 @@ Feature: Checkout
 
 ### Expression languages
 
-The expression language can be chosen per project. A richer expression language adds operators, conditions
-(`#isCI ? 60 : 15`), fallbacks (`?:`), safe navigation (`?.`) and, with `pickleflow.expression.restricted=false`,
-calls into the application under test:
+The expression language is chosen per project. A richer expression language adds operators, conditions
+(`#isCI ? 60 : 15`), fallbacks (`?:`), safe navigation (`?.`) and, where the project allows it, calls into the
+application under test:
 
 ```gherkin
 When the customer submits payment with payload:
@@ -422,13 +352,7 @@ When the customer submits payment with payload:
   """
 ```
 
-Expressions are **restricted by default**: SpEL evaluates them with `SimpleEvaluationContext`, so specifications can
-use variables, literals, operators and read-only property/map access but cannot reference Java types, call
-constructors, use reflection or reach Spring beans (for example `#{T(java.lang.Runtime).getRuntime()}` and
-`#{@idGenerator.nextKey(...)}` are rejected). A project that deliberately needs the full SpEL sets the configuration
-property `pickleflow.expression.restricted=false`; treat its feature files as code and review them like source
-changes. The setting applies to runner expression evaluation and to CEL's restricted options when the CEL engine is
-used.
+What an expression may reach is decided by the language and the project, not by the specification.
 
 ### Other delimiters
 
@@ -445,7 +369,7 @@ Either kind can also be turned off, such as expressions for projects that only w
 
 ## Localized dialects
 
-`# language:` selects the language of the keywords. English is built in; every other dialect is data a jar on the class path carries, such as `pickleflow-gherkin-dialect-es` and `pickleflow-gherkin-dialect-pt`, which the processor, the runtime and the IntelliJ plugin find by the code the header names. Any tag schema can define translated tag aliases (such as `@Reintentar` and `@TentarNovamente` for `@Retry`).
+`# language:` selects the language of the keywords. English is built in; every other dialect is data a jar on the class path carries, such as `pickleflow-gherkin-dialect-es` and `pickleflow-gherkin-dialect-pt`, found by the code the header names. Any tag schema can define translated tag aliases (such as `@Reintentar` and `@TentarNovamente` for `@Retry`).
 
 ```xml
 <dependency>

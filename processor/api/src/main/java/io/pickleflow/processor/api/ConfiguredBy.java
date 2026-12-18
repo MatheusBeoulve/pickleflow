@@ -19,6 +19,10 @@ import java.lang.annotation.Target;
  * and hands what it opens to the lifetime's {@code onClose} to have it closed when the scope ends. A placeholder or
  * expression in the tag is resolved before the configurer is made.</p>
  *
+ * <p>A {@code Configuration} it registers is read by that scope's placeholders and expressions, and an
+ * {@code ExpressionEngine} it registers evaluates that scope's expressions; the scope's descendants inherit both. The
+ * configurer runs again for each attempt of a retried scope.</p>
+ *
  * <p>Without a tag, it binds by query: on a class or method, with the {@code @Where} filters that apply there, a
  * configurer with a public no-argument constructor runs for each matching scenario. On an annotation that is not a
  * tag, it is composed: it binds wherever that annotation is used, and declaring the annotation alone binds

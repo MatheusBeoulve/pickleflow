@@ -1,9 +1,11 @@
 package io.pickleflow.runtime;
 
 import io.pickleflow.gherkin.jvm.ClasspathDialects;
+import io.pickleflow.gherkin.model.Examples;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.GherkinException;
 import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.parser.GherkinParser;
@@ -39,6 +41,7 @@ import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -106,8 +109,10 @@ public final class Launcher {
             }
         }
         ValueSyntax valueSyntax = builder.valueSyntax != null ? builder.valueSyntax : builder.resolvers.valueSyntax();
+        // the configuration placeholders of tags are read once, so that every use of a tag sees the same value
+        TagPlaceholders placeholders = new TagPlaceholders(builder.resolvers.resolver(List.of()), valueSyntax);
         for (ExecutableSpecification specification : builder.specifications) {
-            Assembled assembled = assemble(specification, builder.loader, valueSyntax);
+            Assembled assembled = assemble(specification, builder.loader, valueSyntax, placeholders);
             for (Node feature : assembled.features()) {
                 Node selected = select(feature, builder.selection);
                 if (selected != null) {
@@ -157,7 +162,8 @@ public final class Launcher {
 
     private static Assembled assemble(ExecutableSpecification specification,
                                       @Nullable ClassLoader given,
-                                      ValueSyntax valueSyntax) {
+                                      ValueSyntax valueSyntax,
+                                      TagPlaceholders placeholders) {
         ClassLoader loader = given != null ? given : loaderOf(specification);
         List<FeatureReader.Source> sources = FeatureReader.read(specification.features(), loader,
                 entryOf(specification));
@@ -193,13 +199,19 @@ public final class Launcher {
                     continue;
                 }
             }
+            read = placeholders.resolve(read);
+            // a tag problem in a scenario fails that scenario; one on a feature or rule, the whole file
+            Set<Integer> scenarioLines = scenarioLines(read);
             List<String> tagErrors = new ArrayList<>();
+            Map<Integer, List<String>> scenarioTagErrors = new HashMap<>();
             for (MetaTagViolation violation : tagValidator.validate(read)) {
                 String formatted = source.path() + ":" + violation.line()
                         + (violation.column() > 0 ? ":" + violation.column() : "")
                         + ": @" + violation.tag() + ": " + violation.message() + " [" + violation.kind() + "]";
                 if (violation.kind() == MetaTagViolation.Kind.DEPRECATED) {
                     LOG.log(System.Logger.Level.WARNING, formatted);
+                } else if (scenarioLines.contains(violation.line())) {
+                    scenarioTagErrors.computeIfAbsent(violation.line(), line -> new ArrayList<>()).add(formatted);
                 } else {
                     tagErrors.add(formatted);
                 }
@@ -208,7 +220,8 @@ public final class Launcher {
                 features.add(failing(source, "cannot run: " + String.join("; ", tagErrors)));
                 continue;
             }
-            TreeBuilder.Built built = builder.build(source.path(), source.uri(), read, source.text() != null);
+            TreeBuilder.Built built = builder.build(source.path(), source.uri(), read, source.text() != null,
+                    scenarioTagErrors);
             if (!built.errors().isEmpty()) {
                 features.add(failing(source, "cannot run: " + String.join("; ", built.errors())));
                 continue;
@@ -217,6 +230,24 @@ public final class Launcher {
             glue.addAll(built.glue());
         }
         return new Assembled(features, glue, packages);
+    }
+
+    /** The lines of the scenarios of {@code features}: their keywords, their tags and their Examples' and tags. */
+    private static Set<Integer> scenarioLines(List<Feature> features) {
+        Set<Integer> lines = new HashSet<>();
+        for (Feature feature : features) {
+            List<Scenario> scenarios = new ArrayList<>(feature.scenarios());
+            feature.rules().forEach(rule -> scenarios.addAll(rule.scenarios()));
+            for (Scenario scenario : scenarios) {
+                lines.add(scenario.line());
+                scenario.tags().forEach(tag -> lines.add(tag.line()));
+                for (Examples examples : scenario.examples()) {
+                    lines.add(examples.line());
+                    examples.tags().forEach(tag -> lines.add(tag.line()));
+                }
+            }
+        }
+        return lines;
     }
 
     /** The class path entry the specification's class was loaded from, if known. */

@@ -4,6 +4,7 @@ import io.pickleflow.gherkin.Outlines;
 import io.pickleflow.gherkin.model.Background;
 import io.pickleflow.gherkin.model.DataTable;
 import io.pickleflow.gherkin.model.DocString;
+import io.pickleflow.gherkin.model.ExampleRow;
 import io.pickleflow.gherkin.model.Examples;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Location;
@@ -32,6 +33,7 @@ import io.pickleflow.platform.api.Constraint;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Execution;
+import io.pickleflow.platform.api.GlueFilter;
 import io.pickleflow.platform.api.Leaf;
 import io.pickleflow.platform.api.Lock;
 import io.pickleflow.platform.api.Middleware;
@@ -82,10 +84,13 @@ public final class TreeBuilder {
      *
      * @param features its features, each a {@link Descriptor.Kind#FEATURE FEATURE} container; none when it has errors
      * @param glue     the glue classes its steps and arounds run on
-     * @param errors   why it cannot run, located in it
+     * @param errors   why it cannot run at all, located in it
      * @param warnings what does not stop it from running, such as a step only narrowed definitions match
+     * @param failing  why some of its scenarios cannot run, located in it: those scenarios are in {@code features},
+     *                 failing with why when they run, and the file's other scenarios run
      */
-    public record Built(List<Container> features, Set<Class<?>> glue, List<String> errors, List<String> warnings) {
+    public record Built(List<Container> features, Set<Class<?>> glue, List<String> errors, List<String> warnings,
+                        List<String> failing) {
 
         /**
          * @throws NullPointerException if a component or element is {@code null}
@@ -95,6 +100,7 @@ public final class TreeBuilder {
             glue = Set.copyOf(glue);
             errors = List.copyOf(errors);
             warnings = List.copyOf(warnings);
+            failing = List.copyOf(failing);
         }
     }
 
@@ -167,16 +173,33 @@ public final class TreeBuilder {
      *                 {@code FeatureSource}, the steps no definition matches are warned of here
      * @return its tree, or why it cannot run
      */
-    public synchronized Built build(String path, URI uri, List<Feature> features, boolean checked) {
-        FileBuild file = new FileBuild(path, uri, FeaturePaths.packageOf(path), checked);
+    public Built build(String path, URI uri, List<Feature> features, boolean checked) {
+        return build(path, uri, features, checked, Map.of());
+    }
+
+    /**
+     * @param path        the file's path, such as {@code features/checkout.feature}, which its node ids start with
+     * @param uri         where it was read, its nodes' {@code uri}
+     * @param features    its features
+     * @param checked     whether its text was checked as editors check it; when not, as for features read by a
+     *                    {@code FeatureSource}, the steps no definition matches are warned of here
+     * @param tagProblems what is wrong with the tags of its scenarios, by the line it is reported on: a scenario whose
+     *                    keyword, tags or Examples are on such a line fails with it, and the others run
+     * @return its tree, or why it cannot run
+     */
+    public synchronized Built build(String path, URI uri, List<Feature> features, boolean checked,
+                                    Map<Integer, List<String>> tagProblems) {
+        FileBuild file = new FileBuild(path, uri, FeaturePaths.packageOf(path), checked, tagProblems);
         List<Container> built = new ArrayList<>();
         for (Feature feature : features) {
             built.add(file.feature(feature));
         }
-        if (!file.errors.isEmpty()) {
-            return new Built(List.of(), Set.of(), file.errors, file.warnings);
+        List<String> errors = new ArrayList<>(file.errors);
+        errors.addAll(file.glueErrors);
+        if (!errors.isEmpty()) {
+            return new Built(List.of(), Set.of(), errors, file.warnings, file.failing);
         }
-        return new Built(built, file.glue, List.of(), file.warnings);
+        return new Built(built, file.glue, List.of(), file.warnings, file.failing);
     }
 
     /** The step matcher of the features of {@code featurePackage}: the definitions and parameter types reaching it. */
@@ -294,17 +317,23 @@ public final class TreeBuilder {
         private final boolean checked;
         private final Set<Class<?>> glue = new LinkedHashSet<>();
         private final List<String> errors = new ArrayList<>();
-        private final BindingResolver bindings = new BindingResolver(errors::add);
+        /** What is wrong with the glue itself, such as a {@code @Where} that cannot be read: every scenario misses it. */
+        private final List<String> glueErrors = new ArrayList<>();
+        private final List<String> failing = new ArrayList<>();
+        private final Map<Integer, List<String>> tagProblems;
+        private final BindingResolver bindings = new BindingResolver(glueErrors::add);
         private final List<String> warnings = new ArrayList<>();
         private final Map<String, Integer> idCounts = new HashMap<>();
         private @Nullable Feature feature;
         private @Nullable Rule rule;
 
-        FileBuild(String path, URI uri, String featurePackage, boolean checked) {
+        FileBuild(String path, URI uri, String featurePackage, boolean checked,
+                  Map<Integer, List<String>> tagProblems) {
             this.path = path;
             this.uri = uri;
             this.featurePackage = featurePackage;
             this.checked = checked;
+            this.tagProblems = tagProblems;
         }
 
         Container feature(Feature feature) {
@@ -361,6 +390,47 @@ public final class TreeBuilder {
         /** A scenario, or a row of an outline, whose tags hold the outline's and the Examples'. */
         private Container scenario(Scenario scenario, List<Tag> enclosingTags, @Nullable Background featureBackground,
                                    @Nullable Background ruleBackground) {
+            int errorsBefore = errors.size();
+            Container built = scenarioNode(scenario, enclosingTags, featureBackground, ruleBackground);
+            List<String> problems = new ArrayList<>(tagProblems(scenario));
+            List<String> raised = errors.subList(errorsBefore, errors.size());
+            problems.addAll(raised);
+            raised.clear();
+            if (problems.isEmpty()) {
+                return built;
+            }
+            // what is wrong in one scenario fails it alone: the file's other scenarios still run
+            failing.addAll(problems);
+            String message = path + " cannot run: " + String.join("; ", problems);
+            Middleware fails = execution -> {
+                throw new AssertionError(message);
+            };
+            return new Container(built.descriptor(), 1, OnChildFailure.STOP, List.of(), List.of(fails), List.of(),
+                    List.of());
+        }
+
+        /** The tag problems reported on the lines of {@code scenario}: its keyword, its tags and its Examples'. */
+        private List<String> tagProblems(Scenario scenario) {
+            if (tagProblems.isEmpty()) {
+                return List.of();
+            }
+            Set<Integer> lines = new LinkedHashSet<>();
+            lines.add(scenario.line());
+            scenario.tags().forEach(tag -> lines.add(tag.line()));
+            ExampleRow origin = scenario.origin();
+            if (origin != null) {
+                lines.add(origin.outline().line());
+                lines.add(origin.examples().line());
+            }
+            List<String> problems = new ArrayList<>();
+            for (int line : lines) {
+                problems.addAll(tagProblems.getOrDefault(line, List.of()));
+            }
+            return problems;
+        }
+
+        private Container scenarioNode(Scenario scenario, List<Tag> enclosingTags,
+                                       @Nullable Background featureBackground, @Nullable Background ruleBackground) {
             List<Tag> tags = concat(enclosingTags, scenario.tags());
             QueryTarget target = ModelQueryTarget.of(currentFeature(), rule, scenario);
             List<Node> children = new ArrayList<>();
@@ -609,8 +679,9 @@ public final class TreeBuilder {
         }
 
         /**
-         * The step definition {@code step} runs: the one its text matches, else, of several, the one taking what
-         * follows the step (a table, a DocString or nothing); {@code null} when none matches or binding fails.
+         * The step definition {@code step} runs: the one its text matches, else, of several, the ones narrowed to its
+         * scenario by {@code @Where} or tags over those that apply everywhere, then the one taking what follows the
+         * step (a table, a DocString or nothing); {@code null} when none matches or binding fails.
          */
         private StepMatcher.@Nullable Match match(StepNode step, @Nullable StepKeyword keyword, QueryTarget target) {
             StepMatcher matcher = matcher(featurePackage);
@@ -624,6 +695,16 @@ public final class TreeBuilder {
                     warnings.add(path + ":" + step.line() + ": " + unmatched(step, target) + "; it runs as pending");
                 }
                 return null;
+            }
+            if (matches.size() > 1) {
+                // a definition narrowed to this scenario by @Where or tags specializes the ones that apply everywhere
+                List<StepMatcher.Match> narrowed = matches.stream()
+                        .filter(candidate -> !Objects.requireNonNull(byId.get(candidate.stepType().id())).filter()
+                                .equals(GlueFilter.NONE))
+                        .toList();
+                if (!narrowed.isEmpty()) {
+                    matches = narrowed;
+                }
             }
             StepMatcher.Match match = matches.get(0);
             if (matches.size() > 1) {

@@ -184,11 +184,12 @@ class TreeBuilderTest {
                 """, SPEC_URI);
 
         TreeBuilder.Built invalidBuilt = builder.build("bad.feature", SPEC_URI, badFeatures, true);
-        assertThat(invalidBuilt.errors()).hasSize(4);
-        assertThat(invalidBuilt.errors().get(0)).contains("must be a constant");
-        assertThat(invalidBuilt.errors().get(1)).contains("names no shared resource");
-        assertThat(invalidBuilt.errors().get(2)).contains("not READ or WRITE");
-        assertThat(invalidBuilt.errors().get(3)).contains("gave it 2");
+        assertThat(invalidBuilt.errors()).isEmpty();
+        assertThat(invalidBuilt.failing()).hasSize(4);
+        assertThat(invalidBuilt.failing().get(0)).contains("must be a constant");
+        assertThat(invalidBuilt.failing().get(1)).contains("names no shared resource");
+        assertThat(invalidBuilt.failing().get(2)).contains("not READ or WRITE");
+        assertThat(invalidBuilt.failing().get(3)).contains("gave it 2");
     }
 
     @Test
@@ -245,7 +246,7 @@ class TreeBuilderTest {
                   Scenario: Broken
                 """, SPEC_URI);
         TreeBuilder.Built brokenBuilt = builder.build("broken.feature", SPEC_URI, brokenFeatures, true);
-        assertThat(brokenBuilt.errors()).singleElement().asString().contains("bad policy");
+        assertThat(brokenBuilt.failing()).singleElement().asString().contains("bad policy");
     }
 
     @Test
@@ -321,7 +322,8 @@ class TreeBuilderTest {
                     Then dup
                 """, SPEC_URI);
         TreeBuilder.Built errBuilt = builder.build("e.feature", SPEC_URI, errFeatures, true);
-        assertThat(errBuilt.errors()).hasSize(2);
+        assertThat(errBuilt.errors()).isEmpty();
+        assertThat(errBuilt.failing()).hasSize(2);
     }
 
     private record TestExecution(Node node, Lifetime lifetime) implements Execution {

@@ -268,7 +268,8 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                 }
             }
             TreeBuilder.Built built = builder.build(file.path(), file.uri(), features, file.text() != null);
-            for (String error : built.errors()) {
+            // what fails one scenario when it runs is still an error at build time
+            for (String error : concat(built.errors(), built.failing())) {
                 messager.printMessage(Kind.ERROR, "PickleFlow: " + error);
                 clean = false;
             }
@@ -581,5 +582,11 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             }
         }
         return builder.docStringTypes(docStringTypes).origin(origin).build();
+    }
+
+    private static List<String> concat(List<String> first, List<String> second) {
+        List<String> all = new ArrayList<>(first);
+        all.addAll(second);
+        return all;
     }
 }

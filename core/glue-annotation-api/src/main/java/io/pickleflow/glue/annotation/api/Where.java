@@ -19,6 +19,19 @@ import java.lang.annotation.Target;
  * <p>Combines via logical {@code AND} with any {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag annotations
  * declared alongside it, and with the expressions of the method's class and package.</p>
  *
+ * <p>How it is matched:</p>
+ * <ul>
+ *   <li>A step definition narrowed this way specializes one that applies everywhere: where both match a step, the
+ *   narrowed one runs. Two that both apply are still ambiguous.</li>
+ *   <li>An around is matched against the node it wraps: a feature or rule around against that feature's or rule's
+ *   own tags, not those of the scenarios in it.</li>
+ *   <li>A tag that is not repeatable is decided by the nearest element carrying it: a scenario's {@code @Retry(3)}
+ *   hides its feature's {@code @Retry(2)}.</li>
+ *   <li>A tag value written as a configuration placeholder ({@code ${retries}}) is read when the run starts, so
+ *   filters see its value; one written as an expression ({@code #{...}}) is read when its scope runs, so filters see
+ *   it as written.</li>
+ * </ul>
+ *
  * <pre>{@code
  * @Where("@payments")
  * class PaymentSteps {

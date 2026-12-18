@@ -1,6 +1,5 @@
 package io.pickleflow.processor;
 
-import io.pickleflow.gherkin.model.tag.MetaTagException;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.Result;
@@ -337,7 +336,7 @@ class PoliciesTest {
     }
 
     @Test
-    void dynamicEnumValuesNormalizeAndInvalidDynamicCharsFailAtRuntime() {
+    void dynamicEnumValuesNormalizeAndInvalidDynamicCharsFailTheirScenario() {
         Compilation compilation = new Compilation(directory)
                 .source("policy.Level", """
                         package policy;
@@ -398,7 +397,8 @@ class PoliciesTest {
 
         Result badChar = compilation.run(Map.of("lvl", "HIGH", "mark", "ab"), new ArrayList<>());
         assertThat(badChar.status()).isEqualTo(Status.FAILED);
-        assertThat(badChar.failure().getCause()).isInstanceOf(MetaTagException.class)
+        // read when the run starts, the value is validated as one written in the file: its scenario fails
+        assertThat(badChar.failure().getCause()).isInstanceOf(AssertionError.class)
                 .hasMessageContaining("expected single character, got 'ab'");
     }
 

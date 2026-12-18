@@ -5,6 +5,7 @@ import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.query.QueryTarget;
+import io.pickleflow.gherkin.model.tag.EffectiveTags;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagValues;
@@ -12,6 +13,7 @@ import io.pickleflow.platform.api.GlueFilter;
 import org.jspecify.annotations.Nullable;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -53,18 +55,40 @@ final class BindingResolver {
             }
         }
         for (GlueFilter.TagCondition condition : filter.conditions()) {
-            if (target.tags().stream().noneMatch(tag -> carries(tag, condition))) {
+            if (!satisfies(target, condition)) {
                 return false;
             }
         }
         return true;
     }
 
+    /**
+     * Whether {@code target} carries the condition's tag with its values. A repeatable tag may be on any level; a tag
+     * that is not is decided by the nearest level carrying it, which hides those further out, as a query decides.
+     */
+    private static boolean satisfies(QueryTarget target, GlueFilter.TagCondition condition) {
+        if (condition.type().repeatable()) {
+            return target.tags().stream().anyMatch(tag -> carries(tag, condition));
+        }
+        for (List<Tag> level : EffectiveTags.levels(target.feature(), target.rule().orElse(null),
+                target.scenario().orElse(null))) {
+            List<Tag> named = level.stream().filter(tag -> named(tag, condition.type())).toList();
+            if (!named.isEmpty()) {
+                return named.stream().anyMatch(tag -> carries(tag, condition));
+            }
+        }
+        return false;
+    }
+
+    private static boolean named(Tag tag, TagType type) {
+        String name = tag.nameWithoutPrefix().toLowerCase(Locale.ROOT);
+        return type.names().stream().anyMatch(known -> known.toLowerCase(Locale.ROOT).equals(name));
+    }
+
     /** Whether {@code tag} is of the condition's type, with its attribute values. */
     private static boolean carries(Tag tag, GlueFilter.TagCondition condition) {
         TagType type = condition.type();
-        String name = tag.nameWithoutPrefix().toLowerCase(Locale.ROOT);
-        if (type.names().stream().noneMatch(known -> known.toLowerCase(Locale.ROOT).equals(name))) {
+        if (!named(tag, type)) {
             return false;
         }
         for (Map.Entry<String, Object> expected : condition.attributes().entrySet()) {
