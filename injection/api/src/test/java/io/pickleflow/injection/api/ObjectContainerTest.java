@@ -11,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -206,6 +207,18 @@ class ObjectContainerTest {
         public <T> void addInstance(Class<T> type, T instance) {
             requireOpen();
             objects.put(type, instance);
+        }
+
+        @Override
+        public void onClose(AutoCloseable resource) {}
+
+        @Override
+        public <T> Optional<T> findInstance(Class<T> type) {
+            try {
+                return Optional.of(getInstance(type));
+            } catch (NoSuchElementException e) {
+                return Optional.empty();
+            }
         }
 
         @Override

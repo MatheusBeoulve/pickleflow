@@ -1,5 +1,6 @@
 package io.pickleflow.runtime;
 
+import io.pickleflow.config.api.Configuration;
 import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.expression.api.ExpressionException;
@@ -245,6 +246,58 @@ class InterpolatingResolversTest {
         assertThat(featureBeanLookups.get()).isZero();
     }
 
+    @Test
+    void anEngineAddedToTheScopeAfterItsResolverWasUsedEvaluatesItsExpressions() {
+        Node scenario = new Leaf(descriptor("s1", Descriptor.Kind.SCENARIO, "S", "scenario"),
+                List.of(), List.of(), List.of(), l -> { });
+        Lifetime lifetime = TestLifetime.root().open("scenario");
+        Resolver resolver = resolvers.resolver(List.of(scenario), null, lifetime);
+
+        assertThat(resolver.value("#{#scenario.name}")).as("the run's engine, before a scope's is added")
+                .isEqualTo("S");
+
+        lifetime.addInstance(ExpressionEngine.class, new ExpressionEngine() {
+            @Override
+            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
+                return Optional.of(clazz.cast("scoped " + expression.strip()));
+            }
+        });
+
+        assertThat(resolver.value("#{#scenario.name}")).isEqualTo("scoped #scenario.name");
+    }
+
+    @Test
+    void theRunsConfigurationInTheLifetimeDoesNotHideTheBaseButAScopesDoes() {
+        Configuration run = configuration(Map.of("env.target", "from-run-configuration"));
+        InterpolatingResolvers withRun = new InterpolatingResolvers(
+                DefaultInterpolator.of(ValueSyntax.DEFAULT, new VariableEngine()), CONFIGURATION, run);
+        Node scenario = new Leaf(descriptor("s1", Descriptor.Kind.SCENARIO, "S", "scenario"),
+                List.of(), List.of(), List.of(), l -> { });
+        TestLifetime root = TestLifetime.root();
+        root.addInstance(Configuration.class, run);
+        Lifetime lifetime = root.open("scenario");
+
+        assertThat(withRun.resolver(List.of(scenario), null, lifetime).text("${env.target}")).isEqualTo("staging");
+
+        lifetime.addInstance(Configuration.class, configuration(Map.of("env.target", "scoped")));
+
+        assertThat(withRun.resolver(List.of(scenario), null, lifetime).text("${env.target}")).isEqualTo("scoped");
+    }
+
+    private static Configuration configuration(Map<String, String> values) {
+        return new Configuration() {
+            @Override
+            public <T> Optional<T> get(String key, Class<T> clazz) {
+                return Optional.ofNullable(values.get(key)).map(clazz::cast);
+            }
+
+            @Override
+            public <T> List<T> getList(String key, Class<T> elementType) {
+                return List.of();
+            }
+        };
+    }
+
     private static final class CountingBeanLifetime implements Lifetime {
         private final AtomicInteger lookups;
 
@@ -265,6 +318,18 @@ class InterpolatingResolversTest {
 
         @Override
         public <T> void addInstance(Class<T> type, T instance) {}
+
+        @Override
+        public void onClose(AutoCloseable resource) {}
+
+        @Override
+        public <T> Optional<T> findInstance(Class<T> type) {
+            try {
+                return Optional.of(getInstance(type));
+            } catch (NoSuchElementException e) {
+                return Optional.empty();
+            }
+        }
 
         @Override
         public Lifetime open(String scope) {
@@ -360,6 +425,18 @@ class InterpolatingResolversTest {
         @Override
         public <T> void addInstance(Class<T> type, T instance) {
             instances.put(type, instance);
+        }
+
+        @Override
+        public void onClose(AutoCloseable resource) {}
+
+        @Override
+        public <T> Optional<T> findInstance(Class<T> type) {
+            try {
+                return Optional.of(getInstance(type));
+            } catch (NoSuchElementException e) {
+                return Optional.empty();
+            }
         }
 
         @Override

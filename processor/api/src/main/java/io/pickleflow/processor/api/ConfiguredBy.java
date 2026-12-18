@@ -14,8 +14,15 @@ import java.lang.annotation.Target;
  *
  * <p>The named class is a public, concrete {@link io.pickleflow.platform.api.Configurer} with a public constructor
  * taking the tag annotation, or a public no-argument constructor. The configurer runs at the start of each matching
- * scope, before its arounds and children, with the scope's {@link io.pickleflow.platform.api.Execution}. It may use
- * the scope's lifetime to register objects, for example a {@code Configuration} or an application context.</p>
+ * scope, before its arounds and children, with the scope's {@link io.pickleflow.platform.api.ConfigurationScope}. It
+ * may use the scope's lifetime to register objects, for example a {@code Configuration} or an application context,
+ * and hands what it opens to the lifetime's {@code onClose} to have it closed when the scope ends. A placeholder or
+ * expression in the tag is resolved before the configurer is made.</p>
+ *
+ * <p>Without a tag, it binds by query: on a class or method, with the {@code @Where} filters that apply there, a
+ * configurer with a public no-argument constructor runs for each matching scenario. On an annotation that is not a
+ * tag, it is composed: it binds wherever that annotation is used, and declaring the annotation alone binds
+ * nothing.</p>
  *
  * @since 0.1.0
  */

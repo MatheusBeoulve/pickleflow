@@ -190,6 +190,26 @@ public final class SpringObjectContainer implements ObjectContainer {
         }
     }
 
+    /**
+     * The singleton bean of {@code type}, the primary one when several match; never a bean of a narrower scope, which
+     * looking it up would create.
+     */
+    private <T> Optional<T> findSingleton(Class<T> type) {
+        ConfigurableListableBeanFactory beanFactory = context.getBeanFactory();
+        List<String> names = List.of(beanFactory.getBeanNamesForType(type, false, false));
+        if (names.size() > 1) {
+            List<String> primary = names.stream()
+                    .filter(name -> beanFactory.containsBeanDefinition(name)
+                            && beanFactory.getBeanDefinition(name).isPrimary())
+                    .toList();
+            if (primary.size() != 1) {
+                throw new IllegalStateException("Multiple Spring beans match " + type.getName() + ": " + names);
+            }
+            names = primary;
+        }
+        return names.isEmpty() ? Optional.empty() : Optional.of(type.cast(beanFactory.getBean(names.get(0))));
+    }
+
     private static String resolveScopeName(Class<?> glueClass) {
         org.springframework.context.annotation.Scope springScope =
                 AnnotatedElementUtils.findMergedAnnotation(glueClass, org.springframework.context.annotation.Scope.class);
@@ -274,6 +294,7 @@ public final class SpringObjectContainer implements ObjectContainer {
         private final ConcurrentHashMap<String, Object> beanLocks = new ConcurrentHashMap<>();
         private final List<String> creationOrder = new ArrayList<>();
         private final Map<String, Runnable> destructionCallbacks = new LinkedHashMap<>();
+        private final List<AutoCloseable> ownedResources = new ArrayList<>();
         private final Set<SpringLifetime> children = new LinkedHashSet<>();
         private final Object stateLock = new Object();
         private volatile boolean closed;
@@ -335,11 +356,7 @@ public final class SpringObjectContainer implements ObjectContainer {
             if (root != null) {
                 return Optional.of(type.cast(root));
             }
-            try {
-                return Optional.ofNullable(container.context.getBeanProvider(type).getIfAvailable());
-            } catch (NoUniqueBeanDefinitionException e) {
-                throw new IllegalStateException("Multiple Spring beans match " + type.getName(), e);
-            }
+            return container.findSingleton(type);
         }
 
         @Override
@@ -401,6 +418,15 @@ public final class SpringObjectContainer implements ObjectContainer {
         }
 
         @Override
+        public void onClose(AutoCloseable resource) {
+            Objects.requireNonNull(resource, "resource");
+            synchronized (stateLock) {
+                requireOpen();
+                ownedResources.add(resource);
+            }
+        }
+
+        @Override
         public Lifetime open(String childScope) {
             String valid = validateScope(childScope);
             synchronized (stateLock) {
@@ -417,6 +443,7 @@ public final class SpringObjectContainer implements ObjectContainer {
             List<String> order;
             Map<String, Runnable> callbacks;
             Map<String, Object> beansSnapshot;
+            List<AutoCloseable> owned;
             synchronized (stateLock) {
                 if (closed) {
                     return;
@@ -426,6 +453,8 @@ public final class SpringObjectContainer implements ObjectContainer {
                 order = new ArrayList<>(creationOrder);
                 callbacks = new LinkedHashMap<>(destructionCallbacks);
                 beansSnapshot = new LinkedHashMap<>(scopedBeans);
+                owned = new ArrayList<>(ownedResources);
+                ownedResources.clear();
                 children.clear();
                 addedInstances.clear();
                 scopedBeans.clear();
@@ -459,6 +488,14 @@ public final class SpringObjectContainer implements ObjectContainer {
                     } catch (Throwable e) {
                         first = recordFailure(first, e);
                     }
+                }
+            }
+            Collections.reverse(owned);
+            for (AutoCloseable resource : owned) {
+                try {
+                    resource.close();
+                } catch (Throwable e) {
+                    first = recordFailure(first, e);
                 }
             }
             if (parent == null && container.closeContextOnRunClose && "run".equals(scope)) {

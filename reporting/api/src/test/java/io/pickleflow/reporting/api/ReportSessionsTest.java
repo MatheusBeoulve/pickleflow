@@ -124,6 +124,18 @@ class ReportSessionsTest {
             }
 
             @Override
+            public void onClose(AutoCloseable resource) {}
+
+            @Override
+            public <T> Optional<T> findInstance(Class<T> type) {
+                try {
+                    return Optional.of(getInstance(type));
+                } catch (NoSuchElementException e) {
+                    return Optional.empty();
+                }
+            }
+
+            @Override
             public Lifetime open(String scope) {
                 return this;
             }
@@ -175,6 +187,18 @@ class ReportSessionsTest {
             }
 
             @Override
+            public void onClose(AutoCloseable resource) {}
+
+            @Override
+            public <T> Optional<T> findInstance(Class<T> type) {
+                try {
+                    return Optional.of(getInstance(type));
+                } catch (NoSuchElementException e) {
+                    return Optional.empty();
+                }
+            }
+
+            @Override
             public Lifetime open(String scope) {
                 return this;
             }
@@ -198,6 +222,18 @@ class ReportSessionsTest {
 
             @Override
             public <T> void addInstance(Class<T> type, T instance) {
+            }
+
+            @Override
+            public void onClose(AutoCloseable resource) {}
+
+            @Override
+            public <T> Optional<T> findInstance(Class<T> type) {
+                try {
+                    return Optional.of(getInstance(type));
+                } catch (NoSuchElementException e) {
+                    return Optional.empty();
+                }
             }
 
             @Override

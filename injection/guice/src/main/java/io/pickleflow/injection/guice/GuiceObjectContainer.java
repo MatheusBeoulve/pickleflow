@@ -391,6 +391,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
         private final Map<Key<?>, Object> scopedInstances = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<Key<?>, Object> keyLocks = new ConcurrentHashMap<>();
         private final List<AutoCloseable> closeables = new ArrayList<>();
+        private final List<AutoCloseable> ownedResources = new ArrayList<>();
         private final Set<GuiceLifetime> children = new LinkedHashSet<>();
         private final Object stateLock = new Object();
         private volatile boolean closed;
@@ -452,10 +453,12 @@ public final class GuiceObjectContainer implements ObjectContainer {
             if (root != null) {
                 return Optional.of(type.cast(root));
             }
-            if (resolved.injector().getExistingBinding(Key.get(type)) == null) {
+            // only a binding to one shared instance: looking up any other would create an object
+            Binding<T> binding = resolved.injector().getExistingBinding(Key.get(type));
+            if (binding == null || !Scopes.isSingleton(binding)) {
                 return Optional.empty();
             }
-            return Optional.of(getInstance(type));
+            return Optional.of(binding.getProvider().get());
         }
 
         @Override
@@ -520,6 +523,15 @@ public final class GuiceObjectContainer implements ObjectContainer {
         }
 
         @Override
+        public void onClose(AutoCloseable resource) {
+            Objects.requireNonNull(resource, "resource");
+            synchronized (stateLock) {
+                requireOpen();
+                ownedResources.add(resource);
+            }
+        }
+
+        @Override
         public Lifetime open(String childScope) {
             String valid = validateScope(childScope);
             synchronized (stateLock) {
@@ -541,6 +553,12 @@ public final class GuiceObjectContainer implements ObjectContainer {
                 closed = true;
                 openChildren = new ArrayList<>(children);
                 toClose = new ArrayList<>(closeables);
+                // the resources handed over close after the objects created for the lifetime, which may use them
+                List<AutoCloseable> owned = new ArrayList<>(ownedResources);
+                Collections.reverse(owned);
+                Collections.reverse(toClose);
+                toClose.addAll(owned);
+                ownedResources.clear();
                 children.clear();
                 addedInstances.clear();
                 scopedInstances.clear();
@@ -558,7 +576,6 @@ public final class GuiceObjectContainer implements ObjectContainer {
                     first = recordFailure(first, e);
                 }
             }
-            Collections.reverse(toClose);
             for (AutoCloseable closeable : toClose) {
                 try {
                     closeable.close();

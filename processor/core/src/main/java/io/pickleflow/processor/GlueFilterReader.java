@@ -73,6 +73,22 @@ final class GlueFilterReader {
         return new Filter(new GlueFilter(queries, tags), QueryText.andAll(whereParts), failed);
     }
 
+    /**
+     * The nodes the policy and configurers of {@code tag} apply to: those matching the {@code @Where} expressions and
+     * tags on the tag annotation itself. Unlike glue, a tag does not take the filters of the types or package it is
+     * declared in, which narrow the glue there, not the tags declared beside it.
+     */
+    Filter tagFilter(TypeElement tag) {
+        List<String> queries = new ArrayList<>();
+        List<GlueFilter.TagCondition> tags = new ArrayList<>();
+        List<String> whereParts = new ArrayList<>();
+        boolean failed = !conditions(tag, queries, tags, whereParts);
+        if (queries.isEmpty() && tags.isEmpty()) {
+            return new Filter(GlueFilter.NONE, "", failed);
+        }
+        return new Filter(new GlueFilter(queries, tags), QueryText.andAll(whereParts), failed);
+    }
+
     boolean hasWhere(Element element) {
         for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
             if (!whereQueries(annotation).isEmpty()) {

@@ -157,6 +157,53 @@ class GuiceObjectContainerTest {
     }
 
     @Test
+    void closesHandedOverResourcesInReverseOrderAfterTheLifetimesOwnObjects() {
+        List<String> closedOrder = Collections.synchronizedList(new ArrayList<>());
+        ObjectContainer container = new GuiceObjectContainer();
+        container.addClass(CheckoutSteps.class);
+        container.addClass(Browser.class);
+        container.addInstance(Settings.class, new Settings("https://shop.test"));
+
+        try (Lifetime run = container.open("run");
+             Lifetime feature = run.open("feature")) {
+            Lifetime scenario = feature.open("scenario");
+            scenario.onClose(() -> closedOrder.add("first"));
+            CheckoutSteps steps = scenario.getInstance(CheckoutSteps.class);
+            scenario.onClose(() -> closedOrder.add("second, steps closed " + steps.closed));
+
+            scenario.close();
+            scenario.close();
+
+            assertThat(closedOrder).containsExactly("second, steps closed true", "first");
+            assertThatThrownBy(() -> scenario.onClose(() -> { })).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void findsSharedAndCreatedObjectsWithoutCreatingAny() {
+        AtomicInteger shared = new AtomicInteger(7);
+        ObjectContainer container = new GuiceObjectContainer(List.of(new AbstractModule() {
+            @Override
+            protected void configure() {
+                bind(AtomicInteger.class).toInstance(shared);
+                bind(ScenarioOnly.class);
+            }
+        }));
+        container.addClass(Browser.class);
+
+        try (Lifetime run = container.open("run");
+             Lifetime feature = run.open("feature")) {
+            assertThat(feature.findInstance(AtomicInteger.class)).containsSame(shared);
+            assertThat(feature.findInstance(Browser.class)).as("a feature object not created yet").isEmpty();
+            assertThat(feature.findInstance(ScenarioOnly.class)).as("a scoped binding").isEmpty();
+
+            Browser browser = feature.getInstance(Browser.class);
+
+            assertThat(feature.findInstance(Browser.class)).containsSame(browser);
+        }
+    }
+
+    @Test
     void instancesAddedToLifetimeShadowOuterAndSupportAssignableLookup() {
         ObjectContainer container = new GuiceObjectContainer();
         container.addInstance(Settings.class, new Settings("https://shop.test"));

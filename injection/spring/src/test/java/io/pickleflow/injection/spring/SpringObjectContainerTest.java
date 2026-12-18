@@ -232,6 +232,52 @@ class SpringObjectContainerTest {
     }
 
     @Test
+    void closesHandedOverResourcesInReverseOrderAfterTheLifetimesOwnBeans() {
+        SpringObjectContainer container = SpringObjectContainer.standalone(TestConfig.class);
+        container.addClass(BrowserSession.class);
+        container.addClass(ScenarioTracker.class);
+        container.addClass(CheckoutSteps.class);
+        container.addInstance(Settings.class, new Settings("https://spring.test"));
+
+        try (Lifetime run = container.open("run");
+             Lifetime feature = run.open("feature")) {
+            SharedRegistry registry = run.getInstance(SharedRegistry.class);
+            Lifetime scenario = feature.open("scenario");
+            scenario.onClose(() -> registry.events.add("first"));
+            scenario.getInstance(CheckoutSteps.class);
+            scenario.onClose(() -> registry.events.add("second"));
+            registry.events.clear();
+
+            scenario.close();
+            scenario.close();
+
+            assertThat(registry.events).containsSubsequence("steps-closed", "second", "first");
+            assertThat(registry.events).filteredOn(event -> event.equals("first")).hasSize(1);
+            assertThatThrownBy(() -> scenario.onClose(() -> { })).isInstanceOf(IllegalStateException.class);
+        }
+    }
+
+    @Test
+    void findsSingletonsAndCreatedScopedBeansWithoutCreatingAny() {
+        SpringObjectContainer container = SpringObjectContainer.standalone(TestConfig.class);
+        container.addClass(BrowserSession.class);
+        container.addClass(ScenarioTracker.class);
+        container.addClass(CheckoutSteps.class);
+        container.addInstance(Settings.class, new Settings("https://spring.test"));
+
+        try (Lifetime run = container.open("run");
+             Lifetime feature = run.open("feature")) {
+            assertThat(feature.findInstance(SharedRegistry.class)).isPresent();
+            assertThat(feature.findInstance(BrowserSession.class)).as("a feature bean not created yet").isEmpty();
+
+            BrowserSession browser = feature.getInstance(BrowserSession.class);
+
+            assertThat(feature.findInstance(BrowserSession.class)).containsSame(browser);
+            assertThat(feature.findInstance(Clock.class)).isEmpty();
+        }
+    }
+
+    @Test
     void rejectsUnknownScopesAndLateMutations() {
         ObjectContainer container = SpringObjectContainer.standalone();
         assertThatThrownBy(() -> container.open("unknown")).isInstanceOf(IllegalArgumentException.class);

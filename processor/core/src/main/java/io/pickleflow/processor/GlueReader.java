@@ -356,6 +356,14 @@ final class GlueReader {
     record Configurer(TypeElement implementation, int order, GlueFilter filter, boolean takesTag) {}
 
     /**
+     * A configurer bound by a query rather than a tag.
+     *
+     * @param holder     the class carrying the {@code @ConfiguredBy}, on itself or on one of its methods
+     * @param configurer the binding
+     */
+    record QueryConfigurer(TypeElement holder, Configurer configurer) {}
+
+    /**
      * The glue of a compilation.
      *
      * @param steps      the step definitions, ordered by their glue class's name, then as declared
@@ -365,10 +373,13 @@ final class GlueReader {
      * @param tags       the {@code @Meta} annotation types, ordered by name
      * @param localGlue  the glue classes of this compilation's sources, which get bridges and an index entry
      * @param localTags  the {@code @Meta} annotation types of this compilation's sources, for the index
+     * @param configurers the configurers bound by a query, ordered as the arounds
+     * @param localConfigured the classes of this compilation's sources holding a query-bound configurer that are not
+     *                   glue classes, for the index
      */
     record Glue(List<GlueStep> steps, List<Converter> converters, List<GlueAround> arounds,
                 List<GlueObserver> observers, List<TagDeclaration> tags, List<TypeElement> localGlue,
-                List<TypeElement> localTags, List<Configurer> configurers) {
+                List<TypeElement> localTags, List<Configurer> configurers, List<TypeElement> localConfigured) {
 
         /** The parameter types reaching {@code featurePackage}: the built-in ones, replaced by declared ones. */
         List<ParameterTypeSchema> parameterTypes(String featurePackage) {
@@ -489,7 +500,7 @@ final class GlueReader {
         List<GlueStep> steps = readSteps(glueTypes, readConverters);
         List<GlueAround> arounds = readArounds(glueTypes);
         List<GlueObserver> observers = readObservers(glueTypes);
-        List<Configurer> configurers = readConfigured(glueTypes);
+        List<QueryConfigurer> queryConfigurers = readConfigured(glueTypes);
 
         Set<TypeElement> localGlue = new LinkedHashSet<>();
         steps.forEach(step -> localGlue.add(step.owner()));
@@ -501,8 +512,15 @@ final class GlueReader {
                 .map(TagDeclaration::element)
                 .filter(element -> !projects.containsKey(element))
                 .toList();
+        // a class holding only a query-bound configurer is listed apart, so that later compilations read it too
+        List<TypeElement> localConfigured = queryConfigurers.stream()
+                .map(QueryConfigurer::holder)
+                .filter(holder -> !projects.containsKey(holder) && !localGlue.contains(holder))
+                .distinct()
+                .toList();
         return new Glue(List.copyOf(steps), List.copyOf(readConverters), List.copyOf(arounds), List.copyOf(observers),
-                List.copyOf(tags), List.copyOf(localGlue), localTags, configurers);
+                List.copyOf(tags), List.copyOf(localGlue), localTags,
+                queryConfigurers.stream().map(QueryConfigurer::configurer).toList(), localConfigured);
     }
 
     /** A composed {@code @Where} annotation's override attribute must be optional. */
@@ -559,7 +577,7 @@ final class GlueReader {
                 AnnotationMirror policyBy = annotations.annotation(type, POLICY_BY);
                 List<AnnotationMirror> configuredBy = configuredByAnnotations(type);
                 GlueFilterReader.Filter filter = policyBy != null || !configuredBy.isEmpty()
-                        ? filters.filter(type, null) : null;
+                        ? filters.tagFilter(type) : null;
                 boolean filterRead = filter == null || !filter.failed();
                 GlueFilter tagFilter = filter != null ? filter.data() : GlueFilter.NONE;
                 Policy policy = policyBy != null && filterRead ? policy(type, policyBy, tagFilter) : null;
@@ -574,12 +592,14 @@ final class GlueReader {
         return tags;
     }
 
-    private List<Configurer> readConfigured(List<TypeElement> glueTypes) {
-        List<Configurer> configured = new ArrayList<>();
+    private List<QueryConfigurer> readConfigured(List<TypeElement> glueTypes) {
+        List<QueryConfigurer> configured = new ArrayList<>();
         for (TypeElement type : glueTypes) {
-            if (tagType(type) == null) {
-                addConfigured(type, type, configured);
+            if (type.getKind() == ElementKind.ANNOTATION_TYPE) {
+                // a tag binds its configurers where it is written; any other annotation where it is used
+                continue;
             }
+            addConfigured(type, type, configured);
             for (ExecutableElement method : ElementFilter.methodsIn(type.getEnclosedElements())) {
                 addConfigured(type, method, configured);
             }
@@ -587,7 +607,7 @@ final class GlueReader {
         return configured;
     }
 
-    private void addConfigured(TypeElement owner, Element where, List<Configurer> configured) {
+    private void addConfigured(TypeElement owner, Element where, List<QueryConfigurer> configured) {
         List<AnnotationMirror> bindings = configuredByAnnotations(where);
         if (bindings.isEmpty()) {
             return;
@@ -597,20 +617,36 @@ final class GlueReader {
         if (filter.failed()) {
             return;
         }
-        configured.addAll(configurers(where, null, bindings, filter.data()));
+        for (Configurer configurer : configurers(where, null, bindings, filter.data())) {
+            configured.add(new QueryConfigurer(owner, configurer));
+        }
     }
 
-    private List<AnnotationMirror> configuredByAnnotations(Element type) {
+    /**
+     * The {@code @ConfiguredBy} bindings on {@code element}, written directly or through an annotation carrying them,
+     * as a composed {@code @Where} is. A tag annotation is not followed: its configurers bind to the nodes it is
+     * written on, not to the glue it annotates.
+     */
+    private List<AnnotationMirror> configuredByAnnotations(Element element) {
         List<AnnotationMirror> configured = new ArrayList<>();
-        for (AnnotationMirror annotation : type.getAnnotationMirrors()) {
+        collectConfiguredBy(element, configured, new HashSet<>());
+        return configured;
+    }
+
+    private void collectConfiguredBy(Element element, List<AnnotationMirror> configured, Set<String> seen) {
+        for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
             String name = annotations.annotationName(annotation);
             if (name.equals(CONFIGURED_BY)) {
                 configured.add(annotation);
             } else if (name.equals(CONFIGURED_BY + ".List") || name.equals(CONFIGURED_BY + "$List")) {
                 configured.addAll(annotations.repeatedAnnotations(annotation));
+            } else if (!name.startsWith("java.lang.annotation.") && seen.add(name)) {
+                TypeElement composed = annotations.annotationType(annotation);
+                if (composed != null && tagType(composed) == null) {
+                    collectConfiguredBy(composed, configured, seen);
+                }
             }
         }
-        return configured;
     }
 
     /**

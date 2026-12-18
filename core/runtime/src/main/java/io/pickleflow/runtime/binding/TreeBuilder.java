@@ -27,10 +27,11 @@ import io.pickleflow.gherkin.syntax.StepProblems;
 import io.pickleflow.platform.api.Action;
 import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.ConfigurerDefinition;
-import io.pickleflow.platform.api.ConfigurationScope;
+import io.pickleflow.platform.api.Configurer;
 import io.pickleflow.platform.api.Constraint;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
+import io.pickleflow.platform.api.Execution;
 import io.pickleflow.platform.api.Leaf;
 import io.pickleflow.platform.api.Lock;
 import io.pickleflow.platform.api.Middleware;
@@ -57,6 +58,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -439,16 +441,9 @@ public final class TreeBuilder {
                 }
                 Middleware middleware;
                 if (hasDynamicValues(tag, valueSyntax)) {
-                    middleware = execution -> {
-                        @SuppressWarnings("resource") // borrowed from the engine, not opened here
-                        Resolver resolver = execution.resolver();
-                        if (resolver == null) {
-                            resolver = execution.lifetime().getInstance(Resolver.class);
-                        }
-                        policy.factory()
-                                .apply(resolved(tag, resolver, valueSyntax))
-                                .execute(execution);
-                    };
+                    middleware = execution -> policy.factory()
+                            .apply(resolved(tag, resolverOf(execution), valueSyntax))
+                            .execute(execution);
                 } else {
                     try {
                         middleware = Objects.requireNonNull(policy.factory().apply(tag),
@@ -503,58 +498,65 @@ public final class TreeBuilder {
 
         /** The configurers of {@code tags} whose filter matches {@code target}, ordered outermost first. */
         private List<Middleware> configurers(List<Tag> tags, QueryTarget target) {
-            record Ordered(int order, Middleware middleware) {}
-
-            List<Ordered> found = new ArrayList<>();
-            for (Tag tag : tags) {
-                TagDefinition definition = definition(tag);
-                if (definition == null) {
-                    continue;
-                }
-                for (TagDefinition.ConfigurerBinding binding : definition.configurers()) {
-                    if (!bindings.matches(binding.filter(), target)) {
-                        continue;
-                    }
-                    found.add(new Ordered(binding.order(), execution -> {
-                        binding.factory().apply(tag).configure(ConfigurationScope.of(execution));
-                        execution.proceed();
-                    }));
-                }
-            }
-            found.sort(Comparator.comparingInt(Ordered::order));
-            return found.stream().map(Ordered::middleware).toList();
+            return ordered(tagConfigurers(tags, target));
         }
 
         /** The tag and query-selected configurers of a scenario, ordered together, outermost first. */
         private List<Middleware> scenarioConfigurers(List<Tag> tags, QueryTarget target) {
-            record Ordered(int order, Middleware middleware) {}
+            List<OrderedMiddleware> found = tagConfigurers(tags, target);
+            for (ConfigurerDefinition definition : configurers) {
+                if (bindings.matches(definition.filter(), target)) {
+                    found.add(new OrderedMiddleware(definition.order(),
+                            configuring(execution -> definition.factory().get())));
+                }
+            }
+            return ordered(found);
+        }
 
-            List<Ordered> found = new ArrayList<>();
+        /**
+         * The configurers {@code tags} bind, whose filter matches {@code target}. A tag with a placeholder or
+         * expression is resolved when the configurer runs, through the scope it configures, as a policy's is.
+         */
+        private List<OrderedMiddleware> tagConfigurers(List<Tag> tags, QueryTarget target) {
+            List<OrderedMiddleware> found = new ArrayList<>();
             for (Tag tag : tags) {
                 TagDefinition definition = definition(tag);
                 if (definition == null) {
                     continue;
                 }
+                boolean dynamic = hasDynamicValues(tag, valueSyntax);
                 for (TagDefinition.ConfigurerBinding binding : definition.configurers()) {
                     if (bindings.matches(binding.filter(), target)) {
-                        found.add(new Ordered(binding.order(), execution -> {
-                            binding.factory().apply(tag).configure(ConfigurationScope.of(execution));
-                            execution.proceed();
-                        }));
+                        found.add(new OrderedMiddleware(binding.order(), configuring(execution ->
+                                binding.factory().apply(dynamic ? resolved(tag, resolverOf(execution), valueSyntax)
+                                        : tag))));
                     }
                 }
             }
-            for (ConfigurerDefinition definition : configurers) {
-                if (bindings.matches(definition.filter(), target)) {
-                    found.add(new Ordered(definition.order(), execution -> {
-                        definition.factory().get().configure(ConfigurationScope.of(execution));
-                        execution.proceed();
-                    }));
-                }
-            }
-            found.sort(Comparator.comparingInt(Ordered::order));
-            return found.stream().map(Ordered::middleware).toList();
+            return found;
         }
+
+        /** A configurer's middleware: it configures the scope, then lets the scope run. */
+        private static Middleware configuring(Function<Execution, Configurer> configurer) {
+            return execution -> {
+                configurer.apply(execution).configure(new ExecutionConfigurationScope(execution));
+                execution.proceed();
+            };
+        }
+
+        @SuppressWarnings("resource") // borrowed from the engine, not opened here
+        private static Resolver resolverOf(Execution execution) {
+            Resolver resolver = execution.resolver();
+            return resolver != null ? resolver : execution.lifetime().getInstance(Resolver.class);
+        }
+
+        private static List<Middleware> ordered(List<OrderedMiddleware> found) {
+            found.sort(Comparator.comparingInt(OrderedMiddleware::order));
+            return found.stream().map(OrderedMiddleware::middleware).toList();
+        }
+
+        /** A middleware with the order it runs in among its kind, lower outermost. */
+        private record OrderedMiddleware(int order, Middleware middleware) {}
 
         /** Adds the leaves of {@code stepNodes}, run in {@code scenario}, their keywords continuing as Gherkin says. */
         private void steps(List<StepNode> stepNodes, Scenario scenario, QueryTarget target, List<Tag> tags,

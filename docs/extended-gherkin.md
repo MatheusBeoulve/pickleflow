@@ -219,7 +219,9 @@ public final class ShopConfigurer implements Configurer {
 
     @Override
     public void configure(ConfigurationScope scope) {
-        scope.lifetime().addInstance(ShopClient.class, new ShopClient(...));
+        ShopClient client = new ShopClient(...);
+        scope.lifetime().addInstance(ShopClient.class, client);
+        scope.lifetime().onClose(client); // closed when the scope ends
         scope.lifetime().addInstance(Configuration.class, layeredConfiguration);
         scope.lifetime().addInstance(ExpressionEngine.class, scopedExpressionEngine);
     }
@@ -227,9 +229,15 @@ public final class ShopConfigurer implements Configurer {
 ```
 
 The configurer runs inside each matching scope's lifetime before its arounds and children. The tag can be placed on
-a feature, rule, or scenario, and descendants inherit the configured environment. A later-scoped `Configuration`
+a feature, rule, or scenario, and descendants inherit the configured environment. A `@Where` on the tag annotation
+itself narrows where its configurers apply; the `@Where` and tags of the package the tag is declared in do not. A later-scoped `Configuration`
 registered in the lifetime is used by placeholder/expression lookups for that scope, and an `ExpressionEngine`
 registered there is used to evaluate that scope's expressions (falling back to the run's engine).
+
+A registered instance is not closed with the scope: hand what the configurer opens to `Lifetime.onClose`, and the
+lifetime closes it after the scope's own objects, in reverse order. The configurer runs again for each attempt of a
+retried scope. A placeholder or expression in the tag, such as `@Shop(profile = "${shop.profile}")`, is resolved
+before the configurer is constructed.
 
 `@ConfiguredBy` can also be bound by a query instead of a tag. Put it with `@Where` on any class or method:
 
@@ -240,7 +248,9 @@ final class PaymentsBinding {}
 ```
 
 That form uses the same `GlueFilter` rules as steps and arounds: `@Where` expressions and `@Meta` tag annotations
-combine with `AND`, and enclosing type/package filters apply. Query-bound configurers use a public no-argument
+combine with `AND`, and enclosing type/package filters apply. `@Where` and `@ConfiguredBy` can be composed into an
+annotation of your own, such as `@Payments`; it binds where it is used, as on `PaymentsBinding` above, and declaring
+it alone binds nothing. Query-bound configurers use a public no-argument
 constructor and apply to each matching scenario.
 
 An annotation meta-annotated with `@Where` may expose an attribute that overrides `Where.value()` through

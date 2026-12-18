@@ -26,21 +26,17 @@ public interface Lifetime extends AutoCloseable {
     <T> T getInstance(Class<T> type);
 
     /**
-     * Looks up an already available object without treating absence as an existing-object failure.
-     * The default implementation delegates to {@link #getInstance(Class)}.
+     * Returns the object of {@code type} that is already available: one added to this lifetime or an enclosing one,
+     * one the framework created for them, or one the framework shares as a single instance. Unlike
+     * {@link #getInstance(Class)}, it creates no object of a narrower scope, so looking up never has side effects on the
+     * scope, and absence is not a failure.
      *
      * @param type the wanted type
      * @param <T>  the wanted type
-     * @return the object, or empty if absent
+     * @return the object, or empty if none is available
      * @throws IllegalStateException if more than one is available or the lifetime is closed
      */
-    default <T> Optional<T> findInstance(Class<T> type) {
-        try {
-            return Optional.of(getInstance(type));
-        } catch (NoSuchElementException e) {
-            return Optional.empty();
-        }
-    }
+    <T> Optional<T> findInstance(Class<T> type);
 
     /**
      * Looks up a named object or binding visible from this lifetime (for example, a container-managed bean name or
@@ -64,6 +60,17 @@ public interface Lifetime extends AutoCloseable {
      * @throws IllegalStateException if the lifetime is closed
      */
     <T> void addInstance(Class<T> type, T instance);
+
+    /**
+     * Hands {@code resource} to this lifetime to close when it ends. Resources are closed in the reverse order they were
+     * handed over, after the lifetimes opened from this one and after the objects the framework created for it, which
+     * may use them while they are disposed of. An instance given to {@link #addInstance(Class, Object)} is not closed
+     * unless it is also handed over here.
+     *
+     * @param resource the resource to close when the lifetime ends
+     * @throws IllegalStateException if the lifetime is closed
+     */
+    void onClose(AutoCloseable resource);
 
     /**
      * Begins a lifetime of {@code scope} inside this one.

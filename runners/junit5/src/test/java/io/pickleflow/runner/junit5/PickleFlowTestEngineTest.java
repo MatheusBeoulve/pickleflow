@@ -839,6 +839,18 @@ class PickleFlowTestEngineTest {
         }
 
         @Override
+        public void onClose(AutoCloseable resource) {}
+
+        @Override
+        public <T> Optional<T> findInstance(Class<T> type) {
+            try {
+                return Optional.of(getInstance(type));
+            } catch (NoSuchElementException e) {
+                return Optional.empty();
+            }
+        }
+
+        @Override
         public Lifetime open(String scope) {
             TestLifetime child = new TestLifetime();
             children.add(child);

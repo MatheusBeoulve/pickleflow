@@ -51,6 +51,7 @@ public final class InterpolatingResolvers implements ResolverFactory {
 
     private final Interpolator interpolator;
     private final ExpressionContext base;
+    private final @Nullable Configuration runConfiguration;
 
     /**
      * @param interpolator resolves placeholders and expressions
@@ -58,8 +59,21 @@ public final class InterpolatingResolvers implements ResolverFactory {
      *                     the beans and restriction expressions are evaluated with
      */
     public InterpolatingResolvers(Interpolator interpolator, ExpressionContext base) {
+        this(interpolator, base, null);
+    }
+
+    /**
+     * @param interpolator     resolves placeholders and expressions
+     * @param base             what the variables of the elements do not name, such as the project's configuration, and
+     *                         the beans and restriction expressions are evaluated with
+     * @param runConfiguration the run's configuration, which {@code base} already reads: when a lifetime gives it out,
+     *                         it is the run's and not a scope's, so it does not hide {@code base}
+     */
+    public InterpolatingResolvers(Interpolator interpolator, ExpressionContext base,
+                                  @Nullable Configuration runConfiguration) {
         this.interpolator = Objects.requireNonNull(interpolator, "interpolator");
         this.base = Objects.requireNonNull(base, "base");
+        this.runConfiguration = runConfiguration;
     }
 
     /**
@@ -174,7 +188,7 @@ public final class InterpolatingResolvers implements ResolverFactory {
         return lifetime != null ? lifetime.enter() : NOOP_SCOPE;
     }
 
-    private static ExpressionContext bindLifetime(ExpressionContext parent, Lifetime lifetime) {
+    private ExpressionContext bindLifetime(ExpressionContext parent, Lifetime lifetime) {
         return new ExpressionContext() {
             @Override
             public Optional<Object> variable(String name) {
@@ -207,8 +221,11 @@ public final class InterpolatingResolvers implements ResolverFactory {
         return "feature".equals(name) || "rule".equals(name) || "scenario".equals(name);
     }
 
-    private static Optional<Object> scopedConfiguration(Lifetime lifetime, String name) {
+    /** The value a configuration a scope registered gives {@code name}; the run's own is left to the base context. */
+    @SuppressWarnings("ReferenceEquality") // the run's configuration instance, not an equal one
+    private Optional<Object> scopedConfiguration(Lifetime lifetime, String name) {
         return lifetime.findInstance(Configuration.class)
+                .filter(configuration -> configuration != runConfiguration)
                 .flatMap(configuration -> configuration.get(name, String.class))
                 .map(value -> (Object) value);
     }
@@ -241,8 +258,8 @@ public final class InterpolatingResolvers implements ResolverFactory {
         private final ExpressionContext evalContext;
         private final @Nullable Lifetime lifetime;
         private final @Nullable Node anchor;
-        private volatile boolean scopedEngineKnown;
-        private volatile @Nullable Interpolator scopedInterpolator;
+        /** The interpolator of the scoped engine last found, which a configurer may register after this was bound. */
+        private volatile @Nullable Scoped scoped;
 
         Bound(InterpolatingResolvers owner, Interpolator interpolator, ExpressionContext variables,
               ExpressionContext evalContext, @Nullable Lifetime lifetime, @Nullable Node anchor) {
@@ -270,21 +287,25 @@ public final class InterpolatingResolvers implements ResolverFactory {
             }
         }
 
+        @SuppressWarnings("ReferenceEquality") // the engine instance the scope holds, not an equal one
         private Interpolator interpolator() {
-            if (scopedEngineKnown) {
-                return scopedInterpolator != null ? scopedInterpolator : interpolator;
+            if (lifetime == null) {
+                return interpolator;
             }
-            synchronized (this) {
-                if (!scopedEngineKnown) {
-                    scopedInterpolator = lifetime == null ? null
-                            : lifetime.findInstance(ExpressionEngine.class)
-                            .map(engine -> DefaultInterpolator.of(interpolator.syntax(), engine))
-                            .orElse(null);
-                    scopedEngineKnown = true;
-                }
+            ExpressionEngine engine = lifetime.findInstance(ExpressionEngine.class).orElse(null);
+            if (engine == null) {
+                return interpolator;
             }
-            return scopedInterpolator != null ? scopedInterpolator : interpolator;
+            Scoped known = scoped;
+            if (known == null || known.engine() != engine) {
+                known = new Scoped(engine, DefaultInterpolator.of(interpolator.syntax(), engine));
+                scoped = known;
+            }
+            return known.interpolator();
         }
+
+        /** An interpolator evaluating with a scope's own engine. */
+        private record Scoped(ExpressionEngine engine, Interpolator interpolator) {}
 
         @Override
         public String nameOf(Node node) {

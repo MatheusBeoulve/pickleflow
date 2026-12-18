@@ -5,10 +5,9 @@ package io.pickleflow.platform.api;
  *
  * <p>A configurer is bound to a {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag by {@code @ConfiguredBy} or
  * used directly by a launcher. It runs inside the scope's {@link ConfigurationScope#lifetime() lifetime}; it may
- * register
- * objects there, for example a scoped
- * {@code Configuration} or an application context. Its context is read-only: the engine proceeds after the
- * configurer returns.</p>
+ * register objects there, for example a scoped {@code Configuration} or an application context, and hands what it
+ * opens to {@link io.pickleflow.injection.api.Lifetime#onClose(AutoCloseable) onClose} so that it is closed when the
+ * scope ends. Its context is read-only: the engine proceeds after the configurer returns.</p>
  *
  * @since 0.1.0
  */

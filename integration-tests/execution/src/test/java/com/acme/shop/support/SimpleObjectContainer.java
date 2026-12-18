@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
@@ -49,6 +50,7 @@ public final class SimpleObjectContainer implements ObjectContainer {
         private final String scope;
         private final @Nullable ScopedLifetime parent;
         private final Map<Class<?>, Object> instances = Collections.synchronizedMap(new LinkedHashMap<>());
+        private final List<AutoCloseable> owned = Collections.synchronizedList(new ArrayList<>());
 
         private ScopedLifetime(String scope, @Nullable ScopedLifetime parent) {
             this.scope = scope;
@@ -90,6 +92,20 @@ public final class SimpleObjectContainer implements ObjectContainer {
         }
 
         @Override
+        public void onClose(AutoCloseable resource) {
+            owned.add(resource);
+        }
+
+        @Override
+        public <T> Optional<T> findInstance(Class<T> type) {
+            try {
+                return Optional.of(getInstance(type));
+            } catch (NoSuchElementException e) {
+                return Optional.empty();
+            }
+        }
+
+        @Override
         public Lifetime open(String childScope) {
             return new ScopedLifetime(childScope, this);
         }
@@ -101,6 +117,12 @@ public final class SimpleObjectContainer implements ObjectContainer {
                 created = new ArrayList<>(instances.values());
             }
             Collections.reverse(created);
+            synchronized (owned) {
+                List<Object> handedOver = new ArrayList<>(owned);
+                owned.clear();
+                Collections.reverse(handedOver);
+                created.addAll(handedOver);
+            }
             Throwable first = null;
             for (Object instance : created) {
                 if (instance instanceof AutoCloseable closeable) {

@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -22,6 +23,7 @@ public final class TestLifetime implements Lifetime {
     private final List<String> log;
     private final Set<String> failingScopes;
     private final Map<Class<?>, Object> instances = new ConcurrentHashMap<>();
+    private final List<AutoCloseable> owned = Collections.synchronizedList(new ArrayList<>());
 
     private TestLifetime(String scope, @Nullable TestLifetime parent, List<String> log, Set<String> failingScopes) {
         this.scope = scope;
@@ -75,6 +77,20 @@ public final class TestLifetime implements Lifetime {
     }
 
     @Override
+    public void onClose(AutoCloseable resource) {
+        owned.add(resource);
+    }
+
+    @Override
+    public <T> Optional<T> findInstance(Class<T> type) {
+        try {
+            return Optional.of(getInstance(type));
+        } catch (NoSuchElementException e) {
+            return Optional.empty();
+        }
+    }
+
+    @Override
     public Lifetime open(String opened) {
         log.add("open " + opened);
         return new TestLifetime(opened, this, log, failingScopes);
@@ -83,6 +99,19 @@ public final class TestLifetime implements Lifetime {
     @Override
     public void close() {
         log.add("close " + scope);
+        List<AutoCloseable> closing;
+        synchronized (owned) {
+            closing = new ArrayList<>(owned);
+            owned.clear();
+        }
+        Collections.reverse(closing);
+        for (AutoCloseable resource : closing) {
+            try {
+                resource.close();
+            } catch (Exception e) {
+                throw new IllegalStateException("closing a resource of " + scope, e);
+            }
+        }
         if (failingScopes.contains(scope)) {
             throw new IllegalStateException("closing " + scope);
         }

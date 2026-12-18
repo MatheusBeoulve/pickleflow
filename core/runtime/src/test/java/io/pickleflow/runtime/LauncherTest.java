@@ -42,7 +42,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -535,6 +537,18 @@ class LauncherTest {
 
                     @Override
                     public <T> void addInstance(Class<T> type, T instance) { }
+
+                    @Override
+                    public void onClose(AutoCloseable resource) {}
+
+                    @Override
+                    public <T> Optional<T> findInstance(Class<T> type) {
+                        try {
+                            return Optional.of(getInstance(type));
+                        } catch (NoSuchElementException e) {
+                            return Optional.empty();
+                        }
+                    }
 
                     @Override
                     public Lifetime open(String nested) {

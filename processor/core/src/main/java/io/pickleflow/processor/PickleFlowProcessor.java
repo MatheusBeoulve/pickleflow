@@ -182,15 +182,17 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         }
         // every glue class of the sources gets its bridge, so that later compilations bind to it as library glue
         writeBridges(glue);
-        if (!glue.localGlue().isEmpty() || !glue.localTags().isEmpty()) {
-            write(Index.write(project, glue.localGlue(), glue.localTags()));
+        if (!glue.localGlue().isEmpty() || !glue.localTags().isEmpty() || !glue.localConfigured().isEmpty()) {
+            write(Index.write(project, glue.localGlue(), glue.localTags(), glue.localConfigured()));
         }
         TagImplementations implementations = new TagImplementations(processingEnv.getTypeUtils(),
                 tagTypes(glue));
         List<SpecificationWriter.Tag> tags = tags(glue, messager);
         for (SpecificationWriter.Tag tag : tags) {
-            if (tag.policy() != null && glue.localTags().contains(tag.annotation())) {
-                // a compilation's own policy tags are implemented there, for the compilations after it
+            boolean madeFromTag = tag.policy() != null
+                    || tag.configurers().stream().anyMatch(GlueReader.Configurer::takesTag);
+            if (madeFromTag && glue.localTags().contains(tag.annotation())) {
+                // a compilation's own policy and configurer tags are implemented there, for the compilations after it
                 implementations.instance(tag.annotation(), CodeBlock.of("values"));
             }
         }

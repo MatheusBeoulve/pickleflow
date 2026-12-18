@@ -12,6 +12,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -299,6 +301,18 @@ class PlatformApiTest {
         @Override
         public <T> void addInstance(Class<T> type, T instance) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void onClose(AutoCloseable resource) {}
+
+        @Override
+        public <T> Optional<T> findInstance(Class<T> type) {
+            try {
+                return Optional.of(getInstance(type));
+            } catch (NoSuchElementException e) {
+                return Optional.empty();
+            }
         }
 
         @Override

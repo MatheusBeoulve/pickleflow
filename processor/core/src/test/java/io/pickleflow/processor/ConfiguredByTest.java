@@ -450,4 +450,329 @@ class ConfiguredByTest {
         assertThat(Calls.take()).containsExactly("shop feature-scope", "shop feature-scope");
     }
 
+    private static final String SHOP_TAG = """
+                        package domain;
+
+                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.gherkin.model.tag.MetaTarget;
+                        import io.pickleflow.processor.api.ConfiguredBy;
+                        import java.lang.annotation.*;
+
+                        @Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
+                        @ConfiguredBy(ShopConfigurer.class)
+                        @Retention(RetentionPolicy.RUNTIME)
+                        @Target({ElementType.TYPE, ElementType.METHOD})
+                        public @interface Shop {
+                            String value();
+                        }
+                        """;
+
+    private static final String SHOP_CONFIGURER = """
+                        package domain;
+
+                        import io.pickleflow.platform.api.Configurer;
+                        import io.pickleflow.platform.api.ConfigurationScope;
+                        import io.pickleflow.processor.Calls;
+
+                        public final class ShopConfigurer implements Configurer {
+                            private final Shop tag;
+
+                            public ShopConfigurer(Shop tag) {
+                                this.tag = tag;
+                            }
+
+                            @Override
+                            public void configure(ConfigurationScope scope) {
+                                Calls.add("open " + tag.value());
+                                scope.lifetime().addInstance(ShopName.class, new ShopName(tag.value()));
+                                scope.lifetime().onClose(() -> Calls.add("close " + tag.value()));
+                            }
+                        }
+                        """;
+
+    private static final String STEPS = """
+                        package domain;
+
+                        import io.pickleflow.glue.annotation.api.Given;
+                        import io.pickleflow.processor.Calls;
+
+                        class Steps {
+                            @Given("a step")
+                            void step() {
+                                Calls.add("step");
+                            }
+                        }
+                        """;
+
+    private static final String SHOP_NAME = """
+                        package domain;
+                        public record ShopName(String value) {}
+                        """;
+
+    @Test
+    void whatAConfigurerHandsToTheLifetimeIsClosedWhenTheScopeEnds() {
+        Compilation compilation = new Compilation(directory)
+                .source("domain.Shop", SHOP_TAG)
+                .source("domain.ShopConfigurer", SHOP_CONFIGURER)
+                .source("domain.ShopName", SHOP_NAME)
+                .feature("features/order.feature", """
+                        # extended: true
+                        Feature: Orders
+                          @Shop("one")
+                          Scenario: One
+                            Given a step
+                          @Shop("two")
+                          Scenario: Two
+                            Given a step
+                        """)
+                .source("domain.Steps", STEPS)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        Result result = compilation.run(Map.of(), new ArrayList<>());
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("open one", "step", "close one", "open two", "step", "close two");
+    }
+
+    @Test
+    void aPlaceholderInTheTagIsResolvedBeforeTheConfigurerIsMade() {
+        Compilation compilation = new Compilation(directory)
+                .source("domain.Shop", SHOP_TAG)
+                .source("domain.ShopConfigurer", SHOP_CONFIGURER)
+                .source("domain.ShopName", SHOP_NAME)
+                .source("domain.Steps", STEPS)
+                .feature("features/order.feature", """
+                        # extended: true
+                        Feature: Orders
+                          @Shop("${shop.name}")
+                          Scenario: Configured
+                            Given a step
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        Result result = compilation.run(Map.of("shop.name", "resolved"), new ArrayList<>());
+
+        assertThat(result.status()).as("%s", result.failure()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("open resolved", "step", "close resolved");
+    }
+
+    @Test
+    void aLibrarysConfigurerTagIsImplementedInTheLibraryAndConfiguresTheAppsScenarios() {
+        Compilation library = new Compilation(directory.resolve("library"))
+                .option("-Apickleflow.project=library")
+                .source("domain.Shop", SHOP_TAG)
+                .source("domain.ShopConfigurer", SHOP_CONFIGURER)
+                .source("domain.ShopName", SHOP_NAME)
+                .compile();
+        Compilation app = new Compilation(directory.resolve("app"))
+                .option("-Apickleflow.project=app")
+                .dependsOn(library)
+                .source("app.AppSteps", """
+                        package app;
+
+                        import io.pickleflow.glue.annotation.api.Given;
+                        import io.pickleflow.processor.Calls;
+
+                        class AppSteps {
+                            @Given("a step")
+                            void step() {
+                                Calls.add("step");
+                            }
+                        }
+                        """)
+                .feature("app/order.feature", """
+                        # extended: true
+                        Feature: Orders
+                          @Shop("library")
+                          Scenario: Configured
+                            Given a step
+                        """)
+                .compile();
+
+        assertThat(library.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(app.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(library.generated()).contains("domain.Shop__Tag");
+        assertThat(app.generated()).doesNotContain("domain.Shop__Tag");
+        Result result = app.run(Map.of(), new ArrayList<>());
+
+        assertThat(result.status()).as("%s", result.failure()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("open library", "step", "close library");
+    }
+
+    @Test
+    void aLibrarysWhereBoundConfigurerReachesTheAppsScenarios() {
+        Compilation library = new Compilation(directory.resolve("library"))
+                .option("-Apickleflow.project=library")
+                .source("support.Marked", """
+                        package support;
+
+                        import io.pickleflow.glue.annotation.api.Where;
+                        import io.pickleflow.processor.api.ConfiguredBy;
+
+                        @Where("@marked")
+                        @ConfiguredBy(MarkedConfigurer.class)
+                        class Marked {}
+                        """)
+                .source("support.MarkedConfigurer", """
+                        package support;
+
+                        import io.pickleflow.platform.api.Configurer;
+                        import io.pickleflow.platform.api.ConfigurationScope;
+                        import io.pickleflow.processor.Calls;
+
+                        public final class MarkedConfigurer implements Configurer {
+                            @Override
+                            public void configure(ConfigurationScope scope) {
+                                Calls.add("configured " + scope.node().descriptor().name());
+                            }
+                        }
+                        """)
+                .compile();
+        Compilation app = new Compilation(directory.resolve("app"))
+                .option("-Apickleflow.project=app")
+                .dependsOn(library)
+                .source("app.AppSteps", """
+                        package app;
+
+                        import io.pickleflow.glue.annotation.api.Given;
+                        import io.pickleflow.processor.Calls;
+
+                        class AppSteps {
+                            @Given("a step")
+                            void step() {
+                                Calls.add("step");
+                            }
+                        }
+                        """)
+                .feature("app/order.feature", """
+                        # extended: true
+                        Feature: Orders
+                          @marked
+                          Scenario: Marked
+                            Given a step
+                          Scenario: Plain
+                            Given a step
+                        """)
+                .compile();
+
+        assertThat(library.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(app.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        Result result = app.run(Map.of(), new ArrayList<>());
+
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("configured Marked", "step", "step");
+    }
+
+    @Test
+    void theFiltersOfThePackageATagIsDeclaredInDoNotNarrowItsConfigurers() {
+        Compilation compilation = new Compilation(directory)
+                .source("domain.package-info", """
+                        @Where("@never")
+                        package domain;
+
+                        import io.pickleflow.glue.annotation.api.Where;
+                        """)
+                .source("domain.Shop", SHOP_TAG)
+                .source("domain.ShopConfigurer", SHOP_CONFIGURER)
+                .source("domain.ShopName", SHOP_NAME)
+                .source("shop.Steps", STEPS.replace("package domain;", "package shop;"))
+                .feature("features/order.feature", """
+                        # extended: true
+                        Feature: Orders
+                          @Shop("everywhere")
+                          Scenario: Configured
+                            Given a step
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        Result result = compilation.run(Map.of(), new ArrayList<>());
+
+        assertThat(result.status()).as("%s", result.failure()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("open everywhere", "step", "close everywhere");
+    }
+
+    @Test
+    void aComposedAnnotationBindsItsConfigurerWhereItIsUsedNotWhereItIsDeclared() {
+        Compilation compilation = new Compilation(directory)
+                .source("support.Payments", """
+                        package support;
+
+                        import io.pickleflow.glue.annotation.api.Where;
+                        import io.pickleflow.processor.api.ConfiguredBy;
+                        import java.lang.annotation.*;
+
+                        @Where("@payments")
+                        @ConfiguredBy(PaymentsConfigurer.class)
+                        @Retention(RetentionPolicy.CLASS)
+                        @Target(ElementType.TYPE)
+                        public @interface Payments {}
+                        """)
+                .source("support.Unused", """
+                        package support;
+
+                        import io.pickleflow.glue.annotation.api.Where;
+                        import io.pickleflow.processor.api.ConfiguredBy;
+                        import java.lang.annotation.*;
+
+                        @Where("@payments")
+                        @ConfiguredBy(UnusedConfigurer.class)
+                        @Retention(RetentionPolicy.CLASS)
+                        @Target(ElementType.TYPE)
+                        public @interface Unused {}
+                        """)
+                .source("support.PaymentsConfigurer", """
+                        package support;
+
+                        import io.pickleflow.platform.api.Configurer;
+                        import io.pickleflow.platform.api.ConfigurationScope;
+                        import io.pickleflow.processor.Calls;
+
+                        public final class PaymentsConfigurer implements Configurer {
+                            @Override
+                            public void configure(ConfigurationScope scope) {
+                                Calls.add("payments " + scope.node().descriptor().name());
+                            }
+                        }
+                        """)
+                .source("support.UnusedConfigurer", """
+                        package support;
+
+                        import io.pickleflow.platform.api.Configurer;
+                        import io.pickleflow.platform.api.ConfigurationScope;
+                        import io.pickleflow.processor.Calls;
+
+                        public final class UnusedConfigurer implements Configurer {
+                            @Override
+                            public void configure(ConfigurationScope scope) {
+                                Calls.add("unused");
+                            }
+                        }
+                        """)
+                .source("support.PaymentsBinding", """
+                        package support;
+
+                        @Payments
+                        final class PaymentsBinding {}
+                        """)
+                .source("domain.Steps", STEPS)
+                .feature("features/order.feature", """
+                        # extended: true
+                        Feature: Orders
+                          @payments
+                          Scenario: Paid
+                            Given a step
+                          Scenario: Free
+                            Given a step
+                        """)
+                .compile();
+
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        Result result = compilation.run(Map.of(), new ArrayList<>());
+
+        assertThat(result.status()).as("%s", result.failure()).isEqualTo(Status.PASSED);
+        assertThat(Calls.take()).containsExactly("payments Paid", "step", "step");
+    }
 }

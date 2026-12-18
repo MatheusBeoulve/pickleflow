@@ -298,6 +298,7 @@ final class Compilation {
         private final @Nullable TestLifetime parent;
         private final List<Class<?>> classes;
         private final Map<Class<?>, Object> instances = Collections.synchronizedMap(new HashMap<>());
+        private final List<AutoCloseable> owned = Collections.synchronizedList(new ArrayList<>());
 
         TestLifetime(@Nullable TestLifetime parent, List<Class<?>> classes) {
             this.parent = parent;
@@ -332,12 +333,39 @@ final class Compilation {
         }
 
         @Override
+        public void onClose(AutoCloseable resource) {
+            owned.add(resource);
+        }
+
+        @Override
+        public <T> Optional<T> findInstance(Class<T> type) {
+            try {
+                return Optional.of(getInstance(type));
+            } catch (NoSuchElementException e) {
+                return Optional.empty();
+            }
+        }
+
+        @Override
         public Lifetime open(String scope) {
             return new TestLifetime(this, classes);
         }
 
         @Override
         public void close() {
+            List<AutoCloseable> closing;
+            synchronized (owned) {
+                closing = new ArrayList<>(owned);
+                owned.clear();
+            }
+            Collections.reverse(closing);
+            for (AutoCloseable resource : closing) {
+                try {
+                    resource.close();
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }
         }
     }
 }

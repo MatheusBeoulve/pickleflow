@@ -142,7 +142,7 @@ public final class PickleFlowRuntime {
         ExpressionEngine engine = resolveExpressionEngine(configuration, loader);
         boolean restricted = configuration.get(RESTRICTED_KEY, Boolean.class).orElse(true);
         return new InterpolatingResolvers(DefaultInterpolator.of(ValueSyntax.DEFAULT, engine),
-                new ConfigurationExpressionContext(configuration, restricted));
+                new ConfigurationExpressionContext(configuration, restricted), configuration);
     }
 
     private static Container discoverPlan(ClassLoader loader, Map<String, String> overrides,
@@ -274,6 +274,16 @@ public final class PickleFlowRuntime {
 
         @Override
         public <T> void addInstance(Class<T> type, T instance) {}
+
+        @Override
+        public void onClose(AutoCloseable resource) {
+            // discovery never runs a scope, so nothing is handed over to close
+        }
+
+        @Override
+        public <T> Optional<T> findInstance(Class<T> type) {
+            return Optional.empty();
+        }
 
         @Override
         public Lifetime open(String scope) {
@@ -593,7 +603,8 @@ public final class PickleFlowRuntime {
                 boolean restricted = resolvedConfig.get(RESTRICTED_KEY, Boolean.class).orElse(true);
                 ExpressionContext baseContext = new ConfigurationExpressionContext(resolvedConfig, restricted);
                 DefaultInterpolator interpolator = DefaultInterpolator.of(valueSyntax, resolvedEngine);
-                InterpolatingResolvers resolvers = new InterpolatingResolvers(interpolator, baseContext);
+                InterpolatingResolvers resolvers = new InterpolatingResolvers(interpolator, baseContext,
+                        resolvedConfig);
 
                 int configuredParallelism = resolvedConfig.get(PARALLELISM_KEY, Integer.class).orElse(0);
                 if (configuredParallelism < 0) {
