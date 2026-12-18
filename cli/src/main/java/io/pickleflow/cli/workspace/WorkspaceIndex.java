@@ -16,6 +16,7 @@ import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
 import io.pickleflow.interchange.catalog.CodeCatalog;
 import io.pickleflow.interchange.catalog.CodeCatalogs;
 import io.pickleflow.interchange.diagnostic.DiagnosticReport;
+import io.pickleflow.interchange.results.RunResults;
 import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import org.jspecify.annotations.Nullable;
 
@@ -132,8 +133,11 @@ public final class WorkspaceIndex {
      * @param command  expanded shell command executed
      * @param exitCode process exit code
      * @param output   combined stdout/stderr output
+     * @param results  the results the runner wrote, its scenarios' places relative to the workspace root as the CLI's
+     *                 replies are; {@code null} when it wrote none
      */
-    public record RunnerResult(String runner, String command, int exitCode, String output) {
+    public record RunnerResult(String runner, String command, int exitCode, String output,
+                               RunResults.@Nullable Reading results) {
 
         /**
          * Validates fields.
@@ -143,7 +147,22 @@ public final class WorkspaceIndex {
             Objects.requireNonNull(command, "command");
             Objects.requireNonNull(output, "output");
         }
+
+        /**
+         * A result with no results file.
+         *
+         * @param runner   runner name
+         * @param command  expanded shell command executed
+         * @param exitCode process exit code
+         * @param output   combined stdout/stderr output
+         */
+        public RunnerResult(String runner, String command, int exitCode, String output) {
+            this(runner, command, exitCode, output, null);
+        }
     }
+
+    /** The environment variable naming the file a runner writes its results to. */
+    public static final String RESULTS_ENVIRONMENT = "PICKLEFLOW_RESULTS";
 
     private final WorkspaceConfig config;
     private final AtomicBoolean dirty = new AtomicBoolean(true);
@@ -251,8 +270,10 @@ public final class WorkspaceIndex {
     /**
      * Executes a configured runner command template from {@code pickleflow.json}.
      *
-     * <p>The {@code {query}} and {@code {path}} placeholders are replaced with shell-quoted values, so a command
-     * template should not add its own quotes around them.</p>
+     * <p>The {@code {query}}, {@code {path}} and {@code {results}} placeholders are replaced with shell-quoted values,
+     * so a command template should not add its own quotes around them. {@code {results}}, and the
+     * {@value #RESULTS_ENVIRONMENT} environment variable the command runs with, name a file for the runner to write
+     * its results to, as newline-delimited JSON in the interchange format; the CLI reads it after the run.</p>
      *
      * @param runnerName optional runner name (defaults to {@code "default"} or sole configured runner)
      * @param query      optional PickleFlow Query Language expression
@@ -272,11 +293,97 @@ public final class WorkspaceIndex {
             resolvedPath = relativize(target);
         }
         boolean windows = isWindows();
-        String command = selected.getValue()
-                .replace("{query}", quoteForShell(resolvedQuery, windows))
-                .replace("{path}", quoteForShell(resolvedPath, windows));
-        CommandResult result = runShellCommand("runner '" + selected.getKey() + "'", command);
-        return new RunnerResult(selected.getKey(), command, result.exitCode(), result.output());
+        Path resultsFile;
+        try {
+            Path directory = Files.createTempDirectory("pickleflow-run-");
+            resultsFile = directory.resolve("results.ndjson");
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed creating a file for the run's results", e);
+        }
+        try {
+            String command = selected.getValue()
+                    .replace("{query}", quoteForShell(resolvedQuery, windows))
+                    .replace("{path}", quoteForShell(resolvedPath, windows))
+                    .replace("{results}", quoteForShell(resultsFile.toString(), windows));
+            CommandResult result = runShellCommand("runner '" + selected.getKey() + "'", command,
+                    Map.of(RESULTS_ENVIRONMENT, resultsFile.toString()));
+            return new RunnerResult(selected.getKey(), command, result.exitCode(), result.output(),
+                    readResults(resultsFile));
+        } finally {
+            try {
+                Files.deleteIfExists(resultsFile);
+                Files.deleteIfExists(resultsFile.getParent());
+            } catch (IOException e) {
+                // a temporary file left behind
+            }
+        }
+    }
+
+    /**
+     * The results the runner wrote to {@code file}, each scenario's and failure's place rebased as the CLI names
+     * places; a place on the class path is the feature file of the workspace it names, when one alone does.
+     */
+    private RunResults.@Nullable Reading readResults(Path file) {
+        List<String> lines;
+        try {
+            if (!Files.isRegularFile(file)) {
+                return null;
+            }
+            lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed reading the run's results", e);
+        }
+        List<@Nullable Object> parsed = new ArrayList<>(lines.size());
+        for (String line : lines) {
+            if (line.isBlank()) {
+                continue;
+            }
+            Object data;
+            try {
+                data = JsonCodec.parse(line);
+            } catch (RuntimeException e) {
+                data = null;
+            }
+            parsed.add(data);
+        }
+        if (parsed.isEmpty()) {
+            return null;
+        }
+        RunResults.Reading reading = RunResults.read(parsed);
+        URI base = file.toAbsolutePath().normalize().toUri();
+        Path root = config.workspaceRoot();
+        List<RunResults.Scenario> scenarios = new ArrayList<>();
+        for (RunResults.Scenario scenario : reading.scenarios()) {
+            scenarios.add(new RunResults.Scenario(scenario.id(), scenario.name(), scenario.feature(),
+                    resultUri(scenario.uri(), base, root), scenario.line(), scenario.tags(), scenario.status(),
+                    scenario.durationMs(), scenario.failure(), scenario.attempts(), scenario.steps()));
+        }
+        List<Map<?, ?>> failures = new ArrayList<>();
+        for (Map<?, ?> failure : reading.failures()) {
+            Map<Object, @Nullable Object> copy = new LinkedHashMap<>(failure);
+            if (failure.get("uri") instanceof String uri) {
+                copy.put("uri", resultUri(uri, base, root));
+            }
+            failures.add(copy);
+        }
+        return new RunResults.Reading(reading.producer(), scenarios, failures, reading.finished(), reading.problems());
+    }
+
+    private String resultUri(String uri, URI base, Path root) {
+        if (uri.isEmpty()) {
+            return uri;
+        }
+        try {
+            if (uri.startsWith("classpath:")) {
+                String resource = uri.substring("classpath:".length()).replaceFirst("^/+", "");
+                List<String> matches = discoverFeatureFiles((String) null).stream().map(this::relativize)
+                        .filter(path -> path.equals(resource) || path.endsWith("/" + resource)).toList();
+                return matches.size() == 1 ? InterchangeDiagnostics.uri(matches.getFirst()) : uri;
+            }
+            return rebased(uri, base, root);
+        } catch (IllegalArgumentException e) {
+            return uri;
+        }
     }
 
     /**
@@ -484,10 +591,15 @@ public final class WorkspaceIndex {
     }
 
     private CommandResult runShellCommand(String label, String command) {
+        return runShellCommand(label, command, Map.of());
+    }
+
+    private CommandResult runShellCommand(String label, String command, Map<String, String> environment) {
         boolean windows = isWindows();
         ProcessBuilder builder = windows
                 ? new ProcessBuilder("cmd.exe", "/c", command)
                 : new ProcessBuilder("/bin/sh", "-c", command);
+        builder.environment().putAll(environment);
         builder.directory(config.workspaceRoot().toFile());
         builder.redirectErrorStream(true);
         Process process = null;

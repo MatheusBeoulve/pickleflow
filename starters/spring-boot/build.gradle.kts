@@ -18,6 +18,7 @@ dependencies {
     api(project(":pickleflow-config-spring"))
     api(project(":pickleflow-reporting-console"))
     api(project(":pickleflow-reporting-junit-xml"))
+    api(project(":pickleflow-reporting-results"))
     api(libs.spring.boot)
     api(libs.spring.boot.autoconfigure)
 

@@ -61,6 +61,7 @@ includeAt("pickleflow-injection-spring", "injection/spring")
 includeAt("pickleflow-reporting-api", "reporting/api")
 includeAt("pickleflow-reporting-console", "reporting/console")
 includeAt("pickleflow-reporting-junit-xml", "reporting/junit-xml")
+includeAt("pickleflow-reporting-results", "reporting/results")
 
 // Runners
 includeAt("pickleflow-runner-core", "runners/core")

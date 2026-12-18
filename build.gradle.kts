@@ -72,6 +72,7 @@ dependencies {
     jacocoAggregation(project(":pickleflow-reporting-api"))
     jacocoAggregation(project(":pickleflow-reporting-console"))
     jacocoAggregation(project(":pickleflow-reporting-junit-xml"))
+    jacocoAggregation(project(":pickleflow-reporting-results"))
 
     // Runners
     jacocoAggregation(project(":pickleflow-runner-core"))
@@ -216,6 +217,7 @@ val publishedProjects: List<String> = listOf(
     ":pickleflow-reporting-api",
     ":pickleflow-reporting-console",
     ":pickleflow-reporting-junit-xml",
+    ":pickleflow-reporting-results",
     ":pickleflow-runner-core",
     ":pickleflow-runner-junit5",
     ":pickleflow-starter-standalone",

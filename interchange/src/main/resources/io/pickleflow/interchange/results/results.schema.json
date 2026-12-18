@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pickleflow:schema:results:1",
+  "title": "PickleFlow run results line",
+  "description": "One line of a run's newline-delimited results: started, then a scenario line as each completes and a failed line for what fails outside any scenario, then finished.",
+  "type": "object",
+  "required": ["event"],
+  "oneOf": [
+    { "$ref": "#/$defs/started" },
+    { "$ref": "#/$defs/scenario" },
+    { "$ref": "#/$defs/failed" },
+    { "$ref": "#/$defs/finished" }
+  ],
+  "$defs": {
+    "status": { "enum": ["PASSED", "FAILED", "SKIPPED", "PENDING"] },
+    "durationMs": { "type": "integer", "minimum": 0 },
+    "uri": {
+      "description": "A feature file: a URI reference relative to the results file, or an absolute URI.",
+      "type": "string", "minLength": 1
+    },
+    "failure": {
+      "type": "object",
+      "required": ["message"],
+      "additionalProperties": false,
+      "properties": {
+        "message": { "type": "string" },
+        "type": { "description": "The error's type, as the producer's language names it.", "type": "string" },
+        "trace": { "description": "Where it went wrong, as the producer's language prints it.", "type": "string" }
+      }
+    },
+    "started": {
+      "type": "object",
+      "required": ["event", "format", "producer", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "started" },
+        "format": { "const": 1 },
+        "producer": { "type": "string", "minLength": 1 },
+        "at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "required": ["event", "id", "name", "feature", "status", "durationMs", "attempts", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "scenario" },
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string" },
+        "feature": { "type": "string" },
+        "uri": { "$ref": "#/$defs/uri" },
+        "line": { "type": "integer", "minimum": 1 },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "status": { "$ref": "#/$defs/status" },
+        "durationMs": { "$ref": "#/$defs/durationMs" },
+        "failure": { "$ref": "#/$defs/failure" },
+        "attempts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["status", "durationMs"],
+            "additionalProperties": false,
+            "properties": {
+              "status": { "$ref": "#/$defs/status" },
+              "durationMs": { "$ref": "#/$defs/durationMs" },
+              "failure": { "$ref": "#/$defs/failure" }
+            }
+          }
+        },
+        "steps": {
+          "description": "The steps of its last attempt.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "status", "durationMs"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "line": { "type": "integer", "minimum": 1 },
+              "status": { "$ref": "#/$defs/status" },
+              "durationMs": { "$ref": "#/$defs/durationMs" },
+              "failure": { "$ref": "#/$defs/failure" }
+            }
+          }
+        }
+      }
+    },
+    "failed": {
+      "type": "object",
+      "required": ["event", "kind", "name", "failure"],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "failed" },
+        "kind": { "description": "What failed, such as feature or run.", "type": "string" },
+        "name": { "type": "string" },
+        "uri": { "$ref": "#/$defs/uri" },
+        "failure": { "$ref": "#/$defs/failure" }
+      }
+    },
+    "finished": {
+      "type": "object",
+      "required": ["event", "status", "durationMs", "counts"],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "finished" },
+        "status": { "$ref": "#/$defs/status" },
+        "durationMs": { "$ref": "#/$defs/durationMs" },
+        "counts": {
+          "type": "object",
+          "required": ["passed", "failed", "pending", "skipped"],
+          "additionalProperties": false,
+          "properties": {
+            "passed": { "type": "integer", "minimum": 0 },
+            "failed": { "type": "integer", "minimum": 0 },
+            "pending": { "type": "integer", "minimum": 0 },
+            "skipped": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    }
+  }
+}

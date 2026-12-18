@@ -134,3 +134,29 @@ and `META-INF/pickleflow/catalogs`; the MCP tool `pickleflow_problem_codes` expl
 `pickleflow_explain_problem` gives the problems at a line of a feature or of a producer's source, each with its
 catalog entry, and `pickleflow_explain_scenario` the steps a scenario runs with the definitions that run them; both
 place what they give relative to the workspace root, and put diagnostics in the shape above.
+
+## Run results
+
+What each scenario of a run did, written by the runner as it goes: newline-delimited JSON, one event a line, each line
+an object its schema (`$id` `urn:pickleflow:schema:results:1`) describes. A run cut short leaves the lines written so
+far, each whole, and no `finished` line.
+
+```json lines
+{"event":"started","format":1,"producer":"pickleflow-jvm","at":"2026-12-18T10:00:00Z"}
+{"event":"scenario","id":"pay.feature:3","name":"Paying","feature":"Pay","uri":"features/pay.feature","line":3,"tags":["@web"],"status":"FAILED","durationMs":9,"failure":{"message":"expected paid but was declined","type":"AssertionError"},"attempts":[{"status":"FAILED","durationMs":9,"failure":{"message":"expected paid but was declined"}}],"steps":[{"name":"Then it is paid","line":5,"status":"FAILED","durationMs":7,"failure":{"message":"expected paid but was declined"}}]}
+{"event":"failed","kind":"feature","name":"broken.feature","uri":"features/broken.feature","failure":{"message":"broken.feature cannot be read"}}
+{"event":"finished","status":"FAILED","durationMs":20,"counts":{"passed":0,"failed":1,"pending":0,"skipped":0}}
+```
+
+* **`scenario`** comes as each scenario, or row of an outline, completes, retries done. `attempts` are its attempts in
+  order, a retried one passing at last being flaky; `steps` are its last attempt's.
+* **`failed`** is something failing outside any scenario, such as a feature file that cannot run.
+* **`uri`** follows the rule of every format: a place relative to the results file, or an absolute URI.
+* **`type`** and **`trace`** of a failure are as the producer's language names and prints them.
+* A reader ignores fields and events it does not know.
+
+A runner learns where to write from the `PICKLEFLOW_RESULTS` environment variable, which the CLI sets for a runner
+command, also given to the command as the `{results}` placeholder. The CLI reads the file after the run, places what it
+names relative to the workspace root (a `classpath:` place as the workspace's feature file it names), and the MCP tool
+`pickleflow_run_scenarios` answers with it. On the JVM, `pickleflow-reporting-results` writes it, to the file
+`pickleflow.reporting.results.file` names, else to the one `PICKLEFLOW_RESULTS` does.

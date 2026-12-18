@@ -53,6 +53,7 @@ dependencies {
         api(project(":pickleflow-reporting-api"))
         api(project(":pickleflow-reporting-console"))
         api(project(":pickleflow-reporting-junit-xml"))
+        api(project(":pickleflow-reporting-results"))
 
         // Runners
         api(project(":pickleflow-runner-core"))
