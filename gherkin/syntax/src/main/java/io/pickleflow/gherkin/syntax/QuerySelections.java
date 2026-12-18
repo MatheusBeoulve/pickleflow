@@ -113,7 +113,7 @@ public final class QuerySelections {
     }
 
     /** A rule, as its lifetime is selected: by its feature's tags and its own. */
-    private record RuleTarget(Feature feature, Rule evaluated) implements QueryTarget {
+    record RuleTarget(Feature feature, Rule evaluated) implements QueryTarget {
 
         @Override
         public Optional<Rule> rule() {

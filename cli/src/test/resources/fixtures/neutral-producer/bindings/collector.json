@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "producer": "a Python collector",
+  "fingerprint": "fixture-1",
+  "bindings": [
+    { "kind": "around", "id": "hooks.with_browser", "scope": "scenario", "phase": "around", "order": -1,
+      "where": "@web", "featureDirectories": ["features"],
+      "source": { "uri": "../glue/hooks.py", "line": 4, "column": 1, "symbol": "hooks.with_browser" } },
+    { "kind": "around", "id": "hooks.open_shop", "scope": "feature", "phase": "before", "where": "@web" },
+    { "kind": "around", "id": "hooks.start_server", "scope": "run", "phase": "before", "where": "@never" },
+    { "kind": "around", "id": "checkout.hooks.cart", "scope": "scenario", "phase": "after",
+      "featureDirectories": ["checkout"] },
+    { "kind": "observer", "id": "hooks.log", "observes": "Finished" },
+    { "kind": "policy", "id": "Retry", "tag": "Retry", "where": "not @web", "order": 2 },
+    { "kind": "lock", "id": "Database", "tag": "Database", "resource": "database", "access": "write" },
+    { "kind": "pool", "id": "web", "tag": "web", "resource": "browsers", "size": 2 },
+    { "kind": "configurer", "id": "config.broken", "where": "@(" },
+    { "kind": "timeout", "id": "later.kind" }
+  ]
+}

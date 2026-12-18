@@ -159,7 +159,8 @@ final class McpContent {
                             say when a report is stale and needs a rebuild.
                             5. For each problem, call `pickleflow_explain_problem` at its file and line for what \
                             its code means, its fixes, the definitions it names and the scenarios it is one in; call \
-                            `pickleflow_explain_scenario` to see a scenario's steps as it runs them.
+                            `pickleflow_explain_scenario` to see a scenario's steps as it runs them, and the \
+                            arounds, policies, locks and pools that wrap it.
                             6. Summarize findings grouped by severity with concrete remediation steps.
                             """;
                     return McpSchema.GetPromptResult.builder(List.of(

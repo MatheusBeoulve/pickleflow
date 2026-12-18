@@ -28,6 +28,7 @@ import java.util.Objects;
  * @param maxCommandOutputBytes maximum combined command output kept in memory
  * @param diagnostics   producers' diagnostics report paths or glob patterns (empty means auto-discover)
  * @param catalogs      producers' code catalog paths or glob patterns (empty means auto-discover)
+ * @param bindings      producers' bindings document paths or glob patterns (empty means auto-discover)
  */
 public record WorkspaceConfig(
         Path workspaceRoot,
@@ -40,7 +41,8 @@ public record WorkspaceConfig(
         long commandTimeoutSeconds,
         long maxCommandOutputBytes,
         List<String> diagnostics,
-        List<String> catalogs
+        List<String> catalogs,
+        List<String> bindings
 ) {
 
     /** Default time a runner or producer command may run: ten minutes. */
@@ -57,6 +59,7 @@ public record WorkspaceConfig(
         vocabularies = cleanStrings(vocabularies);
         diagnostics = cleanStrings(diagnostics);
         catalogs = cleanStrings(catalogs);
+        bindings = cleanStrings(bindings);
         producers = List.copyOf(Objects.requireNonNull(producers, "producers"));
         runners = cleanRunners(runners);
         if (commandTimeoutSeconds <= 0) {
@@ -68,7 +71,7 @@ public record WorkspaceConfig(
     }
 
     /**
-     * Convenience constructor discovering producers' diagnostics reports and code catalogs.
+     * Convenience constructor discovering producers' diagnostics reports, code catalogs and bindings.
      *
      * @param workspaceRoot         workspace root directory
      * @param features              feature paths or glob patterns
@@ -90,7 +93,7 @@ public record WorkspaceConfig(
                            long commandTimeoutSeconds,
                            long maxCommandOutputBytes) {
         this(workspaceRoot, features, vocabularies, producers, runners, strictTags, watch, commandTimeoutSeconds,
-                maxCommandOutputBytes, List.of(), List.of());
+                maxCommandOutputBytes, List.of(), List.of(), List.of());
     }
 
     /**
@@ -185,6 +188,7 @@ public record WorkspaceConfig(
         List<String> vocabularies = stringList(data.get("vocabularies"), "vocabularies");
         List<String> diagnostics = stringList(data.get("diagnostics"), "diagnostics");
         List<String> catalogs = stringList(data.get("catalogs"), "catalogs");
+        List<String> bindings = stringList(data.get("bindings"), "bindings");
         List<ProducerConfig> producers = parseProducers(data.get("producers"));
         Map<String, String> runners = parseRunners(data.get("runners"));
         boolean strictTags = strictTagsOverride || optionalBoolean(data.get("strictTags"), "strictTags");
@@ -193,7 +197,7 @@ public record WorkspaceConfig(
         long maxCommandOutputBytes = optionalPositiveLong(
                 data.get("maxCommandOutputBytes"), "maxCommandOutputBytes", DEFAULT_MAX_COMMAND_OUTPUT_BYTES);
         return new WorkspaceConfig(root, features, vocabularies, producers, runners, strictTags, watch,
-                commandTimeoutSeconds, maxCommandOutputBytes, diagnostics, catalogs);
+                commandTimeoutSeconds, maxCommandOutputBytes, diagnostics, catalogs, bindings);
     }
 
     private static List<String> cleanStrings(List<String> values) {

@@ -5,6 +5,7 @@
 module io.pickleflow.interchange {
     requires transitive org.jspecify;
 
+    exports io.pickleflow.interchange.bindings;
     exports io.pickleflow.interchange.catalog;
     exports io.pickleflow.interchange.diagnostic;
     exports io.pickleflow.interchange.results;

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pickleflow:schema:bindings:1",
+  "title": "PickleFlow bindings",
+  "description": "What wraps or constrains a project's specifications besides its steps: arounds, observers, tag policies, configurers, locks and pools, each with where it applies. Any producer, in any language, may write it; readers ignore fields they do not know.",
+  "type": "object",
+  "required": ["format", "producer", "bindings"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": 1 },
+    "producer": { "type": "string", "minLength": 1 },
+    "fingerprint": {
+      "description": "The fingerprint of the vocabulary written with it, telling whether both are of the same build.",
+      "type": "string"
+    },
+    "bindings": { "type": "array", "items": { "$ref": "#/$defs/binding" } }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "binding": {
+      "type": "object",
+      "required": ["kind", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["around", "observer", "policy", "configurer", "lock", "pool"] },
+        "id": { "description": "Opaque, unique in the document.", "$ref": "#/$defs/text" },
+        "where": { "description": "A PickleFlow query the nodes it applies to match; absent for every node.", "$ref": "#/$defs/text" },
+        "tag": { "description": "The tag it is bound to, without @: it applies to what carries the tag.", "$ref": "#/$defs/text" },
+        "scope": { "description": "For an around, the nodes it wraps, such as scenario or step.", "$ref": "#/$defs/text" },
+        "phase": { "enum": ["around", "before", "after"] },
+        "order": { "description": "Lower runs first, outermost.", "type": "integer" },
+        "featureDirectories": {
+          "description": "The directories, relative to a features root, whose feature files alone it applies to; \"\" names the root itself. Absent for every feature.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "resource": {
+          "description": "For a lock or pool, its name; absent when each tag names its own by its value attribute.",
+          "$ref": "#/$defs/text"
+        },
+        "access": { "description": "For a lock, its access unless accessAttribute says.", "enum": ["read", "write"] },
+        "accessAttribute": { "description": "For a lock, the tag attribute saying READ or WRITE.", "$ref": "#/$defs/text" },
+        "size": { "description": "For a pool, how many permits it has.", "type": "integer", "minimum": 1 },
+        "observes": { "description": "For an observer, the events it observes, as the producer names them.", "$ref": "#/$defs/text" },
+        "source": {
+          "type": "object",
+          "required": ["uri"],
+          "additionalProperties": false,
+          "properties": {
+            "uri": { "description": "Relative to the bindings file, or absolute.", "$ref": "#/$defs/text" },
+            "line": { "type": "integer", "minimum": 1 },
+            "column": { "type": "integer", "minimum": 1 },
+            "symbol": { "$ref": "#/$defs/text" }
+          }
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "around" } } }, "then": { "required": ["scope", "phase"] } },
+        { "if": { "properties": { "kind": { "const": "lock" } } }, "then": { "required": ["tag", "access"] } },
+        { "if": { "properties": { "kind": { "const": "pool" } } }, "then": { "required": ["tag", "size"] } },
+        { "if": { "properties": { "kind": { "const": "policy" } } }, "then": { "required": ["tag"] } }
+      ]
+    }
+  }
+}

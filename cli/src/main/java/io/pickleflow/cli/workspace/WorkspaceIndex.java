@@ -13,6 +13,7 @@ import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import io.pickleflow.gherkin.model.vocabulary.VocabularyProblem;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
+import io.pickleflow.interchange.bindings.Bindings;
 import io.pickleflow.interchange.catalog.CodeCatalog;
 import io.pickleflow.interchange.catalog.CodeCatalogs;
 import io.pickleflow.interchange.diagnostic.DiagnosticReport;
@@ -78,7 +79,8 @@ public final class WorkspaceIndex {
             List<VocabularyProblem> problems,
             List<Path> vocabularySources,
             List<ProducerReport> reports,
-            List<CodeCatalog> catalogs
+            List<CodeCatalog> catalogs,
+            List<ProducerBindings> bindings
     ) {
 
         /**
@@ -91,6 +93,7 @@ public final class WorkspaceIndex {
             vocabularySources = List.copyOf(vocabularySources);
             reports = List.copyOf(reports);
             catalogs = List.copyOf(catalogs);
+            bindings = List.copyOf(bindings);
         }
 
         /**
@@ -335,8 +338,12 @@ public final class WorkspaceIndex {
                 if (config.strictTags()) {
                     languageBuilder.strictTags(false);
                 }
+                List<ProducerBindings> bindings = new ArrayList<>();
+                for (Path file : discover(config.bindings(), "bindings.json", false)) {
+                    bindings.add(readBindings(file, config.workspaceRoot(), fingerprints));
+                }
                 Snapshot snapshot = new Snapshot(merged, languageBuilder.build(), problems, vocabFiles, reports,
-                        catalogs(problems));
+                        catalogs(problems), bindings);
                 this.current = snapshot;
                 return snapshot;
             } catch (RuntimeException | Error e) {
@@ -1059,6 +1066,31 @@ public final class WorkspaceIndex {
             return new ProducerReport(file, report.producer(), freshness, diagnostics, reading.problems());
         } catch (IOException | RuntimeException e) {
             return new ProducerReport(file, "", ProducerReport.Freshness.UNKNOWN, List.of(),
+                    List.of("cannot be read: " + e.getMessage()));
+        }
+    }
+
+    /**
+     * The bindings read from {@code file}, their sources named as the CLI names places; a document that cannot be read
+     * is told of by its problems, with no bindings.
+     */
+    private static ProducerBindings readBindings(Path file, Path workspaceRoot, Set<String> fingerprints) {
+        try {
+            Bindings.Reading reading = Bindings.read(JsonCodec.parse(Files.readString(file, StandardCharsets.UTF_8)));
+            Bindings document = reading.bindings();
+            URI base = file.toAbsolutePath().normalize().toUri();
+            List<Bindings.Binding> bindings = new ArrayList<>();
+            for (Bindings.Binding binding : document.bindings()) {
+                Bindings.Source source = binding.source();
+                bindings.add(source == null ? binding : binding.withSource(new Bindings.Source(
+                        rebased(source.uri(), base, workspaceRoot), source.line(), source.column(), source.symbol())));
+            }
+            ProducerReport.Freshness freshness = document.fingerprint().isEmpty() ? ProducerReport.Freshness.UNKNOWN
+                    : fingerprints.contains(document.fingerprint()) ? ProducerReport.Freshness.CURRENT
+                    : ProducerReport.Freshness.STALE;
+            return new ProducerBindings(file, document.producer(), freshness, bindings, reading.problems());
+        } catch (IOException | RuntimeException e) {
+            return new ProducerBindings(file, "", ProducerReport.Freshness.UNKNOWN, List.of(),
                     List.of("cannot be read: " + e.getMessage()));
         }
     }

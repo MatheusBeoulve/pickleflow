@@ -22,6 +22,7 @@ import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
+import io.pickleflow.interchange.bindings.Bindings;
 import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.platform.api.Execution;
@@ -103,6 +104,8 @@ public final class PickleFlowProcessor extends AbstractProcessor {
 
     private static final String SERVICES = "META-INF/services/" + ExecutableSpecification.class.getName();
     private static final String VOCABULARY = "META-INF/pickleflow/vocabulary.json";
+    /** Where the bindings are written in the class output. */
+    static final String BINDINGS = "META-INF/pickleflow/bindings.json";
 
     /**
      * The option naming the project being compiled, which sees the {@code PROJECT} and {@code PACKAGE} glue of its
@@ -235,6 +238,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         List<FeatureFile> files = found.files();
         if (!glue.localGlue().isEmpty() || !glue.localTags().isEmpty() || !files.isEmpty()) {
             writeVocabulary(glue, files, classOutput);
+            writeBindings(glue, tags, files, classOutput);
         }
         if (!files.isEmpty() && check(files, glue, tags, problems)) {
             ClassName name = SpecificationWriter.name(project, classOutput, found.locations());
@@ -568,6 +572,25 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             }
         } catch (IOException e) {
             throw new UncheckedIOException("cannot write " + VOCABULARY, e);
+        }
+    }
+
+    /** The compilation's arounds, observers, policies, configurers, locks and pools, for tools that know no Java. */
+    private void writeBindings(GlueReader.Glue glue, List<SpecificationWriter.Tag> tags, List<FeatureFile> files,
+                               @Nullable Path classOutput) {
+        SourcePositions positions = new SourcePositions(processingEnv);
+        Path directory = classOutput == null ? null : classOutput.resolve(BINDINGS).getParent();
+        String fingerprint = this.fingerprint;
+        Bindings bindings = BindingsWriter.of(glue, tags, fingerprint == null ? "" : fingerprint,
+                files.stream().map(FeatureFile::path).toList(), element -> positions.source(element, directory));
+        try {
+            FileObject resource = processingEnv.getFiler().createResource(StandardLocation.CLASS_OUTPUT, "",
+                    BINDINGS);
+            try (Writer writer = new OutputStreamWriter(resource.openOutputStream(), StandardCharsets.UTF_8)) {
+                writer.write(VocabularyJson.write(bindings.write()));
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot write " + BINDINGS, e);
         }
     }
 

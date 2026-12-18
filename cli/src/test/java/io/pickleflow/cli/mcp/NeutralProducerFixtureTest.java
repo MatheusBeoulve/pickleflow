@@ -4,9 +4,12 @@ import com.networknt.schema.Error;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
+import io.pickleflow.cli.workspace.ProducerBindings;
+import io.pickleflow.cli.workspace.ProducerReport;
 import io.pickleflow.cli.workspace.WorkspaceConfig;
 import io.pickleflow.cli.workspace.WorkspaceIndex;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
+import io.pickleflow.interchange.bindings.Bindings;
 import io.pickleflow.interchange.catalog.CodeCatalogs;
 import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import org.jspecify.annotations.Nullable;
@@ -337,5 +340,54 @@ class NeutralProducerFixtureTest {
                 Map.of("uri", "glue/pay_steps.py", "line", 20, "column", 5, "symbol", "pay_steps.anyway"));
         assertThat(tags).singleElement().satisfies(tag -> assertThat(tag.get("source"))
                 .isEqualTo(Map.of("uri", "glue/tags.py", "line", 7, "column", 1, "symbol", "Retry")));
+    }
+
+    @Test
+    void theBindingsDocumentIsReadAsWrittenSkippingWhatALaterVersionAdds() {
+        ProducerBindings document = index.snapshot().bindings().getFirst();
+
+        assertThat(document.producer()).isEqualTo("a Python collector");
+        assertThat(document.freshness()).isEqualTo(ProducerReport.Freshness.CURRENT);
+        assertThat(document.problems()).singleElement().asString().startsWith("bindings[9]:");
+        // its sources are named as the CLI names places, relative to the workspace
+        assertThat(document.bindings().getFirst().source()).isEqualTo(
+                new Bindings.Source("glue/hooks.py", 4, 1, "hooks.with_browser"));
+        assertThat(errors(schema(Bindings.class, Bindings.SCHEMA),
+                new Bindings(document.producer(), "", document.bindings()).write())).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void explainingAScenarioTellsWhatWrapsAndConstrainsIt() throws IOException {
+        Map<String, Object> browser = McpTools.call(index, McpTools.TOOL_EXPLAIN_SCENARIO,
+                Map.of("path", "features/paying online.feature", "name", "In the browser"));
+        List<Map<String, Object>> bindings = (List<Map<String, Object>>) browser.get("bindings");
+
+        // the scenario around of its directory, the run's whatever its query, the observer and the pool of its tag;
+        // not the feature around, as the feature is not @web, nor the policy of a tag it lacks; by kind, as the
+        // schema lists them, and outermost first
+        assertThat(bindings).extracting(binding -> binding.get("id")).containsExactly(
+                "hooks.with_browser", "hooks.start_server", "hooks.log", "config.broken", "web");
+        assertThat(bindings.getFirst()).containsEntry("producer", "a Python collector")
+                .containsEntry("source", Map.of("uri", "glue/hooks.py", "line", 4, "column", 1,
+                        "symbol", "hooks.with_browser"))
+                .doesNotContainKeys("stale", "onlyIfFeatureIn");
+        // a query no reader can parse stops the run, so the binding is told of rather than left out
+        assertThat(bindings.get(3).get("invalidQuery")).asString().startsWith("@(:");
+
+        Map<String, Object> elsewhere = McpTools.call(index, McpTools.TOOL_EXPLAIN_SCENARIO,
+                Map.of("path", "features/paying online.feature", "name", "Elsewhere"));
+        assertThat((List<Map<String, Object>>) elsewhere.get("bindings")).extracting(binding -> binding.get("id"))
+                .containsExactly("hooks.start_server", "hooks.log", "Retry", "config.broken");
+
+        // a scenario given as text has no directory: what only some directories have says which
+        Map<String, Object> unplaced = McpTools.call(index, McpTools.TOOL_EXPLAIN_SCENARIO, Map.of("content",
+                "Feature: Paying online\n\n  @web\n  Scenario: In the browser\n    When the shopper pays\n",
+                "line", 4));
+        assertThat((List<Map<String, Object>>) unplaced.get("bindings"))
+                .filteredOn(binding -> binding.containsKey("onlyIfFeatureIn"))
+                .extracting(binding -> binding.get("id"), binding -> binding.get("onlyIfFeatureIn"))
+                .containsExactly(tuple("hooks.with_browser", List.of("features")),
+                        tuple("checkout.hooks.cart", List.of("checkout")));
     }
 }

@@ -135,6 +135,52 @@ and `META-INF/pickleflow/catalogs`; the MCP tool `pickleflow_problem_codes` expl
 catalog entry, and `pickleflow_explain_scenario` the steps a scenario runs with the definitions that run them; both
 place what they give relative to the workspace root, and put diagnostics in the shape above.
 
+## Bindings
+
+What wraps or constrains a project's scenarios besides their steps, and where each applies, so a tool tells what a
+scenario runs with without reading the code it is written in. A producer writes one document beside its vocabulary;
+its schema's `$id` is `urn:pickleflow:schema:bindings:1`.
+
+```json
+{
+  "format": 1,
+  "producer": "a Python collector",
+  "fingerprint": "sha256:…",
+  "bindings": [
+    { "kind": "around", "id": "hooks.with_browser", "scope": "scenario", "phase": "around", "order": -1,
+      "where": "@web", "featureDirectories": ["shop"],
+      "source": { "uri": "../glue/hooks.py", "line": 4, "column": 1, "symbol": "hooks.with_browser" } },
+    { "kind": "policy", "id": "Retry", "tag": "Retry", "where": "not @flaky", "order": 2 },
+    { "kind": "lock", "id": "ResourceLock", "tag": "ResourceLock", "access": "write", "accessAttribute": "mode" },
+    { "kind": "pool", "id": "Browser", "tag": "Browser", "resource": "browsers", "size": 2 }
+  ]
+}
+```
+
+* **`kind`** is `around` (code wrapping each node of a `scope`, in its `phase`: `around`, `before` or `after`),
+  `observer` (code seeing the run's events, those it `observes`), `policy` (what a tag makes of what carries it, such
+  as retrying it), `configurer` (code configuring what it applies to before it runs), `lock` (a resource held while it
+  runs, with `read` or `write` `access`, unless the tag's `accessAttribute` says) or `pool` (permits of which `size`
+  limit how many run at once).
+* **`tag`** binds it to a tag, named without `@`: it applies to what carries the tag. A lock or pool with no `resource`
+  is named by each tag's `value`.
+* **`where`** is a query in the [query language](extended-gherkin.md) narrowing what it applies to; none applies it
+  everywhere. An around's is evaluated against the node its scope names: the feature, the rule, or the scenario; a
+  `run` around wraps the whole run.
+* **`featureDirectories`**, when given, are the only directories, relative to a features root, whose features it
+  applies to; `""` is the root itself.
+* **`order`**: lower runs first, outermost.
+* **`fingerprint`** is the vocabulary's written with it, so a reader tells whether both are of one build.
+* A reader ignores fields it does not know, and leaves out a binding of a kind it does not know, saying so.
+
+The PickleFlow annotation processor writes `META-INF/pickleflow/bindings.json`. The CLI reads those `pickleflow.json`
+lists under `bindings`, or else each `bindings.json` found where vocabularies are, and
+`pickleflow_explain_scenario` gives the bindings that apply to a scenario: those whose tag it carries, whose `where`
+selects it, and one of whose feature directories ends its file's directory, as the CLI knows no features root. A
+binding is marked `stale` when its document is of another build than the vocabularies, `onlyIfFeatureIn` when the
+scenario's file cannot tell, and `invalidQuery` when its `where` does not parse, which stops a run rather than leaving
+the binding out.
+
 ## Run results
 
 What each scenario of a run did, written by the runner as it goes: newline-delimited JSON, one event a line, each line

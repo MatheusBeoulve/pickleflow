@@ -1,6 +1,7 @@
 package io.pickleflow.cli.mcp;
 
 import io.pickleflow.cli.workspace.JsonCodec;
+import io.pickleflow.cli.workspace.ProducerBindings;
 import io.pickleflow.cli.workspace.ProducerReport;
 import io.pickleflow.cli.workspace.WorkspaceIndex;
 import io.pickleflow.gherkin.api.GherkinSyntaxException;
@@ -14,6 +15,8 @@ import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.query.QueryExpressions;
+import io.pickleflow.gherkin.model.query.QuerySyntaxException;
+import io.pickleflow.gherkin.model.query.QueryTarget;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
@@ -38,6 +41,7 @@ import io.pickleflow.gherkin.syntax.TextEdit;
 import io.pickleflow.gherkin.syntax.TokenKind;
 import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
 import io.pickleflow.gherkin.tag.TagSyntax;
+import io.pickleflow.interchange.bindings.Bindings;
 import io.pickleflow.interchange.catalog.CodeCatalog;
 import io.pickleflow.interchange.catalog.CodeCatalogs;
 import io.pickleflow.interchange.diagnostic.DiagnosticReport;
@@ -54,6 +58,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -176,8 +181,9 @@ final class McpTools {
                                 + "Backgrounds' first, each with the step definition that runs it here (id, pattern, "
                                 + "filter, source, the values it captures) or the codes of the problems that leave "
                                 + "it without one, with the candidate definitions they name; its Examples; its "
-                                + "problems; and producers' diagnostics on it and on those definitions. A Background "
-                                + "step is resolved for this scenario alone.",
+                                + "problems; producers' diagnostics on it and on those definitions; and the bindings "
+                                + "producers say apply to it: arounds, observers, tag policies, configurers, locks and "
+                                + "pools. A Background step is resolved for this scenario alone.",
                         schema(Map.of(
                                 "path", prop("string", "Feature file, relative to the workspace."),
                                 "content", prop("string", "Feature text to use instead of the file's."),
@@ -545,7 +551,92 @@ final class McpTools {
             }
         }
         result.put("producerDiagnostics", reported);
+        result.put("bindings", bindings(snapshot, explanation.targets(),
+                input.path() == null ? null : index.relativize(input.path())));
         return result;
+    }
+
+    /**
+     * What producers say wraps or constrains the scenario besides its steps, outermost first within each kind: each
+     * binding whose tag the scenario carries, whose {@code where} selects it at its scope, and one of whose feature
+     * directories holds its file. A feature directory is relative to a features root, which the CLI does not know,
+     * so it holds the file when it ends the file's directory; a binding whose directories cannot be told apart from
+     * the file's, as the file is not known or a directory is the root itself, is kept, naming them.
+     */
+    private static List<Map<String, Object>> bindings(WorkspaceIndex.Snapshot snapshot,
+                                                      ScenarioExplanation.Targets targets, @Nullable String path) {
+        String directory = path == null ? null : path.contains("/") ? path.substring(0, path.lastIndexOf('/')) : "";
+        record Found(Bindings.Binding binding, Map<String, Object> item) {}
+
+        List<Found> found = new ArrayList<>();
+        for (ProducerBindings document : snapshot.bindings()) {
+            for (Bindings.Binding binding : document.bindings()) {
+                List<String> featureDirectories = binding.featureDirectories();
+                boolean placed = featureDirectories.isEmpty() || (directory != null && featureDirectories.stream()
+                        .anyMatch(name -> !name.isEmpty()
+                                && (directory.equals(name) || directory.endsWith("/" + name))));
+                if (!placed && directory != null && !featureDirectories.contains("")) {
+                    continue;
+                }
+                Map<String, Object> item = new LinkedHashMap<>(Bindings.write(binding));
+                if (!binding.tag().isEmpty() && !selects("@" + binding.tag(), targets.scenario(), item)) {
+                    continue;
+                }
+                if (!binding.where().isEmpty() && !selects(binding.where(), filtered(binding, targets), item)) {
+                    continue;
+                }
+                item.put("producer", document.producer());
+                if (document.freshness() == ProducerReport.Freshness.STALE) {
+                    item.put("stale", true);
+                }
+                if (!placed) {
+                    item.put("onlyIfFeatureIn", featureDirectories);
+                }
+                found.add(new Found(binding, item));
+            }
+        }
+        found.sort(Comparator.<Found, Bindings.Kind>comparing(entry -> entry.binding().kind())
+                .thenComparingInt(entry -> entry.binding().order()));
+        return found.stream().map(Found::item).toList();
+    }
+
+    /**
+     * What a binding's {@code where} is evaluated against: a {@code feature} or {@code rule} around's, the feature or
+     * the rule it wraps; a {@code run} around's, nothing, as it wraps the whole run; and any other's, the scenario.
+     */
+    private static @Nullable List<QueryTarget> filtered(Bindings.Binding binding,
+                                                        ScenarioExplanation.Targets targets) {
+        if (binding.kind() != Bindings.Kind.AROUND) {
+            return targets.scenario();
+        }
+        return switch (binding.scope()) {
+            case "run" -> List.of();
+            case "feature" -> List.of(targets.feature());
+            case "rule" -> {
+                QueryTarget rule = targets.rule();
+                yield rule == null ? null : List.of(rule);
+            }
+            default -> targets.scenario();
+        };
+    }
+
+    /**
+     * @return whether {@code query} selects any of {@code targets}: all when there is none to evaluate, none when
+     *         {@code targets} is {@code null}; a query that does not parse selects, saying why in {@code item}, as it
+     *         stops the run rather than leaving the binding out
+     */
+    private static boolean selects(String query, @Nullable List<QueryTarget> targets, Map<String, Object> item) {
+        if (targets == null) {
+            return false;
+        }
+        QueryExpression expression;
+        try {
+            expression = Queries.parse(query);
+        } catch (QuerySyntaxException e) {
+            item.put("invalidQuery", query + ": " + e.getMessage());
+            return true;
+        }
+        return targets.isEmpty() || targets.stream().anyMatch(expression::matches);
     }
 
     /**

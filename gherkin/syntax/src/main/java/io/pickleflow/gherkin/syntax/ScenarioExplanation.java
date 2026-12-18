@@ -4,6 +4,7 @@ import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.ValueSpan;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.Rule;
+import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.query.QueryTarget;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.syntax.tag.TagNodes;
@@ -33,11 +34,12 @@ import java.util.Optional;
  * @param steps       the steps it runs, in order
  * @param examples    its Examples, for an outline
  * @param diagnostics its problems, its steps' included, in text order
+ * @param targets     it, its rule and its feature, as queries see them
  * @since 0.1.0
  */
 public record ScenarioExplanation(String feature, String rule, String keyword, boolean outline, String name,
                                   int offset, int end, List<Tag> tags, List<Step> steps, List<Examples> examples,
-                                  List<Diagnostic> diagnostics) {
+                                  List<Diagnostic> diagnostics, Targets targets) {
 
     /**
      * @throws NullPointerException if a component is {@code null}
@@ -51,6 +53,25 @@ public record ScenarioExplanation(String feature, String rule, String keyword, b
         steps = List.copyOf(steps);
         examples = List.copyOf(examples);
         diagnostics = List.copyOf(diagnostics);
+        Objects.requireNonNull(targets, "targets");
+    }
+
+    /**
+     * The scenario and what encloses it as queries see them, for telling which filters select it at each level.
+     *
+     * @param feature  its feature, with the feature's tags
+     * @param rule     its rule, with the feature's tags and the rule's; {@code null} outside a rule
+     * @param scenario the scenario with all the tags in effect on it: one target, or one per Examples of an outline
+     */
+    public record Targets(QueryTarget feature, @Nullable QueryTarget rule, List<QueryTarget> scenario) {
+
+        /**
+         * @throws NullPointerException if the feature is {@code null}
+         */
+        public Targets {
+            Objects.requireNonNull(feature, "feature");
+            scenario = List.copyOf(scenario);
+        }
     }
 
     /** What a tag or step belongs to. */
@@ -232,7 +253,8 @@ public record ScenarioExplanation(String feature, String rule, String keyword, b
         return Optional.of(new ScenarioExplanation(name(featureNode), ruleNode == null ? "" : name(ruleNode),
                 keyword == null ? "" : keyword.text().strip(), ScenarioOutlines.isOutline(scenarioNode),
                 name(scenarioNode), keywordOffset(scenarioNode), scenarioNode.end(), tags, steps, examples,
-                diagnostics));
+                diagnostics, new Targets(ModelQueryTarget.of(feature),
+                rule == null ? null : new QuerySelections.RuleTarget(feature, rule), targets)));
     }
 
     private static void steps(GherkinLanguage language, SyntaxTree tree, @Nullable SyntaxNode container,
