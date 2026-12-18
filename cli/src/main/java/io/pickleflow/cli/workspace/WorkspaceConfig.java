@@ -26,6 +26,7 @@ import java.util.Objects;
  * @param watch         whether background file watching is enabled
  * @param commandTimeoutSeconds maximum time a runner or producer command may run before it is stopped
  * @param maxCommandOutputBytes maximum combined command output kept in memory
+ * @param diagnostics   producers' diagnostics report paths or glob patterns (empty means auto-discover)
  */
 public record WorkspaceConfig(
         Path workspaceRoot,
@@ -36,7 +37,8 @@ public record WorkspaceConfig(
         boolean strictTags,
         boolean watch,
         long commandTimeoutSeconds,
-        long maxCommandOutputBytes
+        long maxCommandOutputBytes,
+        List<String> diagnostics
 ) {
 
     /** Default time a runner or producer command may run: ten minutes. */
@@ -51,6 +53,7 @@ public record WorkspaceConfig(
         workspaceRoot = Objects.requireNonNull(workspaceRoot, "workspaceRoot").toAbsolutePath().normalize();
         features = cleanStrings(features);
         vocabularies = cleanStrings(vocabularies);
+        diagnostics = cleanStrings(diagnostics);
         producers = List.copyOf(Objects.requireNonNull(producers, "producers"));
         runners = cleanRunners(runners);
         if (commandTimeoutSeconds <= 0) {
@@ -59,6 +62,32 @@ public record WorkspaceConfig(
         if (maxCommandOutputBytes <= 0) {
             throw new IllegalArgumentException("maxCommandOutputBytes must be positive: " + maxCommandOutputBytes);
         }
+    }
+
+    /**
+     * Convenience constructor discovering producers' diagnostics reports.
+     *
+     * @param workspaceRoot         workspace root directory
+     * @param features              feature paths or glob patterns
+     * @param vocabularies          vocabulary JSON paths or glob patterns
+     * @param producers             configured vocabulary producer commands
+     * @param runners               configured named runner command templates
+     * @param strictTags            whether unknown tags are reported as strict-tag errors
+     * @param watch                 whether background file watching is enabled
+     * @param commandTimeoutSeconds maximum time a runner or producer command may run
+     * @param maxCommandOutputBytes maximum combined command output kept in memory
+     */
+    public WorkspaceConfig(Path workspaceRoot,
+                           List<String> features,
+                           List<String> vocabularies,
+                           List<ProducerConfig> producers,
+                           Map<String, String> runners,
+                           boolean strictTags,
+                           boolean watch,
+                           long commandTimeoutSeconds,
+                           long maxCommandOutputBytes) {
+        this(workspaceRoot, features, vocabularies, producers, runners, strictTags, watch, commandTimeoutSeconds,
+                maxCommandOutputBytes, List.of());
     }
 
     /**
@@ -151,6 +180,7 @@ public record WorkspaceConfig(
         Map<String, @Nullable Object> data = JsonCodec.parseObject(text);
         List<String> features = stringList(data.get("features"), "features");
         List<String> vocabularies = stringList(data.get("vocabularies"), "vocabularies");
+        List<String> diagnostics = stringList(data.get("diagnostics"), "diagnostics");
         List<ProducerConfig> producers = parseProducers(data.get("producers"));
         Map<String, String> runners = parseRunners(data.get("runners"));
         boolean strictTags = strictTagsOverride || optionalBoolean(data.get("strictTags"), "strictTags");
@@ -159,7 +189,7 @@ public record WorkspaceConfig(
         long maxCommandOutputBytes = optionalPositiveLong(
                 data.get("maxCommandOutputBytes"), "maxCommandOutputBytes", DEFAULT_MAX_COMMAND_OUTPUT_BYTES);
         return new WorkspaceConfig(root, features, vocabularies, producers, runners, strictTags, watch,
-                commandTimeoutSeconds, maxCommandOutputBytes);
+                commandTimeoutSeconds, maxCommandOutputBytes, diagnostics);
     }
 
     private static List<String> cleanStrings(List<String> values) {

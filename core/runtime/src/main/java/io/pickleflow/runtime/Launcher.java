@@ -31,6 +31,7 @@ import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.TagDefinition;
+import io.pickleflow.runtime.binding.BuildProblem;
 import io.pickleflow.runtime.binding.FeaturePaths;
 import io.pickleflow.runtime.binding.TreeBuilder;
 import org.jspecify.annotations.Nullable;
@@ -203,17 +204,15 @@ public final class Launcher {
             // a tag problem in a scenario fails that scenario; one on a feature or rule, the whole file
             Set<Integer> scenarioLines = scenarioLines(read);
             List<String> tagErrors = new ArrayList<>();
-            Map<Integer, List<String>> scenarioTagErrors = new HashMap<>();
+            Map<Integer, List<BuildProblem>> scenarioTagErrors = new HashMap<>();
             for (MetaTagViolation violation : tagValidator.validate(read)) {
-                String formatted = source.path() + ":" + violation.line()
-                        + (violation.column() > 0 ? ":" + violation.column() : "")
-                        + ": @" + violation.tag() + ": " + violation.message() + " [" + violation.kind() + "]";
+                BuildProblem problem = BuildProblem.of(BuildProblem.Kind.FAILING, source.path(), violation);
                 if (violation.kind() == MetaTagViolation.Kind.DEPRECATED) {
-                    LOG.log(System.Logger.Level.WARNING, formatted);
+                    LOG.log(System.Logger.Level.WARNING, problem.toString());
                 } else if (scenarioLines.contains(violation.line())) {
-                    scenarioTagErrors.computeIfAbsent(violation.line(), line -> new ArrayList<>()).add(formatted);
+                    scenarioTagErrors.computeIfAbsent(violation.line(), line -> new ArrayList<>()).add(problem);
                 } else {
-                    tagErrors.add(formatted);
+                    tagErrors.add(problem.toString());
                 }
             }
             if (!tagErrors.isEmpty()) {

@@ -1,12 +1,12 @@
 package io.pickleflow.cli;
 
-import io.pickleflow.cli.workspace.InterchangeDiagnostics;
 import io.pickleflow.cli.workspace.JsonCodec;
 import io.pickleflow.cli.workspace.WorkspaceConfig;
 import io.pickleflow.cli.workspace.WorkspaceIndex;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
+import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
 import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine;

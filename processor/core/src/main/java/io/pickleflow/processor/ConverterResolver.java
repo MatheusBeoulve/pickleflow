@@ -10,6 +10,7 @@ import io.pickleflow.processor.GlueReader.DocConversion;
 import io.pickleflow.processor.GlueReader.Reach;
 import io.pickleflow.processor.GlueReader.TableConversion;
 import io.pickleflow.processor.api.GlueSource;
+import io.pickleflow.runtime.binding.JvmProblem;
 import org.jspecify.annotations.Nullable;
 
 import javax.lang.model.element.AnnotationMirror;
@@ -121,7 +122,8 @@ final class ConverterResolver {
             return null;
         }
         if (kinds > 1) {
-            diagnostics.report(method, "a method converts one way: it cannot be more than one of @ParameterType, "
+            diagnostics.report(JvmProblem.CONVERTER_ROLES, method,
+                    "a method converts one way: it cannot be more than one of @ParameterType, "
                     + "@DataTableType, @DocStringType and @DefaultConverter");
             return null;
         }
@@ -130,14 +132,15 @@ final class ConverterResolver {
         }
         TypeMirror returned = method.getReturnType();
         if (returned.getKind() == TypeKind.VOID) {
-            diagnostics.report(method, "a converter returns what it converts into");
+            diagnostics.report(JvmProblem.CONVERTER_SIGNATURE_INVALID, method, "a converter returns what it converts into");
             return null;
         }
         Reach reach = annotations.reach(owner);
         List<? extends VariableElement> parameters = method.getParameters();
         if (parameterType != null) {
             if (parameters.size() != 1 || !ElementAnnotations.isType(parameters.get(0).asType(), "java.lang.String")) {
-                diagnostics.report(method, "a @ParameterType method takes the captured value, a String");
+                diagnostics.report(JvmProblem.CONVERTER_SIGNATURE_INVALID, method,
+                        "a @ParameterType method takes the captured value, a String");
                 return null;
             }
             Map<String, Object> values = annotations.values(parameterType);
@@ -154,7 +157,7 @@ final class ConverterResolver {
                         values.get("description") instanceof String description ? description : "",
                         values.get("example") instanceof String example ? example : "");
             } catch (IllegalArgumentException e) {
-                diagnostics.report(method, String.valueOf(e.getMessage()));
+                diagnostics.report(JvmProblem.CONVERTER_SIGNATURE_INVALID, method, String.valueOf(e.getMessage()));
                 return null;
             }
             return new Converter(owner, method, ConverterKind.PARAMETER_TYPE, bridgeName.get(), returned,
@@ -163,7 +166,7 @@ final class ConverterResolver {
         }
         if (dataTableType != null) {
             if (parameters.size() != 1 || !ElementAnnotations.isType(parameters.get(0).asType(), GlueReader.DATA_TABLE)) {
-                diagnostics.report(method, "a @DataTableType method takes the DataTable");
+                diagnostics.report(JvmProblem.CONVERTER_SIGNATURE_INVALID, method, "a @DataTableType method takes the DataTable");
                 return null;
             }
             if (hasDuplicateDataTableType(method, returned, reach, known)) {
@@ -175,7 +178,8 @@ final class ConverterResolver {
         }
         if (docStringType != null) {
             if (parameters.size() != 1 || !ElementAnnotations.isType(parameters.get(0).asType(), "java.lang.String")) {
-                diagnostics.report(method, "a @DocStringType method takes the DocString's body, a String");
+                diagnostics.report(JvmProblem.CONVERTER_SIGNATURE_INVALID, method,
+                        "a @DocStringType method takes the DocString's body, a String");
                 return null;
             }
             List<String> contentTypes = new ArrayList<>();
@@ -194,14 +198,16 @@ final class ConverterResolver {
         }
         if (parameters.size() != 2 || !ElementAnnotations.isType(parameters.get(0).asType(), "java.lang.Object")
                 || !ElementAnnotations.isType(parameters.get(1).asType(), "java.lang.reflect.Type")) {
-            diagnostics.report(method, "a @DefaultConverter method takes what it converts, an Object, and the "
+            diagnostics.report(JvmProblem.CONVERTER_SIGNATURE_INVALID, method,
+                    "a @DefaultConverter method takes what it converts, an Object, and the "
                     + "java.lang.reflect.Type wanted");
             return null;
         }
         for (Converter other : known) {
             if (other.kind() == ConverterKind.DEFAULT && other.defaultKind() == GlueSource.DefaultKind.ANY
                     && other.reach().overlaps(reach)) {
-                diagnostics.report(method, "there is one @DefaultConverter, " + other.owner().getSimpleName() + "."
+                diagnostics.report(JvmProblem.CONVERTER_DUPLICATE, method,
+                        "there is one @DefaultConverter, " + other.owner().getSimpleName() + "."
                         + other.method().getSimpleName());
                 return null;
             }
@@ -220,7 +226,7 @@ final class ConverterResolver {
         }
         TypeMirror returned = method.getReturnType();
         if (returned.getKind() == TypeKind.VOID) {
-            diagnostics.report(method, "a converter returns what it converts into");
+            diagnostics.report(JvmProblem.CONVERTER_SIGNATURE_INVALID, method, "a converter returns what it converts into");
             return null;
         }
         Reach reach = annotations.reach(owner);
@@ -255,13 +261,14 @@ final class ConverterResolver {
                 GlueSource.DefaultKind kind = defaultConverter.kind();
                 List<? extends VariableElement> parameters = method.getParameters();
                 if (!validDefaultSignature(kind, parameters)) {
-                    diagnostics.report(method, defaultSignatureMessage(kind));
+                    diagnostics.report(JvmProblem.CONVERTER_SIGNATURE_INVALID, method, defaultSignatureMessage(kind));
                     yield null;
                 }
                 for (Converter other : known) {
                     if (other.kind() == ConverterKind.DEFAULT && other.defaultKind() == kind
                             && other.reach().overlaps(reach)) {
-                        diagnostics.report(method, "there is one @DefaultConverter, " + other.owner().getSimpleName()
+                        diagnostics.report(JvmProblem.CONVERTER_DUPLICATE, method,
+                                "there is one @DefaultConverter, " + other.owner().getSimpleName()
                                 + "." + other.method().getSimpleName());
                         yield null;
                     }
@@ -318,7 +325,8 @@ final class ConverterResolver {
         for (Converter other : known) {
             if (other.kind() == ConverterKind.PARAMETER_TYPE && other.parameterType() != null
                     && other.parameterType().placeholder().equals(placeholder) && other.reach().overlaps(reach)) {
-                diagnostics.report(method, "parameter type " + placeholder + " is declared twice, also by "
+                diagnostics.report(JvmProblem.CONVERTER_DUPLICATE, method,
+                        "parameter type " + placeholder + " is declared twice, also by "
                         + other.owner().getSimpleName() + "." + other.method().getSimpleName());
                 return true;
             }
@@ -333,7 +341,8 @@ final class ConverterResolver {
         for (Converter other : known) {
             if (other.kind() == ConverterKind.DATA_TABLE_TYPE && types.isSameType(other.type(), targetType)
                     && other.reach().overlaps(reach)) {
-                diagnostics.report(method, "two @DataTableType methods convert into " + targetType + ", also "
+                diagnostics.report(JvmProblem.CONVERTER_DUPLICATE, method,
+                        "two @DataTableType methods convert into " + targetType + ", also "
                         + other.owner().getSimpleName() + "." + other.method().getSimpleName());
                 return true;
             }
@@ -351,7 +360,8 @@ final class ConverterResolver {
                     && other.reach().overlaps(reach)
                     && (contentTypes.isEmpty() ? other.contentTypes().isEmpty()
                     : other.contentTypes().stream().anyMatch(contentTypes::contains))) {
-                diagnostics.report(method, "two @DocStringType methods convert the same content type into "
+                diagnostics.report(JvmProblem.CONVERTER_DUPLICATE, method,
+                        "two @DocStringType methods convert the same content type into "
                         + targetType + ", also " + other.owner().getSimpleName() + "."
                         + other.method().getSimpleName());
                 return true;
@@ -439,12 +449,15 @@ final class ConverterResolver {
         }
         if (argument == null) {
             if (isDocString) {
-                diagnostics.report(method, "@Transpose transposes a DataTable, not a DocString");
+                diagnostics.report(JvmProblem.STEP_PARAMETER_UNCONVERTIBLE, method,
+                        "@Transpose transposes a DataTable, not a DocString");
             } else if (transpose) {
-                diagnostics.report(method, "its last parameter, of type " + type + ", takes a transposed DataTable, "
+                diagnostics.report(JvmProblem.STEP_PARAMETER_UNCONVERTIBLE, method,
+                        "its last parameter, of type " + type + ", takes a transposed DataTable, "
                         + "which needs a @DataTableType or a @DefaultConverter");
             } else {
-                diagnostics.report(method, "its last parameter, of type " + type + ", is no capture of \"" + pattern
+                diagnostics.report(JvmProblem.STEP_PARAMETER_UNCONVERTIBLE, method,
+                        "its last parameter, of type " + type + ", is no capture of \"" + pattern
                         + "\"; as a table or DocString it needs a @DataTableType, a @DocStringType or a "
                         + "@DefaultConverter, unless it is a DataTable or a DocString");
             }

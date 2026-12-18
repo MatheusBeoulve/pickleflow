@@ -8,6 +8,7 @@ import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagValues;
 import io.pickleflow.platform.api.GlueFilter;
+import io.pickleflow.runtime.binding.JvmProblem;
 import org.jspecify.annotations.Nullable;
 
 import javax.lang.model.element.AnnotationMirror;
@@ -113,7 +114,8 @@ final class GlueFilterReader {
                         whereParts.add(parenthesized);
                     }
                 } catch (QuerySyntaxException e) {
-                    diagnostics.report(element, "@Where(\"" + query + "\") cannot be read: " + e.getMessage());
+                    diagnostics.report(JvmProblem.WHERE_INVALID, element,
+                            "@Where(\"" + query + "\") cannot be read: " + e.getMessage());
                     read = false;
                 }
             }
@@ -158,7 +160,7 @@ final class GlueFilterReader {
             try {
                 expected.put(attribute, TagValues.plain(annotationPlain(entry.getValue()), attribute.type()));
             } catch (RuntimeException e) {
-                diagnostics.report(element, "@" + tagType.name() + "'s '" + name + "' cannot be read: "
+                diagnostics.report(JvmProblem.WHERE_INVALID, element, "@" + tagType.name() + "'s '" + name + "' cannot be read: "
                         + e.getMessage());
                 return null;
             }

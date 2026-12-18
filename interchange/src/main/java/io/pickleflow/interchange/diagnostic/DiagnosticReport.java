@@ -122,7 +122,8 @@ public record DiagnosticReport(String producer, String fingerprint, List<Diagnos
     /**
      * A place: a part of a text, a whole file, or both.
      *
-     * @param uri    the text, as a URI reference: a relative one is resolved against the workspace root; {@code null}
+     * @param uri    the text, as a URI reference: a relative one is resolved against the file holding it, or the
+     *               workspace root in a reply that is no file; {@code null}
      *               for a text that is no file, such as one given inline
      * @param region the part of the text; {@code null} for the whole file, when where in it is not known
      */

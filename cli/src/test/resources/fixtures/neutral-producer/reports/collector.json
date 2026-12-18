@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "producer": "hand-written fixture of a Python collector",
+  "fingerprint": "fixture-1",
+  "diagnostics": [
+    {
+      "code": "py/STEP_PARAMETER_UNANNOTATED",
+      "severity": "ERROR",
+      "message": "Parameter 'amount' of pay_steps.anyway has no type the step's pattern can convert to",
+      "location": {
+        "uri": "../glue/pay_steps.py",
+        "region": { "startLine": 21, "startColumn": 15, "endLine": 21, "endColumn": 21 }
+      },
+      "arguments": { "parameter": "amount", "accepted": ["int", "str"] }
+    },
+    {
+      "code": "gherkin/STEP_UNIMPLEMENTED",
+      "severity": "WARNING",
+      "message": "No step definition matches 'the receipt is sent'",
+      "location": {
+        "uri": "../features/paying%20online.feature",
+        "region": { "startLine": 12, "startColumn": 10, "endLine": 12, "endColumn": 29 }
+      },
+      "arguments": { "text": "the receipt is sent" }
+    }
+  ]
+}

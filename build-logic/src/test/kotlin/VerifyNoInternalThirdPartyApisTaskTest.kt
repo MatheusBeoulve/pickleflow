@@ -1,6 +1,8 @@
 import org.gradle.api.GradleException
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -94,6 +96,15 @@ class VerifyNoInternalThirdPartyApisTaskTest {
         assertTrue(msg.contains("sun.misc.Unsafe"))
         assertTrue(msg.contains("com.sun.proxy.SomeProxy"))
         assertTrue(msg.contains("jdk.internal.misc.VM"))
+    }
+
+    @Test
+    fun `allows javac's supported tree API but not the rest of com sun`() {
+        assertNull(VerifyNoInternalThirdPartyApisTask.packageViolationReason("com/sun/source/util/Trees", emptySet()))
+        assertNull(VerifyNoInternalThirdPartyApisTask.packageViolationReason("com/sun/source/tree/LineMap", emptySet()))
+        assertNotNull(VerifyNoInternalThirdPartyApisTask.packageViolationReason(
+            "com/sun/tools/javac/tree/JCTree", emptySet()))
+        assertNotNull(VerifyNoInternalThirdPartyApisTask.packageViolationReason("com/sun/sourcex/Foo", emptySet()))
     }
 
     @Test

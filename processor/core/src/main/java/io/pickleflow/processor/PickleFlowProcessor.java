@@ -7,6 +7,7 @@ import io.avaje.spi.ServiceProvider;
 import io.pickleflow.gherkin.jvm.ClasspathDialects;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.GherkinException;
+import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
@@ -32,15 +33,17 @@ import io.pickleflow.platform.api.TagDefinition;
 import io.pickleflow.processor.FeatureFiles.FeatureFile;
 import io.pickleflow.processor.GlueReader.GlueStep;
 import io.pickleflow.processor.api.GlueSource;
+import io.pickleflow.runtime.binding.BuildProblem;
 import io.pickleflow.runtime.binding.FeaturePaths;
+import io.pickleflow.runtime.binding.JvmProblem;
 import io.pickleflow.runtime.binding.TreeBuilder;
 import org.jspecify.annotations.Nullable;
 
 import javax.annotation.processing.AbstractProcessor;
-import javax.annotation.processing.Messager;
 import javax.annotation.processing.Processor;
 import javax.annotation.processing.RoundEnvironment;
 import javax.lang.model.SourceVersion;
+import javax.lang.model.element.Element;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.util.ElementFilter;
 import javax.tools.Diagnostic.Kind;
@@ -108,6 +111,12 @@ public final class PickleFlowProcessor extends AbstractProcessor {
     static final String PROJECT_OPTION = "pickleflow.project";
 
     private boolean done;
+    /** What the compilation finds wrong, written when its last round is over. */
+    private @Nullable ProblemReport report;
+    /** The fingerprint of the vocabulary written, which the report was found with. */
+    private @Nullable String fingerprint;
+    /** The vocabulary written, saying where the compilation's own step definitions are declared. */
+    private @Nullable GherkinVocabulary vocabulary;
 
     /** Creates a new processor instance for {@link java.util.ServiceLoader}. */
     public PickleFlowProcessor() {}
@@ -130,6 +139,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
     @Override
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
         if (round.processingOver()) {
+            writeReport();
             return false;
         }
         if (done) {
@@ -137,16 +147,41 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             return false;
         }
         done = true;
-        Messager messager = processingEnv.getMessager();
+        ProblemReport problems = problems();
         try {
-            generate(round, messager);
+            generate(round, problems);
         } catch (UncheckedIOException e) {
-            messager.printMessage(Kind.ERROR, "PickleFlow: " + e.getMessage());
+            problems.glue(JvmProblem.OUTPUT_UNWRITABLE, null, String.valueOf(e.getMessage()));
         } catch (RuntimeException e) {
             // a defect of PickleFlow's: fail the compilation with what happened, not the compiler with a stack trace
-            messager.printMessage(Kind.ERROR, "PickleFlow failed: " + e + stackTop(e));
+            processingEnv.getMessager().printMessage(Kind.ERROR, "PickleFlow failed: " + e + stackTop(e));
         }
         return false;
+    }
+
+    private ProblemReport problems() {
+        ProblemReport problems = report;
+        if (problems == null) {
+            problems = new ProblemReport(processingEnv.getMessager(), new SourcePositions(processingEnv));
+            problems.classOutput(new FeatureFiles(processingEnv.getFiler(), processingEnv.getMessager())
+                    .classOutput());
+            report = problems;
+        }
+        return problems;
+    }
+
+    /** Writes what the compilation found wrong, once its rounds are over: nothing is told after it. */
+    private void writeReport() {
+        ProblemReport problems = report;
+        if (problems == null) {
+            return; // no round processed anything
+        }
+        report = null;
+        try {
+            problems.write(processingEnv.getFiler(), fingerprint);
+        } catch (UncheckedIOException e) {
+            processingEnv.getMessager().printMessage(Kind.WARNING, "PickleFlow: " + e.getMessage());
+        }
     }
 
     /**
@@ -154,25 +189,26 @@ public final class PickleFlowProcessor extends AbstractProcessor {
      * in: the specifications bind the glue of all features at once, so they cannot wait for more.
      */
     private void warnOfLaterGlue(RoundEnvironment round) {
+        ProblemReport problems = problems();
         GlueReader reader = new GlueReader(processingEnv.getElementUtils(), processingEnv.getTypeUtils(),
-                processingEnv.getMessager(), glueSources());
+                problems, glueSources());
         for (TypeElement type : ElementFilter.typesIn(round.getRootElements())) {
             if (reader.declaresGlue(type)) {
-                processingEnv.getMessager().printMessage(Kind.WARNING, "PickleFlow: " + type.getQualifiedName()
+                problems.glue(JvmProblem.GLUE_GENERATED_LATE, type, type.getQualifiedName()
                         + " is glue another annotation processor generated after PickleFlow read the glue, in the "
-                        + "first round of annotation processing; its methods bind no step", type);
+                        + "first round of annotation processing; its methods bind no step");
             } else if (reader.declaresTag(type)) {
-                processingEnv.getMessager().printMessage(Kind.WARNING, "PickleFlow: " + type.getQualifiedName()
+                problems.glue(JvmProblem.TAG_GENERATED_LATE, type, type.getQualifiedName()
                         + " is a @Meta tag another annotation processor generated after PickleFlow read the glue, "
-                        + "in the first round of annotation processing; it is not bound or indexed", type);
+                        + "in the first round of annotation processing; it is not bound or indexed");
             }
         }
     }
 
-    private void generate(RoundEnvironment round, Messager messager) {
-        GlueReader reader = new GlueReader(processingEnv.getElementUtils(), processingEnv.getTypeUtils(), messager,
+    private void generate(RoundEnvironment round, ProblemReport problems) {
+        GlueReader reader = new GlueReader(processingEnv.getElementUtils(), processingEnv.getTypeUtils(), problems,
                 glueSources());
-        FeatureFiles featureFiles = new FeatureFiles(processingEnv.getFiler(), messager);
+        FeatureFiles featureFiles = new FeatureFiles(processingEnv.getFiler(), processingEnv.getMessager(), problems);
         String project = Index.project(processingEnv.getOptions().get(PROJECT_OPTION), featureFiles.classOutput());
         GlueReader.Glue glue = reader.read(round, Index.read(processingEnv.getElementUtils()), project);
         if (reader.failed()) {
@@ -185,7 +221,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         }
         TagImplementations implementations = new TagImplementations(processingEnv.getTypeUtils(),
                 tagTypes(glue));
-        List<SpecificationWriter.Tag> tags = tags(glue, messager);
+        List<SpecificationWriter.Tag> tags = tags(glue, problems);
         for (SpecificationWriter.Tag tag : tags) {
             boolean madeFromTag = tag.policy() != null
                     || tag.configurers().stream().anyMatch(GlueReader.Configurer::takesTag);
@@ -198,9 +234,9 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         FeatureFiles.Found found = featureFiles.find(processingEnv.getOptions().get(FeatureFiles.OPTION));
         List<FeatureFile> files = found.files();
         if (!glue.localGlue().isEmpty() || !glue.localTags().isEmpty() || !files.isEmpty()) {
-            writeVocabulary(glue, files);
+            writeVocabulary(glue, files, classOutput);
         }
-        if (!files.isEmpty() && check(files, glue, tags, messager)) {
+        if (!files.isEmpty() && check(files, glue, tags, problems)) {
             ClassName name = SpecificationWriter.name(project, classOutput, found.locations());
             write(SpecificationWriter.write(name, project, found.locations(), glue, tags, implementations));
             services(SERVICES, Set.of(name.canonicalName()));
@@ -220,7 +256,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
      * @return whether no file has an error, so that the specification is written
      */
     private boolean check(List<FeatureFile> files, GlueReader.Glue glue, List<SpecificationWriter.Tag> tags,
-                          Messager messager) {
+                          ProblemReport problems) {
         boolean clean = true;
         List<GlueStep> steps = glue.steps();
         Set<String> codes = new LinkedHashSet<>();
@@ -229,7 +265,8 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                 codes.addAll(GherkinSyntaxParser.languages(file.text()));
             }
         }
-        GherkinDialects dialects = dialects(codes, messager);
+        GherkinDialects dialects = dialects(codes, problems);
+        GherkinVocabulary declared = vocabulary != null ? vocabulary : GherkinVocabulary.builder().build();
         TreeBuilder builder = new TreeBuilder(validationSteps(steps), parameterTypes(glue), validationArounds(glue),
                 validationTags(tags));
         Map<String, GherkinLanguage> languages = new HashMap<>();
@@ -242,7 +279,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             List<Feature> features;
             if (file.text() != null) {
                 SyntaxTree tree = language.parse(file.text());
-                if (!check(file.path(), tree, language, messager)) {
+                if (!check(file, tree, language, problems, declared)) {
                     clean = false;
                     continue;
                 }
@@ -250,7 +287,9 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                     // the features of the very parse the diagnostics were reported on
                     features = GherkinParser.features(tree, file.uri());
                 } catch (GherkinException e) {
-                    messager.printMessage(Kind.ERROR, "PickleFlow: " + file.path() + ": " + e.getMessage());
+                    problems.built(file, new BuildProblem(BuildProblem.Kind.ERROR,
+                            JvmProblem.FEATURE_UNREADABLE.code(), file.path(), 0, 0, String.valueOf(e.getMessage()),
+                            Map.of(), Map.of()));
                     clean = false;
                     continue;
                 }
@@ -258,26 +297,23 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                 // a FeatureSource gives no text to check as editors do: its tags are checked on the model, and the
                 // builder warns of the steps no definition matches
                 features = file.features();
-                if (!checkTags(file.path(), features, glue, language, messager)) {
+                if (!checkTags(file, features, glue, language, problems)) {
                     clean = false;
                     continue;
                 }
             }
             TreeBuilder.Built built = builder.build(file.path(), file.uri(), features, file.text() != null);
             // what fails one scenario when it runs is still an error at build time
-            for (String error : concat(built.errors(), built.failing())) {
-                messager.printMessage(Kind.ERROR, "PickleFlow: " + error);
-                clean = false;
-            }
-            for (String warning : built.warnings()) {
-                messager.printMessage(Kind.WARNING, "PickleFlow: " + warning);
+            for (BuildProblem problem : built.problems()) {
+                problems.built(file, problem);
+                clean &= problem.kind() == BuildProblem.Kind.WARNING;
             }
         }
         return clean;
     }
 
     /** English and the dialects of {@code codes} the class path's dialect jars hold. */
-    private GherkinDialects dialects(Set<String> codes, Messager messager) {
+    private GherkinDialects dialects(Set<String> codes, ProblemReport problems) {
         ClasspathDialects.Found found = ClasspathDialects.find(codes, path -> {
             try {
                 return processingEnv.getFiler().getResource(StandardLocation.CLASS_PATH, "", path).openInputStream();
@@ -286,13 +322,13 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             }
         });
         for (String problem : found.problems()) {
-            messager.printMessage(Kind.WARNING, "PickleFlow: a dialect file cannot be read: " + problem);
+            problems.glue(JvmProblem.DIALECT_UNREADABLE, null, "a dialect file cannot be read: " + problem);
         }
         return found.dialects();
     }
 
     /** All {@code @Meta} tag types known to the compilation, with any constraints or policy they declare. */
-    private List<SpecificationWriter.Tag> tags(GlueReader.Glue glue, Messager messager) {
+    private List<SpecificationWriter.Tag> tags(GlueReader.Glue glue, ProblemReport problems) {
         TagConstraints constraints = new TagConstraints(processingEnv.getElementUtils());
         List<SpecificationWriter.Tag> tags = new ArrayList<>();
         for (GlueReader.TagDeclaration declaration : glue.tags()) {
@@ -302,7 +338,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                 pool = constraints.pool(declaration.element());
             } catch (IllegalArgumentException e) {
                 if (glue.localTags().contains(declaration.element())) {
-                    messager.printMessage(Kind.ERROR, "PickleFlow: " + e.getMessage(), declaration.element());
+                    problems.glue(JvmProblem.TAG_POOL_INVALID, declaration.element(), String.valueOf(e.getMessage()));
                 }
                 continue;
             }
@@ -456,14 +492,12 @@ public final class PickleFlowProcessor extends AbstractProcessor {
      *
      * @return whether the file has no error
      */
-    private static boolean check(String path, SyntaxTree tree, GherkinLanguage language, Messager messager) {
+    private static boolean check(FeatureFile file, SyntaxTree tree, GherkinLanguage language, ProblemReport problems,
+                                 GherkinVocabulary declared) {
         boolean clean = true;
         for (Diagnostic diagnostic : language.diagnostics(tree)) {
-            boolean error = diagnostic.severity() == Diagnostic.Severity.ERROR;
-            clean &= !error;
-            messager.printMessage(error ? Kind.ERROR : Kind.WARNING, "PickleFlow: " + path + ":"
-                    + tree.line(diagnostic.offset()) + ":" + tree.column(diagnostic.offset()) + ": "
-                    + diagnostic.message() + " [" + diagnostic.problem() + "]");
+            clean &= diagnostic.severity() != Diagnostic.Severity.ERROR;
+            problems.feature(file, tree, diagnostic, declared);
         }
         return clean;
     }
@@ -473,19 +507,16 @@ public final class PickleFlowProcessor extends AbstractProcessor {
      *
      * @return whether they have no error
      */
-    private static boolean checkTags(String path, List<Feature> features, GlueReader.Glue glue,
-                                     GherkinLanguage language, Messager messager) {
+    private static boolean checkTags(FeatureFile file, List<Feature> features, GlueReader.Glue glue,
+                                     GherkinLanguage language, ProblemReport problems) {
         MetaTagValidator validator = MetaTagValidator.of(glue.tags().stream()
                         .map(GlueReader.TagDeclaration::type)
                         .toList())
                 .valueSyntax(language.valueSyntax());
         boolean clean = true;
         for (MetaTagViolation violation : validator.validate(features)) {
-            boolean error = violation.kind() != MetaTagViolation.Kind.DEPRECATED;
-            clean &= !error;
-            messager.printMessage(error ? Kind.ERROR : Kind.WARNING, "PickleFlow: " + path + ":" + violation.line()
-                    + (violation.column() > 0 ? ":" + violation.column() : "") + ": @" + violation.tag() + ": "
-                    + violation.message() + " [" + violation.kind() + "]");
+            clean &= violation.kind() == MetaTagViolation.Kind.DEPRECATED;
+            problems.violation(file, violation);
         }
         return clean;
     }
@@ -513,12 +544,21 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         }
     }
 
-    private void writeVocabulary(GlueReader.Glue glue, List<FeatureFile> files) {
+    /**
+     * Writes the vocabulary, its own step and tag types naming where they are declared, relative to it: a class
+     * output that is no directory (or a compiler other than javac) leaves those places out.
+     */
+    private void writeVocabulary(GlueReader.Glue glue, List<FeatureFile> files, @Nullable Path classOutput) {
         GherkinDialects dialects = dialectsFor(files);
-        GherkinVocabulary base = buildVocabulary(glue, dialects, null);
+        SourcePositions positions = new SourcePositions(processingEnv);
+        Path directory = classOutput == null ? null : classOutput.resolve(VOCABULARY).getParent();
+        Function<Element, @Nullable SourceLocation> sources = element -> positions.source(element, directory);
+        GherkinVocabulary base = buildVocabulary(glue, dialects, null, sources);
         String fingerprint = VocabularyJson.sha256(VocabularyJson.write(Vocabularies.write(base)));
         GherkinVocabulary exported = buildVocabulary(glue, dialects,
-                new GherkinVocabulary.Origin("pickleflow-processor", Instant.now().toString(), fingerprint));
+                new GherkinVocabulary.Origin("pickleflow-processor", Instant.now().toString(), fingerprint), sources);
+        this.fingerprint = fingerprint;
+        this.vocabulary = exported;
         String json = VocabularyJson.write(Vocabularies.write(exported));
         try {
             FileObject resource = processingEnv.getFiler().createResource(StandardLocation.CLASS_OUTPUT, "",
@@ -551,14 +591,19 @@ public final class PickleFlowProcessor extends AbstractProcessor {
     }
 
     private static GherkinVocabulary buildVocabulary(GlueReader.Glue glue, GherkinDialects dialects,
-                                                     GherkinVocabulary.@Nullable Origin origin) {
+                                                     GherkinVocabulary.@Nullable Origin origin,
+                                                     Function<Element, @Nullable SourceLocation> sources) {
         Map<String, TagType> tagTypes = new LinkedHashMap<>();
         for (GlueReader.TagDeclaration declaration : glue.tags()) {
-            tagTypes.putIfAbsent(declaration.type().id(), declaration.type());
+            TagType type = declaration.type();
+            tagTypes.putIfAbsent(type.id(), type.source() != null ? type
+                    : type.withSource(sources.apply(declaration.element())));
         }
         Map<String, StepType> stepTypes = new LinkedHashMap<>();
         for (GlueStep step : glue.steps()) {
-            stepTypes.putIfAbsent(step.stepType().id(), step.stepType());
+            StepType type = step.stepType();
+            stepTypes.putIfAbsent(type.id(), type.source() != null ? type
+                    : type.withSource(sources.apply(step.method())));
         }
         GherkinVocabulary.Builder builder = GherkinVocabulary.builder()
                 .dialects(dialects)
@@ -575,9 +620,4 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         return builder.docStringTypes(docStringTypes).origin(origin).build();
     }
 
-    private static List<String> concat(List<String> first, List<String> second) {
-        List<String> all = new ArrayList<>(first);
-        all.addAll(second);
-        return all;
-    }
 }

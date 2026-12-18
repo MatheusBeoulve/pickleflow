@@ -149,7 +149,7 @@ class PickleFlowMcpServerTest {
 
         Map<String, @Nullable Object> toolsResp = sendRequest(req(3, "tools/list", Map.of()));
         List<Object> tools = list(obj(toolsResp.get("result")).get("tools"));
-        assertThat(tools).hasSize(13);
+        assertThat(tools).hasSize(14);
 
         Map<String, @Nullable Object> resourcesResp = sendRequest(req(4, "resources/list", Map.of()));
         List<Object> resources = list(obj(resourcesResp.get("result")).get("resources"));

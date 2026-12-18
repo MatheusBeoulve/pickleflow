@@ -17,8 +17,11 @@ The schemas are JSON Schema (draft 2020-12) and are the contract: a producer val
 
 * **Versions.** Each document says its `format`. A field added later is optional and keeps the version; readers ignore
   fields they do not know. Removing a field or changing what one means is a new version.
-* **Places in files** are URI references. A relative one, such as `features/paying%20online.feature`, is resolved
-  against the workspace root, and its reserved characters (such as spaces) are escaped.
+* **Places in files** are URI references, their reserved characters (such as spaces) escaped. A relative one is
+  resolved against the file that holds it, as in HTML or source maps: a vocabulary at `build/pickleflow/vocabulary.json`
+  naming `../../src/pay_steps.py` means `src/pay_steps.py`. So a file stays right wherever it is copied with what it
+  names, and carries no machine's absolute paths. What a tool answers without a file (the CLI's and the MCP server's
+  replies) is relative to the workspace root, such as `features/paying%20online.feature`.
 * **Lines and columns** count from 1. Columns count UTF-16 code units, as JSON strings, the Language Server Protocol and
   SARIF do. A region runs from its start up to, not including, its end; an empty region marks a position.
 * **Opaque text stays opaque.** Ids (`glue.pay_steps.anyway`), symbols (`PaySteps.pay`) and messages are shown,
@@ -79,3 +82,18 @@ so a tool can tell when they are stale:
 
 The CLI's `validate --format json` and the MCP server's `pickleflow_validate_feature` give their diagnostics in this
 shape.
+
+### Producer reports
+
+A producer writes what it found wrong as such a file, `diagnostics.json`, beside its vocabulary, every time it runs,
+so that a clean run replaces the problems of the one before. Its places are relative to the report, as its vocabulary's
+are to the vocabulary. The PickleFlow annotation processor writes `META-INF/pickleflow/diagnostics.json` in the class
+output: `jvm/...` codes for the glue (at the Java source that declares it) and for binding features to it, and
+`gherkin/...` codes for what Gherkin defines, wherever it is found.
+
+The CLI reads the reports `pickleflow.json` lists under `diagnostics` (paths or globs), or else every
+`.pickleflow/diagnostics.json` and `META-INF/pickleflow/diagnostics.json` in the workspace, and serves them through the
+MCP tool `pickleflow_producer_diagnostics`, their places relative to the workspace root. A report is `CURRENT` when its
+`fingerprint` is a loaded vocabulary's, `STALE` when it is none's (the glue changed since: run the producer again) and
+`UNKNOWN` without one. The CLI shows a producer's codes and messages as they are, never parsing them, so a producer in
+any language reports its own problems without the CLI knowing that language.

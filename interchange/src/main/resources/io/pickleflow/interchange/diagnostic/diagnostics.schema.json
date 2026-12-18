@@ -104,7 +104,7 @@
       "additionalProperties": false,
       "properties": {
         "uri": {
-          "description": "A URI reference; a relative one is resolved against the workspace root. Left out for a text that is no file.",
+          "description": "A URI reference; a relative one is resolved against the file holding it, or the workspace root in a reply that is no file. Left out for a text that is no file.",
           "type": "string",
           "format": "uri-reference",
           "minLength": 1

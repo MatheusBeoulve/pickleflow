@@ -3,6 +3,7 @@ package io.pickleflow.processor;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.platform.api.FeatureLocation;
 import io.pickleflow.processor.api.FeatureSource;
+import io.pickleflow.runtime.binding.JvmProblem;
 import org.jspecify.annotations.Nullable;
 
 import javax.annotation.processing.Filer;
@@ -42,8 +43,9 @@ final class FeatureFiles {
      * @param uri      where it was read, as its nodes' {@code uri}
      * @param text     its text, or {@code null} when a {@link FeatureSource} read it, giving only its features
      * @param features its features, when a {@link FeatureSource} read it
+     * @param file     the file it was read from, for tools to open; {@code null} when a {@link FeatureSource} read it
      */
-    record FeatureFile(String path, URI uri, @Nullable String text, List<Feature> features) {}
+    record FeatureFile(String path, URI uri, @Nullable String text, List<Feature> features, @Nullable Path file) {}
 
     /**
      * The feature files found, and where they are, for the runtime to read them again when a run starts.
@@ -55,10 +57,17 @@ final class FeatureFiles {
 
     private final Filer filer;
     private final Messager messager;
+    private final @Nullable ProblemReport problems;
 
+    /** Finds feature files, telling what is wrong to the compiler only: for asking where the class output is. */
     FeatureFiles(Filer filer, Messager messager) {
+        this(filer, messager, null);
+    }
+
+    FeatureFiles(Filer filer, Messager messager, @Nullable ProblemReport problems) {
         this.filer = filer;
         this.messager = messager;
+        this.problems = problems;
     }
 
     /**
@@ -173,7 +182,7 @@ final class FeatureFiles {
             String path = pathPrefix + root.relativize(file).toString().replace(file.getFileSystem().getSeparator(), "/");
             URI uri = uriScheme != null ? URI.create(uriScheme + encodePath(path)) : file.toUri();
             try {
-                read.add(new FeatureFile(path, uri, Files.readString(file, StandardCharsets.UTF_8), List.of()));
+                read.add(new FeatureFile(path, uri, Files.readString(file, StandardCharsets.UTF_8), List.of(), file));
             } catch (IOException e) {
                 throw new UncheckedIOException("cannot read " + file, e);
             }
@@ -193,7 +202,8 @@ final class FeatureFiles {
                     return;
                 }
                 String path = trimSlashes(uri.getSchemeSpecificPart());
-                FeatureFile file = new FeatureFile(path.isEmpty() ? "features" : path, uri, null, List.copyOf(features));
+                FeatureFile file = new FeatureFile(path.isEmpty() ? "features" : path, uri, null, List.copyOf(features),
+                        null);
                 found.add(file);
                 locations.add(new FeatureLocation.Read(file.path(), uri, file.features()));
                 return;
@@ -235,7 +245,12 @@ final class FeatureFiles {
     }
 
     private void error(String message) {
-        messager.printMessage(Diagnostic.Kind.ERROR, "PickleFlow: " + message + " (-A" + OPTION + ")");
+        String told = message + " (-A" + OPTION + ")";
+        if (problems != null) {
+            problems.glue(JvmProblem.FEATURES_NOT_FOUND, null, told);
+        } else {
+            messager.printMessage(Diagnostic.Kind.ERROR, "PickleFlow: " + told);
+        }
     }
 
     private static String trimSlashes(String path) {

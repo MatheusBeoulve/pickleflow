@@ -132,6 +132,33 @@ class NeutralProducerFixtureTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void aProducersReportIsServedInItsOwnCodesWithWorkspacePlacesAndFreshness() throws IOException {
+        Path collector = index.snapshot().reports().stream().map(report -> report.file())
+                .filter(file -> file.endsWith("collector.json")).findFirst().orElseThrow();
+        assertThat(errors(schema(DiagnosticReports.class, DiagnosticReports.SCHEMA),
+                JSON.readValue(Files.readString(collector), Map.class))).isEmpty();
+
+        Map<String, Object> result = McpTools.call(index, McpTools.TOOL_PRODUCER_DIAGNOSTICS, Map.of());
+        List<Map<String, Object>> reports = (List<Map<String, Object>>) result.get("reports");
+
+        assertThat(reports).extracting(report -> report.get("freshness")).containsExactly("CURRENT", "STALE");
+        List<Map<String, Object>> diagnostics = (List<Map<String, Object>>) reports.get(0).get("diagnostics");
+        assertThat(diagnostics).extracting(diagnostic -> diagnostic.get("code"))
+                .containsExactly("py/STEP_PARAMETER_UNANNOTATED", "gherkin/STEP_UNIMPLEMENTED");
+        // relative to the report in it, relative to the workspace root in the reply
+        assertThat((Map<String, Object>) diagnostics.get(0).get("location")).containsEntry("uri", "glue/pay_steps.py");
+        assertThat((Map<String, Object>) diagnostics.get(0).get("arguments"))
+                .containsEntry("accepted", List.of("int", "str"));
+
+        Map<String, @Nullable Object> filter = Map.of("owner", "py", "path", "glue/pay_steps.py");
+        List<Map<String, Object>> filtered = (List<Map<String, Object>>) McpTools.call(index,
+                McpTools.TOOL_PRODUCER_DIAGNOSTICS, filter).get("reports");
+        assertThat((List<?>) filtered.get(0).get("diagnostics")).hasSize(1);
+        assertThat((List<?>) filtered.get(1).get("diagnostics")).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void aTextGivenInlineHasRegionsButNoUri() throws IOException {
         Map<String, @Nullable Object> arguments = Map.of("content",
                 "Feature: F\n  @web\n  Scenario: S\n    Then the cart is checked\n");

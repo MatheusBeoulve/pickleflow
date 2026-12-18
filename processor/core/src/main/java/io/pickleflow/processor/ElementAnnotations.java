@@ -3,6 +3,7 @@ package io.pickleflow.processor;
 import io.pickleflow.gherkin.model.annotation.AnnotationModel;
 import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.processor.GlueReader.Reach;
+import io.pickleflow.runtime.binding.JvmProblem;
 import org.jspecify.annotations.Nullable;
 
 import javax.lang.model.element.AnnotationMirror;
@@ -37,11 +38,11 @@ import java.util.Map;
  */
 final class ElementAnnotations implements AnnotationModel<TypeElement, AnnotationMirror> {
 
-    /** Diagnostic callback for reporting errors tied to an element. */
+    /** Diagnostic callback for reporting errors tied to an element, with their code. */
     @FunctionalInterface
     interface Diagnostics {
 
-        void report(Element element, String message);
+        void report(JvmProblem problem, Element element, String message);
     }
 
     private final Elements elements;
@@ -162,13 +163,14 @@ final class ElementAnnotations implements AnnotationModel<TypeElement, Annotatio
     /** Glue the generated code can call: not private, and for an instance method a class a framework constructs. */
     static boolean callable(TypeElement owner, ExecutableElement method, String what, Diagnostics diagnostics) {
         if (method.getModifiers().contains(Modifier.PRIVATE)) {
-            diagnostics.report(method, "a " + what + " method cannot be private");
+            diagnostics.report(JvmProblem.GLUE_METHOD_NOT_CALLABLE, method, "a " + what + " method cannot be private");
             return false;
         }
         for (Element enclosing = owner; enclosing instanceof TypeElement type;
              enclosing = enclosing.getEnclosingElement()) {
             if (type.getModifiers().contains(Modifier.PRIVATE)) {
-                diagnostics.report(method, "its class " + type.getSimpleName() + " cannot be private");
+                diagnostics.report(JvmProblem.GLUE_METHOD_NOT_CALLABLE, method,
+                        "its class " + type.getSimpleName() + " cannot be private");
                 return false;
             }
         }
@@ -176,7 +178,8 @@ final class ElementAnnotations implements AnnotationModel<TypeElement, Annotatio
             boolean inner = owner.getNestingKind() != NestingKind.TOP_LEVEL
                     && !owner.getModifiers().contains(Modifier.STATIC);
             if (owner.getKind() != ElementKind.CLASS || owner.getModifiers().contains(Modifier.ABSTRACT) || inner) {
-                diagnostics.report(method, "an instance " + what + " method must be in a concrete top-level or "
+                diagnostics.report(JvmProblem.GLUE_METHOD_NOT_CALLABLE, method,
+                        "an instance " + what + " method must be in a concrete top-level or "
                         + "static nested class");
                 return false;
             }

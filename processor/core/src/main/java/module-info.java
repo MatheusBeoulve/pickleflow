@@ -10,6 +10,7 @@ import javax.annotation.processing.Processor;
  */
 module io.pickleflow.processor {
     requires java.compiler;
+    requires static jdk.compiler;
     requires io.pickleflow.processor.api;
     requires io.pickleflow.glue.annotation.api;
     requires io.pickleflow.gherkin;

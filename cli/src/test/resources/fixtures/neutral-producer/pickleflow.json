@@ -1,4 +1,11 @@
 {
-  "features": ["features"],
-  "vocabularies": ["vocabulary/glue.json"]
+  "features": [
+    "features"
+  ],
+  "vocabularies": [
+    "vocabulary/glue.json"
+  ],
+  "diagnostics": [
+    "reports/*.json"
+  ]
 }

@@ -1,13 +1,16 @@
 package io.pickleflow.interchange.diagnostic;
 
+import org.jspecify.annotations.Nullable;
+
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 /**
- * Writes diagnostics as plain data ({@link Map}s, {@link List}s, text and numbers), the shape
- * {@code diagnostics.schema.json} publishes, for any JSON library to print.
+ * Writes and reads diagnostics as plain data ({@link Map}s, {@link List}s, text and numbers), the shape
+ * {@code diagnostics.schema.json} publishes, for any JSON library to print and parse.
  *
  * @since 0.1.0
  */
@@ -20,6 +23,123 @@ public final class DiagnosticReports {
     public static final String SCHEMA = "/io/pickleflow/interchange/diagnostic/diagnostics.schema.json";
 
     private DiagnosticReports() {}
+
+    /**
+     * What reading a report gave: the report, and what in it could not be read.
+     *
+     * @param report   the report, holding the diagnostics that could be read
+     * @param problems what could not be read, each naming where in the report; empty when all was read
+     */
+    public record Reading(DiagnosticReport report, List<String> problems) {
+
+        /**
+         * Copies the problems.
+         */
+        public Reading {
+            Objects.requireNonNull(report, "report");
+            problems = List.copyOf(problems);
+        }
+    }
+
+    /**
+     * Reads a report as a tool does: fields it does not know are ignored, as a later version of the same
+     * {@value #FORMAT} format may add them, and a diagnostic that cannot be read is left out and told of, so that one
+     * bad entry does not hide the others.
+     *
+     * @param data the report as plain data, as a JSON library parses it
+     * @return the report read, and what could not be
+     * @throws IllegalArgumentException if it is no report of format {@value #FORMAT}
+     */
+    public static Reading read(@Nullable Object data) {
+        if (!(data instanceof Map<?, ?> report)) {
+            throw new IllegalArgumentException("a report is an object");
+        }
+        if (!(report.get("format") instanceof Number format) || format.intValue() != FORMAT
+                || format.doubleValue() != FORMAT) {
+            throw new IllegalArgumentException("not a report of format " + FORMAT + ": " + report.get("format"));
+        }
+        String producer = text(report.get("producer"), "producer");
+        String fingerprint = report.get("fingerprint") instanceof String text ? text : "";
+        List<DiagnosticReport.Diagnostic> diagnostics = new ArrayList<>();
+        List<String> problems = new ArrayList<>();
+        if (!(report.get("diagnostics") instanceof List<?> entries)) {
+            throw new IllegalArgumentException("a report has its diagnostics, as an array");
+        }
+        for (int i = 0; i < entries.size(); i++) {
+            try {
+                diagnostics.add(diagnostic(entries.get(i)));
+            } catch (IllegalArgumentException | NullPointerException | ClassCastException e) {
+                problems.add("diagnostics[" + i + "]: " + e.getMessage());
+            }
+        }
+        return new Reading(new DiagnosticReport(producer, fingerprint, diagnostics), problems);
+    }
+
+    private static DiagnosticReport.Diagnostic diagnostic(@Nullable Object data) {
+        Map<?, ?> entry = object(data, "a diagnostic");
+        Map<String, String> texts = new LinkedHashMap<>();
+        Map<String, List<String>> lists = new LinkedHashMap<>();
+        if (entry.get("arguments") != null) {
+            for (Map.Entry<?, ?> argument : object(entry.get("arguments"), "arguments").entrySet()) {
+                String name = text(argument.getKey(), "an argument's name");
+                if (argument.getValue() instanceof List<?> items) {
+                    List<String> list = new ArrayList<>(items.size());
+                    for (Object item : items) {
+                        list.add(text(item, "argument '" + name + "'"));
+                    }
+                    lists.put(name, list);
+                } else {
+                    texts.put(name, text(argument.getValue(), "argument '" + name + "'"));
+                }
+            }
+        }
+        List<DiagnosticReport.Related> related = new ArrayList<>();
+        if (entry.get("related") instanceof List<?> places) {
+            for (Object place : places) {
+                Map<?, ?> item = object(place, "a related place");
+                related.add(new DiagnosticReport.Related(location(item.get("location")),
+                        item.get("message") instanceof String message ? message : ""));
+            }
+        }
+        String severity = text(entry.get("severity"), "severity");
+        return new DiagnosticReport.Diagnostic(text(entry.get("code"), "code"),
+                DiagnosticReport.Severity.valueOf(severity), text(entry.get("message"), "message"),
+                entry.get("location") == null ? null : location(entry.get("location")), texts, related, lists);
+    }
+
+    private static DiagnosticReport.Location location(@Nullable Object data) {
+        Map<?, ?> location = object(data, "a location");
+        DiagnosticReport.Region region = null;
+        if (location.get("region") != null) {
+            Map<?, ?> at = object(location.get("region"), "a region");
+            region = new DiagnosticReport.Region(number(at.get("startLine"), "startLine"),
+                    number(at.get("startColumn"), "startColumn"), number(at.get("endLine"), "endLine"),
+                    number(at.get("endColumn"), "endColumn"));
+        }
+        return new DiagnosticReport.Location(location.get("uri") == null ? null : text(location.get("uri"), "uri"),
+                region);
+    }
+
+    private static Map<?, ?> object(@Nullable Object data, String what) {
+        if (data instanceof Map<?, ?> map) {
+            return map;
+        }
+        throw new IllegalArgumentException(what + " is an object");
+    }
+
+    private static String text(@Nullable Object data, String what) {
+        if (data instanceof String text) {
+            return text;
+        }
+        throw new IllegalArgumentException(what + " is a text");
+    }
+
+    private static int number(@Nullable Object data, String what) {
+        if (data instanceof Number number && number.doubleValue() == number.intValue()) {
+            return number.intValue();
+        }
+        throw new IllegalArgumentException(what + " is a whole number");
+    }
 
     /**
      * @param report a report

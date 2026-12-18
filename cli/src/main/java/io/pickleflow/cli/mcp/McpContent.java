@@ -155,7 +155,9 @@ final class McpContent {
                             `.feature` files and summarize errors, warnings, and undefined steps.
                             3. Call `pickleflow_find_unused_steps` to identify step definitions that are no longer \
                             referenced by any feature.
-                            4. Summarize findings grouped by severity with concrete remediation steps.
+                            4. Call `pickleflow_producer_diagnostics` for what the build found wrong in the glue; \
+                            say when a report is stale and needs a rebuild.
+                            5. Summarize findings grouped by severity with concrete remediation steps.
                             """;
                     return McpSchema.GetPromptResult.builder(List.of(
                                     McpSchema.PromptMessage.builder(

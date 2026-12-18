@@ -22,6 +22,7 @@ dependencies {
     testImplementation(project(":pickleflow-gherkin-dialect-es"))
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))
     testImplementation(libs.jakarta.json.api)
+    testImplementation(libs.json.schema.validator)
     testRuntimeOnly(libs.parsson)
 }
 

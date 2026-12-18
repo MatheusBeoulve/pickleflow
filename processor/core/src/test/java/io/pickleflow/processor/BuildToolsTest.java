@@ -161,7 +161,7 @@ class BuildToolsTest {
 
         var result = compilation.run(Map.of(), new ArrayList<>());
         assertThat(result.status()).isEqualTo(Status.FAILED);
-        assertThat(result.failure()).hasStackTraceContaining("@Owner").hasStackTraceContaining("[MISSING]");
+        assertThat(result.failure()).hasStackTraceContaining("@Owner").hasStackTraceContaining("[gherkin/META_TAG_MISSING]");
     }
 
     @Test

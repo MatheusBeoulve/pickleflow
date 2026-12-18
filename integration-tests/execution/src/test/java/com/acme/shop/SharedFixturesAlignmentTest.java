@@ -68,7 +68,7 @@ class SharedFixturesAlignmentTest {
     private static final GherkinDialects DIALECTS = ClasspathDialects.find(Set.of("es", "pt"),
             SharedFixturesAlignmentTest.class.getClassLoader()).dialects();
 
-    private static final Pattern CODE_SUFFIX = Pattern.compile("\\[([A-Z0-9_]+)]\\s*$");
+    private static final Pattern CODE_SUFFIX = Pattern.compile("\\[(?:[a-z0-9.-]+/)?([A-Z0-9_]+)]\\s*$");
 
     private static final List<String> DEMO_GLUE_FILES = List.of(
             "Arrange.java",

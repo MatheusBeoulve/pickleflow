@@ -719,6 +719,11 @@ abstract class VerifyNoInternalThirdPartyApisTask : DefaultTask() {
             if (packageName.isEmpty()) {
                 return null
             }
+            // javac's tree API (jdk.compiler, @jdk.Exported) is supported, not internal: it is how an annotation
+            // processor learns where an element is declared
+            if (packageName == "com.sun.source" || packageName.startsWith("com.sun.source.")) {
+                return null
+            }
             if (packageName == "sun" ||
                 packageName.startsWith("sun.") ||
                 packageName == "com.sun" ||

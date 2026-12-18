@@ -84,13 +84,12 @@ public final class TreeBuilder {
      *
      * @param features its features, each a {@link Descriptor.Kind#FEATURE FEATURE} container; none when it has errors
      * @param glue     the glue classes its steps and arounds run on
-     * @param errors   why it cannot run at all, located in it
-     * @param warnings what does not stop it from running, such as a step only narrowed definitions match
-     * @param failing  why some of its scenarios cannot run, located in it: those scenarios are in {@code features},
-     *                 failing with why when they run, and the file's other scenarios run
+     * @param problems what is wrong in it, located in it: why it cannot run at all ({@link BuildProblem.Kind#ERROR}),
+     *                 why some of its scenarios cannot ({@link BuildProblem.Kind#FAILING}: those scenarios are in
+     *                 {@code features}, failing with why when they run, and the others run) and what does not stop
+     *                 it from running ({@link BuildProblem.Kind#WARNING})
      */
-    public record Built(List<Container> features, Set<Class<?>> glue, List<String> errors, List<String> warnings,
-                        List<String> failing) {
+    public record Built(List<Container> features, Set<Class<?>> glue, List<BuildProblem> problems) {
 
         /**
          * @throws NullPointerException if a component or element is {@code null}
@@ -98,9 +97,32 @@ public final class TreeBuilder {
         public Built {
             features = List.copyOf(features);
             glue = Set.copyOf(glue);
-            errors = List.copyOf(errors);
-            warnings = List.copyOf(warnings);
-            failing = List.copyOf(failing);
+            problems = List.copyOf(problems);
+        }
+
+        /**
+         * @return why it cannot run at all, as lines of text
+         */
+        public List<String> errors() {
+            return texts(BuildProblem.Kind.ERROR);
+        }
+
+        /**
+         * @return why some of its scenarios cannot run, as lines of text
+         */
+        public List<String> failing() {
+            return texts(BuildProblem.Kind.FAILING);
+        }
+
+        /**
+         * @return what does not stop it from running, as lines of text
+         */
+        public List<String> warnings() {
+            return texts(BuildProblem.Kind.WARNING);
+        }
+
+        private List<String> texts(BuildProblem.Kind kind) {
+            return problems.stream().filter(problem -> problem.kind() == kind).map(BuildProblem::text).toList();
         }
     }
 
@@ -188,18 +210,18 @@ public final class TreeBuilder {
      * @return its tree, or why it cannot run
      */
     public synchronized Built build(String path, URI uri, List<Feature> features, boolean checked,
-                                    Map<Integer, List<String>> tagProblems) {
+                                    Map<Integer, List<BuildProblem>> tagProblems) {
         FileBuild file = new FileBuild(path, uri, FeaturePaths.packageOf(path), checked, tagProblems);
         List<Container> built = new ArrayList<>();
         for (Feature feature : features) {
             built.add(file.feature(feature));
         }
-        List<String> errors = new ArrayList<>(file.errors);
-        errors.addAll(file.glueErrors);
-        if (!errors.isEmpty()) {
-            return new Built(List.of(), Set.of(), errors, file.warnings, file.failing);
-        }
-        return new Built(built, file.glue, List.of(), file.warnings, file.failing);
+        List<BuildProblem> problems = new ArrayList<>(file.errors);
+        problems.addAll(file.glueErrors);
+        boolean runs = problems.isEmpty();
+        problems.addAll(file.failing);
+        problems.addAll(file.warnings);
+        return runs ? new Built(built, file.glue, problems) : new Built(List.of(), Set.of(), problems);
     }
 
     /** The step matcher of the features of {@code featurePackage}: the definitions and parameter types reaching it. */
@@ -316,19 +338,20 @@ public final class TreeBuilder {
         private final String featurePackage;
         private final boolean checked;
         private final Set<Class<?>> glue = new LinkedHashSet<>();
-        private final List<String> errors = new ArrayList<>();
+        private final List<BuildProblem> errors = new ArrayList<>();
         /** What is wrong with the glue itself, such as a {@code @Where} that cannot be read: every scenario misses it. */
-        private final List<String> glueErrors = new ArrayList<>();
-        private final List<String> failing = new ArrayList<>();
-        private final Map<Integer, List<String>> tagProblems;
-        private final BindingResolver bindings = new BindingResolver(glueErrors::add);
-        private final List<String> warnings = new ArrayList<>();
+        private final List<BuildProblem> glueErrors = new ArrayList<>();
+        private final List<BuildProblem> failing = new ArrayList<>();
+        private final Map<Integer, List<BuildProblem>> tagProblems;
+        private final BindingResolver bindings = new BindingResolver(message -> glueErrors.add(
+                BuildProblem.of(BuildProblem.Kind.ERROR, JvmProblem.WHERE_INVALID, "", 0, message)));
+        private final List<BuildProblem> warnings = new ArrayList<>();
         private final Map<String, Integer> idCounts = new HashMap<>();
         private @Nullable Feature feature;
         private @Nullable Rule rule;
 
         FileBuild(String path, URI uri, String featurePackage, boolean checked,
-                  Map<Integer, List<String>> tagProblems) {
+                  Map<Integer, List<BuildProblem>> tagProblems) {
             this.path = path;
             this.uri = uri;
             this.featurePackage = featurePackage;
@@ -392,16 +415,17 @@ public final class TreeBuilder {
                                    @Nullable Background ruleBackground) {
             int errorsBefore = errors.size();
             Container built = scenarioNode(scenario, enclosingTags, featureBackground, ruleBackground);
-            List<String> problems = new ArrayList<>(tagProblems(scenario));
-            List<String> raised = errors.subList(errorsBefore, errors.size());
+            List<BuildProblem> problems = new ArrayList<>(tagProblems(scenario));
+            List<BuildProblem> raised = errors.subList(errorsBefore, errors.size());
             problems.addAll(raised);
             raised.clear();
             if (problems.isEmpty()) {
                 return built;
             }
             // what is wrong in one scenario fails it alone: the file's other scenarios still run
-            failing.addAll(problems);
-            String message = path + " cannot run: " + String.join("; ", problems);
+            problems.forEach(problem -> failing.add(problem.withKind(BuildProblem.Kind.FAILING)));
+            String message = path + " cannot run: "
+                    + String.join("; ", problems.stream().map(BuildProblem::text).toList());
             Middleware fails = execution -> {
                 throw new AssertionError(message);
             };
@@ -410,7 +434,7 @@ public final class TreeBuilder {
         }
 
         /** The tag problems reported on the lines of {@code scenario}: its keyword, its tags and its Examples'. */
-        private List<String> tagProblems(Scenario scenario) {
+        private List<BuildProblem> tagProblems(Scenario scenario) {
             if (tagProblems.isEmpty()) {
                 return List.of();
             }
@@ -422,7 +446,7 @@ public final class TreeBuilder {
                 lines.add(origin.outline().line());
                 lines.add(origin.examples().line());
             }
-            List<String> problems = new ArrayList<>();
+            List<BuildProblem> problems = new ArrayList<>();
             for (int line : lines) {
                 problems.addAll(tagProblems.getOrDefault(line, List.of()));
             }
@@ -456,7 +480,7 @@ public final class TreeBuilder {
         }
 
         /** The constraints a node's own tags give it, in their order. */
-        private List<Constraint> constraints(List<Tag> ownTags, String where) {
+        private List<Constraint> constraints(List<Tag> ownTags, int line) {
             List<Constraint> constraints = new ArrayList<>();
             for (Tag tag : ownTags) {
                 TagDefinition definition = definition(tag);
@@ -475,7 +499,8 @@ public final class TreeBuilder {
                         constraints.add(permit);
                     }
                 } catch (IllegalArgumentException e) {
-                    errors.add(where + ": " + e.getMessage());
+                    errors.add(BuildProblem.of(BuildProblem.Kind.ERROR, JvmProblem.TAG_CONSTRAINT_INVALID, path,
+                            line, String.valueOf(e.getMessage())));
                 }
             }
             return constraints;
@@ -519,8 +544,8 @@ public final class TreeBuilder {
                         middleware = Objects.requireNonNull(policy.factory().apply(tag),
                                 "the policy of @" + definition.type().name());
                     } catch (RuntimeException e) {
-                        errors.add(path + ":" + (tag.line() > 0 ? tag.line() : scenario.line()) + ": "
-                                + e.getMessage());
+                        errors.add(BuildProblem.of(BuildProblem.Kind.ERROR, JvmProblem.TAG_POLICY_FAILED, path,
+                                tag.line() > 0 ? tag.line() : scenario.line(), String.valueOf(e.getMessage())));
                         continue;
                     }
                 }
@@ -543,7 +568,7 @@ public final class TreeBuilder {
                                     List<Tag> configurerTags, List<Middleware> policies,
                                     OnChildFailure onChildFailure,
                                     List<Node> children) {
-            List<Constraint> constraints = constraints(ownTags, path + ":" + line);
+            List<Constraint> constraints = constraints(ownTags, line);
             List<Middleware> wrapping = new ArrayList<>();
             if (target != null && !configurerTags.isEmpty()) {
                 wrapping.addAll(configurers(configurerTags, target));
@@ -650,7 +675,7 @@ public final class TreeBuilder {
             StepMatcher.Match match = match(step, keyword, target);
             Action action;
             if (match == null) {
-                String message = unmatched(step, target);
+                String message = unmatched(step, target, "").message();
                 action = lifetime -> {
                     throw new PendingException(message);
                 };
@@ -692,11 +717,17 @@ public final class TreeBuilder {
                 if (checked) {
                     return null;
                 }
-                if (!matcher.match(null, step.text(), 0).isEmpty()) {
-                    warnings.add(path + ":" + step.line() + ": step '" + step.text() + "' matches only step "
-                            + "definitions whose @Where or tags leave out its scenario; it runs as pending");
+                List<StepMatcher.Match> filteredOut = matcher.resolve(keyword, step.text(), 0, false,
+                        stepType -> true).matches();
+                if (!filteredOut.isEmpty()) {
+                    Map<String, List<String>> lists = Map.of(
+                            "definitions", filteredOut.stream().map(candidate -> candidate.stepType().id()).toList(),
+                            "filters", filteredOut.stream().map(candidate -> candidate.stepType().where()).toList());
+                    warnings.add(BuildProblem.of(BuildProblem.Kind.WARNING, Problem.STEP_FILTERED_OUT, path,
+                            step.line(), Problem.STEP_FILTERED_OUT.message(Map.of("text", step.text()), lists)
+                                    + "; it runs as pending", Map.of("text", step.text()), lists));
                 } else {
-                    warnings.add(path + ":" + step.line() + ": " + unmatched(step, target) + "; it runs as pending");
+                    warnings.add(unmatched(step, target, "; it runs as pending"));
                 }
                 return null;
             }
@@ -712,16 +743,22 @@ public final class TreeBuilder {
                                 && found != StepType.Argument.NONE))
                         .toList();
                 if (taking.size() != 1) {
-                    errors.add(path + ":" + step.line() + ": step '" + step.text()
-                            + "' matches more than one step definition: " + String.join(", ", matches.stream()
-                            .map(candidate -> candidate.stepType().pattern()).toList()));
+                    List<String> patterns = matches.stream().map(candidate -> candidate.stepType().pattern()).toList();
+                    errors.add(BuildProblem.of(BuildProblem.Kind.ERROR, Problem.STEP_AMBIGUOUS, path, step.line(),
+                            "step '" + step.text() + "' matches more than one step definition: "
+                                    + String.join(", ", patterns),
+                            Map.of("text", step.text()),
+                            Map.of("definitions", matches.stream().map(candidate -> candidate.stepType().id())
+                                    .toList(), "patterns", patterns)));
                     return null;
                 }
                 match = taking.get(0);
             }
             if (resolution.otherKeyword() && keyword != null && !checked) {
-                warnings.add(path + ":" + step.line() + ": " + Problem.STEP_KEYWORD_MISMATCH.message(
-                        StepProblems.keywordMismatch(step.text(), match.stepType(), keyword)) + "; it runs with it");
+                Map<String, String> arguments = StepProblems.keywordMismatch(step.text(), match.stepType(), keyword);
+                warnings.add(BuildProblem.of(BuildProblem.Kind.WARNING, Problem.STEP_KEYWORD_MISMATCH, path,
+                        step.line(), Problem.STEP_KEYWORD_MISMATCH.message(arguments) + "; it runs with it",
+                        arguments, Map.of()));
             }
             return match;
         }
@@ -732,21 +769,30 @@ public final class TreeBuilder {
         }
 
         /**
-         * Why {@code step} matches no definition, worded as editors word it: the values that the parameter types of a
-         * definition it nearly matches reject, or that none matches.
+         * Why {@code step} matches no definition, worded and coded as editors word and code it: the first value that
+         * the parameter types of a definition it nearly matches reject (naming all of them), or that none matches.
          */
-        private String unmatched(StepNode step, QueryTarget target) {
+        private BuildProblem unmatched(StepNode step, QueryTarget target, String then) {
             List<StepMatcher.NearMiss> nearMisses =
                     matcher(featurePackage).nearMisses(step.text(), 0, applies(target));
             if (nearMisses.isEmpty()) {
-                return Problem.STEP_UNIMPLEMENTED.message(Map.of("text", step.text()));
+                Map<String, String> arguments = Map.of("text", step.text());
+                return BuildProblem.of(BuildProblem.Kind.WARNING, Problem.STEP_UNIMPLEMENTED, path, step.line(),
+                        Problem.STEP_UNIMPLEMENTED.message(arguments) + then, arguments, Map.of());
             }
             List<String> rejected = new ArrayList<>();
+            StepProblems.Arguments first = null;
             for (StepMatcher.Rejected value : nearMisses.get(0).rejected()) {
-                rejected.add(StepProblems.invalidValue(step.text(), nearMisses.get(0).stepType(), value)
-                        .message(Problem.STEP_ARGUMENT_INVALID));
+                StepProblems.Arguments arguments = StepProblems.invalidValue(step.text(),
+                        nearMisses.get(0).stepType(), value);
+                rejected.add(arguments.message(Problem.STEP_ARGUMENT_INVALID));
+                if (first == null) {
+                    first = arguments;
+                }
             }
-            return String.join("; ", rejected);
+            Objects.requireNonNull(first, "a near miss rejects a value");
+            return BuildProblem.of(BuildProblem.Kind.WARNING, Problem.STEP_ARGUMENT_INVALID, path, step.line(),
+                    String.join("; ", rejected) + then, first.texts(), first.lists());
         }
 
         /** The table or DocString {@code step} passes {@code definition}, or {@code null} when incompatible. */
@@ -763,16 +809,26 @@ public final class TreeBuilder {
                 String contentType = docString.contentType() == null ? ""
                         : docString.contentType().strip().toLowerCase(Locale.ROOT);
                 if (types != null && !types.contains(contentType)) {
-                    errors.add(path + ":" + step.line() + ": step '" + step.text() + "' gives a DocString "
-                            + "of type '" + Objects.requireNonNullElse(docString.contentType(), "") + "', which no "
-                            + "@DocStringType of its definition converts");
+                    errors.add(BuildProblem.of(BuildProblem.Kind.ERROR, JvmProblem.DOCSTRING_TYPE_UNCONVERTED, path,
+                            step.line(), "step '" + step.text() + "' gives a DocString of type '"
+                                    + Objects.requireNonNullElse(docString.contentType(), "") + "', which no "
+                                    + "@DocStringType of its definition converts"));
                     return null;
                 }
                 return docString;
             }
-            errors.add(path + ":" + step.line() + ": step '" + step.text() + "' needs "
-                    + (argument == StepType.Argument.DATA_TABLE ? "a table"
-                    : argument == StepType.Argument.DOC_STRING ? "a DocString" : "a table or a DocString"));
+            String expected = switch (argument) {
+                case DATA_TABLE -> "table";
+                case DOC_STRING -> "docString";
+                case NONE -> "none";
+                case ANY -> "any";
+            };
+            errors.add(BuildProblem.of(BuildProblem.Kind.ERROR, Problem.STEP_ARGUMENT_MISMATCH, path, step.line(),
+                    "step '" + step.text() + "' needs " + (argument == StepType.Argument.DATA_TABLE ? "a table"
+                            : argument == StepType.Argument.DOC_STRING ? "a DocString" : "a table or a DocString"),
+                    Map.of("pattern", definition.type().pattern(), "expected", expected,
+                            "found", table != null ? "table" : docString != null ? "docString" : "none"),
+                    Map.of()));
             return null;
         }
 

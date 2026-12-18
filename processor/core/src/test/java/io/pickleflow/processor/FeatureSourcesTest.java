@@ -125,9 +125,9 @@ class FeatureSourcesTest {
         assertThat(compilation.success()).isFalse();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).satisfiesExactly(
                 first -> assertThat(first).startsWith("PickleFlow: features/tags:3:")
-                        .contains("@Smoke", "speed", "[UNKNOWN_ATTRIBUTE]"),
+                        .contains("@Smoke", "speed", "[gherkin/META_TAG_UNKNOWN_ATTRIBUTE]"),
                 second -> assertThat(second).startsWith("PickleFlow: features/tags:7:")
-                        .contains("@Smoke", "[INVALID]"));
+                        .contains("@Smoke", "[gherkin/META_TAG_INVALID]"));
         assertThat(compilation.generated()).noneMatch(name -> name.startsWith(SpecificationWriter.PACKAGE + "."));
     }
 
@@ -202,7 +202,7 @@ class FeatureSourcesTest {
         assertThat(compilation.success()).isFalse();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
                 .startsWith("PickleFlow: features/required:1:")
-                .contains("@Owner", "[MISSING]");
+                .contains("@Owner", "[gherkin/META_TAG_MISSING]");
         assertThat(compilation.generated()).noneMatch(name -> name.startsWith(SpecificationWriter.PACKAGE + "."));
     }
 }

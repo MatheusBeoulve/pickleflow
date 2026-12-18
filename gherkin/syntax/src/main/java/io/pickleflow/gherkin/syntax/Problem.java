@@ -140,7 +140,8 @@ public enum Problem {
      * {@code definitions}, the matching definitions' ids, and {@code patterns}, their patterns, in the same order. */
     STEP_AMBIGUOUS,
     /** A step whose trailing DataTable or DocString disagrees with its step definition. Arguments: {@code pattern},
-     * {@code expected} ({@code none}, {@code table} or {@code docString}), and {@code found} ({@code none},
+     * {@code expected} ({@code none}, {@code table}, {@code docString}, or {@code any}: either, as a run reports a
+     * definition taking either when neither is given), and {@code found} ({@code none},
      * {@code table} or {@code docString}). */
     STEP_ARGUMENT_MISMATCH,
     /** A step matching a deprecated step definition. Arguments: {@code pattern}, and {@code reason}. */

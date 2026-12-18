@@ -219,9 +219,9 @@ class SpecificationsTest {
         assertThat(result.status()).isEqualTo(Status.FAILED);
         assertThat(ran).containsExactly("ok");
         assertThat(completed(events, "features/missing.feature").result().failure())
-                .hasMessageContaining("@Owner", "[MISSING]");
+                .hasMessageContaining("@Owner", "[gherkin/META_TAG_MISSING]");
         assertThat(completed(events, "features/badattr.feature").result().failure())
-                .hasMessageContaining("@Priority", "[INVALID]");
+                .hasMessageContaining("@Priority", "[gherkin/META_TAG_INVALID]");
     }
 
     @Test

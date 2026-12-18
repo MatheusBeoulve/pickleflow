@@ -11,9 +11,9 @@ import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.platform.api.GlueFilter;
 import io.pickleflow.processor.api.GlueSource;
+import io.pickleflow.runtime.binding.JvmProblem;
 import org.jspecify.annotations.Nullable;
 
-import javax.annotation.processing.Messager;
 import javax.annotation.processing.RoundEnvironment;
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.Element;
@@ -29,7 +29,6 @@ import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
-import javax.tools.Diagnostic;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -414,7 +413,7 @@ final class GlueReader {
 
     private final Elements elements;
     private final Types types;
-    private final Messager messager;
+    private final ProblemReport problems;
     private final List<GlueSource> glueSources;
     private final GlueSource.Context sourceContext;
     private final ElementTagTypes tagTypes;
@@ -430,10 +429,10 @@ final class GlueReader {
     private final Set<ExecutableElement> claimed = new HashSet<>();
     private boolean failed;
 
-    GlueReader(Elements elements, Types types, Messager messager, List<GlueSource> glueSources) {
+    GlueReader(Elements elements, Types types, ProblemReport problems, List<GlueSource> glueSources) {
         this.elements = elements;
         this.types = types;
-        this.messager = messager;
+        this.problems = problems;
         this.glueSources = List.copyOf(glueSources);
         this.sourceContext = new GlueSource.Context() {
             @Override
@@ -448,12 +447,12 @@ final class GlueReader {
 
             @Override
             public void reportError(Element element, String message) {
-                report(element, message);
+                report(JvmProblem.GLUE_SOURCE_ERROR, element, message);
             }
 
             @Override
             public void reportWarning(Element element, String message) {
-                messager.printMessage(Diagnostic.Kind.WARNING, "PickleFlow: " + message, element);
+                problems.glue(JvmProblem.GLUE_SOURCE_WARNING, element, message);
             }
         };
         this.tagTypes = new ElementTagTypes(elements);
@@ -544,7 +543,7 @@ final class GlueReader {
                     break;
                 }
             }
-            report(at, "@" + type.getSimpleName() + "." + member.name()
+            report(JvmProblem.WHERE_MEMBER_DEFAULT_MISSING, at, "@" + type.getSimpleName() + "." + member.name()
                     + "() overrides @Where.value() and must declare a default");
         }
     }
@@ -661,7 +660,7 @@ final class GlueReader {
             Map<String, Object> values = annotations.values(annotation);
             if (!(values.get("value") instanceof DeclaredType declared)
                     || !(declared.asElement() instanceof TypeElement implementation)) {
-                report(where, "@ConfiguredBy names no class");
+                report(JvmProblem.CONFIGURED_BY_CLASS_MISSING, where, "@ConfiguredBy names no class");
                 continue;
             }
             boolean reachable = implementation.getKind() == ElementKind.CLASS
@@ -694,7 +693,8 @@ final class GlueReader {
                         ? " with a public constructor taking a @" + tag.getSimpleName()
                                 + " or a public no-argument constructor"
                         : " with a public no-argument constructor";
-                report(where, "@ConfiguredBy(" + implementation.getSimpleName() + ".class) needs a public, "
+                report(JvmProblem.CONFIGURED_BY_CLASS_INVALID, where,
+                        "@ConfiguredBy(" + implementation.getSimpleName() + ".class) needs a public, "
                         + "concrete Configurer class" + expected);
                 continue;
             }
@@ -715,14 +715,16 @@ final class GlueReader {
                 List<GlueSource.ConverterDeclaration> contributed = contribution(type, method).converters();
                 if (converter != null) {
                     if (!contributed.isEmpty()) {
-                        report(method, "a method converts one way: it cannot declare multiple converter annotations");
+                        report(JvmProblem.CONVERTER_ROLES, method,
+                                "a method converts one way: it cannot declare multiple converter annotations");
                         continue;
                     }
                     read.add(converter);
                     claimed.add(method);
                 } else if (!contributed.isEmpty()) {
                     if (contributed.size() > 1 && !distinctDefaultKinds(contributed)) {
-                        report(method, "a method converts one way: it cannot declare multiple converter annotations");
+                        report(JvmProblem.CONVERTER_ROLES, method,
+                                "a method converts one way: it cannot declare multiple converter annotations");
                         continue;
                     }
                     boolean readAny = false;
@@ -894,18 +896,19 @@ final class GlueReader {
         List<? extends VariableElement> parameters = method.getParameters();
         TypeElement eventType = elements.getTypeElement(EVENT);
         if (eventType == null) {
-            report(method, "an observer needs " + EVENT + " on the class path");
+            report(JvmProblem.OBSERVER_EVENT_UNAVAILABLE, method, "an observer needs " + EVENT + " on the class path");
             return null;
         }
         TypeMirror event = eventType.asType();
         TypeMirror parameter = parameters.size() == 1 ? types.erasure(parameters.get(0).asType()) : null;
         if (parameter == null || parameter.getKind() != TypeKind.DECLARED
                 || !(types.isAssignable(parameter, event) || types.isAssignable(event, parameter))) {
-            report(method, "an observer method takes the event it observes: an " + EVENT + ", or a type of one");
+            report(JvmProblem.OBSERVER_PARAMETER_INVALID, method,
+                    "an observer method takes the event it observes: an " + EVENT + ", or a type of one");
             return null;
         }
         if (filters.hasWhere(method)) {
-            report(method, "an observer sees the whole run: @Where does not apply to it");
+            report(JvmProblem.FILTER_NOT_APPLICABLE, method, "an observer sees the whole run: @Where does not apply to it");
             return null;
         }
         int order = annotations.values(observer).get("order") instanceof Integer number ? number : 0;
@@ -915,12 +918,13 @@ final class GlueReader {
     private @Nullable GlueAround around(TypeElement owner, ExecutableElement method, Map<String, Object> binding) {
         String scope = binding.get("scope") instanceof String text ? text.strip() : "";
         if (!SCOPES.contains(scope)) {
-            report(method, "no node opens the scope '" + scope + "'; the scopes are run, feature, rule and scenario");
+            report(JvmProblem.HOOK_SCOPE_UNKNOWN, method,
+                    "no node opens the scope '" + scope + "'; the scopes are run, feature, rule and scenario");
             return null;
         }
         List<? extends VariableElement> parameters = method.getParameters();
         if (parameters.size() != 1 || !ElementAnnotations.isType(parameters.get(0).asType(), EXECUTION)) {
-            report(method, "an around method takes the wrapped run, an " + EXECUTION);
+            report(JvmProblem.HOOK_PARAMETERS_INVALID, method, "an around method takes the wrapped run, an " + EXECUTION);
             return null;
         }
         int order = binding.get("order") instanceof Integer number ? number : 0;
@@ -933,34 +937,35 @@ final class GlueReader {
                                       GlueSource.HookDeclaration declaration) {
         String scope = declaration.scope().strip();
         if (!SCOPES.contains(scope)) {
-            report(method, "no node opens the scope '" + scope + "'; the scopes are run, feature, rule and scenario");
+            report(JvmProblem.HOOK_SCOPE_UNKNOWN, method,
+                    "no node opens the scope '" + scope + "'; the scopes are run, feature, rule and scenario");
             return null;
         }
         List<? extends VariableElement> parameters = method.getParameters();
         switch (declaration.parameter()) {
             case GlueSource.HookParameter.None ignored -> {
                 if (declaration.phase() == GlueSource.HookPhase.AROUND) {
-                    report(method, "an around method takes the wrapped run, an " + EXECUTION);
+                    report(JvmProblem.HOOK_PARAMETERS_INVALID, method, "an around method takes the wrapped run, an " + EXECUTION);
                     return null;
                 }
                 if (!parameters.isEmpty()) {
-                    report(method, "a parameterless hook method takes no parameters");
+                    report(JvmProblem.HOOK_PARAMETERS_INVALID, method, "a parameterless hook method takes no parameters");
                     return null;
                 }
             }
             case GlueSource.HookParameter.ExecutionParameter ignored -> {
                 if (parameters.size() != 1 || !ElementAnnotations.isType(parameters.get(0).asType(), EXECUTION)) {
-                    report(method, "an around method takes the wrapped run, an " + EXECUTION);
+                    report(JvmProblem.HOOK_PARAMETERS_INVALID, method, "an around method takes the wrapped run, an " + EXECUTION);
                     return null;
                 }
             }
             case GlueSource.HookParameter.Adapted ignored -> {
                 if (declaration.phase() == GlueSource.HookPhase.AROUND) {
-                    report(method, "an around method takes the wrapped run, an " + EXECUTION);
+                    report(JvmProblem.HOOK_PARAMETERS_INVALID, method, "an around method takes the wrapped run, an " + EXECUTION);
                     return null;
                 }
                 if (parameters.size() != 1) {
-                    report(method, "an adapted hook method takes a single parameter");
+                    report(JvmProblem.HOOK_PARAMETERS_INVALID, method, "an adapted hook method takes a single parameter");
                     return null;
                 }
             }
@@ -979,11 +984,12 @@ final class GlueReader {
         if (scope.equals(RUN)) {
             // the run carries no tags: its glue class's or package's @Where is for the glue's other methods
             if (filters.hasWhere(method)) {
-                report(method, "a run around wraps the whole run: @Where does not apply to it");
+                report(JvmProblem.FILTER_NOT_APPLICABLE, method, "a run around wraps the whole run: @Where does not apply to it");
                 return null;
             }
             if (!tagExpression.isBlank()) {
-                report(method, "a run hook wraps the whole run: a tag expression does not apply to it");
+                report(JvmProblem.FILTER_NOT_APPLICABLE, method,
+                        "a run hook wraps the whole run: a tag expression does not apply to it");
                 return null;
             }
             return new GlueAround(owner, method, scope, order, bridgeName(owner, method), GlueFilter.NONE,
@@ -998,7 +1004,8 @@ final class GlueReader {
             try {
                 Queries.parse(tagExpression);
             } catch (QuerySyntaxException e) {
-                report(method, "tag expression \"" + tagExpression + "\" cannot be read: " + e.getMessage());
+                report(JvmProblem.TAG_EXPRESSION_INVALID, method,
+                        "tag expression \"" + tagExpression + "\" cannot be read: " + e.getMessage());
                 return null;
             }
             List<String> queries = new ArrayList<>(data.queries());
@@ -1062,7 +1069,7 @@ final class GlueReader {
         List<ParameterTypeSchema> parameterTypes = List.copyOf(visibleParameterTypes.values());
         String pattern = rawPattern.strip();
         if (pattern.isEmpty()) {
-            report(method, "a step definition needs a pattern");
+            report(JvmProblem.STEP_PATTERN_MISSING, method, "a step definition needs a pattern");
             return null;
         }
         List<String> captures;
@@ -1070,12 +1077,13 @@ final class GlueReader {
             captures = StepMatcher.captures(new StepType("probe", kind, pattern, patternKind, List.of(),
                     StepType.Argument.ANY, "", ""), parameterTypes);
         } catch (IllegalArgumentException e) {
-            report(method, "the pattern \"" + pattern + "\" cannot be read: " + e.getMessage());
+            report(JvmProblem.STEP_PATTERN_INVALID, method, "the pattern \"" + pattern + "\" cannot be read: " + e.getMessage());
             return null;
         }
         List<? extends VariableElement> parameters = method.getParameters();
         if (parameters.size() != captures.size() && parameters.size() != captures.size() + 1) {
-            report(method, "it takes " + parameters.size() + " parameters, but \"" + pattern + "\" captures "
+            report(JvmProblem.STEP_PARAMETER_COUNT, method,
+                    "it takes " + parameters.size() + " parameters, but \"" + pattern + "\" captures "
                     + captures.size());
             return null;
         }
@@ -1086,7 +1094,8 @@ final class GlueReader {
             Conversion conversion = converters.captureConversion(captures.get(i), parameter.asType(), i,
                     byPlaceholder, defaults.forCapture(), parameterTypes);
             if (conversion == null) {
-                report(method, "parameter '" + parameter.getSimpleName() + "' is " + parameter.asType()
+                report(JvmProblem.STEP_PARAMETER_UNCONVERTIBLE, method,
+                        "parameter '" + parameter.getSimpleName() + "' is " + parameter.asType()
                         + ", which " + ConverterResolver.describe(captures.get(i))
                         + " cannot become without a @DefaultConverter");
                 return null;
@@ -1133,7 +1142,7 @@ final class GlueReader {
             return new GlueStep(owner, method, stepType, List.copyOf(conversions), block, table, docString,
                     bridgeMethod, filter.data(), stepReach);
         } catch (IllegalArgumentException e) {
-            report(method, String.valueOf(e.getMessage()));
+            report(JvmProblem.STEP_DEFINITION_INVALID, method, String.valueOf(e.getMessage()));
             return null;
         }
     }
@@ -1141,7 +1150,8 @@ final class GlueReader {
     /** Whether {@code method} is glue of one kind; one already read as another kind is reported. */
     private boolean onlyOneKind(ExecutableElement method) {
         if (claimed.contains(method)) {
-            report(method, "a glue method is a converter, a step, an around or an observer, not more than one");
+            report(JvmProblem.GLUE_METHOD_ROLES, method,
+                    "a glue method is a converter, a step, an around or an observer, not more than one");
             return false;
         }
         return true;
@@ -1171,7 +1181,7 @@ final class GlueReader {
         Map<String, Object> values = annotations.values(policyBy);
         if (!(values.get("value") instanceof DeclaredType declared)
                 || !(declared.asElement() instanceof TypeElement middleware)) {
-            report(tag, "@PolicyBy names no class");
+            report(JvmProblem.POLICY_BY_CLASS_MISSING, tag, "@PolicyBy names no class");
             return null;
         }
         TypeElement middlewareType = elements.getTypeElement(MIDDLEWARE);
@@ -1189,7 +1199,8 @@ final class GlueReader {
                         && constructor.getParameters().size() == 1
                         && types.isSameType(constructor.getParameters().get(0).asType(), tag.asType()));
         if (!isMiddleware || !reachable || !constructible) {
-            report(tag, "@PolicyBy(" + middleware.getSimpleName() + ".class) needs a public, concrete Middleware "
+            report(JvmProblem.POLICY_BY_CLASS_INVALID, tag,
+                    "@PolicyBy(" + middleware.getSimpleName() + ".class) needs a public, concrete Middleware "
                     + "class with a public constructor taking a @" + tag.getSimpleName());
             return null;
         }
@@ -1205,7 +1216,7 @@ final class GlueReader {
         try {
             tagType = tagTypes.tagType(type).orElse(null);
         } catch (IllegalArgumentException e) {
-            report(type, "its @Meta cannot be read: " + e.getMessage());
+            report(JvmProblem.META_UNREADABLE, type, "its @Meta cannot be read: " + e.getMessage());
         }
         tagTypesByElement.put(type, tagType);
         return tagType;
@@ -1280,8 +1291,8 @@ final class GlueReader {
         return false;
     }
 
-    private void report(Element element, String message) {
+    private void report(JvmProblem problem, Element element, String message) {
         failed = true;
-        messager.printMessage(Diagnostic.Kind.ERROR, "PickleFlow: " + message, element);
+        problems.glue(problem, element, message);
     }
 }

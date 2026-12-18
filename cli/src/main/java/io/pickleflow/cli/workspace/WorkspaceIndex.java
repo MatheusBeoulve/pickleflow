@@ -1,5 +1,6 @@
 package io.pickleflow.cli.workspace;
 
+import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
@@ -11,6 +12,9 @@ import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import io.pickleflow.gherkin.model.vocabulary.VocabularyProblem;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
+import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
+import io.pickleflow.interchange.diagnostic.DiagnosticReport;
+import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import org.jspecify.annotations.Nullable;
 
 import java.io.ByteArrayOutputStream;
@@ -18,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.FileVisitResult;
@@ -30,6 +35,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -65,7 +71,8 @@ public final class WorkspaceIndex {
             GherkinVocabulary vocabulary,
             GherkinLanguage language,
             List<VocabularyProblem> problems,
-            List<Path> vocabularySources
+            List<Path> vocabularySources,
+            List<ProducerReport> reports
     ) {
 
         /**
@@ -76,6 +83,7 @@ public final class WorkspaceIndex {
             Objects.requireNonNull(language, "language");
             problems = List.copyOf(problems);
             vocabularySources = List.copyOf(vocabularySources);
+            reports = List.copyOf(reports);
         }
     }
 
@@ -172,15 +180,25 @@ public final class WorkspaceIndex {
                 List<VocabularyProblem> problems = new ArrayList<>();
 
                 for (Path file : vocabFiles) {
-                    readVocabularyFile(file, loaded, problems);
+                    readVocabularyFile(file, config.workspaceRoot(), loaded, problems);
                 }
 
                 GherkinVocabulary merged = mergeVocabularies(loaded);
+                Set<String> fingerprints = new HashSet<>();
+                for (GherkinVocabulary vocabulary : loaded) {
+                    if (vocabulary.origin() != null && vocabulary.origin().fingerprint() != null) {
+                        fingerprints.add(vocabulary.origin().fingerprint());
+                    }
+                }
+                List<ProducerReport> reports = new ArrayList<>();
+                for (Path file : discoverReportFiles()) {
+                    reports.add(readReport(file, config.workspaceRoot(), fingerprints));
+                }
                 GherkinLanguage.Builder languageBuilder = GherkinLanguage.builder().vocabulary(merged);
                 if (config.strictTags()) {
                     languageBuilder.strictTags(false);
                 }
-                Snapshot snapshot = new Snapshot(merged, languageBuilder.build(), problems, vocabFiles);
+                Snapshot snapshot = new Snapshot(merged, languageBuilder.build(), problems, vocabFiles, reports);
                 this.current = snapshot;
                 return snapshot;
             } catch (RuntimeException | Error e) {
@@ -571,18 +589,31 @@ public final class WorkspaceIndex {
     private record CommandResult(int exitCode, String output) {}
 
     private List<Path> discoverVocabularyFiles() {
-        if (!config.vocabularies().isEmpty()) {
-            return resolveConfiguredVocabularies();
+        return discover(config.vocabularies(), "vocabulary.json", true);
+    }
+
+    /** The producers' diagnostics reports: those configured, else each found where vocabularies are. */
+    private List<Path> discoverReportFiles() {
+        return discover(config.diagnostics(), "diagnostics.json", false);
+    }
+
+    /**
+     * The files {@code configured} names, else those named {@code name} in {@code .pickleflow} and in
+     * {@code META-INF/pickleflow} directories, and, for vocabularies, every one in {@code .pickleflow/vocabularies}.
+     */
+    private List<Path> discover(List<String> configured, String name, boolean vocabularies) {
+        if (!configured.isEmpty()) {
+            return resolveConfigured(configured);
         }
         Path root = config.workspaceRoot();
         Set<Path> discovered = new LinkedHashSet<>();
 
-        Path primary = root.resolve(".pickleflow/vocabulary.json");
+        Path primary = root.resolve(".pickleflow/" + name);
         if (Files.isRegularFile(primary) && !Files.isSymbolicLink(primary)) {
             discovered.add(primary);
         }
         Path vocabDir = root.resolve(".pickleflow/vocabularies");
-        if (Files.isDirectory(vocabDir)) {
+        if (vocabularies && Files.isDirectory(vocabDir)) {
             try (var stream = Files.list(vocabDir)) {
                 stream.filter(path -> Files.isRegularFile(path) && !Files.isSymbolicLink(path))
                         .filter(path -> path.getFileName().toString().endsWith(".json"))
@@ -613,23 +644,23 @@ public final class WorkspaceIndex {
                             return FileVisitResult.CONTINUE;
                         }
                         String normalized = file.toString().replace('\\', '/');
-                        if (normalized.endsWith("/META-INF/pickleflow/vocabulary.json")) {
+                        if (normalized.endsWith("/META-INF/pickleflow/" + name)) {
                             discovered.add(file);
                         }
                         return FileVisitResult.CONTINUE;
                     }
                 });
             } catch (IOException e) {
-                throw new UncheckedIOException("Failed scanning vocabulary manifests under " + root, e);
+                throw new UncheckedIOException("Failed scanning for " + name + " under " + root, e);
             }
         }
         return sortedList(discovered);
     }
 
-    private List<Path> resolveConfiguredVocabularies() {
+    private List<Path> resolveConfigured(List<String> configured) {
         Set<Path> found = new LinkedHashSet<>();
         List<String> globs = new ArrayList<>();
-        for (String entry : config.vocabularies()) {
+        for (String entry : configured) {
             if (isGlob(entry)) {
                 globs.add(entry);
             } else {
@@ -725,13 +756,13 @@ public final class WorkspaceIndex {
         return List.copyOf(sorted);
     }
 
-    private static void readVocabularyFile(Path file, List<GherkinVocabulary> loaded,
+    private static void readVocabularyFile(Path file, Path workspaceRoot, List<GherkinVocabulary> loaded,
                                            List<VocabularyProblem> problems) {
         try {
             String text = Files.readString(file, StandardCharsets.UTF_8);
             Object plain = JsonCodec.parse(text);
             Vocabularies.Reading reading = Vocabularies.read(plain);
-            loaded.add(reading.vocabulary());
+            loaded.add(rebased(reading.vocabulary(), file, workspaceRoot));
             for (VocabularyProblem problem : reading.problems()) {
                 problems.add(new VocabularyProblem(problem.code(), file.getFileName() + ":" + problem.path(),
                         problem.message()));
@@ -740,6 +771,83 @@ public final class WorkspaceIndex {
             problems.add(new VocabularyProblem(VocabularyProblem.Code.INVALID, file.toString(),
                     "Failed reading vocabulary file: " + e.getMessage()));
         }
+    }
+
+    /**
+     * The report read from {@code file}, its places named as the CLI names them; one that cannot be read is told of
+     * by its problems, with no diagnostics.
+     */
+    private static ProducerReport readReport(Path file, Path workspaceRoot, Set<String> fingerprints) {
+        try {
+            DiagnosticReports.Reading reading = DiagnosticReports.read(
+                    JsonCodec.parse(Files.readString(file, StandardCharsets.UTF_8)));
+            DiagnosticReport report = reading.report();
+            URI base = file.toAbsolutePath().normalize().toUri();
+            List<DiagnosticReport.Diagnostic> diagnostics = new ArrayList<>();
+            for (DiagnosticReport.Diagnostic diagnostic : report.diagnostics()) {
+                DiagnosticReport.Location location = diagnostic.location();
+                diagnostics.add(new DiagnosticReport.Diagnostic(diagnostic.code(), diagnostic.severity(),
+                        diagnostic.message(), location == null ? null : rebased(location, base, workspaceRoot),
+                        diagnostic.arguments(), diagnostic.related().stream()
+                        .map(related -> new DiagnosticReport.Related(
+                                rebased(related.location(), base, workspaceRoot), related.message()))
+                        .toList(), diagnostic.lists()));
+            }
+            ProducerReport.Freshness freshness = report.fingerprint().isEmpty() ? ProducerReport.Freshness.UNKNOWN
+                    : fingerprints.contains(report.fingerprint()) ? ProducerReport.Freshness.CURRENT
+                    : ProducerReport.Freshness.STALE;
+            return new ProducerReport(file, report.producer(), freshness, diagnostics, reading.problems());
+        } catch (IOException | RuntimeException e) {
+            return new ProducerReport(file, "", ProducerReport.Freshness.UNKNOWN, List.of(),
+                    List.of("cannot be read: " + e.getMessage()));
+        }
+    }
+
+    private static DiagnosticReport.Location rebased(DiagnosticReport.Location location, URI base,
+                                                     Path workspaceRoot) {
+        String uri = location.uri();
+        return uri == null ? location
+                : new DiagnosticReport.Location(rebased(uri, base, workspaceRoot), location.region());
+    }
+
+    /**
+     * A URI reference read from the file at {@code base}, relative to the workspace root as the CLI's replies are, or
+     * absolute when it is outside the workspace.
+     */
+    private static String rebased(String uri, URI base, Path workspaceRoot) {
+        URI resolved = base.resolve(URI.create(uri));
+        if ("file".equals(resolved.getScheme())) {
+            try {
+                Path path = Path.of(resolved).normalize();
+                if (path.startsWith(workspaceRoot)) {
+                    return InterchangeDiagnostics.uri(workspaceRoot.relativize(path).toString().replace('\\', '/'));
+                }
+            } catch (IllegalArgumentException e) {
+                // a file URI with an authority: kept absolute
+            }
+        }
+        return resolved.toASCIIString();
+    }
+
+    /**
+     * The vocabulary read from {@code file}, its sources named as the CLI names places: a source relative to the file
+     * becomes relative to the workspace root, as the CLI's replies are, or absolute when it is outside the workspace.
+     */
+    private static GherkinVocabulary rebased(GherkinVocabulary vocabulary, Path file, Path workspaceRoot) {
+        URI base = file.toAbsolutePath().normalize().toUri();
+        return vocabulary.toBuilder()
+                .stepTypes(vocabulary.stepTypes().stream()
+                        .map(step -> step.withSource(rebased(step.source(), base, workspaceRoot))).toList())
+                .tagTypes(vocabulary.tagTypes().stream()
+                        .map(tag -> tag.withSource(rebased(tag.source(), base, workspaceRoot))).toList())
+                .build();
+    }
+
+    private static @Nullable SourceLocation rebased(@Nullable SourceLocation source, URI base, Path workspaceRoot) {
+        if (source == null) {
+            return null;
+        }
+        return new SourceLocation(rebased(source.uri(), base, workspaceRoot), source.at(), source.symbol());
     }
 
     private static GherkinVocabulary mergeVocabularies(List<GherkinVocabulary> sources) {

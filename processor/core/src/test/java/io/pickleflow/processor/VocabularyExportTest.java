@@ -1,5 +1,6 @@
 package io.pickleflow.processor;
 
+import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
@@ -83,6 +84,7 @@ class VocabularyExportTest {
         Path vocabFile = compilation.classes().resolve("META-INF/pickleflow/vocabulary.json");
         assertThat(vocabFile).exists();
 
+        assertThat(PublishedSchemas.errors(Vocabularies.class, "vocabulary.schema.json", vocabFile)).isEmpty();
         String json = Files.readString(vocabFile, StandardCharsets.UTF_8);
         Object plain;
         try (JsonReader reader = Json.createReader(new StringReader(json))) {
@@ -105,6 +107,22 @@ class VocabularyExportTest {
                 .containsExactly("sku", "rows");
         assertThat(vocabulary.parameterTypes()).extracting(param -> param.placeholder()).contains("{sku}");
         assertThat(vocabulary.docStringTypes()).contains("json");
+
+        // each own step and tag type names where it is declared, relative to the vocabulary file
+        Path source = directory.resolve("src/shop/CartSteps.java");
+        SourceLocation step = vocabulary.stepTypes().get(0).source();
+        assertThat(step).isNotNull();
+        assertThat(step.uri()).as(vocabFile + " " + step.uri()).startsWith("../").doesNotContain(directory.toString());
+        assertThat(Path.of(vocabFile.getParent().toUri().resolve(step.uri()))).isEqualTo(source);
+        assertThat(step.symbol()).isEqualTo("shop.CartSteps#addSku");
+        assertThat(Files.readAllLines(source).get(step.at().line() - 1).substring(step.at().column() - 1))
+                .startsWith("@When(\"the customer adds {sku}\")");
+        SourceLocation tag = vocabulary.tagTypes().stream().filter(type -> type.name().equals("Retry"))
+                .findFirst().orElseThrow().source();
+        assertThat(tag).isNotNull();
+        assertThat(tag.symbol()).isEqualTo("shop.Retry");
+        assertThat(Path.of(vocabFile.getParent().toUri().resolve(tag.uri())))
+                .isEqualTo(directory.resolve("src/shop/Retry.java"));
     }
 
     private static @Nullable Object toPlain(JsonValue value) {

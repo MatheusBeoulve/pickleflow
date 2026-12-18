@@ -60,6 +60,39 @@ class DiagnosticReportsTest {
     }
 
     @Test
+    void aReportWrittenReadsBackWhole() {
+        DiagnosticReport report = new DiagnosticReport("a-python-producer", "sha256:1", List.of(
+                new DiagnosticReport.Diagnostic("gherkin/STEP_FILTERED_OUT", DiagnosticReport.Severity.WARNING,
+                        "filtered out", AT, Map.of("text", "x"),
+                        List.of(new DiagnosticReport.Related(new DiagnosticReport.Location("../src/a.py", null),
+                                "a definition")),
+                        Map.of("definitions", List.of("a.web", "a.desktop"), "filters", List.of("@web", "a, b"))),
+                new DiagnosticReport.Diagnostic("py/GLUE_BROKEN", DiagnosticReport.Severity.ERROR, "broken", null,
+                        Map.of(), List.of())));
+
+        DiagnosticReports.Reading reading = DiagnosticReports.read(JSON.readValue(
+                JSON.writeValueAsString(DiagnosticReports.write(report)), Object.class));
+
+        assertThat(reading.problems()).isEmpty();
+        assertThat(reading.report()).isEqualTo(report);
+    }
+
+    @Test
+    void aReaderSkipsWhatItCannotReadAndIgnoresWhatItDoesNotKnow() {
+        Map<String, Object> data = Map.of("format", 1, "producer", "p", "later", true, "diagnostics", List.of(
+                Map.of("code", "p/GOOD", "severity", "ERROR", "message", "good", "later", List.of()),
+                Map.of("code", "no owner", "severity", "ERROR", "message", "bad")));
+
+        DiagnosticReports.Reading reading = DiagnosticReports.read(data);
+
+        assertThat(reading.report().diagnostics()).extracting(DiagnosticReport.Diagnostic::code)
+                .containsExactly("p/GOOD");
+        assertThat(reading.problems()).singleElement().asString().startsWith("diagnostics[1]: ");
+        assertThatThrownBy(() -> DiagnosticReports.read(Map.of("format", 2, "producer", "p", "diagnostics",
+                List.of()))).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("format");
+    }
+
+    @Test
     void anInlineTextHasARegionButNoUri() {
         Map<String, Object> diagnostic = DiagnosticReports.write(new DiagnosticReport.Diagnostic(
                 "gherkin/STEP_UNIMPLEMENTED", DiagnosticReport.Severity.WARNING, "No step definition matches 'x'",

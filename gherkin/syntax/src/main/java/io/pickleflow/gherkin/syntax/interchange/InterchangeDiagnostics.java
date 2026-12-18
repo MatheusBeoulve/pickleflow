@@ -1,4 +1,4 @@
-package io.pickleflow.cli.workspace;
+package io.pickleflow.gherkin.syntax.interchange;
 
 import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.step.StepType;
@@ -66,7 +66,7 @@ public final class InterchangeDiagnostics {
     }
 
     /**
-     * @param relativePath a workspace-relative path, with {@code /} between its names
+     * @param relativePath a relative path, with {@code /} between its names
      * @return it as a relative URI reference, its reserved characters (such as spaces) escaped
      */
     public static String uri(String relativePath) {

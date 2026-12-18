@@ -33,7 +33,7 @@ class VisibilityAlignmentTest {
 
     /** {@code PickleFlow: <path>:<line>:<column>: <message> [<CODE>]}, as the processor reports a feature's problem. */
     private static final Pattern FEATURE_PROBLEM =
-            Pattern.compile("PickleFlow: (.+\\.feature):(\\d+):\\d+: .*\\[([A-Z0-9_]+)]\\s*$");
+            Pattern.compile("PickleFlow: (.+\\.feature):(\\d+):\\d+: .*\\[(?:[a-z0-9.-]+/)?([A-Z0-9_]+)]\\s*$");
 
     @TempDir
     Path tempRoot;

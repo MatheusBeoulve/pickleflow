@@ -1,7 +1,7 @@
 package io.pickleflow.cli.mcp;
 
-import io.pickleflow.cli.workspace.InterchangeDiagnostics;
 import io.pickleflow.cli.workspace.JsonCodec;
+import io.pickleflow.cli.workspace.ProducerReport;
 import io.pickleflow.cli.workspace.WorkspaceIndex;
 import io.pickleflow.gherkin.api.GherkinSyntaxException;
 import io.pickleflow.gherkin.model.Feature;
@@ -21,10 +21,10 @@ import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import io.pickleflow.gherkin.model.vocabulary.VocabularyProblem;
 import io.pickleflow.gherkin.parser.GherkinParser;
 import io.pickleflow.gherkin.syntax.Diagnostic;
-import io.pickleflow.gherkin.syntax.Problem;
 import io.pickleflow.gherkin.syntax.DocumentOutline;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.NodeKind;
+import io.pickleflow.gherkin.syntax.Problem;
 import io.pickleflow.gherkin.syntax.QuickFixes;
 import io.pickleflow.gherkin.syntax.StepSnippets;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
@@ -33,7 +33,9 @@ import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TagRenames;
 import io.pickleflow.gherkin.syntax.TextEdit;
 import io.pickleflow.gherkin.syntax.TokenKind;
+import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
 import io.pickleflow.gherkin.tag.TagSyntax;
+import io.pickleflow.interchange.diagnostic.DiagnosticReport;
 import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import org.jspecify.annotations.Nullable;
 
@@ -72,6 +74,7 @@ final class McpTools {
     static final String TOOL_FEATURE_OUTLINE = "pickleflow_feature_outline";
     static final String TOOL_RENAME_TAG = "pickleflow_rename_tag";
     static final String TOOL_RUN_SCENARIOS = "pickleflow_run_scenarios";
+    static final String TOOL_PRODUCER_DIAGNOSTICS = "pickleflow_producer_diagnostics";
 
     private McpTools() {}
 
@@ -140,6 +143,15 @@ final class McpTools {
                         schema(Map.of(
                                 "path", prop("string", "Optional file or directory relative to the workspace root.")
                         ), List.of())),
+                tool(TOOL_PRODUCER_DIAGNOSTICS,
+                        "Returns what vocabulary producers (such as a build's annotation processor) found wrong in "
+                                + "glue and features, in any host language: owner/NAME codes, arguments, and places "
+                                + "relative to the workspace root, with whether each report is current, stale (the "
+                                + "glue changed since; rebuild) or unknown.",
+                        schema(Map.of(
+                                "path", prop("string", "Optional workspace-relative file: only diagnostics there."),
+                                "owner", prop("string", "Optional code owner, such as 'jvm' or 'gherkin'.")
+                        ), List.of())),
                 tool(TOOL_FEATURE_OUTLINE,
                         "Returns the structural outline (features, rules, scenarios, Examples, tags, and line ranges) "
                                 + "of a .feature file or inline Gherkin text.",
@@ -187,8 +199,39 @@ final class McpTools {
             case TOOL_FEATURE_OUTLINE -> featureOutline(index, index.snapshot(), arguments);
             case TOOL_RENAME_TAG -> renameTag(index, index.snapshot(), arguments);
             case TOOL_RUN_SCENARIOS -> runScenarios(index, arguments);
+            case TOOL_PRODUCER_DIAGNOSTICS -> producerDiagnostics(index.snapshot(), arguments);
             default -> throw new UnknownToolException(name);
         };
+    }
+
+    /** The producers' reports, their diagnostics in the interchange shape, filtered by file and owner. */
+    private static Map<String, Object> producerDiagnostics(WorkspaceIndex.Snapshot snapshot,
+                                                           Map<String, @Nullable Object> arguments) {
+        String path = arguments.get("path") instanceof String text && !text.isBlank()
+                ? InterchangeDiagnostics.uri(text.strip().replace('\\', '/')) : null;
+        String owner = arguments.get("owner") instanceof String text && !text.isBlank() ? text.strip() : null;
+        List<Map<String, Object>> reports = new ArrayList<>();
+        for (ProducerReport report : snapshot.reports()) {
+            List<Map<String, Object>> diagnostics = new ArrayList<>();
+            for (DiagnosticReport.Diagnostic diagnostic : report.diagnostics()) {
+                DiagnosticReport.Location location = diagnostic.location();
+                if ((owner == null || diagnostic.owner().equals(owner))
+                        && (path == null || (location != null && path.equals(location.uri())))) {
+                    diagnostics.add(DiagnosticReports.write(diagnostic));
+                }
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("producer", report.producer());
+            item.put("freshness", report.freshness().name());
+            item.put("diagnostics", diagnostics);
+            if (!report.problems().isEmpty()) {
+                item.put("problems", report.problems());
+            }
+            reports.add(item);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("reports", reports);
+        return result;
     }
 
     private static Map<String, Object> vocabularySummary(WorkspaceIndex.Snapshot snapshot, WorkspaceIndex index) {

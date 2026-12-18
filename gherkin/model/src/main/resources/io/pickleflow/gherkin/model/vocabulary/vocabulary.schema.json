@@ -54,7 +54,7 @@
       "additionalProperties": false,
       "properties": {
         "uri": {
-          "description": "A URI reference; a relative one is resolved against the workspace root.",
+          "description": "A URI reference; a relative one is resolved against the vocabulary file holding it.",
           "type": "string",
           "format": "uri-reference",
           "minLength": 1

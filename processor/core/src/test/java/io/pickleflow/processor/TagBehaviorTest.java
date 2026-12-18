@@ -186,7 +186,8 @@ class TagBehaviorTest {
         assertThat(disagreeing.success()).isFalse();
         assertThat(disagreeing.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
                 .isEqualTo("PickleFlow: features/shop.feature:7: @Firefox gives pool 'browsers' 3 permits, but "
-                        + "@Chrome gave it 2; every @Group naming a pool must give it the same size");
+                        + "@Chrome gave it 2; every @Group naming a pool must give it the same size"
+                        + " [jvm/TAG_CONSTRAINT_INVALID]");
         assertThat(agreeing.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(agreeing.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
     }
@@ -501,7 +502,7 @@ class TagBehaviorTest {
 
         assertThat(compilation.success()).isFalse();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
-                .contains("features/shop.feature:2:", "@Owner is required on every feature", "[META_TAG_MISSING]");
+                .contains("features/shop.feature:2:", "@Owner is required on every feature", "[gherkin/META_TAG_MISSING]");
         assertThat(compilation.generated()).noneMatch(name -> name.startsWith(SpecificationWriter.PACKAGE + "."));
     }
 
@@ -546,7 +547,7 @@ class TagBehaviorTest {
 
         assertThat(missing.success()).isFalse();
         assertThat(missing.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
-                .contains("features/shop.feature:2:", "@Priority is required on every scenario", "[META_TAG_MISSING]");
+                .contains("features/shop.feature:2:", "@Priority is required on every scenario", "[gherkin/META_TAG_MISSING]");
         assertThat(inherited.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(inherited.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
     }
