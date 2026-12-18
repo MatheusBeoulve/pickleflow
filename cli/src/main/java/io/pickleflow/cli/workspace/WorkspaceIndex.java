@@ -38,6 +38,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -159,6 +160,103 @@ public final class WorkspaceIndex {
         public RunnerResult(String runner, String command, int exitCode, String output) {
             this(runner, command, exitCode, output, null);
         }
+    }
+
+    /**
+     * Whether the loaded vocabularies are older than what their producers read: from file times alone, with no
+     * knowledge of what the files hold.
+     *
+     * @param status    {@code STALE} when a file a producer watches changed after the oldest vocabulary was written,
+     *                  {@code FRESH} when none did, {@code UNKNOWN} when no producer watches files or no vocabulary
+     *                  file is loaded
+     * @param writtenAt when the oldest loaded vocabulary file was written; {@code null} when none is loaded
+     * @param changed   the watched files changed since, newest first, at most {@value #MAX_CHANGED}
+     * @param producers the producers watching a changed file, whose refresh would bring the vocabulary up to date
+     */
+    public record Freshness(Status status, @Nullable Instant writtenAt, List<String> changed, List<String> producers) {
+
+        /** The most changed files named. */
+        public static final int MAX_CHANGED = 5;
+
+        /** How fresh the vocabulary is. */
+        public enum Status {
+            /** No watched file changed since it was written. */
+            FRESH,
+            /** A watched file changed since it was written. */
+            STALE,
+            /** Not known: no producer watches files, or no vocabulary file is loaded. */
+            UNKNOWN
+        }
+
+        /**
+         * Validates fields.
+         */
+        public Freshness {
+            Objects.requireNonNull(status, "status");
+            changed = List.copyOf(changed);
+            producers = List.copyOf(producers);
+        }
+    }
+
+    /**
+     * @return how fresh the loaded vocabularies are, by the times of the files their producers watch
+     */
+    public Freshness freshness() {
+        List<Path> vocabularies = snapshot().vocabularySources();
+        Instant writtenAt = null;
+        for (Path file : vocabularies) {
+            try {
+                Instant time = Files.getLastModifiedTime(file).toInstant();
+                writtenAt = writtenAt == null || time.isBefore(writtenAt) ? time : writtenAt;
+            } catch (IOException e) {
+                // a vocabulary gone since it was read: told of by the next refresh
+            }
+        }
+        Map<ProducerConfig, List<PathMatcher>> watching = new LinkedHashMap<>();
+        for (ProducerConfig producer : config.producers()) {
+            if (!producer.watch().isEmpty()) {
+                watching.put(producer, compileGlobs(producer.watch()));
+            }
+        }
+        if (writtenAt == null || watching.isEmpty()) {
+            return new Freshness(Freshness.Status.UNKNOWN, writtenAt, List.of(), List.of());
+        }
+        Instant since = writtenAt;
+        Map<String, Instant> changed = new HashMap<>();
+        Set<String> producers = new LinkedHashSet<>();
+        Path root = config.workspaceRoot();
+        try {
+            Files.walkFileTree(root, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                    return !dir.equals(root) && IGNORED_DIRS.contains(dir.getFileName().toString())
+                            ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
+                    Instant time = attrs.lastModifiedTime().toInstant();
+                    if (!attrs.isRegularFile() || !time.isAfter(since)) {
+                        return FileVisitResult.CONTINUE;
+                    }
+                    String relative = relativize(file);
+                    watching.forEach((producer, matchers) -> {
+                        if (matchesAnyGlob(matchers, relative)) {
+                            changed.put(relative, time);
+                            producers.add(producer.name());
+                        }
+                    });
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed scanning " + root + " for changed files", e);
+        }
+        List<String> newest = changed.entrySet().stream()
+                .sorted(Map.Entry.<String, Instant>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .limit(Freshness.MAX_CHANGED).map(Map.Entry::getKey).toList();
+        return new Freshness(changed.isEmpty() ? Freshness.Status.FRESH : Freshness.Status.STALE, writtenAt, newest,
+                List.copyOf(producers));
     }
 
     /** The environment variable naming the file a runner writes its results to. */

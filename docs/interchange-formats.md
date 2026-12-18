@@ -160,3 +160,24 @@ command, also given to the command as the `{results}` placeholder. The CLI reads
 names relative to the workspace root (a `classpath:` place as the workspace's feature file it names), and the MCP tool
 `pickleflow_run_scenarios` answers with it. On the JVM, `pickleflow-reporting-results` writes it, to the file
 `pickleflow.reporting.results.file` names, else to the one `PICKLEFLOW_RESULTS` does.
+
+## SARIF
+
+`pickleflow validate --format sarif` writes a SARIF 2.1.0 log for code scanning and CI annotations: a run for the
+feature files' diagnostics, then one for each producer report that is not stale. Each code a run uses becomes a rule,
+described by its catalog. Regions carry over unchanged, as SARIF counts lines and UTF-16 columns as the interchange
+format does, and relative places are given against the base `WORKSPACE`, the workspace root.
+
+## Freshness
+
+The CLI tells whether the vocabularies it loaded are older than the files their producers read, from file times
+alone: a vocabulary is stale when a file matching a producer's `watch` globs in `pickleflow.json` changed after the
+oldest vocabulary file was written. It never reads what those files hold. The MCP server marks an answer that comes
+from the vocabulary with `staleVocabulary` when it is stale, naming the changed files and the producers to refresh,
+and `pickleflow_vocabulary_summary` always gives the freshness. A producer that watches no files leaves it unknown.
+
+## Values a run resolves
+
+A tag attribute value holding a placeholder (`${retries:3}`) or an expression (`#{...}`) is checked as written, since
+only a run knows its value. `pickleflow_explain_scenario` marks each such value under its tag's `runtimeValues`: the
+attribute, the variable a placeholder names and its default, and whether the vocabulary's `variables` know it.

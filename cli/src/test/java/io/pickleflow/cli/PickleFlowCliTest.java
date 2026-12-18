@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,6 +46,33 @@ class PickleFlowCliTest {
             assertThat(exit).isZero();
             assertThat(out.toString()).doesNotContainIgnoringCase("classpath").doesNotContain("JVM");
         }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void validatesAsSarifWithEachCurrentProducerReportAsItsOwnRun() throws Exception {
+        Path fixture = Path.of(Objects.requireNonNull(getClass().getResource(
+                "/fixtures/neutral-producer/pickleflow.json")).toURI()).getParent();
+        StringWriter out = new StringWriter();
+        StringWriter err = new StringWriter();
+
+        int exit = PickleFlowCli.execute(new PrintWriter(out, true), new PrintWriter(err, true),
+                "-C", fixture.toString(), "validate", "--format=sarif");
+
+        assertThat(exit).as(err.toString()).isEqualTo(1);
+        Map<String, Object> log = (Map<String, Object>) JsonCodec.parse(out.toString());
+        assertThat(log).containsEntry("version", "2.1.0");
+        List<Map<String, Object>> runs = (List<Map<String, Object>>) log.get("runs");
+        assertThat(runs).extracting(run -> ((Map<String, Object>) ((Map<String, Object>) run.get("tool"))
+                        .get("driver")).get("name"))
+                .as("the stale report left out")
+                .containsExactly("PickleFlow", "hand-written fixture of a Python collector");
+        Map<String, Object> python = ((List<Map<String, Object>>) runs.get(1).get("results")).getFirst();
+        assertThat(python).containsEntry("ruleId", "py/STEP_PARAMETER_UNANNOTATED").containsEntry("level", "error");
+        Map<String, Object> rule = ((List<Map<String, Object>>) ((Map<String, Object>) ((Map<String, Object>)
+                runs.get(1).get("tool")).get("driver")).get("rules")).getFirst();
+        assertThat((Map<String, Object>) rule.get("shortDescription"))
+                .as("described by the producer's own catalog").containsKey("text");
     }
 
     @Test

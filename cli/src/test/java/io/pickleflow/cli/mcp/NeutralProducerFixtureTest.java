@@ -266,6 +266,27 @@ class NeutralProducerFixtureTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void aTagValueOnlyARunKnowsIsMarkedAsCheckedAsWritten() throws IOException {
+        Map<String, Object> explained = McpTools.call(index, McpTools.TOOL_EXPLAIN_SCENARIO, Map.of("content", """
+                # extended: true
+                Feature: Paying online
+                  @Retry(max = "${retries:3}", mode = "#{fast ? 'FAST' : 'FULL'}")
+                  Scenario: Elsewhere
+                    When the shopper pays
+                """, "name", "Elsewhere"));
+
+        assertThat((List<?>) explained.get("diagnostics")).as("deferred to the run, not reported").isEmpty();
+        Map<String, Object> retry = ((List<Map<String, Object>>) explained.get("tags")).getFirst();
+        List<Map<String, Object>> runtime = (List<Map<String, Object>>) retry.get("runtimeValues");
+        assertThat(runtime).hasSize(2);
+        assertThat(runtime.getFirst()).containsEntry("attribute", "max").containsEntry("variable", "retries")
+                .containsEntry("default", "3").containsEntry("known", false).containsKey("checked");
+        assertThat(runtime.get(1)).containsEntry("attribute", "mode")
+                .containsEntry("expression", "fast ? 'FAST' : 'FULL'").doesNotContainKey("variable");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void codesAreExplainedFromGherkinsCatalogAndTheProducersOwn() throws IOException {
         Map<String, Object> result = McpTools.call(index, McpTools.TOOL_PROBLEM_CODES,
                 Map.of("code", "gherkin/STEP_FILTERED_OUT"));

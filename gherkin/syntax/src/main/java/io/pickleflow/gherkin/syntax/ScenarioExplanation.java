@@ -1,14 +1,18 @@
 package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.ValueSpan;
+import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.query.QueryTarget;
 import io.pickleflow.gherkin.model.step.StepMatcher;
+import io.pickleflow.gherkin.syntax.tag.TagNodes;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -64,12 +68,45 @@ public record ScenarioExplanation(String feature, String rule, String keyword, b
     /**
      * A tag.
      *
-     * @param text   the tag as written
-     * @param origin what it is on
-     * @param offset where it starts
-     * @param end    where it ends
+     * @param text          the tag as written
+     * @param origin        what it is on
+     * @param offset        where it starts
+     * @param end           where it ends
+     * @param runtimeValues its attribute values only a run knows, which no check before a run read
      */
-    public record Tag(String text, Origin origin, int offset, int end) {}
+    public record Tag(String text, Origin origin, int offset, int end, List<RuntimeValue> runtimeValues) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Tag {
+            Objects.requireNonNull(text, "text");
+            Objects.requireNonNull(origin, "origin");
+            runtimeValues = List.copyOf(runtimeValues);
+        }
+    }
+
+    /**
+     * An attribute value holding a placeholder or an expression, which a run resolves: checked as written before a
+     * run, its value is known only then.
+     *
+     * @param attribute the attribute
+     * @param value     the value as written
+     * @param kind      a placeholder or an expression
+     * @param body      what is between its delimiters, such as {@code retries:3} for {@code ${retries:3}}
+     */
+    public record RuntimeValue(String attribute, String value, ValueSpan.Kind kind, String body) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public RuntimeValue {
+            Objects.requireNonNull(attribute, "attribute");
+            Objects.requireNonNull(value, "value");
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(body, "body");
+        }
+    }
 
     /**
      * A step the scenario runs.
@@ -159,11 +196,12 @@ public record ScenarioExplanation(String feature, String rule, String keyword, b
         Rule rule = ruleNode == null ? null : StepAnalysis.buildRule(tree, ruleNode);
         List<QueryTarget> targets = StepAnalysis.scenarioTargets(tree, feature, rule, scenarioNode);
 
-        List<Tag> tags = new ArrayList<>(tags(tree, featureNode, Origin.FEATURE));
+        ValueSyntax values = language.valueSyntax();
+        List<Tag> tags = new ArrayList<>(tags(tree, featureNode, Origin.FEATURE, values));
         if (ruleNode != null) {
-            tags.addAll(tags(tree, ruleNode, Origin.RULE));
+            tags.addAll(tags(tree, ruleNode, Origin.RULE, values));
         }
-        tags.addAll(tags(tree, scenarioNode, Origin.SCENARIO));
+        tags.addAll(tags(tree, scenarioNode, Origin.SCENARIO, values));
 
         List<Step> steps = new ArrayList<>();
         steps(language, tree, featureNode.node(NodeKind.BACKGROUND), Origin.FEATURE, targets, steps);
@@ -174,7 +212,7 @@ public record ScenarioExplanation(String feature, String rule, String keyword, b
 
         List<Examples> examples = new ArrayList<>();
         for (SyntaxNode examplesNode : scenarioNode.nodes(NodeKind.EXAMPLES)) {
-            examples.add(examples(tree, examplesNode));
+            examples.add(examples(tree, examplesNode, values));
         }
 
         // its own problems but its steps', which are those where it runs, as the steps have them
@@ -220,7 +258,7 @@ public record ScenarioExplanation(String feature, String rule, String keyword, b
         }
     }
 
-    private static Examples examples(SyntaxTree tree, SyntaxNode examplesNode) {
+    private static Examples examples(SyntaxTree tree, SyntaxNode examplesNode, ValueSyntax values) {
         List<String> columns = List.of();
         List<Row> rows = new ArrayList<>();
         SyntaxNode table = examplesNode.node(NodeKind.DATA_TABLE);
@@ -236,18 +274,54 @@ public record ScenarioExplanation(String feature, String rule, String keyword, b
             }
         }
         return new Examples(name(examplesNode), keywordOffset(examplesNode), examplesNode.end(),
-                tags(tree, examplesNode, Origin.EXAMPLES), columns, rows);
+                tags(tree, examplesNode, Origin.EXAMPLES, values), columns, rows);
     }
 
-    private static List<Tag> tags(SyntaxTree tree, SyntaxNode node, Origin origin) {
+    private static List<Tag> tags(SyntaxTree tree, SyntaxNode node, Origin origin, ValueSyntax values) {
         List<Tag> tags = new ArrayList<>();
         for (SyntaxNode block : node.nodes(NodeKind.TAGS)) {
             for (SyntaxNode tag : block.nodes(NodeKind.TAG)) {
                 tags.add(new Tag(tree.text().subSequence(tag.offset(), tag.end()).toString(), origin,
-                        tag.offset(), tag.end()));
+                        tag.offset(), tag.end(), runtimeValues(tree, tag, values)));
             }
         }
         return tags;
+    }
+
+    /** The attribute values of {@code tag} holding a closed placeholder or expression, each span once. */
+    private static List<RuntimeValue> runtimeValues(SyntaxTree tree, SyntaxNode tag, ValueSyntax values) {
+        if (TagNodes.hasError(tag)) {
+            return List.of();
+        }
+        io.pickleflow.gherkin.model.Tag parsed;
+        try {
+            parsed = TagNodes.tag(tree, tag);
+        } catch (RuntimeException e) {
+            // a malformed literal is a syntax problem, told of as one
+            return List.of();
+        }
+        List<RuntimeValue> found = new ArrayList<>();
+        parsed.attributes().forEach((attribute, value) -> collect(attribute, value, values, found));
+        return found;
+    }
+
+    private static void collect(String attribute, @Nullable Object value, ValueSyntax values,
+                                List<RuntimeValue> found) {
+        if (value instanceof String text) {
+            for (ValueSpan span : values.find(text)) {
+                if (span.closed()) {
+                    found.add(new RuntimeValue(attribute, text, span.kind(), span.body()));
+                }
+            }
+        } else if (value instanceof List<?> items) {
+            for (Object item : items) {
+                collect(attribute, item, values, found);
+            }
+        } else if (value instanceof Map<?, ?> fields) {
+            for (Object field : fields.values()) {
+                collect(attribute, field, values, found);
+            }
+        }
     }
 
     private static int keywordOffset(SyntaxNode node) {

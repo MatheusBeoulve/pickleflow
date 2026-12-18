@@ -8,4 +8,5 @@ module io.pickleflow.interchange {
     exports io.pickleflow.interchange.catalog;
     exports io.pickleflow.interchange.diagnostic;
     exports io.pickleflow.interchange.results;
+    exports io.pickleflow.interchange.sarif;
 }

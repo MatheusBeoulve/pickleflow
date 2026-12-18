@@ -1,13 +1,16 @@
 package io.pickleflow.cli;
 
 import io.pickleflow.cli.workspace.JsonCodec;
+import io.pickleflow.cli.workspace.ProducerReport;
 import io.pickleflow.cli.workspace.WorkspaceConfig;
 import io.pickleflow.cli.workspace.WorkspaceIndex;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
+import io.pickleflow.interchange.diagnostic.DiagnosticReport;
 import io.pickleflow.interchange.diagnostic.DiagnosticReports;
+import io.pickleflow.interchange.sarif.Sarif;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -42,7 +45,12 @@ public final class ValidateCommand implements Callable<Integer> {
         /** Human-readable compiler-style lines. */
         TEXT,
         /** Machine-readable JSON report. */
-        JSON
+        JSON,
+        /**
+         * A SARIF 2.1.0 log, for code scanning: the features' diagnostics, then each producer report's that is not
+         * stale, a run each, their rules described by the code catalogs.
+         */
+        SARIF
     }
 
     @Option(
@@ -55,7 +63,7 @@ public final class ValidateCommand implements Callable<Integer> {
     @Option(
             names = "--format",
             defaultValue = "TEXT",
-            description = "Output format: text or json (default: text)."
+            description = "Output format: text, json or sarif (default: text)."
     )
     private Format format = Format.TEXT;
 
@@ -81,6 +89,7 @@ public final class ValidateCommand implements Callable<Integer> {
         int errorCount = 0;
         int warningCount = 0;
         List<Map<String, Object>> jsonFiles = new ArrayList<>();
+        List<DiagnosticReport.Diagnostic> found = new ArrayList<>();
         PrintWriter out = PickleFlowCli.out(spec);
 
         for (Path file : files) {
@@ -103,8 +112,10 @@ public final class ValidateCommand implements Callable<Integer> {
                             + diagnostic.severity().name() + " [" + InterchangeDiagnostics.OWNER + "/"
                             + diagnostic.problem().name() + "] " + diagnostic.message());
                 } else {
-                    jsonDiagnostics.add(DiagnosticReports.write(InterchangeDiagnostics.of(diagnostic, tree,
-                            InterchangeDiagnostics.uri(rel), snapshot.vocabulary())));
+                    DiagnosticReport.Diagnostic written = InterchangeDiagnostics.of(diagnostic, tree,
+                            InterchangeDiagnostics.uri(rel), snapshot.vocabulary());
+                    found.add(written);
+                    jsonDiagnostics.add(DiagnosticReports.write(written));
                 }
             }
             if (format == Format.JSON) {
@@ -115,7 +126,19 @@ public final class ValidateCommand implements Callable<Integer> {
             }
         }
 
-        if (format == Format.JSON) {
+        if (format == Format.SARIF) {
+            List<Sarif.Run> runs = new ArrayList<>();
+            runs.add(new Sarif.Run("PickleFlow", snapshot.catalogs(), found));
+            for (ProducerReport report : snapshot.reports()) {
+                // a stale report tells of code as it was, not as it is
+                if (report.freshness() != ProducerReport.Freshness.STALE) {
+                    runs.add(new Sarif.Run(report.producer().isEmpty() ? index.relativize(report.file())
+                            : report.producer(), snapshot.catalogs(), report.diagnostics()));
+                }
+            }
+            String base = config.workspaceRoot().toUri().toASCIIString();
+            out.println(JsonCodec.toJson(Sarif.log(base.endsWith("/") ? base : base + "/", runs)));
+        } else if (format == Format.JSON) {
             Map<String, Object> report = new LinkedHashMap<>();
             report.put("valid", errorCount == 0);
             report.put("fileCount", files.size());

@@ -8,6 +8,7 @@ import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.SourceLocation;
+import io.pickleflow.gherkin.model.ValueSpan;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.query.Queries;
@@ -51,6 +52,7 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -232,6 +234,41 @@ final class McpTools {
         Objects.requireNonNull(index, "index");
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(arguments, "arguments");
+        Map<String, Object> result = dispatch(index, name, arguments);
+        // an answer from the vocabulary says so when what its producers read changed since
+        if (USES_VOCABULARY.contains(name)) {
+            WorkspaceIndex.Freshness freshness = index.freshness();
+            if (freshness.status() == WorkspaceIndex.Freshness.Status.STALE) {
+                Map<String, Object> answer = new LinkedHashMap<>(result);
+                answer.put("staleVocabulary", freshness(freshness));
+                return answer;
+            }
+        }
+        return result;
+    }
+
+    /** The tools whose answers come from the producers' vocabulary. */
+    private static final Set<String> USES_VOCABULARY = Set.of(TOOL_SEARCH_STEPS, TOOL_LIST_TAGS,
+            TOOL_LIST_PARAMETER_TYPES, TOOL_VALIDATE_FEATURE, TOOL_FIND_STEP_USAGES, TOOL_FIND_UNUSED_STEPS,
+            TOOL_EXPLAIN_SCENARIO, TOOL_EXPLAIN_PROBLEM);
+
+    private static Map<String, Object> freshness(WorkspaceIndex.Freshness freshness) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("status", freshness.status().name());
+        Instant writtenAt = freshness.writtenAt();
+        if (writtenAt != null) {
+            item.put("writtenAt", writtenAt.toString());
+        }
+        if (!freshness.changed().isEmpty()) {
+            item.put("changedSince", freshness.changed());
+            item.put("producers", freshness.producers());
+            item.put("refreshWith", TOOL_REFRESH_VOCABULARY);
+        }
+        return item;
+    }
+
+    private static Map<String, Object> dispatch(WorkspaceIndex index, String name,
+                                                Map<String, @Nullable Object> arguments) throws IOException {
         return switch (name) {
             case TOOL_VOCABULARY_SUMMARY -> vocabularySummary(index.snapshot(), index);
             case TOOL_REFRESH_VOCABULARY -> refreshVocabulary(index, arguments);
@@ -417,7 +454,7 @@ final class McpTools {
         result.put("keyword", explanation.keyword());
         result.put("outline", explanation.outline());
         result.put("line", tree.line(explanation.offset()));
-        result.put("tags", explanation.tags().stream().map(tag -> tag(tree, tag)).toList());
+        result.put("tags", explanation.tags().stream().map(tag -> tag(tree, tag, language)).toList());
 
         List<Map<String, Object>> steps = new ArrayList<>();
         Set<String> used = new LinkedHashSet<>();
@@ -473,7 +510,7 @@ final class McpTools {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("name", block.name());
                 item.put("line", tree.line(block.offset()));
-                item.put("tags", block.tags().stream().map(tag -> tag(tree, tag)).toList());
+                item.put("tags", block.tags().stream().map(tag -> tag(tree, tag, language)).toList());
                 item.put("columns", block.columns());
                 item.put("rows", block.rows().stream().map(row -> {
                     Map<String, Object> entry = new LinkedHashMap<>();
@@ -584,11 +621,43 @@ final class McpTools {
         return item;
     }
 
-    private static Map<String, Object> tag(SyntaxTree tree, ScenarioExplanation.Tag tag) {
+    private static Map<String, Object> tag(SyntaxTree tree, ScenarioExplanation.Tag tag, GherkinLanguage language) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("tag", tag.text());
         item.put("on", tag.origin().name().toLowerCase(Locale.ROOT));
         item.put("line", tree.line(tag.offset()));
+        if (!tag.runtimeValues().isEmpty()) {
+            item.put("runtimeValues", tag.runtimeValues().stream()
+                    .map(value -> runtimeValue(value, language)).toList());
+        }
+        return item;
+    }
+
+    /**
+     * An attribute value a run resolves, which no check before a run read: for a placeholder, the variable it names,
+     * its default, and whether the vocabulary knows the variable.
+     */
+    private static Map<String, Object> runtimeValue(ScenarioExplanation.RuntimeValue value, GherkinLanguage language) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("attribute", value.attribute());
+        item.put("value", value.value());
+        item.put("checked", "as written: its value is known only when the run resolves it");
+        if (value.kind() == ValueSpan.Kind.EXPRESSION) {
+            item.put("expression", value.body());
+            return item;
+        }
+        String separator = language.valueSyntax().placeholderDefault();
+        int split = value.body().indexOf(separator);
+        String variable = (split < 0 ? value.body() : value.body().substring(0, split)).strip();
+        item.put("variable", variable);
+        if (split >= 0) {
+            item.put("default", value.body().substring(split + separator.length()));
+        }
+        Optional<GherkinLanguage.KnownVariable> known = language.variables().stream()
+                .filter(candidate -> candidate.name().equals(variable)).findFirst();
+        item.put("known", known.isPresent());
+        known.filter(found -> !found.description().isEmpty())
+                .ifPresent(found -> item.put("description", found.description()));
         return item;
     }
 
@@ -715,6 +784,7 @@ final class McpTools {
             result.put("origin", originMap);
         }
         result.put("problems", snapshot.problems().stream().map(McpTools::problemMap).toList());
+        result.put("freshness", freshness(index.freshness()));
         return result;
     }
 
