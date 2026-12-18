@@ -743,8 +743,8 @@ public final class TreeBuilder {
             }
             List<String> rejected = new ArrayList<>();
             for (StepMatcher.Rejected value : nearMisses.get(0).rejected()) {
-                rejected.add(Problem.STEP_ARGUMENT_INVALID.message(
-                        StepProblems.invalidValue(step.text(), nearMisses.get(0).stepType(), value)));
+                rejected.add(StepProblems.invalidValue(step.text(), nearMisses.get(0).stepType(), value)
+                        .message(Problem.STEP_ARGUMENT_INVALID));
             }
             return String.join("; ", rejected);
         }

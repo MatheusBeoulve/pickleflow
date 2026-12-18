@@ -1,7 +1,9 @@
 <html>
 <body>
-Reports a step that matches more than one step definition, or whose table or DocString disagrees with its definition.
+Reports a step that matches more than one step definition, whose table or DocString disagrees with its definition, or
+that only definitions narrowed away from its scenario match.
 <!-- tooltip end -->
-<p>Such a step fails when it runs.</p>
+<p>An ambiguous step, or one with the wrong table or DocString, fails when it runs. A step its definitions' filters
+leave out runs as pending: change the filters or the scenario's tags rather than adding a definition.</p>
 </body>
 </html>

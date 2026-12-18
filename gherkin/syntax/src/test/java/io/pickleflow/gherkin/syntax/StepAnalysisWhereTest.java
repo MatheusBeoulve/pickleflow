@@ -73,8 +73,9 @@ class StepAnalysisWhereTest {
                     When the deployment verification runs
                 """;
         SyntaxTree missingTree = language.parse(missingText);
-        assertThat(language.diagnostics(missingTree))
-                .extracting(Diagnostic::problem)
-                .containsExactly(Problem.STEP_UNIMPLEMENTED);
+        List<Diagnostic> missing = language.diagnostics(missingTree);
+        assertThat(missing).extracting(Diagnostic::problem).containsExactly(Problem.STEP_FILTERED_OUT);
+        assertThat(missing.get(0).list("definitions")).containsExactlyInAnyOrder("EnvSteps#verifyDev", "EnvSteps#verifyProd");
+        assertThat(missing.get(0).list("filters")).hasSize(2).allMatch(filter -> !filter.isEmpty());
     }
 }

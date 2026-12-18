@@ -242,7 +242,8 @@ class GherkinLanguageTest {
         assertThat(diagnostics).singleElement().satisfies(diag -> {
             assertThat(diag.problem()).isEqualTo(Problem.META_TAG_AMBIGUOUS);
             assertThat(diag.severity()).isEqualTo(Diagnostic.Severity.ERROR);
-            assertThat(diag.arguments()).containsEntry("tag", "Owner").containsEntry("types", "a.Owner,b.Owner");
+            assertThat(diag.arguments()).containsEntry("tag", "Owner");
+            assertThat(diag.list("types")).containsExactly("a.Owner", "b.Owner");
             assertThat(diag.message()).contains("a.Owner, b.Owner");
         });
 

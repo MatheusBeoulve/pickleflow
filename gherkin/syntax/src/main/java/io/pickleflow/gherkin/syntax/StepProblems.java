@@ -6,6 +6,7 @@ import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -38,6 +39,31 @@ public final class StepProblems {
     }
 
     /**
+     * A problem's arguments: those that are texts and those that are lists.
+     *
+     * @param texts the text arguments
+     * @param lists the list arguments
+     */
+    public record Arguments(Map<String, String> texts, Map<String, List<String>> lists) {
+
+        /**
+         * Copies the arguments.
+         */
+        public Arguments {
+            texts = Map.copyOf(texts);
+            lists = Map.copyOf(lists);
+        }
+
+        /**
+         * @param problem the problem they describe
+         * @return it in English
+         */
+        public String message(Problem problem) {
+            return problem.message(texts, lists);
+        }
+    }
+
+    /**
      * The arguments of {@link Problem#STEP_ARGUMENT_INVALID}, with the parameter type's
      * {@linkplain ParameterTypeSchema#example() example}, or else a sample read from its regular expressions.
      *
@@ -46,7 +72,7 @@ public final class StepProblems {
      * @param rejected the value its parameter type rejects
      * @return the problem's arguments
      */
-    public static Map<String, String> invalidValue(String text, StepType stepType, StepMatcher.Rejected rejected) {
+    public static Arguments invalidValue(String text, StepType stepType, StepMatcher.Rejected rejected) {
         ParameterTypeSchema parameterType = rejected.parameterType();
         String sample = StepTemplates.sample(parameterType);
         Map<String, String> arguments = new LinkedHashMap<>();
@@ -54,9 +80,8 @@ public final class StepProblems {
         arguments.put("pattern", stepType.pattern());
         arguments.put("value", rejected.value());
         arguments.put("parameterType", parameterType.placeholder());
-        arguments.put("regexps", String.join("\n", parameterType.regexps()));
         arguments.put("sample", sample != null ? sample : "");
         arguments.put("description", parameterType.description());
-        return arguments;
+        return new Arguments(arguments, Map.of("regexps", parameterType.regexps()));
     }
 }

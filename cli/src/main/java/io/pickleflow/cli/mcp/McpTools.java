@@ -21,6 +21,7 @@ import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import io.pickleflow.gherkin.model.vocabulary.VocabularyProblem;
 import io.pickleflow.gherkin.parser.GherkinParser;
 import io.pickleflow.gherkin.syntax.Diagnostic;
+import io.pickleflow.gherkin.syntax.Problem;
 import io.pickleflow.gherkin.syntax.DocumentOutline;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.NodeKind;
@@ -304,20 +305,19 @@ final class McpTools {
             return validateWorkspaceFeatures(index, snapshot);
         }
         SourceInput input = readSourceInput(index, arguments);
-        return validateSingle(index, snapshot.language(), input.path(), input.text(), true);
+        return validateSingle(index, snapshot, input.path(), input.text(), true);
     }
 
     private static Map<String, Object> validateWorkspaceFeatures(WorkspaceIndex index,
                                                                    WorkspaceIndex.Snapshot snapshot)
             throws IOException {
         List<Path> files = index.discoverFeatureFiles((List<String>) null);
-        GherkinLanguage language = snapshot.language();
         int totalErrors = 0;
         int totalWarnings = 0;
         List<Map<String, Object>> validatedFiles = new ArrayList<>(files.size());
         for (Path file : files) {
             String text = Files.readString(file, StandardCharsets.UTF_8);
-            Map<String, Object> report = validateSingle(index, language, file, text, false);
+            Map<String, Object> report = validateSingle(index, snapshot, file, text, false);
             totalErrors += ((Number) Objects.requireNonNull(report.get("errorCount"))).intValue();
             totalWarnings += ((Number) Objects.requireNonNull(report.get("warningCount"))).intValue();
             validatedFiles.add(report);
@@ -332,10 +332,11 @@ final class McpTools {
     }
 
     private static Map<String, Object> validateSingle(WorkspaceIndex index,
-                                                      GherkinLanguage language,
+                                                      WorkspaceIndex.Snapshot snapshot,
                                                       @Nullable Path path,
                                                       String text,
                                                       boolean includeSuggestions) {
+        GherkinLanguage language = snapshot.language();
         SyntaxTree tree = language.parse(text);
         List<Diagnostic> diagnostics = language.diagnostics(tree);
 
@@ -353,9 +354,13 @@ final class McpTools {
             }
             int line = tree.line(diagnostic.offset());
             items.add(DiagnosticReports.write(InterchangeDiagnostics.of(diagnostic, tree,
-                    path == null ? null : InterchangeDiagnostics.uri(index.relativize(path)))));
+                    path == null ? null : InterchangeDiagnostics.uri(index.relativize(path)),
+                    snapshot.vocabulary())));
 
-            if (includeSuggestions && language.matchedStepAt(tree, diagnostic.offset()).isEmpty()) {
+            // only a step no definition takes needs a new one: an ambiguous or filtered-out step has too many, or
+            // ones narrowed away, and is fixed in them or in the tags
+            if (includeSuggestions && (diagnostic.problem() == Problem.STEP_UNIMPLEMENTED
+                    || diagnostic.problem() == Problem.STEP_ARGUMENT_INVALID)) {
                 Optional<StepSnippets.Skeleton> skeleton = language.stepSnippetAt(tree, diagnostic.offset());
                 if (skeleton.isPresent() && snippetLines.add(line)) {
                     snippets.add(serializeSkeleton(line, skeleton.get()));

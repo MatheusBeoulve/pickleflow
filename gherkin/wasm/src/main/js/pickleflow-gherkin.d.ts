@@ -160,7 +160,8 @@ export interface Diagnostic extends SpanRange {
   group: "SYNTAX" | "META_TAG" | "DOCSTRING" | "OUTLINE" | "STEP" | "LINT";
   severity: "ERROR" | "WARNING";
   message: string;
-  arguments: Record<string, string>;
+  /** What describes it, as its code documents: a text, or an array for a list argument. */
+  arguments: Record<string, string | string[]>;
   related: SpanRange[];
 }
 

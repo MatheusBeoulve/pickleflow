@@ -362,7 +362,7 @@ class TagBehaviorTest {
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
         // checked as editors check it: no definition its filters leave in matches the step
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
-                .contains("features/pay.feature:11", "STEP_UNIMPLEMENTED");
+                .contains("features/pay.feature:11", "STEP_FILTERED_OUT");
         Result result = compilation.run(Map.of(), new ArrayList<>());
         assertThat(result.status()).as("the scenario run by hand is pending").isEqualTo(Status.PENDING);
         assertThat(Calls.take()).containsExactly("web", "api");

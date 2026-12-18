@@ -3,18 +3,20 @@ package io.pickleflow.gherkin.syntax;
 import io.pickleflow.gherkin.syntax.Diagnostic.Severity;
 import org.jspecify.annotations.Nullable;
 
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
  * What is wrong in a text: the stable code tools act on. A {@link Diagnostic} names its problem, the arguments
- * describing it (listed on each constant) and where it is; {@link #message(Map)} words it in English, but a tool may
- * word it itself, translate it, or offer a fix by its problem.
+ * describing it (listed on each constant) and where it is; {@link #message(Map, Map)} words it in English, but a tool
+ * may word it itself, translate it, or offer a fix by its problem.
  *
- * <p>An {@code expected} argument lists token kinds separated by commas ({@code COMMA,RPAREN}), {@code VALUE} standing
- * for any attribute value.</p>
+ * <p>An argument is a text unless its constant calls it a list: a list argument is one of
+ * {@link Diagnostic#lists()}, never packed into one text. An {@code expected} list holds token kinds
+ * ({@code COMMA}, {@code RPAREN}), {@code VALUE} standing for any attribute value.</p>
  *
  * @since 0.1.0
  */
@@ -56,8 +58,8 @@ public enum Problem {
 
     // File header
 
-    /** A {@code # language:} naming no known dialect. Arguments: {@code language}, and {@code known}, the known
-     * language codes separated by commas. */
+    /** A {@code # language:} naming no known dialect. Arguments: {@code language}, and the list {@code known}, the
+     * known language codes. */
     UNKNOWN_LANGUAGE,
     /** A {@code # extended:} that is neither {@code true} nor {@code false}. Arguments: {@code value}. */
     EXTENDED_FLAG_INVALID,
@@ -74,9 +76,10 @@ public enum Problem {
     TAG_WITHOUT_NAME,
     /** An attribute given twice in one tag; related: its first. Arguments: {@code name}. */
     ATTRIBUTE_REPEATED,
-    /** A tag ending before what it needs. Arguments: {@code expected}. */
+    /** A tag ending before what it needs. Arguments: the list {@code expected}. */
     TAG_INCOMPLETE,
-    /** A token of a tag where another is needed. Arguments: {@code expected}, and {@code found}, the token's text. */
+    /** A token of a tag where another is needed. Arguments: the list {@code expected}, and {@code found}, the token's
+     * text. */
     UNEXPECTED_TOKEN,
     /** {@code null} as an attribute value. */
     NULL_VALUE,
@@ -93,13 +96,13 @@ public enum Problem {
 
     /** A tag no {@code @Meta} type declares, with strict tags. Arguments: {@code tag}. */
     META_TAG_UNKNOWN,
-    /** A tag name or alias declared by more than one {@code @Meta} type. Arguments: {@code tag}, and {@code types},
-     * conflicting type ids separated by commas. */
+    /** A tag name or alias declared by more than one {@code @Meta} type. Arguments: {@code tag}, and the list {@code types},
+     * the conflicting type ids. */
     META_TAG_AMBIGUOUS,
     /** A tag attribute its {@code @Meta} type does not declare. Arguments: {@code tag}, {@code attribute}. */
     META_TAG_UNKNOWN_ATTRIBUTE,
     /** A tag on an element its {@code @Meta} type does not allow. Arguments: {@code tag}, {@code target} (a
-     * {@code MetaTarget}), and {@code allowed}, the allowed targets separated by commas. */
+     * {@code MetaTarget}), and the list {@code allowed}, the allowed targets. */
     META_TAG_NOT_ALLOWED_HERE,
     /** A tag given twice on one element although it does not repeat. Arguments: {@code tag}. */
     META_TAG_REPEATED,
@@ -109,8 +112,8 @@ public enum Problem {
     /** A required attribute a tag does not give, at the tag. Arguments: {@code tag}, {@code attribute}. */
     META_TAG_ATTRIBUTE_MISSING,
     /** An attribute value its type does not take, at the value. Arguments: {@code tag}, {@code attribute},
-     * {@code expected} (its type as the schema writes it, such as {@code int} or {@code Mode}), {@code allowed} (an enum's
-     * constants, separated by commas; empty otherwise), {@code found}, the value given, and {@code reason}, what
+     * {@code expected} (its type as the schema writes it, such as {@code int} or {@code Mode}), the list {@code allowed}
+     * (an enum's constants; empty otherwise), {@code found}, the value given, and {@code reason}, what
      * reading it said. */
     META_TAG_ATTRIBUTE_INVALID,
     /** A tag whose {@code @Meta} type is deprecated. Arguments: {@code tag}, {@code reason}. */
@@ -128,8 +131,13 @@ public enum Problem {
 
     /** A step matching no declared step definition. Arguments: {@code text}. */
     STEP_UNIMPLEMENTED(Severity.WARNING),
-    /** A step matching more than one declared step definition. Arguments: {@code text}, and {@code patterns},
-     * matching patterns separated by commas. */
+    /** A step its definitions match, all of them narrowed by filters that leave out where it runs: it runs as
+     * pending, and is fixed by the filters or the scenario's tags, not by a new definition. Arguments: {@code text},
+     * and the lists {@code definitions}, the matching definitions' ids, and {@code filters}, their filters, in the
+     * same order. */
+    STEP_FILTERED_OUT(Severity.WARNING),
+    /** A step matching more than one declared step definition where it runs. Arguments: {@code text}, and the lists
+     * {@code definitions}, the matching definitions' ids, and {@code patterns}, their patterns, in the same order. */
     STEP_AMBIGUOUS,
     /** A step whose trailing DataTable or DocString disagrees with its step definition. Arguments: {@code pattern},
      * {@code expected} ({@code none}, {@code table} or {@code docString}), and {@code found} ({@code none},
@@ -145,8 +153,8 @@ public enum Problem {
     /** A step matching no step definition but one whose parameter type does not accept one of its values, at the value;
      * one per value (in an outline, at the step, for the first row that fills one in so). Like
      * {@link #STEP_UNIMPLEMENTED}, the step runs as pending. Arguments: {@code text}, the step's, {@code pattern}, the
-     * definition's, {@code value}, {@code parameterType}, the type's placeholder, {@code regexps}, the regular
-     * expressions it accepts, separated by line breaks, {@code sample}, a value it accepts (empty when none was found),
+     * definition's, {@code value}, {@code parameterType}, the type's placeholder, the list {@code regexps},
+     * the regular expressions it accepts, {@code sample}, a value it accepts (empty when none was found),
      * and {@code description}, the type's (possibly empty). */
     STEP_ARGUMENT_INVALID(Severity.WARNING),
 
@@ -210,7 +218,8 @@ public enum Problem {
                     Group.META_TAG;
             case DOCSTRING_INVALID -> Group.DOCSTRING;
             case OUTLINE_UNKNOWN_PARAMETER -> Group.OUTLINE;
-            case STEP_UNIMPLEMENTED, STEP_AMBIGUOUS, STEP_ARGUMENT_MISMATCH, STEP_DEPRECATED, STEP_KEYWORD_MISMATCH,
+            case STEP_UNIMPLEMENTED, STEP_FILTERED_OUT, STEP_AMBIGUOUS, STEP_ARGUMENT_MISMATCH, STEP_DEPRECATED,
+                 STEP_KEYWORD_MISMATCH,
                  STEP_ARGUMENT_INVALID ->
                     Group.STEP;
             case EXTENDED_SYNTAX_WITHOUT_HEADER, NO_FEATURE, NAME_MISSING, FEATURE_NAME_REPEATED, SCENARIO_WITHOUT_STEPS,
@@ -221,10 +230,19 @@ public enum Problem {
     }
 
     /**
-     * @param arguments the arguments describing the problem
+     * @param arguments the text arguments describing the problem; its list arguments are taken as empty
      * @return the problem in English
      */
     public String message(Map<String, String> arguments) {
+        return message(arguments, Map.of());
+    }
+
+    /**
+     * @param arguments the text arguments describing the problem
+     * @param lists     the list arguments describing it
+     * @return the problem in English
+     */
+    public String message(Map<String, String> arguments, Map<String, List<String>> lists) {
         return switch (this) {
             case UNEXPECTED_HEADER -> "Did not expect " + article(arguments.get("keyword")) + " "
                     + arguments.get("keyword") + " header here";
@@ -247,16 +265,16 @@ public enum Problem {
             case TAGS_WITHOUT_ELEMENT -> "Tags must be followed by a Feature, Rule, Scenario or Examples";
             case TAGS_ON_BACKGROUND -> "A Background cannot have tags";
             case UNKNOWN_LANGUAGE -> "No dialect for language '" + arguments.get("language") + "'; known: "
-                    + String.join(", ", arguments.getOrDefault("known", "").split(","));
+                    + String.join(", ", items(lists, "known"));
             case EXTENDED_FLAG_INVALID -> "'# extended:' takes true or false, not '" + arguments.get("value") + "'";
             case TAG_NOT_CLOSED -> "Tag is never closed";
             case TAGS_NOT_SEPARATED -> "Tags must be separated by whitespace";
             case NOT_A_TAG -> "'" + arguments.get("text") + "' is not a tag: tags start with '@'";
             case TAG_WITHOUT_NAME -> "A tag needs a name after '@'";
             case ATTRIBUTE_REPEATED -> "Attribute '" + arguments.get("name") + "' is given twice";
-            case TAG_INCOMPLETE -> "VALUE".equals(arguments.get("expected")) ? "The tag ends before its value"
-                    : "Expected " + expected(arguments.get("expected")) + " before the end of the tag";
-            case UNEXPECTED_TOKEN -> "Expected " + expected(arguments.get("expected")) + " but found '"
+            case TAG_INCOMPLETE -> List.of("VALUE").equals(items(lists, "expected")) ? "The tag ends before its value"
+                    : "Expected " + expected(items(lists, "expected")) + " before the end of the tag";
+            case UNEXPECTED_TOKEN -> "Expected " + expected(items(lists, "expected")) + " but found '"
                     + arguments.get("found") + "'";
             case NULL_VALUE -> "A tag attribute cannot be null";
             case STRING_NOT_CLOSED -> "String is never closed";
@@ -267,11 +285,11 @@ public enum Problem {
             case META_TAG_UNKNOWN -> "No @Meta annotation declares @" + arguments.get("tag");
             case META_TAG_AMBIGUOUS -> "@" + arguments.get("tag")
                     + " is ambiguous; declared by more than one @Meta annotation: "
-                    + String.join(", ", arguments.getOrDefault("types", "").split(","));
+                    + String.join(", ", items(lists, "types"));
             case META_TAG_UNKNOWN_ATTRIBUTE ->
                     "@" + arguments.get("tag") + " has no attribute '" + arguments.get("attribute") + "'";
             case META_TAG_NOT_ALLOWED_HERE -> "@" + arguments.get("tag") + " is allowed on ["
-                    + String.join(", ", arguments.getOrDefault("allowed", "").split(",")) + "], not on a "
+                    + String.join(", ", items(lists, "allowed")) + "], not on a "
                     + String.valueOf(arguments.get("target")).toLowerCase(Locale.ROOT);
             case META_TAG_REPEATED -> "@" + arguments.get("tag") + " is not repeatable";
             case META_TAG_INVALID, DOCSTRING_INVALID -> String.valueOf(arguments.get("reason"));
@@ -280,17 +298,20 @@ public enum Problem {
                             + arguments.get("attribute") + "'";
             case META_TAG_ATTRIBUTE_INVALID ->
                     "Attribute '" + arguments.get("attribute") + "' of @" + arguments.get("tag") + " must be "
-                            + (arguments.getOrDefault("allowed", "").isEmpty()
+                            + (items(lists, "allowed").isEmpty()
                             ? arguments.get("expected") + ": " + arguments.get("reason")
-                            : "one of [" + String.join(", ", arguments.getOrDefault("allowed", "").split(","))
+                            : "one of [" + String.join(", ", items(lists, "allowed"))
                             + "], not '" + arguments.get("found") + "'");
             case META_TAG_DEPRECATED -> "@" + arguments.get("tag") + " is deprecated: " + arguments.get("reason");
             case META_TAG_MISSING -> "@" + arguments.get("tag") + " is required on every "
                     + element(arguments.get("target"));
             case OUTLINE_UNKNOWN_PARAMETER -> "<" + arguments.get("name") + "> names no column of the Examples";
             case STEP_UNIMPLEMENTED -> "No step definition matches '" + arguments.get("text") + "'";
+            case STEP_FILTERED_OUT -> "No step definition applies here: '" + arguments.get("text")
+                    + "' matches only definitions whose filters leave this scenario out: "
+                    + described(items(lists, "definitions"), items(lists, "filters"));
             case STEP_AMBIGUOUS -> "Step '" + arguments.get("text") + "' matches more than one step definition: "
-                    + String.join(", ", arguments.getOrDefault("patterns", "").split(","));
+                    + described(items(lists, "patterns"), items(lists, "definitions"));
             case STEP_ARGUMENT_MISMATCH -> "none".equals(arguments.get("expected"))
                     ? "Step '" + arguments.get("pattern") + "' takes no table or DocString, but a "
                     + ("table".equals(arguments.get("found")) ? "table" : "DocString") + " was given"
@@ -304,7 +325,7 @@ public enum Problem {
                     + (arguments.getOrDefault("description", "").isEmpty()
                     ? "" : " (" + arguments.get("description") + ")")
                     + ": expected text matching "
-                    + String.join(" or ", arguments.getOrDefault("regexps", "").split("\n"))
+                    + String.join(" or ", items(lists, "regexps"))
                     + (arguments.getOrDefault("sample", "").isEmpty() ? "" : ", such as " + arguments.get("sample"));
             case STEP_KEYWORD_MISMATCH -> "Step '" + arguments.get("pattern") + "' is for "
                     + keyword(arguments.get("kind")) + " steps, but is used as "
@@ -337,9 +358,22 @@ public enum Problem {
         return word != null && !word.isEmpty() && "aeiou".indexOf(word.charAt(0)) >= 0 ? "an" : "a";
     }
 
-    /** {@code COMMA,RPAREN} as {@code ',' or ')'}. */
-    private static String expected(@Nullable String kinds) {
-        return Arrays.stream(String.valueOf(kinds).split(",")).map(kind -> switch (kind) {
+    private static List<String> items(Map<String, List<String>> lists, String name) {
+        return lists.getOrDefault(name, List.of());
+    }
+
+    /** {@code a, b} and {@code x, y} as {@code a (x), b (y)}. */
+    private static String described(List<String> names, List<String> details) {
+        List<String> each = new ArrayList<>(names.size());
+        for (int i = 0; i < names.size(); i++) {
+            each.add(i < details.size() ? names.get(i) + " (" + details.get(i) + ")" : names.get(i));
+        }
+        return String.join(", ", each);
+    }
+
+    /** {@code COMMA, RPAREN} as {@code ',' or ')'}. */
+    private static String expected(List<String> kinds) {
+        return kinds.stream().map(kind -> switch (kind) {
             case "VALUE" -> "a value";
             case "WORD" -> "an attribute name";
             case "RPAREN" -> "')'";

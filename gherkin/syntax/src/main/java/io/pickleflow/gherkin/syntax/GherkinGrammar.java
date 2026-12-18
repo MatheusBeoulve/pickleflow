@@ -4,6 +4,9 @@ import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import org.jspecify.annotations.Nullable;
 
+import java.util.List;
+import java.util.Map;
+
 /**
  * The Gherkin grammar of features, rules, backgrounds, scenarios, Examples, steps and their tables and DocStrings, over
  * the {@link TagGrammar}: what {@link GherkinSyntaxParser#parse} reads. What is out of place is kept in an error node,
@@ -358,9 +361,8 @@ final class GherkinGrammar extends TagGrammar {
             SyntaxToken tok = tokenAtIndex(i);
             String language = Directives.language(tok.source(), tok.offset(), tok.end());
             if (language != null && dialects.find(language).isEmpty()) {
-                String known = String.join(",", dialects.dialects().stream().map(GherkinDialect::languageCode)
-                        .sorted().toList());
-                report(Problem.UNKNOWN_LANGUAGE, token(i), null, "language", language, "known", known);
+                List<String> known = dialects.dialects().stream().map(GherkinDialect::languageCode).sorted().toList();
+                report(Problem.UNKNOWN_LANGUAGE, token(i), null, Map.of("known", known), "language", language);
             }
             String extended = Directives.extended(tok.source(), tok.offset(), tok.end());
             if (extended != null && !extended.equalsIgnoreCase("true") && !extended.equalsIgnoreCase("false")) {

@@ -54,18 +54,21 @@ public record DiagnosticReport(String producer, String fingerprint, List<Diagnos
      * @param severity  how bad it is
      * @param message   what is wrong, in words, for people; tools act on {@code code} and {@code arguments} instead
      * @param location  where it is; {@code null} when it is nowhere in particular
-     * @param arguments what describes it, by name, as each code documents them; may be empty
+     * @param arguments what describes it that is a text, by name, as each code documents them; may be empty
      * @param related   other places that explain it, such as the other definition of an ambiguous step
+     * @param lists     what describes it that is a list of texts, by name, as each code documents them; no name is
+     *                  in both {@code arguments} and {@code lists}
      */
     public record Diagnostic(String code, Severity severity, String message, @Nullable Location location,
-                             Map<String, String> arguments, List<Related> related) {
+                             Map<String, String> arguments, List<Related> related, Map<String, List<String>> lists) {
 
         private static final Pattern CODE =
                 Pattern.compile("[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*/[A-Z][A-Z0-9_]*");
 
         /**
          * @throws NullPointerException     if a component, argument name or value is {@code null}
-         * @throws IllegalArgumentException if {@code code} is not {@code owner/NAME}, or {@code message} is blank
+         * @throws IllegalArgumentException if {@code code} is not {@code owner/NAME}, {@code message} is blank, or an
+         *                                  argument is both a text and a list
          */
         public Diagnostic {
             Objects.requireNonNull(code, "code");
@@ -82,6 +85,30 @@ public record DiagnosticReport(String producer, String fingerprint, List<Diagnos
                     copy.put(Objects.requireNonNull(name, "argument name"), Objects.requireNonNull(value, name)));
             arguments = Collections.unmodifiableMap(copy);
             related = List.copyOf(related);
+            Map<String, List<String>> listCopy = new LinkedHashMap<>();
+            for (Map.Entry<String, List<String>> list : Objects.requireNonNull(lists, "lists").entrySet()) {
+                String name = Objects.requireNonNull(list.getKey(), "argument name");
+                if (copy.containsKey(name)) {
+                    throw new IllegalArgumentException("argument '" + name + "' is both a text and a list");
+                }
+                listCopy.put(name, List.copyOf(list.getValue()));
+            }
+            lists = Collections.unmodifiableMap(listCopy);
+        }
+
+        /**
+         * A diagnostic whose arguments are all texts.
+         *
+         * @param code      what is wrong, as {@code owner/NAME}
+         * @param severity  how bad it is
+         * @param message   what is wrong, in words
+         * @param location  where it is, or {@code null}
+         * @param arguments what describes it
+         * @param related   other places that explain it
+         */
+        public Diagnostic(String code, Severity severity, String message, @Nullable Location location,
+                          Map<String, String> arguments, List<Related> related) {
+            this(code, severity, message, location, arguments, related, Map.of());
         }
 
         /**
@@ -93,19 +120,21 @@ public record DiagnosticReport(String producer, String fingerprint, List<Diagnos
     }
 
     /**
-     * A place in a text.
+     * A place: a part of a text, a whole file, or both.
      *
      * @param uri    the text, as a URI reference: a relative one is resolved against the workspace root; {@code null}
      *               for a text that is no file, such as one given inline
-     * @param region the part of the text
+     * @param region the part of the text; {@code null} for the whole file, when where in it is not known
      */
-    public record Location(@Nullable String uri, Region region) {
+    public record Location(@Nullable String uri, @Nullable Region region) {
 
         /**
-         * @throws NullPointerException     if {@code region} is {@code null}
-         * @throws IllegalArgumentException if {@code uri} is blank or not a URI reference
+         * @throws IllegalArgumentException if both are {@code null}, or {@code uri} is blank or not a URI reference
          */
         public Location {
+            if (uri == null && region == null) {
+                throw new IllegalArgumentException("a location needs a uri, a region or both");
+            }
             if (uri != null) {
                 if (uri.isBlank()) {
                     throw new IllegalArgumentException("a location's uri cannot be blank");
@@ -116,7 +145,6 @@ public record DiagnosticReport(String producer, String fingerprint, List<Diagnos
                     throw new IllegalArgumentException("not a URI reference: " + uri, e);
                 }
             }
-            Objects.requireNonNull(region, "region");
         }
     }
 

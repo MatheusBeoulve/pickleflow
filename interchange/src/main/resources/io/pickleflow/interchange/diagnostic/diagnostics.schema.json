@@ -4,21 +4,40 @@
   "title": "PickleFlow diagnostics, format 1",
   "description": "What a producer or tool found wrong, in any language. A tool acts on each diagnostic's code and arguments; its message is for people. Readers ignore fields they do not know, so a field added later is optional and keeps format 1.",
   "type": "object",
-  "required": ["format", "producer", "diagnostics"],
+  "required": [
+    "format",
+    "producer",
+    "diagnostics"
+  ],
   "additionalProperties": false,
   "properties": {
-    "format": { "const": 1 },
-    "producer": { "type": "string", "minLength": 1, "description": "What found them, such as pickleflow-processor." },
+    "format": {
+      "const": 1
+    },
+    "producer": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What found them, such as pickleflow-processor."
+    },
     "fingerprint": {
       "type": "string",
       "description": "The fingerprint of the vocabulary they were found with, to tell when they are stale."
     },
-    "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } }
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagnostic"
+      }
+    }
   },
   "$defs": {
     "diagnostic": {
       "type": "object",
-      "required": ["code", "severity", "message"],
+      "required": [
+        "code",
+        "severity",
+        "message"
+      ],
       "additionalProperties": false,
       "properties": {
         "code": {
@@ -26,24 +45,55 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*/[A-Z][A-Z0-9_]*$"
         },
-        "severity": { "enum": ["ERROR", "WARNING", "INFORMATION"] },
-        "message": { "type": "string", "minLength": 1, "description": "For people, not to be parsed." },
-        "location": { "$ref": "#/$defs/location" },
+        "severity": {
+          "enum": [
+            "ERROR",
+            "WARNING",
+            "INFORMATION"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For people, not to be parsed."
+        },
+        "location": {
+          "$ref": "#/$defs/location"
+        },
         "arguments": {
-          "description": "What describes the diagnostic, by name, as its code documents them.",
+          "description": "What describes the diagnostic, by name, as its code documents them: a text, or an array of texts for a list.",
           "type": "object",
-          "additionalProperties": { "type": "string" }
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
         },
         "related": {
           "description": "Other places that explain it.",
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["location"],
+            "required": [
+              "location"
+            ],
             "additionalProperties": false,
             "properties": {
-              "location": { "$ref": "#/$defs/location" },
-              "message": { "type": "string", "minLength": 1 }
+              "location": {
+                "$ref": "#/$defs/location"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         }
@@ -51,7 +101,6 @@
     },
     "location": {
       "type": "object",
-      "required": ["region"],
       "additionalProperties": false,
       "properties": {
         "uri": {
@@ -60,19 +109,40 @@
           "format": "uri-reference",
           "minLength": 1
         },
-        "region": { "$ref": "#/$defs/region" }
-      }
+        "region": {
+          "$ref": "#/$defs/region"
+        }
+      },
+      "description": "A part of a text, a whole file, or both: at least one of uri and region.",
+      "minProperties": 1
     },
     "region": {
       "description": "From the start up to, not including, the end. Lines and columns count from 1; columns count UTF-16 code units.",
       "type": "object",
-      "required": ["startLine", "startColumn", "endLine", "endColumn"],
+      "required": [
+        "startLine",
+        "startColumn",
+        "endLine",
+        "endColumn"
+      ],
       "additionalProperties": false,
       "properties": {
-        "startLine": { "type": "integer", "minimum": 1 },
-        "startColumn": { "type": "integer", "minimum": 1 },
-        "endLine": { "type": "integer", "minimum": 1 },
-        "endColumn": { "type": "integer", "minimum": 1 }
+        "startLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "startColumn": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endColumn": {
+          "type": "integer",
+          "minimum": 1
+        }
       }
     }
   }

@@ -6,6 +6,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.Serial;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -235,7 +236,7 @@ abstract class TagGrammar extends TokenCursor {
             }
             next = nextTag(pos, false);
             if (next < 0 || kind(next) != close) {
-                expect(TokenKind.COMMA, "COMMA," + closeName);
+                expect(TokenKind.COMMA, "COMMA", closeName);
             }
         }
         bumpTo(next);
@@ -245,7 +246,7 @@ abstract class TagGrammar extends TokenCursor {
     void value() {
         int next = nextTag(pos, false);
         if (next < 0) {
-            fail(Problem.TAG_INCOMPLETE, unfinishedTag(), null, "expected", "VALUE");
+            failExpecting(Problem.TAG_INCOMPLETE, unfinishedTag(), List.of("VALUE"));
         }
         switch (kind(next)) {
             case STRING -> {
@@ -281,7 +282,7 @@ abstract class TagGrammar extends TokenCursor {
                 }
                 bumpTo(next);
             }
-            default -> fail(Problem.UNEXPECTED_TOKEN, token(next), null, "expected", "VALUE", "found", shown(next));
+            default -> failExpecting(Problem.UNEXPECTED_TOKEN, token(next), List.of("VALUE"), "found", shown(next));
         }
     }
 
@@ -293,7 +294,7 @@ abstract class TagGrammar extends TokenCursor {
             value();
             next = nextTag(pos, false);
             if (next < 0 || kind(next) != TokenKind.RBRACKET) {
-                expect(TokenKind.COMMA, "COMMA,RBRACKET");
+                expect(TokenKind.COMMA, "COMMA", "RBRACKET");
                 next = nextTag(pos, false);
             }
         }
@@ -302,13 +303,13 @@ abstract class TagGrammar extends TokenCursor {
     }
 
     /** Takes the next token, of {@code kind}; {@code expected} lists the kinds the problem names. */
-    int expect(TokenKind kind, String expected) {
+    int expect(TokenKind kind, String... expected) {
         int next = nextTag(pos, false);
         if (next < 0) {
-            fail(Problem.TAG_INCOMPLETE, unfinishedTag(), null, "expected", expected);
+            failExpecting(Problem.TAG_INCOMPLETE, unfinishedTag(), List.of(expected));
         }
         if (kind(next) != kind) {
-            fail(Problem.UNEXPECTED_TOKEN, token(next), null, "expected", expected, "found", shown(next));
+            failExpecting(Problem.UNEXPECTED_TOKEN, token(next), List.of(expected), "found", shown(next));
         }
         bumpTo(next);
         return next;
@@ -338,6 +339,12 @@ abstract class TagGrammar extends TokenCursor {
             }
         }
         return 0;
+    }
+
+    /** Reports {@code problem}, naming the token kinds {@code expected}, and stops reading the tag. */
+    void failExpecting(Problem problem, Diagnostic.Range range, List<String> expected, String... arguments) {
+        report(problem, range, null, Map.of("expected", expected), arguments);
+        throw new TagFailure();
     }
 
     void fail(Problem problem, Diagnostic.Range range, Diagnostic.@Nullable Range related,

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 /**
  * One parse's tokens, read once, and the tree and problems built through a {@link TreeSink}: what the grammars share.
@@ -236,8 +237,14 @@ abstract class TokenCursor {
 
     void report(Problem problem, Diagnostic.Range range, Diagnostic.@Nullable Range related,
                 String... arguments) {
+        report(problem, range, related, Map.of(), arguments);
+    }
+
+    /** Reports {@code problem}, described by text {@code arguments} and list arguments {@code lists}. */
+    void report(Problem problem, Diagnostic.Range range, Diagnostic.@Nullable Range related,
+                Map<String, List<String>> lists, String... arguments) {
         errors.add(new Diagnostic(problem, Diagnostic.argumentMap(arguments), range.offset(), range.end(),
-                related != null ? List.of(related) : List.of()));
+                related != null ? List.of(related) : List.of(), problem.severity(), lists));
     }
 
     Diagnostic.Range token(int index) {

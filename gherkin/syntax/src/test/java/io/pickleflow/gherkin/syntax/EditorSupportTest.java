@@ -147,7 +147,8 @@ class EditorSupportTest {
                 "META_TAG_ATTRIBUTE_INVALID SOMETIMES", "META_TAG_ATTRIBUTE_INVALID \"soon\"",
                 "META_TAG_ATTRIBUTE_MISSING @Owner(tier = 1)");
         assertThat(diagnostics.get(1).arguments()).containsEntry("attribute", "mode").containsEntry("expected", "Mode")
-                .containsEntry("allowed", "READ,WRITE").containsEntry("found", "SOMETIMES");
+                .containsEntry("found", "SOMETIMES");
+        assertThat(diagnostics.get(1).list("allowed")).containsExactly("READ", "WRITE");
         assertThat(diagnostics.get(1).message())
                 .isEqualTo("Attribute 'mode' of @Lock must be one of [READ, WRITE], not 'SOMETIMES'");
         assertThat(diagnostics.get(3).message()).isEqualTo("Meta tag @Owner is missing required attribute 'team'");
@@ -1542,8 +1543,9 @@ class EditorSupportTest {
             String source = "Feature: F\n  @web\n  Scenario: S\n    When the shopper pays\n";
 
             assertThat(language.diagnostics(language.parse(source)))
-                    .extracting(Diagnostic::problem, d -> d.arguments().get("patterns"))
-                    .containsExactly(tuple(Problem.STEP_AMBIGUOUS, "the shopper pays,the shopper pays"));
+                    .extracting(Diagnostic::problem, d -> d.list("definitions"), d -> d.list("patterns"))
+                    .containsExactly(tuple(Problem.STEP_AMBIGUOUS, List.of("browser", "desktop"),
+                            List.of("the shopper pays", "the shopper pays")));
         }
 
         @Test

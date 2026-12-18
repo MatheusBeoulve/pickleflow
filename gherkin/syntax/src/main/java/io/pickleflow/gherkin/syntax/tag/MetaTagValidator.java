@@ -33,7 +33,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Checks tags against the {@link TagType}s that declare them: where each may go, whether it may repeat, and whether
@@ -65,24 +64,35 @@ public final class MetaTagValidator {
      * {@code null} when it is about the whole tag.
      */
     private record Finding(MetaTagViolation.Kind kind, Problem problem, Diagnostic.Severity severity, int index,
-                           String tag, @Nullable String key, Map<String, String> arguments) {
+                           String tag, @Nullable String key, Map<String, String> arguments,
+                           Map<String, List<String>> lists) {
 
         Finding(MetaTagViolation.Kind kind, Problem problem, int index, String tag, String... arguments) {
-            this(kind, problem, problem.severity(), index, tag, null, Diagnostic.argumentMap(withTag(tag, arguments)));
+            this(kind, problem, problem.severity(), index, tag, null, Diagnostic.argumentMap(withTag(tag, arguments)),
+                    Map.of());
         }
 
         Finding(MetaTagViolation.Kind kind, Problem problem, Diagnostic.Severity severity, int index, String tag,
                 String... arguments) {
-            this(kind, problem, severity, index, tag, null, Diagnostic.argumentMap(withTag(tag, arguments)));
+            this(kind, problem, severity, index, tag, null, Diagnostic.argumentMap(withTag(tag, arguments)),
+                    Map.of());
         }
 
-        static Finding ofAttribute(Problem problem, int index, String tag, String key, String... arguments) {
+        static Finding ofAttribute(Problem problem, int index, String tag, String key, Map<String, List<String>> lists,
+                                   String... arguments) {
             return new Finding(MetaTagViolation.Kind.INVALID, problem, problem.severity(), index, tag, key,
-                    Diagnostic.argumentMap(withTag(tag, arguments)));
+                    Diagnostic.argumentMap(withTag(tag, arguments)), lists);
+        }
+
+        /** This finding, with the list argument {@code name}. */
+        Finding withList(String name, List<String> items) {
+            Map<String, List<String>> more = new LinkedHashMap<>(lists);
+            more.put(name, items);
+            return new Finding(kind, problem, severity, index, tag, key, arguments, more);
         }
 
         String message() {
-            return problem.message(arguments);
+            return problem.message(arguments, lists);
         }
 
         private static String[] withTag(String tag, String... arguments) {
@@ -308,7 +318,7 @@ public final class MetaTagValidator {
                 SyntaxElement value = finding.key() != null ? value(at, finding.key()) : null;
                 SyntaxElement marked = value != null ? value : at;
                 diagnostics.add(new Diagnostic(finding.problem(), finding.arguments(), marked.offset(), marked.end(),
-                        List.of(), finding.severity()));
+                        List.of(), finding.severity(), finding.lists()));
             }
         }
         List<String> inEffect = inherited;
@@ -468,16 +478,15 @@ public final class MetaTagValidator {
                 continue;
             }
             if (matches.size() > 1) {
-                String conflicting = matches.stream().map(TagType::id).collect(Collectors.joining(","));
-                findings.add(new Finding(MetaTagViolation.Kind.AMBIGUOUS, Problem.META_TAG_AMBIGUOUS, index, name,
-                        "types", conflicting));
+                findings.add(new Finding(MetaTagViolation.Kind.AMBIGUOUS, Problem.META_TAG_AMBIGUOUS, index, name)
+                        .withList("types", matches.stream().map(TagType::id).toList()));
                 continue;
             }
             TagType type = matches.get(0);
             if (!type.targets().contains(target)) {
-                String allowed = String.join(",", type.targets().stream().map(MetaTarget::name).toList());
                 findings.add(new Finding(MetaTagViolation.Kind.NOT_ALLOWED_HERE, Problem.META_TAG_NOT_ALLOWED_HERE, index,
-                        name, "target", target.name(), "allowed", allowed));
+                        name, "target", target.name())
+                        .withList("allowed", type.targets().stream().map(MetaTarget::name).toList()));
             }
             if (!seen.add(type) && !type.repeatable()) {
                 findings.add(new Finding(MetaTagViolation.Kind.REPEATED, Problem.META_TAG_REPEATED, index, name));
@@ -497,8 +506,8 @@ public final class MetaTagValidator {
                             "attribute", problem.attribute()));
                 } else {
                     findings.add(Finding.ofAttribute(Problem.META_TAG_ATTRIBUTE_INVALID, index, name, problem.key(),
-                            "attribute", problem.attribute(), "expected", problem.expected(), "allowed",
-                            String.join(",", problem.allowed()), "found", problem.found(), "reason", problem.reason()));
+                            Map.of("allowed", problem.allowed()), "attribute", problem.attribute(), "expected",
+                            problem.expected(), "found", problem.found(), "reason", problem.reason()));
                 }
             }
             if (unknown.isEmpty() && problems.isEmpty()) {

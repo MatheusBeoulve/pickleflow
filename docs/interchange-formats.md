@@ -55,15 +55,20 @@ What was found wrong. Tools act on a diagnostic's `code` and `arguments`; its `m
     "uri": "features/paying%20online.feature",
     "region": { "startLine": 9, "startColumn": 26, "endLine": 9, "endColumn": 30 }
   },
-  "arguments": { "tag": "Retry", "attribute": "mode", "expected": "Mode", "allowed": "FAST,FULL", "found": "SLOW", "reason": "No enum constant Mode.SLOW" }
+  "arguments": { "tag": "Retry", "attribute": "mode", "expected": "Mode", "allowed": ["FAST", "FULL"], "found": "SLOW", "reason": "No enum constant Mode.SLOW" }
 }
 ```
 
 * **`code`** is `owner/NAME`. The owner defines the code and documents its arguments, so codes of different owners never
   collide. `gherkin/...` codes are Gherkin's problems, each documented with its arguments.
 * **`severity`** is `ERROR` (cannot run as written), `WARNING` (likely wrong, but runs) or `INFORMATION`.
-* **`location`** is left out for something that is nowhere in particular, and its `uri` for a text given inline.
-* **`related`** lists other places that explain the diagnostic, each with a `location` and an optional `message`.
+* **`arguments`** are texts, or arrays of texts for the arguments a code documents as lists. A list is never packed
+  into one text, so its items may hold any character.
+* **`location`** is left out for something that is nowhere in particular, its `uri` for a text given inline, and its
+  `region` for a whole file, when where in it is not known.
+* **`related`** lists other places that explain the diagnostic, each with a `location` and an optional `message`. A
+  diagnostic naming step definitions (a `definitions` list) relates each to where its vocabulary entry's `source` says
+  it is declared, so a tool can open it whatever language it is written in.
 
 A file of diagnostics names its `producer` and, when known, the `fingerprint` of the vocabulary they were found with,
 so a tool can tell when they are stale:

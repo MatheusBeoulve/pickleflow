@@ -12,6 +12,6 @@ public final class StepDefinitionMismatchInspection extends FeatureProblemInspec
 
     @Override
     public @NotNull Set<Problem> problems() {
-        return Set.of(Problem.STEP_AMBIGUOUS, Problem.STEP_ARGUMENT_MISMATCH);
+        return Set.of(Problem.STEP_AMBIGUOUS, Problem.STEP_ARGUMENT_MISMATCH, Problem.STEP_FILTERED_OUT);
     }
 }

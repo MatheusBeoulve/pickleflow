@@ -59,8 +59,10 @@ public final class DiagnosticReports {
         if (location != null) {
             data.put("location", write(location));
         }
-        if (!diagnostic.arguments().isEmpty()) {
-            data.put("arguments", new LinkedHashMap<>(diagnostic.arguments()));
+        if (!diagnostic.arguments().isEmpty() || !diagnostic.lists().isEmpty()) {
+            Map<String, Object> arguments = new LinkedHashMap<>(diagnostic.arguments());
+            arguments.putAll(diagnostic.lists());
+            data.put("arguments", arguments);
         }
         if (!diagnostic.related().isEmpty()) {
             data.put("related", diagnostic.related().stream().map(related -> {
@@ -81,12 +83,14 @@ public final class DiagnosticReports {
             data.put("uri", location.uri());
         }
         DiagnosticReport.Region region = location.region();
-        Map<String, Object> at = new LinkedHashMap<>();
-        at.put("startLine", region.startLine());
-        at.put("startColumn", region.startColumn());
-        at.put("endLine", region.endLine());
-        at.put("endColumn", region.endColumn());
-        data.put("region", at);
+        if (region != null) {
+            Map<String, Object> at = new LinkedHashMap<>();
+            at.put("startLine", region.startLine());
+            at.put("startColumn", region.startColumn());
+            at.put("endLine", region.endLine());
+            at.put("endColumn", region.endColumn());
+            data.put("region", at);
+        }
         return data;
     }
 }

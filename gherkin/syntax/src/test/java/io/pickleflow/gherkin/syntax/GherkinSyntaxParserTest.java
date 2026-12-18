@@ -136,8 +136,8 @@ class GherkinSyntaxParserTest {
         SyntaxTree tree = parser.parseTags("@Ok @Bad(x = )");
         assertThat(tree.errors()).extracting(Diagnostic::message, Diagnostic::offset)
                 .containsExactly(Tuple.tuple("Expected a value but found ')'", 13));
-        assertThat(tree.errors().get(0).arguments()).containsExactly(Map.entry("expected", "VALUE"),
-                Map.entry("found", ")"));
+        assertThat(tree.errors().get(0).arguments()).containsExactly(Map.entry("found", ")"));
+        assertThat(tree.errors().get(0).list("expected")).containsExactly("VALUE");
     }
 
     @Test
@@ -160,7 +160,8 @@ class GherkinSyntaxParserTest {
         SyntaxTree tree = parser.parse("# language: xx\n# extended: maybe\nFeature: F\n");
         assertThat(tree.errors()).extracting(Diagnostic::problem)
                 .containsExactly(Problem.UNKNOWN_LANGUAGE, Problem.EXTENDED_FLAG_INVALID);
-        assertThat(tree.errors().get(0).arguments()).containsEntry("language", "xx").containsEntry("known", "en,es,pt");
+        assertThat(tree.errors().get(0).arguments()).containsEntry("language", "xx");
+        assertThat(tree.errors().get(0).list("known")).containsExactly("en", "es", "pt");
         assertThat(tree.errors().get(1).message()).isEqualTo("'# extended:' takes true or false, not 'maybe'");
     }
 

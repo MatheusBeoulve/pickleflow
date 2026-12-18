@@ -134,7 +134,11 @@ test("supports multiple independent sessions concurrently on separate files", ()
   const enSource = "Feature: Orders\n  Scenario: Pay\n    Given an item\n";
 
   assert.equal(frenchSession.diagnostics(frSource).length, 0);
-  assert.ok(englishSession.diagnostics(frSource).some(d => d.code === "UNKNOWN_LANGUAGE"));
+  const unknownLanguage = englishSession.diagnostics(frSource).find(d => d.code === "UNKNOWN_LANGUAGE");
+  assert.ok(unknownLanguage);
+  // a list argument is an array, never a packed text
+  assert.ok(Array.isArray(unknownLanguage.arguments.known));
+  assert.ok(unknownLanguage.arguments.known.includes("en"));
   assert.equal(englishSession.parse(enSource)[0].name, "Orders");
   assert.equal(frenchSession.parse(frSource)[0].language, "fr");
 });

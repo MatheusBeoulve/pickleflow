@@ -1,5 +1,8 @@
 package io.pickleflow.cli.workspace;
 
+import io.pickleflow.gherkin.model.SourceLocation;
+import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.interchange.diagnostic.DiagnosticReport;
@@ -7,11 +10,15 @@ import org.jspecify.annotations.Nullable;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Gherkin's diagnostics in the interchange shape every tool reads, whatever language the glue is in: codes owned by
- * {@value #OWNER}, with their arguments, regions and related places.
+ * {@value #OWNER}, with their arguments, regions and related places. The step definitions a diagnostic names (its
+ * {@code definitions} list) are related places too, where the vocabulary says they are declared.
  */
 public final class InterchangeDiagnostics {
 
@@ -24,17 +31,38 @@ public final class InterchangeDiagnostics {
      * @param diagnostic a diagnostic of {@code tree}
      * @param tree       the parsed text
      * @param uri        the text, as {@link #uri(String)} gives it, or {@code null} for a text given inline
+     * @param vocabulary the vocabulary it was found with, saying where its step definitions are declared
      * @return it in the interchange shape
      */
-    public static DiagnosticReport.Diagnostic of(Diagnostic diagnostic, SyntaxTree tree, @Nullable String uri) {
-        List<DiagnosticReport.Related> related = diagnostic.related().stream()
-                .map(range -> new DiagnosticReport.Related(
-                        new DiagnosticReport.Location(uri, region(tree, range.offset(), range.end())), ""))
-                .toList();
+    public static DiagnosticReport.Diagnostic of(Diagnostic diagnostic, SyntaxTree tree, @Nullable String uri,
+                                                 GherkinVocabulary vocabulary) {
+        List<DiagnosticReport.Related> related = new ArrayList<>();
+        for (Diagnostic.Range range : diagnostic.related()) {
+            related.add(new DiagnosticReport.Related(
+                    new DiagnosticReport.Location(uri, region(tree, range.offset(), range.end())), ""));
+        }
+        Map<String, StepType> steps = new HashMap<>();
+        vocabulary.stepTypes().forEach(step -> steps.put(step.id(), step));
+        for (String id : diagnostic.list("definitions")) {
+            StepType step = steps.get(id);
+            SourceLocation source = step == null ? null : step.source();
+            if (step != null && source != null) {
+                related.add(new DiagnosticReport.Related(location(source), "step definition " + id
+                        + (step.where().isEmpty() ? "" : ", narrowed by " + step.where())));
+            }
+        }
         return new DiagnosticReport.Diagnostic(OWNER + "/" + diagnostic.problem().name(),
                 severity(diagnostic.severity()), diagnostic.message(),
                 new DiagnosticReport.Location(uri, region(tree, diagnostic.offset(), diagnostic.end())),
-                diagnostic.arguments(), related);
+                diagnostic.arguments(), related, diagnostic.lists());
+    }
+
+    /** Where a definition is declared, as a place: a position when its line is known, else its whole source. */
+    private static DiagnosticReport.Location location(SourceLocation source) {
+        int line = source.at().line();
+        int column = Math.max(1, source.at().column());
+        return new DiagnosticReport.Location(source.uri(),
+                line > 0 ? new DiagnosticReport.Region(line, column, line, column) : null);
     }
 
     /**

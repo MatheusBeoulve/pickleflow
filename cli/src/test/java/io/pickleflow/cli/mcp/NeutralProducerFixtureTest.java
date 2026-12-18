@@ -77,12 +77,57 @@ class NeutralProducerFixtureTest {
                 "gherkin/STEP_AMBIGUOUS", "gherkin/META_TAG_ATTRIBUTE_INVALID");
         assertThat(diagnostics.get(0).get("location")).isEqualTo(Map.of("uri", FEATURE,
                 "region", Map.of("startLine", 7, "startColumn", 10, "endLine", 7, "endColumn", 29)));
+        // the colliding definitions are named, as arrays, and related where the producer says they are declared
+        assertThat((Map<String, Object>) diagnostics.get(0).get("arguments")).containsEntry("definitions",
+                List.of("glue.cart_steps.web", "glue.cart_steps.desktop"));
+        assertThat((List<Map<String, Object>>) diagnostics.get(0).get("related"))
+                .extracting(related -> related.get("location"))
+                .containsExactly(
+                        Map.of("uri", "glue/cart_steps.py",
+                                "region", Map.of("startLine", 3, "startColumn", 1, "endLine", 3, "endColumn", 1)),
+                        Map.of("uri", "glue/cart_steps.py",
+                                "region", Map.of("startLine", 9, "startColumn", 1, "endLine", 9, "endColumn", 1)));
         assertThat(diagnostics.get(1)).containsEntry("severity", "ERROR");
         assertThat((Map<String, Object>) diagnostics.get(1).get("arguments")).containsEntry("tag", "Retry")
-                .containsEntry("attribute", "mode").containsEntry("allowed", "FAST,FULL")
+                .containsEntry("attribute", "mode").containsEntry("allowed", List.of("FAST", "FULL"))
                 .containsEntry("found", "SLOW");
         assertThat(diagnostics.get(1).get("location")).isEqualTo(Map.of("uri", FEATURE,
                 "region", Map.of("startLine", 9, "startColumn", 26, "endLine", 9, "endColumn", 30)));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aStepNarrowedAwayIsFilteredOutAndPointsAtTheFilters() throws IOException {
+        Map<String, @Nullable Object> arguments = Map.of("content",
+                "Feature: F\n  @mobile\n  Scenario: S\n    Then the cart is checked\n");
+
+        Map<String, Object> result = McpTools.call(index, McpTools.TOOL_VALIDATE_FEATURE, arguments);
+        List<Map<String, Object>> diagnostics = (List<Map<String, Object>>) result.get("diagnostics");
+
+        assertThat(diagnostics).singleElement().satisfies(diagnostic -> {
+            assertThat(diagnostic).containsEntry("code", "gherkin/STEP_FILTERED_OUT")
+                    .containsEntry("severity", "WARNING");
+            assertThat((Map<String, Object>) diagnostic.get("arguments"))
+                    .containsEntry("definitions", List.of("glue.cart_steps.web", "glue.cart_steps.desktop"))
+                    .containsEntry("filters", List.of("@web", "not @mobile"));
+            assertThat((List<Map<String, Object>>) diagnostic.get("related"))
+                    .extracting(related -> related.get("message"))
+                    .containsExactly("step definition glue.cart_steps.web, narrowed by @web",
+                            "step definition glue.cart_steps.desktop, narrowed by not @mobile");
+        });
+        // a new definition would not fix it, so none is suggested
+        assertThat((List<?>) result.get("stepSnippets")).isNullOrEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void anAmbiguousStepGetsNoSuggestedDefinition() throws IOException {
+        Map<String, Object> result = McpTools.call(index, McpTools.TOOL_VALIDATE_FEATURE,
+                Map.of("content", "Feature: F\n  @web\n  Scenario: S\n    Then the cart is checked\n"));
+
+        assertThat((List<Map<String, Object>>) result.get("diagnostics"))
+                .extracting(diagnostic -> diagnostic.get("code")).containsExactly("gherkin/STEP_AMBIGUOUS");
+        assertThat((List<?>) result.get("stepSnippets")).isEmpty();
     }
 
     @Test

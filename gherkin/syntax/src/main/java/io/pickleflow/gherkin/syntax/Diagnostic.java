@@ -12,16 +12,20 @@ import java.util.Objects;
  * ranges related to it, such as the first of two repeated attributes. Tools act on the problem and its arguments;
  * {@link #message()} words it in English.
  *
+ * <p>An argument is a text ({@link #arguments()}) or a list of texts ({@link #lists()}), as each {@link Problem}
+ * lists; no name is both. A list is never packed into one text, so its items may hold any character.</p>
+ *
  * @param problem   what is wrong
- * @param arguments what describes it, as each {@link Problem} lists, in order
+ * @param arguments the arguments that are texts, as each {@link Problem} lists, in order
  * @param offset    the offset where it starts
  * @param end       the offset where it ends, after {@code offset} unless the text is empty
  * @param related   other ranges it concerns, as each {@link Problem} says
  * @param severity  how bad the problem is
+ * @param lists     the arguments that are lists of texts, as each {@link Problem} lists, in order
  * @since 0.1.0
  */
 public record Diagnostic(Problem problem, Map<String, String> arguments, int offset, int end, List<Range> related,
-                         Severity severity) {
+                         Severity severity, Map<String, List<String>> lists) {
 
     /** How bad a problem is. */
     public enum Severity {
@@ -50,17 +54,41 @@ public record Diagnostic(Problem problem, Map<String, String> arguments, int off
     }
 
     /**
-     * @throws IllegalArgumentException if the range is not one
+     * @throws IllegalArgumentException if the range is not one, or an argument is both a text and a list
      */
     public Diagnostic {
         Objects.requireNonNull(problem, "problem");
         Objects.requireNonNull(arguments, "arguments");
         Objects.requireNonNull(severity, "severity");
+        Objects.requireNonNull(lists, "lists");
         arguments = arguments.isEmpty() ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(arguments));
+        Map<String, List<String>> copy = new LinkedHashMap<>();
+        for (Map.Entry<String, List<String>> list : lists.entrySet()) {
+            if (arguments.containsKey(list.getKey())) {
+                throw new IllegalArgumentException("Argument '" + list.getKey() + "' is both a text and a list");
+            }
+            copy.put(list.getKey(), List.copyOf(list.getValue()));
+        }
+        lists = copy.isEmpty() ? Map.of() : Collections.unmodifiableMap(copy);
         related = List.copyOf(related);
         if (offset < 0 || end < offset) {
             throw new IllegalArgumentException("Not a range: " + offset + ".." + end);
         }
+    }
+
+    /**
+     * Creates a diagnostic whose arguments are all texts.
+     *
+     * @param problem   what is wrong
+     * @param arguments what describes it
+     * @param offset    where it starts
+     * @param end       where it ends
+     * @param related   other ranges it concerns
+     * @param severity  how bad the problem is
+     */
+    public Diagnostic(Problem problem, Map<String, String> arguments, int offset, int end, List<Range> related,
+                      Severity severity) {
+        this(problem, arguments, offset, end, related, severity, Map.of());
     }
 
     /**
@@ -110,7 +138,27 @@ public record Diagnostic(Problem problem, Map<String, String> arguments, int off
     public Diagnostic relatedTo(Range more) {
         List<Range> all = new ArrayList<>(related);
         all.add(Objects.requireNonNull(more, "more"));
-        return new Diagnostic(problem, arguments, offset, end, all, severity);
+        return new Diagnostic(problem, arguments, offset, end, all, severity, lists);
+    }
+
+    /**
+     * @param name  an argument's name
+     * @param items the argument, a list of texts
+     * @return this diagnostic, with that argument too
+     * @throws IllegalArgumentException if the diagnostic has a text argument of that name
+     */
+    public Diagnostic withList(String name, List<String> items) {
+        Map<String, List<String>> more = new LinkedHashMap<>(lists);
+        more.put(Objects.requireNonNull(name, "name"), Objects.requireNonNull(items, "items"));
+        return new Diagnostic(problem, arguments, offset, end, related, severity, more);
+    }
+
+    /**
+     * @param name an argument's name
+     * @return the list argument of that name, or an empty list
+     */
+    public List<String> list(String name) {
+        return lists.getOrDefault(name, List.of());
     }
 
     /**
@@ -121,13 +169,14 @@ public record Diagnostic(Problem problem, Map<String, String> arguments, int off
      */
     public Diagnostic withSeverity(Severity severity) {
         Objects.requireNonNull(severity, "severity");
-        return this.severity == severity ? this : new Diagnostic(problem, arguments, offset, end, related, severity);
+        return this.severity == severity ? this
+                : new Diagnostic(problem, arguments, offset, end, related, severity, lists);
     }
 
     /**
      * @return the problem in English
      */
     public String message() {
-        return problem.message(arguments);
+        return problem.message(arguments, lists);
     }
 }

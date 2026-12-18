@@ -33,7 +33,8 @@ import java.util.function.Predicate;
  * is matched against the definitions for the other keywords, and runs with the one it matches there, with a
  * {@link Problem#STEP_KEYWORD_MISMATCH} warning. A step matching none, but a definition whose parameter types reject
  * some of its values, has those values {@linkplain Problem#STEP_ARGUMENT_INVALID told of} rather than being
- * unimplemented. Step definitions declaring {@link StepType#where()} are narrowed against the enclosing feature, rule,
+ * unimplemented, and one only definitions narrowed away from it match is {@linkplain Problem#STEP_FILTERED_OUT
+ * filtered out}. Step definitions declaring {@link StepType#where()} are narrowed against the enclosing feature, rule,
  * scenario, and Examples tags, and {@linkplain StepMatcher#specialized specialize} those that apply everywhere: a step
  * is ambiguous only when, for a scenario (or Examples) it runs in, more than one definition is left.
  *
@@ -164,7 +165,15 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                     expansion = unmatchedExpansion(matcher, passedKeyword, stepText.text(), rows, applies);
                 }
                 String unmatched = expansion.unmatched();
-                if (unmatched != null) {
+                // definitions it matches whatever their filters say: all narrowed away from where it runs
+                List<StepMatcher.Match> filteredOut = unmatched == null ? List.of()
+                        : matcher.resolve(passedKeyword, unmatched, 0, false, stepType -> true).matches();
+                if (unmatched != null && !filteredOut.isEmpty()) {
+                    diagnostics.add(Diagnostic.of(Problem.STEP_FILTERED_OUT, stepText.offset(), stepText.end(),
+                                    "text", unmatched)
+                            .withList("definitions", filteredOut.stream().map(match -> match.stepType().id()).toList())
+                            .withList("filters", filteredOut.stream().map(match -> match.stepType().where()).toList()));
+                } else if (unmatched != null) {
                     List<Diagnostic> invalid = invalidArguments(matcher, stepText, unmatched,
                             !unmatched.equals(stepText.text()), applies);
                     if (invalid.isEmpty()) {
@@ -182,12 +191,10 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                 // decided for each scenario (or Examples) the step runs in, as a run decides it
                 List<StepMatcher.Match> runs = runs(matches, foundArg, targets, filterCache);
                 if (runs.size() > 1) {
-                    List<String> patterns = new ArrayList<>(runs.size());
-                    for (StepMatcher.Match match : runs) {
-                        patterns.add(match.stepType().pattern());
-                    }
                     diagnostics.add(Diagnostic.of(Problem.STEP_AMBIGUOUS, stepText.offset(), stepText.end(),
-                            "text", stepText.text(), "patterns", String.join(",", patterns)));
+                                    "text", stepText.text())
+                            .withList("definitions", runs.stream().map(match -> match.stepType().id()).toList())
+                            .withList("patterns", runs.stream().map(match -> match.stepType().pattern()).toList()));
                     continue;
                 }
                 matches = runs;
@@ -243,10 +250,11 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                                                   List<StepMatcher.Rejected> rejected) {
         List<Diagnostic> invalid = new ArrayList<>(rejected.size());
         for (StepMatcher.Rejected value : rejected) {
-            invalid.add(new Diagnostic(Problem.STEP_ARGUMENT_INVALID, StepProblems.invalidValue(text, stepType, value),
+            StepProblems.Arguments described = StepProblems.invalidValue(text, stepType, value);
+            invalid.add(new Diagnostic(Problem.STEP_ARGUMENT_INVALID, described.texts(),
                     filled ? stepText.offset() : value.text().offset(),
                     filled ? stepText.end() : value.text().end(),
-                    List.of()));
+                    List.of(), Problem.STEP_ARGUMENT_INVALID.severity(), described.lists()));
         }
         return invalid;
     }

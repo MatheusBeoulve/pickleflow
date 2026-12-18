@@ -103,8 +103,8 @@ public final class ValidateCommand implements Callable<Integer> {
                             + diagnostic.severity().name() + " [" + InterchangeDiagnostics.OWNER + "/"
                             + diagnostic.problem().name() + "] " + diagnostic.message());
                 } else {
-                    jsonDiagnostics.add(DiagnosticReports.write(
-                            InterchangeDiagnostics.of(diagnostic, tree, InterchangeDiagnostics.uri(rel))));
+                    jsonDiagnostics.add(DiagnosticReports.write(InterchangeDiagnostics.of(diagnostic, tree,
+                            InterchangeDiagnostics.uri(rel), snapshot.vocabulary())));
                 }
             }
             if (format == Format.JSON) {

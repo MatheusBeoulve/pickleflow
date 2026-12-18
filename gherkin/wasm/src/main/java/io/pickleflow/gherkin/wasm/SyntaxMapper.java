@@ -56,7 +56,11 @@ final class SyntaxMapper {
         item.put("severity", diagnostic.severity().name());
         item.put("message", diagnostic.message());
         putSpan(tree, item, diagnostic.offset(), diagnostic.end());
-        item.put("arguments", diagnostic.arguments());
+        // a list argument is an array, as in the interchange format, never a packed text
+        Map<String, @Nullable Object> arguments = Plain.object();
+        arguments.putAll(diagnostic.arguments());
+        diagnostic.lists().forEach((name, items) -> arguments.put(name, Plain.array(items, text -> text)));
+        item.put("arguments", arguments);
         item.put("related", Plain.array(diagnostic.related(), range -> {
             Map<String, @Nullable Object> related = Plain.object();
             putSpan(tree, related, range.offset(), range.end());
