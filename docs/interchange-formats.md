@@ -131,3 +131,6 @@ A producer ships the catalogs of the codes it reports as `catalogs/<owner>.json`
 annotation processor writes `META-INF/pickleflow/catalogs/jvm.json` and `gherkin.json`. The CLI knows Gherkin's catalog
 itself and reads the others `pickleflow.json` lists under `catalogs`, or else every JSON file in `.pickleflow/catalogs`
 and `META-INF/pickleflow/catalogs`; the MCP tool `pickleflow_problem_codes` explains a code, or lists an owner's.
+`pickleflow_explain_problem` gives the problems at a line of a feature or of a producer's source, each with its
+catalog entry, and `pickleflow_explain_scenario` the steps a scenario runs with the definitions that run them; both
+place what they give relative to the workspace root, and put diagnostics in the shape above.

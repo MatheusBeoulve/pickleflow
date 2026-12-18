@@ -593,6 +593,22 @@ public final class GherkinLanguage {
     }
 
     /**
+     * Explains the scenario at {@code offset}: its tags, the steps it runs with the definition that runs each where
+     * it runs, its Examples and its problems.
+     *
+     * @param tree   a tree this language parsed
+     * @param offset 0-based UTF-16 offset in {@code tree.text()}, anywhere in the scenario, its tags included
+     * @return the explanation, or empty when {@code offset} is in no scenario of a feature
+     */
+    public Optional<ScenarioExplanation> explainScenario(SyntaxTree tree, int offset) {
+        Objects.requireNonNull(tree, "tree");
+        if (offset < 0 || offset > tree.text().length()) {
+            return Optional.empty();
+        }
+        return ScenarioExplanation.at(this, tree, offset);
+    }
+
+    /**
      * Returns portable editor inlay hints (step argument parameter names and inherited tags) for {@code tree}.
      *
      * @param tree a tree this language parsed

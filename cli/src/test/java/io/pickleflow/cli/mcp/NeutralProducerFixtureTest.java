@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * The CLI works from interchange data alone: this workspace's vocabulary is written by hand, as a producer in another
@@ -158,6 +159,109 @@ class NeutralProducerFixtureTest {
                 McpTools.TOOL_PRODUCER_DIAGNOSTICS, filter).get("reports");
         assertThat((List<?>) filtered.get(0).get("diagnostics")).hasSize(1);
         assertThat((List<?>) filtered.get(1).get("diagnostics")).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aScenarioIsExplainedWithTheDefinitionsItRunsAndWhatProducersSaidOfThem() throws IOException {
+        Map<String, Object> elsewhere = McpTools.call(index, McpTools.TOOL_EXPLAIN_SCENARIO,
+                Map.of("path", "features/paying online.feature", "name", "Elsewhere"));
+
+        assertThat(elsewhere).containsEntry("scenario", "Elsewhere").containsEntry("line", 10);
+        List<Map<String, Object>> steps = (List<Map<String, Object>>) elsewhere.get("steps");
+        assertThat(steps).singleElement().satisfies(step -> assertThat(step)
+                .containsEntry("definition", "glue.pay_steps.anyway").doesNotContainKey("problems"));
+        // the producer's diagnostic in the definition's source comes with it, though the CLI knows no Python
+        Map<String, Object> anyway = ((List<Map<String, Object>>) elsewhere.get("definitions")).getFirst();
+        assertThat((Map<String, Object>) anyway.get("source")).containsEntry("uri", "glue/pay_steps.py");
+        assertThat((List<Map<String, Object>>) anyway.get("producerDiagnostics"))
+                .extracting(diagnostic -> diagnostic.get("code")).containsExactly("py/STEP_PARAMETER_UNANNOTATED");
+        assertThat((List<Map<String, Object>>) elsewhere.get("diagnostics"))
+                .extracting(diagnostic -> diagnostic.get("code")).containsExactly("gherkin/META_TAG_ATTRIBUTE_INVALID");
+
+        // any line of a scenario, its tags', names it; an ambiguous step names the definitions it is fixed in
+        Map<String, Object> browser = McpTools.call(index, McpTools.TOOL_EXPLAIN_SCENARIO,
+                Map.of("path", "features/paying online.feature", "line", 4));
+        assertThat(browser).containsEntry("scenario", "In the browser");
+        assertThat((List<Map<String, Object>>) browser.get("tags")).singleElement()
+                .satisfies(tag -> assertThat(tag).containsEntry("tag", "@web").containsEntry("on", "scenario"));
+        Map<String, Object> checked = ((List<Map<String, Object>>) browser.get("steps")).get(1);
+        assertThat(checked).doesNotContainKey("definition")
+                .containsEntry("problems", List.of("gherkin/STEP_AMBIGUOUS"))
+                .containsEntry("candidates", List.of("glue.cart_steps.web", "glue.cart_steps.desktop"));
+        assertThat((List<Map<String, Object>>) browser.get("definitions")).extracting(definition -> definition.get("id"))
+                .containsExactly("glue.pay_steps.in_the_browser", "glue.cart_steps.web", "glue.cart_steps.desktop");
+        Schema diagnostics = schema(DiagnosticReports.class, DiagnosticReports.SCHEMA);
+        Map<String, Object> report = Map.of("format", 1, "producer", "explain", "diagnostics",
+                browser.get("diagnostics"));
+        assertThat(errors(diagnostics, report)).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aProblemIsExplainedByItsCatalogWithItsFixesAndTheDefinitionsItNames() throws IOException {
+        Map<String, Object> ambiguous = McpTools.call(index, McpTools.TOOL_EXPLAIN_PROBLEM,
+                Map.of("path", "features/paying online.feature", "line", 7));
+        Map<String, Object> problem = ((List<Map<String, Object>>) ambiguous.get("problems")).getFirst();
+        assertThat((Map<String, Object>) problem.get("diagnostic")).containsEntry("code", "gherkin/STEP_AMBIGUOUS");
+        assertThat((Map<String, Object>) problem.get("explanation")).containsKeys("summary", "arguments");
+        assertThat(problem).containsEntry("scenarios", List.of("In the browser"));
+        assertThat((List<Map<String, Object>>) problem.get("definitions")).extracting(definition -> definition.get("where"))
+                .containsExactly("@web", "not @mobile");
+
+        Map<String, Object> invalid = ((List<Map<String, Object>>) McpTools.call(index, McpTools.TOOL_EXPLAIN_PROBLEM,
+                Map.of("path", "features/paying online.feature", "line", 9)).get("problems")).getFirst();
+        assertThat((Map<String, Object>) invalid.get("diagnostic"))
+                .containsEntry("code", "gherkin/META_TAG_ATTRIBUTE_INVALID");
+        assertThat(invalid).doesNotContainKey("quickFixes");
+        Map<String, Object> misspelled = ((List<Map<String, Object>>) McpTools.call(index,
+                McpTools.TOOL_EXPLAIN_PROBLEM, Map.of("content", """
+                        # extended: true
+                        Feature: Paying online
+                          @Retry(max = 3, mood = FAST)
+                          Scenario: Elsewhere
+                        """, "line", 3)).get("problems")).getFirst();
+        assertThat((List<Map<String, Object>>) misspelled.get("quickFixes")).extracting(fix -> fix.get("title"))
+                .anySatisfy(title -> assertThat(title.toString()).contains("mode"));
+
+        // a producer's source, in a language the CLI does not know, is explained by the producer's catalog
+        Map<String, Object> python = ((List<Map<String, Object>>) McpTools.call(index, McpTools.TOOL_EXPLAIN_PROBLEM,
+                Map.of("path", "glue/pay_steps.py", "line", 21)).get("problems")).getFirst();
+        assertThat(python).containsEntry("freshness", "CURRENT");
+        assertThat((Map<String, Object>) python.get("explanation")).containsEntry("name", "STEP_PARAMETER_UNANNOTATED");
+        assertThat((List<?>) McpTools.call(index, McpTools.TOOL_EXPLAIN_PROBLEM,
+                Map.of("path", "glue/pay_steps.py", "line", 22)).get("problems")).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aBackgroundStepIsExplainedForEachScenarioItRunsIn() throws IOException {
+        String feature = """
+                # extended: true
+                Feature: Paying
+                  Background:
+                    Then the cart is checked
+
+                  @web
+                  Scenario: In the browser
+                    When the shopper pays
+
+                  @mobile
+                  Scenario: On the phone
+                    When the shopper pays
+                """;
+        List<Map<String, Object>> problems = (List<Map<String, Object>>) McpTools.call(index,
+                McpTools.TOOL_EXPLAIN_PROBLEM, Map.of("content", feature, "line", 4)).get("problems");
+
+        assertThat(problems).extracting(problem -> ((Map<String, Object>) problem.get("diagnostic")).get("code"),
+                        problem -> problem.get("scenarios"))
+                .containsExactly(tuple("gherkin/STEP_AMBIGUOUS", List.of("In the browser")),
+                        tuple("gherkin/STEP_FILTERED_OUT", List.of("On the phone")));
+        Map<String, Object> phone = McpTools.call(index, McpTools.TOOL_EXPLAIN_SCENARIO,
+                Map.of("content", feature, "name", "On the phone"));
+        assertThat(((List<Map<String, Object>>) phone.get("steps")).getFirst())
+                .containsEntry("in", "feature background")
+                .containsEntry("problems", List.of("gherkin/STEP_FILTERED_OUT"));
     }
 
     @Test

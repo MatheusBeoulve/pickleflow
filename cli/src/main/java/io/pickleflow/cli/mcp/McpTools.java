@@ -7,6 +7,7 @@ import io.pickleflow.gherkin.api.GherkinSyntaxException;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
+import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.query.Queries;
@@ -26,6 +27,7 @@ import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.Problem;
 import io.pickleflow.gherkin.syntax.QuickFixes;
+import io.pickleflow.gherkin.syntax.ScenarioExplanation;
 import io.pickleflow.gherkin.syntax.StepSnippets;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxToken;
@@ -78,6 +80,8 @@ final class McpTools {
     static final String TOOL_RUN_SCENARIOS = "pickleflow_run_scenarios";
     static final String TOOL_PRODUCER_DIAGNOSTICS = "pickleflow_producer_diagnostics";
     static final String TOOL_PROBLEM_CODES = "pickleflow_problem_codes";
+    static final String TOOL_EXPLAIN_SCENARIO = "pickleflow_explain_scenario";
+    static final String TOOL_EXPLAIN_PROBLEM = "pickleflow_explain_problem";
 
     private McpTools() {}
 
@@ -164,6 +168,32 @@ final class McpTools {
                                 "owner", prop("string", "Optional owner whose codes to list, such as 'jvm'."),
                                 "query", prop("string", "Optional case-insensitive substring of a name or summary.")
                         ), List.of())),
+                tool(TOOL_EXPLAIN_SCENARIO,
+                        "Explains one scenario as it runs: its tags, inherited ones included; the steps it runs, its "
+                                + "Backgrounds' first, each with the step definition that runs it here (id, pattern, "
+                                + "filter, source, the values it captures) or the codes of the problems that leave "
+                                + "it without one, with the candidate definitions they name; its Examples; its "
+                                + "problems; and producers' diagnostics on it and on those definitions. A Background "
+                                + "step is resolved for this scenario alone.",
+                        schema(Map.of(
+                                "path", prop("string", "Feature file, relative to the workspace."),
+                                "content", prop("string", "Feature text to use instead of the file's."),
+                                "line", prop("integer", "Any 1-based line of the scenario, its tags included."),
+                                "name", prop("string", "The scenario's name, when no line is given.")
+                        ), List.of())),
+                tool(TOOL_EXPLAIN_PROBLEM,
+                        "Explains the problems at a line of a feature or of any producer's source: each diagnostic "
+                                + "with its code's catalog entry, the quick fixes and step snippet for it, the step "
+                                + "definitions it names, and, for a step, the scenarios it is a problem in, a "
+                                + "Background step's resolved for each scenario alone. Producers' diagnostics there "
+                                + "come with their catalog entries too.",
+                        schema(Map.of(
+                                "path", prop("string", "File, relative to the workspace: a feature, or a source a "
+                                        + "producer reported on."),
+                                "content", prop("string", "Feature text to use instead of the file's."),
+                                "line", prop("integer", "The 1-based line."),
+                                "code", prop("string", "Optional code (owner/NAME) to explain alone.")
+                        ), List.of("line"))),
                 tool(TOOL_FEATURE_OUTLINE,
                         "Returns the structural outline (features, rules, scenarios, Examples, tags, and line ranges) "
                                 + "of a .feature file or inline Gherkin text.",
@@ -213,8 +243,384 @@ final class McpTools {
             case TOOL_RUN_SCENARIOS -> runScenarios(index, arguments);
             case TOOL_PRODUCER_DIAGNOSTICS -> producerDiagnostics(index.snapshot(), arguments);
             case TOOL_PROBLEM_CODES -> problemCodes(index.snapshot(), arguments);
+            case TOOL_EXPLAIN_SCENARIO -> explainScenario(index, index.snapshot(), arguments);
+            case TOOL_EXPLAIN_PROBLEM -> explainProblem(index, index.snapshot(), arguments);
             default -> throw new UnknownToolException(name);
         };
+    }
+
+    /**
+     * The problems at a line: a feature's, a step's resolved for each scenario it runs in, and producers'; each
+     * explained by its code's catalog, with its fixes and the definitions it names.
+     */
+    private static Map<String, Object> explainProblem(WorkspaceIndex index, WorkspaceIndex.Snapshot snapshot,
+                                                      Map<String, @Nullable Object> arguments) throws IOException {
+        if (!(arguments.get("line") instanceof Number number)) {
+            throw new IllegalArgumentException("Missing required argument: line");
+        }
+        int line = number.intValue();
+        String code = optionalString(arguments, "code");
+        String pathText = optionalString(arguments, "path");
+        String uri = pathText == null ? null : InterchangeDiagnostics.uri(index.relativize(
+                index.resolveWorkspacePath(pathText)));
+        List<Map<String, Object>> problems = new ArrayList<>();
+
+        if (arguments.get("content") != null || (pathText != null && pathText.endsWith(".feature"))) {
+            SourceInput input = readSourceInput(index, arguments);
+            GherkinLanguage language = snapshot.language();
+            SyntaxTree tree = language.parse(input.text());
+            if (line < 1 || line > tree.lineCount()) {
+                throw new IllegalArgumentException("No line " + line + " in the feature");
+            }
+            for (Located located : problemsAt(language, tree, line)) {
+                Diagnostic diagnostic = located.diagnostic();
+                String full = InterchangeDiagnostics.OWNER + "/" + diagnostic.problem().name();
+                if (code != null && !code.equals(full)) {
+                    continue;
+                }
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("diagnostic", DiagnosticReports.write(InterchangeDiagnostics.of(diagnostic, tree, uri,
+                        snapshot.vocabulary())));
+                snapshot.code(full).ifPresent(entry -> item.put("explanation", CodeCatalogs.write(entry)));
+                if (!located.scenarios().isEmpty()) {
+                    item.put("scenarios", located.scenarios());
+                }
+                Set<String> named = new LinkedHashSet<>(diagnostic.list("definitions"));
+                if (!named.isEmpty()) {
+                    item.put("definitions", definitions(snapshot, named));
+                }
+                List<QuickFixes.Fix> fixes = language.quickFixes(tree, diagnostic);
+                if (!fixes.isEmpty()) {
+                    item.put("quickFixes", serializeQuickFixes(tree, fixes));
+                }
+                // only a step no definition takes needs a new one
+                if (diagnostic.problem() == Problem.STEP_UNIMPLEMENTED
+                        || diagnostic.problem() == Problem.STEP_ARGUMENT_INVALID) {
+                    language.stepSnippetAt(tree, diagnostic.offset()).ifPresent(skeleton ->
+                            item.put("stepSnippet", serializeSkeleton(line, skeleton)));
+                }
+                problems.add(item);
+            }
+        }
+
+        // what producers said of the line, in whatever language the file is
+        if (uri != null) {
+            for (ProducerReport report : snapshot.reports()) {
+                for (DiagnosticReport.Diagnostic diagnostic : report.diagnostics()) {
+                    DiagnosticReport.Location location = diagnostic.location();
+                    DiagnosticReport.Region region = location == null ? null : location.region();
+                    if (location == null || !uri.equals(location.uri()) || region == null
+                            || line < region.startLine() || line > region.endLine()
+                            || (code != null && !code.equals(diagnostic.code()))) {
+                        continue;
+                    }
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("diagnostic", DiagnosticReports.write(diagnostic));
+                    item.put("producer", report.producer());
+                    item.put("freshness", report.freshness().name());
+                    snapshot.code(diagnostic.code()).ifPresent(entry -> item.put("explanation",
+                            CodeCatalogs.write(entry)));
+                    problems.add(item);
+                }
+            }
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (pathText != null) {
+            result.put("path", index.relativize(index.resolveWorkspacePath(pathText)));
+        }
+        result.put("line", line);
+        result.put("problems", problems);
+        return result;
+    }
+
+    /**
+     * A problem at a line, and the scenarios it is one in: those of a step's, as each scenario it runs in resolves it.
+     */
+    private record Located(Diagnostic diagnostic, List<String> scenarios) {}
+
+    /**
+     * The feature's problems on {@code line}: its own but its steps', then those of a step there as each scenario it
+     * runs in resolves it, one per problem, naming the scenarios it is one in.
+     */
+    private static List<Located> problemsAt(GherkinLanguage language, SyntaxTree tree, int line) {
+        List<Located> located = new ArrayList<>();
+        for (Diagnostic diagnostic : language.diagnostics(tree)) {
+            if (diagnostic.problem().group() != Problem.Group.STEP && covers(tree, diagnostic, line)) {
+                located.add(new Located(diagnostic, List.of()));
+            }
+        }
+        Map<Diagnostic, List<String>> byScenario = new LinkedHashMap<>();
+        for (SyntaxNode scenario : scenariosOf(tree.root())) {
+            ScenarioExplanation explanation = language.explainScenario(tree, scenario.offset()).orElse(null);
+            if (explanation == null) {
+                continue;
+            }
+            for (ScenarioExplanation.Step step : explanation.steps()) {
+                if (tree.line(step.offset()) <= line && line <= tree.line(Math.max(step.offset(), step.end() - 1))) {
+                    for (Diagnostic diagnostic : step.diagnostics()) {
+                        if (covers(tree, diagnostic, line)) {
+                            byScenario.computeIfAbsent(diagnostic, key -> new ArrayList<>())
+                                    .add(explanation.name());
+                        }
+                    }
+                }
+            }
+        }
+        byScenario.forEach((diagnostic, scenarios) -> located.add(new Located(diagnostic, scenarios)));
+        return located;
+    }
+
+    private static boolean covers(SyntaxTree tree, Diagnostic diagnostic, int line) {
+        return tree.line(diagnostic.offset()) <= line
+                && line <= tree.line(Math.max(diagnostic.offset(), diagnostic.end() - 1));
+    }
+
+    private static List<SyntaxNode> scenariosOf(SyntaxNode node) {
+        List<SyntaxNode> scenarios = new ArrayList<>();
+        for (SyntaxNode child : node.nodes()) {
+            if (child.kind() == NodeKind.SCENARIO) {
+                scenarios.add(child);
+            } else if (child.kind() == NodeKind.FILE || child.kind() == NodeKind.FEATURE
+                    || child.kind() == NodeKind.RULE) {
+                scenarios.addAll(scenariosOf(child));
+            }
+        }
+        return scenarios;
+    }
+
+    /** One scenario as it runs, its Background steps resolved for it alone. */
+    private static Map<String, Object> explainScenario(WorkspaceIndex index, WorkspaceIndex.Snapshot snapshot,
+                                                       Map<String, @Nullable Object> arguments) throws IOException {
+        SourceInput input = readSourceInput(index, arguments);
+        GherkinLanguage language = snapshot.language();
+        SyntaxTree tree = language.parse(input.text());
+        ScenarioExplanation explanation = language.explainScenario(tree, scenarioOffset(tree, arguments))
+                .orElseThrow(() -> new IllegalArgumentException("No scenario is there"));
+        String uri = input.path() == null ? null : InterchangeDiagnostics.uri(index.relativize(input.path()));
+        GherkinVocabulary vocabulary = snapshot.vocabulary();
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (input.path() != null) {
+            result.put("path", index.relativize(input.path()));
+        }
+        result.put("feature", explanation.feature());
+        if (!explanation.rule().isEmpty()) {
+            result.put("rule", explanation.rule());
+        }
+        result.put("scenario", explanation.name());
+        result.put("keyword", explanation.keyword());
+        result.put("outline", explanation.outline());
+        result.put("line", tree.line(explanation.offset()));
+        result.put("tags", explanation.tags().stream().map(tag -> tag(tree, tag)).toList());
+
+        List<Map<String, Object>> steps = new ArrayList<>();
+        Set<String> used = new LinkedHashSet<>();
+        for (ScenarioExplanation.Step step : explanation.steps()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("in", step.origin() == ScenarioExplanation.Origin.SCENARIO ? "scenario"
+                    : step.origin().name().toLowerCase(Locale.ROOT) + " background");
+            item.put("line", tree.line(step.offset()));
+            item.put("keyword", step.keyword());
+            item.put("text", step.text());
+            if (!step.argument().equals("none")) {
+                item.put("argument", step.argument());
+            }
+            StepMatcher.Match match = step.match();
+            if (match != null) {
+                item.put("definition", match.stepType().id());
+                used.add(match.stepType().id());
+                List<Map<String, Object>> values = new ArrayList<>();
+                for (StepMatcher.Argument argument : match.arguments()) {
+                    StepMatcher.Span span = argument.value() != null ? argument.value() : argument.text();
+                    Map<String, Object> value = new LinkedHashMap<>();
+                    value.put("name", argument.name());
+                    value.put("type", argument.type());
+                    if (span != null) {
+                        value.put("value", tree.text().substring(span.offset(), span.end()));
+                    }
+                    values.add(value);
+                }
+                if (!values.isEmpty()) {
+                    item.put("values", values);
+                }
+            }
+            // the definitions an ambiguous or filtered-out step names, which are where it is fixed
+            List<String> candidates = step.diagnostics().stream()
+                    .flatMap(diagnostic -> diagnostic.list("definitions").stream()).distinct().toList();
+            if (!candidates.isEmpty()) {
+                item.put("candidates", candidates);
+                used.addAll(candidates);
+            }
+            if (!step.diagnostics().isEmpty()) {
+                item.put("problems", step.diagnostics().stream()
+                        .map(diagnostic -> InterchangeDiagnostics.OWNER + "/" + diagnostic.problem().name())
+                        .toList());
+            }
+            steps.add(item);
+        }
+        result.put("steps", steps);
+        result.put("definitions", definitions(snapshot, used));
+
+        if (!explanation.examples().isEmpty()) {
+            List<Map<String, Object>> examples = new ArrayList<>();
+            for (ScenarioExplanation.Examples block : explanation.examples()) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("name", block.name());
+                item.put("line", tree.line(block.offset()));
+                item.put("tags", block.tags().stream().map(tag -> tag(tree, tag)).toList());
+                item.put("columns", block.columns());
+                item.put("rows", block.rows().stream().map(row -> {
+                    Map<String, Object> entry = new LinkedHashMap<>();
+                    entry.put("line", tree.line(row.offset()));
+                    entry.put("values", row.values());
+                    return entry;
+                }).toList());
+                examples.add(item);
+            }
+            result.put("examples", examples);
+        }
+        result.put("diagnostics", explanation.diagnostics().stream()
+                .map(diagnostic -> DiagnosticReports.write(InterchangeDiagnostics.of(diagnostic, tree, uri,
+                        vocabulary)))
+                .toList());
+
+        // what producers said of the scenario's lines
+        int first = explanation.tags().stream().filter(tag -> tag.origin() == ScenarioExplanation.Origin.SCENARIO)
+                .mapToInt(tag -> tree.line(tag.offset())).min().orElse(tree.line(explanation.offset()));
+        int last = tree.line(Math.max(explanation.offset(), explanation.end() - 1));
+        List<Map<String, Object>> reported = new ArrayList<>();
+        if (uri != null) {
+            for (ProducerReport report : snapshot.reports()) {
+                for (DiagnosticReport.Diagnostic diagnostic : report.diagnostics()) {
+                    DiagnosticReport.Location location = diagnostic.location();
+                    DiagnosticReport.Region region = location == null ? null : location.region();
+                    if (location != null && uri.equals(location.uri()) && region != null
+                            && region.startLine() >= first && region.startLine() <= last) {
+                        reported.add(producerDiagnostic(report, diagnostic));
+                    }
+                }
+            }
+        }
+        result.put("producerDiagnostics", reported);
+        return result;
+    }
+
+    /**
+     * The step definitions of {@code ids}: kind, pattern, filter, source, and the diagnostics producers reported in
+     * their source, from the line it is declared at to the next definition declared in the same file.
+     */
+    private static List<Map<String, Object>> definitions(WorkspaceIndex.Snapshot snapshot, Set<String> ids) {
+        List<StepType> all = snapshot.vocabulary().stepTypes();
+        List<Map<String, Object>> definitions = new ArrayList<>();
+        for (String id : ids) {
+            StepType stepType = all.stream().filter(candidate -> candidate.id().equals(id)).findFirst().orElse(null);
+            if (stepType == null) {
+                continue;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", stepType.id());
+            item.put("kind", stepType.kind().name());
+            item.put("pattern", stepType.pattern());
+            if (!stepType.where().isEmpty()) {
+                item.put("where", stepType.where());
+            }
+            SourceLocation source = stepType.source();
+            if (source != null) {
+                Map<String, Object> place = new LinkedHashMap<>();
+                place.put("uri", source.uri());
+                if (source.at().line() > 0) {
+                    place.put("line", source.at().line());
+                }
+                if (!source.symbol().isEmpty()) {
+                    place.put("symbol", source.symbol());
+                }
+                item.put("source", place);
+                List<Map<String, Object>> reported = new ArrayList<>();
+                for (ProducerReport report : snapshot.reports()) {
+                    for (DiagnosticReport.Diagnostic diagnostic : report.diagnostics()) {
+                        if (declaredNear(all, source, diagnostic.location())) {
+                            reported.add(producerDiagnostic(report, diagnostic));
+                        }
+                    }
+                }
+                if (!reported.isEmpty()) {
+                    item.put("producerDiagnostics", reported);
+                }
+            }
+            definitions.add(item);
+        }
+        return definitions;
+    }
+
+    /** Whether {@code location} is in {@code source}'s file, at its line or after, before the next definition's. */
+    private static boolean declaredNear(List<StepType> all, SourceLocation source,
+                                        DiagnosticReport.@Nullable Location location) {
+        DiagnosticReport.Region region = location == null ? null : location.region();
+        if (location == null || region == null || !source.uri().equals(location.uri()) || source.at().line() <= 0
+                || region.startLine() < source.at().line()) {
+            return false;
+        }
+        for (StepType other : all) {
+            SourceLocation next = other.source();
+            if (next != null && next.uri().equals(source.uri()) && next.at().line() > source.at().line()
+                    && next.at().line() <= region.startLine()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Map<String, Object> producerDiagnostic(ProducerReport report,
+                                                          DiagnosticReport.Diagnostic diagnostic) {
+        Map<String, Object> item = new LinkedHashMap<>(DiagnosticReports.write(diagnostic));
+        item.put("producer", report.producer());
+        item.put("freshness", report.freshness().name());
+        return item;
+    }
+
+    private static Map<String, Object> tag(SyntaxTree tree, ScenarioExplanation.Tag tag) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("tag", tag.text());
+        item.put("on", tag.origin().name().toLowerCase(Locale.ROOT));
+        item.put("line", tree.line(tag.offset()));
+        return item;
+    }
+
+    /** Where the scenario asked for is: at the given line, else the one of the given name. */
+    private static int scenarioOffset(SyntaxTree tree, Map<String, @Nullable Object> arguments) {
+        if (arguments.get("line") instanceof Number number) {
+            int line = number.intValue();
+            if (line < 1 || line > tree.lineCount()) {
+                throw new IllegalArgumentException("No line " + line + " in the feature");
+            }
+            int start = tree.lineStart(line);
+            String text = tree.text();
+            int at = start;
+            while (at < text.length() && text.charAt(at) != '\n' && Character.isWhitespace(text.charAt(at))) {
+                at++;
+            }
+            return at < text.length() && text.charAt(at) != '\n' ? at : start;
+        }
+        String name = optionalString(arguments, "name");
+        if (name == null) {
+            throw new IllegalArgumentException("Give the scenario's line or its name");
+        }
+        return scenarioNamed(DocumentOutline.symbols(tree), name.strip())
+                .orElseThrow(() -> new IllegalArgumentException("No scenario is named '" + name.strip() + "'"));
+    }
+
+    private static Optional<Integer> scenarioNamed(List<DocumentOutline.Symbol> symbols, String name) {
+        for (DocumentOutline.Symbol symbol : symbols) {
+            if (symbol.kind() == NodeKind.SCENARIO && symbol.name().strip().equals(name)) {
+                return Optional.of(symbol.nameOffset());
+            }
+            Optional<Integer> inner = scenarioNamed(symbol.children(), name);
+            if (inner.isPresent()) {
+                return inner;
+            }
+        }
+        return Optional.empty();
     }
 
     /** The codes of the loaded catalogs, as their catalogs write them, filtered by code, owner and text. */

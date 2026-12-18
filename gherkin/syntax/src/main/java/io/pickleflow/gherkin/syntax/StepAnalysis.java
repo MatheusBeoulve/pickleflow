@@ -72,6 +72,28 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                 matchesByStep.isEmpty() ? Map.of() : Collections.unmodifiableMap(matchesByStep));
     }
 
+    /**
+     * What the steps of {@code container}, a Background or a scenario, match where they run in {@code targets} alone,
+     * as a run resolves them for one scenario.
+     *
+     * @param matcher   the step definitions to match
+     * @param tree      a parsed document
+     * @param container a Background or scenario node of {@code tree}
+     * @param targets   where its steps run
+     * @return what its steps match there
+     */
+    static StepAnalysis of(StepMatcher matcher, SyntaxTree tree, SyntaxNode container, List<QueryTarget> targets) {
+        if (matcher.isEmpty()) {
+            return StepAnalysis.EMPTY;
+        }
+        List<Diagnostic> diagnostics = new ArrayList<>();
+        List<StepMatcher.Span> arguments = new ArrayList<>();
+        IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep = new IdentityHashMap<>();
+        analyzeSteps(matcher, tree, container, targets, diagnostics, arguments, matchesByStep, new HashMap<>());
+        return new StepAnalysis(List.copyOf(diagnostics), List.copyOf(arguments),
+                Collections.unmodifiableMap(matchesByStep));
+    }
+
     private static void collect(StepMatcher matcher,
                                 SyntaxTree tree,
                                 SyntaxNode node,
