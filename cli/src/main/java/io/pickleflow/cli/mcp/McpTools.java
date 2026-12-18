@@ -1,5 +1,6 @@
 package io.pickleflow.cli.mcp;
 
+import io.pickleflow.cli.workspace.InterchangeDiagnostics;
 import io.pickleflow.cli.workspace.JsonCodec;
 import io.pickleflow.cli.workspace.WorkspaceIndex;
 import io.pickleflow.gherkin.api.GherkinSyntaxException;
@@ -32,6 +33,7 @@ import io.pickleflow.gherkin.syntax.TagRenames;
 import io.pickleflow.gherkin.syntax.TextEdit;
 import io.pickleflow.gherkin.syntax.TokenKind;
 import io.pickleflow.gherkin.tag.TagSyntax;
+import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -350,13 +352,8 @@ final class McpTools {
                 warningCount++;
             }
             int line = tree.line(diagnostic.offset());
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("line", line);
-            item.put("column", tree.column(diagnostic.offset()));
-            item.put("severity", diagnostic.severity().name());
-            item.put("problem", diagnostic.problem().name());
-            item.put("message", diagnostic.message());
-            items.add(item);
+            items.add(DiagnosticReports.write(InterchangeDiagnostics.of(diagnostic, tree,
+                    path == null ? null : InterchangeDiagnostics.uri(index.relativize(path)))));
 
             if (includeSuggestions && language.matchedStepAt(tree, diagnostic.offset()).isEmpty()) {
                 Optional<StepSnippets.Skeleton> skeleton = language.stepSnippetAt(tree, diagnostic.offset());

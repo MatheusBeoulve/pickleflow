@@ -1,5 +1,6 @@
 package io.pickleflow.gherkin.model.step;
 
+import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.StepKeyword;
 import org.jspecify.annotations.Nullable;
 
@@ -22,11 +23,13 @@ import java.util.Objects;
  *                         unconditional
  * @param table            the header a DataTable argument is expected to have, for editors to write it;
  *                         {@link TableHeader#NONE} when unknown. Matching never reads it
+ * @param source           where the definition is declared, for tools to show and follow; {@code null} when not
+ *                         known. Matching never reads it
  * @since 0.1.0
  */
 public record StepType(String id, Kind kind, String pattern, PatternKind patternKind, List<Parameter> parameters,
                        Argument argument, String description, String deprecatedReason, String where,
-                       TableHeader table) {
+                       TableHeader table, @Nullable SourceLocation source) {
 
     /** Which Gherkin step keyword kind a step definition accepts. */
     public enum Kind {
@@ -216,6 +219,27 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
     }
 
     /**
+     * Creates a step definition schema with no known {@link #source()}.
+     *
+     * @param id               unique step id
+     * @param kind             accepted keyword kind
+     * @param pattern          step pattern text
+     * @param patternKind      pattern syntax kind
+     * @param parameters       parameter metadata in capture order
+     * @param argument         expected trailing block argument
+     * @param description      human-readable description
+     * @param deprecatedReason deprecation notice, or empty string
+     * @param where            PickleFlow Query Language filter, or empty string for none
+     * @param table            the expected DataTable header, or {@link TableHeader#NONE}
+     */
+    public StepType(String id, Kind kind, String pattern, PatternKind patternKind, List<Parameter> parameters,
+                    Argument argument, String description, String deprecatedReason, String where,
+                    TableHeader table) {
+        this(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where, table,
+                null);
+    }
+
+    /**
      * Creates a step definition schema with no known {@link #table()} header.
      *
      * @param id               unique step id
@@ -259,7 +283,7 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
      */
     public StepType withWhere(String where) {
         return new StepType(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where,
-                table);
+                table, source);
     }
 
     /**
@@ -270,7 +294,16 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
      */
     public StepType withTable(TableHeader table) {
         return new StepType(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where,
-                table);
+                table, source);
+    }
+
+    /**
+     * @param source where the definition is declared, or {@code null} when not known
+     * @return this step type, declared there
+     */
+    public StepType withSource(@Nullable SourceLocation source) {
+        return new StepType(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where,
+                table, source);
     }
 
     /**

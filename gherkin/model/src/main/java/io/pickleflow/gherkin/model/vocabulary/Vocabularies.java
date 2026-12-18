@@ -1,5 +1,7 @@
 package io.pickleflow.gherkin.model.vocabulary;
 
+import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
@@ -151,6 +153,7 @@ public final class Vocabularies {
         }
         data.put("repeatable", type.repeatable());
         data.put("deprecatedReason", type.deprecatedReason());
+        putSource(data, type.source());
         data.put("attributes", type.attributes().stream().map(attribute -> {
             Map<String, @Nullable Object> entry = new LinkedHashMap<>();
             entry.put("name", attribute.name());
@@ -186,7 +189,26 @@ public final class Vocabularies {
             table.put("transposed", step.table().transposed());
             data.put("table", table);
         }
+        putSource(data, step.source());
         return data;
+    }
+
+    private static void putSource(Map<String, Object> data, @Nullable SourceLocation source) {
+        if (source == null) {
+            return;
+        }
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("uri", source.uri());
+        if (source.at().line() > 0) {
+            entry.put("line", source.at().line());
+        }
+        if (source.at().column() > 0) {
+            entry.put("column", source.at().column());
+        }
+        if (!source.symbol().isEmpty()) {
+            entry.put("symbol", source.symbol());
+        }
+        data.put("source", entry);
     }
 
     private static Map<String, Object> write(ParameterTypeSchema parameter) {
@@ -430,9 +452,10 @@ public final class Vocabularies {
                     : List.of();
             List<TagAttribute> attributes = data.containsKey("attributes")
                     ? each(list(data, "attributes", path), path + ".attributes", this::attribute) : List.of();
+            SourceLocation source = source(data, path);
             return build(path, () -> new TagType(id, name, aliases, optionalText(data, "description", path, ""), targets,
                     bool(data, "repeatable", path), optionalText(data, "deprecatedReason", path, ""), attributes,
-                    required));
+                    required, source));
         }
 
         private MetaTarget target(@Nullable Object item, String where) {
@@ -486,8 +509,28 @@ public final class Vocabularies {
             String where = optionalText(data, "where", path, "");
             StepType.TableHeader table = data.get("table") == null ? StepType.TableHeader.NONE
                     : tableHeader(data.get("table"), path + ".table");
+            SourceLocation source = source(data, path);
             return build(path, () -> new StepType(id, kind, pattern, patternKind, parameters, argument, description,
-                    deprecatedReason, where, table));
+                    deprecatedReason, where, table, source));
+        }
+
+        /** The optional {@code source} of an entry; one that cannot be read is reported and left out. */
+        private @Nullable SourceLocation source(Map<String, Object> data, String path) {
+            if (data.get("source") == null) {
+                return null;
+            }
+            String at = path + ".source";
+            try {
+                Map<String, Object> source = object(data.get("source"), at);
+                String uri = text(source, "uri", at);
+                int line = count(source, "line", at);
+                int column = count(source, "column", at);
+                String symbol = optionalText(source, "symbol", at, "");
+                return build(at, () -> new SourceLocation(uri, new Location(line, column), symbol));
+            } catch (Skip e) {
+                // reported; where it is declared is only shown, so the entry is still read
+                return null;
+            }
         }
 
         private StepType.TableHeader tableHeader(@Nullable Object item, String path) {

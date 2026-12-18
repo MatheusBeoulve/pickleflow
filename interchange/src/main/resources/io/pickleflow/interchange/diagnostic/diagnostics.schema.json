@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pickleflow:schema:diagnostics:1",
+  "title": "PickleFlow diagnostics, format 1",
+  "description": "What a producer or tool found wrong, in any language. A tool acts on each diagnostic's code and arguments; its message is for people. Readers ignore fields they do not know, so a field added later is optional and keeps format 1.",
+  "type": "object",
+  "required": ["format", "producer", "diagnostics"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": 1 },
+    "producer": { "type": "string", "minLength": 1, "description": "What found them, such as pickleflow-processor." },
+    "fingerprint": {
+      "type": "string",
+      "description": "The fingerprint of the vocabulary they were found with, to tell when they are stale."
+    },
+    "diagnostics": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } }
+  },
+  "$defs": {
+    "diagnostic": {
+      "type": "object",
+      "required": ["code", "severity", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "owner/NAME: the owner (such as gherkin) defines the code and documents its arguments.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*/[A-Z][A-Z0-9_]*$"
+        },
+        "severity": { "enum": ["ERROR", "WARNING", "INFORMATION"] },
+        "message": { "type": "string", "minLength": 1, "description": "For people, not to be parsed." },
+        "location": { "$ref": "#/$defs/location" },
+        "arguments": {
+          "description": "What describes the diagnostic, by name, as its code documents them.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "related": {
+          "description": "Other places that explain it.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["location"],
+            "additionalProperties": false,
+            "properties": {
+              "location": { "$ref": "#/$defs/location" },
+              "message": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "location": {
+      "type": "object",
+      "required": ["region"],
+      "additionalProperties": false,
+      "properties": {
+        "uri": {
+          "description": "A URI reference; a relative one is resolved against the workspace root. Left out for a text that is no file.",
+          "type": "string",
+          "format": "uri-reference",
+          "minLength": 1
+        },
+        "region": { "$ref": "#/$defs/region" }
+      }
+    },
+    "region": {
+      "description": "From the start up to, not including, the end. Lines and columns count from 1; columns count UTF-16 code units.",
+      "type": "object",
+      "required": ["startLine", "startColumn", "endLine", "endColumn"],
+      "additionalProperties": false,
+      "properties": {
+        "startLine": { "type": "integer", "minimum": 1 },
+        "startColumn": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "endColumn": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

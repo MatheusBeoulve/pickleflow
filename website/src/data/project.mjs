@@ -168,7 +168,8 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
         modules: [
           { artifact: "pickleflow-intellij-gherkin", path: "editors/intellij/gherkin", role: "IntelliJ plugin for Extended Gherkin editing, inspections, and tag queries" },
           { artifact: "pickleflow-intellij-java", path: "editors/intellij/java", role: "IntelliJ plugin linking Java glue, step usages, and unused-glue inspections" },
-          { artifact: "pickleflow-cli", path: "cli", role: "Platform host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting" },
+          { artifact: "pickleflow-cli", path: "cli", role: "Language-neutral host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting" },
+          { artifact: "pickleflow-interchange", path: "interchange", role: "Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools" },
           { artifact: "pickleflow-website", path: "website", role: "Zero-dependency Frosted Aura static website bundle & README generator" }
         ]
       }
@@ -340,6 +341,12 @@ public class CheckoutSteps {
         repoPath: "docs/cucumber-migration.md",
         siteHref: "cucumber-migration.html",
         description: "5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-processor-cucumber."
+      },
+      {
+        title: "Interchange Formats",
+        repoPath: "docs/interchange-formats.md",
+        siteHref: `${repoUrl}/blob/main/docs/interchange-formats.md`,
+        description: "The language-neutral vocabulary and diagnostics formats producers write and the CLI and MCP server read: schemas, locations, codes, and versioning."
       },
       {
         title: "Agent & Contributor Engineering Rules",

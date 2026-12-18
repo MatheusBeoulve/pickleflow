@@ -228,7 +228,8 @@ Developer experience and static documentation generator.
 |---|---|---|
 | `pickleflow-intellij-gherkin` | [`editors/intellij/gherkin/`](editors/intellij/gherkin) | IntelliJ plugin for Extended Gherkin editing, inspections, and tag queries |
 | `pickleflow-intellij-java` | [`editors/intellij/java/`](editors/intellij/java) | IntelliJ plugin linking Java glue, step usages, and unused-glue inspections |
-| `pickleflow-cli` | [`cli/`](cli) | Platform host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting |
+| `pickleflow-cli` | [`cli/`](cli) | Language-neutral host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting |
+| `pickleflow-interchange` | [`interchange/`](interchange) | Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools |
 | `pickleflow-website` | [`website/`](website) | Zero-dependency Frosted Aura static website bundle & README generator |
 
 ---
@@ -293,6 +294,7 @@ The [`website/`](website) module (`:pickleflow-website`) builds a zero-dependenc
 
 - [Extended Gherkin Specification](docs/extended-gherkin.md) — Complete syntax, @Meta tag schemas, strict/required tags, DocStrings, placeholders, expressions, dialects, parameter types, and queries.
 - [Migrating from Cucumber-JVM](docs/cucumber-migration.md) — 5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-processor-cucumber.
+- [Interchange Formats](docs/interchange-formats.md) — The language-neutral vocabulary and diagnostics formats producers write and the CLI and MCP server read: schemas, locations, codes, and versioning.
 - [Agent & Contributor Engineering Rules](docs/agent-instructions.md) — Module boundary rules, centralized version catalog, JPMS, NullAway, ErrorProne, Checkstyle, and Javadoc conventions.
 
 ---

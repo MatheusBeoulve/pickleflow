@@ -70,6 +70,9 @@ includeAt("pickleflow-runner-junit5", "runners/junit5")
 includeAt("pickleflow-starter-standalone", "starters/standalone")
 includeAt("pickleflow-starter-spring-boot", "starters/spring-boot")
 
+// Interchange formats between producers, runners and tools
+includeAt("pickleflow-interchange", "interchange")
+
 // CLI
 includeAt("pickleflow-cli", "cli")
 

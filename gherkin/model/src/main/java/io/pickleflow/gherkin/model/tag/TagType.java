@@ -1,5 +1,8 @@
 package io.pickleflow.gherkin.model.tag;
 
+import io.pickleflow.gherkin.model.SourceLocation;
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -21,11 +24,13 @@ import java.util.Optional;
  * @param attributes       the attributes, sorted by name (Java reflection knows no declaration order)
  * @param required         the elements that must carry the tag, on themselves or on an enclosing element, in
  *                         declaration order; empty when the tag is optional everywhere
+ * @param source           where the tag type is declared, for tools to show and follow; {@code null} when not known.
+ *                         Checking tags never reads it
  * @since 0.1.0
  */
 public record TagType(String id, String name, List<String> aliases, String description, List<MetaTarget> targets,
                       boolean repeatable, String deprecatedReason, List<TagAttribute> attributes,
-                      List<MetaTarget> required) {
+                      List<MetaTarget> required, @Nullable SourceLocation source) {
 
     /**
      * @throws NullPointerException     if a component is {@code null}
@@ -57,6 +62,36 @@ public record TagType(String id, String name, List<String> aliases, String descr
                         + " them");
             }
         }
+    }
+
+    /**
+     * A tag type with no known {@link #source()}.
+     *
+     * @param id               canonical identifier within a vocabulary
+     * @param name             the tag's name as feature files write it, without {@code @}
+     * @param aliases          further names the tag may be written with
+     * @param description      what the tag means; may be empty
+     * @param targets          the elements the tag may annotate
+     * @param repeatable       whether an element may carry the tag more than once
+     * @param deprecatedReason why the tag is deprecated; empty when it is not
+     * @param attributes       the attributes, sorted by name
+     * @param required         the elements that must carry the tag
+     * @throws NullPointerException     if a component is {@code null}
+     * @throws IllegalArgumentException as the canonical constructor
+     */
+    public TagType(String id, String name, List<String> aliases, String description, List<MetaTarget> targets,
+                   boolean repeatable, String deprecatedReason, List<TagAttribute> attributes,
+                   List<MetaTarget> required) {
+        this(id, name, aliases, description, targets, repeatable, deprecatedReason, attributes, required, null);
+    }
+
+    /**
+     * @param source where the tag type is declared, or {@code null} when not known
+     * @return this tag type, declared there
+     */
+    public TagType withSource(@Nullable SourceLocation source) {
+        return new TagType(id, name, aliases, description, targets, repeatable, deprecatedReason, attributes, required,
+                source);
     }
 
     /**

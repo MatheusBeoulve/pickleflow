@@ -24,6 +24,7 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
         PROCESSOR,
         RUNNER,
         STARTER,
+        LANGUAGE_NEUTRAL_TOOL,
         OTHER
     }
 
@@ -63,6 +64,7 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
             Layer.PROCESSOR -> verifyProcessor(dir, violations)
             Layer.RUNNER -> verifyRunner(violations)
             Layer.STARTER -> verifyStarter(dir, violations)
+            Layer.LANGUAGE_NEUTRAL_TOOL -> verifyLanguageNeutralTool(dir, violations)
             Layer.OTHER -> {}
         }
 
@@ -108,6 +110,23 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
             )
         }
         checkNoRunnerOrStarterTestDeps(dir, violations)
+    }
+
+    /**
+     * A tool that works for specifications glued in any language (the CLI and its MCP server) may know Gherkin and
+     * the interchange formats only: whatever needs a host language reaches it as interchange data from a producer.
+     */
+    private fun verifyLanguageNeutralTool(dir: String, violations: MutableList<String>) {
+        (mainProjectDeps.get() + testProjectDeps.get()).forEach { (config, targets) ->
+            targets.forEach { target ->
+                if (target !in LANGUAGE_NEUTRAL_DEPS && !target.startsWith("gherkin/dialects/")) {
+                    violations.add(
+                        "Language-neutral tool '$dir' may depend only on Gherkin and interchange modules in '$config'," +
+                            " found '$target': let a producer ship what it needs as interchange data"
+                    )
+                }
+            }
+        }
     }
 
     private fun verifyDomainImpl(dir: String, violations: MutableList<String>) {
@@ -204,12 +223,28 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
 
     companion object {
         private val ALLOWED_API_EXTERNAL_DEPS = setOf("org.jspecify:jspecify")
+        private val LANGUAGE_NEUTRAL_TOOLS = setOf("cli")
+        private val LANGUAGE_NEUTRAL_DEPS = setOf(
+            "gherkin/model",
+            "gherkin/api",
+            "gherkin/syntax",
+            "gherkin/core",
+            "expression/api",
+            "interchange"
+        )
         private val BLOCK_COMMENT = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
         private val LINE_COMMENT = Regex("//[^\\r\\n]*")
         private val PROVIDES_DIRECTIVE = Regex("\\bprovides\\s+")
 
         fun classify(relativeDir: String): Layer {
             val normalized = relativeDir.trim('/')
+            if (normalized in LANGUAGE_NEUTRAL_TOOLS) {
+                return Layer.LANGUAGE_NEUTRAL_TOOL
+            }
+            if (normalized == "interchange") {
+                // the interchange formats are a contract like an API: no dependency beyond other contracts
+                return Layer.API
+            }
             if (normalized.endsWith("/api") || normalized.endsWith("-api") || normalized.endsWith("/model")) {
                 return Layer.API
             }

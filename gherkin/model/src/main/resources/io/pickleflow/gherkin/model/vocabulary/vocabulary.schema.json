@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pickleflow:schema:vocabulary:1",
+  "title": "PickleFlow vocabulary, format 1",
+  "description": "What a project's specifications may use: dialects, tag types, step types, parameter types, DocString types, value syntax and variables. Any producer, in any language, may write it; readers ignore fields they do not know, so a field added later is optional and keeps format 1.",
+  "type": "object",
+  "required": ["format"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": 1 },
+    "origin": {
+      "description": "What produced the vocabulary.",
+      "type": "object",
+      "required": ["producer", "exportedAt", "fingerprint"],
+      "additionalProperties": false,
+      "properties": {
+        "producer": { "type": "string", "description": "The producer's name, such as pickleflow-processor." },
+        "exportedAt": { "type": "string", "description": "When it was written, as an ISO-8601 instant." },
+        "fingerprint": { "type": "string", "description": "A hash of the content, the same for the same vocabulary." }
+      }
+    },
+    "dialects": { "type": "array", "items": { "$ref": "#/$defs/dialect" } },
+    "tagTypes": { "type": "array", "items": { "$ref": "#/$defs/tagType" } },
+    "stepTypes": { "type": "array", "items": { "$ref": "#/$defs/stepType" } },
+    "parameterTypes": {
+      "description": "The whole set of parameter types; the defaults apply only when it is left out.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/parameterType" }
+    },
+    "docStringTypes": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+    "valueSyntax": { "$ref": "#/$defs/valueSyntax" },
+    "variables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "$ref": "#/$defs/nonBlank" },
+          "description": { "$ref": "#/$defs/text" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "maxLength": 10000 },
+    "nonBlank": { "type": "string", "minLength": 1, "maxLength": 10000, "pattern": "\\S" },
+    "texts": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+    "target": { "enum": ["FEATURE", "RULE", "SCENARIO", "EXAMPLES"] },
+    "source": {
+      "description": "Where the entry is declared in its producer's sources. Tools show and follow it; nothing reads its meaning.",
+      "type": "object",
+      "required": ["uri"],
+      "additionalProperties": false,
+      "properties": {
+        "uri": {
+          "description": "A URI reference; a relative one is resolved against the workspace root.",
+          "type": "string",
+          "format": "uri-reference",
+          "minLength": 1
+        },
+        "line": { "type": "integer", "minimum": 1, "description": "1-based line of the declaration." },
+        "column": { "type": "integer", "minimum": 1, "description": "1-based column, in UTF-16 code units." },
+        "symbol": {
+          "type": "string",
+          "description": "The declaration's name in its own language, for display only: never parsed."
+        }
+      }
+    },
+    "dialect": {
+      "type": "object",
+      "required": ["code", "name", "keywords"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "$ref": "#/$defs/nonBlank" },
+        "name": { "$ref": "#/$defs/nonBlank" },
+        "nativeName": { "$ref": "#/$defs/text" },
+        "aliases": { "$ref": "#/$defs/texts" },
+        "keywords": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "feature": { "$ref": "#/$defs/texts" },
+            "rule": { "$ref": "#/$defs/texts" },
+            "background": { "$ref": "#/$defs/texts" },
+            "scenario": { "$ref": "#/$defs/texts" },
+            "scenarioOutline": { "$ref": "#/$defs/texts" },
+            "examples": { "$ref": "#/$defs/texts" },
+            "given": { "$ref": "#/$defs/texts" },
+            "when": { "$ref": "#/$defs/texts" },
+            "then": { "$ref": "#/$defs/texts" },
+            "and": { "$ref": "#/$defs/texts" },
+            "but": { "$ref": "#/$defs/texts" }
+          }
+        }
+      }
+    },
+    "tagType": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlank", "description": "Unique in the vocabulary; the name when left out." },
+        "name": { "$ref": "#/$defs/nonBlank", "description": "As feature files write it, without @." },
+        "aliases": { "$ref": "#/$defs/texts" },
+        "description": { "$ref": "#/$defs/text" },
+        "targets": {
+          "description": "The elements the tag may annotate; all of them when left out.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/target" }
+        },
+        "required": { "type": "array", "items": { "$ref": "#/$defs/target" } },
+        "repeatable": { "type": "boolean" },
+        "deprecatedReason": { "$ref": "#/$defs/text" },
+        "attributes": { "type": "array", "items": { "$ref": "#/$defs/attribute" } },
+        "source": { "$ref": "#/$defs/source" }
+      }
+    },
+    "attribute": {
+      "type": "object",
+      "required": ["name", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/nonBlank" },
+        "type": { "$ref": "#/$defs/attributeType" },
+        "default": { "description": "The value used when the attribute is left out; null when it has none." },
+        "aliases": { "$ref": "#/$defs/texts" }
+      }
+    },
+    "attributeType": {
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": ["STRING", "CHAR", "BOOLEAN", "BYTE", "SHORT", "INT", "LONG", "FLOAT", "DOUBLE", "ENUM", "CLASS", "TAG"]
+        },
+        "array": { "type": "boolean" },
+        "name": { "$ref": "#/$defs/text" },
+        "constants": { "$ref": "#/$defs/texts" },
+        "tag": { "$ref": "#/$defs/tagType", "description": "The nested object's tag type, for kind TAG." }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "ENUM" } } }, "then": { "required": ["name", "constants"] } },
+        { "if": { "properties": { "kind": { "const": "TAG" } } }, "then": { "required": ["name", "tag"] } }
+      ]
+    },
+    "stepType": {
+      "type": "object",
+      "required": ["id", "pattern"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/nonBlank", "description": "Unique in the vocabulary; opaque to readers." },
+        "kind": { "enum": ["GIVEN", "WHEN", "THEN", "ANY"], "description": "ANY when left out." },
+        "pattern": { "type": "string", "minLength": 1, "maxLength": 10000 },
+        "patternKind": { "enum": ["EXPRESSION", "REGEX"], "description": "EXPRESSION when left out." },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "$ref": "#/$defs/text" },
+              "type": { "$ref": "#/$defs/text" }
+            }
+          }
+        },
+        "argument": { "enum": ["NONE", "DATA_TABLE", "DOC_STRING", "ANY"], "description": "NONE when left out." },
+        "description": { "$ref": "#/$defs/text" },
+        "deprecatedReason": { "$ref": "#/$defs/text" },
+        "where": {
+          "$ref": "#/$defs/text",
+          "description": "A query narrowing the scenarios the step applies to; it applies everywhere when left out."
+        },
+        "table": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "names": { "$ref": "#/$defs/texts" },
+            "transposed": { "type": "boolean" }
+          }
+        },
+        "source": { "$ref": "#/$defs/source" }
+      }
+    },
+    "parameterType": {
+      "type": "object",
+      "required": ["placeholder", "regexps"],
+      "additionalProperties": false,
+      "properties": {
+        "placeholder": { "$ref": "#/$defs/nonBlank" },
+        "regexps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } },
+        "valueGroup": { "type": "integer", "minimum": 0 },
+        "escape": { "$ref": "#/$defs/text" },
+        "type": { "$ref": "#/$defs/text" },
+        "description": { "$ref": "#/$defs/text" },
+        "example": { "$ref": "#/$defs/text" }
+      }
+    },
+    "delimiters": {
+      "description": "null turns the kind of value off.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["open", "close"],
+          "additionalProperties": false,
+          "properties": {
+            "open": { "type": "string", "minLength": 1 },
+            "close": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "valueSyntax": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "placeholder": { "$ref": "#/$defs/delimiters" },
+        "placeholderDefault": { "$ref": "#/$defs/text" },
+        "expression": { "$ref": "#/$defs/delimiters" }
+      }
+    }
+  }
+}

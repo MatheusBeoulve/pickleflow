@@ -10,6 +10,7 @@ pickleflow {
 
 dependencies {
     implementation(project(":pickleflow-gherkin"))
+    implementation(project(":pickleflow-interchange"))
     implementation(libs.picocli)
     implementation(platform(libs.mcp.bom))
     implementation(libs.mcp.sdk)
@@ -17,6 +18,7 @@ dependencies {
     runtimeOnly(libs.parsson)
 
     testImplementation(libs.parsson)
+    testImplementation(libs.json.schema.validator)
 }
 
 tasks.jar {

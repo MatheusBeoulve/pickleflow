@@ -1,11 +1,13 @@
 package io.pickleflow.cli;
 
+import io.pickleflow.cli.workspace.InterchangeDiagnostics;
 import io.pickleflow.cli.workspace.JsonCodec;
 import io.pickleflow.cli.workspace.WorkspaceConfig;
 import io.pickleflow.cli.workspace.WorkspaceIndex;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
+import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -98,16 +100,11 @@ public final class ValidateCommand implements Callable<Integer> {
                 }
                 if (format == Format.TEXT) {
                     out.println(rel + ":" + line + ":" + column + ": "
-                            + diagnostic.severity().name() + " [" + diagnostic.problem().name() + "] "
-                            + diagnostic.message());
+                            + diagnostic.severity().name() + " [" + InterchangeDiagnostics.OWNER + "/"
+                            + diagnostic.problem().name() + "] " + diagnostic.message());
                 } else {
-                    Map<String, Object> item = new LinkedHashMap<>();
-                    item.put("line", line);
-                    item.put("column", column);
-                    item.put("severity", diagnostic.severity().name());
-                    item.put("problem", diagnostic.problem().name());
-                    item.put("message", diagnostic.message());
-                    jsonDiagnostics.add(item);
+                    jsonDiagnostics.add(DiagnosticReports.write(
+                            InterchangeDiagnostics.of(diagnostic, tree, InterchangeDiagnostics.uri(rel))));
                 }
             }
             if (format == Format.JSON) {
