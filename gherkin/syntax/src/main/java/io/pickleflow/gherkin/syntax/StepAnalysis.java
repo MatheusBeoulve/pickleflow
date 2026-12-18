@@ -34,7 +34,8 @@ import java.util.function.Predicate;
  * {@link Problem#STEP_KEYWORD_MISMATCH} warning. A step matching none, but a definition whose parameter types reject
  * some of its values, has those values {@linkplain Problem#STEP_ARGUMENT_INVALID told of} rather than being
  * unimplemented. Step definitions declaring {@link StepType#where()} are narrowed against the enclosing feature, rule,
- * scenario, and Examples tags.
+ * scenario, and Examples tags, and {@linkplain StepMatcher#specialized specialize} those that apply everywhere: a step
+ * is ambiguous only when, for a scenario (or Examples) it runs in, more than one definition is left.
  *
  * @param diagnostics   the step problems, in document order
  * @param arguments     the spans of the matched steps' arguments
@@ -98,11 +99,11 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                 }
                 case BACKGROUND -> {
                     List<QueryTarget> targets = backgroundTargets(tree, node, currentFeature, currentRule);
-                    analyzeSteps(matcher, tree, inner, targets, true, diagnostics, arguments, matchesByStep, filterCache);
+                    analyzeSteps(matcher, tree, inner, targets, diagnostics, arguments, matchesByStep, filterCache);
                 }
                 case SCENARIO -> {
                     List<QueryTarget> targets = scenarioTargets(tree, currentFeature, currentRule, inner);
-                    analyzeSteps(matcher, tree, inner, targets, false, diagnostics, arguments, matchesByStep,
+                    analyzeSteps(matcher, tree, inner, targets, diagnostics, arguments, matchesByStep,
                             filterCache);
                 }
                 default -> {
@@ -116,7 +117,6 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                                      SyntaxTree tree,
                                      SyntaxNode container,
                                      List<QueryTarget> targets,
-                                     boolean background,
                                      List<Diagnostic> diagnostics,
                                      List<StepMatcher.Span> arguments,
                                      IdentityHashMap<SyntaxNode, StepMatcher.Match> matchesByStep,
@@ -154,9 +154,6 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
             StepMatcher.Resolution resolution =
                     matcher.resolve(passedKeyword, stepText.text(), stepText.offset(), outline, applies);
             List<StepMatcher.Match> matches = resolution.matches();
-            if (matches.size() > 1 && !background) {
-                matches = disambiguateByArgument(matches, foundArg);
-            }
 
             if (matches.isEmpty()) {
                 Expansion expansion = new Expansion(stepText.text(), null);
@@ -182,18 +179,18 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
                 continue;
             }
             if (matches.size() > 1) {
-                if (background && !targets.isEmpty() && eachTargetMatchesAtMostOne(matches, foundArg, targets,
-                        filterCache)) {
-                    recordMatched(stepNode, matches.get(0), arguments, matchesByStep);
+                // decided for each scenario (or Examples) the step runs in, as a run decides it
+                List<StepMatcher.Match> runs = runs(matches, foundArg, targets, filterCache);
+                if (runs.size() > 1) {
+                    List<String> patterns = new ArrayList<>(runs.size());
+                    for (StepMatcher.Match match : runs) {
+                        patterns.add(match.stepType().pattern());
+                    }
+                    diagnostics.add(Diagnostic.of(Problem.STEP_AMBIGUOUS, stepText.offset(), stepText.end(),
+                            "text", stepText.text(), "patterns", String.join(",", patterns)));
                     continue;
                 }
-                List<String> patterns = new ArrayList<>(matches.size());
-                for (StepMatcher.Match match : matches) {
-                    patterns.add(match.stepType().pattern());
-                }
-                diagnostics.add(Diagnostic.of(Problem.STEP_AMBIGUOUS, stepText.offset(), stepText.end(),
-                        "text", stepText.text(), "patterns", String.join(",", patterns)));
-                continue;
+                matches = runs;
             }
 
             StepMatcher.Match matched = matches.get(0);
@@ -297,18 +294,31 @@ record StepAnalysis(List<Diagnostic> diagnostics, List<StepMatcher.Span> argumen
         return matches;
     }
 
-    private static boolean eachTargetMatchesAtMostOne(List<StepMatcher.Match> matches,
-                                                      StepType.Argument foundArg,
-                                                      List<QueryTarget> targets,
-                                                      Map<String, @Nullable QueryExpression> filterCache) {
+    /**
+     * The definitions of {@code matches} that may run the step: for each of {@code targets}, those applying to it,
+     * the narrowed ones of them specializing the others, then the one taking what follows the step. The first target
+     * for which more than one is left decides (they are ambiguous); else the one of the first target that has one.
+     */
+    private static List<StepMatcher.Match> runs(List<StepMatcher.Match> matches,
+                                                StepType.Argument foundArg,
+                                                List<QueryTarget> targets,
+                                                Map<String, @Nullable QueryExpression> filterCache) {
+        if (targets.isEmpty()) {
+            return disambiguateByArgument(matches, foundArg);
+        }
+        List<StepMatcher.Match> first = List.of();
         for (QueryTarget target : targets) {
-            List<StepMatcher.Match> forTarget = disambiguateByArgument(
-                    filterMatches(matches, List.of(target), filterCache), foundArg);
+            List<StepMatcher.Match> forTarget = disambiguateByArgument(StepMatcher.specialized(
+                    filterMatches(matches, List.of(target), filterCache), stepType -> !stepType.where().isEmpty()),
+                    foundArg);
             if (forTarget.size() > 1) {
-                return false;
+                return forTarget;
+            }
+            if (first.isEmpty()) {
+                first = forTarget;
             }
         }
-        return true;
+        return first;
     }
 
     /** Whether {@code stepType}'s {@code @Where} takes one of {@code targets}, or it has none. */

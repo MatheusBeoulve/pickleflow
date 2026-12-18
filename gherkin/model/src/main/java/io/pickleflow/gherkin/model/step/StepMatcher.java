@@ -391,6 +391,24 @@ public final class StepMatcher {
     }
 
     /**
+     * Returns the definitions of {@code matches} that run a step whose scenario they all apply to: of several, those
+     * narrowed to the scenario (by a filter such as {@link StepType#where()}) specialize those that apply everywhere,
+     * so only the narrowed ones are left; when none is, all of them are. Two narrowed definitions that both apply are
+     * still both left, and so still ambiguous.
+     *
+     * @param matches  the definitions a step matches, all applying to its scenario
+     * @param narrowed whether a definition is narrowed to some scenarios
+     * @return the definitions that may run the step
+     */
+    public static List<Match> specialized(List<Match> matches, Predicate<StepType> narrowed) {
+        if (matches.size() <= 1) {
+            return matches;
+        }
+        List<Match> kept = matches.stream().filter(match -> narrowed.test(match.stepType())).toList();
+        return kept.isEmpty() ? matches : kept;
+    }
+
+    /**
      * Returns an empty matcher with no step definitions.
      *
      * @return the empty matcher

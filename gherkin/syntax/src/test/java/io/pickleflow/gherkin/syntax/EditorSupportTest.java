@@ -1512,6 +1512,83 @@ class EditorSupportTest {
         }
 
         @Test
+        void aNarrowedDefinitionSpecializesOneThatAppliesEverywhere() {
+            GherkinLanguage language = GherkinLanguage.builder().stepTypes(List.of(
+                    StepType.of("browser", StepType.Kind.WHEN, "the shopper pays").withWhere("@web"),
+                    StepType.of("anyway", StepType.Kind.WHEN, "the shopper pays"))).build();
+            String source = """
+                    Feature: F
+                      @web
+                      Scenario: In the browser
+                        When the shopper pays
+                      Scenario: Elsewhere
+                        When the shopper pays
+                    """;
+            SyntaxTree tree = language.parse(source);
+
+            assertThat(language.diagnostics(tree)).isEmpty();
+            assertThat(language.matchedStepAt(tree, source.indexOf("shopper") + 1))
+                    .map(match -> match.stepType().id()).contains("browser");
+            assertThat(language.matchedStepAt(tree, source.lastIndexOf("shopper") + 1))
+                    .map(match -> match.stepType().id()).contains("anyway");
+        }
+
+        @Test
+        void twoNarrowedDefinitionsThatBothApplyAreAmbiguous() {
+            GherkinLanguage language = GherkinLanguage.builder().stepTypes(List.of(
+                    StepType.of("browser", StepType.Kind.WHEN, "the shopper pays").withWhere("@web"),
+                    StepType.of("desktop", StepType.Kind.WHEN, "the shopper pays").withWhere("not @mobile"),
+                    StepType.of("anyway", StepType.Kind.WHEN, "the shopper pays"))).build();
+            String source = "Feature: F\n  @web\n  Scenario: S\n    When the shopper pays\n";
+
+            assertThat(language.diagnostics(language.parse(source)))
+                    .extracting(Diagnostic::problem, d -> d.arguments().get("patterns"))
+                    .containsExactly(tuple(Problem.STEP_AMBIGUOUS, "the shopper pays,the shopper pays"));
+        }
+
+        @Test
+        void aBackgroundStepIsSpecializedForEachScenarioItRunsIn() {
+            GherkinLanguage language = GherkinLanguage.builder().stepTypes(List.of(
+                    StepType.of("browser", StepType.Kind.GIVEN, "a shop").withWhere("@web"),
+                    StepType.of("anyway", StepType.Kind.GIVEN, "a shop"))).build();
+            String source = """
+                    Feature: F
+                      Background:
+                        Given a shop
+                      @web
+                      Scenario: In the browser
+                      Scenario: Elsewhere
+                    """;
+
+            assertThat(language.diagnostics(language.parse(source))).extracting(Diagnostic::problem)
+                    .doesNotContain(Problem.STEP_AMBIGUOUS);
+        }
+
+        @Test
+        void eachExamplesOfAnOutlineIsSpecializedOnItsOwn() {
+            GherkinLanguage language = GherkinLanguage.builder().stepTypes(List.of(
+                    StepType.of("web", StepType.Kind.WHEN, "the shopper pays").withWhere("@web"),
+                    StepType.of("mobile", StepType.Kind.WHEN, "the shopper pays").withWhere("@mobile"))).build();
+            String source = """
+                    Feature: F
+                      Scenario Outline: S
+                        When the shopper pays
+
+                        @web
+                        Examples:
+                          | n |
+                          | 1 |
+
+                        @mobile
+                        Examples:
+                          | n |
+                          | 2 |
+                    """;
+
+            assertThat(language.diagnostics(language.parse(source))).isEmpty();
+        }
+
+        @Test
         void hoveringAStepsValueShowsWhatItsParameterTypeAccepts() {
             String source = "Feature: F\n  Scenario: S\n    When I add 2 of ABC-1234 to the cart\n";
             SyntaxTree tree = skuLanguage.parse(source);

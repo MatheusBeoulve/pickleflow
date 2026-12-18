@@ -688,24 +688,20 @@ public final class TreeBuilder {
             StepMatcher.Resolution resolution = matcher.resolve(keyword, step.text(), 0, false, applies(target));
             List<StepMatcher.Match> matches = resolution.matches();
             if (matches.isEmpty()) {
+                // a checked file had its unmatched steps told of as editors tell them
+                if (checked) {
+                    return null;
+                }
                 if (!matcher.match(null, step.text(), 0).isEmpty()) {
                     warnings.add(path + ":" + step.line() + ": step '" + step.text() + "' matches only step "
                             + "definitions whose @Where or tags leave out its scenario; it runs as pending");
-                } else if (!checked) {
+                } else {
                     warnings.add(path + ":" + step.line() + ": " + unmatched(step, target) + "; it runs as pending");
                 }
                 return null;
             }
-            if (matches.size() > 1) {
-                // a definition narrowed to this scenario by @Where or tags specializes the ones that apply everywhere
-                List<StepMatcher.Match> narrowed = matches.stream()
-                        .filter(candidate -> !Objects.requireNonNull(byId.get(candidate.stepType().id())).filter()
-                                .equals(GlueFilter.NONE))
-                        .toList();
-                if (!narrowed.isEmpty()) {
-                    matches = narrowed;
-                }
-            }
+            matches = StepMatcher.specialized(matches, stepType ->
+                    !Objects.requireNonNull(byId.get(stepType.id())).filter().equals(GlueFilter.NONE));
             StepMatcher.Match match = matches.get(0);
             if (matches.size() > 1) {
                 StepType.Argument found = step.dataTable() != null ? StepType.Argument.DATA_TABLE

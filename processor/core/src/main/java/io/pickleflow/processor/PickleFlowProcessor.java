@@ -19,13 +19,11 @@ import io.pickleflow.gherkin.parser.GherkinParser;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
-import io.pickleflow.gherkin.syntax.Problem;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
 import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.platform.api.Execution;
-import io.pickleflow.platform.api.GlueFilter;
 import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.ParameterTypeDefinition;
 import io.pickleflow.platform.api.StepAction;
@@ -241,12 +239,10 @@ public final class PickleFlowProcessor extends AbstractProcessor {
             List<GlueStep> reaching = steps.stream().filter(step -> step.reach().reaches(featurePackage)).toList();
             GherkinLanguage language = languages.computeIfAbsent(featurePackage,
                     pkg -> language(glue, pkg, reaching, dialects));
-            // the editor applies no @Where: when a step is narrowed, which definition runs is decided per scenario
-            boolean narrowed = reaching.stream().anyMatch(step -> !step.filter().equals(GlueFilter.NONE));
             List<Feature> features;
             if (file.text() != null) {
                 SyntaxTree tree = language.parse(file.text());
-                if (!check(file.path(), tree, language, narrowed, messager)) {
+                if (!check(file.path(), tree, language, messager)) {
                     clean = false;
                     continue;
                 }
@@ -419,8 +415,8 @@ public final class PickleFlowProcessor extends AbstractProcessor {
         return GherkinLanguage.builder()
                 .vocabulary(GherkinVocabulary.builder()
                         .dialects(dialects)
-                        // TreeBuilder checks @Where / @Meta filters per scenario and reports its own diagnostics
-                        .stepTypes(steps.stream().map(step -> step.stepType().withWhere("")).toList())
+                        // the steps with their @Where and tag filters, so the files are checked as editors check them
+                        .stepTypes(steps.stream().map(GlueStep::stepType).toList())
                         .tagTypes(glue.tags().stream().map(GlueReader.TagDeclaration::type).toList())
                         .replaceParameterTypes(glue.parameterTypes(featurePackage))
                         .docStringTypes(glue.docStringTypes(featurePackage))
@@ -456,18 +452,13 @@ public final class PickleFlowProcessor extends AbstractProcessor {
     }
 
     /**
-     * Reports what is wrong in a feature file, as editors would, except when steps are narrowed whether a step matches
-     * more than one definition (which {@link TreeBuilder} decides per scenario).
+     * Reports what is wrong in a feature file, as editors would.
      *
      * @return whether the file has no error
      */
-    private static boolean check(String path, SyntaxTree tree, GherkinLanguage language, boolean narrowed,
-                                 Messager messager) {
+    private static boolean check(String path, SyntaxTree tree, GherkinLanguage language, Messager messager) {
         boolean clean = true;
         for (Diagnostic diagnostic : language.diagnostics(tree)) {
-            if (narrowed && diagnostic.problem() == Problem.STEP_AMBIGUOUS) {
-                continue;
-            }
             boolean error = diagnostic.severity() == Diagnostic.Severity.ERROR;
             clean &= !error;
             messager.printMessage(error ? Kind.ERROR : Kind.WARNING, "PickleFlow: " + path + ":"
