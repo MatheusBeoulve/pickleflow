@@ -87,6 +87,8 @@ public enum JvmProblem {
     TAG_POLICY_FAILED("A tag's policy cannot be made from its values"),
     /** A tag whose configurer cannot be made from its values. */
     TAG_CONFIGURER_FAILED("A tag's configurer cannot be made from its values"),
+    /** A configurer selected by a query that cannot be made. */
+    CONFIGURER_FAILED("A configurer selected by a query cannot be made"),
     /** A DocString of a type no {@code @DocStringType} of its step definition converts. */
     DOCSTRING_TYPE_UNCONVERTED("A DocString's type has no converter for its step"),
 

@@ -12,6 +12,7 @@ import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.parser.GherkinParser;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.AroundDefinition;
+import io.pickleflow.platform.api.ConfigurerDefinition;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Execution;
@@ -275,6 +276,42 @@ class TreeBuilderTest {
                 """, SPEC_URI), true);
         assertThat(brokenBuilt.failing()).singleElement().asString()
                 .startsWith("broken-setup.feature:3: ").contains("bad configurer");
+    }
+
+    @Test
+    void makesAQuerySelectedConfigurerOnceWhenBuildingAndReportsOneThatCannotBeMade() throws Throwable {
+        List<String> trace = new ArrayList<>();
+        ConfigurerDefinition selected = new ConfigurerDefinition(0, GlueFilter.NONE, () -> {
+            trace.add("made");
+            return scope -> trace.add("configured:" + scope.attempt());
+        });
+        TreeBuilder builder = new TreeBuilder(List.of(), List.of(), List.of(), List.of(), List.of(selected));
+
+        TreeBuilder.Built built = builder.build("selected.feature", SPEC_URI, PARSER.read("""
+                Feature: Selected
+                  Scenario: Configured
+                """, SPEC_URI), true);
+        assertThat(built.errors()).isEmpty();
+        assertThat(built.failing()).isEmpty();
+        assertThat(trace).as("made while building, before anything runs").containsExactly("made");
+
+        Container scenarioNode = (Container) built.features().get(0).children().get(0);
+        Middleware configurer = scenarioNode.arounds().get(0);
+        TestLifetime lifetime = TestLifetime.root();
+        configurer.execute(new TestExecution(scenarioNode, lifetime));
+        configurer.execute(new TestExecution(scenarioNode, lifetime));
+        assertThat(trace).as("one configurer for every attempt").containsExactly("made", "configured:1", "configured:1");
+
+        ConfigurerDefinition broken = new ConfigurerDefinition(0, GlueFilter.NONE, () -> {
+            throw new IllegalStateException("bad configurer");
+        });
+        TreeBuilder.Built brokenBuilt = new TreeBuilder(List.of(), List.of(), List.of(), List.of(), List.of(broken))
+                .build("broken-selected.feature", SPEC_URI, PARSER.read("""
+                        Feature: Broken
+                          Scenario: Broken
+                        """, SPEC_URI), true);
+        assertThat(brokenBuilt.failing()).singleElement().asString()
+                .startsWith("broken-selected.feature:2: ").contains("bad configurer");
     }
 
     @Test

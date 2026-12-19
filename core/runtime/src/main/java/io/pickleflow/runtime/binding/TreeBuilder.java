@@ -577,14 +577,26 @@ public final class TreeBuilder {
             return ordered(tagConfigurers(tags, target, line));
         }
 
-        /** The tag and query-selected configurers of a scenario, ordered together, outermost first. */
+        /**
+         * The tag and query-selected configurers of a scenario, ordered together, outermost first. A query-selected
+         * one is made now too, as a tag's is: one serves every attempt of the scenario, and one that cannot be made is
+         * an error of the build.
+         */
         private List<Middleware> scenarioConfigurers(List<Tag> tags, QueryTarget target, int line) {
             List<OrderedMiddleware> found = tagConfigurers(tags, target, line);
             for (ConfigurerDefinition definition : configurers) {
-                if (bindings.matches(definition.filter(), target)) {
-                    found.add(new OrderedMiddleware(definition.order(),
-                            configuring(definition.factory())));
+                if (!bindings.matches(definition.filter(), target)) {
+                    continue;
                 }
+                Configurer configurer;
+                try {
+                    configurer = Objects.requireNonNull(definition.factory().get(), "the configurer");
+                } catch (RuntimeException e) {
+                    errors.add(BuildProblem.of(BuildProblem.Kind.ERROR, JvmProblem.CONFIGURER_FAILED, path, line,
+                            String.valueOf(e.getMessage())));
+                    continue;
+                }
+                found.add(new OrderedMiddleware(definition.order(), configuring(() -> configurer)));
             }
             return ordered(found);
         }

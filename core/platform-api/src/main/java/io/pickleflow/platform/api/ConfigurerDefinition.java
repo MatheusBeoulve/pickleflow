@@ -8,7 +8,7 @@ import java.util.function.Supplier;
  *
  * @param order   lower runs first
  * @param filter  the nodes the configurer applies to
- * @param factory makes a new configurer for each matching scope lifetime
+ * @param factory makes the configurer of each matching scope, once, when the run builds its tree
  * @since 0.1.0
  */
 public record ConfigurerDefinition(int order, GlueFilter filter, Supplier<Configurer> factory) {
