@@ -221,12 +221,36 @@ The CLI tells whether the vocabularies it loaded are older than the files their 
 alone: a vocabulary is stale when a file matching a producer's `watch` globs in `pickleflow.json` changed after the
 oldest vocabulary file was written. It never reads what those files hold. The MCP server marks an answer that comes
 from the vocabulary with `staleVocabulary` when it is stale, naming the changed files and the producers to refresh,
-and `pickleflow_vocabulary_summary` always gives the freshness. A producer that watches no files leaves it unknown. Finding it walks the
-workspace, so the CLI gives what it found again for three seconds, unless a vocabulary file is written, the workspace
-watcher sees a file change, or the vocabulary is refreshed.
+and `pickleflow_vocabulary_summary` always gives the freshness. A producer that watches no files leaves it unknown.
+Finding it walks the workspace, so the CLI gives what it found again for three seconds, unless a vocabulary file is
+written, the workspace watcher sees a file change, or the vocabulary is refreshed.
 
 ## Values a run resolves
 
 A tag attribute value holding a placeholder (`${retries:3}`) or an expression (`#{...}`) is checked as written, since
 only a run knows its value. `pickleflow_explain_scenario` marks each such value under its tag's `runtimeValues`: the
 attribute, the variable a placeholder names and its default, and whether the vocabulary's `variables` know it.
+
+## Usage and affected scenarios
+
+A step's usage is where it runs: the CLI resolves each scenario as `pickleflow_explain_scenario` does, so a Background
+step whose definitions' filters select different scenarios is used by each definition where it selects one.
+`pickleflow_find_step_usages` gives each step line with the definition that runs it and the scenarios it runs that way
+in, and `pickleflow_find_unused_steps` the definitions no workspace scenario runs a step with.
+
+`pickleflow_affected_scenarios` takes changed lines, such as those of a diff, and tells which scenarios they can change
+the outcome of, from the places producers give alone:
+
+* A changed feature line affects its scenario (its tags and Examples included); a line of a rule's header, every
+  scenario of the rule; any other, such as the feature's tags or Background, every scenario of the file. A blank line,
+  or a comment after the file's header, affects none.
+* A changed line of a producer's source is owned by the declaration of the file with a `source` declared at or before
+  it, up to the next one: step definitions and tag types from the vocabulary, and bindings. Lines before a file's
+  first declaration, such as its imports, are owned by all of them. A step definition affects the scenarios it runs a
+  step of, or is an ambiguous candidate in; a tag type, those carrying its tag; a binding, those it applies to.
+* A changed file that is no feature and declares nothing, such as a helper the glue calls, is `unmapped`: its effect
+  is not known, and a caller may run more to be safe.
+
+It answers with each scenario and why, what each change was attributed to, and a `query` for
+`pickleflow_run_scenarios` selecting at least those scenarios (by file name, then scenario name, which match as
+substrings), empty when all are affected.

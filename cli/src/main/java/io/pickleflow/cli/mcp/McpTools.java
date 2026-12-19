@@ -15,8 +15,6 @@ import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.query.QueryExpressions;
-import io.pickleflow.gherkin.model.query.QuerySyntaxException;
-import io.pickleflow.gherkin.model.query.QueryTarget;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
@@ -34,11 +32,9 @@ import io.pickleflow.gherkin.syntax.QuickFixes;
 import io.pickleflow.gherkin.syntax.ScenarioExplanation;
 import io.pickleflow.gherkin.syntax.StepSnippets;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
-import io.pickleflow.gherkin.syntax.SyntaxToken;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TagRenames;
 import io.pickleflow.gherkin.syntax.TextEdit;
-import io.pickleflow.gherkin.syntax.TokenKind;
 import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
 import io.pickleflow.gherkin.tag.TagSyntax;
 import io.pickleflow.interchange.bindings.Bindings;
@@ -82,6 +78,7 @@ final class McpTools {
     static final String TOOL_QUERY_SCENARIOS = "pickleflow_query_scenarios";
     static final String TOOL_FORMAT_FEATURE = "pickleflow_format_feature";
     static final String TOOL_FIND_STEP_USAGES = "pickleflow_find_step_usages";
+    static final String TOOL_AFFECTED_SCENARIOS = "pickleflow_affected_scenarios";
     static final String TOOL_FIND_UNUSED_STEPS = "pickleflow_find_unused_steps";
     static final String TOOL_FEATURE_OUTLINE = "pickleflow_feature_outline";
     static final String TOOL_RENAME_TAG = "pickleflow_rename_tag";
@@ -147,14 +144,29 @@ final class McpTools {
                                 "write", prop("boolean", "When true and path is set, writes the formatted text to disk.")
                         ), List.of())),
                 tool(TOOL_FIND_STEP_USAGES,
-                        "Finds where step definitions are used across workspace .feature files.",
+                        "Finds where step definitions are used across workspace .feature files: each step line "
+                                + "with the definition that runs it and the scenarios it runs that way in. A Background "
+                                + "step is resolved for each scenario, so a filtered definition is used only where it "
+                                + "selects the scenario.",
                         schema(Map.of(
                                 "stepId", prop("string", "Optional exact StepType id to match."),
                                 "query", prop("string", "Optional substring filter over matched step id or pattern."),
                                 "path", prop("string", "Optional file or directory relative to the workspace root.")
                         ), List.of())),
+                tool(TOOL_AFFECTED_SCENARIOS,
+                        "Tells which scenarios changed lines can change the outcome of, such as those of a diff: a "
+                                + "changed feature line affects its scenario, or every one under the rule or feature "
+                                + "header it is in; a changed line of glue source in any language affects what the "
+                                + "declaration owning it (step definition, tag type, around, policy, configurer, lock, "
+                                + "pool, observer; from where it is declared to the next one in the file) applies to. "
+                                + "Gives each scenario with why, what each change was attributed to, a query for "
+                                + "pickleflow_run_scenarios selecting at least them (empty: all), and the changes "
+                                + "nothing was found to own, such as helpers the glue calls, whose effect is unknown.",
+                        schema(Map.of("changes", changesSchema()), List.of("changes"))),
                 tool(TOOL_FIND_UNUSED_STEPS,
-                        "Lists step definitions in the workspace vocabulary that are not matched by any .feature step.",
+                        "Lists step definitions in the workspace vocabulary that run no step of any workspace "
+                                + "scenario. Glue other projects use, such as a library's, may be used outside the "
+                                + "workspace.",
                         schema(Map.of(
                                 "path", prop("string", "Optional file or directory relative to the workspace root.")
                         ), List.of())),
@@ -256,7 +268,7 @@ final class McpTools {
     /** The tools whose answers come from the producers' vocabulary. */
     private static final Set<String> USES_VOCABULARY = Set.of(TOOL_SEARCH_STEPS, TOOL_LIST_TAGS,
             TOOL_LIST_PARAMETER_TYPES, TOOL_VALIDATE_FEATURE, TOOL_FIND_STEP_USAGES, TOOL_FIND_UNUSED_STEPS,
-            TOOL_EXPLAIN_SCENARIO, TOOL_EXPLAIN_PROBLEM);
+            TOOL_EXPLAIN_SCENARIO, TOOL_EXPLAIN_PROBLEM, TOOL_AFFECTED_SCENARIOS);
 
     private static Map<String, Object> freshness(WorkspaceIndex.Freshness freshness) {
         Map<String, Object> item = new LinkedHashMap<>();
@@ -286,6 +298,7 @@ final class McpTools {
             case TOOL_FORMAT_FEATURE -> formatFeature(index, index.snapshot(), arguments);
             case TOOL_FIND_STEP_USAGES -> findStepUsages(index, index.snapshot(), arguments);
             case TOOL_FIND_UNUSED_STEPS -> findUnusedSteps(index, index.snapshot(), arguments);
+            case TOOL_AFFECTED_SCENARIOS -> AffectedScenarios.call(index, index.snapshot(), arguments);
             case TOOL_FEATURE_OUTLINE -> featureOutline(index, index.snapshot(), arguments);
             case TOOL_RENAME_TAG -> renameTag(index, index.snapshot(), arguments);
             case TOOL_RUN_SCENARIOS -> runScenarios(index, arguments);
@@ -557,40 +570,30 @@ final class McpTools {
     }
 
     /**
-     * What producers say wraps or constrains the scenario besides its steps, outermost first within each kind: each
-     * binding whose tag the scenario carries, whose {@code where} selects it at its scope, and one of whose feature
-     * directories holds its file. A feature directory is relative to a features root, which the CLI does not know,
-     * so it holds the file when it ends the file's directory; a binding whose directories cannot be told apart from
-     * the file's, as the file is not known or a directory is the root itself, is kept, naming them.
+     * What producers say wraps or constrains the scenario besides its steps, outermost first within each kind, as
+     * {@link BindingMatch} tells which apply.
      */
     private static List<Map<String, Object>> bindings(WorkspaceIndex.Snapshot snapshot,
                                                       ScenarioExplanation.Targets targets, @Nullable String path) {
-        String directory = path == null ? null : path.contains("/") ? path.substring(0, path.lastIndexOf('/')) : "";
         record Found(Bindings.Binding binding, Map<String, Object> item) {}
 
         List<Found> found = new ArrayList<>();
         for (ProducerBindings document : snapshot.bindings()) {
             for (Bindings.Binding binding : document.bindings()) {
-                List<String> featureDirectories = binding.featureDirectories();
-                boolean placed = featureDirectories.isEmpty() || (directory != null && featureDirectories.stream()
-                        .anyMatch(name -> !name.isEmpty()
-                                && (directory.equals(name) || directory.endsWith("/" + name))));
-                if (!placed && directory != null && !featureDirectories.contains("")) {
+                BindingMatch match = BindingMatch.of(binding, targets, path);
+                if (!match.applies()) {
                     continue;
                 }
                 Map<String, Object> item = new LinkedHashMap<>(Bindings.write(binding));
-                if (!binding.tag().isEmpty() && !selects("@" + binding.tag(), targets.scenario(), item)) {
-                    continue;
-                }
-                if (!binding.where().isEmpty() && !selects(binding.where(), filtered(binding, targets), item)) {
-                    continue;
+                if (match.invalidQuery() != null) {
+                    item.put("invalidQuery", match.invalidQuery());
                 }
                 item.put("producer", document.producer());
                 if (document.freshness() == ProducerReport.Freshness.STALE) {
                     item.put("stale", true);
                 }
-                if (!placed) {
-                    item.put("onlyIfFeatureIn", featureDirectories);
+                if (!match.placed()) {
+                    item.put("onlyIfFeatureIn", binding.featureDirectories());
                 }
                 found.add(new Found(binding, item));
             }
@@ -598,45 +601,6 @@ final class McpTools {
         found.sort(Comparator.<Found, Bindings.Kind>comparing(entry -> entry.binding().kind())
                 .thenComparingInt(entry -> entry.binding().order()));
         return found.stream().map(Found::item).toList();
-    }
-
-    /**
-     * What a binding's {@code where} is evaluated against: a {@code feature} or {@code rule} around's, the feature or
-     * the rule it wraps; a {@code run} around's, nothing, as it wraps the whole run; and any other's, the scenario.
-     */
-    private static @Nullable List<QueryTarget> filtered(Bindings.Binding binding,
-                                                        ScenarioExplanation.Targets targets) {
-        if (binding.kind() != Bindings.Kind.AROUND) {
-            return targets.scenario();
-        }
-        return switch (binding.scope()) {
-            case "run" -> List.of();
-            case "feature" -> List.of(targets.feature());
-            case "rule" -> {
-                QueryTarget rule = targets.rule();
-                yield rule == null ? null : List.of(rule);
-            }
-            default -> targets.scenario();
-        };
-    }
-
-    /**
-     * @return whether {@code query} selects any of {@code targets}: all when there is none to evaluate, none when
-     *         {@code targets} is {@code null}; a query that does not parse selects, saying why in {@code item}, as it
-     *         stops the run rather than leaving the binding out
-     */
-    private static boolean selects(String query, @Nullable List<QueryTarget> targets, Map<String, Object> item) {
-        if (targets == null) {
-            return false;
-        }
-        QueryExpression expression;
-        try {
-            expression = Queries.parse(query);
-        } catch (QuerySyntaxException e) {
-            item.put("invalidQuery", query + ": " + e.getMessage());
-            return true;
-        }
-        return targets.isEmpty() || targets.stream().anyMatch(expression::matches);
     }
 
     /**
@@ -1168,27 +1132,42 @@ final class McpTools {
         String query = optionalString(arguments, "query");
         String scopePath = optionalString(arguments, "path");
 
-        List<StepUsage> usages = collectMatchedSteps(index, snapshot, scopePath);
-        List<Map<String, Object>> filtered = new ArrayList<>();
-        for (StepUsage usage : usages) {
-            if (stepId != null && !usage.stepType().id().equals(stepId)) {
+        // a step line and the definition that runs it, with the scenarios it runs that way in
+        record Group(Map<String, Object> item, List<Map<String, Object>> scenarios) {}
+
+        Map<String, Group> grouped = new LinkedHashMap<>();
+        int scenarioCount = 0;
+        List<WorkspaceScenarios.Scenario> scenarios = WorkspaceScenarios.of(index, snapshot.language(), scopePath);
+        for (WorkspaceScenarios.Usage usage : WorkspaceScenarios.usages(scenarios)) {
+            StepType stepType = usage.match().stepType();
+            if (stepId != null && !stepType.id().equals(stepId)) {
                 continue;
             }
-            if (query != null && !matchesAny(query, usage.stepType().id(), usage.stepType().pattern(), usage.text())) {
+            if (query != null && !matchesAny(query, stepType.id(), stepType.pattern(), usage.step().text())) {
                 continue;
             }
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("file", index.relativize(usage.file()));
-            item.put("line", usage.line());
-            item.put("text", usage.text());
-            item.put("stepId", usage.stepType().id());
-            item.put("pattern", usage.stepType().pattern());
-            filtered.add(item);
+            String path = usage.scenario().path();
+            Group group = grouped.computeIfAbsent(path + ":" + usage.line() + ":" + stepType.id(), key -> {
+                Map<String, Object> created = new LinkedHashMap<>();
+                created.put("file", path);
+                created.put("line", usage.line());
+                created.put("in", usage.step().origin() == ScenarioExplanation.Origin.SCENARIO ? "scenario"
+                        : usage.step().origin().name().toLowerCase(Locale.ROOT) + " background");
+                created.put("text", usage.step().text());
+                created.put("stepId", stepType.id());
+                created.put("pattern", stepType.pattern());
+                List<Map<String, Object>> inScenarios = new ArrayList<>();
+                created.put("scenarios", inScenarios);
+                return new Group(created, inScenarios);
+            });
+            group.scenarios().add(Map.of("name", usage.scenario().explanation().name(), "line", usage.scenario().line()));
+            scenarioCount++;
         }
 
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("count", filtered.size());
-        result.put("usages", filtered);
+        result.put("count", grouped.size());
+        result.put("scenarioCount", scenarioCount);
+        result.put("usages", grouped.values().stream().map(Group::item).toList());
         return result;
     }
 
@@ -1197,8 +1176,9 @@ final class McpTools {
                                                        Map<String, @Nullable Object> arguments) throws IOException {
         String scopePath = optionalString(arguments, "path");
         Set<String> usedIds = new LinkedHashSet<>();
-        for (StepUsage usage : collectMatchedSteps(index, snapshot, scopePath)) {
-            usedIds.add(usage.stepType().id());
+        for (WorkspaceScenarios.Usage usage : WorkspaceScenarios.usages(
+                WorkspaceScenarios.of(index, snapshot.language(), scopePath))) {
+            usedIds.add(usage.match().stepType().id());
         }
         List<StepType> unused = new ArrayList<>();
         for (StepType step : snapshot.vocabulary().stepTypes()) {
@@ -1383,41 +1363,6 @@ final class McpTools {
         return payload;
     }
 
-    private static List<StepUsage> collectMatchedSteps(WorkspaceIndex index,
-                                                         WorkspaceIndex.Snapshot snapshot,
-                                                         @Nullable String scopePath) throws IOException {
-        GherkinLanguage language = snapshot.language();
-        List<Path> files = index.discoverFeatureFiles(scopePath);
-        List<StepUsage> usages = new ArrayList<>();
-        for (Path file : files) {
-            String text = Files.readString(file, StandardCharsets.UTF_8);
-            SyntaxTree tree = language.parse(text);
-            List<SyntaxNode> stepNodes = new ArrayList<>();
-            collectStepNodes(tree.root(), stepNodes);
-            for (SyntaxNode stepNode : stepNodes) {
-                SyntaxToken stepText = stepNode.token(TokenKind.STEP_TEXT);
-                int offset = stepText != null ? stepText.offset() : stepNode.offset();
-                Optional<StepMatcher.Match> match = language.matchedStepAt(tree, offset);
-                match.ifPresent(found -> usages.add(new StepUsage(
-                        file,
-                        tree.line(stepNode.offset()),
-                        stepText != null ? stepText.text() : "",
-                        found.stepType())));
-            }
-        }
-        return usages;
-    }
-
-    private static void collectStepNodes(SyntaxNode node, List<SyntaxNode> sink) {
-        if (node.kind() == NodeKind.STEP) {
-            sink.add(node);
-            return;
-        }
-        for (SyntaxNode inner : node.nodes()) {
-            collectStepNodes(inner, sink);
-        }
-    }
-
     private static List<Map<String, Object>> serializeEdits(SyntaxTree tree, List<TextEdit> edits) {
         List<Map<String, Object>> items = new ArrayList<>(edits.size());
         int maxOffset = tree.text().length();
@@ -1507,6 +1452,22 @@ final class McpTools {
         return map;
     }
 
+    /** The {@code changes} argument of {@value #TOOL_AFFECTED_SCENARIOS}: files, each with its changed lines. */
+    private static Map<String, Object> changesSchema() {
+        Map<String, Object> line = Map.of("type", "integer", "minimum", 1);
+        Map<String, Object> range = Map.of("type", "object", "properties", Map.of("start", line, "end", line),
+                "required", List.of("start"));
+        Map<String, Object> lines = Map.of("type", "array",
+                "description", "1-based lines changed: a number, or {start, end} inclusive.",
+                "items", Map.of("oneOf", List.of(line, range)));
+        Map<String, Object> change = Map.of("type", "object",
+                "properties", Map.of("path", prop("string", "File, relative to the workspace."), "lines", lines),
+                "required", List.of("path"));
+        return Map.of("type", "array", "items", change,
+                "description", "Changed workspace files, each with the lines changed in it as it is now; a change "
+                        + "with no lines is the whole file.");
+    }
+
     private static Map<String, Object> tool(String name, String description, Map<String, Object> inputSchema) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("name", name);
@@ -1539,8 +1500,6 @@ final class McpTools {
     }
 
     private record SourceInput(@Nullable Path path, String text) {}
-
-    private record StepUsage(Path file, int line, String text, StepType stepType) {}
 
     /** Raised when a client invokes an unregistered MCP tool name. */
     static final class UnknownToolException extends IllegalArgumentException {
