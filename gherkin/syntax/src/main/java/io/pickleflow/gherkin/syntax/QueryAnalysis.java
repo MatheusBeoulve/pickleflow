@@ -220,15 +220,15 @@ public final class QueryAnalysis {
      * @return issues found
      */
     public static List<Issue> validate(String query, List<TagType> tagTypes) {
-        return validate(query, tagTypes, UnknownTags.REPORTED);
+        return validate(query, tagTypes, tagTypes.isEmpty() ? UnknownTags.IGNORED : UnknownTags.REPORTED);
     }
 
     /**
-     * Validates query syntax and, when {@code tagTypes} is non-empty, warns on unknown attributes of declared tags and
-     * on the unknown tags {@code unknownTags} reports.
+     * Validates query syntax, and warns on unknown attributes of declared tags and on the unknown tags
+     * {@code unknownTags} reports, as many as {@code tagTypes} leaves undeclared: every tag, when it is empty.
      *
      * @param query       tag query string
-     * @param tagTypes    known project {@code @Meta} tag types (pass empty list to check syntax only)
+     * @param tagTypes    known project {@code @Meta} tag types
      * @param unknownTags which tags no {@code @Meta} declares are reported
      * @return issues found
      */
@@ -247,7 +247,7 @@ public final class QueryAnalysis {
             int end = Math.max(pos, Math.min(query.length(), pos == query.length() ? pos : pos + 1));
             return List.of(new Issue(Diagnostic.Severity.ERROR, "QUERY_SYNTAX_ERROR", e.getMessage(), pos, end));
         }
-        if (tagTypes.isEmpty()) {
+        if (tagTypes.isEmpty() && unknownTags == UnknownTags.IGNORED) {
             return List.of();
         }
         List<QToken> tokens = tokenize(query);

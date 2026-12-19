@@ -36,6 +36,22 @@ class QueryAnalysisTest {
     }
 
     @Test
+    void reportsUnknownTagsAsAskedWhenNoneAreDeclared() {
+        String query = "@wip and @Owner(team = core)";
+
+        assertThat(QueryAnalysis.validate(query, List.of(), QueryAnalysis.UnknownTags.REPORTED))
+                .extracting(issue -> query.substring(issue.offset(), issue.end()))
+                .containsExactly("@wip", "@Owner");
+        assertThat(QueryAnalysis.validate(query, List.of(), QueryAnalysis.UnknownTags.REPORTED_WHEN_FILTERED))
+                .extracting(issue -> query.substring(issue.offset(), issue.end()))
+                .containsExactly("@Owner");
+        assertThat(QueryAnalysis.validate(query, List.of(), QueryAnalysis.UnknownTags.IGNORED)).isEmpty();
+        assertThat(QueryAnalysis.validate(query, List.of())).as("syntax only").isEmpty();
+        assertThat(QueryAnalysis.validate("@wip and", List.of())).extracting(QueryAnalysis.Issue::code)
+                .containsExactly("QUERY_SYNTAX_ERROR");
+    }
+
+    @Test
     void highlightsValidatesCompletesAndMatchesScenarios() {
         String query = "@Priority(level = HIGH) and not @Smoke";
         assertThat(QueryAnalysis.highlights(query))

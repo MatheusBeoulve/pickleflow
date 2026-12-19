@@ -128,6 +128,18 @@ function sameProblem(a, b) {
   return a.code === b.code && a.offset === b.offset && a.end === b.end;
 }
 
+/**
+ * Applies {@code fix} to the text as it is now: the fix is asked for again where its problem has moved to, from the
+ * diagnostic's current {@code from}, since edits made after the check would put its own offsets in the wrong place.
+ */
+function applyFix(language, view, fix, from) {
+  if (!language.session) return;
+  const current = language.session
+    .quickFixes(view.state.doc.toString())
+    .find((f) => f.title === fix.title && f.diagnostic.code === fix.diagnostic.code && f.diagnostic.offset === from);
+  if (current) applyEdits(view, current.edits);
+}
+
 function problems(language, onProblems) {
   return linter(
     (view) => {
@@ -145,7 +157,7 @@ function problems(language, onProblems) {
         actions: fixes
           .filter((fix) => sameProblem(fix.diagnostic, d))
           .sort((a, b) => Number(b.preferred) - Number(a.preferred))
-          .map((fix) => ({ name: fix.title, apply: (v) => applyEdits(v, fix.edits) }))
+          .map((fix) => ({ name: fix.title, apply: (v, from) => applyFix(language, v, fix, from) }))
       }));
     },
     {
