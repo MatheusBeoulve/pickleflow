@@ -142,12 +142,14 @@ public final class WorkspaceWatcher implements AutoCloseable {
                 boolean relevant = false;
                 for (WatchEvent<?> event : key.pollEvents()) {
                     if (Objects.equals(event.kind(), StandardWatchEventKinds.OVERFLOW)) {
-                        relevant = true;
+                        relevant = true; // marking the index dirty outdates the freshness as well
                         continue;
                     }
                     Object context = event.context();
                     if (context instanceof Path childName) {
                         Path child = dir.resolve(childName);
+                        // any file may be one a producer watches, which outdates the vocabulary's freshness
+                        index.fileChanged(child);
                         if (Objects.equals(event.kind(), StandardWatchEventKinds.ENTRY_CREATE)
                                 && Files.isDirectory(child)
                                 && !IGNORED_DIRS.contains(childName.toString())) {

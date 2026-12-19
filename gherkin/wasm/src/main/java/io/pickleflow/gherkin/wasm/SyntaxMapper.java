@@ -266,7 +266,7 @@ final class SyntaxMapper {
         Map<String, @Nullable Object> item = Plain.object();
         item.put("kind", skeleton.kind().name());
         item.put("pattern", skeleton.pattern());
-        item.put("methodName", skeleton.methodName());
+        item.put("words", Plain.array(skeleton.words(), word -> word));
         item.put("parameters", Plain.array(skeleton.parameters(), parameter -> {
             Map<String, @Nullable Object> entry = Plain.object();
             entry.put("name", parameter.name());

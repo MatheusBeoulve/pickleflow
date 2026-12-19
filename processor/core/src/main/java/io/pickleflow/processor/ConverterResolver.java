@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -96,15 +97,15 @@ final class ConverterResolver {
     private final Types types;
     private final ElementAnnotations annotations;
     private final ElementAnnotations.Diagnostics diagnostics;
-    private final GlueSource.Context sourceContext;
+    private final Function<GlueSource, GlueSource.Context> sourceContexts;
     private final List<GlueSource> glueSources;
 
     ConverterResolver(Types types, ElementAnnotations annotations, ElementAnnotations.Diagnostics diagnostics,
-                      GlueSource.Context sourceContext, List<GlueSource> glueSources) {
+                      Function<GlueSource, GlueSource.Context> sourceContexts, List<GlueSource> glueSources) {
         this.types = types;
         this.annotations = annotations;
         this.diagnostics = diagnostics;
-        this.sourceContext = sourceContext;
+        this.sourceContexts = sourceContexts;
         this.glueSources = glueSources;
     }
 
@@ -495,7 +496,7 @@ final class ConverterResolver {
 
     private boolean isTransposed(VariableElement parameter) {
         for (GlueSource source : glueSources) {
-            if (source.isTransposed(sourceContext, parameter)) {
+            if (source.isTransposed(sourceContexts.apply(source), parameter)) {
                 return true;
             }
         }
@@ -545,7 +546,7 @@ final class ConverterResolver {
 
     private GlueSource.@Nullable TypeAdapter findDataTableAdapter(TypeMirror type) {
         for (GlueSource source : glueSources) {
-            GlueSource.TypeAdapter adapter = source.dataTableAdapter(sourceContext, type);
+            GlueSource.TypeAdapter adapter = source.dataTableAdapter(sourceContexts.apply(source), type);
             if (adapter != null) {
                 return adapter;
             }
@@ -555,7 +556,7 @@ final class ConverterResolver {
 
     private GlueSource.@Nullable TypeAdapter findDocStringAdapter(TypeMirror type) {
         for (GlueSource source : glueSources) {
-            GlueSource.TypeAdapter adapter = source.docStringAdapter(sourceContext, type);
+            GlueSource.TypeAdapter adapter = source.docStringAdapter(sourceContexts.apply(source), type);
             if (adapter != null) {
                 return adapter;
             }

@@ -4,8 +4,10 @@ import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.syntax.tag.TagContext;
@@ -1433,6 +1435,41 @@ class EditorSupportTest {
                         "a stock keeping unit"))
                 .stepTypes(List.of(StepType.of("add", StepType.Kind.WHEN, "I add {int} of {sku} to the cart")))
                 .build();
+
+        @Test
+        void anEnumValueItsTypeLacksIsReplacedWithItsConstantsTheLikeliestPreferred() {
+            GherkinLanguage language = GherkinLanguage.builder().tagTypes(List.of(new TagType("retry.Retry", "Retry",
+                    List.of(), "", List.of(MetaTarget.SCENARIO), false, "",
+                    List.of(TagAttribute.of("mode", AttributeType.enumOf("Mode", List.of("FAST", "FULL", "NEVER")),
+                            "FAST"))))).build();
+            String source = """
+                    # extended: true
+                    Feature: F
+                      @Retry(mode = FASR)
+                      Scenario: S
+                      @Retry(mode = "nevr")
+                      Scenario: T
+                      @Retry(mode = ZZZZZZ)
+                      Scenario: U
+                    """;
+            SyntaxTree tree = language.parse(source);
+            List<Diagnostic> invalid = language.diagnostics(tree).stream()
+                    .filter(diagnostic -> diagnostic.problem() == Problem.META_TAG_ATTRIBUTE_INVALID).toList();
+            assertThat(invalid).hasSize(3);
+
+            List<QuickFixes.Fix> fasr = language.quickFixes(tree, invalid.get(0));
+            assertThat(fasr).extracting(QuickFixes.Fix::title, QuickFixes.Fix::preferred).containsExactly(
+                    tuple("Replace mode 'FASR' with FAST", true), tuple("Replace mode 'FASR' with FULL", false),
+                    tuple("Replace mode 'FASR' with NEVER", false));
+            assertThat(TextEdit.apply(source, fasr.getFirst().edits())).contains("@Retry(mode = FAST)");
+            // a quoted value keeps its quotes
+            List<QuickFixes.Fix> nevr = language.quickFixes(tree, invalid.get(1));
+            assertThat(nevr.getFirst().arguments()).containsEntry("to", "NEVER");
+            assertThat(TextEdit.apply(source, nevr.getFirst().edits())).contains("@Retry(mode = \"NEVER\")");
+            // a value like none is offered every constant, none preferred
+            assertThat(language.quickFixes(tree, invalid.get(2))).extracting(QuickFixes.Fix::preferred)
+                    .containsExactly(false, false, false);
+        }
 
         @Test
         void aValueItsParameterTypeRejectsIsToldOfInsteadOfAnUnimplementedStep() {

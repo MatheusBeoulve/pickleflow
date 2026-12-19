@@ -3,6 +3,8 @@ package io.pickleflow.processor.cucumber;
 import io.avaje.spi.ServiceProvider;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.interchange.catalog.CodeCatalog;
+import io.pickleflow.interchange.diagnostic.DiagnosticReport;
 import io.pickleflow.processor.api.GlueSource;
 import org.jspecify.annotations.Nullable;
 
@@ -37,6 +39,29 @@ import java.util.regex.Pattern;
  */
 @ServiceProvider(GlueSource.class)
 public final class CucumberGlueSource implements GlueSource {
+
+    /** The owner of the codes this source reports problems with. */
+    static final String OWNER = "cucumber";
+    private static final String EXPRESSION_UNSUPPORTED = "EXPRESSION_UNSUPPORTED";
+    private static final String HOOK_SIGNATURE_INVALID = "HOOK_SIGNATURE_INVALID";
+    private static final String CONVERTER_SIGNATURE_INVALID = "CONVERTER_SIGNATURE_INVALID";
+    private static final String CONVERTER_RETURNS_NOTHING = "CONVERTER_RETURNS_NOTHING";
+    private static final String PARAMETER_TYPE_INVALID = "PARAMETER_TYPE_INVALID";
+    private static final CodeCatalog CODES = new CodeCatalog(OWNER, List.of(
+            new CodeCatalog.Code(EXPRESSION_UNSUPPORTED, DiagnosticReport.Severity.ERROR,
+                    "A Cucumber step pattern using Cucumber Expression syntax PickleFlow step expressions lack", "",
+                    List.of(new CodeCatalog.Argument("pattern", false, "the step pattern"))),
+            new CodeCatalog.Code(HOOK_SIGNATURE_INVALID, DiagnosticReport.Severity.ERROR,
+                    "A Cucumber hook method whose modifiers or parameters its annotation does not allow", "",
+                    List.of(new CodeCatalog.Argument("annotation", false, "the hook annotation, such as @Before"))),
+            new CodeCatalog.Code(CONVERTER_SIGNATURE_INVALID, DiagnosticReport.Severity.ERROR,
+                    "A Cucumber converter or transformer method taking what its annotation does not convert from",
+                    "", List.of()),
+            new CodeCatalog.Code(CONVERTER_RETURNS_NOTHING, DiagnosticReport.Severity.ERROR,
+                    "A Cucumber converter method returning void, so converting into nothing", "", List.of()),
+            new CodeCatalog.Code(PARAMETER_TYPE_INVALID, DiagnosticReport.Severity.ERROR,
+                    "A Cucumber @ParameterType whose regular expressions cannot capture what the method takes", "",
+                    List.of(new CodeCatalog.Argument("regexp", false, "the regular expression, when one is at fault")))));
 
     private static final String STEP_DEFINITION_ANNOTATION = "io.cucumber.java.StepDefinitionAnnotation";
     private static final String STEP_DEFINITION_ANNOTATIONS = "io.cucumber.java.StepDefinitionAnnotations";
@@ -80,6 +105,11 @@ public final class CucumberGlueSource implements GlueSource {
 
     /** Creates a new {@link CucumberGlueSource} for {@link java.util.ServiceLoader}. */
     public CucumberGlueSource() {}
+
+    @Override
+    public CodeCatalog problemCodes() {
+        return CODES;
+    }
 
     @Override
     public Contribution read(Context context, TypeElement owner, ExecutableElement method) {
@@ -225,9 +255,10 @@ public final class CucumberGlueSource implements GlueSource {
             return new StepDeclaration(StepType.Kind.ANY, pattern, StepType.PatternKind.REGEX, "", "");
         }
         if (usesCucumberExpressionOnlySyntax(pattern)) {
-            context.reportError(method, "the step pattern '" + pattern + "' uses Cucumber "
+            context.report(method, EXPRESSION_UNSUPPORTED, "the step pattern '" + pattern + "' uses Cucumber "
                     + "Expression optional text, alternatives or escaping, which PickleFlow step expressions do not "
-                    + "support; rewrite it as an anchored regular expression (^...$)");
+                    + "support; rewrite it as an anchored regular expression (^...$)", Map.of("pattern", pattern),
+                    Map.of());
         }
         return new StepDeclaration(StepType.Kind.ANY, pattern, StepType.PatternKind.EXPRESSION, "", "");
     }
@@ -310,7 +341,8 @@ public final class CucumberGlueSource implements GlueSource {
                     : new HookParameter.Adapted(ADAPTERS_CLASS, "afterScenario", true);
         } else {
             String name = phase == HookPhase.BEFORE ? "@Before" : "@After";
-            context.reportError(method, name + " takes no parameters or a single " + SCENARIO);
+            context.report(method, HOOK_SIGNATURE_INVALID, name + " takes no parameters or a single " + SCENARIO,
+                    Map.of("annotation", name), Map.of());
             return null;
         }
         Map<String, Object> attrs = values(context.elements(), annotation);
@@ -322,11 +354,13 @@ public final class CucumberGlueSource implements GlueSource {
     private static @Nullable HookDeclaration readRunHook(Context context, ExecutableElement method,
                                                        AnnotationMirror annotation, HookPhase phase, String name) {
         if (!method.getModifiers().contains(Modifier.STATIC)) {
-            context.reportError(method, name + " method must be static");
+            context.report(method, HOOK_SIGNATURE_INVALID, name + " method must be static",
+                    Map.of("annotation", name), Map.of());
             return null;
         }
         if (!method.getParameters().isEmpty()) {
-            context.reportError(method, name + " takes no parameters");
+            context.report(method, HOOK_SIGNATURE_INVALID, name + " takes no parameters",
+                    Map.of("annotation", name), Map.of());
             return null;
         }
         int order = values(context.elements(), annotation).get("order") instanceof Integer number ? number : 10_000;
@@ -380,7 +414,7 @@ public final class CucumberGlueSource implements GlueSource {
                 ? defaultAdapter(kind, parameters.get(0).asType())
                 : null;
         if (adapter == null) {
-            context.reportError(method, switch (kind) {
+            context.report(method, CONVERTER_SIGNATURE_INVALID, switch (kind) {
                 case PARAMETER -> "a Cucumber default parameter transformer takes (Object or String, "
                         + "java.lang.reflect.Type)";
                 case TABLE_ENTRY -> "a Cucumber default data table entry transformer takes "
@@ -392,7 +426,7 @@ public final class CucumberGlueSource implements GlueSource {
             return null;
         }
         if (method.getReturnType().getKind() == TypeKind.VOID) {
-            context.reportError(method, "a converter returns what it converts into");
+            context.report(method, CONVERTER_RETURNS_NOTHING, "a converter returns what it converts into");
             return null;
         }
         return new ConverterDeclaration.DefaultConverter(adapter, kind);
@@ -425,12 +459,12 @@ public final class CucumberGlueSource implements GlueSource {
                                                                   AnnotationMirror annotation) {
         List<? extends VariableElement> parameters = method.getParameters();
         if (parameters.isEmpty() || !allStrings(parameters)) {
-            context.reportError(method, "a @ParameterType method takes one or more String captures");
+            context.report(method, CONVERTER_SIGNATURE_INVALID, "a @ParameterType method takes one or more String captures");
             return null;
         }
         TypeMirror returned = method.getReturnType();
         if (returned.getKind() == TypeKind.VOID) {
-            context.reportError(method, "a converter returns what it converts into");
+            context.report(method, CONVERTER_RETURNS_NOTHING, "a converter returns what it converts into");
             return null;
         }
         Map<String, Object> attrs = values(context.elements(), annotation);
@@ -446,13 +480,13 @@ public final class CucumberGlueSource implements GlueSource {
             ParameterTypeSchema schema = new ParameterTypeSchema(placeholder, List.of(regexp), valueGroup, "",
                     simpleType(returned), "", "");
             if (parameters.size() > 1 && groupCount < parameters.size()) {
-                context.reportError(method, "@ParameterType regexp '" + regexp + "' needs at least "
-                        + parameters.size() + " capturing groups");
+                context.report(method, PARAMETER_TYPE_INVALID, "@ParameterType regexp '" + regexp + "' needs at least "
+                        + parameters.size() + " capturing groups", Map.of("regexp", regexp), Map.of());
                 return null;
             }
             return new ConverterDeclaration.ParameterType(schema, returned);
         } catch (IllegalArgumentException e) {
-            context.reportError(method, String.valueOf(e.getMessage()));
+            context.report(method, PARAMETER_TYPE_INVALID, String.valueOf(e.getMessage()));
             return null;
         }
     }
@@ -469,13 +503,13 @@ public final class CucumberGlueSource implements GlueSource {
     private static @Nullable ConverterDeclaration readDataTableType(Context context, ExecutableElement method) {
         List<? extends VariableElement> parameters = method.getParameters();
         if (parameters.size() != 1) {
-            context.reportError(method, "a @DataTableType method takes a single parameter (DataTable, "
+            context.report(method, CONVERTER_SIGNATURE_INVALID, "a @DataTableType method takes a single parameter (DataTable, "
                     + "Map<String, String>, or List<String>)");
             return null;
         }
         TypeMirror returned = method.getReturnType();
         if (returned.getKind() == TypeKind.VOID) {
-            context.reportError(method, "a converter returns what it converts into");
+            context.report(method, CONVERTER_RETURNS_NOTHING, "a converter returns what it converts into");
             return null;
         }
         TypeMirror paramType = parameters.get(0).asType();
@@ -489,7 +523,7 @@ public final class CucumberGlueSource implements GlueSource {
         }
         if (paramErased.equals("java.util.Map")) {
             if (!hasTypeArguments(paramType, "java.lang.String", "java.lang.String")) {
-                context.reportError(method, "a @DataTableType entry converter takes Map<String, String>");
+                context.report(method, CONVERTER_SIGNATURE_INVALID, "a @DataTableType entry converter takes Map<String, String>");
                 return null;
             }
             TypeMirror listTarget = listOf(context, returned);
@@ -499,7 +533,7 @@ public final class CucumberGlueSource implements GlueSource {
         }
         if (paramErased.equals("java.util.List")) {
             if (!hasTypeArguments(paramType, "java.lang.String")) {
-                context.reportError(method, "a @DataTableType row converter takes List<String>");
+                context.report(method, CONVERTER_SIGNATURE_INVALID, "a @DataTableType row converter takes List<String>");
                 return null;
             }
             TypeMirror listTarget = listOf(context, returned);
@@ -513,7 +547,7 @@ public final class CucumberGlueSource implements GlueSource {
                     ? new ConverterDeclaration.DataTableType(listTarget, new DataTableInput.CellList())
                     : null;
         }
-        context.reportError(method, "unsupported @DataTableType parameter type: " + paramType
+        context.report(method, CONVERTER_SIGNATURE_INVALID, "unsupported @DataTableType parameter type: " + paramType
                 + "; expected io.cucumber.datatable.DataTable, Map<String, String>, List<String>, or String");
         return null;
     }
@@ -522,12 +556,12 @@ public final class CucumberGlueSource implements GlueSource {
                                                                   AnnotationMirror annotation) {
         List<? extends VariableElement> parameters = method.getParameters();
         if (parameters.size() != 1 || !erased(parameters.get(0).asType()).equals("java.lang.String")) {
-            context.reportError(method, "a @DocStringType method takes the DocString's body, a String");
+            context.report(method, CONVERTER_SIGNATURE_INVALID, "a @DocStringType method takes the DocString's body, a String");
             return null;
         }
         TypeMirror returned = method.getReturnType();
         if (returned.getKind() == TypeKind.VOID) {
-            context.reportError(method, "a converter returns what it converts into");
+            context.report(method, CONVERTER_RETURNS_NOTHING, "a converter returns what it converts into");
             return null;
         }
         Object rawContentType = values(context.elements(), annotation).get("contentType");

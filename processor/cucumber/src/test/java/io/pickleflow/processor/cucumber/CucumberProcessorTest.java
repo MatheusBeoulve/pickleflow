@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.tools.Diagnostic;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -489,6 +491,38 @@ class CucumberProcessorTest {
                 .anyMatch(msg -> msg.contains("@BeforeAll takes no parameters"))
                 .anyMatch(msg -> msg.contains("@Before takes no parameters or a single io.cucumber.java.Scenario"))
                 .anyMatch(msg -> msg.contains("unsupported @DataTableType parameter type"));
+    }
+
+    @Test
+    void reportsItsProblemsUnderItsOwnCodesAndShipsTheirCatalog() throws IOException {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .source("invalid.BadGlue", """
+                        package invalid;
+
+                        import io.cucumber.java.BeforeAll;
+                        import io.cucumber.java.DocStringType;
+
+                        public class BadGlue {
+
+                            @BeforeAll
+                            public void nonStaticBeforeAll() {}
+
+                            @DocStringType
+                            public void nothing(String body) {}
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        String report = Files.readString(compilation.classes().resolve("META-INF/pickleflow/diagnostics.json"));
+        assertThat(report).containsPattern("\"code\"\\s*:\\s*\"cucumber/HOOK_SIGNATURE_INVALID\"")
+                .containsPattern("\"annotation\"\\s*:\\s*\"@BeforeAll\"")
+                .containsPattern("\"code\"\\s*:\\s*\"cucumber/CONVERTER_RETURNS_NOTHING\"")
+                .doesNotContain("jvm/GLUE_SOURCE_ERROR");
+        String catalog = Files.readString(compilation.classes().resolve("META-INF/pickleflow/catalogs/cucumber.json"));
+        assertThat(catalog).containsPattern("\"owner\"\\s*:\\s*\"cucumber\"")
+                .contains("EXPRESSION_UNSUPPORTED", "HOOK_SIGNATURE_INVALID", "CONVERTER_SIGNATURE_INVALID",
+                        "CONVERTER_RETURNS_NOTHING", "PARAMETER_TYPE_INVALID");
     }
 
     @Test

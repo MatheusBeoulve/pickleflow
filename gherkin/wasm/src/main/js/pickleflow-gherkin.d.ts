@@ -333,7 +333,8 @@ export type QuickFixKind =
   | "REMOVE_ATTRIBUTE"
   | "ADD_OUTLINE_COLUMN"
   | "ADD_REQUIRED_TAG"
-  | "REPLACE_STEP_VALUE";
+  | "REPLACE_STEP_VALUE"
+  | "REPLACE_ATTRIBUTE_VALUE";
 
 export interface QuickFix {
   kind: QuickFixKind;
@@ -584,7 +585,8 @@ export interface StepSkeletonParameter {
 export interface StepSkeleton {
   kind: "GIVEN" | "WHEN" | "THEN" | "ANY";
   pattern: string;
-  methodName: string;
+  /** The step's words, lowercase, without captured values: name the definition from them as your language does. */
+  words: string[];
   parameters: StepSkeletonParameter[];
 }
 

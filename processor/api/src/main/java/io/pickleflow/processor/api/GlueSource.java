@@ -2,6 +2,7 @@ package io.pickleflow.processor.api;
 
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.interchange.catalog.CodeCatalog;
 import org.jspecify.annotations.Nullable;
 
 import javax.lang.model.element.Element;
@@ -12,6 +13,7 @@ import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -90,6 +92,17 @@ public interface GlueSource {
     }
 
     /**
+     * Returns the codes of the problems this source reports through {@link Context#report}, under an owner of its
+     * own, such as {@code cucumber}: the processor ships the catalog with its problems report, so that a tool in any
+     * language explains them. The owners {@code jvm} and {@code gherkin} are PickleFlow's.
+     *
+     * @return the catalog, or {@code null} when this source reports no coded problem
+     */
+    default @Nullable CodeCatalog problemCodes() {
+        return null;
+    }
+
+    /**
      * Compiler utilities and diagnostic reporting provided to a {@link GlueSource}.
      *
      * @since 0.1.0
@@ -107,7 +120,32 @@ public interface GlueSource {
         Types types();
 
         /**
-         * Reports a compilation error tied to {@code element}.
+         * Reports a problem tied to {@code element} under one of the source's own codes, as bad as the code says.
+         *
+         * @param element   the offending element
+         * @param code      the code's name in the source's {@link GlueSource#problemCodes() catalog}, such as
+         *                  {@code HOOK_SIGNATURE_INVALID}
+         * @param message   what is wrong, in English
+         * @param arguments the values of the code's text arguments, by name
+         * @param lists     the values of the code's list arguments, by name
+         * @throws IllegalArgumentException if the source's catalog has no such code, or the code no such argument
+         */
+        void report(Element element, String code, String message, Map<String, String> arguments,
+                    Map<String, List<String>> lists);
+
+        /**
+         * Reports a problem tied to {@code element} under one of the source's own codes, which takes no argument.
+         *
+         * @param element the offending element
+         * @param code    the code's name in the source's {@link GlueSource#problemCodes() catalog}
+         * @param message what is wrong, in English
+         * @throws IllegalArgumentException if the source's catalog has no such code
+         */
+        void report(Element element, String code, String message);
+
+        /**
+         * Reports a compilation error tied to {@code element} under the generic {@code jvm/GLUE_SOURCE_ERROR}, for
+         * a problem none of the source's codes describes.
          *
          * @param element the offending element
          * @param message the diagnostic message
@@ -115,7 +153,8 @@ public interface GlueSource {
         void reportError(Element element, String message);
 
         /**
-         * Reports a compilation warning tied to {@code element}.
+         * Reports a compilation warning tied to {@code element} under the generic {@code jvm/GLUE_SOURCE_WARNING},
+         * for a problem none of the source's codes describes.
          *
          * @param element the element to warn on
          * @param message the diagnostic message

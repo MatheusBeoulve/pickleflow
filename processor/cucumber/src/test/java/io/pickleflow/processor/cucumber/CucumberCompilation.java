@@ -71,6 +71,13 @@ final class CucumberCompilation {
         return this;
     }
 
+    /**
+     * @return the class output directory
+     */
+    Path classes() {
+        return classes;
+    }
+
     CucumberCompilation compile() {
         try {
             Path sourceRoot = directory.resolve("src");

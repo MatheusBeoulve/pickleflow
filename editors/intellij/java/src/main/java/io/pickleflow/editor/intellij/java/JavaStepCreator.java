@@ -32,6 +32,7 @@ import io.pickleflow.glue.annotation.api.When;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import javax.lang.model.SourceVersion;
 import javax.swing.JList;
 import java.util.List;
 
@@ -104,7 +105,7 @@ public final class JavaStepCreator implements GherkinStepCreator {
                     if (glue == null) {
                         return null;
                     }
-                    String methodName = uniqueMethodName(glue, skeleton.methodName());
+                    String methodName = uniqueMethodName(glue, methodName(skeleton.words()));
                     boolean pending = JavaPsiFacade.getInstance(project)
                             .findClass(PENDING_EXCEPTION, glue.getResolveScope()) != null;
                     PsiMethod method = JavaPsiFacade.getElementFactory(project)
@@ -136,6 +137,35 @@ public final class JavaStepCreator implements GherkinStepCreator {
         return JavaDirectoryService.getInstance().createClass(directory, target.className());
     }
 
+    /**
+     * A step's words as a Java method name: camelCase, {@code step} first when it would start with a digit or have no
+     * word, and {@code Step} after one Java reserves.
+     */
+    static String methodName(List<String> words) {
+        StringBuilder name = new StringBuilder();
+        for (String word : words) {
+            if (name.isEmpty()) {
+                name.append(Character.isDigit(word.charAt(0)) ? "step" + word : word);
+            } else {
+                name.append(Character.toUpperCase(word.charAt(0))).append(word, 1, word.length());
+            }
+        }
+        if (name.isEmpty()) {
+            return "step";
+        }
+        String candidate = name.toString();
+        return SourceVersion.isKeyword(candidate) ? candidate + "Step" : candidate;
+    }
+
+    /** A parameter's name as Java code names it: the table and doc string as their types read. */
+    private static String parameterName(StepSnippets.Parameter parameter) {
+        return switch (parameter.kind()) {
+            case DATA_TABLE -> "dataTable";
+            case DOC_STRING -> "docString";
+            default -> parameter.name();
+        };
+    }
+
     private static String uniqueMethodName(PsiClass target, String base) {
         String candidate = base;
         int suffix = 2;
@@ -162,7 +192,8 @@ public final class JavaStepCreator implements GherkinStepCreator {
                 .append("public void ").append(methodName).append('(');
         for (int i = 0; i < skeleton.parameters().size(); i++) {
             StepSnippets.Parameter parameter = skeleton.parameters().get(i);
-            source.append(i > 0 ? ", " : "").append(javaType(parameter.kind())).append(' ').append(parameter.name());
+            source.append(i > 0 ? ", " : "").append(javaType(parameter.kind())).append(' ')
+                    .append(parameterName(parameter));
         }
         String unwritten = pending
                 ? "throw new " + PENDING_EXCEPTION + "();"

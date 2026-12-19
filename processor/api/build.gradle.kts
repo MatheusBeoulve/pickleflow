@@ -7,4 +7,5 @@ description = "Compile-time contract for building a PickleFlow processor: tag be
 dependencies {
     api(project(":pickleflow-gherkin-model"))
     api(project(":pickleflow-platform-api"))
+    api(project(":pickleflow-interchange"))
 }

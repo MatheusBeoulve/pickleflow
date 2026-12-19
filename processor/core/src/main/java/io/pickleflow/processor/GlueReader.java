@@ -12,6 +12,7 @@ import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.platform.api.GlueFilter;
 import io.pickleflow.processor.api.GlueSource;
 import io.pickleflow.runtime.binding.JvmProblem;
+import io.pickleflow.interchange.catalog.CodeCatalog;
 import org.jspecify.annotations.Nullable;
 
 import javax.annotation.processing.RoundEnvironment;
@@ -33,11 +34,13 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -415,7 +418,8 @@ final class GlueReader {
     private final Types types;
     private final ProblemReport problems;
     private final List<GlueSource> glueSources;
-    private final GlueSource.Context sourceContext;
+    /** The context each glue source is given, reporting under its own codes. */
+    private final IdentityHashMap<GlueSource, GlueSource.Context> sourceContexts = new IdentityHashMap<>();
     private final ElementTagTypes tagTypes;
     private final ElementAnnotations annotations;
     private final GlueFilterReader filters;
@@ -434,31 +438,17 @@ final class GlueReader {
         this.types = types;
         this.problems = problems;
         this.glueSources = List.copyOf(glueSources);
-        this.sourceContext = new GlueSource.Context() {
-            @Override
-            public Elements elements() {
-                return elements;
+        for (GlueSource source : this.glueSources) {
+            CodeCatalog catalog = source.problemCodes();
+            if (catalog != null) {
+                problems.register(catalog);
             }
-
-            @Override
-            public Types types() {
-                return types;
-            }
-
-            @Override
-            public void reportError(Element element, String message) {
-                report(JvmProblem.GLUE_SOURCE_ERROR, element, message);
-            }
-
-            @Override
-            public void reportWarning(Element element, String message) {
-                problems.glue(JvmProblem.GLUE_SOURCE_WARNING, element, message);
-            }
-        };
+            sourceContexts.put(source, context(catalog));
+        }
         this.tagTypes = new ElementTagTypes(elements);
         this.annotations = new ElementAnnotations(elements, types);
         this.filters = new GlueFilterReader(elements, annotations, this::tagType, this::report);
-        this.converters = new ConverterResolver(types, annotations, this::report, this.sourceContext, this.glueSources);
+        this.converters = new ConverterResolver(types, annotations, this::report, this::context, this.glueSources);
     }
 
     /**
@@ -1270,7 +1260,7 @@ final class GlueReader {
         List<GlueSource.HookDeclaration> hooks = new ArrayList<>();
         List<GlueSource.ConverterDeclaration> readConverters = new ArrayList<>();
         for (GlueSource source : glueSources) {
-            GlueSource.Contribution part = source.read(sourceContext, owner, method);
+            GlueSource.Contribution part = source.read(context(source), owner, method);
             steps.addAll(part.steps());
             hooks.addAll(part.hooks());
             readConverters.addAll(part.converters());
@@ -1284,11 +1274,57 @@ final class GlueReader {
 
     private boolean declaresContributedGlue(ExecutableElement method) {
         for (GlueSource source : glueSources) {
-            if (source.declaresGlue(sourceContext, method)) {
+            if (source.declaresGlue(context(source), method)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** The context {@code source} is given. */
+    private GlueSource.Context context(GlueSource source) {
+        return Objects.requireNonNull(sourceContexts.get(source), "not a glue source of this reader");
+    }
+
+    /** A context reporting under the codes of {@code catalog}, if any, and the generic ones. */
+    private GlueSource.Context context(@Nullable CodeCatalog catalog) {
+        return new GlueSource.Context() {
+            @Override
+            public Elements elements() {
+                return elements;
+            }
+
+            @Override
+            public Types types() {
+                return types;
+            }
+
+            @Override
+            public void report(Element element, String code, String message, Map<String, String> arguments,
+                               Map<String, List<String>> lists) {
+                if (catalog == null) {
+                    throw new IllegalArgumentException("a glue source that declares no codes reported " + code);
+                }
+                if (problems.source(catalog, element, code, message, arguments, lists)) {
+                    failed = true;
+                }
+            }
+
+            @Override
+            public void report(Element element, String code, String message) {
+                report(element, code, message, Map.of(), Map.of());
+            }
+
+            @Override
+            public void reportError(Element element, String message) {
+                GlueReader.this.report(JvmProblem.GLUE_SOURCE_ERROR, element, message);
+            }
+
+            @Override
+            public void reportWarning(Element element, String message) {
+                problems.glue(JvmProblem.GLUE_SOURCE_WARNING, element, message);
+            }
+        };
     }
 
     private void report(JvmProblem problem, Element element, String message) {

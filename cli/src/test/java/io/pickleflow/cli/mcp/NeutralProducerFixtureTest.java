@@ -216,7 +216,11 @@ class NeutralProducerFixtureTest {
                 Map.of("path", "features/paying online.feature", "line", 9)).get("problems")).getFirst();
         assertThat((Map<String, Object>) invalid.get("diagnostic"))
                 .containsEntry("code", "gherkin/META_TAG_ATTRIBUTE_INVALID");
-        assertThat(invalid).doesNotContainKey("quickFixes");
+        // SLOW is like no constant of Mode, so each is offered and none preferred
+        assertThat((List<Map<String, Object>>) invalid.get("quickFixes"))
+                .extracting(fix -> fix.get("title"), fix -> fix.get("preferred"))
+                .containsExactly(tuple("Replace mode 'SLOW' with FAST", false),
+                        tuple("Replace mode 'SLOW' with FULL", false));
         Map<String, Object> misspelled = ((List<Map<String, Object>>) McpTools.call(index,
                 McpTools.TOOL_EXPLAIN_PROBLEM, Map.of("content", """
                         # extended: true

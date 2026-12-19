@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Everything a compilation finds wrong, told twice from one place: to the compiler, as its messages always were, and
@@ -48,6 +49,8 @@ final class ProblemReport {
     private final Messager messager;
     private final SourcePositions positions;
     private final List<DiagnosticReport.Diagnostic> diagnostics = new ArrayList<>();
+    /** The catalogs of the glue sources' own codes, by owner. */
+    private final Map<String, CodeCatalog> sourceCatalogs = new TreeMap<>();
     /** The directory of the report, which its relative URIs are relative to; {@code null} when not a directory. */
     private @Nullable Path directory;
 
@@ -79,6 +82,65 @@ final class ProblemReport {
         }
         diagnostics.add(new DiagnosticReport.Diagnostic(problem.code(), severity(problem.severity()), message,
                 element == null ? null : location(element), Map.of(), List.of()));
+    }
+
+    /**
+     * Takes the catalog of a glue source's own codes, written with the report.
+     *
+     * @param catalog the catalog
+     * @throws IllegalArgumentException if its owner is PickleFlow's, or another source's with other codes
+     */
+    void register(CodeCatalog catalog) {
+        String owner = catalog.owner();
+        if (owner.equals(JvmProblem.OWNER) || owner.equals(InterchangeDiagnostics.OWNER)) {
+            throw new IllegalArgumentException("a glue source's codes cannot be owned by '" + owner
+                    + "', which is PickleFlow's");
+        }
+        CodeCatalog known = sourceCatalogs.putIfAbsent(owner, catalog);
+        if (known != null && !known.equals(catalog)) {
+            throw new IllegalArgumentException("two glue sources declare different codes owned by '" + owner + "'");
+        }
+    }
+
+    /**
+     * Tells of a problem a glue source reports under one of its own codes.
+     *
+     * @param catalog   the source's catalog
+     * @param element   where it is
+     * @param name      the code's name
+     * @param message   what is wrong, in English
+     * @param arguments the code's text arguments
+     * @param lists     the code's list arguments
+     * @return whether it is an error
+     * @throws IllegalArgumentException if the catalog has no such code, or the code no such argument
+     */
+    boolean source(CodeCatalog catalog, Element element, String name, String message, Map<String, String> arguments,
+                   Map<String, List<String>> lists) {
+        CodeCatalog.Code code = catalog.code(name).orElseThrow(() -> new IllegalArgumentException(
+                "the codes of '" + catalog.owner() + "' have no " + name));
+        for (String argument : arguments.keySet()) {
+            declared(catalog, code, argument, false);
+        }
+        for (String argument : lists.keySet()) {
+            declared(catalog, code, argument, true);
+        }
+        Kind kind = switch (code.severity()) {
+            case ERROR -> Kind.ERROR;
+            case WARNING -> Kind.WARNING;
+            case INFORMATION -> Kind.NOTE;
+        };
+        messager.printMessage(kind, "PickleFlow: " + message, element);
+        diagnostics.add(new DiagnosticReport.Diagnostic(catalog.owner() + "/" + name, code.severity(), message,
+                location(element), arguments, List.of(), lists));
+        return code.severity() == DiagnosticReport.Severity.ERROR;
+    }
+
+    private static void declared(CodeCatalog catalog, CodeCatalog.Code code, String argument, boolean list) {
+        if (code.arguments().stream().noneMatch(declared -> declared.name().equals(argument)
+                && declared.list() == list)) {
+            throw new IllegalArgumentException(catalog.owner() + "/" + code.name() + " declares no "
+                    + (list ? "list " : "text ") + "argument " + argument);
+        }
     }
 
     /**
@@ -146,7 +208,9 @@ final class ProblemReport {
             throw new UncheckedIOException("cannot write " + DIAGNOSTICS, e);
         }
         // the report explains its codes itself, to tools that know neither owner
-        for (CodeCatalog catalog : List.of(JvmProblem.catalog(), InterchangeDiagnostics.catalog())) {
+        List<CodeCatalog> catalogs = new ArrayList<>(List.of(JvmProblem.catalog(), InterchangeDiagnostics.catalog()));
+        catalogs.addAll(sourceCatalogs.values());
+        for (CodeCatalog catalog : catalogs) {
             String resource = CATALOGS + catalog.owner() + ".json";
             try {
                 FileObject file = filer.createResource(StandardLocation.CLASS_OUTPUT, "", resource);

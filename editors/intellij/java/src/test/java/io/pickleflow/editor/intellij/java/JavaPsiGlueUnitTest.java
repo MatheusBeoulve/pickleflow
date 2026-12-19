@@ -21,6 +21,14 @@ class JavaPsiGlueUnitTest {
     }
 
     @Test
+    void namesAStepMethodFromTheStepsWordsAsJavaDoes() {
+        assertThat(JavaStepCreator.methodName(List.of("adds", "items", "weighing", "kg"))).isEqualTo("addsItemsWeighingKg");
+        assertThat(JavaStepCreator.methodName(List.of("3", "items"))).isEqualTo("step3Items");
+        assertThat(JavaStepCreator.methodName(List.of("default"))).isEqualTo("defaultStep");
+        assertThat(JavaStepCreator.methodName(List.of())).isEqualTo("step");
+    }
+
+    @Test
     void mapsLiteralOffsetsAcrossEscapeSequences() {
         String literal = "\"a\\nb\\u0041x\"";
 

@@ -128,7 +128,8 @@ A catalog holds one owner's codes; its schema's `$id` is `urn:pickleflow:schema:
   carries no argument its code does not declare.
 
 A producer ships the catalogs of the codes it reports as `catalogs/<owner>.json` beside its report; the PickleFlow
-annotation processor writes `META-INF/pickleflow/catalogs/jvm.json` and `gherkin.json`. The CLI knows Gherkin's catalog
+annotation processor writes `META-INF/pickleflow/catalogs/jvm.json` and `gherkin.json`, and one for each glue source that
+reports under codes of its own, such as `cucumber.json`. The CLI knows Gherkin's catalog
 itself and reads the others `pickleflow.json` lists under `catalogs`, or else every JSON file in `.pickleflow/catalogs`
 and `META-INF/pickleflow/catalogs`; the MCP tool `pickleflow_problem_codes` explains a code, or lists an owner's.
 `pickleflow_explain_problem` gives the problems at a line of a feature or of a producer's source, each with its
@@ -220,7 +221,9 @@ The CLI tells whether the vocabularies it loaded are older than the files their 
 alone: a vocabulary is stale when a file matching a producer's `watch` globs in `pickleflow.json` changed after the
 oldest vocabulary file was written. It never reads what those files hold. The MCP server marks an answer that comes
 from the vocabulary with `staleVocabulary` when it is stale, naming the changed files and the producers to refresh,
-and `pickleflow_vocabulary_summary` always gives the freshness. A producer that watches no files leaves it unknown.
+and `pickleflow_vocabulary_summary` always gives the freshness. A producer that watches no files leaves it unknown. Finding it walks the
+workspace, so the CLI gives what it found again for three seconds, unless a vocabulary file is written, the workspace
+watcher sees a file change, or the vocabulary is refreshed.
 
 ## Values a run resolves
 

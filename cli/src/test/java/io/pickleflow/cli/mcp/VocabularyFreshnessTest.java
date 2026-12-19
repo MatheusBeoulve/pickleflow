@@ -48,6 +48,7 @@ class VocabularyFreshnessTest {
                 .doesNotContainKey("staleVocabulary");
 
         Files.setLastModifiedTime(glue, FileTime.from(WRITTEN.plusSeconds(60)));
+        index.fileChanged(glue); // as the workspace watcher tells it
         Map<String, Object> stale = (Map<String, Object>) McpTools.call(index, McpTools.TOOL_SEARCH_STEPS,
                 Map.of("query", "pays")).get("staleVocabulary");
         assertThat(stale).containsEntry("status", "STALE")

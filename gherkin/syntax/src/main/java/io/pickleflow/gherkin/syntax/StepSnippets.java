@@ -9,23 +9,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /**
- * Infers language-neutral step definition skeletons ({@link StepType.Kind}, Cucumber-style pattern, camelCase method
- * name, and typed parameters) from Gherkin steps. Host-language IDE plugins render a {@link Skeleton} into their own
- * source syntax (Java, Kotlin, TypeScript, etc.).
+ * Infers language-neutral step definition skeletons ({@link StepType.Kind}, pattern, the step's words, and typed
+ * parameters) from Gherkin steps. A host renders a {@link Skeleton} in its own language, naming the definition from
+ * its words as that language names things ({@code addsItems} in Java, {@code adds_items} in Python), clear of its own
+ * reserved words.
  *
  * @since 0.1.0
  */
 public final class StepSnippets {
-
-    private static final Set<String> KEYWORDS = Set.of(
-            "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue",
-            "default", "do", "double", "else", "enum", "extends", "final", "finally", "float", "for", "goto", "if",
-            "implements", "import", "instanceof", "int", "interface", "long", "native", "new", "package", "private",
-            "protected", "public", "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
-            "throw", "throws", "transient", "try", "void", "volatile", "while", "true", "false", "null");
 
     /** Language-neutral kind of parameter inferred for a step pattern. */
     public enum ParameterKind {
@@ -44,7 +37,8 @@ public final class StepSnippets {
     /**
      * One parameter of a generated step definition skeleton.
      *
-     * @param name suggested identifier name
+     * @param name suggested name: one lowercase ASCII word, digits possibly following, which no common language
+     *             reserves, so a host may use it as written
      * @param kind parameter kind
      */
     public record Parameter(String name, ParameterKind kind) {
@@ -63,10 +57,11 @@ public final class StepSnippets {
      *
      * @param kind       step keyword kind ({@link StepType.Kind#GIVEN}, {@code WHEN}, {@code THEN}, or {@code ANY})
      * @param pattern    step expression pattern with {@code {int}}, {@code {double}}, and {@code {string}} captures
-     * @param methodName valid camelCase method identifier suggestion
+     * @param words      the step's words, lowercase, without the values its parameters capture: what a host names
+     *                   the definition from; empty when the step has none
      * @param parameters inferred capture and trailing-argument parameters, in signature order
      */
-    public record Skeleton(StepType.Kind kind, String pattern, String methodName, List<Parameter> parameters) {
+    public record Skeleton(StepType.Kind kind, String pattern, List<String> words, List<Parameter> parameters) {
 
         /**
          * @throws NullPointerException if any component is {@code null}
@@ -74,7 +69,7 @@ public final class StepSnippets {
         public Skeleton {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(pattern, "pattern");
-            Objects.requireNonNull(methodName, "methodName");
+            words = List.copyOf(Objects.requireNonNull(words, "words"));
             parameters = List.copyOf(Objects.requireNonNull(parameters, "parameters"));
         }
     }
@@ -166,13 +161,27 @@ public final class StepSnippets {
         }
 
         if (trailingArgument == StepType.Argument.DATA_TABLE) {
-            parameters.add(new Parameter("dataTable", ParameterKind.DATA_TABLE));
+            parameters.add(new Parameter("table", ParameterKind.DATA_TABLE));
         } else if (trailingArgument == StepType.Argument.DOC_STRING) {
-            parameters.add(new Parameter("docString", ParameterKind.DOC_STRING));
+            parameters.add(new Parameter("docstring", ParameterKind.DOC_STRING));
         }
 
-        String methodName = toCamelCaseIdentifier(wordsSource.toString());
-        return new Skeleton(kind, pattern.toString(), methodName, parameters);
+        return new Skeleton(kind, pattern.toString(), words(wordsSource), parameters);
+    }
+
+    /** The runs of letters and digits of {@code source}, lowercase. */
+    private static List<String> words(CharSequence source) {
+        List<String> words = new ArrayList<>();
+        StringBuilder word = new StringBuilder();
+        for (int i = 0; i <= source.length(); i++) {
+            if (i < source.length() && Character.isLetterOrDigit(source.charAt(i))) {
+                word.append(source.charAt(i));
+            } else if (!word.isEmpty()) {
+                words.add(word.toString().toLowerCase(Locale.ROOT));
+                word.setLength(0);
+            }
+        }
+        return words;
     }
 
     private record NumberScan(int end, boolean decimal) {}
@@ -231,38 +240,6 @@ public final class StepSnippets {
             }
         }
         return -1;
-    }
-
-    private static String toCamelCaseIdentifier(String source) {
-        StringBuilder name = new StringBuilder();
-        boolean capitalizeNext = false;
-        for (int i = 0; i < source.length(); i++) {
-            char c = source.charAt(i);
-            if (Character.isLetterOrDigit(c)) {
-                if (name.isEmpty()) {
-                    if (Character.isDigit(c)) {
-                        name.append("step");
-                        capitalizeNext = false;
-                    }
-                    name.append(Character.toLowerCase(c));
-                } else if (capitalizeNext) {
-                    name.append(Character.toUpperCase(c));
-                    capitalizeNext = false;
-                } else {
-                    name.append(Character.toLowerCase(c));
-                }
-            } else if (!name.isEmpty()) {
-                capitalizeNext = true;
-            }
-        }
-        if (name.isEmpty()) {
-            return "step";
-        }
-        String candidate = name.toString();
-        if (KEYWORDS.contains(candidate.toLowerCase(Locale.ROOT))) {
-            return candidate + "Step";
-        }
-        return candidate;
     }
 
     private static @Nullable SyntaxNode findStepNode(SyntaxTree tree, int offset) {

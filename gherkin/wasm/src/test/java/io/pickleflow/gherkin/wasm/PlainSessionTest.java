@@ -202,7 +202,7 @@ class PlainSessionTest {
 
         Map<String, Object> skeleton = session.stepSnippet(source, source.indexOf("I have"));
 
-        assertThat(skeleton).containsKeys("kind", "pattern", "methodName", "parameters");
+        assertThat(skeleton).containsKeys("kind", "pattern", "words", "parameters");
         assertThat(skeleton.get("kind")).isEqualTo("GIVEN");
     }
 

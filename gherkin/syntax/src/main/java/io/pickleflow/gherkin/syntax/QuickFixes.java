@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -50,7 +51,10 @@ public final class QuickFixes {
         ADD_REQUIRED_TAG,
         /** Replaces a step's value that its parameter type rejects with a sample it accepts. Arguments: {@code value},
          * {@code parameterType}, {@code sample}. */
-        REPLACE_STEP_VALUE;
+        REPLACE_STEP_VALUE,
+        /** Replaces a tag attribute's value its enum does not have with one of its constants, kept quoted when it
+         * was. Arguments: {@code tag}, {@code attribute}, {@code from}, {@code to}. */
+        REPLACE_ATTRIBUTE_VALUE;
 
         /**
          * Returns an English title for this fix kind and arguments.
@@ -74,6 +78,8 @@ public final class QuickFixes {
                 case ADD_REQUIRED_TAG -> "Add @" + a.get("tag");
                 case REPLACE_STEP_VALUE ->
                         "Replace '" + a.get("value") + "' with a sample " + a.get("parameterType") + ": " + a.get("sample");
+                case REPLACE_ATTRIBUTE_VALUE ->
+                        "Replace " + a.get("attribute") + " '" + a.get("from") + "' with " + a.get("to");
             };
         }
     }
@@ -174,6 +180,7 @@ public final class QuickFixes {
             case OUTLINE_UNKNOWN_PARAMETER -> addOutlineColumn(tree, diagnostic);
             case META_TAG_MISSING -> addRequiredTag(language, tree, diagnostic);
             case STEP_ARGUMENT_INVALID -> replaceStepValue(tree, diagnostic);
+            case META_TAG_ATTRIBUTE_INVALID -> replaceAttributeValue(tree, diagnostic);
             default -> List.of();
         };
     }
@@ -196,6 +203,66 @@ public final class QuickFixes {
         arguments.put("sample", sample);
         return List.of(new Fix(Kind.REPLACE_STEP_VALUE, arguments, diagnostic,
                 List.of(TextEdit.replace(diagnostic.offset(), diagnostic.end(), sample)), false));
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // META_TAG_ATTRIBUTE_INVALID
+    // ------------------------------------------------------------------------------------------------
+
+    /** How many constants of an enum are offered at most. */
+    private static final int MAX_CONSTANTS = 10;
+
+    /**
+     * Replaces an enum attribute's value with its constants: those like the value first, the one most like it
+     * preferred when no other is as like it, then the others as the enum declares them. A value written in quotes
+     * keeps its quotes; one written any other way, such as a variable, is left alone.
+     */
+    private static List<Fix> replaceAttributeValue(SyntaxTree tree, Diagnostic diagnostic) {
+        List<String> allowed = diagnostic.list("allowed");
+        String found = diagnostic.arguments().getOrDefault("found", "");
+        String written = tree.text().substring(diagnostic.offset(), diagnostic.end());
+        int from;
+        int to;
+        if (written.equals(found)) {
+            from = diagnostic.offset();
+            to = diagnostic.end();
+        } else if (written.length() >= 2 && (written.charAt(0) == '"' || written.charAt(0) == '\'')
+                && written.charAt(written.length() - 1) == written.charAt(0)
+                && written.substring(1, written.length() - 1).equals(found)) {
+            from = diagnostic.offset() + 1;
+            to = diagnostic.end() - 1;
+        } else {
+            return List.of();
+        }
+        if (allowed.isEmpty() || found.isEmpty()) {
+            return List.of();
+        }
+        List<NameSimilarity.CandidateMatch> raw = new ArrayList<>();
+        for (String constant : allowed) {
+            NameSimilarity.addCandidateMatch(raw, found, constant, false);
+        }
+        List<NameSimilarity.CandidateMatch> close = NameSimilarity.topMatches(raw, found, true);
+        Set<String> offered = new LinkedHashSet<>();
+        close.forEach(match -> offered.add(match.candidate()));
+        for (String constant : allowed) {
+            if (offered.size() == MAX_CONSTANTS) {
+                break;
+            }
+            if (!constant.equals(found)) {
+                offered.add(constant);
+            }
+        }
+        String tag = diagnostic.arguments().getOrDefault("tag", "");
+        String attribute = diagnostic.arguments().getOrDefault("attribute", "");
+        List<Fix> fixes = new ArrayList<>(offered.size());
+        for (String constant : offered) {
+            boolean preferred = fixes.isEmpty() && !close.isEmpty()
+                    && NameSimilarity.isUnambiguousBest(close.getFirst(), close);
+            fixes.add(new Fix(Kind.REPLACE_ATTRIBUTE_VALUE,
+                    Diagnostic.argumentMap("tag", tag, "attribute", attribute, "from", found, "to", constant),
+                    diagnostic, List.of(TextEdit.replace(from, to, constant)), preferred));
+        }
+        return List.copyOf(fixes);
     }
 
     // ------------------------------------------------------------------------------------------------

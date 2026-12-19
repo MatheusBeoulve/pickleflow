@@ -36,6 +36,7 @@ import java.nio.file.Path;
 import java.nio.file.PathMatcher;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -51,6 +52,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -201,11 +204,45 @@ public final class WorkspaceIndex {
         }
     }
 
+    /** How long a freshness found by walking the workspace is given again, unless something says it changed. */
+    static final Duration FRESHNESS_REUSED_FOR = Duration.ofSeconds(3);
+
+    /** A freshness found, the vocabulary time and the changes seen it was found at, and when. */
+    private record FoundFreshness(Freshness freshness, @Nullable Instant writtenAt, long changes, long foundAt) {}
+
     /**
-     * @return how fresh the loaded vocabularies are, by the times of the files their producers watch
+     * How fresh the loaded vocabularies are, by the times of the files their producers watch. Finding it walks the
+     * workspace, so what was found is given again for {@link #FRESHNESS_REUSED_FOR}, as calls come in bursts, unless a
+     * vocabulary file was written since, the index was marked dirty, or a file was {@link #fileChanged changed}.
+     *
+     * @return the freshness
      */
     public Freshness freshness() {
         List<Path> vocabularies = snapshot().vocabularySources();
+        Instant writtenAt = oldestWrite(vocabularies);
+        long seen = changes.get();
+        FoundFreshness found = foundFreshness;
+        long now = clock.getAsLong();
+        if (found != null && Objects.equals(found.writtenAt(), writtenAt) && found.changes() == seen
+                && now - found.foundAt() < FRESHNESS_REUSED_FOR.toNanos()) {
+            return found.freshness();
+        }
+        Freshness freshness = findFreshness(writtenAt);
+        foundFreshness = new FoundFreshness(freshness, writtenAt, seen, now);
+        return freshness;
+    }
+
+    /**
+     * Tells the index a workspace file was created, changed or deleted, so that what it found from file times is
+     * found again.
+     *
+     * @param file the file
+     */
+    public void fileChanged(Path file) {
+        changes.incrementAndGet();
+    }
+
+    private static @Nullable Instant oldestWrite(List<Path> vocabularies) {
         Instant writtenAt = null;
         for (Path file : vocabularies) {
             try {
@@ -215,6 +252,10 @@ public final class WorkspaceIndex {
                 // a vocabulary gone since it was read: told of by the next refresh
             }
         }
+        return writtenAt;
+    }
+
+    private Freshness findFreshness(@Nullable Instant writtenAt) {
         Map<ProducerConfig, List<PathMatcher>> watching = new LinkedHashMap<>();
         for (ProducerConfig producer : config.producers()) {
             if (!producer.watch().isEmpty()) {
@@ -267,6 +308,11 @@ public final class WorkspaceIndex {
 
     private final WorkspaceConfig config;
     private final AtomicBoolean dirty = new AtomicBoolean(true);
+    /** How many changes were told of, which outdate what was found from file times. */
+    private final AtomicLong changes = new AtomicLong();
+    /** A monotonic clock, in nanoseconds. */
+    private final LongSupplier clock;
+    private volatile @Nullable FoundFreshness foundFreshness;
     private final Object refreshLock = new Object();
     private volatile @Nullable Snapshot current;
 
@@ -276,7 +322,18 @@ public final class WorkspaceIndex {
      * @param config workspace configuration
      */
     public WorkspaceIndex(WorkspaceConfig config) {
+        this(config, System::nanoTime);
+    }
+
+    /**
+     * Creates a workspace index for {@code config} that tells time by {@code clock}.
+     *
+     * @param config workspace configuration
+     * @param clock  a monotonic clock, in nanoseconds, such as {@link System#nanoTime}
+     */
+    WorkspaceIndex(WorkspaceConfig config, LongSupplier clock) {
         this.config = Objects.requireNonNull(config, "config");
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     /**
@@ -291,6 +348,7 @@ public final class WorkspaceIndex {
      */
     public void markDirty() {
         dirty.set(true);
+        changes.incrementAndGet();
     }
 
     /**

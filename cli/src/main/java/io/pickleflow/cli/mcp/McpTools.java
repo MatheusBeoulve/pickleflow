@@ -1067,7 +1067,7 @@ final class McpTools {
         entry.put("line", line);
         entry.put("kind", skeleton.kind().name());
         entry.put("pattern", skeleton.pattern());
-        entry.put("methodName", skeleton.methodName());
+        entry.put("words", skeleton.words());
         entry.put("parameters", params);
         return entry;
     }
