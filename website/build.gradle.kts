@@ -17,7 +17,7 @@ plugins {
 
 group = "io.github.matheusbeoulve.pickleflow"
 version = providers.gradleProperty("version").getOrElse("0.1.0-SNAPSHOT")
-description = "Zero-dependency static website bundle (Frosted Aura) and root README generator for PickleFlow."
+description = "Zero-dependency static website bundle (Violet Cloud) and root README generator for PickleFlow."
 
 val javaVersion: String = providers.gradleProperty("javaVersion").getOrElse("21")
 
@@ -37,7 +37,7 @@ val verifyStampFile = layout.buildDirectory.file("reports/website/verify.stamp")
 
 val generateSiteAndReadme = tasks.register<Exec>("generateSiteAndReadme") {
     group = "documentation"
-    description = "Generates the Frosted Aura static website core and README.md from website/src/data/project.mjs."
+    description = "Generates the Violet Cloud static website core and README.md from website/src/data/project.mjs."
     workingDir = projectDir
 
     inputs.property("version", project.version.toString())
@@ -143,7 +143,7 @@ val syncReadme = tasks.register<SyncReadmeAndLogosTask>("syncReadme") {
 
 val verifySiteAndReadme = tasks.register<Exec>("verifySiteAndReadme") {
     group = "verification"
-    description = "Verifies the static website bundle, Frosted Aura tokens, internal links, and README/logo sync."
+    description = "Verifies the static website bundle, Violet Cloud tokens, internal links, and README/logo sync."
     dependsOn(assembleSite, generateSiteAndReadme)
     mustRunAfter(syncReadme)
     workingDir = projectDir

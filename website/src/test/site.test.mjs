@@ -48,10 +48,16 @@ test("static bundle contains all expected site, asset, and wasm files", () => {
   assert.ok(!fs.existsSync(path.join(distDir, "wasm/sample.html")), "sample.html should not be bundled in dist/wasm/");
 });
 
-test("styles.css uses Frosted Aura color palette (#D4DDE2 and #5C7E8F)", () => {
+test("styles.css uses Violet Cloud color palette (#6600CC and #4B0096)", () => {
   const css = fs.readFileSync(path.join(distDir, "styles.css"), "utf8");
-  assert.match(css, /#D4DDE2/i, "styles.css should define Frosted Aura #D4DDE2");
-  assert.match(css, /#5C7E8F/i, "styles.css should define Frosted Aura #5C7E8F");
+  assert.match(css, /#6600CC/i, "styles.css should define Violet Cloud #6600CC");
+  assert.match(css, /#4B0096/i, "styles.css should define Violet Cloud #4B0096");
+});
+
+test("styles.css does not contain removed PLACEHOLDER or EXPRESSION token rules", () => {
+  const css = fs.readFileSync(path.join(distDir, "styles.css"), "utf8");
+  assert.doesNotMatch(css, /tok-PLACEHOLDER/, "styles.css should not reference tok-PLACEHOLDER");
+  assert.doesNotMatch(css, /tok-EXPRESSION/, "styles.css should not reference tok-EXPRESSION");
 });
 
 test("local links and internal anchors in generated HTML resolve cleanly", () => {

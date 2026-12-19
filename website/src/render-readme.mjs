@@ -138,7 +138,7 @@ ${qualityBullets}
 
 ## Website & README Generation
 
-The [\`website/\`](website) module (\`:pickleflow-website\`) builds a zero-dependency static website bundle styled with the **Frosted Aura** palette (\`#D4DDE2\` / \`#5C7E8F\`), embeds the live Extended Gherkin WasmGC playground, and generates this \`README.md\` from a single source of truth (\`website/src/data/project.mjs\`).
+The [\`website/\`](website) module (\`:pickleflow-website\`) builds a zero-dependency static website bundle styled with the **Violet Cloud** palette (\`#6600CC\` / \`#4B0096\`), embeds the live Extended Gherkin WasmGC playground, and generates this \`README.md\` from a single source of truth (\`website/src/data/project.mjs\`).
 
 \`\`\`bash
 ${commandBlocks}

@@ -38,7 +38,6 @@ function renderFooter(project) {
       <a href="cucumber-migration.html">Cucumber-JVM Migration</a>
       <a href="${escapeHtml(project.repoUrl)}" target="_blank" rel="noopener noreferrer">Repository</a>
       <a href="${escapeHtml(project.ciWorkflowUrl)}" target="_blank" rel="noopener noreferrer">CI Pipeline</a>
-      <a href="${escapeHtml(project.palette.source)}" target="_blank" rel="noopener noreferrer">Frosted Aura Palette</a>
     </div>
   </div>
 </footer>`;
@@ -52,7 +51,7 @@ function renderLayout({ title, description, activePage, project, bodyHtml }) {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${escapeHtml(title)}</title>
   <meta name="description" content="${escapeHtml(description)}" />
-  <meta name="theme-color" content="#5C7E8F" />
+  <meta name="theme-color" content="#4B0096" />
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
   <link rel="stylesheet" href="styles.css" />
 </head>

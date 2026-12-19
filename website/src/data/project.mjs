@@ -15,15 +15,14 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
     repoUrl,
     ciWorkflowUrl,
     palette: {
-      name: "Frosted Aura",
-      source: "https://www.figma.com/resource-library/website-color-schemes/",
-      frostIce: "#D4DDE2",
-      auraSlate: "#5C7E8F",
-      auraSlateDeep: "#3D5E6E",
-      auraGlow: "#9AB7C7",
-      bgCanvas: "#F6F9FB",
-      inkPrimary: "#1B2B34",
-      inkMuted: "#4A6270"
+      name: "Violet Cloud",
+      violet: "#6600CC",
+      violetDeep: "#4B0096",
+      violetGlow: "#A57BFF",
+      violetMist: "#E4DAF5",
+      bgCanvas: "#FAF8FF",
+      inkPrimary: "#1E1033",
+      inkMuted: "#5B4B73"
     },
     badges: [
       {
@@ -35,28 +34,28 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
       {
         label: "Java 21",
         alt: "Java 21",
-        imageUrl: "https://img.shields.io/badge/Java-21-5C7E8F?style=flat-square",
+        imageUrl: "https://img.shields.io/badge/Java-21-6600CC?style=flat-square",
         linkUrl: "#requirements",
         siteUrl: "#quickstart"
       },
       {
         label: "License: Apache-2.0",
         alt: "Apache-2.0 License",
-        imageUrl: "https://img.shields.io/badge/License-Apache%202.0-5C7E8F?style=flat-square",
+        imageUrl: "https://img.shields.io/badge/License-Apache%202.0-6600CC?style=flat-square",
         linkUrl: "LICENSE",
         siteUrl: `${repoUrl}/blob/main/LICENSE`
       },
       {
         label: "JUnit Platform",
         alt: "JUnit Platform",
-        imageUrl: "https://img.shields.io/badge/Runner-JUnit%20Platform-5C7E8F?style=flat-square",
+        imageUrl: "https://img.shields.io/badge/Runner-JUnit%20Platform-6600CC?style=flat-square",
         linkUrl: "#architecture--modules",
         siteUrl: "#modules"
       },
       {
         label: "WasmGC",
         alt: "WebAssembly GC",
-        imageUrl: "https://img.shields.io/badge/Gherkin-WebAssembly%20GC-5C7E8F?style=flat-square",
+        imageUrl: "https://img.shields.io/badge/Gherkin-WebAssembly%20GC-6600CC?style=flat-square",
         linkUrl: "#editor--wasm-tooling",
         siteUrl: "#playground"
       }
@@ -161,7 +160,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-intellij-java", path: "editors/intellij/java", role: "IntelliJ plugin linking Java glue, step usages, and unused-glue inspections" },
           { artifact: "pickleflow-cli", path: "cli", role: "Language-neutral host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting" },
           { artifact: "pickleflow-interchange", path: "interchange", role: "Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools" },
-          { artifact: "pickleflow-website", path: "website", role: "Zero-dependency Frosted Aura static website bundle & README generator" }
+          { artifact: "pickleflow-website", path: "website", role: "Zero-dependency Violet Cloud static website bundle & README generator" }
         ]
       }
     ],

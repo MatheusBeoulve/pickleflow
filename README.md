@@ -6,10 +6,10 @@
   <p><strong>Typed Extended Gherkin, compile-time glue indexing, and modular BDD execution for Java.</strong></p>
 
   <p><a href="https://github.com/MatheusBeoulve/pickleflow/actions/workflows/ci.yml"><img src="https://github.com/MatheusBeoulve/pickleflow/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
-    <a href="#requirements"><img src="https://img.shields.io/badge/Java-21-5C7E8F?style=flat-square" alt="Java 21" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-5C7E8F?style=flat-square" alt="Apache-2.0 License" /></a>
-    <a href="#architecture--modules"><img src="https://img.shields.io/badge/Runner-JUnit%20Platform-5C7E8F?style=flat-square" alt="JUnit Platform" /></a>
-    <a href="#editor--wasm-tooling"><img src="https://img.shields.io/badge/Gherkin-WebAssembly%20GC-5C7E8F?style=flat-square" alt="WebAssembly GC" /></a></p>
+    <a href="#requirements"><img src="https://img.shields.io/badge/Java-21-6600CC?style=flat-square" alt="Java 21" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-6600CC?style=flat-square" alt="Apache-2.0 License" /></a>
+    <a href="#architecture--modules"><img src="https://img.shields.io/badge/Runner-JUnit%20Platform-6600CC?style=flat-square" alt="JUnit Platform" /></a>
+    <a href="#editor--wasm-tooling"><img src="https://img.shields.io/badge/Gherkin-WebAssembly%20GC-6600CC?style=flat-square" alt="WebAssembly GC" /></a></p>
 </div>
 
 ---
@@ -227,7 +227,7 @@ Developer experience and static documentation generator.
 | `pickleflow-intellij-java` | [`editors/intellij/java/`](editors/intellij/java) | IntelliJ plugin linking Java glue, step usages, and unused-glue inspections |
 | `pickleflow-cli` | [`cli/`](cli) | Language-neutral host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting |
 | `pickleflow-interchange` | [`interchange/`](interchange) | Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools |
-| `pickleflow-website` | [`website/`](website) | Zero-dependency Frosted Aura static website bundle & README generator |
+| `pickleflow-website` | [`website/`](website) | Zero-dependency Violet Cloud static website bundle & README generator |
 
 ---
 
@@ -269,7 +269,7 @@ The `cucumber-compatibility` job publishes PickleFlow to Maven Local and runs up
 
 ## Website & README Generation
 
-The [`website/`](website) module (`:pickleflow-website`) builds a zero-dependency static website bundle styled with the **Frosted Aura** palette (`#D4DDE2` / `#5C7E8F`), embeds the live Extended Gherkin WasmGC playground, and generates this `README.md` from a single source of truth (`website/src/data/project.mjs`).
+The [`website/`](website) module (`:pickleflow-website`) builds a zero-dependency static website bundle styled with the **Violet Cloud** palette (`#6600CC` / `#4B0096`), embeds the live Extended Gherkin WasmGC playground, and generates this `README.md` from a single source of truth (`website/src/data/project.mjs`).
 
 ```bash
 # Full library, Wasm & website verification
