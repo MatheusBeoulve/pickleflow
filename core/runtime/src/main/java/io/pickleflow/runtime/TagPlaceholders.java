@@ -8,6 +8,7 @@ import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.ValueSpan;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.platform.api.Resolver;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -89,26 +90,31 @@ final class TagPlaceholders {
         return changed ? new Tag(tag.name(), attributes, tag.line(), tag.column()) : tag;
     }
 
+    /** A list's or map's element read; a null one, as data from outside may hold, stays null. */
+    private @Nullable Object element(@Nullable Object item) {
+        return item == null ? null : value(item);
+    }
+
     /** The value read, or {@code value} itself when nothing in it is read now. */
     private Object value(Object value) {
         return switch (value) {
             case String text -> text(text);
             case List<?> list -> {
-                List<Object> read = new ArrayList<>(list.size());
+                List<@Nullable Object> read = new ArrayList<>(list.size());
                 boolean changed = false;
                 for (Object item : list) {
-                    Object itemRead = item == null ? null : value(item);
+                    Object itemRead = element(item);
                     changed |= !Objects.equals(itemRead, item);
                     read.add(itemRead);
                 }
                 yield changed ? read : value;
             }
             case Map<?, ?> map -> {
-                Map<String, Object> read = new LinkedHashMap<>();
+                Map<String, @Nullable Object> read = new LinkedHashMap<>();
                 boolean changed = false;
                 for (Map.Entry<?, ?> entry : map.entrySet()) {
                     Object item = entry.getValue();
-                    Object itemRead = item == null ? null : value(item);
+                    Object itemRead = element(item);
                     changed |= !Objects.equals(itemRead, item);
                     read.put(String.valueOf(entry.getKey()), itemRead);
                 }

@@ -52,20 +52,20 @@ public final class ResultsReporter implements Reporter {
 
     @Override
     public boolean enabled(Configuration configuration) {
-        return file(Optional.of(Objects.requireNonNull(configuration, "configuration"))).isPresent();
+        return file(Objects.requireNonNull(configuration, "configuration")).isPresent();
     }
 
     @Override
     public ReportSession open(Lifetime lifetime) {
         Objects.requireNonNull(lifetime, "lifetime");
-        Path file = file(ReportSessions.configurationOf(lifetime))
+        Path file = file(ReportSessions.configurationOf(lifetime).orElse(null))
                 .orElseThrow(() -> new IllegalStateException("no results file: set " + FILE_KEY + " or "
                         + ENVIRONMENT));
         return new ResultsSession(file, ReportSessions.resolverOf(lifetime).orElse(null));
     }
 
-    private Optional<Path> file(Optional<Configuration> configuration) {
-        Optional<String> configured = configuration.flatMap(config -> config.get(FILE_KEY, String.class))
+    private Optional<Path> file(@Nullable Configuration configuration) {
+        Optional<String> configured = Optional.ofNullable(configuration).flatMap(config -> config.get(FILE_KEY, String.class))
                 .map(String::strip).filter(value -> !value.isEmpty());
         if (configured.isPresent()) {
             return configured.map(Path::of);

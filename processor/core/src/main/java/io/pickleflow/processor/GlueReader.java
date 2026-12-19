@@ -638,6 +638,18 @@ final class GlueReader {
         }
     }
 
+    /** Whether {@code type} is a concrete class that code anywhere can name: public all the way out, nested static. */
+    private static boolean instantiableFromAnywhere(TypeElement type) {
+        boolean reachable = type.getKind() == ElementKind.CLASS && !type.getModifiers().contains(Modifier.ABSTRACT);
+        for (Element enclosing = type; enclosing instanceof TypeElement nested;
+             enclosing = enclosing.getEnclosingElement()) {
+            reachable &= nested.getModifiers().contains(Modifier.PUBLIC)
+                    && (nested.getNestingKind() == NestingKind.TOP_LEVEL
+                    || nested.getModifiers().contains(Modifier.STATIC));
+        }
+        return reachable;
+    }
+
     /**
      * The configurers named by {@code annotations} on {@code tag}: public, concrete {@code Configurer} classes with a
      * public constructor taking the tag, or a public no-argument constructor.
@@ -653,14 +665,7 @@ final class GlueReader {
                 report(JvmProblem.CONFIGURED_BY_CLASS_MISSING, where, "@ConfiguredBy names no class");
                 continue;
             }
-            boolean reachable = implementation.getKind() == ElementKind.CLASS
-                    && !implementation.getModifiers().contains(Modifier.ABSTRACT);
-            for (Element enclosing = implementation; enclosing instanceof TypeElement type;
-                 enclosing = enclosing.getEnclosingElement()) {
-                reachable &= type.getModifiers().contains(Modifier.PUBLIC)
-                        && (type.getNestingKind() == NestingKind.TOP_LEVEL
-                        || type.getModifiers().contains(Modifier.STATIC));
-            }
+            boolean reachable = instantiableFromAnywhere(implementation);
             boolean isConfigurer = configurerType != null
                     && types.isAssignable(types.erasure(implementation.asType()),
                     types.erasure(configurerType.asType()));

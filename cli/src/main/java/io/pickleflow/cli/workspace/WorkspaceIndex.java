@@ -265,7 +265,6 @@ public final class WorkspaceIndex {
         if (writtenAt == null || watching.isEmpty()) {
             return new Freshness(Freshness.Status.UNKNOWN, writtenAt, List.of(), List.of());
         }
-        Instant since = writtenAt;
         Map<String, Instant> changed = new HashMap<>();
         Set<String> producers = new LinkedHashSet<>();
         Path root = config.workspaceRoot();
@@ -280,7 +279,7 @@ public final class WorkspaceIndex {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                     Instant time = attrs.lastModifiedTime().toInstant();
-                    if (!attrs.isRegularFile() || !time.isAfter(since)) {
+                    if (!attrs.isRegularFile() || !time.isAfter(writtenAt)) {
                         return FileVisitResult.CONTINUE;
                     }
                     String relative = relativize(file);
@@ -384,8 +383,9 @@ public final class WorkspaceIndex {
                 GherkinVocabulary merged = mergeVocabularies(loaded);
                 Set<String> fingerprints = new HashSet<>();
                 for (GherkinVocabulary vocabulary : loaded) {
-                    if (vocabulary.origin() != null && vocabulary.origin().fingerprint() != null) {
-                        fingerprints.add(vocabulary.origin().fingerprint());
+                    GherkinVocabulary.Origin origin = vocabulary.origin();
+                    if (origin != null) {
+                        fingerprints.add(origin.fingerprint());
                     }
                 }
                 List<ProducerReport> reports = new ArrayList<>();

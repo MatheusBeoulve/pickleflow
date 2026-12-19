@@ -293,7 +293,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                     features = GherkinParser.features(tree, file.uri());
                 } catch (GherkinException e) {
                     problems.built(file, new BuildProblem(BuildProblem.Kind.ERROR,
-                            JvmProblem.FEATURE_UNREADABLE.code(), file.path(), 0, 0, String.valueOf(e.getMessage()),
+                            JvmProblem.FEATURE_UNREADABLE.code(), file.path(), 0, 0, e.getMessage(),
                             Map.of(), Map.of()));
                     clean = false;
                     continue;

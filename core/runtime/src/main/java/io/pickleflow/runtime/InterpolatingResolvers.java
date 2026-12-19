@@ -227,7 +227,7 @@ public final class InterpolatingResolvers implements ResolverFactory {
         return lifetime.findInstance(Configuration.class)
                 .filter(configuration -> configuration != runConfiguration)
                 .flatMap(configuration -> configuration.get(name, String.class))
-                .map(value -> (Object) value);
+                .map(Object.class::cast);
     }
 
     private static ExpressionContext bind(ExpressionContext parent, String variable, Object value) {

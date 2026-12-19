@@ -450,6 +450,22 @@ final class McpTools {
         return scenarios;
     }
 
+    /** The values a matched step passes its definition, each with its parameter's name and type. */
+    private static List<Map<String, Object>> argumentValues(SyntaxTree tree, StepMatcher.Match match) {
+        List<Map<String, Object>> values = new ArrayList<>();
+        for (StepMatcher.Argument argument : match.arguments()) {
+            StepMatcher.Span span = argument.value() != null ? argument.value() : argument.text();
+            Map<String, Object> value = new LinkedHashMap<>();
+            value.put("name", argument.name());
+            value.put("type", argument.type());
+            if (span != null) {
+                value.put("value", tree.text().substring(span.offset(), span.end()));
+            }
+            values.add(value);
+        }
+        return values;
+    }
+
     /** One scenario as it runs, its Background steps resolved for it alone. */
     private static Map<String, Object> explainScenario(WorkspaceIndex index, WorkspaceIndex.Snapshot snapshot,
                                                        Map<String, @Nullable Object> arguments) throws IOException {
@@ -491,17 +507,7 @@ final class McpTools {
             if (match != null) {
                 item.put("definition", match.stepType().id());
                 used.add(match.stepType().id());
-                List<Map<String, Object>> values = new ArrayList<>();
-                for (StepMatcher.Argument argument : match.arguments()) {
-                    StepMatcher.Span span = argument.value() != null ? argument.value() : argument.text();
-                    Map<String, Object> value = new LinkedHashMap<>();
-                    value.put("name", argument.name());
-                    value.put("type", argument.type());
-                    if (span != null) {
-                        value.put("value", tree.text().substring(span.offset(), span.end()));
-                    }
-                    values.add(value);
-                }
+                List<Map<String, Object>> values = argumentValues(tree, match);
                 if (!values.isEmpty()) {
                     item.put("values", values);
                 }

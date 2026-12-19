@@ -100,16 +100,16 @@ final class AffectedScenarios {
                 featureChange(change, inFile, affected);
             } else if (!declared.isEmpty()) {
                 for (Declaration declaration : owning(change, declared)) {
+                    Reason reason = new Reason(declaration.kind(), declaration.id(), declaration.path(),
+                            declaration.line());
                     int count = 0;
                     for (WorkspaceScenarios.Scenario scenario : scenarios) {
                         if (declaration.affects().test(scenario)) {
-                            affected.computeIfAbsent(scenario, key -> new LinkedHashSet<>()).add(new Reason(
-                                    declaration.kind(), declaration.id(), declaration.path(), declaration.line()));
+                            affected.computeIfAbsent(scenario, key -> new LinkedHashSet<>()).add(reason);
                             count++;
                         }
                     }
-                    Map<String, Object> owner = new LinkedHashMap<>(new Reason(declaration.kind(), declaration.id(),
-                            declaration.path(), declaration.line()).write());
+                    Map<String, Object> owner = new LinkedHashMap<>(reason.write());
                     owner.put("scenarioCount", count);
                     owners.add(owner);
                 }
