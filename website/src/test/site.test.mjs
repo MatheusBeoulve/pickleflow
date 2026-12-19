@@ -29,6 +29,7 @@ test("static bundle contains all expected site, asset, and wasm files", () => {
     "cucumber-migration.html",
     "styles.css",
     "app.js",
+    "playground.js",
     ".nojekyll",
     "assets/logo-icon.svg",
     "assets/logo-horizontal.svg",

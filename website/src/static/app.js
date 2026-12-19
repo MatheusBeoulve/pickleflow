@@ -87,161 +87,39 @@ if (toc && "IntersectionObserver" in window) {
   headings.forEach((h) => observer.observe(h));
 }
 
-// Playground: PickleFlow's Gherkin parser, compiled to WebAssembly GC
-const pg = {
-  status: document.getElementById("pgStatus"),
-  source: document.getElementById("pgSourceInput"),
-  highlight: document.getElementById("pgHighlightOutput"),
-  problems: document.getElementById("pgDiagList"),
-  problemCount: document.getElementById("pgProblemCount"),
-  matches: document.getElementById("pgQueryList"),
-  matchCount: document.getElementById("pgQueryCount"),
-  strict: document.getElementById("pgStrictTags"),
-  query: document.getElementById("pgQueryInput"),
-  format: document.getElementById("pgFormatBtn")
-};
-
-if (Object.values(pg).every(Boolean)) {
-  const tagType = (name, description, targets, attributes) => ({
-    name, aliases: [], description, targets, repeatable: false, deprecatedReason: "", attributes
-  });
-  const attribute = (name, type, defaultValue) => ({ name, type, default: defaultValue, aliases: [] });
-  const VOCABULARY = {
-    format: 1,
-    dialects: [
-      {
-        code: "en", name: "English", nativeName: "English", aliases: [],
-        keywords: {
-          feature: ["Feature", "Business Need", "Ability"], rule: ["Rule"], background: ["Background"],
-          scenario: ["Scenario", "Example"], scenarioOutline: ["Scenario Outline", "Scenario Template"],
-          examples: ["Examples", "Scenarios"], given: ["Given"], when: ["When"], then: ["Then"], and: ["And"], but: ["But"]
+// Playground: the editor and the WebAssembly parser load when it comes near the screen
+const playground = document.querySelector(".playground");
+if (playground) {
+  let started = false;
+  const start = () => {
+    if (started) return;
+    started = true;
+    import("./playground.js")
+      .then(({ mount }) => mount(playground))
+      .catch((err) => {
+        const status = document.getElementById("pgStatus");
+        if (status) {
+          status.textContent = "Unavailable";
+          status.dataset.state = "error";
         }
-      }
-    ],
-    tagTypes: [
-      tagType("Owner", "Team or person owning this specification", ["FEATURE", "RULE", "SCENARIO", "EXAMPLES"], [
-        attribute("value", { kind: "STRING", array: false, name: "String", constants: [] }, null)
-      ]),
-      tagType("Retry", "Runs a failing scenario again, up to maxAttempts times", ["SCENARIO"], [
-        attribute("maxAttempts", { kind: "INT", array: false, name: "int", constants: [] }, 2)
-      ]),
-      tagType("Severity", "How important the specification is", ["FEATURE", "RULE", "SCENARIO"], [
-        attribute("value", { kind: "ENUM", array: false, name: "SeverityLevel", constants: ["LOW", "MEDIUM", "HIGH", "CRITICAL"] }, "MEDIUM")
-      ])
-    ],
-    docStringTypes: ["json", "sql", "xml"]
+        console.info("PickleFlow playground unavailable:", err);
+      });
   };
-
-  let runtime;
-  let session;
-
-  const setStatus = (text, state) => {
-    pg.status.textContent = text;
-    pg.status.dataset.state = state;
-  };
-
-  const item = (className, ...children) => {
-    const li = document.createElement("li");
-    li.className = className;
-    li.append(...children);
-    return li;
-  };
-
-  const element = (tag, className, text) => {
-    const node = document.createElement(tag);
-    node.className = className;
-    node.textContent = text;
-    return node;
-  };
-
-  const renderHighlights = (text, highlights) => {
-    const frag = document.createDocumentFragment();
-    let cursor = 0;
-    for (const h of highlights) {
-      if (h.offset > cursor) frag.append(text.slice(cursor, h.offset));
-      const token = document.createElement("span");
-      token.className = "tok-" + h.kind;
-      token.textContent = text.slice(h.offset, h.end);
-      frag.append(token);
-      cursor = h.end;
-    }
-    if (cursor < text.length) frag.append(text.slice(cursor));
-    pg.highlight.replaceChildren(frag);
-  };
-
-  const renderProblems = (diagnostics) => {
-    pg.problemCount.textContent = String(diagnostics.length);
-    pg.problemCount.dataset.state = diagnostics.some((d) => d.severity === "ERROR") ? "error" : diagnostics.length ? "warning" : "ok";
-    if (diagnostics.length === 0) {
-      pg.problems.replaceChildren(item("pg-empty", "No problems found."));
-      return;
-    }
-    pg.problems.replaceChildren(
-      ...diagnostics.map((d) =>
-        item(
-          "pg-item severity-" + String(d.severity).toLowerCase(),
-          element("span", "pg-where", `Line ${d.line}:${d.column}`),
-          element("span", "pg-message", d.message),
-          element("code", "pg-code", d.code)
-        )
-      )
+  // also when someone reaches for it before it scrolls into view
+  playground.addEventListener("focusin", start, { once: true });
+  playground.addEventListener("pointerover", start, { once: true });
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          start();
+        }
+      },
+      { rootMargin: "800px 0px" }
     );
-  };
-
-  const renderMatches = (text) => {
-    let names;
-    try {
-      names = session.query(text, pg.query.value).map((s) => s.name);
-    } catch (err) {
-      pg.matchCount.textContent = "!";
-      pg.matchCount.dataset.state = "error";
-      pg.matches.replaceChildren(item("pg-item severity-error", element("span", "pg-message", err.message)));
-      return;
-    }
-    pg.matchCount.textContent = String(names.length);
-    pg.matchCount.dataset.state = "ok";
-    pg.matches.replaceChildren(
-      ...(names.length === 0
-        ? [item("pg-empty", "No scenario matches this query.")]
-        : names.map((name) => item("pg-item", element("span", "pg-message", name))))
-    );
-  };
-
-  const refresh = () => {
-    if (!session) return;
-    const text = pg.source.value;
-    const analysis = session.analyze(text);
-    renderHighlights(text, analysis.highlights);
-    renderProblems(analysis.diagnostics);
-    renderMatches(text);
-  };
-
-  const rebuildSession = () => {
-    if (!runtime) return;
-    session = runtime.create(VOCABULARY, { strictTags: pg.strict.checked, allowFlags: true });
-    setStatus("Ready", "ready");
-    refresh();
-  };
-
-  pg.source.addEventListener("input", refresh);
-  pg.query.addEventListener("input", refresh);
-  pg.strict.addEventListener("change", rebuildSession);
-  pg.format.addEventListener("click", () => {
-    if (!session) return;
-    pg.source.value = session.format(pg.source.value, { preserveLineSeparator: true });
-    refresh();
-  });
-
-  try {
-    const { loadPickleFlow } = await import("./wasm/pickleflow-gherkin.mjs");
-    runtime = await loadPickleFlow();
-    rebuildSession();
-  } catch (err) {
-    setStatus("Unavailable", "error");
-    pg.highlight.textContent = pg.source.value;
-    pg.problems.replaceChildren(
-      item("pg-empty", "The playground needs a browser with WebAssembly GC (Chrome 119+, Firefox 120+, Safari 18.2+), and the page served over HTTP.")
-    );
-    console.info("PickleFlow playground unavailable:", err);
+    observer.observe(playground);
+  } else {
+    start();
   }
 }

@@ -160,7 +160,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-intellij-java", path: "editors/intellij/java", role: "IntelliJ plugin linking Java glue, step usages, and unused-glue inspections" },
           { artifact: "pickleflow-cli", path: "cli", role: "Language-neutral host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting" },
           { artifact: "pickleflow-interchange", path: "interchange", role: "Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools" },
-          { artifact: "pickleflow-website", path: "website", role: "Zero-dependency Violet Cloud static website bundle & README generator" }
+          { artifact: "pickleflow-website", path: "website", role: "Violet Cloud static website bundle, CodeMirror playground & README generator" }
         ]
       }
     ],

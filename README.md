@@ -227,7 +227,7 @@ Developer experience and static documentation generator.
 | `pickleflow-intellij-java` | [`editors/intellij/java/`](editors/intellij/java) | IntelliJ plugin linking Java glue, step usages, and unused-glue inspections |
 | `pickleflow-cli` | [`cli/`](cli) | Language-neutral host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting |
 | `pickleflow-interchange` | [`interchange/`](interchange) | Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools |
-| `pickleflow-website` | [`website/`](website) | Zero-dependency Violet Cloud static website bundle & README generator |
+| `pickleflow-website` | [`website/`](website) | Violet Cloud static website bundle, CodeMirror playground & README generator |
 
 ---
 
@@ -269,7 +269,7 @@ The `cucumber-compatibility` job publishes PickleFlow to Maven Local and runs up
 
 ## Website & README Generation
 
-The [`website/`](website) module (`:pickleflow-website`) builds a zero-dependency static website bundle styled with the **Violet Cloud** palette (`#6600CC` / `#4B0096`), embeds the live Extended Gherkin WasmGC playground, and generates this `README.md` from a single source of truth (`website/src/data/project.mjs`).
+The [`website/`](website) module (`:pickleflow-website`) builds a static website bundle styled with the **Violet Cloud** palette (`#6600CC` / `#4B0096`), embeds the live Extended Gherkin WasmGC playground in a CodeMirror editor (bundled with esbuild from npm dev dependencies; the published site is static files), and generates this `README.md` from a single source of truth (`website/src/data/project.mjs`).
 
 ```bash
 # Full library, Wasm & website verification

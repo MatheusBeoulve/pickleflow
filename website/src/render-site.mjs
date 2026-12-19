@@ -331,30 +331,30 @@ export function renderHomePage(project) {
     <section id="playground" class="section">
       <div class="container">
         <h2 class="section-title">Try it in your browser</h2>
-        <p class="section-lead">This is ${escapeHtml(project.name)}'s own parser, compiled to WebAssembly. Edit the feature: try <code>@Severity(URGENT)</code> to see a problem, or press Format to tidy the table.</p>
+        <p class="section-lead">This is ${escapeHtml(project.name)}'s own parser, compiled to WebAssembly, behind a real editor. Type <code>@</code> for tag completion, hover a tag for its documentation, or change <code>HIGH</code> to <code>URGENT</code> and use the quick fix.</p>
         <div class="card playground">
           <div class="pg-toolbar">
-            <button id="pgFormatBtn" class="btn btn-secondary btn-sm" type="button">Format</button>
+            <button id="pgFormatBtn" class="btn btn-secondary btn-sm" type="button" title="Format (Shift+Alt+F)">Format</button>
             <label class="switch"><input type="checkbox" id="pgStrictTags" /> <span>Strict tags</span></label>
             <label class="pg-query"><span>Query</span><input id="pgQueryInput" type="text" value="@smoke and @Retry(maxAttempts &gt;= 2)" spellcheck="false" autocomplete="off" /></label>
             <span id="pgStatus" class="pg-status" role="status">Loading…</span>
           </div>
           <div class="pg-grid">
-            <div class="pg-pane">
-              <label class="pg-pane-head" for="pgSourceInput">checkout.feature</label>
-              <textarea id="pgSourceInput" spellcheck="false" autocomplete="off">${escapeHtml(PLAYGROUND_SOURCE)}</textarea>
+            <div class="pg-pane pg-main">
+              <div class="pg-file">
+                <label class="pg-file-name" for="pgSourceInput">checkout.feature</label>
+                <span id="pgPosition" class="pg-position" aria-live="off"></span>
+              </div>
+              <textarea id="pgSourceInput" class="pg-fallback" spellcheck="false" autocomplete="off">${escapeHtml(PLAYGROUND_SOURCE)}</textarea>
+              <p class="pg-keys"><kbd>Ctrl</kbd>+<kbd>Space</kbd> complete · <kbd>Tab</kbd> next table cell · <kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> format · <kbd>Ctrl</kbd>+<kbd>.</kbd> quick fix · <kbd>F8</kbd> next problem</p>
             </div>
-            <div class="pg-pane pg-output" data-tabs>
+            <div class="pg-pane pg-side" data-tabs>
               <div class="tab-bar pg-tabs" role="tablist" aria-label="Analysis">
-                <button class="tab-btn is-active" type="button" role="tab" id="tab-pg-highlight" aria-controls="panel-pg-highlight" aria-selected="true" tabindex="0" data-tab="pg-highlight">Highlighted</button>
-                <button class="tab-btn" type="button" role="tab" id="tab-pg-problems" aria-controls="panel-pg-problems" aria-selected="false" tabindex="-1" data-tab="pg-problems">Problems <span id="pgProblemCount" class="count">0</span></button>
-                <button class="tab-btn" type="button" role="tab" id="tab-pg-query" aria-controls="panel-pg-query" aria-selected="false" tabindex="-1" data-tab="pg-query">Query <span id="pgQueryCount" class="count">0</span></button>
+                <button class="tab-btn is-active" type="button" role="tab" id="tab-pg-problems" aria-controls="panel-pg-problems" aria-selected="true" tabindex="0" data-tab="pg-problems">Problems <span id="pgProblemCount" class="count">0</span></button>
+                <button class="tab-btn" type="button" role="tab" id="tab-pg-query" aria-controls="panel-pg-query" aria-selected="false" tabindex="-1" data-tab="pg-query">Query matches <span id="pgQueryCount" class="count">0</span></button>
               </div>
-              <div class="tab-panel is-active" role="tabpanel" id="panel-pg-highlight" aria-labelledby="tab-pg-highlight" data-panel="pg-highlight">
-                <pre id="pgHighlightOutput" class="code-block pg-view"></pre>
-              </div>
-              <div class="tab-panel" role="tabpanel" id="panel-pg-problems" aria-labelledby="tab-pg-problems" data-panel="pg-problems" hidden>
-                <ul id="pgDiagList" class="pg-list"></ul>
+              <div class="tab-panel is-active" role="tabpanel" id="panel-pg-problems" aria-labelledby="tab-pg-problems" data-panel="pg-problems">
+                <ul id="pgDiagList" class="pg-list"><li class="pg-empty">Loading the parser…</li></ul>
               </div>
               <div class="tab-panel" role="tabpanel" id="panel-pg-query" aria-labelledby="tab-pg-query" data-panel="pg-query" hidden>
                 <ul id="pgQueryList" class="pg-list"></ul>

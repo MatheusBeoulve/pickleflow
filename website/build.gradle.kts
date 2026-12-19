@@ -17,7 +17,7 @@ plugins {
 
 group = "io.github.matheusbeoulve.pickleflow"
 version = providers.gradleProperty("version").getOrElse("0.1.0-SNAPSHOT")
-description = "Zero-dependency static website bundle (Violet Cloud) and root README generator for PickleFlow."
+description = "Static website bundle (Violet Cloud) and root README generator for PickleFlow."
 
 val javaVersion: String = providers.gradleProperty("javaVersion").getOrElse("21")
 
@@ -34,6 +34,36 @@ val siteCoreDir = layout.buildDirectory.dir("site-core")
 val generatedReadmeFile = layout.buildDirectory.file("generated/README.md")
 val distDir = layout.buildDirectory.dir("dist")
 val verifyStampFile = layout.buildDirectory.file("reports/website/verify.stamp")
+val playgroundBundle = layout.buildDirectory.file("playground/playground.js")
+val nodeModules = layout.projectDirectory.dir("node_modules")
+
+// The build-time tools (CodeMirror and esbuild) at the versions package-lock.json records; their install scripts
+// do not run. The published site is static files.
+val npmCi = tasks.register<Exec>("npmCi") {
+    group = "build setup"
+    description = "Installs the website's build-time npm packages from package-lock.json."
+    workingDir = projectDir
+    inputs.files(layout.projectDirectory.file("package.json"), layout.projectDirectory.file("package-lock.json"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(nodeModules)
+    commandLine("npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
+}
+
+val bundlePlayground = tasks.register<Exec>("bundlePlayground") {
+    group = "build"
+    description = "Bundles the playground editor (CodeMirror over the WebAssembly Gherkin session) with esbuild."
+    dependsOn(npmCi)
+    workingDir = projectDir
+    inputs.dir(layout.projectDirectory.dir("src/playground")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(layout.projectDirectory.file("package-lock.json")).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(playgroundBundle)
+    outputs.cacheIf { true }
+    commandLine(
+        "node", "node_modules/esbuild/bin/esbuild", "src/playground/main.mjs",
+        "--bundle", "--format=esm", "--minify", "--target=es2022", "--legal-comments=none",
+        "--outfile=" + playgroundBundle.get().asFile.absolutePath
+    )
+}
 
 val generateSiteAndReadme = tasks.register<Exec>("generateSiteAndReadme") {
     group = "documentation"
@@ -75,6 +105,7 @@ val assembleSite = tasks.register<Sync>("assembleSite") {
     dependsOn(generateSiteAndReadme)
     into(distDir)
     from(siteCoreDir)
+    from(bundlePlayground)
     from(wasmBundle) {
         into("wasm")
         exclude("sample.html")
