@@ -2,8 +2,6 @@ package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.jvm.ClasspathVocabulary;
 import io.pickleflow.gherkin.jvm.TagTypes;
-import io.pickleflow.gherkin.model.ValueSpan;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
@@ -41,9 +39,6 @@ class GherkinLanguageTest {
             .givenKeywords("ghu'").whenKeywords("qaSDI'").thenKeywords("vaj").andKeywords("'ej")
             .butKeywords("'ach").build();
 
-    private static final ValueSyntax MUSTACHE = ValueSyntax.builder()
-            .placeholder("{{", "}}").placeholderDefault("|").noExpressions().build();
-
     /** Reads {@code lines} DocStrings, where a line {@code bad} is wrong. */
     static final class Lines implements DocStringLanguage {
         @Override
@@ -75,20 +70,15 @@ class GherkinLanguageTest {
     }
 
     @Test
-    void readsMetaTypesFromClassPathWithExplicitDialectsAndValueSyntax() {
+    void readsMetaTypesFromClassPathWithExplicitDialects() {
         GherkinLanguage language = GherkinLanguage.builder()
                 .vocabulary(ClasspathVocabulary.scan().vocabulary())
                 .dialects(TestDialects.all().with(KLINGON, "klingon"))
-                .valueSyntax(MUSTACHE)
                 .build();
 
         assertThat(language.dialects().find("klingon")).map(GherkinDialect::languageCode).contains("tlh");
         assertThat(language.parse("# language: tlh\nQap: x\n  lut: y\n    ghu' z\n").errors()).isEmpty();
         assertThat(language.tagTypes()).contains(TagTypes.of(Flaky.class), TagTypes.of(Wobbly.class));
-        assertThat(language.valueSyntax()).isEqualTo(MUSTACHE);
-        String text = "Feature: F\n  Scenario: S\n    Given {{user|admin}} and ${user} and #{1}\n";
-        assertThat(language.values(language.parse(text))).extracting(ValueSpan::start)
-                .containsExactly(text.indexOf("{{"));
     }
 
     @Test
@@ -185,29 +175,6 @@ class GherkinLanguageTest {
         assertThat(bad.problem()).isEqualTo(Problem.DOCSTRING_INVALID);
         assertThat(bad.arguments()).containsEntry("contentType", "lines").containsEntry("reason", "bad line");
         assertThat(text.substring(bad.offset(), bad.end())).isEqualTo("  bad");
-    }
-
-    @Test
-    void findsPlaceholdersAndExpressionsWhereTheyAre() {
-        String text = """
-                # extended: true
-                @Owner("${team}")
-                Feature: F ${name}
-                  Scenario: S
-                    Given a #{1 + 1} and ${user:admin}
-                      \"\"\"
-                      ${doc}
-                      \"\"\"
-                    Then | ${cell} |
-                """;
-        GherkinLanguage language = GherkinLanguage.standard();
-        List<ValueSpan> spans = language.values(language.parse(text));
-        assertThat(spans).extracting(ValueSpan::start).containsExactly(text.indexOf("${team}"), text.indexOf("${name}"),
-                text.indexOf("#{1 + 1}"), text.indexOf("${user"), text.indexOf("${doc}"), text.indexOf("${cell}"));
-        ValueSpan user = spans.get(3);
-        assertThat(text.substring(user.start(), user.end())).isEqualTo("${user:admin}");
-        assertThat(user.kind()).isEqualTo(ValueSpan.Kind.PLACEHOLDER);
-        assertThat(spans.get(2).kind()).isEqualTo(ValueSpan.Kind.EXPRESSION);
     }
 
     @Test

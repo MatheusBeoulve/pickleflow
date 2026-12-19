@@ -78,9 +78,7 @@ public final class JUnitXmlReporter implements Reporter {
     public ReportSession open(Lifetime lifetime) {
         Objects.requireNonNull(lifetime, "lifetime");
         Path outputDir = resolveOutputDir(lifetime);
-        return ReportSessions.onComplete(
-                ReportSessions.resolverOf(lifetime).orElse(null),
-                snapshot -> writeReport(snapshot, outputDir));
+        return ReportSessions.onComplete(snapshot -> writeReport(snapshot, outputDir));
     }
 
     private Path resolveOutputDir(Lifetime lifetime) {

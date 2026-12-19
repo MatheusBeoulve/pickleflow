@@ -49,7 +49,6 @@ dependencies {
     implementation(project(":pickleflow-gherkin-syntax"))
     implementation(project(":pickleflow-gherkin-model"))
     implementation(project(":pickleflow-gherkin-api"))
-    implementation(project(":pickleflow-expression-api"))
     implementation(project(":pickleflow-gherkin-jvm"))
     implementation(libs.jakarta.json.api)
     runtimeOnly(libs.parsson)

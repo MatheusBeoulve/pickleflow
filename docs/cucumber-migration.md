@@ -172,7 +172,7 @@ pickleflow.reporting.junit-xml.output-dir=build/test-results/pickleflow
 
 Once your suite passes on PickleFlow, you can adopt Extended Gherkin features one file or one step class at a time:
 
-1. Opt into `# extended: true` at the top of individual `.feature` files to unlock typed `@Meta` tag attributes, placeholders (`${config.key:default}`), and runtime expressions (`#{#scenario.name}`).
+1. Opt into `# extended: true` at the top of individual `.feature` files to unlock typed `@Meta` tag attributes, nested tag objects and arrays, and DocString content types.
 2. Model critical tags (such as `@Owner`, `@Retry`, or `@Jira`) as Java `@Meta` annotations so `javac` and the IntelliJ plugins validate tag names, types, targets, and required tags before tests even run.
 3. Gradually migrate step classes from `io.cucumber.java.*` to `io.pickleflow.glue.annotation.api.*` (`@Given`, `@When`, `@Then`, `@Before`, `@After`, `@ParameterType`) and drop `cucumber-java` when ready.
 

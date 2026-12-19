@@ -39,11 +39,6 @@ dependencies {
         api(project(":pickleflow-config-smallrye"))
         api(project(":pickleflow-config-spring"))
 
-        // Expression
-        api(project(":pickleflow-expression-api"))
-        api(project(":pickleflow-expression-spel"))
-        api(project(":pickleflow-expression-cel"))
-
         // Injection
         api(project(":pickleflow-injection-api"))
         api(project(":pickleflow-injection-guice"))

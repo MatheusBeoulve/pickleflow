@@ -8,7 +8,6 @@ import org.junit.jupiter.api.io.TempDir;
 import javax.tools.Diagnostic;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -131,7 +130,7 @@ class VisibilityTest {
         assertThat(application.generated()).as("the library's bridge is the library's")
                 .containsExactly(application.specification());
 
-        assertThat(application.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(application.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("browser", "open /home");
     }
 
@@ -192,7 +191,7 @@ class VisibilityTest {
 
         assertThat(tests.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(tests.messages(Diagnostic.Kind.WARNING)).isEmpty();
-        assertThat(tests.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(tests.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("internal");
     }
 
@@ -277,7 +276,7 @@ class VisibilityTest {
                 .isEmpty();
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
                 .contains("features/other/other.feature:3", "STEP_UNIMPLEMENTED");
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).as("the other package's step is pending")
+        assertThat(compilation.run(new ArrayList<>()).status()).as("the other package's step is pending")
                 .isEqualTo(Status.PENDING);
         assertThat(Calls.take()).containsExactly("payments Pay", "pay", "refund's payment");
     }
@@ -422,7 +421,7 @@ class VisibilityTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly(
                 "pay:42", "pay:card", "pay:ok", "pay:note",
                 "refund:USD", "refund:cash", "refund:done", "refund:memo");

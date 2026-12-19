@@ -12,7 +12,6 @@ import javax.tools.Diagnostic;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -79,7 +78,7 @@ class ConversionsTest {
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("Product[code=tea] 42", "code mug");
@@ -118,7 +117,7 @@ class ConversionsTest {
                 .contains("features/cart.feature:3:", "STEP_ARGUMENT_INVALID",
                         "'ab-12' is not a {sku}: expected text matching [A-Z]{3}-\\d{4}, such as AAA-1111");
         List<Event> events = new ArrayList<>();
-        assertThat(compilation.run(Map.of(), events).status()).isEqualTo(Status.PENDING);
+        assertThat(compilation.run(events).status()).isEqualTo(Status.PENDING);
         assertThat(events.stream().filter(Completed.class::isInstance).map(Completed.class::cast)
                 .map(completed -> completed.result().failure())
                 .filter(failure -> failure != null)
@@ -231,7 +230,7 @@ class ConversionsTest {
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("known [Customer[name=Ana, email=ana@shop.dev]]",
@@ -281,7 +280,7 @@ class ConversionsTest {
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("Order[how=json, body={\"sku\": 1}]", "Order[how=plain, body=one tea]");
@@ -365,7 +364,7 @@ class ConversionsTest {
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("table tea", "text mug");
@@ -433,7 +432,7 @@ class ConversionsTest {
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("waits PT5M", "settings {mode=quiet}", "settings {json={}}");
@@ -564,7 +563,7 @@ class ConversionsTest {
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(compilation.generated()).contains("units.Money__PickleFlow", "shop.PaySteps__PickleFlow");
 
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("pays 300");
@@ -608,7 +607,7 @@ class ConversionsTest {
         assertThat(compilation.generatedSource("shop.OptionalSteps__PickleFlow"))
                 .contains("value0 == null ? null : Integer.valueOf(value0)")
                 .contains("value1 == null ? null : new java.math.BigDecimal(value1)");
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("null@null", "3@12.50", "2.5:4");
     }
 }

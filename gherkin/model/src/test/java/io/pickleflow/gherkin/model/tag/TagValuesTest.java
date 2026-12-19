@@ -1,7 +1,6 @@
 package io.pickleflow.gherkin.model.tag;
 
 import io.pickleflow.gherkin.model.Tag;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.Word;
 import org.junit.jupiter.api.Test;
 
@@ -169,30 +168,15 @@ class TagValuesTest {
     }
 
     @Test
-    void runtimeExpressionsDeferStaticChecksAndConflictingAliasesReportError() {
+    void conflictingAliasesReportAnError() {
         TagType retry = new TagType("Retry", "Retry", List.of(), "", List.of(MetaTarget.values()), false, "", List.of(
                 new TagAttribute("maxAttempts", AttributeType.of(AttributeType.Kind.INT), 3, List.of("value")),
                 new TagAttribute("value", AttributeType.of(AttributeType.Kind.INT), 3, List.of("maxAttempts"))));
-        TagType audit = new TagType("Audit", "Audit", List.of(), "", List.of(MetaTarget.values()), false, "", List.of(
-                TagAttribute.of("by", AttributeType.tagOf("Who", new TagType("Who", "Who", List.of(), "",
-                        List.of(MetaTarget.values()), false, "",
-                        List.of(TagAttribute.of("id", AttributeType.of(AttributeType.Kind.INT), null)))), null)));
 
-        assertThat(TagValues.problems(retry, Tag.of("Retry", Map.of("value", "#{#max}")), ValueSyntax.DEFAULT))
-                .isEmpty();
-        assertThat(TagValues.problems(audit, Tag.of("Audit", Map.of("by", "#{#who}")), ValueSyntax.DEFAULT))
-                .isEmpty();
-        assertThat(TagValues.problems(audit, Tag.of("Audit", Map.of("by", Map.of("id", "${id}"))), ValueSyntax.DEFAULT))
-                .isEmpty();
-        assertThat(TagValues.problems(audit, Tag.of("Audit", Map.of("by", "user-${id}")), ValueSyntax.DEFAULT))
-                .hasSize(1);
-
-        assertThat(TagValues.aliasConflict(retry, Tag.of("Retry", Map.of("value", 2, "maxAttempts", 5)),
-                ValueSyntax.DEFAULT))
+        assertThat(TagValues.aliasConflict(retry, Tag.of("Retry", Map.of("value", 2, "maxAttempts", 5))))
                 .contains("Attributes 'maxAttempts' and 'value' of @Retry are aliases of each other"
                         + " but declare different values");
-        assertThat(TagValues.aliasConflict(retry, Tag.of("Retry", Map.of("value", 2, "maxAttempts", 2)),
-                ValueSyntax.DEFAULT)).isEmpty();
+        assertThat(TagValues.aliasConflict(retry, Tag.of("Retry", Map.of("value", 2, "maxAttempts", 2)))).isEmpty();
         assertThatThrownBy(() -> TagValues.values(retry, Tag.of("Retry", Map.of("value", 2, "maxAttempts", 5))))
                 .isInstanceOf(MetaTagException.class)
                 .hasMessageContaining("are aliases of each other but declare different values");

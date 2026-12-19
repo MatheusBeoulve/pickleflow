@@ -1,7 +1,5 @@
-import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.reporting.api.Reporter;
 import io.pickleflow.runner.core.ConfigurationProvider;
-import io.pickleflow.runner.core.ExpressionEngineProvider;
 import io.pickleflow.runner.core.ObjectContainerProvider;
 import io.pickleflow.runner.core.ObserverProvider;
 import io.pickleflow.runner.core.ReportingObserverProvider;
@@ -12,7 +10,6 @@ import io.pickleflow.runner.core.ReportingObserverProvider;
 module io.pickleflow.runner.core {
     requires transitive io.pickleflow.runtime;
     requires transitive io.pickleflow.config.api;
-    requires transitive io.pickleflow.expression.api;
     requires transitive io.pickleflow.injection.api;
     requires io.pickleflow.gherkin;
     requires io.pickleflow.reporting.api;
@@ -22,8 +19,6 @@ module io.pickleflow.runner.core {
 
     uses ConfigurationProvider;
     uses ObjectContainerProvider;
-    uses ExpressionEngineProvider;
-    uses ExpressionEngine;
     uses ObserverProvider;
     uses Reporter;
 

@@ -1,19 +1,19 @@
 # extended: true
-Feature: Expressions And Star Steps
-  Covers descriptions, placeholders, expressions, star steps, backticks, escaped pipes, and multiple Examples.
+Feature: Descriptions And Star Steps
+  Covers descriptions, star steps, backticks, escaped pipes, and multiple Examples.
 
   Rule: Order Rules
     Rule description line
 
-    Scenario: Star Steps And Expressions
+    Scenario: Star Steps
       Scenario description line
-      Given the environment is "${env}"
-      * the environment is "#{1 + 2}"
+      Given the environment is "staging"
+      * the environment is "prod"
       * a stocked item SKU-1
       When the total count is 5
       * the order payload is:
         ```json
-        {"env": "${env}"}
+        {"env": "staging"}
         ```
       * the following catalog items:
         | a \| b |

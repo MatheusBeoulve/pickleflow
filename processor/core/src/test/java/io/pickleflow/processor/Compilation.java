@@ -1,14 +1,11 @@
 package io.pickleflow.processor;
 
-import io.pickleflow.expression.api.ExpressionContext;
-import io.pickleflow.gherkin.value.DefaultInterpolator;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.runtime.DefaultEngine;
-import io.pickleflow.runtime.InterpolatingResolvers;
 import io.pickleflow.runtime.Launcher;
 import org.jspecify.annotations.Nullable;
 
@@ -236,42 +233,21 @@ final class Compilation {
         }
     }
 
-    /** The launcher of what was generated, its placeholders reading {@code variables}. */
-    Launcher launcher(Map<String, Object> variables, List<Event> events) {
-        InterpolatingResolvers resolvers = new InterpolatingResolvers(DefaultInterpolator.standard(),
-                context(variables));
-        DefaultEngine engine = new DefaultEngine(resolvers, 1, Clock.systemUTC());
-        return Launcher.builder(engine, new Objects(), resolvers)
+    /** The launcher of what was generated. */
+    Launcher launcher(List<Event> events) {
+        DefaultEngine engine = new DefaultEngine(1, Clock.systemUTC());
+        return Launcher.builder(engine, new Objects())
                 .discover(loader())
                 .listener(events::add)
                 .build();
     }
 
-    Result run(Map<String, Object> variables, List<Event> events) {
-        return launcher(variables, events).run();
+    Result run(List<Event> events) {
+        return launcher(events).run();
     }
 
     Container plan() {
-        return launcher(Map.of(), new ArrayList<>()).plan();
-    }
-
-    private static ExpressionContext context(Map<String, Object> variables) {
-        return new ExpressionContext() {
-            @Override
-            public Optional<Object> variable(String name) {
-                return Optional.ofNullable(variables.get(name));
-            }
-
-            @Override
-            public Optional<Object> bean(String name) {
-                return Optional.empty();
-            }
-
-            @Override
-            public boolean restricted() {
-                return false;
-            }
-        };
+        return launcher(new ArrayList<>()).plan();
     }
 
     /** A container making one glue object per lifetime that asks for it, with its no-argument constructor. */

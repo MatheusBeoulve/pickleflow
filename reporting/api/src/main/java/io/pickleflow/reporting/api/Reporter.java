@@ -50,7 +50,7 @@ public interface Reporter {
     /**
      * Opens a run-isolated {@link ReportSession} for a single PickleFlow run.
      *
-     * @param lifetime active run lifetime (provides {@code Configuration}, {@code Resolver}, and DI beans)
+     * @param lifetime active run lifetime (provides {@code Configuration} and DI beans)
      * @return opened reporting session
      * @throws Exception if opening the session fails
      */

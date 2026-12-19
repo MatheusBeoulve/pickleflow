@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin.wasm;
 
-import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.gherkin.DefaultGherkin;
 import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.edit.GherkinDocument;
@@ -23,11 +22,9 @@ import io.pickleflow.gherkin.syntax.TextEdit;
 import io.pickleflow.gherkin.syntax.tag.TagContext;
 import org.jspecify.annotations.Nullable;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * What a {@link GherkinSession} does, in {@link Plain} values: a session bound to one {@link GherkinVocabulary},
@@ -113,7 +110,6 @@ final class PlainSession {
         out.put("highlights", SyntaxMapper.highlights(language.highlights(tree)));
         out.put("outline", SyntaxMapper.outline(tree));
         out.put("docStrings", SyntaxMapper.docStrings(language.docStrings(tree)));
-        out.put("values", SyntaxMapper.values(language.values(tree), vocabulary.valueSyntax()));
         out.put("parameters", SyntaxMapper.parameters(language.parameters(tree)));
         return out;
     }
@@ -133,10 +129,6 @@ final class PlainSession {
 
     List<@Nullable Object> docStrings(String text) {
         return SyntaxMapper.docStrings(language.docStrings(parse(text)));
-    }
-
-    List<@Nullable Object> values(String text) {
-        return SyntaxMapper.values(language.values(parse(text)), vocabulary.valueSyntax());
     }
 
     List<@Nullable Object> parameters(String text) {
@@ -185,22 +177,13 @@ final class PlainSession {
     }
 
     /**
-     * @param text      valid Gherkin text
-     * @param variables an object of variable values to resolve placeholders and expressions with, or anything else to
-     *                  leave them as they are
+     * @param text valid Gherkin text
      * @return the features, Scenario Outlines expanded
      */
-    List<@Nullable Object> expand(String text, @Nullable Object variables) {
+    List<@Nullable Object> expand(String text) {
         List<Feature> expanded = gherkin.parse(Objects.requireNonNull(text, "text"), null).stream()
                 .map(gherkin::expand)
                 .toList();
-        if (variables instanceof Map<?, ?> map) {
-            Map<String, @Nullable Object> values = new LinkedHashMap<>();
-            map.forEach((key, value) -> values.put(String.valueOf(key), value));
-            ExpressionContext context = new VariablesContext(values);
-            var interpolator = gherkin.interpolator();
-            expanded = expanded.stream().map(feature -> interpolator.resolve(feature, context)).toList();
-        }
         return ModelMapper.features(expanded);
     }
 
@@ -329,24 +312,5 @@ final class PlainSession {
 
     private static @Nullable Map<String, @Nullable Object> edit(@Nullable TextEdit edit) {
         return edit != null ? SyntaxMapper.textEdit(edit) : null;
-    }
-
-    /** The variables {@link #expand} resolves with; no beans, and expressions restricted. */
-    private record VariablesContext(Map<String, @Nullable Object> values) implements ExpressionContext {
-
-        @Override
-        public Optional<Object> variable(String name) {
-            return Optional.ofNullable(values.get(name));
-        }
-
-        @Override
-        public Optional<Object> bean(String name) {
-            return Optional.empty();
-        }
-
-        @Override
-        public boolean restricted() {
-            return true;
-        }
     }
 }

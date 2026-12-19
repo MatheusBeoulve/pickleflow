@@ -30,17 +30,13 @@ class GradleConsumerErgonomicsTest {
                 pickleflow.reporting.junit-xml.enabled=true
                 """);
 
-        writeFile(projectDir.resolve("src/test/resources/pickleflow.properties"), """
-                greeting.prefix=Hello
-                """);
-
         writeFile(projectDir.resolve("src/test/resources/features/greeting.feature"), """
                 # extended: true
                 Feature: Consumer Greeting
 
                   Scenario: Greets a user
-                    Given the greeting prefix is "${greeting.prefix}"
-                    When I greet "World" for "#{#scenario.name}"
+                    Given the greeting prefix is "Hello"
+                    When I greet "World" for "Greets a user"
                     Then the greeting is "Hello, World!"
                 """);
 
@@ -133,8 +129,8 @@ class GradleConsumerErgonomicsTest {
                 Feature: Consumer Greeting
 
                   Scenario: Greets a user
-                    Given the greeting prefix is "${greeting.prefix}"
-                    When I greet "World" for "#{#scenario.name}"
+                    Given the greeting prefix is "Hello"
+                    When I greet "World" for "Greets a user"
                     Then the greeting is "Goodbye, World!"
                 """);
 
@@ -170,7 +166,7 @@ class GradleConsumerErgonomicsTest {
                 Feature: Spring Consumer Shop
 
                   Scenario: Calculates greeting via Spring bean
-                    Given the greeting service formats "PickleFlow" for "#{#feature.name}"
+                    Given the greeting service formats "PickleFlow" for "Spring Consumer Shop"
                     Then the formatted greeting is "Hola, PickleFlow!"
                 """);
 

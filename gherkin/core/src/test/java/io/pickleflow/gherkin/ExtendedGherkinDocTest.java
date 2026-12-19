@@ -1,20 +1,16 @@
 package io.pickleflow.gherkin;
 
 import io.pickleflow.annotation.api.AliasFor;
-import io.pickleflow.expression.api.ExpressionContext;
-import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.api.GherkinSyntaxException;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.jvm.TagBinder;
 import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.model.Feature;
-import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.Word;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
@@ -24,7 +20,6 @@ import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation.Kind;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
-import org.assertj.core.api.Assertions;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -40,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -56,44 +50,6 @@ import static org.assertj.core.groups.Tuple.tuple;
 class ExtendedGherkinDocTest {
 
     private static final Gherkin GHERKIN = DefaultGherkin.standard();
-
-    private static ExpressionContext context(Map<String, Object> vars) {
-        return new ExpressionContext() {
-            @Override
-            public Optional<Object> variable(String name) {
-                return Optional.ofNullable(vars.get(name));
-            }
-
-            @Override
-            public Optional<Object> bean(String name) {
-                return Optional.empty();
-            }
-
-            @Override
-            public boolean restricted() {
-                return false;
-            }
-        };
-    }
-
-    private static  <T> Optional<T> testEngine(String expression, ExpressionContext ctx, Class<T> clazz) {
-            String expr = expression.strip();
-            Object result = switch (expr) {
-                case "'}'" -> "}";
-                case "'%>'" -> "%>";
-                case "'https://staging' == 'https://staging'" -> true;
-                case "#scenario.name" -> ctx.variable("scenario").map(s -> ((Scenario) s).name()).orElse(null);
-                case "#feature.name" -> ctx.variable("feature").map(f -> ((Feature) f).name()).orElse(null);
-                case "#rule.name" -> ctx.variable("rule").map(r -> ((Rule) r).name()).orElse(null);
-                case "#status" -> ctx.variable("status").orElse(null);
-                case "#cartTotal" -> ctx.variable("cartTotal").orElse(null);
-                case "#timeoutMs" -> ctx.variable("timeoutMs").orElse(null);
-                case "#isCI && #status == 'PASSED'" -> Boolean.TRUE.equals(ctx.variable("isCI").orElse(false))
-                        && "PASSED".equals(ctx.variable("status").orElse(null));
-                default -> throw new IllegalArgumentException("Unexpected test expression: " + expr);
-            };
-            return Optional.ofNullable(result).map(clazz::cast);
-        }
 
     // ------------------------------------------------------------------------------------------------
     // Schemas the examples use
@@ -372,18 +328,16 @@ class ExtendedGherkinDocTest {
 
         @Test
         void nestedObjectLiterals() {
-            Gherkin withVars = DefaultGherkin.standard();
-            Feature parsed = withVars.parse("""
+            Feature feature = DefaultGherkin.standard().parse("""
                     # extended: true
                     @Members([
                       { name = 'Roberto da Silva', access = FULL },
-                      { name = "${second}", access = "LIMITED" }
+                      { name = "Julia", access = "LIMITED" }
                     ])
                     Feature: Access
                       Scenario: Check
                         Given a user
                     """, null).get(0);
-            Feature feature = withVars.interpolator().resolve(parsed, context(Map.of("second", "Julia")));
             assertThat(MetaTagValidator.of(List.of(TagTypes.of(Members.class))).validate(feature)).isEmpty();
             Members bound = TagBinder.bind(Members.class, feature.tags().get(0));
             assertThat(bound.value()).hasSize(2);
@@ -511,14 +465,13 @@ class ExtendedGherkinDocTest {
                 .docStringLanguage(new TestLanguage("JSON", Set.of("json", "application/json"), validated))
                 .docStringLanguage(new TestLanguage("XML", Set.of("xml", "html", "application/xml", "text/xml"), validated))
                 .docStringLanguage(new TestLanguage("SQL", Set.of("sql", "application/sql", "text/sql"), validated))
-                .expressions(ExtendedGherkinDocTest::testEngine)
                 .build();
         Feature feature = gherkin.parse("""
                 Feature: Api
                   Scenario: Posts
                     When the customer submits payment with payload:
                       \"\"\"Application/JSON
-                      {"currency": "${currency}", "id": "#{#scenario.name}"}
+                      {"currency": "EUR", "id": "Posts"}
                       \"\"\"
                     And the page is:
                       \"\"\" HTML
@@ -526,7 +479,7 @@ class ExtendedGherkinDocTest {
                       \"\"\"
                     And the query is:
                       \"\"\"text/sql
-                      SELECT '#{#scenario.name}'
+                      SELECT 'Posts'
                       \"\"\"
                     And the notes are:
                       \"\"\"yaml
@@ -547,259 +500,9 @@ class ExtendedGherkinDocTest {
         assertThat(gherkin.write(List.of(feature)))
                 .contains("      <JSON>{\"currency\"").contains("      <XML>oops").contains("      <SQL>SELECT")
                 .contains("      oops: plain text").doesNotContain("<YAML>");
-        List<StepNode> resolved = gherkin.interpolator().resolve(feature, context(Map.of("currency", "EUR")))
-                .scenarios().get(0).steps();
+        List<StepNode> resolved = feature.scenarios().get(0).steps();
         assertThat(resolved.get(0).docString().content()).isEqualTo("{\"currency\": \"EUR\", \"id\": \"Posts\"}");
         assertThat(resolved.get(2).docString().content()).isEqualTo("SELECT 'Posts'");
-    }
-
-    @Nested
-    @DisplayName("Placeholders and expressions")
-    class Values {
-
-        private final ExpressionContext valuesContext = context(Map.of(
-                "status", "PASSED", "cartTotal", 149.99, "staging.url", "https://staging", "isCI", true));
-        private final Gherkin gherkin = DefaultGherkin.builder().expressions(ExtendedGherkinDocTest::testEngine).build();
-
-        @Test
-        void placeholders() {
-            Feature parsed = gherkin.parse("""
-                    Feature: Checkout
-                      Rule: Payments
-                        Scenario: Pays
-                          Given the payment gateway endpoint is "${gateway.url:https://sandbox.payments.internal}"
-                          And the unknown "${unknown.key}"
-                          And the names "${scenario.name}", "${feature.name}", "${rule.name}"
-                          And the table:
-                            | url            |
-                            | ${staging.url} |
-                    """, null).get(0);
-            Feature feature = gherkin.interpolator().resolve(parsed, valuesContext);
-            List<StepNode> steps = feature.rules().get(0).scenarios().get(0).steps();
-
-            assertThat(steps.get(0).text()).isEqualTo("the payment gateway endpoint is \"https://sandbox.payments.internal\"");
-            assertThat(steps.get(1).text()).isEqualTo("the unknown \"${unknown.key}\"");
-            assertThat(steps.get(2).text()).isEqualTo("the names \"Pays\", \"Checkout\", \"Payments\"");
-            assertThat(steps.get(3).dataTable().rows().get(1)).containsExactly("https://staging");
-        }
-
-        @Test
-        void fromTheProjectsConfiguration() {
-            Map<String, Object> entries = Map.of(
-                    "gateway.url", "https://configured",
-                    "checkout.currency", "EUR");
-            ExpressionContext configContext = new ExpressionContext() {
-                @Override
-                public Optional<Object> variable(String name) {
-                    return Optional.ofNullable(entries.get(name));
-                }
-
-                @Override
-                public Optional<Object> bean(String name) {
-                    return Optional.empty();
-                }
-
-                @Override
-                public boolean restricted() {
-                    return false;
-                }
-            };
-            Feature feature = gherkin.interpolator().resolve(gherkin.parse("""
-                    Feature: Checkout
-                      Scenario: Pays
-                        Given the payment gateway endpoint is "${gateway.url:https://sandbox.payments.internal}"
-                        And the currency "${checkout.currency:USD}"
-                    """, null).get(0), configContext);
-            assertThat(feature.scenarios().get(0).steps()).extracting(StepNode::text).containsExactly(
-                    "the payment gateway endpoint is \"https://configured\"", "the currency \"EUR\"");
-        }
-
-        @Test
-        void nestedPlaceholdersAndQuotesHidingDelimiters() {
-            ExpressionContext vars = context(Map.of("env", "staging", "service.staging.endpoint", "https://staging"));
-            assertThat(gherkin.interpolator().resolve("${service.${env}.endpoint}", vars)).isEqualTo("https://staging");
-            assertThat(gherkin.interpolator().resolve("#{'}'}", vars)).isEqualTo("}");
-
-            Gherkin mustache = DefaultGherkin.builder()
-                    .expressions(ExtendedGherkinDocTest::testEngine)
-                    .valueSyntax(ValueSyntax.builder().placeholder("{{", "}}").placeholderDefault("|")
-                            .expression("<%=", "%>").build())
-                    .build();
-            assertThat(mustache.interpolator().resolve("{{service.{{env}}.endpoint}}", vars)).isEqualTo("https://staging");
-            assertThat(mustache.interpolator().resolve("<%= '%>' %>", vars)).isEqualTo("%>");
-        }
-
-        @Test
-        void resolutionOrder() {
-            Feature feature = gherkin.interpolator().resolve(gherkin.expand(gherkin.parse("""
-                    Feature: Checkout
-                      Scenario Outline: In <env>
-                        Given the url "${<env>.url}" is #{'${<env>.url}' == 'https://staging'}
-
-                        Examples:
-                          | env     |
-                          | staging |
-                    """, null).get(0)), valuesContext);
-            assertThat(feature.scenarios().get(0).steps().get(0).text())
-                    .isEqualTo("the url \"https://staging\" is true");
-        }
-
-        @Test
-        void expressionsAndTheirVariables() {
-            Feature feature = gherkin.interpolator().resolve(gherkin.parse("""
-                    Feature: Checkout
-                      Rule: Payments
-                        Scenario: Pays
-                          Given a cart for customer "#{#scenario.name}" with total #{#cartTotal}
-                          And "#{#feature.name}", "#{#rule.name}", "#{#status}", #{#isCI && #status == 'PASSED'}
-                    """, null).get(0), valuesContext);
-            List<StepNode> steps = feature.rules().get(0).scenarios().get(0).steps();
-
-            assertThat(steps.get(0).text()).isEqualTo("a cart for customer \"Pays\" with total 149.99");
-            assertThat(steps.get(1).text()).isEqualTo("\"Checkout\", \"Payments\", \"PASSED\", true");
-        }
-
-        @Test
-        void inScenarioNames() {
-            Feature feature = gherkin.interpolator().resolve(gherkin.expand(gherkin.parse("""
-                    Feature: Checkout
-                      Rule: Payments
-                        Scenario: Pays on ${staging.url} in #{#feature.name}/#{#rule.name}
-                          Given the name "#{#scenario.name}"
-                        Scenario Outline: Pays in <env> with ${missing:defaults} #{#status}
-                          Given the name "${scenario.name}"
-
-                          Examples: In #{#status}
-                            | env     |
-                            | staging |
-                    """, null).get(0)), valuesContext);
-            Rule rule = feature.rules().get(0);
-            Scenario plain = rule.scenarios().get(0);
-            Scenario fromOutline = rule.scenarios().get(1);
-
-            assertThat(plain.name()).isEqualTo("Pays on https://staging in Checkout/Payments");
-            assertThat(plain.steps().get(0).text()).isEqualTo("the name \"Pays on https://staging in Checkout/Payments\"");
-            assertThat(fromOutline.name()).isEqualTo("Pays in staging with defaults PASSED");
-            assertThat(fromOutline.steps().get(0).text()).isEqualTo("the name \"Pays in staging with defaults PASSED\"");
-        }
-
-        @Test
-        void inEveryNameWithTheElementsAroundIt() {
-            Feature feature = gherkin.interpolator().resolve(gherkin.parse("""
-                    Feature: Checkout #{#status} [#{#feature.name}]
-                      Background: Cart for #{#feature.name}
-                        Given a cart
-                      Rule: Payments in #{#feature.name} [#{#rule.name}]
-                        Scenario Outline: Pays in #{#rule.name}
-                          Given <env>
-
-                          Examples: In #{#scenario.name}
-                            | env     |
-                            | staging |
-                    """, null).get(0), valuesContext);
-            Rule rule = feature.rules().get(0);
-            Scenario outline = rule.scenarios().get(0);
-
-            assertThat(feature.name()).isEqualTo("Checkout PASSED []");
-            assertThat(feature.background().name()).isEqualTo("Cart for Checkout PASSED []");
-            assertThat(rule.name()).isEqualTo("Payments in Checkout PASSED [] []");
-            assertThat(outline.name()).isEqualTo("Pays in Payments in Checkout PASSED [] []");
-            assertThat(outline.examples().get(0).name()).isEqualTo("In Pays in Payments in Checkout PASSED [] []");
-        }
-
-        @Test
-        void inBackgroundsForTheScenarioRunningThem() {
-            Feature feature = gherkin.expand(gherkin.parse("""
-                    Feature: Checkout
-                      Background:
-                        Given a cart named "#{#scenario.name}" for ${scenario.name}
-                      Scenario: Refunds
-                        Then nothing
-                      Rule: Payments
-                        Background:
-                          Given the rule #{#rule.name} for #{#scenario.name}
-                        Scenario Outline: Pays in <env>
-                          Then the cart "Pays in <env>" is paid
-
-                          Examples:
-                            | env     |
-                            | staging |
-                    """, null).get(0));
-
-            assertThat(gherkin.interpolator().steps(feature, feature.rules().get(0).scenarios().get(0), valuesContext))
-                    .extracting(StepNode::text)
-                    .containsExactly("a cart named \"Pays in staging\" for Pays in staging",
-                            "the rule Payments for Pays in staging", "the cart \"Pays in staging\" is paid");
-            assertThat(gherkin.interpolator().steps(feature, feature.scenarios().get(0), valuesContext))
-                    .extracting(StepNode::text)
-                    .containsExactly("a cart named \"Refunds\" for Refunds", "nothing");
-            Assertions.assertThatIllegalArgumentException()
-                    .isThrownBy(() -> gherkin.interpolator().steps(
-                            feature, Scenario.builder().name("Other").build(), valuesContext));
-        }
-
-        @Test
-        void inTagAttributes() {
-            ExpressionContext ctx = context(Map.of("timeoutMs", 30000, "env", Map.of("target", "prod")));
-            Feature feature = gherkin.interpolator().resolve(gherkin.parse("""
-                    # extended: true
-                    Feature: Checkout
-                      @Environment("${env.target:staging}") @Region("${region:eu}") @Timeout("#{#timeoutMs}")
-                      @Note("waits #{#timeoutMs} ms") @Owner(team = "#{#feature.name}")
-                      Scenario: Pays by card
-                        Given a cart
-                    """, null).get(0), ctx);
-
-            assertThat(feature.scenarios().get(0).tags()).containsExactly(Tag.of("Environment", "prod"),
-                    Tag.of("Region", "eu"), Tag.of("Timeout", 30000), Tag.of("Note", "waits 30000 ms"),
-                    Tag.of("Owner", Map.of("team", "Checkout")));
-        }
-
-        @Test
-        void otherDelimiters() {
-            Gherkin mustache = DefaultGherkin.builder()
-                    .expressions(ExtendedGherkinDocTest::testEngine)
-                    .valueSyntax(ValueSyntax.builder().placeholder("{{", "}}").placeholderDefault("|")
-                            .expression("<%=", "%>").build())
-                    .build();
-            Feature feature = mustache.interpolator().resolve(mustache.parse("""
-                    Feature: Checkout
-                      Scenario: Pays
-                        Given the payment gateway endpoint is "{{gateway.url|https://sandbox.payments.internal}}"
-                        And a cart for customer "<%= #scenario.name %>"
-                        And "${kept}" and "#{'kept'}"
-                    """, null).get(0), valuesContext);
-            List<StepNode> steps = feature.scenarios().get(0).steps();
-
-            assertThat(steps).extracting(StepNode::text).containsExactly(
-                    "the payment gateway endpoint is \"https://sandbox.payments.internal\"",
-                    "a cart for customer \"Pays\"",
-                    "\"${kept}\" and \"#{'kept'}\"");
-            Gherkin placeholdersOnly = DefaultGherkin.builder()
-                    .valueSyntax(ValueSyntax.builder().noExpressions().build()).build();
-            assertThat(placeholdersOnly.interpolator().resolve("${missing:x} #{1}", valuesContext)).isEqualTo("x #{1}");
-        }
-
-        @Test
-        void richerExpressionLanguages() {
-            ExpressionEngine richer = new ExpressionEngine() {
-                @Override
-                public <T> Optional<T> evaluate(String expression, ExpressionContext ctx, Class<T> clazz) {
-                    if (expression.startsWith("#isCI ?")) {
-                        Object value = Boolean.TRUE.equals(ctx.variable("isCI").orElse(null)) ? 60 : 15;
-                        return Optional.of(clazz.cast(value));
-                    }
-                    return testEngine(expression, ctx, clazz);
-                }
-            };
-            Gherkin withRicher = DefaultGherkin.builder().expressions(richer).build();
-            ExpressionContext ci = context(Map.of("isCI", true));
-
-            assertThat(withRicher.interpolator().value("#{#isCI ? 60 : 15}", ci)).isEqualTo(60);
-            assertThat(withRicher.interpolator().resolve(
-                    withRicher.parse("# extended: true\n@Timeout(\"#{#isCI ? 60 : 15}\")\nFeature: x\n", null).get(0),
-                    ci).tags()).containsExactly(Tag.of("Timeout", 60));
-        }
     }
 
     @Test
@@ -888,33 +591,20 @@ class ExtendedGherkinDocTest {
     @Test
     @DisplayName("Complete example")
     void completeExample() {
-        AtomicReference<String> keyFor = new AtomicReference<>();
-        ExpressionEngine withBeans = new ExpressionEngine() {
-            @Override
-            public <T> Optional<T> evaluate(String expression, ExpressionContext ctx, Class<T> clazz) {
-                if (expression.startsWith("@idGenerator.nextKey(")) {
-                    String scenarioName = ctx.variable("scenario").map(s -> ((Scenario) s).name()).orElseThrow();
-                    keyFor.set(scenarioName);
-                    return Optional.of(clazz.cast(ctx.bean("idGenerator").orElse("key-1")));
-                }
-                return testEngine(expression, ctx, clazz);
-            }
-        };
-        Gherkin gherkin = DefaultGherkin.builder().expressions(withBeans).build();
+        Gherkin gherkin = DefaultGherkin.standard();
         Feature feature = gherkin.parse(COMPLETE_EXAMPLE, null).get(0);
 
         assertThat(feature.description()).startsWith("As a shopper");
         assertThat(MetaTagValidator.of(SCHEMAS.stream().map(TagTypes::of).toList()).strict(true).validate(feature)).isEmpty();
 
-        Feature resolved = gherkin.interpolator().resolve(gherkin.expand(feature), context(Map.of()));
+        Feature resolved = gherkin.expand(feature);
         assertThat(resolved.background().steps().get(0).text())
                 .isEqualTo("the payment gateway endpoint is \"https://sandbox.payments.internal\"");
         Scenario scenario = resolved.scenarios().get(0);
         assertThat(scenario.steps().get(0).text())
-                .isEqualTo("a cart for customer \"Recover from a single gateway timeout\" with total 149.99");
+                .isEqualTo("a cart for customer \"Ada Lovelace\" with total 149.99");
         assertThat(scenario.steps().get(2).docString().content())
-                .contains("\"currency\": \"USD\"").contains("\"idempotencyKey\": \"key-1\"");
-        assertThat(keyFor.get()).isEqualTo("Recover from a single gateway timeout");
+                .contains("\"currency\": \"USD\"").contains("\"idempotencyKey\": \"PAY-402-1\"");
         assertThat(TagBinder.find(ModelQueryTarget.of(resolved, scenario), Issues.class)).get()
                 .extracting(issues -> issues.value().length).isEqualTo(2);
         assertThat(gherkin.parse(gherkin.write(List.of(feature)), null).get(0).scenarios().get(0).tags())
@@ -936,7 +626,7 @@ class ExtendedGherkinDocTest {
               So that my order completes reliably
 
               Background:
-                Given the payment gateway endpoint is "${gateway.url:https://sandbox.payments.internal}"
+                Given the payment gateway endpoint is "https://sandbox.payments.internal"
                 And the gateway health check is active
 
               @Smoke
@@ -946,16 +636,16 @@ class ExtendedGherkinDocTest {
               @Timeout(30000)
               @Environments(["staging", "prod"])
               Scenario: Recover from a single gateway timeout
-                Given a cart for customer "#{#scenario.name}" with total 149.99
+                Given a cart for customer "Ada Lovelace" with total 149.99
                 And the following payment items:
                   | sku       | quantity | unitPrice |
                   | SUB-PRO-1 | 1        | 149.99    |
                 When the customer submits payment with payload:
                   \"\"\"json
                   {
-                    "currency": "${checkout.currency:USD}",
+                    "currency": "USD",
                     "amount": 149.99,
-                    "idempotencyKey": "#{@idGenerator.nextKey(#scenario.name)}"
+                    "idempotencyKey": "PAY-402-1"
                   }
                   \"\"\"
                 Then the payment status should be "AUTHORIZED"

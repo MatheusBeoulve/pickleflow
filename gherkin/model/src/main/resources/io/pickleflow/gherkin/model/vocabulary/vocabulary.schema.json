@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:pickleflow:schema:vocabulary:1",
   "title": "PickleFlow vocabulary, format 1",
-  "description": "What a project's specifications may use: dialects, tag types, step types, parameter types, DocString types, value syntax and variables. Any producer, in any language, may write it; readers ignore fields they do not know, so a field added later is optional and keeps format 1.",
+  "description": "What a project's specifications may use: dialects, tag types, step types, parameter types, and DocString types. Any producer, in any language, may write it; readers ignore fields they do not know, so a field added later is optional and keeps format 1.",
   "type": "object",
   "required": ["format"],
   "additionalProperties": false,
@@ -32,19 +32,6 @@
       "description": "The code turning a step's DocString, DataTable or, by default, anything else into what its definition takes: the definitions it serves, and where it is declared.",
       "type": "array",
       "items": { "$ref": "#/$defs/converter" }
-    },
-    "valueSyntax": { "$ref": "#/$defs/valueSyntax" },
-    "variables": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["name"],
-        "additionalProperties": false,
-        "properties": {
-          "name": { "$ref": "#/$defs/nonBlank" },
-          "description": { "$ref": "#/$defs/text" }
-        }
-      }
     }
   },
   "$defs": {
@@ -224,30 +211,6 @@
           "items": { "$ref": "#/$defs/nonBlank" }
         },
         "source": { "$ref": "#/$defs/source" }
-      }
-    },
-    "delimiters": {
-      "description": "null turns the kind of value off.",
-      "oneOf": [
-        { "type": "null" },
-        {
-          "type": "object",
-          "required": ["open", "close"],
-          "additionalProperties": false,
-          "properties": {
-            "open": { "type": "string", "minLength": 1 },
-            "close": { "type": "string", "minLength": 1 }
-          }
-        }
-      ]
-    },
-    "valueSyntax": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "placeholder": { "$ref": "#/$defs/delimiters" },
-        "placeholderDefault": { "$ref": "#/$defs/text" },
-        "expression": { "$ref": "#/$defs/delimiters" }
       }
     }
   }

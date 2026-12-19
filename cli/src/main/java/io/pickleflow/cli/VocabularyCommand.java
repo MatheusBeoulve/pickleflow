@@ -99,7 +99,6 @@ public final class VocabularyCommand implements Callable<Integer> {
                 out.println("Step types: " + vocabulary.stepTypes().size());
                 out.println("Parameter types: " + vocabulary.parameterTypes().size());
                 out.println("DocString types: " + vocabulary.docStringTypes().size());
-                out.println("Variables: " + vocabulary.variables().size());
                 out.println("Problems: " + snapshot.problems().size());
             }
             return CommandLine.ExitCode.OK;

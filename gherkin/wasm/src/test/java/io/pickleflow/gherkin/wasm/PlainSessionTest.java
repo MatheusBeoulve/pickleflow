@@ -55,7 +55,7 @@ class PlainSessionTest {
 
         Map<String, Object> analysis = session.analyze(source);
 
-        assertThat(analysis).containsOnlyKeys("diagnostics", "highlights", "outline", "docStrings", "values",
+        assertThat(analysis).containsOnlyKeys("diagnostics", "highlights", "outline", "docStrings",
                 "parameters");
         List<Map<String, Object>> diagnostics = maps(analysis.get("diagnostics"));
         assertThat(diagnostics).extracting(d -> d.get("code"))
@@ -143,24 +143,13 @@ class PlainSessionTest {
                 """;
 
         assertThat(maps(session.parseFeatures(source))).extracting(f -> f.get("name")).containsExactly("Orders");
-        Map<String, Object> expanded = maps(session.expand(source, null)).get(0);
+        Map<String, Object> expanded = maps(session.expand(source)).get(0);
         assertThat(maps(expanded.get("scenarios"))).extracting(s -> s.get("name"))
                 .containsExactly("Pay with card", "Pay with cash", "Refund");
         assertThat(maps(session.query(source, "@smoke"))).extracting(s -> s.get("name"))
                 .containsExactly("Pay with <method>");
         assertThat(maps(session.matchingScenarios(source, "not @smoke"))).extracting(s -> s.get("name"))
                 .containsExactly("Refund");
-    }
-
-    @Test
-    void expandsWithVariables() {
-        String source = "# extended: true\nFeature: Shop on ${env}\n  Scenario: S\n    Given I visit ${env}\n";
-
-        Map<String, Object> feature = maps(session.expand(source, Map.of("env", "staging"))).get(0);
-
-        assertThat(feature.get("name")).isEqualTo("Shop on staging");
-        Map<String, Object> step = maps(maps(feature.get("scenarios")).get(0).get("steps")).get(0);
-        assertThat(step.get("text")).isEqualTo("I visit staging");
     }
 
     @Test
@@ -267,7 +256,7 @@ class PlainSessionTest {
         assertThat(session.proseRanges(source)).isNotEmpty();
         assertThat(session.document(source).text()).isEqualTo(source);
         assertPlain(List.of(outline, session.docStrings(source), session.highlights(source),
-                session.inlayHints(source), session.quickFixes(source), session.values(source)));
+                session.inlayHints(source), session.quickFixes(source)));
     }
 
     @SuppressWarnings("unchecked")

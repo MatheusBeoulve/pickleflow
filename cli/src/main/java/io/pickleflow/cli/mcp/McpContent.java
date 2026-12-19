@@ -42,10 +42,8 @@ final class McpContent {
             - Nested objects: `@Audit(by = { id = "U100", role = ADMIN })`
             - Never write `null` in feature tags; omit optional attributes to keep defaults.
 
-            ## 3. Placeholders, Expressions & Outline Parameters
-            1. Scenario Outline `<column>` placeholders expand per `Examples` row.
-            2. Config placeholders: `${key}` or `${key:default}` (syntax configurable in vocabulary `valueSyntax`).
-            3. Runtime expressions: `#{...}` (e.g. `#{#scenario.name}`).
+            ## 3. Outline Parameters
+            Scenario Outline `<column>` placeholders expand per `Examples` row. Every other value is literal text.
 
             ## 4. DataTables & DocStrings
             - Steps expecting `DATA_TABLE` may declare expected column headers in `table.names` (`table.transposed`).
@@ -83,7 +81,7 @@ final class McpContent {
                 new McpServerFeatures.SyncResourceSpecification(
                         McpSchema.Resource.builder(GUIDE_URI, "Extended Gherkin Guide")
                                 .description("Compact reference of PickleFlow Extended Gherkin, @Meta tags, "
-                                        + "placeholders/expressions, and Query Language")
+                                        + "outline parameters, and Query Language")
                                 .mimeType("text/markdown")
                                 .build(),
                         (exchange, request) -> textResource(request.uri(), "text/markdown", EXTENDED_GHERKIN_GUIDE))
@@ -121,7 +119,7 @@ final class McpContent {
 
                             Follow this workflow:
                             1. Read `pickleflow://guide/extended-gherkin` if unsure about `# extended: true`, \
-                            `@Meta` tag syntax, or `${...}` / `#{...}` values.
+                            or `@Meta` tag syntax.
                             2. Call `pickleflow_search_steps` and `pickleflow_list_tags` (and \
                             `pickleflow_list_parameter_types` if needed) so you reuse existing steps, table headers, \
                             and `@Meta` tag schemas instead of inventing new ones.

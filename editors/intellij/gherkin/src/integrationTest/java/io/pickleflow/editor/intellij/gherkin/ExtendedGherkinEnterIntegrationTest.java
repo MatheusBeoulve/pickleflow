@@ -82,7 +82,7 @@ public class ExtendedGherkinEnterIntegrationTest extends BasePlatformTestCase {
                 Feature: Store Checkout Lifecycle
 
                   Background:
-                    Given a configured tenant ${tenant:acme}
+                    Given a configured tenant acme
 
                   Rule: Parallel Isolation and Concurrency Rules
 

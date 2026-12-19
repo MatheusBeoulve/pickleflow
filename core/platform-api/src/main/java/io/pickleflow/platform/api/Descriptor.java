@@ -14,9 +14,7 @@ import java.util.Objects;
  * @param id       unique within the tree and stable across builds, non-blank, such as
  *                 {@code features/checkout.feature:406}: the feature file's path from its source root, then the line
  * @param kind     which element of the feature file the node stands for
- * @param name     the element's name as written, before placeholders and expressions of the project's
- *                 {@link io.pickleflow.gherkin.model.ValueSyntax ValueSyntax} ({@code ${...}} and {@code #{...}} by
- *                 default) are resolved
+ * @param name     the element's name as written
  * @param scope    the name of the {@link io.pickleflow.injection.api.Lifetime} scope the node opens, or {@code null}
  *                 when it opens none
  * @param uri      the feature file the node was read from, or {@code null} for nodes no file declares, such as the run

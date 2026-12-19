@@ -12,8 +12,8 @@ import javax.swing.Icon;
 import java.util.Optional;
 
 /**
- * What a feature file documents at an offset: a step, a value, a tag, a tag attribute, a variable, an Examples column, or
- * a header (Feature, Rule, Background, Scenario, Examples). Each renders itself in the one layout of
+ * What a feature file documents at an offset: a step, a value, a tag, a tag attribute, an Examples column, or a
+ * header (Feature, Rule, Background, Scenario, Examples). Each renders itself in the one layout of
  * {@link FeatureDocBuilder}, and names itself for the popup and for one-line hints.
  */
 interface FeatureDocSubject {
@@ -53,7 +53,7 @@ interface FeatureDocSubject {
                     yield column != null ? column : ValueDoc.at(context, offset);
                 }
                 case TAG -> TagDoc.at(context, hover.get());
-                case ATTRIBUTE, VARIABLE -> new SymbolDoc(hover.get());
+                case ATTRIBUTE -> new SymbolDoc(hover.get());
             };
             if (subject != null) {
                 return Optional.of(subject);

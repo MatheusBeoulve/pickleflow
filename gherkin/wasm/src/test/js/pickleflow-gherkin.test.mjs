@@ -85,15 +85,7 @@ function makeVocabulary() {
         attributes: []
       }
     ],
-    docStringTypes: ["json"],
-    valueSyntax: {
-      placeholder: { open: "${", close: "}" },
-      placeholderDefault: ":",
-      expression: { open: "#{", close: "}" }
-    },
-    variables: [
-      { name: "env", description: "Execution environment" }
-    ]
+    docStringTypes: ["json"]
   };
 }
 
@@ -143,19 +135,19 @@ test("supports multiple independent sessions concurrently on separate files", ()
   assert.equal(frenchSession.parse(frSource)[0].language, "fr");
 });
 
-test("analyze performs single-pass diagnostics, meta-tag checks, highlights, outline, docStrings, values, parameters", () => {
+test("analyze performs single-pass diagnostics, meta-tag checks, highlights, outline, docStrings, parameters", () => {
   const session = runtime.create(makeVocabulary());
   const source = [
     "# extended: true",
     "@Legacy",
-    "Feature: Checkout ${env:local}",
+    "Feature: Checkout",
     "",
     "  @Retry(maxAttempts = \"bad\")",
     "  @Severity(level = HIGH, extra = 1)",
     "  Scenario Outline: Pay <method> # comment",
     "    Given a cart with <unknown>",
     "      ```json",
-    "      {\"mode\": \"${env:local}\"}",
+    "      {\"mode\": \"local\"}",
     "      ```",
     "",
     "    Examples: Cards",
@@ -252,17 +244,14 @@ test("analyze performs single-pass diagnostics, meta-tag checks, highlights, out
   for (let i = 1; i < analysis.highlights.length; i++) {
     assert.ok(analysis.highlights[i].offset >= analysis.highlights[i - 1].end);
   }
-  assert.ok(analysis.highlights.some(h => h.kind === "PLACEHOLDER"));
   assert.ok(analysis.highlights.some(h => h.kind === "OUTLINE_PARAMETER"));
 
-  // Outline, DocStrings, ValueSpans, OutlineParameters
-  assert.equal(analysis.outline.symbols[0].name, "Checkout ${env:local}");
+  // Outline, DocStrings, OutlineParameters
+  assert.equal(analysis.outline.symbols[0].name, "Checkout");
   assert.ok(analysis.outline.folds.length >= 2);
   assert.ok(analysis.outline.runTargets.length >= 2);
   assert.equal(analysis.docStrings.length, 1);
   assert.equal(analysis.docStrings[0].contentType, "json");
-  assert.equal(analysis.values.length, 2);
-  assert.equal(analysis.values[0].key, "env");
   assert.equal(analysis.parameters.length, 2);
 });
 
@@ -321,7 +310,7 @@ test("exposes indent, tagContext, outlineContext, tagType, and broken formatting
   assert.equal(session.format(messyCrlf, { preserveLineSeparator: false }), "Feature: Styled\n\n  Scenario: S\n    Given a\n");
 });
 
-test("parses model, expands outlines with variables, and filters scenarios by query", () => {
+test("parses model, expands outlines, and filters scenarios by query", () => {
   const session = runtime.create(makeVocabulary());
   const source = [
     "# extended: true",
@@ -330,7 +319,7 @@ test("parses model, expands outlines with variables, and filters scenarios by qu
     "    Given account ready",
     "",
     "  @smoke",
-    "  Scenario Outline: Pay <kind> in ${env}",
+    "  Scenario Outline: Pay <kind> in prod",
     "    When paying <kind>",
     "",
     "    Examples:",
@@ -347,14 +336,14 @@ test("parses model, expands outlines with variables, and filters scenarios by qu
   assert.equal(features[0].id, "billing");
   assert.equal(features[0].background.steps.length, 1);
 
-  const expanded = session.expand(source, { env: "prod" });
+  const expanded = session.expand(source);
   assert.equal(expanded[0].scenarios.length, 2);
   assert.equal(expanded[0].scenarios[0].name, "Pay card in prod");
   assert.equal(expanded[0].scenarios[0].exampleRow.values.kind, "card");
 
   const matched = session.query(source, "@smoke and not @wip");
   assert.equal(matched.length, 1);
-  assert.equal(matched[0].name, "Pay <kind> in ${env}");
+  assert.equal(matched[0].name, "Pay <kind> in prod");
 
   assert.throws(() => session.parse("Scenario: No feature keyword\n  Given bad\n"));
   assert.throws(() => session.query(source, "(@unclosed"));
@@ -479,7 +468,7 @@ test("applies raw TextEdits and fluent GherkinDocument edits returning minimal T
   assert.throws(() => session.document(messyCrlf).editScenarios("(@unclosed", s => s));
 });
 
-test("computes shared completions and hovers across tags, outlines, variables, directives, and dialects", () => {
+test("computes shared completions and hovers across tags, outlines, directives, and dialects", () => {
   const session = runtime.create(makeVocabulary());
 
   const tagDraft = "# extended: true\nFeature: F\n  @Reten|\n  Scenario: S\n";
@@ -524,11 +513,11 @@ test("computes shared completions and hovers across tags, outlines, variables, d
   const richDoc = [
     "# extended: true",
     "@Legacy",
-    "Feature: Checkout ${en}",
+    "Feature: Checkout",
     "",
     "  @Retry(maxAttempts = 3)",
     "  Scenario Outline: Pay <method>",
-    "    Given endpoint \"${env:local}\" and \"#{#sc}\"",
+    "    Given endpoint \"local\"",
     "      ```js",
     "      ```",
     "",
@@ -537,14 +526,6 @@ test("computes shared completions and hovers across tags, outlines, variables, d
     "      | card   |",
     "      | cash   |"
   ].join("\n") + "\n";
-
-  const varItems = session.complete(richDoc, richDoc.indexOf("${en") + 4);
-  assert.equal(varItems[0].kind, "VARIABLE");
-  assert.equal(varItems[0].insertText, "${env}");
-
-  const exprItems = session.complete(richDoc, richDoc.indexOf("#{#sc") + 5);
-  assert.ok(exprItems.some(i => i.label === "#scenario"));
-  assert.ok(exprItems.some(i => i.label === "#scenario.name"));
 
   const docTypeItems = session.complete(richDoc, richDoc.indexOf("```js") + 5);
   assert.deepEqual(docTypeItems.map(i => i.label), ["json"]);
@@ -570,10 +551,6 @@ test("computes shared completions and hovers across tags, outlines, variables, d
   const paramHover = session.hover(richDoc, richDoc.indexOf("<method>") + 2);
   assert.equal(paramHover.kind, "PARAMETER");
   assert.equal(paramHover.description, "Values from Examples: card, cash");
-
-  const envHover = session.hover(richDoc, richDoc.indexOf("${env:local}") + 2);
-  assert.equal(envHover.kind, "VARIABLE");
-  assert.equal(envHover.description, "Execution environment");
 
   assert.equal(session.hover(richDoc, richDoc.indexOf("Checkout")), null);
 });
@@ -814,7 +791,7 @@ test("exposes inlayHints, proseRanges, outlineReferences/rename, tables, snippet
   const feature = [
     "# extended: true",
     "@Owner(team = \"core\")",
-    "Feature: Bag ${env}",
+    "Feature: Bag",
     "  @Retry(maxAttempts = 2)",
     "  Scenario Outline: Put <sku>",
     "    Given I add 4 items",
@@ -833,7 +810,7 @@ test("exposes inlayHints, proseRanges, outlineReferences/rename, tables, snippet
 
   const prose = session.proseRanges(feature).map(r => feature.slice(r.offset, r.end));
   assert.ok(prose.includes("Bag"));
-  assert.ok(!prose.some(s => s.includes("${env}") || s.includes("<sku>")));
+  assert.ok(!prose.some(s => s.includes("<sku>")));
 
   const refs = session.outlineReferences(feature, feature.indexOf("<sku>") + 1);
   assert.equal(refs.name, "sku");

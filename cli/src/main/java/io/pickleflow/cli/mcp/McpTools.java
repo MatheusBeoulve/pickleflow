@@ -9,7 +9,6 @@ import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.SourceLocation;
-import io.pickleflow.gherkin.model.ValueSpan;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.query.Queries;
@@ -489,7 +488,7 @@ final class McpTools {
         result.put("keyword", explanation.keyword());
         result.put("outline", explanation.outline());
         result.put("line", tree.line(explanation.offset()));
-        result.put("tags", explanation.tags().stream().map(tag -> tag(tree, tag, language)).toList());
+        result.put("tags", explanation.tags().stream().map(tag -> tag(tree, tag)).toList());
 
         List<Map<String, Object>> steps = new ArrayList<>();
         Set<String> used = new LinkedHashSet<>();
@@ -535,7 +534,7 @@ final class McpTools {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("name", block.name());
                 item.put("line", tree.line(block.offset()));
-                item.put("tags", block.tags().stream().map(tag -> tag(tree, tag, language)).toList());
+                item.put("tags", block.tags().stream().map(tag -> tag(tree, tag)).toList());
                 item.put("columns", block.columns());
                 item.put("rows", block.rows().stream().map(row -> {
                     Map<String, Object> entry = new LinkedHashMap<>();
@@ -682,43 +681,11 @@ final class McpTools {
         return item;
     }
 
-    private static Map<String, Object> tag(SyntaxTree tree, ScenarioExplanation.Tag tag, GherkinLanguage language) {
+    private static Map<String, Object> tag(SyntaxTree tree, ScenarioExplanation.Tag tag) {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("tag", tag.text());
         item.put("on", tag.origin().name().toLowerCase(Locale.ROOT));
         item.put("line", tree.line(tag.offset()));
-        if (!tag.runtimeValues().isEmpty()) {
-            item.put("runtimeValues", tag.runtimeValues().stream()
-                    .map(value -> runtimeValue(value, language)).toList());
-        }
-        return item;
-    }
-
-    /**
-     * An attribute value a run resolves, which no check before a run read: for a placeholder, the variable it names,
-     * its default, and whether the vocabulary knows the variable.
-     */
-    private static Map<String, Object> runtimeValue(ScenarioExplanation.RuntimeValue value, GherkinLanguage language) {
-        Map<String, Object> item = new LinkedHashMap<>();
-        item.put("attribute", value.attribute());
-        item.put("value", value.value());
-        item.put("checked", "as written: its value is known only when the run resolves it");
-        if (value.kind() == ValueSpan.Kind.EXPRESSION) {
-            item.put("expression", value.body());
-            return item;
-        }
-        String separator = language.valueSyntax().placeholderDefault();
-        int split = value.body().indexOf(separator);
-        String variable = (split < 0 ? value.body() : value.body().substring(0, split)).strip();
-        item.put("variable", variable);
-        if (split >= 0) {
-            item.put("default", value.body().substring(split + separator.length()));
-        }
-        Optional<GherkinLanguage.KnownVariable> known = language.variables().stream()
-                .filter(candidate -> candidate.name().equals(variable)).findFirst();
-        item.put("known", known.isPresent());
-        known.filter(found -> !found.description().isEmpty())
-                .ifPresent(found -> item.put("description", found.description()));
         return item;
     }
 
@@ -827,7 +794,6 @@ final class McpTools {
         counts.put("stepTypes", vocabulary.stepTypes().size());
         counts.put("parameterTypes", vocabulary.parameterTypes().size());
         counts.put("docStringTypes", vocabulary.docStringTypes().size());
-        counts.put("variables", vocabulary.variables().size());
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("counts", counts);

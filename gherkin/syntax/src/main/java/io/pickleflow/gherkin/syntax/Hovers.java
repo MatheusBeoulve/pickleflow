@@ -1,24 +1,20 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.model.ValueSpan;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
-import org.jspecify.annotations.Nullable;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
  * Shared hover documentation for Extended Gherkin: {@code @Meta} tags, tag attributes (and enum constants),
- * Scenario Outline {@code <parameter>}s and {@code Examples} columns (previewing row values), and
- * {@code ${...}}/{@code #{...}} variables.
+ * Scenario Outline {@code <parameter>}s and {@code Examples} columns (previewing row values), and matched
+ * steps.
  *
  * @since 0.1.0
  */
@@ -32,8 +28,6 @@ public final class Hovers {
         ATTRIBUTE,
         /** An outline parameter, {@code <column>}. */
         PARAMETER,
-        /** A variable inside {@code ${...}} or {@code #{...}}. */
-        VARIABLE,
         /** A step, with the definition it matches and its arguments. */
         STEP
     }
@@ -95,7 +89,7 @@ public final class Hovers {
     /**
      * Resolves hover documentation at {@code offset} in {@code tree}.
      *
-     * @param language configured language rules, tag types, value syntax and variables
+     * @param language configured language rules and tag types
      * @param tree     parsed syntax tree
      * @param offset   0-based UTF-16 offset
      * @return hover information, or empty when nothing at {@code offset} has documentation or it is outside the text
@@ -122,19 +116,13 @@ public final class Hovers {
             }
         }
 
-        // 2. Placeholders (${...}) and expressions (#{...})
-        Optional<Hover> valueHover = valueHoverAt(language, tree, offset);
-        if (valueHover.isPresent()) {
-            return valueHover;
-        }
-
-        // 3. Scenario Outline <parameter> or Examples column header
+        // 2. Scenario Outline <parameter> or Examples column header
         Optional<Hover> outlineHover = outlineHoverAt(tree, offset);
         if (outlineHover.isPresent()) {
             return outlineHover;
         }
 
-        // 4. Matched step definition
+        // 3. Matched step definition
         return stepHoverAt(language, tree, offset);
     }
 
@@ -232,114 +220,6 @@ public final class Hovers {
                     token.end()));
         }
         return Optional.empty();
-    }
-
-    private static Optional<Hover> valueHoverAt(GherkinLanguage language, SyntaxTree tree, int cursor) {
-        ValueSpan matched = null;
-        for (ValueSpan span : language.values(tree)) {
-            if (span.start() <= cursor && cursor <= span.end()) {
-                if (matched == null || (span.end() - span.start()) < (matched.end() - matched.start())) {
-                    matched = span;
-                }
-            }
-        }
-        if (matched == null) {
-            return Optional.empty();
-        }
-        ValueSyntax syntax = language.valueSyntax();
-        String source = tree.text();
-        if (matched.kind() == ValueSpan.Kind.PLACEHOLDER) {
-            String key = matched.key(syntax);
-            GherkinLanguage.KnownVariable var = findVariable(language, key);
-            if (var == null) {
-                return Optional.empty();
-            }
-            return Optional.of(new Hover(
-                    Kind.VARIABLE,
-                    source.substring(matched.start(), matched.end()),
-                    (var.builtIn() ? "Built-in variable `" : "Project variable `") + var.name() + "`",
-                    var.description(),
-                    "",
-                    matched.start(),
-                    matched.end()));
-        }
-
-        GherkinLanguage.KnownVariable var = findExpressionVariable(language, matched, syntax, cursor);
-        if (var == null) {
-            return Optional.empty();
-        }
-        return Optional.of(new Hover(
-                Kind.VARIABLE,
-                "#" + var.name(),
-                var.builtIn() ? "Built-in expression variable" : "Project expression variable",
-                var.description(),
-                "",
-                matched.start(),
-                matched.end()));
-    }
-
-    private static GherkinLanguage.@Nullable KnownVariable findVariable(GherkinLanguage language, String name) {
-        for (GherkinLanguage.KnownVariable var : language.variables()) {
-            if (var.name().equals(name)) {
-                return var;
-            }
-        }
-        String lower = name.toLowerCase(Locale.ROOT);
-        for (GherkinLanguage.KnownVariable var : language.variables()) {
-            if (var.name().toLowerCase(Locale.ROOT).equals(lower)) {
-                return var;
-            }
-        }
-        int dot = name.indexOf('.');
-        if (dot > 0) {
-            String root = name.substring(0, dot);
-            for (GherkinLanguage.KnownVariable var : language.variables()) {
-                if (var.name().equals(root)) {
-                    return var;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static GherkinLanguage.@Nullable KnownVariable findExpressionVariable(
-            GherkinLanguage language, ValueSpan span, ValueSyntax syntax, int cursor) {
-        ValueSyntax.Delimiters exprDelims = syntax.expression();
-        int openLen = exprDelims != null ? exprDelims.open().length() : 0;
-        String body = span.body();
-        GherkinLanguage.KnownVariable firstFound = null;
-        int i = 0;
-        while (i < body.length()) {
-            if (body.charAt(i) == '#') {
-                int start = i + 1;
-                int end = start;
-                while (end < body.length() && isExprVarChar(body.charAt(end))) {
-                    end++;
-                }
-                if (end > start) {
-                    String name = body.substring(start, end);
-                    GherkinLanguage.KnownVariable found = findVariable(language, name);
-                    if (found != null) {
-                        int docStart = span.start() + openLen + i;
-                        int docEnd = span.start() + openLen + end;
-                        if (docStart <= cursor && cursor <= docEnd) {
-                            return found;
-                        }
-                        if (firstFound == null) {
-                            firstFound = found;
-                        }
-                    }
-                }
-                i = end;
-            } else {
-                i++;
-            }
-        }
-        return firstFound;
-    }
-
-    private static boolean isExprVarChar(char c) {
-        return Character.isLetterOrDigit(c) || c == '_' || c == '.' || c == '-';
     }
 
     private static Optional<Hover> outlineHoverAt(SyntaxTree tree, int cursor) {

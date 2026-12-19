@@ -1,13 +1,10 @@
 package io.pickleflow.runner.core;
 
 import io.pickleflow.config.api.Configuration;
-import io.pickleflow.expression.api.ExpressionContext;
-import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.Tag;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
 import io.pickleflow.platform.api.AroundDefinition;
@@ -22,7 +19,6 @@ import io.pickleflow.platform.api.Leaf;
 import io.pickleflow.platform.api.ObserverDefinition;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.ParameterTypeDefinition;
-import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.StepDefinition;
@@ -53,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PickleFlowRuntimeTest {
 
     @Test
-    void assemblesLauncherWithConfigurationQueryFilterAndExpressionContext() {
+    void assemblesLauncherWithConfigurationAndQueryFilter() {
         List<String> executed = new CopyOnWriteArrayList<>();
         Leaf smoke = scenario("f.feature:4", "Smoke checkout", List.of(new Tag("smoke", Map.of(), 3, 1)), executed);
         Leaf slow = scenario("f.feature:10", "Slow billing", List.of(new Tag("slow", Map.of(), 9, 1)), executed);
@@ -79,24 +75,16 @@ class PickleFlowRuntimeTest {
                 return List.of();
             }
         };
-        ExpressionEngine echoEngine = new ExpressionEngine() {
-            @Override
-            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
-                return Optional.of(clazz.cast("eval:" + expression));
-            }
-        };
-
         Launcher launcher = PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
                 .discover(false)
                 .configuration(config)
                 .objects(new MapContainer())
-                .expressionEngine(echoEngine)
                 .features(List.of(feature))
                 .build();
 
         Result result = launcher.run();
         assertThat(result.status()).isEqualTo(Status.PASSED);
-        assertThat(executed).containsExactly("Smoke checkout:staging:eval:1+1");
+        assertThat(executed).containsExactly("Smoke checkout:staging");
     }
 
     @Test
@@ -131,25 +119,17 @@ class PickleFlowRuntimeTest {
             }
         };
 
-        ExpressionEngine echoEngine = new ExpressionEngine() {
-            @Override
-            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
-                return Optional.of(clazz.cast("eval:" + expression));
-            }
-        };
-
         Launcher launcher = PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
                 .discover(false)
                 .configuration(config)
                 .objects(new MapContainer())
-                .expressionEngine(echoEngine)
                 .select(node -> "f1.feature:1".equals(node.descriptor().id()))
                 .features(List.of(feature1, feature2))
                 .build();
 
         Result result = launcher.run();
         assertThat(result.status()).isEqualTo(Status.PASSED);
-        assertThat(executed).containsExactly("Smoke checkout:staging:eval:1+1");
+        assertThat(executed).containsExactly("Smoke checkout:staging");
     }
 
     @Test
@@ -208,43 +188,7 @@ class PickleFlowRuntimeTest {
     }
 
     @Test
-    void restrictedContextStillReadsConfigurationAndSupportsTypedOverridesAndEngineSelection() {
-        List<String> captured = new CopyOnWriteArrayList<>();
-        Leaf step = new Leaf(
-                new Descriptor("s1", Descriptor.Kind.SCENARIO, "Restricted", "scenario",
-                        null, Location.UNKNOWN, List.of()),
-                List.of(), List.of(), List.of(),
-                lifetime -> captured.add(lifetime.getInstance(Resolver.class).text("#{check}")));
-        Container feature = new Container(
-                new Descriptor("f1", Descriptor.Kind.FEATURE, "Feature", "feature",
-                        null, Location.UNKNOWN, List.of()),
-                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(step));
-
-        ExpressionEngine inspector = new ExpressionEngine() {
-            @Override
-            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
-                String summary = context.restricted() + "|"
-                        + context.variable("secret.token").isPresent() + "|"
-                        + context.variable("scenario").map(v -> String.valueOf(((Map<?, ?>) v).get("name")))
-                                .orElse("missing");
-                return Optional.of(clazz.cast(summary));
-            }
-        };
-
-        Result restrictedResult = PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
-                .discover(false)
-                .overrides(Map.of(
-                        PickleFlowRuntime.RESTRICTED_KEY, "true",
-                        "secret.token", "top-secret"))
-                .objects(new MapContainer())
-                .expressionEngine(inspector)
-                .features(List.of(feature))
-                .build()
-                .run();
-
-        assertThat(restrictedResult.status()).isEqualTo(Status.PASSED);
-        assertThat(captured).containsExactly("true|true|Restricted");
-
+    void readsTypedOverridesFromTheConfiguration() {
         List<String> typedSummaries = new CopyOnWriteArrayList<>();
         Leaf typedStep = new Leaf(
                 new Descriptor("s2", Descriptor.Kind.SCENARIO, "Typed", "scenario",
@@ -272,53 +216,10 @@ class PickleFlowRuntimeTest {
                 .run();
         assertThat(longResult.status()).isEqualTo(Status.PASSED);
         assertThat(typedSummaries).containsExactly("9876543210|0.25|PT5S");
-
-        assertThatThrownBy(() -> PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
-                .discover(false)
-                .overrides(Map.of(PickleFlowRuntime.EXPRESSION_ENGINE_KEY, "missing-engine"))
-                .objects(new MapContainer())
-                .build())
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("missing-engine");
     }
 
     @Test
-    void supportsCustomValueSyntaxAndClosesDiscoveredAutoCloseableConfigurationOnBuildFailure(
-            @TempDir Path tempDir) throws Exception {
-        List<String> resolved = new CopyOnWriteArrayList<>();
-        ValueSyntax customSyntax = new ValueSyntax(
-                new ValueSyntax.Delimiters("<<", ">>"), "|",
-                new ValueSyntax.Delimiters("<%", "%>"));
-        Leaf step = new Leaf(
-                new Descriptor("s1", Descriptor.Kind.SCENARIO, "Syntax", "scenario",
-                        null, Location.UNKNOWN, List.of()),
-                List.of(), List.of(), List.of(),
-                lifetime -> resolved.add(lifetime.getInstance(Resolver.class)
-                        .text("<<env|local>>:<%1+1%>:${untouched}")));
-        Container feature = new Container(
-                new Descriptor("f1", Descriptor.Kind.FEATURE, "Feature", "feature",
-                        null, Location.UNKNOWN, List.of()),
-                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(step));
-        ExpressionEngine echo = new ExpressionEngine() {
-            @Override
-            public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
-                return Optional.of(clazz.cast("eval(" + expression + ")"));
-            }
-        };
-
-        Result result = PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
-                .discover(false)
-                .overrides(Map.of("env", "qa"))
-                .objects(new MapContainer())
-                .expressionEngine(echo)
-                .valueSyntax(customSyntax)
-                .features(List.of(feature))
-                .build()
-                .run();
-
-        assertThat(result.status()).isEqualTo(Status.PASSED);
-        assertThat(resolved).containsExactly("qa:eval(1+1):${untouched}");
-
+    void closesDiscoveredAutoCloseableConfigurationOnBuildFailure(@TempDir Path tempDir) throws Exception {
         Path services = tempDir.resolve("META-INF/services");
         Files.createDirectories(services);
         Files.writeString(services.resolve(ConfigurationProvider.class.getName()),
@@ -328,10 +229,9 @@ class PickleFlowRuntimeTest {
                 new URL[]{tempDir.toUri().toURL()}, PickleFlowRuntimeTest.class.getClassLoader())) {
             assertThatThrownBy(() -> PickleFlowRuntime.builder(loader)
                     .discover(false)
-                    .overrides(Map.of(PickleFlowRuntime.EXPRESSION_ENGINE_KEY, "missing-engine"))
-                    .objects(new MapContainer())
                     .build())
-                    .isInstanceOf(IllegalStateException.class);
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("No ObjectContainerProvider");
         }
         assertThat(ClosableConfigProvider.CLOSED.get()).isTrue();
     }
@@ -430,7 +330,7 @@ class PickleFlowRuntimeTest {
     }
 
     @Test
-    void coversAssembleEmptyConfigurationConversionsNegativeParallelismAndEngineDiscovery(@TempDir Path tempDir)
+    void coversAssembleEmptyConfigurationConversionsAndNegativeParallelism(@TempDir Path tempDir)
             throws Exception {
         // Negative parallelism fails
         assertThatThrownBy(() -> PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
@@ -461,13 +361,11 @@ class PickleFlowRuntimeTest {
                 new Descriptor("f1", Descriptor.Kind.FEATURE, "F", "feature", null, Location.UNKNOWN, List.of()),
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(step));
 
-        // assemble with ServiceLoader Engine & ObjectContainerProvider
+        // assemble with a ServiceLoader ObjectContainerProvider
         Path services = tempDir.resolve("META-INF/services");
         Files.createDirectories(services);
         Files.writeString(services.resolve(ObjectContainerProvider.class.getName()),
                 StubContainerProvider.class.getName() + "\n");
-        Files.writeString(services.resolve(ExpressionEngine.class.getName()),
-                StubExpressionEngine.class.getName() + "\n");
         Files.writeString(tempDir.resolve("pickleflow.properties"),
                 PickleFlowRuntime.QUERY_KEY + "=@smoke\n");
         Files.writeString(tempDir.resolve("junit-platform.properties"),
@@ -479,32 +377,14 @@ class PickleFlowRuntimeTest {
             Result result = PickleFlowRuntime.assemble(
                     loader,
                     Map.of("n", "7", "flag", "true", "badInt", "nope",
-                            PickleFlowRuntime.PARALLELISM_KEY, "1",
-                            PickleFlowRuntime.EXPRESSION_ENGINE_KEY, "Stub"),
+                            PickleFlowRuntime.PARALLELISM_KEY, "1"),
                     node -> true,
                     List.of(events::add))
                     .run();
             assertThat(result.status()).isEqualTo(Status.PASSED);
             assertThat(events).isNotEmpty();
 
-            // ServiceLoader ExpressionEngine matching by FQCN, simple name, and default
             Map<String, String> typedOverrides = Map.of("n", "7", "flag", "true", "badInt", "nope");
-            assertThat(PickleFlowRuntime.builder(loader)
-                    .discover(false)
-                    .overrides(Map.of("n", "7", "flag", "true", "badInt", "nope",
-                            PickleFlowRuntime.EXPRESSION_ENGINE_KEY, StubExpressionEngine.class.getName()))
-                    .features(List.of(feature))
-                    .build()
-                    .run()
-                    .status()).isEqualTo(Status.PASSED);
-            assertThat(PickleFlowRuntime.builder(loader)
-                    .discover(false)
-                    .overrides(Map.of("n", "7", "flag", "true", "badInt", "nope",
-                            PickleFlowRuntime.EXPRESSION_ENGINE_KEY, "StubExpressionEngine"))
-                    .features(List.of(feature))
-                    .build()
-                    .run()
-                    .status()).isEqualTo(Status.PASSED);
             assertThat(PickleFlowRuntime.builder(loader)
                     .discover(false)
                     .overrides(typedOverrides)
@@ -551,7 +431,7 @@ class PickleFlowRuntimeTest {
                 assertThat(junitFiltered.children()).isEmpty();
             }
         }
-        assertThat(seen).containsExactly("7|true|[]", "7|true|[]", "7|true|[]");
+        assertThat(seen).containsExactly("7|true|[]");
     }
 
     @Test
@@ -565,10 +445,9 @@ class PickleFlowRuntimeTest {
                 new URL[]{tempDir.toUri().toURL()}, PickleFlowRuntimeTest.class.getClassLoader())) {
             assertThatThrownBy(() -> PickleFlowRuntime.builder(loader)
                     .discover(false)
-                    .overrides(Map.of(PickleFlowRuntime.EXPRESSION_ENGINE_KEY, "nonexistent"))
-                    .objects(new MapContainer())
                     .build())
                     .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("No ObjectContainerProvider")
                     .satisfies(e -> assertThat(e.getSuppressed())
                             .hasSize(1)
                             .allSatisfy(s -> assertThat(s).hasMessage("close-failed")));
@@ -614,14 +493,6 @@ class PickleFlowRuntimeTest {
         @Override
         public ObjectContainer create(Configuration configuration, ClassLoader loader) {
             return new MapContainer();
-        }
-    }
-
-    /** Test ExpressionEngine discovered via ServiceLoader. */
-    public static final class StubExpressionEngine implements ExpressionEngine {
-        @Override
-        public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
-            return Optional.of(clazz.cast(expression));
         }
     }
 
@@ -699,20 +570,20 @@ class PickleFlowRuntimeTest {
         private final String prefix;
         private final String id;
         private final List<String> log;
-        private final Resolver resolver;
+        private final Configuration configuration;
 
         @SuppressWarnings("unchecked")
         private RecordingObserver(String prefix, String id, Lifetime lifetime) {
             this.prefix = prefix;
             this.id = id;
             this.log = lifetime.getInstance(List.class);
-            this.resolver = lifetime.getInstance(Resolver.class);
+            this.configuration = lifetime.getInstance(Configuration.class);
         }
 
         @Override
         public void on(Event event) {
             if (event instanceof Completed completed && completed.node().descriptor().kind() == Descriptor.Kind.RUN) {
-                log.add(prefix + ":" + resolver.text("${observer.tag}"));
+                log.add(prefix + ":" + configuration.get("observer.tag", String.class).orElse(""));
             }
         }
 
@@ -727,8 +598,8 @@ class PickleFlowRuntimeTest {
                 new Descriptor(id, Descriptor.Kind.SCENARIO, name, "scenario", null, Location.UNKNOWN, tags),
                 List.of(), List.of(), List.of(),
                 lifetime -> {
-                    Resolver resolver = lifetime.getInstance(Resolver.class);
-                    executed.add(name + ":" + resolver.text("${gateway.env}") + ":" + resolver.text("#{1+1}"));
+                    Configuration configuration = lifetime.getInstance(Configuration.class);
+                    executed.add(name + ":" + configuration.get("gateway.env", String.class).orElse(""));
                 });
     }
 

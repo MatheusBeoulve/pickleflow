@@ -23,7 +23,6 @@ import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.ParameterTypeDefinition;
 import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.platform.api.Permit;
-import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.StepDefinition;
 import io.pickleflow.platform.api.TagDefinition;
 import io.pickleflow.runtime.TestLifetime;
@@ -43,18 +42,6 @@ class TreeBuilderTest {
     private static final GherkinParser PARSER = new GherkinParser();
 
     public static final class DummyGlue {}
-
-    private static final Resolver ECHO_RESOLVER = new Resolver() {
-        @Override
-        public String text(String raw) {
-            return raw.replace("${env}", "prod");
-        }
-
-        @Override
-        public Object value(String raw) {
-            return "${n}".equals(raw) ? 5 : text(raw);
-        }
-    };
 
     private static TagType tagType(String name, List<String> aliases, List<MetaTarget> targets,
                                    boolean repeatable, List<TagAttribute> attributes) {
@@ -133,7 +120,6 @@ class TreeBuilderTest {
         assertThat(rowNode.children()).hasSize(3);
 
         TestLifetime lifetime = TestLifetime.root();
-        lifetime.addInstance(Resolver.class, ECHO_RESOLVER);
         for (Node node : rowNode.children()) {
             ((Leaf) node).action().run(lifetime);
         }
@@ -176,7 +162,6 @@ class TreeBuilderTest {
         List<Feature> badFeatures = PARSER.read("""
                 # extended: true
                 Feature: Bad
-                  @DbLock(value = "${dyn}")
                   @DbLock(value = " ")
                   @DbLock(value = "db", mode = "BOGUS")
                   @ConflictPool
@@ -185,15 +170,14 @@ class TreeBuilderTest {
 
         TreeBuilder.Built invalidBuilt = builder.build("bad.feature", SPEC_URI, badFeatures, true);
         assertThat(invalidBuilt.errors()).isEmpty();
-        assertThat(invalidBuilt.failing()).hasSize(4);
-        assertThat(invalidBuilt.failing().get(0)).contains("must be a constant");
-        assertThat(invalidBuilt.failing().get(1)).contains("names no shared resource");
-        assertThat(invalidBuilt.failing().get(2)).contains("not READ or WRITE");
-        assertThat(invalidBuilt.failing().get(3)).contains("gave it 2");
+        assertThat(invalidBuilt.failing()).hasSize(3);
+        assertThat(invalidBuilt.failing().get(0)).contains("names no shared resource");
+        assertThat(invalidBuilt.failing().get(1)).contains("not READ or WRITE");
+        assertThat(invalidBuilt.failing().get(2)).contains("gave it 2");
     }
 
     @Test
-    void resolvesDynamicPoliciesRepeatablePoliciesAndPolicyErrors() throws Throwable {
+    void buildsPoliciesRepeatablePoliciesAndPolicyErrors() throws Throwable {
         List<String> order = new ArrayList<>();
         TagType retryType = tagType("Retry", List.of(), List.of(MetaTarget.FEATURE, MetaTarget.SCENARIO), false,
                 List.of(new TagAttribute("count", AttributeType.of(AttributeType.Kind.INT), 1, List.of())));
@@ -221,8 +205,8 @@ class TreeBuilderTest {
                 # extended: true
                 @Retry(count = 1)
                 Feature: Pol
-                  @Retry(count = "${n}")
-                  @Note(labels = ["${env}", "static"])
+                  @Retry(count = 5)
+                  @Note(labels = ["prod", "static"])
                   Scenario: Pol
                 """, SPEC_URI);
 
@@ -233,7 +217,6 @@ class TreeBuilderTest {
         assertThat(scenarioNode.policies()).hasSize(2);
 
         TestLifetime lifetime = TestLifetime.root();
-        lifetime.addInstance(Resolver.class, ECHO_RESOLVER);
         for (Middleware policy : scenarioNode.policies()) {
             policy.execute(new TestExecution(scenarioNode, lifetime));
         }
@@ -286,10 +269,10 @@ class TreeBuilderTest {
                     Given item bad
                     When pay
                       | env    |
-                      | ${env} |
+                      | prod   |
                     When pay
                       \"\"\"JSON
-                      {"env":"${env}"}
+                      {"env":"prod"}
                       \"\"\"
                     Then checked
                     * never defined
@@ -303,7 +286,6 @@ class TreeBuilderTest {
 
         Container s1 = (Container) okBuilt.features().get(0).children().get(0);
         TestLifetime lifetime = TestLifetime.root();
-        lifetime.addInstance(Resolver.class, ECHO_RESOLVER);
         ((Leaf) s1.children().get(2)).action().run(lifetime);
         ((Leaf) s1.children().get(3)).action().run(lifetime);
         assertThat(receivedBlocks.get(0)).isEqualTo(DataTable.of(List.of(List.of("env"), List.of("prod"))));

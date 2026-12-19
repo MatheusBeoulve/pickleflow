@@ -62,7 +62,7 @@ class StandaloneSharedFixturesTest {
             "passing/case-insensitive-keywords.feature",
             "passing/rich-extended-tags.feature",
             "passing/localized-dialects.feature",
-            "passing/placeholders-expressions-and-star-steps.feature",
+            "passing/descriptions-and-star-steps.feature",
             "passing/multi-feature-and-mixed-directives.feature",
             "passing/nested-meta-tags-and-composed-steps.feature",
             "passing/rule-backgrounds-and-comments.feature",
@@ -80,7 +80,6 @@ class StandaloneSharedFixturesTest {
         try (URLClassLoader loader = isolatedLoader(classesDir)) {
             Result result = PickleFlowRuntime.builder(loader)
                     .overrides(Map.of(
-                            "env", "staging",
                             PickleFlowRuntime.PARALLELISM_KEY, "4",
                             JUnitXmlReporter.OUTPUT_DIR_KEY, xmlDir.toString()
                     ))
@@ -96,7 +95,7 @@ class StandaloneSharedFixturesTest {
                     .contains("<testsuite")
                     .contains("failures=\"0\"")
                     .contains("Hooks Policies And Constraints")
-                    .contains("Expressions And Star Steps");
+                    .contains("Descriptions And Star Steps");
 
             Class<?> shopHooks = Class.forName("demo.ShopHooks", true, loader);
             @SuppressWarnings("unchecked")
@@ -120,7 +119,6 @@ class StandaloneSharedFixturesTest {
             Path filteredXmlDir = tempDir.resolve("xml-filtered");
             Result filteredResult = PickleFlowRuntime.builder(loader)
                     .overrides(Map.of(
-                            "env", "staging",
                             PickleFlowRuntime.QUERY_KEY, "@smoke",
                             JUnitXmlReporter.OUTPUT_DIR_KEY, filteredXmlDir.toString()
                     ))

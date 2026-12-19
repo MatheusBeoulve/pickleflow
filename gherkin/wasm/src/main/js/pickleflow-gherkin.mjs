@@ -313,9 +313,6 @@ function wrapSession(session) {
     docStrings(text) {
       return session.docStrings(requireText(text, "text"));
     },
-    values(text) {
-      return session.values(requireText(text, "text"));
-    },
     parameters(text) {
       return session.parameters(requireText(text, "text"));
     },
@@ -346,8 +343,8 @@ function wrapSession(session) {
     parse(text) {
       return session.parse(requireText(text, "text"));
     },
-    expand(text, variables = null) {
-      return session.expand(requireText(text, "text"), variables);
+    expand(text) {
+      return session.expand(requireText(text, "text"));
     },
     query(text, expression) {
       return session.query(requireText(text, "text"), requireText(expression, "expression"));

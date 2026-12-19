@@ -189,7 +189,7 @@ class GherkinTest {
     }
 
     @Test
-    void validateDefersDynamicTagAttributeTypesLikeTheEditorDoes() {
+    void validateChecksTagAttributeTypesLikeTheEditorDoes() {
         TagType retry = new TagType(
                 "com.acme.Retry",
                 "retry",
@@ -204,12 +204,13 @@ class GherkinTest {
                 .build();
         Feature feature = gherkin.parse("""
                 # extended: true
-                Feature: Dynamic tag attribute
-                  @retry(max = "${x}")
-                  Scenario: Valid
+                Feature: Typed tag attribute
+                  @retry(max = "three")
+                  Scenario: Invalid
                     Given a step
                 """, null).get(0);
 
-        assertThat(gherkin.validate(List.of(feature))).isEmpty();
+        assertThat(gherkin.validate(List.of(feature))).extracting(MetaTagViolation::kind)
+                .containsExactly(MetaTagViolation.Kind.INVALID);
     }
 }

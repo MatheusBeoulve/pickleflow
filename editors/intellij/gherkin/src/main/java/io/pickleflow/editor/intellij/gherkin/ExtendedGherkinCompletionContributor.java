@@ -34,7 +34,7 @@ import java.util.Locale;
 
 /**
  * Provides context-aware Gherkin completions (keywords, {@code @Meta} tags, attributes, enum/boolean values,
- * {@code <column>} outline parameters, variables, directives, DocString types, and contributed step definitions).
+ * {@code <column>} outline parameters, directives, DocString types, and contributed step definitions).
  *
  * <p>The shared syntax module decides which items fit and in what order; this keeps that order, matches typed text
  * ignoring case (tag names, attributes and values also by the starts of their words or, from two letters on, anywhere

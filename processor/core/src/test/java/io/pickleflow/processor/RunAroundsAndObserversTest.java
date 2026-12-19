@@ -9,7 +9,6 @@ import javax.tools.Diagnostic;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -104,7 +103,7 @@ class RunAroundsAndObserversTest {
         assertThat(compilation.generatedSource(compilation.specification()))
                 .as("the run around as the instance its bridge holds").contains("Hooks__PickleFlow.HOOK_");
 
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         // run, 2 features, 2 scenarios, 2 steps: each started, finished and completed
         assertThat(Calls.take()).containsExactly("outer", "inner RUN", "step", "completed First", "step",
                 "completed Second", "outer done", "21 events");
@@ -135,7 +134,7 @@ class RunAroundsAndObserversTest {
         assertThat(main.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(tests.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        assertThat(tests.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(tests.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         List<String> calls = Calls.take();
         assertThat(calls).as("both compilations' features, each hook once")
                 .containsExactlyInAnyOrder("outer", "inner RUN", "step", "completed First", "step",
@@ -262,7 +261,7 @@ class RunAroundsAndObserversTest {
                 .startsWith("pickleflow.specification.s").endsWith(".SpecificationTest");
         assertThat(librarySpecification).isNotEqualTo(appSpecification);
 
-        assertThat(app.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(app.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("early around", "late around", "early observer", "late observer");
     }
 }

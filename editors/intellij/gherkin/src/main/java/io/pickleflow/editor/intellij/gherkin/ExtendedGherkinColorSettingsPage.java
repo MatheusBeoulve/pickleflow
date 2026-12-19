@@ -19,8 +19,6 @@ public final class ExtendedGherkinColorSettingsPage implements ColorSettingsPage
 
     private static final Map<String, TextAttributesKey> ADDITIONAL_HIGHLIGHTING = Map.of(
             "param", ExtendedGherkinSyntaxHighlighter.OUTLINE_PARAMETER,
-            "placeholder", ExtendedGherkinSyntaxHighlighter.PLACEHOLDER,
-            "expr", ExtendedGherkinSyntaxHighlighter.EXPRESSION,
             "arg", ExtendedGherkinSyntaxHighlighter.STEP_ARGUMENT,
             "attr", ExtendedGherkinSyntaxHighlighter.TAG_ATTRIBUTE);
 
@@ -41,10 +39,10 @@ public final class ExtendedGherkinColorSettingsPage implements ColorSettingsPage
                 # comment
                 @Smoke @Retry(<attr>max</attr> = 3, <attr>mode</attr> = FAST)
                 Feature: Checkout
-                  Supports Extended Gherkin tags, tables, and expressions.
+                  Supports Extended Gherkin tags, tables, and DocStrings.
 
                   Scenario Outline: Buy <param><sku></param>
-                    Given env <placeholder>${env}</placeholder> and count <expr>#{1 + 2}</expr>
+                    Given the environment "staging"
                     When customer buys <arg>SKU-42</arg>
                       \"""json
                       {"sku": "SKU-42"}
@@ -83,8 +81,6 @@ public final class ExtendedGherkinColorSettingsPage implements ColorSettingsPage
                 descriptor("color.docstring.content.type", ExtendedGherkinSyntaxHighlighter.DOCSTRING_CONTENT_TYPE),
                 descriptor("color.docstring.body", ExtendedGherkinSyntaxHighlighter.DOCSTRING_TEXT),
                 descriptor("color.outline.parameter", ExtendedGherkinSyntaxHighlighter.OUTLINE_PARAMETER),
-                descriptor("color.placeholder", ExtendedGherkinSyntaxHighlighter.PLACEHOLDER),
-                descriptor("color.expression", ExtendedGherkinSyntaxHighlighter.EXPRESSION),
                 descriptor("color.step.argument", ExtendedGherkinSyntaxHighlighter.STEP_ARGUMENT)
         };
     }

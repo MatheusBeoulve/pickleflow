@@ -29,8 +29,8 @@ The schemas are JSON Schema (draft 2020-12) and are the contract: a producer val
 
 ## Vocabulary
 
-What specifications may use: dialects, tag types, step types, parameter types, DocString types, value syntax and
-variables. A step type, tag type or parameter type may say where it is declared, for tools to show and follow:
+What specifications may use: dialects, tag types, step types, parameter types and DocString types. A step type,
+tag type or parameter type may say where it is declared, for tools to show and follow:
 
 ```json
 {
@@ -238,12 +238,6 @@ from the vocabulary with `staleVocabulary` when it is stale, naming the changed 
 and `pickleflow_vocabulary_summary` always gives the freshness. A producer that watches no files leaves it unknown.
 Finding it walks the workspace, so the CLI gives what it found again for three seconds, unless a vocabulary file is
 written, the workspace watcher sees a file change, or the vocabulary is refreshed.
-
-## Values a run resolves
-
-A tag attribute value holding a placeholder (`${retries:3}`) or an expression (`#{...}`) is checked as written, since
-only a run knows its value. `pickleflow_explain_scenario` marks each such value under its tag's `runtimeValues`: the
-attribute, the variable a placeholder names and its default, and whether the vocabulary's `variables` know it.
 
 ## Usage and affected scenarios
 

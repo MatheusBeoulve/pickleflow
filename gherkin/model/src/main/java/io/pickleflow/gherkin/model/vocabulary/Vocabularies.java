@@ -2,7 +2,6 @@ package io.pickleflow.gherkin.model.vocabulary;
 
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.gherkin.model.SourceLocation;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
@@ -116,13 +115,6 @@ public final class Vocabularies {
         if (!vocabulary.converters().isEmpty()) {
             data.put("converters", vocabulary.converters().stream().map(Vocabularies::write).toList());
         }
-        data.put("valueSyntax", write(vocabulary.valueSyntax()));
-        data.put("variables", vocabulary.variables().stream().map(variable -> {
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("name", variable.name());
-            entry.put("description", variable.description());
-            return entry;
-        }).toList());
         return data;
     }
 
@@ -271,24 +263,6 @@ public final class Vocabularies {
         };
     }
 
-    private static Map<String, @Nullable Object> write(ValueSyntax syntax) {
-        Map<String, @Nullable Object> data = new LinkedHashMap<>();
-        data.put("placeholder", delimiters(syntax.placeholder()));
-        data.put("placeholderDefault", syntax.placeholderDefault());
-        data.put("expression", delimiters(syntax.expression()));
-        return data;
-    }
-
-    private static @Nullable Map<String, Object> delimiters(ValueSyntax.@Nullable Delimiters delimiters) {
-        if (delimiters == null) {
-            return null;
-        }
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("open", delimiters.open());
-        data.put("close", delimiters.close());
-        return data;
-    }
-
     /**
      * @param data vocabulary data, as {@link #write(GherkinVocabulary)} gives it or a JSON parser reads it; anything
      * @return what could be read, and what is wrong
@@ -354,16 +328,6 @@ public final class Vocabularies {
             }
             if (root.containsKey("converters")) {
                 attempt(() -> builder.converters(converters(list(root, "converters", ""))));
-            }
-            if (root.containsKey("valueSyntax")) {
-                attempt(() -> builder.valueSyntax(valueSyntax(object(root.get("valueSyntax"), "valueSyntax"))));
-            }
-            if (root.containsKey("variables")) {
-                attempt(() -> builder.variables(each(list(root, "variables", ""), "variables", (item, path) -> {
-                    Map<String, Object> variable = object(item, path);
-                    return new GherkinVocabulary.Variable(text(variable, "name", path),
-                            optionalText(variable, "description", path, ""));
-                })));
             }
             return withoutInvalidSteps(builder.build());
         }
@@ -670,26 +634,6 @@ public final class Vocabularies {
                         : AttributeType.of(found);
             };
             return bool(data, "array", path) ? type.arrayOf() : type;
-        }
-
-        private ValueSyntax valueSyntax(Map<String, Object> data) {
-            ValueSyntax.Delimiters placeholder = data.containsKey("placeholder")
-                    ? delimiters(data.get("placeholder"), "valueSyntax.placeholder")
-                    : ValueSyntax.DEFAULT.placeholder();
-            ValueSyntax.Delimiters expression = data.containsKey("expression")
-                    ? delimiters(data.get("expression"), "valueSyntax.expression")
-                    : ValueSyntax.DEFAULT.expression();
-            String separator = optionalText(data, "placeholderDefault", "valueSyntax",
-                    ValueSyntax.DEFAULT.placeholderDefault());
-            return build("valueSyntax", () -> new ValueSyntax(placeholder, separator, expression));
-        }
-
-        private ValueSyntax.@Nullable Delimiters delimiters(@Nullable Object item, String path) {
-            if (item == null) {
-                return null;
-            }
-            Map<String, Object> data = object(item, path);
-            return build(path, () -> new ValueSyntax.Delimiters(text(data, "open", path), text(data, "close", path)));
         }
 
         /** Refuses data nested deeper than {@link #MAX_DEPTH}, without recursing. */

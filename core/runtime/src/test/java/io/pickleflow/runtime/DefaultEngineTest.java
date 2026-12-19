@@ -17,7 +17,6 @@ import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.platform.api.Permit;
-import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Started;
 import io.pickleflow.platform.api.Status;
@@ -57,7 +56,7 @@ class DefaultEngineTest {
 
     private final Recorder events = new Recorder();
     private final TestLifetime run = TestLifetime.root();
-    private final DefaultEngine engine = new DefaultEngine(DefaultEngineTest::resolver, 4, CLOCK);
+    private final DefaultEngine engine = new DefaultEngine(4, CLOCK);
 
     @Nested
     class Lifecycle {
@@ -79,8 +78,7 @@ class DefaultEngineTest {
         @Test
         void aNodeWithAScopeOpensItsLifetimeInTheEnclosingOneAndClosesItBeforeFinished() {
             List<String> seen = Collections.synchronizedList(new ArrayList<>());
-            Action step = lifetime -> seen.add(((TestLifetime) lifetime).scope() + " "
-                    + lifetime.getInstance(Resolver.class).text("x"));
+            Action step = lifetime -> seen.add(((TestLifetime) lifetime).scope());
 
             engine.run(container("feature", "feature", 1, OnChildFailure.CONTINUE,
                     container("scenario", "scenario", 1, OnChildFailure.STOP,
@@ -88,8 +86,8 @@ class DefaultEngineTest {
 
             assertThat(run.log()).containsExactly("open feature", "open scenario", "open step", "close step",
                     "close scenario", "close feature");
-            assertThat(seen).as("a node opening no lifetime runs in the nearest, with that node's resolver")
-                    .containsExactly("step feature/scenario/own:x", "scenario feature/scenario:x");
+            assertThat(seen).as("a node opening no lifetime runs in the nearest")
+                    .containsExactly("step", "scenario");
         }
 
         @Test
@@ -330,7 +328,7 @@ class DefaultEngineTest {
                     return CLOCK.instant();
                 }
             };
-            DefaultEngine failing = new DefaultEngine(DefaultEngineTest::resolver, 4, failingOnce);
+            DefaultEngine failing = new DefaultEngine(4, failingOnce);
 
             Result result = failing.run(container("scenario", null, 2, OnChildFailure.STOP, leaf("a", PASS),
                     leaf("b", PASS)), run, events);
@@ -650,7 +648,7 @@ class DefaultEngineTest {
 
         @Test
         void theDefaultParallelismMustBePositive() {
-            assertThatThrownBy(() -> new DefaultEngine(DefaultEngineTest::resolver, 0, CLOCK))
+            assertThatThrownBy(() -> new DefaultEngine(0, CLOCK))
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }
@@ -836,22 +834,6 @@ class DefaultEngineTest {
     // ------------------------------------------------------------------------------------------------
     // Trees, as generated code would build them, and what the run publishes
     // ------------------------------------------------------------------------------------------------
-
-    /** A resolver naming the path of the node it is bound to, such as {@code feature/scenario:raw}. */
-    private static Resolver resolver(List<Node> path) {
-        String bound = String.join("/", path.stream().map(node -> node.descriptor().id()).toList());
-        return new Resolver() {
-            @Override
-            public String text(String raw) {
-                return bound + ":" + raw;
-            }
-
-            @Override
-            public Object value(String raw) {
-                return text(raw);
-            }
-        };
-    }
 
     private static Descriptor descriptor(String id, @Nullable String scope) {
         return new Descriptor(id, Descriptor.Kind.SCENARIO, id, scope, null, Location.UNKNOWN, List.of());

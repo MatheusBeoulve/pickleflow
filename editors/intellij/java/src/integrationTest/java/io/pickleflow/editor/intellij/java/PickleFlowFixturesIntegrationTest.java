@@ -178,7 +178,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
         assertPassing(openFixture("passing/rich-extended-tags.feature"));
         assertPassing(openFixture("passing/localized-dialects.feature"));
 
-        OpenedFixture starSteps = openFixture("passing/placeholders-expressions-and-star-steps.feature");
+        OpenedFixture starSteps = openFixture("passing/descriptions-and-star-steps.feature");
         assertPassing(starSteps);
         StructureViewBuilder structureBuilder = Objects.requireNonNull(
                 new ExtendedGherkinStructureViewFactory().getStructureViewBuilder(starSteps.file()));

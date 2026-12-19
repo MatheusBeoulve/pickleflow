@@ -33,20 +33,20 @@ class RobustnessTest {
               team = "checkout-core",
               tier = 1
             )
-            Feature: Resilient Card Checkout ${name}
+            Feature: Resilient Card Checkout
               As a shopper
 
               Background:
-                Given the gateway is "${gateway.url:https://x}"
+                Given the gateway is "https://x"
 
               @Retry(maxAttempts = 3, delayMs = 250) @Issues([{ "1" }, { "2" }]) @Owners([{ name = Julia, access = FULL }]) @Envs(["a", 'b'])
               Scenario Outline: Pays <kind>
-                Given a cart for "#{#scenario.name}" with <kind>
+                Given a cart for "Pays <kind>" with <kind>
                   | sku | qty |
                   | A   | 1   |
                 When I pay:
                   ```json
-                  {"x": "${y}", "e": "\\"\\"\\""}
+                  {"x": "y", "e": "\\"\\"\\""}
                   ```
                 Then it is paid
 
@@ -145,7 +145,6 @@ class RobustnessTest {
             assertThat(tree.root().text()).isEqualTo(text);
             language.diagnostics(tree);
             language.highlights(tree);
-            language.values(tree);
             language.quickFixes(tree);
             assertThat(language.parse(language.format(tree)).root().text()).isEqualTo(language.format(tree));
         }

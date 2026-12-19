@@ -6,7 +6,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
     name: "PickleFlow",
     tagline: "Typed Extended Gherkin, compile-time glue indexing, and modular BDD execution for Java.",
     description:
-      "PickleFlow is a modular BDD specification and execution platform for Java 21+. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, placeholders, runtime expressions, compile-time annotation processing, JUnit Platform execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.",
+      "PickleFlow is a modular BDD specification and execution platform for Java 21+. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, compile-time annotation processing, JUnit Platform execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.",
     version,
     group,
     javaVersion,
@@ -84,13 +84,6 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           "Compile-time glue discovery indexes @Given, @When, @Then step definitions, hooks, converters, parameter types, and @Meta tag schemas—with a Cucumber compatibility processor for existing Cucumber-Java suites."
       },
       {
-        id: "expressions",
-        badge: "Dynamic",
-        title: "Placeholders & Runtime Expressions",
-        summary:
-          "Resolve Scenario Outline <columns>, configuration placeholders (${key:default}), and runtime expressions (#{#scenario.name}) in a deterministic order across names, steps, DataTables, DocStrings, and tags via SpEL or CEL."
-      },
-      {
         id: "ide",
         badge: "Tooling",
         title: "IntelliJ IDEA Gherkin & Java Plugins",
@@ -111,8 +104,8 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
         description: "Drop-in dependencies and bill of materials for quick adoption.",
         modules: [
           { artifact: "pickleflow-bom", path: "bom", role: "Bill of Materials aligning versions across all PickleFlow artifacts" },
-          { artifact: "pickleflow-starter-standalone", path: "starters/standalone", role: "All-in-one starter with JUnit Platform, Guice DI, SpEL, SmallRye Config, and reporters" },
-          { artifact: "pickleflow-starter-spring-boot", path: "starters/spring-boot", role: "Spring Boot starter wiring Spring ApplicationContext, Environment, SpEL, and JUnit Platform" }
+          { artifact: "pickleflow-starter-standalone", path: "starters/standalone", role: "All-in-one starter with JUnit Platform, Guice DI, SmallRye Config, and reporters" },
+          { artifact: "pickleflow-starter-spring-boot", path: "starters/spring-boot", role: "Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform" }
         ]
       },
       {
@@ -143,21 +136,19 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
         ]
       },
       {
-        name: "Config, Expressions, Injection, Reporting & Runners",
+        name: "Config, Injection, Reporting & Runners",
         description: "Pluggable SPI adapters for enterprise Java stacks.",
         modules: [
           { artifact: "pickleflow-config-api", path: "config/api", role: "Configuration SPI" },
           { artifact: "pickleflow-config-smallrye", path: "config/smallrye", role: "SmallRye Config adapter" },
           { artifact: "pickleflow-config-spring", path: "config/spring", role: "Spring Environment adapter" },
-          { artifact: "pickleflow-expression-api", path: "expression/api", role: "Expression evaluation SPI" },
-          { artifact: "pickleflow-expression-spel", path: "expression/spel", role: "Spring Expression Language (SpEL) evaluator" },
-          { artifact: "pickleflow-expression-cel", path: "expression/cel", role: "Common Expression Language (CEL) evaluator" },
           { artifact: "pickleflow-injection-api", path: "injection/api", role: "Dependency injection & scenario scope SPI" },
           { artifact: "pickleflow-injection-guice", path: "injection/guice", role: "Google Guice DI adapter" },
           { artifact: "pickleflow-injection-spring", path: "injection/spring", role: "Spring ApplicationContext DI adapter" },
           { artifact: "pickleflow-reporting-api", path: "reporting/api", role: "Reporting SPI" },
           { artifact: "pickleflow-reporting-console", path: "reporting/console", role: "Structured console reporter" },
           { artifact: "pickleflow-reporting-junit-xml", path: "reporting/junit-xml", role: "JUnit XML report writer" },
+          { artifact: "pickleflow-reporting-results", path: "reporting/results", role: "Run results as newline-delimited JSON in the interchange format" },
           { artifact: "pickleflow-runner-core", path: "runners/core", role: "PickleFlowRuntime builder, discovery, and execution coordinator" },
           { artifact: "pickleflow-runner-junit5", path: "runners/junit5", role: "JUnit 5 (JUnit Platform) TestEngine integration" }
         ]
@@ -234,10 +225,10 @@ Feature: Standalone Checkout
 
   @Retry(max = 2)
   Scenario: Apply configured discount and recover on retry
-    Given the environment is "\${shop.env:standalone}"
-    And the scenario name is "#{#scenario.name}"
+    Given the environment is "standalone"
+    And the scenario name is "Apply configured discount and recover on retry"
     When a flaky gateway succeeds on attempt 2
-    Then the configured discount is \${shop.discount:15} percent`,
+    Then the configured discount is 15 percent`,
       javaExample: `package io.example.checkout;
 
 import io.pickleflow.gherkin.model.tag.Meta;
@@ -308,7 +299,7 @@ public class CheckoutSteps {
         "JSpecify @NullMarked enforced at compile time by NullAway + ErrorProne (-Werror)",
         "Checkstyle 10.26.1 with zero warnings/errors and Javadoc -Xwerror",
         "No internal third-party implementation APIs (verifyNoInternalThirdPartyApis)",
-        "JaCoCo 0.8.14 aggregated coverage across core, processor, Gherkin, config, expression, injection, reporting, runners, and starters"
+        "JaCoCo 0.8.14 aggregated coverage across core, processor, Gherkin, config, injection, reporting, runners, and starters"
       ]
     },
     commands: [
@@ -334,7 +325,7 @@ public class CheckoutSteps {
         title: "Extended Gherkin Specification",
         repoPath: "docs/extended-gherkin.md",
         siteHref: "extended-gherkin.html",
-        description: "Complete syntax, @Meta tag schemas, strict/required tags, DocStrings, placeholders, expressions, dialects, parameter types, and queries."
+        description: "Complete syntax, @Meta tag schemas, strict/required tags, DocStrings, dialects, parameter types, and queries."
       },
       {
         title: "Migrating from Cucumber-JVM",

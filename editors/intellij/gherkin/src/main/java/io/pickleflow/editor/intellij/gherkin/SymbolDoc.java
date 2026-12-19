@@ -14,10 +14,10 @@ import javax.swing.Icon;
 import static io.pickleflow.editor.intellij.gherkin.FeatureDocBuilder.code;
 
 /**
- * A tag's attribute, or one of its enum constants, or a variable: what the syntax module's hover says of it, in the
- * one layout, with an attribute leading to its declaration.
+ * A tag's attribute, or one of its enum constants: what the syntax module's hover says of it, in the one layout,
+ * leading to its declaration.
  *
- * @param hover the syntax module's hover of it, an {@link Hovers.Kind#ATTRIBUTE} or {@link Hovers.Kind#VARIABLE}
+ * @param hover the syntax module's hover of it, an {@link Hovers.Kind#ATTRIBUTE}
  */
 record SymbolDoc(@NotNull Hovers.Hover hover) implements FeatureDocSubject {
 
@@ -33,13 +33,13 @@ record SymbolDoc(@NotNull Hovers.Hover hover) implements FeatureDocSubject {
 
     @Override
     public @NotNull Icon icon() {
-        return attribute() ? AllIcons.Nodes.Property : AllIcons.Nodes.Variable;
+        return AllIcons.Nodes.Property;
     }
 
-    /** An attribute's declaration; a variable has none in code. */
+    /** The attribute's declaration. */
     @Override
     public @Nullable Navigatable source(@NotNull FeatureDocContext context) {
-        return attribute() ? context.sourceOfReference(hover.offset()) : null;
+        return context.sourceOfReference(hover.offset());
     }
 
     @Override
@@ -49,20 +49,15 @@ record SymbolDoc(@NotNull Hovers.Hover hover) implements FeatureDocSubject {
 
     @Override
     public @NotNull @Nls String html(@NotNull FeatureDocContext context) {
-        return FeatureDocBuilder.definition(code(attribute() ? ExtendedGherkinSyntaxHighlighter.TAG_ATTRIBUTE
-                        : ExtendedGherkinSyntaxHighlighter.PLACEHOLDER, title()))
+        return FeatureDocBuilder.definition(code(ExtendedGherkinSyntaxHighlighter.TAG_ATTRIBUTE, title()))
                 .proseDescription(hover.description())
-                .section(ExtendedGherkinBundle.message(attribute() ? "doc.section.type" : "doc.section.kind"),
+                .section(ExtendedGherkinBundle.message("doc.section.type"),
                         hover.signature().isEmpty() ? HtmlChunk.empty() : FeatureDocBuilder.prose(hover.signature()))
                 .section(ExtendedGherkinBundle.message("doc.section.declared.by"),
-                        attribute() ? context.glueLink(hover.offset()) : HtmlChunk.empty())
+                        context.glueLink(hover.offset()))
                 .deprecated(hover.deprecatedReason())
                 .location(context.location(hover.offset(), null))
                 .html();
-    }
-
-    private boolean attribute() {
-        return hover.kind() == Hovers.Kind.ATTRIBUTE;
     }
 
     /** @return the hover's signature as prose: the syntax module marks names in it with backticks, as Markdown */

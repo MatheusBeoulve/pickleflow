@@ -1,9 +1,6 @@
 package io.pickleflow.processor;
 
 import io.pickleflow.platform.api.Container;
-import io.pickleflow.platform.api.Descriptor;
-import io.pickleflow.platform.api.Event;
-import io.pickleflow.platform.api.Finished;
 import io.pickleflow.platform.api.Lock;
 import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.Permit;
@@ -17,7 +14,6 @@ import javax.tools.Diagnostic;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -132,7 +128,7 @@ class TagBehaviorTest {
         assertThat(outline.constraints()).containsExactly(new Lock("outline", Lock.Access.WRITE));
         assertThat(examples.constraints()).containsExactly(new Permit("refunds", 1));
         assertThat(row.constraints()).as("a row's tags are its outline's and Examples'").isEmpty();
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
     }
 
     @Test
@@ -189,26 +185,7 @@ class TagBehaviorTest {
                         + "@Chrome gave it 2; every @Group naming a pool must give it the same size"
                         + " [jvm/TAG_CONSTRAINT_INVALID]");
         assertThat(agreeing.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(agreeing.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
-    }
-
-    @Test
-    void aResourceWrittenAsAnExpressionFailsTheCompilation() {
-        Compilation compilation = new Compilation(directory)
-                .source("tags.Tags", TAGS)
-                .source("shop.Steps", STEPS)
-                .feature("features/shop.feature", """
-                        # extended: true
-                        Feature: Shop
-                          @ResourceLock("${database}")
-                          Scenario: Pay
-                            Given a step
-                        """)
-                .compile();
-
-        assertThat(compilation.success()).isFalse();
-        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
-                .contains("features/shop.feature:4", "must be a constant", "${database}");
+        assertThat(agreeing.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
     }
 
     @Test
@@ -306,7 +283,7 @@ class TagBehaviorTest {
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("feature Shop",
@@ -364,7 +341,7 @@ class TagBehaviorTest {
         // checked as editors check it: no definition its filters leave in matches the step
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
                 .contains("features/pay.feature:11", "STEP_FILTERED_OUT");
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
         assertThat(result.status()).as("the scenario run by hand is pending").isEqualTo(Status.PENDING);
         assertThat(Calls.take()).containsExactly("web", "api");
     }
@@ -402,7 +379,7 @@ class TagBehaviorTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("browser", "anyway");
     }
 
@@ -549,7 +526,7 @@ class TagBehaviorTest {
         assertThat(missing.messages(Diagnostic.Kind.ERROR)).singleElement().asString()
                 .contains("features/shop.feature:2:", "@Priority is required on every scenario", "[gherkin/META_TAG_MISSING]");
         assertThat(inherited.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(inherited.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(inherited.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
     }
 
     @Test
@@ -570,12 +547,12 @@ class TagBehaviorTest {
                 .feature("features/shop.feature", """
                         # extended: true
                         Feature: Errors
-                          @ResourceLock("${bad_lock}")
-                          Scenario: Dynamic lock
+                          @ResourceLock(" ")
+                          Scenario: Blank lock
                             Given first
 
-                          @ResourceLock("${bad_lock_2}")
-                          Scenario: Second dynamic lock
+                          @ResourceLock("  ")
+                          Scenario: Second blank lock
                             Given first
                         """)
                 .compile();
@@ -635,13 +612,13 @@ class TagBehaviorTest {
             Feature: Levels
               Scenario: Inherits
                 Given a step
-              @Level("${lvl}")
+              @Level(3)
               Scenario: Configured
                 Given a step
             """;
 
     @Test
-    void theNearestTagDecidesGlueFiltersAndTheirPlaceholdersAreReadFromTheConfiguration() {
+    void theNearestTagDecidesGlueFilters() {
         Compilation compilation = new Compilation(directory)
                 .source("tags.Level", LEVEL_TAG)
                 .source("shop.LevelHooks", LEVEL_HOOKS)
@@ -649,31 +626,10 @@ class TagBehaviorTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        Result result = compilation.run(Map.of("lvl", "3"), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
-        // the scenario's own @Level(3) hides the feature's @Level(2), and its placeholder is read before filtering
+        // the scenario's own @Level(3) hides the feature's @Level(2)
         assertThat(Calls.take()).containsExactly("two Inherits", "step", "three+ Configured", "step");
-    }
-
-    @Test
-    void aScenarioWithAnInvalidTagFailsAloneAndTheOthersRun() {
-        Compilation compilation = new Compilation(directory)
-                .source("tags.Level", LEVEL_TAG)
-                .source("shop.LevelHooks", LEVEL_HOOKS)
-                .feature("features/levels.feature", LEVEL_FEATURE)
-                .compile();
-
-        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        List<Event> events = new ArrayList<>();
-        Result result = compilation.run(Map.of("lvl", "high"), events);
-
-        assertThat(result.status()).isEqualTo(Status.FAILED);
-        assertThat(Calls.take()).containsExactly("two Inherits", "step");
-        assertThat(events).filteredOn(event -> event instanceof Finished finished
-                        && finished.node().descriptor().kind() == Descriptor.Kind.SCENARIO)
-                .extracting(event -> event.node().descriptor().name() + " "
-                        + ((Finished) event).result().status())
-                .containsExactly("Inherits PASSED", "Configured FAILED");
     }
 }

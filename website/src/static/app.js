@@ -119,17 +119,7 @@ if (pgStatus && pgSource && pgHighlight && pgDiags && pgModel) {
         ]
       }
     ],
-    docStringTypes: ["json", "sql", "xml"],
-    valueSyntax: {
-      placeholder: { open: "${", close: "}" },
-      placeholderDefault: ":",
-      expression: { open: "#{", close: "}" }
-    },
-    variables: [
-      { name: "flow", description: "Checkout flow variant" },
-      { name: "user", description: "Signed-in user name" },
-      { name: "env", description: "Target environment" }
-    ]
+    docStringTypes: ["json", "sql", "xml"]
   };
 
   let runtime;

@@ -6,10 +6,8 @@ import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Finished;
 import io.pickleflow.platform.api.Leaf;
-import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.PendingException;
-import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Started;
 import io.pickleflow.platform.api.Status;
@@ -25,40 +23,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RunAccumulatorTest {
 
     @Test
-    void accumulatesRetriesBrokenFeatureLeavesEffectiveStatusesAndResolvedNames() {
-        Resolver resolver = new Resolver() {
-            @Override
-            public String text(String raw) {
-                if ("${suite}".equals(raw)) {
-                    return "Nightly";
-                }
-                if ("${featureName}".equals(raw)) {
-                    return "Payments";
-                }
-                if ("${scenarioName}".equals(raw)) {
-                    return "Retryable charge";
-                }
-                throw new IllegalStateException("unresolved: " + raw);
-            }
+    void accumulatesRetriesBrokenFeatureLeavesEffectiveStatusesAndNames() {
+        RunAccumulator accumulator = new RunAccumulator();
 
-            @Override
-            public Object value(String raw) {
-                return text(raw);
-            }
-        };
-        RunAccumulator accumulator = new RunAccumulator(resolver);
-
-        Leaf retriedScenario = scenario("s1", "${scenarioName}");
-        Leaf failingScenario = scenario("s2", "${missing.var}");
+        Leaf retriedScenario = scenario("s1", "Retryable charge");
+        Leaf failingScenario = scenario("s2", "Pending charge");
         Container feature1 = new Container(
-                descriptor("f1", Descriptor.Kind.FEATURE, "${featureName}"),
+                descriptor("f1", Descriptor.Kind.FEATURE, "Payments"),
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(),
                 List.of(retriedScenario, failingScenario));
         Leaf brokenFeature = new Leaf(
                 descriptor("broken.feature", Descriptor.Kind.FEATURE, ""),
                 List.of(), List.of(), List.of(), lifetime -> { });
         Container run = new Container(
-                descriptor("run", Descriptor.Kind.RUN, "${suite}"),
+                descriptor("run", Descriptor.Kind.RUN, "Nightly"),
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(),
                 List.of(feature1, brokenFeature));
 
@@ -104,7 +82,7 @@ class RunAccumulatorTest {
         assertThat(retried.attemptResults().get(1).status()).isEqualTo(Status.PASSED);
 
         RunSnapshot.ScenarioSnapshot pending = firstFeature.scenarios().get(1);
-        assertThat(pending.name()).isEqualTo("${missing.var}");
+        assertThat(pending.name()).isEqualTo("Pending charge");
         assertThat(pending.status()).isEqualTo(Status.PENDING);
 
         RunSnapshot.FeatureSnapshot broken = snapshot.features().get(1);
@@ -115,7 +93,7 @@ class RunAccumulatorTest {
         assertThat(snapshot.failures())
                 .extracting(RunSnapshot.FailureSnapshot::label, RunSnapshot.FailureSnapshot::status)
                 .containsExactly(
-                        Tuple.tuple("${missing.var}", Status.PENDING),
+                        Tuple.tuple("Pending charge", Status.PENDING),
                         Tuple.tuple("broken.feature", Status.FAILED));
     }
 
@@ -124,17 +102,7 @@ class RunAccumulatorTest {
         RunAccumulator empty = new RunAccumulator();
         assertThat(empty.snapshot()).isEmpty();
 
-        RunAccumulator acc = new RunAccumulator(new Resolver() {
-            @Override
-            public String text(String raw) {
-                return "   "; // blank resolved name falls back to raw
-            }
-
-            @Override
-            public Object value(String raw) {
-                return raw;
-            }
-        });
+        RunAccumulator acc = new RunAccumulator();
 
         Leaf skipped = scenario("s1", "Skipped scenario");
         Container feature = new Container(
@@ -169,24 +137,8 @@ class RunAccumulatorTest {
     }
 
     @Test
-    void resolvesTheNamesOfEveryNodeThroughResolverNameOf() {
-        Resolver resolver = new Resolver() {
-            @Override
-            public String text(String raw) {
-                return raw;
-            }
-
-            @Override
-            public Object value(String raw) {
-                return raw;
-            }
-
-            @Override
-            public String nameOf(Node node) {
-                return "named:" + node.descriptor().id();
-            }
-        };
-        RunAccumulator accumulator = new RunAccumulator(resolver);
+    void namesEveryNodeAsWritten() {
+        RunAccumulator accumulator = new RunAccumulator();
         Leaf scenario = scenario("s1", "Raw scenario");
         Container feature = new Container(
                 descriptor("f1", Descriptor.Kind.FEATURE, "Raw feature"),
@@ -203,9 +155,9 @@ class RunAccumulatorTest {
                 new Result(Status.PASSED, null, Duration.ofMillis(4)), now));
 
         RunSnapshot snapshot = accumulator.snapshot().orElseThrow();
-        assertThat(snapshot.name()).isEqualTo("named:run");
-        assertThat(snapshot.features().get(0).name()).isEqualTo("named:f1");
-        assertThat(snapshot.features().get(0).scenarios().get(0).name()).isEqualTo("named:s1");
+        assertThat(snapshot.name()).isEqualTo("Raw run");
+        assertThat(snapshot.features().get(0).name()).isEqualTo("Raw feature");
+        assertThat(snapshot.features().get(0).scenarios().get(0).name()).isEqualTo("Raw scenario");
     }
 
     private static Descriptor descriptor(String id, Descriptor.Kind kind, String name) {

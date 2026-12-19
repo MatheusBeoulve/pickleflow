@@ -3,7 +3,7 @@
 Feature: Store Checkout Lifecycle
 
   Background:
-    Given a configured tenant ${tenant:acme}
+    Given a configured tenant acme
 
   Scenario: Primary shopper cart stays isolated
     Given the shopper checks out SKU-101
@@ -19,13 +19,13 @@ Feature: Store Checkout Lifecycle
       Then only one item SKU-202 is in the scenario cart
       And the checkout completes for tenant acme
 
-    @Retry(max = "${retry.max:2}", mode = FULL)
-    Scenario: Unstable payment gateway recovers with retry and expressions
+    @Retry(max = 2, mode = FULL)
+    Scenario: Unstable payment gateway recovers with retry
       Given the catalog includes SKU-301
       When an unstable payment gateway succeeds on attempt 2
       And submitting payload:
         """json
-        {"sum": "#{1 + 2}", "feature": "#{#feature.name}"}
+        {"sum": 3, "feature": "Store Checkout Lifecycle"}
         """
       Then only one item SKU-301 is in the scenario cart
 

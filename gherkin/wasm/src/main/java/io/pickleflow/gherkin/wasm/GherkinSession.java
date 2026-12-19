@@ -97,15 +97,6 @@ public final class GherkinSession {
 
     /**
      * @param text Gherkin text, valid or broken
-     * @return placeholder and expression spans
-     */
-    @JSExport
-    public JSArray<@Nullable JSObject> values(String text) {
-        return JsData.toJsArray(core.values(text));
-    }
-
-    /**
-     * @param text Gherkin text, valid or broken
      * @return Scenario Outline parameters
      */
     @JSExport
@@ -208,15 +199,14 @@ public final class GherkinSession {
     }
 
     /**
-     * Expands Scenario Outlines and optionally interpolates placeholders/expressions using {@code variables}.
+     * Expands Scenario Outlines.
      *
-     * @param text      valid Gherkin text
-     * @param variables optional plain JS object of variable values
-     * @return expanded (and resolved when variables are given) features
+     * @param text valid Gherkin text
+     * @return the features, Scenario Outlines expanded
      */
     @JSExport
-    public JSArray<@Nullable JSObject> expand(String text, @Nullable JSObject variables) {
-        return JsData.toJsArray(core.expand(text, JsData.argument(variables)));
+    public JSArray<@Nullable JSObject> expand(String text) {
+        return JsData.toJsArray(core.expand(text));
     }
 
     /**

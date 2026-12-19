@@ -11,10 +11,7 @@ import java.lang.annotation.Target;
  * annotated glue method: wherever a step captures the parameter type's
  * {@linkplain #value() placeholder}, the method takes the captured value, the text of the
  * {@linkplain #valueGroup() value group} with its {@linkplain #escape() escapes} dropped, and returns the parameter's
- * value, whose type is the method's return type. In step expressions, the placeholder slot also matches runtime
- * placeholders and expressions defined by the project's
- * {@link io.pickleflow.gherkin.model.ValueSyntax ValueSyntax} ({@code ${...}} and {@code #{...}} by default), which are
- * interpolated at runtime before conversion. A placeholder a
+ * value, whose type is the method's return type. A placeholder a
  * {@linkplain io.pickleflow.gherkin.model.step.ParameterTypeSchema#defaults() built-in parameter type} has, such as
  * {@code {int}}, replaces that type; two methods declaring one placeholder are an error. Visibility across packages
  * and build modules follows {@link Glue}. An instance method runs on the glue object of the scenario's lifetime, as

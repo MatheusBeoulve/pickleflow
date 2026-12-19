@@ -5,7 +5,7 @@ Feature: Hooks Policies And Constraints
   @ResourceLock(value = "inventory", mode = READ)
   Rule: Protected Catalog Rules
 
-    @Retry(max = "${retry.max:2}", mode = FULL)
+    @Retry(max = 2, mode = FULL)
     @ResourceLock("inventory")
     Scenario: Retried With Lock
       Given a stocked item SKU-1

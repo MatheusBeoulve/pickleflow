@@ -68,7 +68,6 @@
     .tok-COMMENT { color: var(--muted); font-style: italic; }
     .tok-DIRECTIVE { color: #2dd4bf; }
     .tok-CELL { color: #fed7aa; }
-    .tok-PLACEHOLDER, .tok-EXPRESSION { color: #fb7185; font-weight: 600; }
     .tok-OUTLINE_PARAMETER { color: #facc15; text-decoration: underline dotted; }
     .tok-DOCSTRING_FENCE, .tok-DOCSTRING_CONTENT_TYPE { color: #60a5fa; }
     @media (prefers-color-scheme: light) {
@@ -80,7 +79,6 @@
       .tok-STRING { color: #15803d; }
       .tok-NUMBER { color: #be123c; }
       .tok-WORD { color: #a16207; }
-      .tok-PLACEHOLDER, .tok-EXPRESSION { color: #be123c; }
       .tok-OUTLINE_PARAMETER { color: #b45309; }
     }
     .diag { padding: 6px 8px; border-radius: 4px; border-left: 3px solid var(--error); font-size: 0.85rem; }
@@ -107,20 +105,20 @@
       <h2>Feature Source</h2>
       <textarea id="sourceInput" spellcheck="false"># extended: true
 @Owner("payments-team")
-Feature: Checkout ${flow}
+Feature: Checkout
 
   @smoke @Retry(maxAttempts = 3)
   @Severity(HIGH)
   @Legacy("old flow")
   Scenario Outline: Pay with &lt;method&gt;
-    Given a cart for "${user:guest}" using &lt;method&gt;
+    Given a cart for "guest" using &lt;method&gt;
       | sku | qty |
       | A|1|
     When submitting payload:
       ```json
-      {"env": "${env:sandbox}"}
+      {"env": "sandbox"}
       ```
-    Then order #{#result} succeeds for &lt;missing&gt;
+    Then the order succeeds for &lt;missing&gt;
 
     Examples:
       | method |
@@ -264,17 +262,7 @@ Feature: Checkout ${flow}
           ]
         }
       ],
-      docStringTypes: ["json", "sql", "xml"],
-      valueSyntax: {
-        placeholder: { open: "${", close: "}" },
-        placeholderDefault: ":",
-        expression: { open: "#{", close: "}" }
-      },
-      variables: [
-        { name: "flow", description: "Checkout flow variant" },
-        { name: "user", description: "Signed-in user name" },
-        { name: "env", description: "Target environment" }
-      ]
+      docStringTypes: ["json", "sql", "xml"]
     };
 
     const statusEl = document.getElementById("status");

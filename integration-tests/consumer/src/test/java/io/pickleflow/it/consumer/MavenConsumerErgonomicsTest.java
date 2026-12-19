@@ -100,16 +100,12 @@ class MavenConsumerErgonomicsTest {
                 pickleflow.reporting.junit-xml.enabled=true
                 """);
 
-        writeFile(projectDir.resolve("src/test/resources/pickleflow.properties"), """
-                greeting.prefix=Hello
-                """);
-
         writeFile(projectDir.resolve("src/test/resources/features/greeting.feature"), """
                 # extended: true
                 Feature: Maven Consumer Greeting
 
                   Scenario: Greets a user from Maven
-                    Given the greeting prefix is "${greeting.prefix}"
+                    Given the greeting prefix is "Hello"
                     Then the greeting is "Hello"
                 """);
 

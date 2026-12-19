@@ -67,11 +67,6 @@ public final class ExtendedGherkinSyntaxHighlighter extends SyntaxHighlighterBas
             "PICKLEFLOW_DOCSTRING_TEXT", DefaultLanguageHighlighterColors.STRING);
     public static final TextAttributesKey OUTLINE_PARAMETER = createTextAttributesKey(
             "PICKLEFLOW_OUTLINE_PARAMETER", DefaultLanguageHighlighterColors.PARAMETER);
-    public static final TextAttributesKey EXPRESSION = createTextAttributesKey(
-            "PICKLEFLOW_EXPRESSION", DefaultLanguageHighlighterColors.VALID_STRING_ESCAPE);
-    /** Inherits the expression's look, as both splice a value into the text. */
-    public static final TextAttributesKey PLACEHOLDER = createTextAttributesKey(
-            "PICKLEFLOW_PLACEHOLDER", EXPRESSION);
     public static final TextAttributesKey STEP_ARGUMENT = createTextAttributesKey(
             "PICKLEFLOW_STEP_ARGUMENT", DefaultLanguageHighlighterColors.NUMBER);
 
@@ -101,8 +96,6 @@ public final class ExtendedGherkinSyntaxHighlighter extends SyntaxHighlighterBas
     public static @Nullable TextAttributesKey overlayKeyFor(@NotNull Highlights.Kind kind) {
         return switch (kind) {
             case OUTLINE_PARAMETER -> OUTLINE_PARAMETER;
-            case PLACEHOLDER -> PLACEHOLDER;
-            case EXPRESSION -> EXPRESSION;
             case STEP_ARGUMENT -> STEP_ARGUMENT;
             case TAG_ATTRIBUTE -> TAG_ATTRIBUTE;
             case DESCRIPTION -> DESCRIPTION;

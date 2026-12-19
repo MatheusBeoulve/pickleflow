@@ -16,7 +16,6 @@ import io.pickleflow.platform.api.Started;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.runner.core.PickleFlowRuntime;
 import io.pickleflow.runtime.Launcher;
-import io.pickleflow.runtime.ResolverFactory;
 import io.pickleflow.runtime.binding.FeaturePaths;
 import org.jspecify.annotations.Nullable;
 import org.junit.platform.engine.ConfigurationParameters;
@@ -166,13 +165,7 @@ public final class PickleFlowTestEngine implements TestEngine {
         }
         List<ExecutableSpecification> explicitSpecs = selectedSpecs.isEmpty()
                 ? null : executionSpecs(wholeSpecs, nodeSpecs);
-        ResolverFactory resolvers = null;
-        try {
-            resolvers = PickleFlowRuntime.resolverFactory(loader, overrides);
-        } catch (RuntimeException ignored) {
-            // A broken configuration still fails during execution; names fall back to their written form here.
-        }
-        return toEngineDescriptor(uniqueId, plan, loader, overrides, explicitSpecs, planGroups, resolvers);
+        return toEngineDescriptor(uniqueId, plan, loader, overrides, explicitSpecs, planGroups);
     }
 
     /** Names of specification classes a {@code specification} unique-id selector targets on its own. */
@@ -381,8 +374,7 @@ public final class PickleFlowTestEngine implements TestEngine {
     private static TestDescriptor toEngineDescriptor(UniqueId uniqueId, Container plan, ClassLoader loader,
                                                      Map<String, String> overrides,
                                                      @Nullable List<ExecutableSpecification> selectedSpecs,
-                                                     List<SpecPlan> groups,
-                                                     @Nullable ResolverFactory resolvers) {
+                                                     List<SpecPlan> groups) {
         if (plan.children().isEmpty()) {
             return new EngineDescriptor(uniqueId, "PickleFlow");
         }
@@ -401,7 +393,7 @@ public final class PickleFlowTestEngine implements TestEngine {
                 parent = specDescriptor;
             }
             for (Node child : group.plan().children()) {
-                attachNode(parent, child, List.of(group.plan(), child), resolvers);
+                attachNode(parent, child);
             }
         }
         return engine;
@@ -416,18 +408,17 @@ public final class PickleFlowTestEngine implements TestEngine {
         PickleFlowEngineDescriptor engine = new PickleFlowEngineDescriptor(
                 uniqueId, plan.descriptor().name(), null, null, null, launcher, delegatingListener);
         for (Node child : plan.children()) {
-            attachNode(engine, child, List.of(plan, child), launcher.resolverFactory());
+            attachNode(engine, child);
         }
         return engine;
     }
 
-    private static void attachNode(TestDescriptor parent, Node node, List<Node> path,
-                                   @Nullable ResolverFactory resolvers) {
+    private static void attachNode(TestDescriptor parent, Node node) {
         Descriptor descriptor = node.descriptor();
         String segmentType = segmentType(descriptor.kind());
         UniqueId childId = parent.getUniqueId().append(segmentType, descriptor.id());
         boolean isTest = descriptor.kind() == Descriptor.Kind.SCENARIO || node instanceof Leaf;
-        String displayName = resolvedDisplayName(descriptor, path, resolvers);
+        String displayName = descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
 
         PickleFlowNodeDescriptor nodeDescriptor = new PickleFlowNodeDescriptor(
                 childId, displayName, isTest ? TestDescriptor.Type.TEST : TestDescriptor.Type.CONTAINER,
@@ -436,26 +427,8 @@ public final class PickleFlowTestEngine implements TestEngine {
 
         if (!isTest && node instanceof Container container) {
             for (Node child : container.children()) {
-                List<Node> childPath = new ArrayList<>(path);
-                childPath.add(child);
-                attachNode(nodeDescriptor, child, List.copyOf(childPath), resolvers);
+                attachNode(nodeDescriptor, child);
             }
-        }
-    }
-
-    private static String resolvedDisplayName(Descriptor descriptor, List<Node> path,
-                                              @Nullable ResolverFactory resolvers) {
-        if (descriptor.name().isBlank()) {
-            return descriptor.id();
-        }
-        if (resolvers == null) {
-            return descriptor.name();
-        }
-        try {
-            String resolved = resolvers.resolver(path).text(descriptor.name());
-            return resolved.isBlank() ? descriptor.name() : resolved;
-        } catch (RuntimeException ignored) {
-            return descriptor.name();
         }
     }
 

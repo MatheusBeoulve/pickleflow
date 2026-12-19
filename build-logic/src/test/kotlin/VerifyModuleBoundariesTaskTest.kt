@@ -16,7 +16,7 @@ class VerifyModuleBoundariesTaskTest {
         assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("core/platform-api"))
         assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("processor/api"))
         assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("gherkin/model"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.DOMAIN_IMPL, VerifyModuleBoundariesTask.classify("expression/cel"))
+        assertEquals(VerifyModuleBoundariesTask.Layer.DOMAIN_IMPL, VerifyModuleBoundariesTask.classify("injection/guice"))
         assertEquals(VerifyModuleBoundariesTask.Layer.DOMAIN_IMPL, VerifyModuleBoundariesTask.classify("reporting/console"))
         assertEquals(VerifyModuleBoundariesTask.Layer.CORE_IMPL, VerifyModuleBoundariesTask.classify("core/runtime"))
         assertEquals(VerifyModuleBoundariesTask.Layer.PROCESSOR, VerifyModuleBoundariesTask.classify("processor/core"))
@@ -97,8 +97,8 @@ class VerifyModuleBoundariesTaskTest {
         // Domain impl depending on runners/core or sibling domain impl fails
         val badDomain = createTask(
             tempDir,
-            ":pickleflow-expression-cel",
-            "expression/cel",
+            ":pickleflow-injection-guice",
+            "injection/guice",
             mainProjectDeps = mapOf(
                 "compileOnly" to listOf("runners/core"),
                 "implementation" to listOf("config/spring")
@@ -115,10 +115,10 @@ class VerifyModuleBoundariesTaskTest {
             tempDir,
             ":pickleflow-runtime",
             "core/runtime",
-            mainProjectDeps = mapOf("implementation" to listOf("expression/cel", "processor/core", "runners/core"))
+            mainProjectDeps = mapOf("implementation" to listOf("injection/guice", "processor/core", "runners/core"))
         )
         val coreEx = assertThrows(GradleException::class.java) { badCore.verify() }
-        assertTrue(coreEx.message!!.contains("expression/cel"))
+        assertTrue(coreEx.message!!.contains("injection/guice"))
         assertTrue(coreEx.message!!.contains("processor/core"))
         assertTrue(coreEx.message!!.contains("runners/core"))
 

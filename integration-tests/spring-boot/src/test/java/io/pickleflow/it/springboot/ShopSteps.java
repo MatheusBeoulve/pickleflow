@@ -35,11 +35,6 @@ public class ShopSteps {
         Assertions.assertThat(Integer.toString(cartState.lastTotal())).isEqualTo(expectedTotal);
     }
 
-    @Then("the scenario cart total from SpEL is {int}")
-    public void scenarioCartTotalFromSpel(int spelTotal) {
-        Assertions.assertThat(spelTotal).isEqualTo(cartState.lastTotal());
-    }
-
     @Then("the scenario cart state stays isolated")
     public void cartStateIsolated() {
         Assertions.assertThat(cartState.instanceNumber()).isGreaterThanOrEqualTo(1);

@@ -3,8 +3,6 @@ package io.pickleflow.reporting.api;
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.Event;
-import io.pickleflow.platform.api.Resolver;
-import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.NoSuchElementException;
@@ -60,20 +58,8 @@ public final class ReportSessions {
      * @return accumulating session
      */
     public static ReportSession onComplete(ThrowingConsumer<RunSnapshot> consumer) {
-        return onComplete(null, consumer);
-    }
-
-    /**
-     * Returns a session that accumulates events thread-safely, resolves names via {@code resolver} when present, and
-     * invokes {@code consumer} once with the completed {@link RunSnapshot} when {@link ReportSession#close()} is called.
-     *
-     * @param resolver optional run-scoped resolver
-     * @param consumer end-of-run snapshot consumer
-     * @return accumulating session
-     */
-    public static ReportSession onComplete(@Nullable Resolver resolver, ThrowingConsumer<RunSnapshot> consumer) {
         Objects.requireNonNull(consumer, "consumer");
-        RunAccumulator accumulator = new RunAccumulator(resolver);
+        RunAccumulator accumulator = new RunAccumulator();
         AtomicBoolean closed = new AtomicBoolean();
         return new ReportSession() {
             @Override
@@ -111,17 +97,6 @@ public final class ReportSessions {
     public static Optional<Configuration> configurationOf(Lifetime lifetime) {
         Objects.requireNonNull(lifetime, "lifetime");
         return findOptional(lifetime, Configuration.class);
-    }
-
-    /**
-     * Looks up the active {@link Resolver} from {@code lifetime}, or empty if none is registered.
-     *
-     * @param lifetime active run lifetime
-     * @return resolver if bound
-     */
-    public static Optional<Resolver> resolverOf(Lifetime lifetime) {
-        Objects.requireNonNull(lifetime, "lifetime");
-        return findOptional(lifetime, Resolver.class);
     }
 
     private static <T> Optional<T> findOptional(Lifetime lifetime, Class<T> type) {

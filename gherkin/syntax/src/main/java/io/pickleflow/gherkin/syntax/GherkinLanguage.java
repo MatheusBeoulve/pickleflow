@@ -2,8 +2,6 @@ package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
-import io.pickleflow.gherkin.model.ValueSpan;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
@@ -26,7 +24,7 @@ import java.util.Set;
 
 /**
  * What Gherkin text may contain in a project: its dialects, the tag types its tags are checked against, the
- * {@link DocStringLanguage}s DocStrings may be written in, and the syntax of placeholders and expressions. A host builds
+ * {@link DocStringLanguage}s DocStrings may be written in. A host builds
  * it from what it knows of the project, a {@link GherkinVocabulary} (found on a class path, read from an IDE's index or
  * loaded as vocabulary data); this class finds nothing itself. Editors and language servers read text with it, broken
  * text included: they need no feature model.
@@ -37,11 +35,9 @@ import java.util.Set;
  * List<Diagnostic> problems = language.diagnostics(tree);
  * }</pre>
  *
- * <p>Each analysis of a tree ({@link #diagnostics}, {@link #docStrings}, {@link #values}, {@link #parameters},
- * {@link #highlights}, {@link #quickFixes}) is computed once and kept with the tree: an editor parsing once per change
- * asks again for free. Placeholders and expressions are found according to {@link #valueSyntax()} (use
- * {@link ValueSyntax.Builder#noPlaceholders()} and {@link ValueSyntax.Builder#noExpressions()} to disable). Languages
- * are immutable and thread-safe.</p>
+ * <p>Each analysis of a tree ({@link #diagnostics}, {@link #docStrings}, {@link #parameters}, {@link #highlights},
+ * {@link #quickFixes}) is computed once and kept with the tree: an editor parsing once per change asks again for free.
+ * Languages are immutable and thread-safe.</p>
  *
  * @since 0.1.0
  */
@@ -58,11 +54,9 @@ public final class GherkinLanguage {
     private final List<ParameterTypeSchema> parameterTypes;
     private final StepMatcher stepMatcher;
     private final MetaTagValidator metaTags;
-    private final ValueSyntax valueSyntax;
     private final boolean strictTags;
     private final boolean allowFlags;
     private final Diagnostic.Severity strictTagsSeverity;
-    private final List<KnownVariable> variables;
     private final GherkinSyntaxParser parser;
 
     /**
@@ -71,7 +65,6 @@ public final class GherkinLanguage {
     private static final class Analysis {
         volatile @Nullable List<Diagnostic> diagnostics;
         volatile @Nullable List<DocStringInjection> docStrings;
-        volatile @Nullable List<ValueSpan> values;
         volatile @Nullable List<OutlineParameter> parameters;
         volatile @Nullable List<Highlights.Highlight> highlights;
         volatile @Nullable List<QuickFixes.Fix> quickFixes;
@@ -88,20 +81,18 @@ public final class GherkinLanguage {
         this.tagTypes = List.copyOf(builder.tagTypes);
         this.stepTypes = List.copyOf(builder.stepTypes);
         this.parameterTypes = List.copyOf(builder.parameterTypes);
-        this.stepMatcher = StepMatcher.of(this.stepTypes, this.parameterTypes, builder.valueSyntax);
-        MetaTagValidator validator = MetaTagValidator.of(tagTypes).valueSyntax(builder.valueSyntax);
+        this.stepMatcher = StepMatcher.of(this.stepTypes, this.parameterTypes);
+        MetaTagValidator validator = MetaTagValidator.of(tagTypes);
         this.metaTags = builder.strictTags ? validator.strict(builder.allowFlags, builder.strictTagsSeverity) : validator;
-        this.valueSyntax = builder.valueSyntax;
         this.strictTags = builder.strictTags;
         this.allowFlags = builder.allowFlags;
         this.strictTagsSeverity = builder.strictTagsSeverity;
-        this.variables = List.copyOf(builder.variables);
         this.parser = new GherkinSyntaxParser(dialects);
     }
 
     /**
      * @return English only ({@link GherkinDialects#standard()}, the only built-in
-     *         dialect), no DocString language, no tag type, and the default value syntax
+     *         dialect), no DocString language and no tag type
      */
     public static GherkinLanguage standard() {
         return STANDARD;
@@ -120,9 +111,7 @@ public final class GherkinLanguage {
     public Builder toBuilder() {
         Builder builder = new Builder().dialects(dialects).docStringLanguages(docStringLanguages)
                 .docStringTypes(declaredDocStringTypes).tagTypes(tagTypes)
-                .stepTypes(stepTypes).replaceParameterTypes(parameterTypes)
-                .valueSyntax(valueSyntax);
-        variables.forEach(variable -> builder.variable(variable.name(), variable.description()));
+                .stepTypes(stepTypes).replaceParameterTypes(parameterTypes);
         return strictTags ? builder.strictTags(allowFlags, strictTagsSeverity) : builder;
     }
 
@@ -191,13 +180,6 @@ public final class GherkinLanguage {
      */
     public List<StepMatcher.InvalidStep> invalidSteps() {
         return stepMatcher.invalidSteps();
-    }
-
-    /**
-     * @return how placeholders and expressions are written
-     */
-    public ValueSyntax valueSyntax() {
-        return valueSyntax;
     }
 
     /**
@@ -401,105 +383,6 @@ public final class GherkinLanguage {
     }
 
     /**
-     * Where placeholders ({@code ${key}}) and expressions ({@code #{...}}) are: in names, steps, table cells,
-     * DocStrings and quoted tag values.
-     *
-     * @param tree a tree this language parsed
-     * @return the spans, their offsets in the tree's text, in text order
-     */
-    public List<ValueSpan> values(SyntaxTree tree) {
-        Analysis analysis = analysis(tree);
-        List<ValueSpan> cached = analysis.values;
-        if (cached == null) {
-            cached = List.copyOf(computeValues(tree));
-            analysis.values = cached;
-        }
-        return cached;
-    }
-
-    private List<ValueSpan> computeValues(SyntaxTree tree) {
-        ValueSyntax syntax = this.valueSyntax;
-        ValueSyntax.Delimiters placeholder = syntax.placeholder();
-        ValueSyntax.Delimiters expression = syntax.expression();
-        if (placeholder == null && expression == null) {
-            return List.of();
-        }
-        String pOpen = placeholder != null ? placeholder.open() : null;
-        char pFirst = pOpen != null ? pOpen.charAt(0) : 0;
-        String eOpen = expression != null ? expression.open() : null;
-        char eFirst = eOpen != null ? eOpen.charAt(0) : 0;
-        List<ValueSpan> spans = new ArrayList<>();
-        collectTokenValues(tree.root(), tree.text(), syntax, pOpen, pFirst, eOpen, eFirst, spans);
-        for (DocStringInjection injection : docStrings(tree)) {
-            String content = injection.content();
-            if (mayContainValue(content, 0, content.length(), pOpen, pFirst, eOpen, eFirst)) {
-                for (ValueSpan span : syntax.find(content)) {
-                    spans.add(new ValueSpan(span.kind(), injection.documentOffset(span.start()),
-                            injection.documentOffset(span.end()), span.body(), span.closed()));
-                }
-            }
-        }
-        if (spans.size() > 1) {
-            spans.sort(Comparator.comparingInt(ValueSpan::start));
-        }
-        return spans;
-    }
-
-    private static void collectTokenValues(SyntaxNode node, String source, ValueSyntax syntax,
-                                           @Nullable String pOpen, char pFirst,
-                                           @Nullable String eOpen, char eFirst, List<ValueSpan> spans) {
-        for (SyntaxElement child : node.rawChildren()) {
-            switch (child) {
-                case SyntaxToken token -> {
-                    switch (token.kind()) {
-                        case NAME, STEP_TEXT, CELL -> {
-                            int start = token.offset();
-                            int end = token.end();
-                            if (mayContainValue(source, start, end, pOpen, pFirst, eOpen, eFirst)) {
-                                shift(syntax.find(token.text()), start, spans);
-                            }
-                        }
-                        case STRING -> {
-                            int start = token.offset() + 1;
-                            boolean closed = token.length() > 1
-                                    && token.charAt(token.length() - 1) == token.charAt(0);
-                            int end = closed ? token.end() - 1 : token.end();
-                            if (start < end && mayContainValue(source, start, end, pOpen, pFirst, eOpen, eFirst)) {
-                                shift(syntax.find(source.substring(start, end)), start, spans);
-                            }
-                        }
-                        default -> {
-                            // no values elsewhere
-                        }
-                    }
-                }
-                case SyntaxNode inner -> {
-                    if (inner.kind() != NodeKind.DOC_STRING && inner.kind() != NodeKind.DESCRIPTION) {
-                        collectTokenValues(inner, source, syntax, pOpen, pFirst, eOpen, eFirst, spans);
-                    }
-                }
-            }
-        }
-    }
-
-    private static boolean mayContainValue(String source, int start, int end,
-                                           @Nullable String pOpen, char pFirst,
-                                           @Nullable String eOpen, char eFirst) {
-        return (pOpen != null && containsOpen(source, start, end, pOpen, pFirst))
-                || (eOpen != null && containsOpen(source, start, end, eOpen, eFirst));
-    }
-
-    private static boolean containsOpen(String source, int start, int end, String open, char first) {
-        int len = open.length();
-        for (int i = start; i + len <= end; i++) {
-            if (source.charAt(i) == first && source.regionMatches(i, open, 0, len)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
      * The {@code <column>} parameters of the Scenario Outlines ({@link ScenarioOutlines}): in their names, step text,
      * table cells and DocStrings.
      *
@@ -524,8 +407,8 @@ public final class GherkinLanguage {
     }
 
     /**
-     * What to color where ({@link Highlights}): the tokens, with placeholders, expressions and outline parameters
-     * colored on top.
+     * What to color where ({@link Highlights}): the tokens, with outline parameters and step arguments colored
+     * on top.
      *
      * @param tree a tree this language parsed
      * @return the runs, in text order
@@ -541,7 +424,7 @@ public final class GherkinLanguage {
     }
 
     private List<Highlights.Highlight> computeHighlights(SyntaxTree tree) {
-        return Highlights.of(tree, values(tree), parameters(tree), stepAnalysis(tree).arguments());
+        return Highlights.of(tree, parameters(tree), stepAnalysis(tree).arguments());
     }
 
     Optional<StepMatcher.Match> matchStep(SyntaxTree tree, SyntaxNode stepNode) {
@@ -634,7 +517,7 @@ public final class GherkinLanguage {
         Analysis analysis = analysis(tree);
         List<ProseRanges.Range> cached = analysis.proseRanges;
         if (cached == null) {
-            cached = ProseRanges.of(tree, valueSyntax);
+            cached = ProseRanges.of(tree);
             analysis.proseRanges = cached;
         }
         return cached;
@@ -747,46 +630,6 @@ public final class GherkinLanguage {
         }
     }
 
-    /**
-     * The variables placeholders and expressions may name, for completion: the scenario's ({@code scenario},
-     * {@code scenario.name}, {@code feature}, {@code feature.name}, {@code rule}, {@code rule.name}, {@code status}),
-     * then those the builder was given, such as a configuration's keys.
-     *
-     * @return the variables, built-in ones first
-     */
-    public List<KnownVariable> variables() {
-        List<KnownVariable> all = new ArrayList<>(BUILT_IN_VARIABLES);
-        all.addAll(variables);
-        return all;
-    }
-
-    /**
-     * A variable a placeholder ({@code ${name}}) or expression ({@code #{#name}}) may name.
-     *
-     * @param name        its name, such as {@code scenario.name} or {@code gateway.url}
-     * @param description what it holds
-     * @param builtIn     whether every scenario has it
-     */
-    public record KnownVariable(String name, String description, boolean builtIn) {
-
-        /**
-         * @throws NullPointerException if a component is {@code null}
-         */
-        public KnownVariable {
-            Objects.requireNonNull(name, "name");
-            Objects.requireNonNull(description, "description");
-        }
-    }
-
-    private static final List<KnownVariable> BUILT_IN_VARIABLES = List.of(
-            new KnownVariable("scenario", "The running scenario", true),
-            new KnownVariable("scenario.name", "The running scenario's name", true),
-            new KnownVariable("feature", "The running scenario's feature", true),
-            new KnownVariable("feature.name", "The feature's name", true),
-            new KnownVariable("rule", "The running scenario's rule, when inside one", true),
-            new KnownVariable("rule.name", "The rule's name", true),
-            new KnownVariable("status", "The scenario's status, once known", true));
-
     private void collect(SyntaxTree tree, SyntaxNode node, List<DocStringInjection> injections) {
         if (node.kind() == NodeKind.DOC_STRING) {
             injections.add(DocStringInjection.of(tree, node, docStringLanguages));
@@ -832,12 +675,6 @@ public final class GherkinLanguage {
                 "contentType", type, "reason", problem.message());
     }
 
-    private static void shift(List<ValueSpan> found, int offset, List<ValueSpan> spans) {
-        for (ValueSpan span : found) {
-            spans.add(new ValueSpan(span.kind(), span.start() + offset, span.end() + offset, span.body(), span.closed()));
-        }
-    }
-
     /**
      * Builds a {@link GherkinLanguage}; every part defaults to the {@linkplain #standard() standard} language's.
      */
@@ -849,26 +686,11 @@ public final class GherkinLanguage {
         private List<TagType> tagTypes = List.of();
         private List<StepType> stepTypes = List.of();
         private List<ParameterTypeSchema> parameterTypes = ParameterTypeSchema.defaults();
-        private ValueSyntax valueSyntax = ValueSyntax.DEFAULT;
         private boolean strictTags;
         private boolean allowFlags;
         private Diagnostic.Severity strictTagsSeverity = Diagnostic.Severity.ERROR;
-        private final List<KnownVariable> variables = new ArrayList<>();
 
         private Builder() {}
-
-        /**
-         * Adds a variable placeholders and expressions may name, besides the scenario's, such as a key of the
-         * project's configuration.
-         *
-         * @param name        its name
-         * @param description what it holds
-         * @return this builder
-         */
-        public Builder variable(String name, String description) {
-            variables.add(new KnownVariable(name, description, false));
-            return this;
-        }
 
         /**
          * @param dialects the dialects a {@code # language:} header may name
@@ -945,9 +767,8 @@ public final class GherkinLanguage {
         }
 
         /**
-         * Takes a vocabulary's dialects, tag types, step definitions, parameter types, DocString types, value syntax
-         * and variables, replacing those set before; DocString languages are code, given with
-         * {@link #docStringLanguages(DocStringLanguages)}.
+         * Takes a vocabulary's dialects, tag types, step definitions, parameter types and DocString types, replacing
+         * those set before; DocString languages are code, given with {@link #docStringLanguages(DocStringLanguages)}.
          *
          * @param vocabulary what the host knows of the project
          * @return this builder
@@ -956,18 +777,7 @@ public final class GherkinLanguage {
             Objects.requireNonNull(vocabulary, "vocabulary");
             dialects(vocabulary.dialects()).tagTypes(vocabulary.tagTypes())
                     .stepTypes(vocabulary.stepTypes()).replaceParameterTypes(vocabulary.parameterTypes())
-                    .docStringTypes(vocabulary.docStringTypes()).valueSyntax(vocabulary.valueSyntax());
-            variables.clear();
-            vocabulary.variables().forEach(variable -> variable(variable.name(), variable.description()));
-            return this;
-        }
-
-        /**
-         * @param valueSyntax how placeholders and expressions are written
-         * @return this builder
-         */
-        public Builder valueSyntax(ValueSyntax valueSyntax) {
-            this.valueSyntax = Objects.requireNonNull(valueSyntax, "valueSyntax");
+                    .docStringTypes(vocabulary.docStringTypes());
             return this;
         }
 

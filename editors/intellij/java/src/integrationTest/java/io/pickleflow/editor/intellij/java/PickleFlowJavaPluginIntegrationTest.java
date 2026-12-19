@@ -237,16 +237,16 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
         assertFalse(autoTag.getText().contains("@@Smoke"));
 
         // 5. Intra-annotation @AliasFor (default Annotation.class), nested/char/single-array defaults,
-        //    composed @Meta default preservation, @DefaultConverter, @Transpose, dual converters, and expressions
+        //    composed @Meta default preservation, @DefaultConverter, @Transpose, and dual converters
         PsiFile advanced = myFixture.configureByText("advanced.feature", """
                 # extended: true
                 @Audit
                 Feature: Advanced Contracts
                   @Attempts(2)
-                  @Retry(max = "#{#maxRetries}")
-                  Scenario: Dynamic Steps And Converters
-                    Given a stocked item ${env.sku:SKU-1}
-                    When the customer buys #{#qty} of ${sku}
+                  @Retry(max = 3)
+                  Scenario: Typed Steps And Converters
+                    Given a stocked item SKU-1
+                    When the customer buys 2 of SKU-1
                     And the customer submits dual payload:
                       | a | b |
                     And the customer submits dual payload:

@@ -7,8 +7,6 @@ import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinDocStringElement;
-import io.pickleflow.gherkin.model.ValueSpan;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.syntax.DocStringInjection;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.OutlineParameter;
@@ -178,35 +176,19 @@ public final class ExtendedGherkinDocStringInjector implements MultiHostInjector
     }
 
     private static List<ContentSpan> jsonMaskedSpans(ExtendedGherkinDocStringElement host, String content) {
-        ValueSyntax syntax = ValueSyntax.DEFAULT;
-        List<ValueSpan> valueSpans = syntax.find(content);
         List<OutlineParameter> outlineParams = isInsideOutline(host) ? OutlineParameter.find(content) : List.of();
-        if (valueSpans.isEmpty() && outlineParams.isEmpty()) {
+        if (outlineParams.isEmpty()) {
             return List.of();
         }
         boolean[] quoted = doubleQuotedMask(content);
         List<ContentSpan> result = new ArrayList<>();
-        for (ValueSpan span : valueSpans) {
-            if (span.start() < quoted.length && !quoted[span.start()]) {
-                result.add(new ContentSpan(span.start(), span.end(), JSON_PLACEHOLDER_LITERAL));
-            }
-        }
         for (OutlineParameter param : outlineParams) {
-            if (param.offset() < quoted.length && !quoted[param.offset()] && !overlaps(result, param.offset(), param.end())) {
+            if (param.offset() < quoted.length && !quoted[param.offset()]) {
                 result.add(new ContentSpan(param.offset(), param.end(), JSON_PLACEHOLDER_LITERAL));
             }
         }
         result.sort(Comparator.comparingInt(ContentSpan::start));
         return result;
-    }
-
-    private static boolean overlaps(List<ContentSpan> existing, int start, int end) {
-        for (ContentSpan span : existing) {
-            if (start < span.end() && end > span.start()) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static boolean[] doubleQuotedMask(String content) {

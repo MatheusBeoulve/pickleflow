@@ -1,7 +1,5 @@
 package io.pickleflow.gherkin.wasm;
 
-import io.pickleflow.gherkin.model.ValueSpan;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.vocabulary.VocabularyProblem;
 import io.pickleflow.gherkin.syntax.Completions;
 import io.pickleflow.gherkin.syntax.Diagnostic;
@@ -128,19 +126,6 @@ final class SyntaxMapper {
                 entry.put("contentOffset", range.contentOffset());
                 return entry;
             }));
-            return item;
-        });
-    }
-
-    static List<@Nullable Object> values(List<ValueSpan> spans, ValueSyntax syntax) {
-        return Plain.array(spans, span -> {
-            Map<String, @Nullable Object> item = Plain.object();
-            item.put("kind", span.kind().name());
-            item.put("key", span.key(syntax));
-            item.put("body", span.body());
-            item.put("offset", span.start());
-            item.put("end", span.end());
-            item.put("closed", span.closed());
             return item;
         });
     }

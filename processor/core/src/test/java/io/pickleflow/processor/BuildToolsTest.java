@@ -12,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -59,7 +58,7 @@ class BuildToolsTest {
                 .feature("features/shop.feature", FEATURE)
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
 
         // a build tool copying the edited resource, but not compiling again
         Files.writeString(compilation.classes().resolve("features/shop.feature"),
@@ -67,7 +66,7 @@ class BuildToolsTest {
 
         Calls.take();
 
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).as("both scenarios, the one added since compiling too").containsExactly("step", "step");
     }
 
@@ -83,7 +82,7 @@ class BuildToolsTest {
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("step");
     }
 
@@ -96,7 +95,7 @@ class BuildToolsTest {
 
         Files.delete(compilation.classes().resolve("features/shop.feature"));
 
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).isEmpty();
     }
 
@@ -111,7 +110,7 @@ class BuildToolsTest {
         Files.writeString(compilation.classes().resolve("features/checkout.feature"),
                 FEATURE.replace("Shop", "Checkout"), StandardCharsets.UTF_8);
 
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("step");
     }
 
@@ -159,7 +158,7 @@ class BuildToolsTest {
 
         Files.writeString(compilation.classes().resolve("features/shop.feature"), FEATURE, StandardCharsets.UTF_8);
 
-        var result = compilation.run(Map.of(), new ArrayList<>());
+        var result = compilation.run(new ArrayList<>());
         assertThat(result.status()).isEqualTo(Status.FAILED);
         assertThat(result.failure()).hasStackTraceContaining("@Owner").hasStackTraceContaining("[gherkin/META_TAG_MISSING]");
     }
@@ -243,7 +242,7 @@ class BuildToolsTest {
 
         assertThat(application.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(application.messages(Diagnostic.Kind.WARNING)).isEmpty();
-        assertThat(application.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(application.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("step 0", "step 550", "step 1099");
     }
 

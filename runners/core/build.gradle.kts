@@ -11,7 +11,6 @@ pickleflow {
 dependencies {
     api(project(":pickleflow-runtime"))
     api(project(":pickleflow-config-api"))
-    api(project(":pickleflow-expression-api"))
     api(project(":pickleflow-injection-api"))
     implementation(project(":pickleflow-gherkin"))
     implementation(project(":pickleflow-reporting-api"))

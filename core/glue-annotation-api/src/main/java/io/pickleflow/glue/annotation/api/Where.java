@@ -27,9 +27,6 @@ import java.lang.annotation.Target;
  *   own tags, not those of the scenarios in it.</li>
  *   <li>A tag that is not repeatable is decided by the nearest element carrying it: a scenario's {@code @Retry(3)}
  *   hides its feature's {@code @Retry(2)}.</li>
- *   <li>A tag value written as a configuration placeholder ({@code ${retries}}) is read when the run starts, so
- *   filters see its value; one written as an expression ({@code #{...}}) is read when its scope runs, so filters see
- *   it as written.</li>
  * </ul>
  *
  * <pre>{@code

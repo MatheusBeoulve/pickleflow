@@ -7,8 +7,6 @@ import io.pickleflow.gherkin.jvm.TagBinder;
 import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.Tag;
-import io.pickleflow.gherkin.model.ValueSpan;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.Word;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
@@ -373,19 +371,6 @@ class ExtendedGherkinSyntaxDocTest {
                     .containsExactly(Problem.META_TAG_INVALID);
         }
 
-        @Test
-        void runtimeExpressionsInTypedTagAttributesDeferValidation() {
-            String text = """
-                    # extended: true
-                    @Timeout("#{#timeoutMs}")
-                    Feature: Dynamic timeout
-                      @Retry(maxAttempts = "${retry.max:3}")
-                      Scenario: Dynamic retry
-                        Given a cart
-                    """;
-            assertThat(LANGUAGE.diagnostics(parse(text))).isEmpty();
-        }
-
         @Meta
         @Retention(RetentionPolicy.RUNTIME)
         public @interface Person {
@@ -523,7 +508,7 @@ class ExtendedGherkinSyntaxDocTest {
                   Scenario: Posts
                     When the customer submits payment with payload:
                       \"\"\"Application/JSON
-                      {"currency": "${currency}"}
+                      {"currency": "USD"}
                       \"\"\"
                     And the page is:
                       \"\"\" HTML
@@ -531,7 +516,7 @@ class ExtendedGherkinSyntaxDocTest {
                       \"\"\"
                     And the query is:
                       \"\"\"text/sql
-                      SELECT '#{#scenario.name}'
+                      SELECT 'Posts'
                       \"\"\"
                     And the notes are:
                       \"\"\"yaml
@@ -549,99 +534,12 @@ class ExtendedGherkinSyntaxDocTest {
         assertThat(injections).extracting(i -> i.language() instanceof TestLanguage language ? language.name() : null)
                 .containsExactly("JSON", "XML", "SQL", null, null);
         DocStringInjection json = injections.get(0);
-        assertThat(json.content()).isEqualTo("{\"currency\": \"${currency}\"}");
+        assertThat(json.content()).isEqualTo("{\"currency\": \"USD\"}");
         assertThat(text.substring(json.ranges().get(0).offset(), json.ranges().get(0).end())).isEqualTo(json.content());
 
         assertThat(marked(text, LANGUAGE.diagnostics(tree))).containsExactly("DOCSTRING_INVALID oops");
         assertThat(LANGUAGE.diagnostics(tree).get(0).arguments())
                 .containsEntry("contentType", "HTML").containsEntry("reason", "XML syntax error");
-        assertThat(LANGUAGE.values(tree)).extracting(span -> text.substring(span.start(), span.end()))
-                .containsExactly("${currency}", "#{#scenario.name}");
-    }
-
-    @Nested
-    @DisplayName("Placeholders and expressions")
-    class Values {
-
-        private List<String> values(GherkinLanguage language, String text) {
-            return language.values(language.parse(text)).stream()
-                    .map(span -> span.kind() + " " + text.substring(span.start(), span.end())).toList();
-        }
-
-        @Test
-        void placeholdersInNamesStepsCellsDocStringsAndTagAttributes() {
-            String text = """
-                    # extended: true
-                    @Environment("${env.target:staging}")
-                    Feature: Pays on ${env.target:staging}
-                      Scenario: In ${region}
-                        Given the payment gateway endpoint is "${gateway.url:https://sandbox.payments.internal}"
-                        And the table:
-                          | url            |
-                          | ${staging.url} |
-                        And the body:
-                          \"\"\"
-                          ${service.${env}.endpoint}
-                          \"\"\"
-                    """;
-            assertThat(values(LANGUAGE, text)).containsExactly("PLACEHOLDER ${env.target:staging}",
-                    "PLACEHOLDER ${env.target:staging}", "PLACEHOLDER ${region}",
-                    "PLACEHOLDER ${gateway.url:https://sandbox.payments.internal}", "PLACEHOLDER ${staging.url}",
-                    "PLACEHOLDER ${service.${env}.endpoint}");
-            ValueSpan gateway = LANGUAGE.values(LANGUAGE.parse(text)).get(3);
-            assertThat(gateway.key(LANGUAGE.valueSyntax())).isEqualTo("gateway.url");
-        }
-
-        @Test
-        void resolutionOrderStartsWithOutlineParameters() {
-            String text = """
-                    Feature: Checkout
-                      Scenario Outline: In <env>
-                        Given the url "${<env>.url}" is #{'${<env>.url}' == 'https://staging'}
-
-                        Examples:
-                          | env     |
-                          | staging |
-                    """;
-            SyntaxTree tree = parse(text);
-            assertThat(LANGUAGE.parameters(tree)).extracting(OutlineParameter::name).containsOnly("env").hasSize(3);
-            assertThat(values(LANGUAGE, text)).containsExactly("PLACEHOLDER ${<env>.url}",
-                    "EXPRESSION #{'${<env>.url}' == 'https://staging'}");
-            assertThat(LANGUAGE.diagnostics(tree)).isEmpty();
-        }
-
-        @Test
-        void expressionsInEveryPlaceAndQuotesHideDelimiters() {
-            String text = """
-                    # extended: true
-                    @Timeout("#{#timeoutMs}")
-                    Feature: Checkout
-                      Scenario: Pays by card in #{#feature.name}
-                        Given a cart for customer "#{#scenario.name}" and #{'}'}
-                    """;
-            assertThat(values(LANGUAGE, text)).containsExactly("EXPRESSION #{#timeoutMs}",
-                    "EXPRESSION #{#feature.name}", "EXPRESSION #{#scenario.name}", "EXPRESSION #{'}'}");
-        }
-
-        @Test
-        void otherDelimitersAndTurningAKindOff() {
-            GherkinLanguage mustache = LANGUAGE.toBuilder().valueSyntax(ValueSyntax.builder().placeholder("{{", "}}")
-                    .placeholderDefault("|").expression("<%=", "%>").build()).build();
-            String text = """
-                    Feature: Checkout
-                      Scenario: Pays
-                        Given the payment gateway endpoint is "{{gateway.url|https://sandbox.payments.internal}}"
-                        And a cart for customer "<%= #scenario.name %>"
-                        And "${kept}" and "#{'kept'}" and {{a.{{b}}.c}}
-                    """;
-            assertThat(values(mustache, text)).containsExactly(
-                    "PLACEHOLDER {{gateway.url|https://sandbox.payments.internal}}",
-                    "EXPRESSION <%= #scenario.name %>", "PLACEHOLDER {{a.{{b}}.c}}");
-            GherkinLanguage placeholdersOnly = LANGUAGE.toBuilder()
-                    .valueSyntax(ValueSyntax.builder().noExpressions().build()).build();
-            assertThat(values(placeholdersOnly, "Feature: F\n  Scenario: S\n    Given ${missing:x} #{1}\n"))
-                    .containsExactly("PLACEHOLDER ${missing:x}");
-        }
     }
 
     @Test
@@ -688,9 +586,6 @@ class ExtendedGherkinSyntaxDocTest {
         assertThat(tags(tree, feature.node(NodeKind.SCENARIO))).extracting(Tag::nameWithoutPrefix)
                 .containsExactly("Smoke", "Jira", "Issues", "Retry", "Timeout", "Environments");
         assertThat(LANGUAGE.docStrings(tree)).singleElement().extracting(DocStringInjection::contentType).isEqualTo("json");
-        assertThat(LANGUAGE.values(tree)).extracting(span -> COMPLETE_EXAMPLE.substring(span.start(), span.end()))
-                .containsExactly("${gateway.url:https://sandbox.payments.internal}", "#{#scenario.name}",
-                        "${checkout.currency:USD}", "#{@idGenerator.nextKey(#scenario.name)}");
     }
 
     @Nested
@@ -812,7 +707,7 @@ class ExtendedGherkinSyntaxDocTest {
               So that my order completes reliably
 
               Background:
-                Given the payment gateway endpoint is "${gateway.url:https://sandbox.payments.internal}"
+                Given the payment gateway endpoint is "https://sandbox.payments.internal"
                 And the gateway health check is active
 
               @Smoke
@@ -822,16 +717,16 @@ class ExtendedGherkinSyntaxDocTest {
               @Timeout(30000)
               @Environments(["staging", "prod"])
               Scenario: Recover from a single gateway timeout
-                Given a cart for customer "#{#scenario.name}" with total 149.99
+                Given a cart for customer "Ada Lovelace" with total 149.99
                 And the following payment items:
                   | sku       | quantity | unitPrice |
                   | SUB-PRO-1 | 1        | 149.99    |
                 When the customer submits payment with payload:
                   \"\"\"json
                   {
-                    "currency": "${checkout.currency:USD}",
+                    "currency": "USD",
                     "amount": 149.99,
-                    "idempotencyKey": "#{@idGenerator.nextKey(#scenario.name)}"
+                    "idempotencyKey": "PAY-402-1"
                   }
                   \"\"\"
                 Then the payment status should be "AUTHORIZED"

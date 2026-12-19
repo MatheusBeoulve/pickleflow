@@ -6,7 +6,6 @@ import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.gherkin.model.SourceLocation;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
@@ -73,8 +72,6 @@ class VocabularySchemaTest {
                         .withSource(SourceLocation.of("steps.py"))))
                 .replaceParameterTypes(ParameterTypeSchema.defaults())
                 .docStringTypes(List.of("json"))
-                .valueSyntax(ValueSyntax.builder().noExpressions().build())
-                .variable("scenario", "the running scenario")
                 .build();
     }
 

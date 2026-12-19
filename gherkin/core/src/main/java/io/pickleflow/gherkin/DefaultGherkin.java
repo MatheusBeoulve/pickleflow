@@ -1,14 +1,11 @@
 package io.pickleflow.gherkin;
 
-import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
-import io.pickleflow.gherkin.api.value.Interpolator;
 import io.pickleflow.gherkin.docstring.DocStrings;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Scenario;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.docstring.DocStringViolation;
 import io.pickleflow.gherkin.model.query.Queries;
@@ -20,7 +17,6 @@ import io.pickleflow.gherkin.parser.GherkinParser;
 import io.pickleflow.gherkin.syntax.GherkinFormatter;
 import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
 import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
-import io.pickleflow.gherkin.value.DefaultInterpolator;
 import io.pickleflow.gherkin.writer.GherkinWriter;
 import org.jspecify.annotations.Nullable;
 
@@ -32,9 +28,9 @@ import java.util.Objects;
 
 /**
  * Standard portable {@link Gherkin} implementation: reads and writes with {@link GherkinParser} and
- * {@link GherkinWriter}, resolves placeholders and delegates expressions with {@link DefaultInterpolator}, expands
- * outlines with {@link Outlines}, parses and evaluates queries with {@link QueryLanguageParser} and {@link Queries},
- * and validates tags and DocStrings with {@link MetaTagValidator} and {@link DocStrings}.
+ * {@link GherkinWriter}, expands outlines with {@link Outlines}, parses and evaluates queries with
+ * {@link QueryLanguageParser} and {@link Queries}, and validates tags and DocStrings with {@link MetaTagValidator} and
+ * {@link DocStrings}.
  *
  * @since 0.1.0
  */
@@ -47,8 +43,6 @@ public final class DefaultGherkin implements Gherkin {
     private final GherkinParser parser;
     private final GherkinWriter writer;
     private final GherkinSyntaxParser syntaxParser;
-    private final @Nullable ExpressionEngine expressions;
-    private final Interpolator interpolator;
     private final MetaTagValidator tagValidator;
 
     private DefaultGherkin(Builder builder) {
@@ -62,14 +56,11 @@ public final class DefaultGherkin implements Gherkin {
         this.syntaxParser = new GherkinSyntaxParser(dialects);
         this.parser = new GherkinParser(dialects);
         this.writer = new GherkinWriter(dialects, languages);
-        this.expressions = builder.expressions;
-        this.interpolator = DefaultInterpolator.of(vocabulary.valueSyntax(), this.expressions);
-        this.tagValidator = MetaTagValidator.of(this.vocabulary.tagTypes()).valueSyntax(vocabulary.valueSyntax());
+        this.tagValidator = MetaTagValidator.of(this.vocabulary.tagTypes());
     }
 
     /**
-     * @return standard instance configured with English dialects, no DocString languages, {@link ValueSyntax#DEFAULT},
-     *         and no {@link ExpressionEngine}
+     * @return standard instance configured with English dialects and no DocString languages
      */
     public static DefaultGherkin standard() {
         return STANDARD;
@@ -89,7 +80,6 @@ public final class DefaultGherkin implements Gherkin {
         Builder copy = new Builder();
         copy.vocabulary = vocabulary;
         copy.docStringLanguages = docStringLanguages;
-        copy.expressions = expressions;
         return copy;
     }
 
@@ -148,22 +138,15 @@ public final class DefaultGherkin implements Gherkin {
         return vocabulary;
     }
 
-    @Override
-    public Interpolator interpolator() {
-        return interpolator;
-    }
-
     /**
-     * Configures a {@link DefaultGherkin}. The dialects and value syntax are those of the
-     * {@linkplain #vocabulary(GherkinVocabulary) vocabulary}: {@link #dialects} and {@link #valueSyntax} change them
-     * in it.
+     * Configures a {@link DefaultGherkin}. The dialects are those of the
+     * {@linkplain #vocabulary(GherkinVocabulary) vocabulary}: {@link #dialects} changes them in it.
      */
     public static final class Builder {
 
         private GherkinVocabulary vocabulary = GherkinVocabulary.standard();
         private DocStringLanguages docStringLanguages = DocStringLanguages.none();
         private final List<DocStringLanguage> addedLanguages = new ArrayList<>();
-        private @Nullable ExpressionEngine expressions;
 
         private Builder() {}
 
@@ -179,8 +162,8 @@ public final class DefaultGherkin implements Gherkin {
         }
 
         /**
-         * Replaces the project vocabulary: its dialects, value syntax and the tag types {@link Gherkin#validate} checks
-         * against, discarding dialects and value syntax set before.
+         * Replaces the project vocabulary: its dialects and the tag types {@link Gherkin#validate} checks against,
+         * discarding dialects set before.
          *
          * @param vocabulary project vocabulary
          * @return this builder
@@ -206,27 +189,6 @@ public final class DefaultGherkin implements Gherkin {
          */
         public Builder docStringLanguage(DocStringLanguage language) {
             addedLanguages.add(Objects.requireNonNull(language, "language"));
-            return this;
-        }
-
-        /**
-         * Replaces the vocabulary's value syntax.
-         *
-         * @param syntax placeholder and expression syntax
-         * @return this builder
-         */
-        public Builder valueSyntax(ValueSyntax syntax) {
-            this.vocabulary = vocabulary.toBuilder().valueSyntax(Objects.requireNonNull(syntax, "syntax")).build();
-            return this;
-        }
-
-        /**
-         * @param expressions pluggable expression engine evaluating {@code #{...}} expressions, or {@code null} for
-         *                    placeholder-only resolution
-         * @return this builder
-         */
-        public Builder expressions(@Nullable ExpressionEngine expressions) {
-            this.expressions = expressions;
             return this;
         }
 

@@ -3,8 +3,6 @@ package io.pickleflow.reporting.api;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Node;
-import io.pickleflow.platform.api.Resolver;
-import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -16,40 +14,27 @@ import java.util.Optional;
 /**
  * Lightweight, immutable parent and name index of an execution tree for streaming reporters.
  *
- * <p>Safe for concurrent reads once constructed via {@link #of(Node)} or {@link #of(Node, Resolver)}.</p>
+ * <p>Safe for concurrent reads once constructed via {@link #of(Node)}.</p>
  */
 public final class RunIndex {
 
     private final IdentityHashMap<Node, Node> parents;
-    private final @Nullable Resolver resolver;
 
-    private RunIndex(IdentityHashMap<Node, Node> parents, @Nullable Resolver resolver) {
+    private RunIndex(IdentityHashMap<Node, Node> parents) {
         this.parents = parents;
-        this.resolver = resolver;
     }
 
     /**
-     * Indexes the tree rooted at {@code root} without placeholder resolution.
+     * Indexes the tree rooted at {@code root}.
      *
      * @param root tree root node (typically the {@link Descriptor.Kind#RUN} node)
      * @return immutable index
      */
     public static RunIndex of(Node root) {
-        return of(root, null);
-    }
-
-    /**
-     * Indexes the tree rooted at {@code root} using {@code resolver} for {@link #resolvedName(Node)}.
-     *
-     * @param root     tree root node (typically the {@link Descriptor.Kind#RUN} node)
-     * @param resolver optional run-scoped resolver
-     * @return immutable index
-     */
-    public static RunIndex of(Node root, @Nullable Resolver resolver) {
         Objects.requireNonNull(root, "root");
         IdentityHashMap<Node, Node> parents = new IdentityHashMap<>();
         indexChildren(root, parents);
-        return new RunIndex(parents, resolver);
+        return new RunIndex(parents);
     }
 
     /**
@@ -96,24 +81,15 @@ public final class RunIndex {
     }
 
     /**
-     * Returns the resolved display name of {@code node}, falling back to its raw name or id when blank or unresolved.
+     * Returns the display name of {@code node}: its name, or its id when the name is blank.
      *
      * @param node tree node
      * @return display name
      */
-    public String resolvedName(Node node) {
+    public String displayName(Node node) {
         Objects.requireNonNull(node, "node");
         Descriptor descriptor = node.descriptor();
-        String raw = descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
-        if (resolver == null || descriptor.name().isBlank()) {
-            return raw;
-        }
-        try {
-            String resolved = resolver.text(descriptor.name());
-            return resolved.isBlank() ? raw : resolved;
-        } catch (RuntimeException ignored) {
-            return raw;
-        }
+        return descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
     }
 
     private static void indexChildren(Node parent, IdentityHashMap<Node, Node> parents) {

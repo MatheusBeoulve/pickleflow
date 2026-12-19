@@ -18,7 +18,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -83,7 +82,7 @@ class PickleFlowProcessorTest {
         assertThat(compilation.generated()).containsExactly(compilation.specification(),
                 "shop.CartSteps__PickleFlow");
         List<Event> events = new ArrayList<>();
-        Result result = compilation.run(Map.of(), events);
+        Result result = compilation.run(events);
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("cart 2", "add tea 3.50", "total 3");
@@ -170,7 +169,7 @@ class PickleFlowProcessorTest {
                         """)
                 .compile();
 
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("cart 1", "add tea 1", "total 2", "cart 1", "total 1");
@@ -194,7 +193,7 @@ class PickleFlowProcessorTest {
                         """)
                 .compile();
 
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("cart 0", "add tea 2", "total 1", "cart 5", "add tea 2",
@@ -202,7 +201,7 @@ class PickleFlowProcessorTest {
     }
 
     @Test
-    void tablesDocStringsAndCapturedValuesAreResolvedAtRunTime() {
+    void tablesDocStringsAndCapturedValuesReachTheSteps() {
         Compilation compilation = new Compilation(directory)
                 .source("shop.OrderSteps", """
                         package shop;
@@ -232,19 +231,19 @@ class PickleFlowProcessorTest {
                 .feature("features/order.feature", """
                         Feature: Orders
                           Scenario: Order
-                            Given the shop on ${env}
+                            Given the shop on staging
                             When the shopper orders:
-                              | sku    | where  |
-                              | SKU-1  | ${env} |
+                              | sku    | where   |
+                              | SKU-1  | staging |
                             Then the receipt reads:
                               \"\"\"json
-                              {"env": "${env}"}
+                              {"env": "staging"}
                               \"\"\"
                         """)
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        Result result = compilation.run(Map.of("env", "staging"), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("shop staging", "order [[sku, where], [SKU-1, staging]]",
@@ -304,7 +303,7 @@ class PickleFlowProcessorTest {
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("given on", "flip", "then on", "then on");
@@ -327,7 +326,7 @@ class PickleFlowProcessorTest {
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
                 .contains("features/cart.feature:4:", "the shopper pays", "STEP_UNIMPLEMENTED");
         List<Event> events = new ArrayList<>();
-        Result result = compilation.run(Map.of(), events);
+        Result result = compilation.run(events);
         assertThat(result.status()).as("the run is pending, as its pending scenario is").isEqualTo(Status.PENDING);
         assertThat(Calls.take()).containsExactly("cart 1");
         assertThat(statusOf(events, "Unknown")).isEqualTo(Status.PENDING);
@@ -350,7 +349,7 @@ class PickleFlowProcessorTest {
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
                 .contains("features/cart.feature:4:", "STEP_KEYWORD_MISMATCH",
                         "is for Given steps, but is used as a Then step");
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("cart 1", "cart 2", "total 2");
     }
@@ -516,8 +515,8 @@ class PickleFlowProcessorTest {
                 .feature("features/clock.feature", "Feature: Clock\n  Scenario: Noon\n    Given the time is 12:30\n")
                 .compile();
 
-        assertThat(compilation.launcher(Map.of(), new ArrayList<>()).glue()).isEmpty();
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        assertThat(compilation.launcher(new ArrayList<>()).glue()).isEmpty();
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("12h30");
@@ -569,7 +568,7 @@ class PickleFlowProcessorTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("around", "Ann 3 1");
     }
 
@@ -636,7 +635,7 @@ class PickleFlowProcessorTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("cart 1", "add te 2", "total 2", "cart 2", "add cafe 3", "total 3");
     }
 
@@ -703,7 +702,7 @@ class PickleFlowProcessorTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("none", "table:row", "json:ok");
     }
 
@@ -867,7 +866,7 @@ class PickleFlowProcessorTest {
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
                 .contains("tags.LaterTag", "@Meta tag");
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("prod-pkg", "prod", "dev-pkg", "dev");
 
         Compilation invalidHooks = new Compilation(directory.resolve("invalid"))

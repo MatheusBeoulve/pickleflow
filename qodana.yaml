@@ -23,7 +23,6 @@ exclude:
       - cli/
       - config/
       - core/
-      - expression/
       - gherkin/
       - injection/
       - integration-tests/

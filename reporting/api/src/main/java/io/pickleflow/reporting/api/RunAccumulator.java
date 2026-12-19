@@ -7,7 +7,6 @@ import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.Finished;
 import io.pickleflow.platform.api.Leaf;
 import io.pickleflow.platform.api.Node;
-import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Started;
 import io.pickleflow.platform.api.Status;
@@ -35,7 +34,6 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class RunAccumulator {
 
-    private final @Nullable Resolver resolver;
     private final ConcurrentMap<String, Completed> completedById = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, List<Finished>> finishedById = new ConcurrentHashMap<>();
     private final AtomicReference<@Nullable Node> runNode = new AtomicReference<>();
@@ -43,19 +41,10 @@ public final class RunAccumulator {
     private final AtomicReference<@Nullable Completed> runCompleted = new AtomicReference<>();
 
     /**
-     * Creates an accumulator using raw descriptor names without placeholder resolution.
+     * Creates an empty accumulator.
      */
     public RunAccumulator() {
-        this(null);
-    }
-
-    /**
-     * Creates an accumulator resolving node names with {@code resolver} when present.
-     *
-     * @param resolver optional run-scoped resolver
-     */
-    public RunAccumulator(@Nullable Resolver resolver) {
-        this.resolver = resolver;
+        // events arrive through record
     }
 
     /**
@@ -123,7 +112,7 @@ public final class RunAccumulator {
 
         return Optional.of(new RunSnapshot(
                 root,
-                resolveName(root),
+                displayName(root),
                 effectiveRunStatus,
                 effectiveRunResult,
                 startedAt.get(),
@@ -139,7 +128,7 @@ public final class RunAccumulator {
         Status reportedStatus = featureCompleted != null ? featureCompleted.result().status() : Status.SKIPPED;
         Duration featureDuration = featureCompleted != null ? featureCompleted.result().duration() : Duration.ZERO;
         Throwable featureFailure = featureCompleted != null ? featureCompleted.result().failure() : null;
-        String featureName = resolveName(node);
+        String featureName = displayName(node);
 
         if (node instanceof Leaf) {
             Map<Status, Integer> leafCounts = emptyCounts();
@@ -182,7 +171,7 @@ public final class RunAccumulator {
             Throwable failure = completed != null ? completed.result().failure() : null;
             List<Result> attemptResults = attemptResultsFor(descriptor.id());
             int attempts = completed != null ? completed.attempts() : attemptResults.size();
-            String scenarioName = resolveName(node);
+            String scenarioName = displayName(node);
 
             counts.merge(status, 1, Integer::sum);
             scenarios.add(new RunSnapshot.ScenarioSnapshot(
@@ -217,18 +206,9 @@ public final class RunAccumulator {
         return results;
     }
 
-    private String resolveName(Node node) {
+    private static String displayName(Node node) {
         Descriptor descriptor = node.descriptor();
-        String raw = descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
-        if (resolver == null || descriptor.name().isBlank()) {
-            return raw;
-        }
-        try {
-            String resolved = resolver.nameOf(node);
-            return resolved.isBlank() ? raw : resolved;
-        } catch (RuntimeException ignored) {
-            return raw;
-        }
+        return descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
     }
 
     private static Result effectiveRunResult(Result raw,

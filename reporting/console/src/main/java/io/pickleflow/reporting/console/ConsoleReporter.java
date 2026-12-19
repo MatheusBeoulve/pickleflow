@@ -48,9 +48,7 @@ public final class ConsoleReporter implements Reporter {
     @Override
     public ReportSession open(Lifetime lifetime) {
         Objects.requireNonNull(lifetime, "lifetime");
-        return ReportSessions.onComplete(
-                ReportSessions.resolverOf(lifetime).orElse(null),
-                this::printSummary);
+        return ReportSessions.onComplete(this::printSummary);
     }
 
     private void printSummary(RunSnapshot snapshot) {

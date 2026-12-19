@@ -47,11 +47,6 @@ includeAt("pickleflow-config-api", "config/api")
 includeAt("pickleflow-config-smallrye", "config/smallrye")
 includeAt("pickleflow-config-spring", "config/spring")
 
-// Expression
-includeAt("pickleflow-expression-api", "expression/api")
-includeAt("pickleflow-expression-spel", "expression/spel")
-includeAt("pickleflow-expression-cel", "expression/cel")
-
 // Injection
 includeAt("pickleflow-injection-api", "injection/api")
 includeAt("pickleflow-injection-guice", "injection/guice")

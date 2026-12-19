@@ -26,7 +26,6 @@ dependencies {
     testImplementation(project(":pickleflow-gherkin"))
     testImplementation(project(":pickleflow-gherkin-jvm"))
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))
-    testImplementation(project(":pickleflow-expression-api"))
     testImplementation(project(":pickleflow-glue-annotation-api"))
     testImplementation(project(":pickleflow-injection-api"))
 }

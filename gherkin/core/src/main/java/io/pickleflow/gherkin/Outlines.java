@@ -16,12 +16,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Expands Scenario Outlines into one scenario per row of their Examples: the first step of resolving a scenario's
- * values, before {@code ${...}} placeholders and {@code #{...}} expressions
- * ({@link io.pickleflow.gherkin.api.value.Interpolator}).
+ * Expands Scenario Outlines into one scenario per row of their Examples.
  *
  * <p>In each scenario, {@code <column>} is replaced by the row's value in the name, step text, table cells and
- * DocString content, so a column can feed a placeholder key ({@code ${<env>.url}}). A parameter naming no column stays
+ * DocString content. A parameter naming no column stays
  * as written. The scenario carries the outline's tags followed by those of its Examples, has no Examples itself, keeps
  * the outline's description and source, and is located at its row (the outline's line when the row's is unknown, as
  * for Examples built in code). Its {@link Scenario#origin() origin} says which outline, Examples and row it comes

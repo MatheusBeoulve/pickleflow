@@ -16,8 +16,8 @@ import org.jetbrains.annotations.NotNull;
 import java.util.List;
 
 /**
- * Restricts spellchecking to human prose ranges computed by {@link ProseRanges}, skipping tags, directives,
- * {@code ${...}} / {@code #{...}} expressions, and {@code <placeholder>} parameters.
+ * Restricts spellchecking to human prose ranges computed by {@link ProseRanges}, skipping tags, directives and
+ * {@code <placeholder>} outline parameters.
  */
 public final class ExtendedGherkinSpellcheckingStrategy extends SpellcheckingStrategy {
 

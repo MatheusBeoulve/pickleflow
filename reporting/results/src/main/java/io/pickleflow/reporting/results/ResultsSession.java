@@ -9,7 +9,6 @@ import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.Finished;
 import io.pickleflow.platform.api.Node;
-import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Started;
 import io.pickleflow.platform.api.Status;
@@ -47,7 +46,6 @@ final class ResultsSession implements ReportSession {
     private static final String PRODUCER = "pickleflow-jvm";
 
     private final Path file;
-    private final @Nullable Resolver resolver;
     private @Nullable Writer out;
     private @Nullable RunIndex index;
     private final Map<String, List<RunResults.Step>> steps = new HashMap<>();
@@ -58,9 +56,8 @@ final class ResultsSession implements ReportSession {
     /** Whether a feature was told of as failing of itself, which accounts for the run failing. */
     private boolean featureFailed;
 
-    ResultsSession(Path file, @Nullable Resolver resolver) {
+    ResultsSession(Path file) {
         this.file = file.toAbsolutePath().normalize();
-        this.resolver = resolver;
     }
 
     @Override
@@ -88,7 +85,7 @@ final class ResultsSession implements ReportSession {
     }
 
     private void start(Started started) {
-        index = RunIndex.of(started.node(), resolver);
+        index = RunIndex.of(started.node());
         write(RunResults.started(PRODUCER, started.timestamp().toString()));
     }
 
@@ -183,7 +180,7 @@ final class ResultsSession implements ReportSession {
 
     private String name(Node node) {
         RunIndex run = index;
-        return run == null ? node.descriptor().name() : run.resolvedName(node);
+        return run == null ? node.descriptor().name() : run.displayName(node);
     }
 
     /** A feature file: relative to the results file when both are files, else as the run knows it. */

@@ -87,7 +87,7 @@ public record TagDefinition(TagType type, @Nullable Resource resource, @Nullable
      *
      * @param order   lower wraps outermost
      * @param filter  the nodes the policy applies to, from its tag and {@code @Where} filter
-     * @param factory makes the policy from the tag, its placeholders and expressions resolved
+     * @param factory makes the policy from the tag
      * @since 0.1.0
      */
     public record Policy(int order, GlueFilter filter, Function<Tag, Middleware> factory) {
@@ -104,7 +104,7 @@ public record TagDefinition(TagType type, @Nullable Resource resource, @Nullable
          * A policy applying to every node its tag reaches.
          *
          * @param order   lower wraps outermost
-         * @param factory makes the policy from the tag, its placeholders and expressions resolved
+         * @param factory makes the policy from the tag
          */
         public Policy(int order, Function<Tag, Middleware> factory) {
             this(order, GlueFilter.NONE, factory);
@@ -116,7 +116,7 @@ public record TagDefinition(TagType type, @Nullable Resource resource, @Nullable
      *
      * @param order   lower runs first
      * @param filter  the nodes the configurer applies to, from the tag and its {@code @Where} filter
-     * @param factory makes the configurer from the tag, its placeholders and expressions resolved
+     * @param factory makes the configurer from the tag
      * @since 0.1.0
      */
     public record ConfigurerBinding(int order, GlueFilter filter, Function<Tag, Configurer> factory) {

@@ -1,14 +1,11 @@
 package io.pickleflow.processor.cucumber;
 
-import io.pickleflow.expression.api.ExpressionContext;
-import io.pickleflow.gherkin.value.DefaultInterpolator;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.processor.PickleFlowProcessor;
 import io.pickleflow.runtime.DefaultEngine;
-import io.pickleflow.runtime.InterpolatingResolvers;
 import io.pickleflow.runtime.Launcher;
 import org.jspecify.annotations.Nullable;
 
@@ -155,32 +152,12 @@ final class CucumberCompilation {
     }
 
     Result run(List<Event> events) {
-        InterpolatingResolvers resolvers = new InterpolatingResolvers(DefaultInterpolator.standard(), emptyContext());
-        DefaultEngine engine = new DefaultEngine(resolvers, 1, Clock.systemUTC());
-        return Launcher.builder(engine, new Objects(), resolvers)
+        DefaultEngine engine = new DefaultEngine(1, Clock.systemUTC());
+        return Launcher.builder(engine, new Objects())
                 .discover(loader())
                 .listener(events::add)
                 .build()
                 .run();
-    }
-
-    private static ExpressionContext emptyContext() {
-        return new ExpressionContext() {
-            @Override
-            public Optional<Object> variable(String name) {
-                return Optional.empty();
-            }
-
-            @Override
-            public Optional<Object> bean(String name) {
-                return Optional.empty();
-            }
-
-            @Override
-            public boolean restricted() {
-                return false;
-            }
-        };
     }
 
     private static final class Objects implements ObjectContainer {

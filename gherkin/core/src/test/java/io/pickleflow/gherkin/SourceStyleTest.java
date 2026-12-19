@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin;
 
-import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.jvm.TagBinder;
 import io.pickleflow.gherkin.model.DocString;
@@ -17,7 +16,6 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -95,34 +93,18 @@ class SourceStyleTest {
         assertThat(steps.get(1).docString().content()).isEqualTo("``` inside, \"\"\" escaped");
         assertThat(STANDARD.write(List.of(feature))).isEqualTo(text);
 
-        ExpressionContext ctx = new ExpressionContext() {
-            @Override
-            public Optional<Object> variable(String name) {
-                return "v".equals(name) ? Optional.of("1") : Optional.empty();
-            }
-
-            @Override
-            public Optional<Object> bean(String name) {
-                return Optional.empty();
-            }
-
-            @Override
-            public boolean restricted() {
-                return false;
-            }
-        };
         Feature parsed = STANDARD.parse("""
                 Feature: x
                   Scenario Outline: y
                     Given a doc:
                       ```
-                      <a> ${v}
+                      <a> 1
                       ```
                     Examples:
                       | a |
                       | 2 |
                 """, null).get(0);
-        Feature expanded = STANDARD.interpolator().resolve(STANDARD.expand(parsed), ctx);
+        Feature expanded = STANDARD.expand(parsed);
         DocString resolved = expanded.scenarios().get(0).steps().get(0).docString();
         assertThat(resolved.content()).isEqualTo("2 1");
         assertThat(resolved.delimiter()).isEqualTo(DocString.BACKTICKS);

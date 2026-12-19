@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-description = "Spring Boot starter wiring Spring Environment, Spring ApplicationContext scopes, SpEL bean resolution, JUnit 5 runner, and reporters."
+description = "Spring Boot starter wiring Spring Environment, Spring ApplicationContext scopes, JUnit 5 runner, and reporters."
 
 pickleflow {
     javacLint.set("all,-processing,-requires-automatic,-requires-transitive-automatic,-exports")
@@ -14,7 +14,6 @@ dependencies {
     api(project(":pickleflow-runtime"))
     api(project(":pickleflow-runner-junit5"))
     api(project(":pickleflow-injection-spring"))
-    api(project(":pickleflow-expression-spel"))
     api(project(":pickleflow-config-spring"))
     api(project(":pickleflow-reporting-console"))
     api(project(":pickleflow-reporting-junit-xml"))

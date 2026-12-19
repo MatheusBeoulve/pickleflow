@@ -2,12 +2,11 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-description = "Runs execution trees: the default engine of the platform API and its resolvers."
+description = "Runs execution trees: the launcher and the default engine of the platform API."
 
 dependencies {
     api(project(":pickleflow-platform-api"))
     api(project(":pickleflow-gherkin-api"))
-    api(project(":pickleflow-config-api"))
     implementation(project(":pickleflow-gherkin"))
     api(project(":pickleflow-gherkin-jvm"))
 

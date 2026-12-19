@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin.tag;
 
-import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.gherkin.DefaultGherkin;
 import io.pickleflow.gherkin.Outlines;
 import io.pickleflow.gherkin.model.Feature;
@@ -11,28 +10,10 @@ import io.pickleflow.gherkin.model.tag.EffectiveTags;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class EffectiveTagsTest {
-
-    private static final ExpressionContext EMPTY_CONTEXT = new ExpressionContext() {
-        @Override
-        public Optional<Object> variable(String name) {
-            return Optional.empty();
-        }
-
-        @Override
-        public Optional<Object> bean(String name) {
-            return Optional.empty();
-        }
-
-        @Override
-        public boolean restricted() {
-            return false;
-        }
-    };
 
     private static final Feature FEATURE = DefaultGherkin.standard().parse("""
             # extended: true
@@ -90,9 +71,8 @@ class EffectiveTagsTest {
                       | card |
                 """, null).get(0);
         Feature expanded = Outlines.expand(feature);
-        Feature resolved = gherkin.interpolator().resolve(expanded, EMPTY_CONTEXT);
 
-        for (Feature candidate : List.of(feature, expanded, resolved)) {
+        for (Feature candidate : List.of(feature, expanded)) {
             Scenario scenario = candidate.scenarios().get(0);
             assertThat(EffectiveTags.levels(candidate, null, scenario)).extracting(List::size)
                     .containsExactly(1, 1, 1);
@@ -102,9 +82,7 @@ class EffectiveTagsTest {
         }
         assertThat(gherkin.scenarios(List.of(feature), "@Priority = 1")).hasSize(1);
         assertThat(gherkin.scenarios(List.of(expanded), "@Priority = 1")).hasSize(1);
-        assertThat(gherkin.scenarios(List.of(resolved), "@Priority = 1")).hasSize(1);
         assertThat(gherkin.scenarios(List.of(expanded), "@Priority = 2")).isEmpty();
-        assertThat(gherkin.scenarios(List.of(resolved), "@Priority = 2")).isEmpty();
     }
 
     @Test

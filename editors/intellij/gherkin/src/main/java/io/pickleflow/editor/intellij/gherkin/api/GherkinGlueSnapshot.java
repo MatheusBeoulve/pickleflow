@@ -19,8 +19,8 @@ import java.util.function.Function;
  * a tag, or a tag's attribute or constant in a feature refers to the element they return, and renaming that element
  * renames the tag's text as the glue reads it then (the rest are no names, so they stay as they are).</p>
  *
- * @param vocabulary                contributed tags, steps, parameter types, DocString content types, variables, and
- *                                  syntax rules: what the feature can use, closest glue first
+ * @param vocabulary                contributed tags, steps, parameter types and DocString content types: what the
+ *                                  feature can use, closest glue first
  * @param unavailableSteps          step definitions the feature cannot use, each with why
  * @param unavailableDocStringTypes DocString content types the feature cannot use, each with why
  * @param hooks                     the hooks the feature can be run with

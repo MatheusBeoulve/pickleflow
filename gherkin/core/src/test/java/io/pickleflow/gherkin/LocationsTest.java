@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin;
 
-import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.api.GherkinSyntaxException;
 import io.pickleflow.gherkin.model.Examples;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import java.net.URI;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -120,25 +118,9 @@ class LocationsTest {
     }
 
     @Test
-    void keepsPositionsThroughExpansionAndResolution() {
+    void keepsPositionsThroughExpansion() {
         Gherkin gherkin = DefaultGherkin.standard();
-        ExpressionContext context = new ExpressionContext() {
-            @Override
-            public Optional<Object> variable(String name) {
-                return "x".equals(name) ? Optional.of("1") : Optional.empty();
-            }
-
-            @Override
-            public Optional<Object> bean(String name) {
-                return Optional.empty();
-            }
-
-            @Override
-            public boolean restricted() {
-                return false;
-            }
-        };
-        Feature resolved = gherkin.interpolator().resolve(gherkin.expand(feature), context);
+        Feature resolved = gherkin.expand(feature);
         List<Scenario> refunds = resolved.rules().get(0).scenarios();
 
         assertThat(refunds).extracting(Scenario::location).containsExactly(new Location(20, 9), new Location(21, 9));

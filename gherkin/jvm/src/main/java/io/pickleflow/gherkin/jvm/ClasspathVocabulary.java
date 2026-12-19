@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin.jvm;
 
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
@@ -363,7 +362,7 @@ public final class ClasspathVocabulary {
         }
         GherkinVocabulary.Origin origin = new GherkinVocabulary.Origin(PRODUCER, Instant.now().toString(), fingerprint);
         GherkinVocabulary vocabulary = GherkinVocabulary.builder().dialects(dialects).tagTypes(tagTypes)
-                .valueSyntax(ValueSyntax.DEFAULT).origin(origin).build();
+                .origin(origin).build();
         return new Scan(vocabulary, problems, tagClasses);
     }
 

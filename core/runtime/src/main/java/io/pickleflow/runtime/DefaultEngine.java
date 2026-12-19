@@ -13,7 +13,6 @@ import io.pickleflow.platform.api.Result;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -22,7 +21,7 @@ import java.util.Set;
  * Runs execution trees as {@link Node} and {@link Engine#run} describe them, children side by side on virtual threads.
  *
  * <pre>{@code
- * Engine engine = new DefaultEngine(resolvers);
+ * Engine engine = new DefaultEngine();
  * Result result = engine.run(root, runLifetime, listener);
  * }</pre>
  *
@@ -31,28 +30,23 @@ import java.util.Set;
  */
 public final class DefaultEngine implements Engine {
 
-    private final ResolverFactory resolvers;
     private final int defaultParallelism;
     private final Clock clock;
 
     /**
      * An engine running as many children at once, where a container leaves it to the runtime, as there are processors.
-     *
-     * @param resolvers makes the resolver added to each lifetime a node opens
      */
-    public DefaultEngine(ResolverFactory resolvers) {
-        this(resolvers, Runtime.getRuntime().availableProcessors(), Clock.systemUTC());
+    public DefaultEngine() {
+        this(Runtime.getRuntime().availableProcessors(), Clock.systemUTC());
     }
 
     /**
-     * @param resolvers          makes the resolver added to each lifetime a node opens
      * @param defaultParallelism how many children run at once where a container leaves it to the runtime
      *                           ({@link Container#parallelism()} {@code 0}); positive
      * @param clock              stamps the events
      * @throws IllegalArgumentException if {@code defaultParallelism} is not positive
      */
-    public DefaultEngine(ResolverFactory resolvers, int defaultParallelism, Clock clock) {
-        this.resolvers = Objects.requireNonNull(resolvers, "resolvers");
+    public DefaultEngine(int defaultParallelism, Clock clock) {
         if (defaultParallelism < 1) {
             throw new IllegalArgumentException("defaultParallelism must be positive: " + defaultParallelism);
         }
@@ -66,18 +60,14 @@ public final class DefaultEngine implements Engine {
         Objects.requireNonNull(lifetime, "lifetime");
         Objects.requireNonNull(listener, "listener");
         Map<String, Integer> pools = new HashMap<>();
-        IdentityHashMap<Node, Node> parents = new IdentityHashMap<>();
-        check(root, new HashSet<>(), pools, parents);
-        return new EngineRun(resolvers, defaultParallelism, clock, listener, new ConstraintPool(pools), parents)
-                .run(root, lifetime);
+        check(root, new HashSet<>(), pools);
+        return new EngineRun(defaultParallelism, clock, listener, new ConstraintPool(pools)).run(root, lifetime);
     }
 
     /**
-     * Checks that ids are unique and that every permit of a pool declares the pool's size, collecting the sizes and
-     * each node's parent.
+     * Checks that ids are unique and that every permit of a pool declares the pool's size, collecting the sizes.
      */
-    private static void check(Node node, Set<String> ids, Map<String, Integer> pools,
-                              IdentityHashMap<Node, Node> parents) {
+    private static void check(Node node, Set<String> ids, Map<String, Integer> pools) {
         String id = node.descriptor().id();
         if (!ids.add(id)) {
             throw new IllegalArgumentException("two nodes have the id '" + id + "'");
@@ -94,8 +84,7 @@ public final class DefaultEngine implements Engine {
         switch (node) {
             case Container container -> {
                 for (Node child : container.children()) {
-                    parents.put(child, container);
-                    check(child, ids, pools, parents);
+                    check(child, ids, pools);
                 }
             }
             case Leaf ignored -> {

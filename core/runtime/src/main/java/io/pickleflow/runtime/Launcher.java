@@ -6,7 +6,6 @@ import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.GherkinException;
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.gherkin.model.Scenario;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.parser.GherkinParser;
 import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
@@ -27,7 +26,6 @@ import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.ObserverDefinition;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.PendingException;
-import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.TagDefinition;
@@ -62,7 +60,7 @@ import java.util.function.Predicate;
  * the observers from it, runs the tree with an {@link Engine}, and closes the lifetime after the run's last event.
  *
  * <pre>{@code
- * Result result = Launcher.builder(engine, objects, resolvers)
+ * Result result = Launcher.builder(engine, objects)
  *         .discover(Thread.currentThread().getContextClassLoader())
  *         .parallelism(4)
  *         .observer(lifetime -> lifetime.getInstance(JsonReport.class))
@@ -86,7 +84,6 @@ public final class Launcher {
 
     private final Engine engine;
     private final ObjectContainer objects;
-    private final ResolverFactory resolvers;
     private final String scope;
     private final Container plan;
     private final List<Class<?>> glue;
@@ -96,7 +93,6 @@ public final class Launcher {
     private Launcher(Builder builder) {
         this.engine = builder.engine;
         this.objects = builder.objects;
-        this.resolvers = builder.resolvers;
         this.scope = builder.scope;
         Set<Class<?>> glue = new LinkedHashSet<>(builder.glue);
         // a run hook reaching several compilations is the same instance in each: it runs once
@@ -109,11 +105,8 @@ public final class Launcher {
                 features.add(selected);
             }
         }
-        ValueSyntax valueSyntax = builder.valueSyntax != null ? builder.valueSyntax : builder.resolvers.valueSyntax();
-        // the configuration placeholders of tags are read once, so that every use of a tag sees the same value
-        TagPlaceholders placeholders = new TagPlaceholders(builder.resolvers.resolver(List.of()), valueSyntax);
         for (ExecutableSpecification specification : builder.specifications) {
-            Assembled assembled = assemble(specification, builder.loader, valueSyntax, placeholders);
+            Assembled assembled = assemble(specification, builder.loader);
             for (Node feature : assembled.features()) {
                 Node selected = select(feature, builder.selection);
                 if (selected != null) {
@@ -162,9 +155,7 @@ public final class Launcher {
     private record Assembled(List<Node> features, Set<Class<?>> glue, Set<String> packages) {}
 
     private static Assembled assemble(ExecutableSpecification specification,
-                                      @Nullable ClassLoader given,
-                                      ValueSyntax valueSyntax,
-                                      TagPlaceholders placeholders) {
+                                      @Nullable ClassLoader given) {
         ClassLoader loader = given != null ? given : loaderOf(specification);
         List<FeatureReader.Source> sources = FeatureReader.read(specification.features(), loader,
                 entryOf(specification));
@@ -180,10 +171,9 @@ public final class Launcher {
         }
         GherkinParser parser = new GherkinParser(dialects.dialects());
         MetaTagValidator tagValidator = MetaTagValidator.of(
-                        specification.tags().stream().map(TagDefinition::type).toList())
-                .valueSyntax(valueSyntax);
+                specification.tags().stream().map(TagDefinition::type).toList());
         TreeBuilder builder = new TreeBuilder(specification.steps(), specification.parameterTypes(),
-                specification.arounds(), specification.tags(), valueSyntax, specification.configurers());
+                specification.arounds(), specification.tags(), specification.configurers());
         List<Node> features = new ArrayList<>();
         Set<Class<?>> glue = new LinkedHashSet<>();
         Set<String> packages = new LinkedHashSet<>();
@@ -200,7 +190,6 @@ public final class Launcher {
                     continue;
                 }
             }
-            read = placeholders.resolve(read);
             // a tag problem in a scenario fails that scenario; one on a feature or rule, the whole file
             Set<Integer> scenarioLines = scenarioLines(read);
             List<String> tagErrors = new ArrayList<>();
@@ -278,15 +267,12 @@ public final class Launcher {
     }
 
     /**
-     * @param engine    runs the tree
-     * @param objects   where the glue is registered and the run's lifetime is opened
-     * @param resolvers makes the {@link Resolver} of the run's lifetime, which the engine adds to no lifetime since
-     *                  the run's node opens none: the run's arounds and observers read configuration through it; the
-     *                  same factory the engine uses for the lifetimes the nodes open
+     * @param engine  runs the tree
+     * @param objects where the glue is registered and the run's lifetime is opened
      * @return a builder of a launcher running no specification yet
      */
-    public static Builder builder(Engine engine, ObjectContainer objects, ResolverFactory resolvers) {
-        return new Builder(engine, objects, resolvers);
+    public static Builder builder(Engine engine, ObjectContainer objects) {
+        return new Builder(engine, objects);
     }
 
     /**
@@ -298,13 +284,6 @@ public final class Launcher {
     }
 
     /**
-     * @return the factory that made this launcher's resolvers; its paths start at {@link #plan()}
-     */
-    public ResolverFactory resolverFactory() {
-        return resolvers;
-    }
-
-    /**
      * @return the glue classes registered before the run's lifetime opens: those added to the builder, then those the
      *         specifications' selected and unselected features, run arounds and observers run on, without repeats
      */
@@ -313,10 +292,9 @@ public final class Launcher {
     }
 
     /**
-     * Registers the glue, opens the run's lifetime and adds its {@link Resolver}, makes the observers from it, runs the
-     * plan, closes any {@link AutoCloseable} observers, and closes the lifetime. An exception closing an observer or the
-     * lifetime fails a run that would have passed or been skipped, and is otherwise added as suppressed to the run's
-     * failure.
+     * Registers the glue, opens the run's lifetime, makes the observers from it, runs the plan, closes any
+     * {@link AutoCloseable} observers, and closes the lifetime. An exception closing an observer or the lifetime fails
+     * a run that would have passed or been skipped, and is otherwise added as suppressed to the run's failure.
      *
      * <p>The run's node continues past failing features and scenarios ({@link OnChildFailure#CONTINUE}), so its own
      * result says nothing of theirs. The run ends as its node does when that fails; else {@link Status#FAILED} when a
@@ -339,7 +317,6 @@ public final class Launcher {
         List<AutoCloseable> observerCloseables = new ArrayList<>();
         Result result;
         try (Lifetime.Scope ignored = lifetime.enter()) {
-            lifetime.addInstance(Resolver.class, resolvers.resolver(List.of(plan), null, lifetime));
             List<EventListener> all = new ArrayList<>();
             all.add(outcomes);
             all.addAll(listeners);
@@ -514,7 +491,6 @@ public final class Launcher {
 
         private final Engine engine;
         private final ObjectContainer objects;
-        private final ResolverFactory resolvers;
         private final List<ExecutableSpecification> specifications = new ArrayList<>();
         private final List<Node> features = new ArrayList<>();
         private @Nullable ClassLoader loader;
@@ -526,12 +502,10 @@ public final class Launcher {
         private String name = "PickleFlow";
         private String scope = "run";
         private int parallelism;
-        private @Nullable ValueSyntax valueSyntax;
 
-        private Builder(Engine engine, ObjectContainer objects, ResolverFactory resolvers) {
+        private Builder(Engine engine, ObjectContainer objects) {
             this.engine = Objects.requireNonNull(engine, "engine");
             this.objects = Objects.requireNonNull(objects, "objects");
-            this.resolvers = Objects.requireNonNull(resolvers, "resolvers");
         }
 
         /**
@@ -661,16 +635,6 @@ public final class Launcher {
                 throw new IllegalArgumentException("the run's scope needs a name");
             }
             this.scope = scope;
-            return this;
-        }
-
-        /**
-         * @param valueSyntax placeholder and expression syntax used for constraints, dynamic tag attributes, and tag
-         *                    validation; defaults to {@link ResolverFactory#valueSyntax()}
-         * @return this builder
-         */
-        public Builder valueSyntax(ValueSyntax valueSyntax) {
-            this.valueSyntax = Objects.requireNonNull(valueSyntax, "valueSyntax");
             return this;
         }
 

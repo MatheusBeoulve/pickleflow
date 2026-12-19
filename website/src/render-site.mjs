@@ -226,19 +226,19 @@ export function renderHomePage(project) {
               <div class="pg-pane-head">Feature Source</div>
               <textarea id="pgSourceInput" spellcheck="false"># extended: true
 @Owner("payments-team")
-Feature: Checkout \${flow:card}
+Feature: Checkout by card
 
   @smoke @Retry(maxAttempts = 3)
   @Severity(HIGH)
   Scenario Outline: Pay with &lt;method&gt;
-    Given a cart for "\${user:guest}" using &lt;method&gt;
+    Given a cart for "guest" using &lt;method&gt;
       | sku | qty |
       | A|1|
     When submitting payload:
       """json
-      {"env": "\${env:sandbox}"}
+      {"env": "sandbox"}
       """
-    Then order #{#result} succeeds
+    Then the order succeeds
 
     Examples:
       | method |

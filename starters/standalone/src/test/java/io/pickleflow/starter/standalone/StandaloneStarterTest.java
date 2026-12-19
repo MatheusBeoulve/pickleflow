@@ -6,14 +6,11 @@ import com.google.inject.Module;
 import com.google.inject.name.Names;
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.config.smallrye.SmallRyeConfiguration;
-import io.pickleflow.expression.spel.SpelExpressionEngine;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
 import io.pickleflow.injection.guice.GuiceObjectContainer;
 import io.pickleflow.runner.core.ConfigurationProvider;
-import io.pickleflow.runner.core.ExpressionEngineProvider;
 import io.pickleflow.runner.core.ObjectContainerProvider;
-import io.pickleflow.runner.core.PickleFlowRuntime;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -38,23 +35,18 @@ class StandaloneStarterTest {
                 .findFirst().orElseThrow();
         ObjectContainerProvider containerProvider = ServiceLoader.load(ObjectContainerProvider.class, loader)
                 .findFirst().orElseThrow();
-        ExpressionEngineProvider expressionProvider = ServiceLoader.load(ExpressionEngineProvider.class, loader)
-                .findFirst().orElseThrow();
 
-        assertThat(expressionProvider.name()).isEqualTo("spel");
         assertThat(configProvider.priority()).isZero();
         assertThat(containerProvider.priority()).isZero();
-        assertThat(expressionProvider.priority()).isZero();
 
         Configuration config = configProvider.create(loader, Map.of("starter.key", "ok"));
         assertThat(config).isInstanceOf(SmallRyeConfiguration.class);
         assertThat(config.get("starter.key", String.class)).contains("ok");
         assertThat(containerProvider.create(config, loader)).isInstanceOf(GuiceObjectContainer.class);
-        assertThat(expressionProvider.create(config, loader)).isInstanceOf(SpelExpressionEngine.class);
     }
 
     @Test
-    void discoversOrderedGuiceModuleProvidersWithConfigurationAndCacheSize(@TempDir Path tempDir) throws Exception {
+    void discoversOrderedGuiceModuleProvidersWithConfiguration(@TempDir Path tempDir) throws Exception {
         Path services = tempDir.resolve("META-INF/services");
         Files.createDirectories(services);
         Files.writeString(services.resolve(GuiceModuleProvider.class.getName()),
@@ -71,14 +63,9 @@ class StandaloneStarterTest {
                     .findFirst().orElseThrow();
             ObjectContainerProvider containerProvider = ServiceLoader.load(ObjectContainerProvider.class, loader)
                     .findFirst().orElseThrow();
-            ExpressionEngineProvider expressionProvider = ServiceLoader.load(ExpressionEngineProvider.class, loader)
-                    .findFirst().orElseThrow();
 
-            Configuration config = configProvider.create(loader, Map.of(
-                    "guice.mode", "configured",
-                    PickleFlowRuntime.EXPRESSION_CACHE_SIZE_KEY, "4"));
+            Configuration config = configProvider.create(loader, Map.of("guice.mode", "configured"));
             ObjectContainer container = containerProvider.create(config, loader);
-            assertThat(expressionProvider.create(config, loader)).isInstanceOf(SpelExpressionEngine.class);
 
             try (Lifetime run = container.open("run")) {
                 assertThat(run.findInstance("mode")).contains("configured");

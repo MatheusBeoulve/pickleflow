@@ -8,7 +8,6 @@ import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.OnChildFailure;
-import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import org.junit.jupiter.api.Test;
@@ -146,7 +145,6 @@ class ReportSessionsTest {
         };
 
         assertThat(ReportSessions.configurationOf(empty)).isEmpty();
-        assertThat(ReportSessions.resolverOf(empty)).isEmpty();
 
         Configuration config = new Configuration() {
             @Override
@@ -159,25 +157,11 @@ class ReportSessionsTest {
                 return List.of();
             }
         };
-        Resolver resolver = new Resolver() {
-            @Override
-            public String text(String raw) {
-                return raw;
-            }
-
-            @Override
-            public Object value(String raw) {
-                return raw;
-            }
-        };
         Lifetime populated = new Lifetime() {
             @Override
             public <T> T getInstance(Class<T> type) {
                 if (type == Configuration.class) {
                     return type.cast(config);
-                }
-                if (type == Resolver.class) {
-                    return type.cast(resolver);
                 }
                 throw new NoSuchElementException(type.getName());
             }
@@ -209,7 +193,6 @@ class ReportSessionsTest {
         };
 
         assertThat(ReportSessions.configurationOf(populated)).contains(config);
-        assertThat(ReportSessions.resolverOf(populated)).contains(resolver);
     }
 
     @Test
@@ -246,8 +229,6 @@ class ReportSessionsTest {
             }
         };
         assertThatThrownBy(() -> ReportSessions.configurationOf(closed))
-                .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> ReportSessions.resolverOf(closed))
                 .isInstanceOf(IllegalStateException.class);
 
         Container run = new Container(

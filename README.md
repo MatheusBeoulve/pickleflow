@@ -16,14 +16,13 @@
 
 ## Overview
 
-PickleFlow is a modular BDD specification and execution platform for Java 21+. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, placeholders, runtime expressions, compile-time annotation processing, JUnit Platform execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.
+PickleFlow is a modular BDD specification and execution platform for Java 21+. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, compile-time annotation processing, JUnit Platform execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.
 
 ### Key Features
 
 - **Extended Gherkin & Standard Compatibility** — Opt into # extended: true per feature or keep plain standard Gherkin (# extended: false). Supports multi-feature files, DocString language injections (json, xml, sql), and pluggable localized dialects (en, es, pt).
 - **Typed @Meta Tag Schemas & Queries** — Model tags as Java @Meta annotations with typed attributes, defaults, @AliasFor aliases, nested { ... } objects, repeatable/required constraints, strict-tag validation, and boolean tag queries (@Smoke AND @Retry(maxAttempts >= 2)).
 - **Annotation Processor Glue Indexing** — Compile-time glue discovery indexes @Given, @When, @Then step definitions, hooks, converters, parameter types, and @Meta tag schemas—with a Cucumber compatibility processor for existing Cucumber-Java suites.
-- **Placeholders & Runtime Expressions** — Resolve Scenario Outline <columns>, configuration placeholders (${key:default}), and runtime expressions (#{#scenario.name}) in a deterministic order across names, steps, DataTables, DocStrings, and tags via SpEL or CEL.
 - **IntelliJ IDEA Gherkin & Java Plugins** — Dedicated IntelliJ plugins provide syntax highlighting, completions, inspections, quick fixes, DocString language injection, and Java glue navigation—verified against IntelliJ 2024.3 and 2025.2.
 - **TeaVM WebAssembly GC Gherkin Engine** — The portable Gherkin core compiles to a compact WebAssembly GC ES module with TypeScript definitions for browser editors, Node.js tooling, live diagnostics, formatting, and AST querying.
 
@@ -117,10 +116,10 @@ Feature: Standalone Checkout
 
   @Retry(max = 2)
   Scenario: Apply configured discount and recover on retry
-    Given the environment is "${shop.env:standalone}"
-    And the scenario name is "#{#scenario.name}"
+    Given the environment is "standalone"
+    And the scenario name is "Apply configured discount and recover on retry"
     When a flaky gateway succeeds on attempt 2
-    Then the configured discount is ${shop.discount:15} percent
+    Then the configured discount is 15 percent
 ```
 
 ### 3. Define Glue Steps & Typed `@Meta` Tags
@@ -167,8 +166,8 @@ Drop-in dependencies and bill of materials for quick adoption.
 | Artifact | Path | Responsibility |
 |---|---|---|
 | `pickleflow-bom` | [`bom/`](bom) | Bill of Materials aligning versions across all PickleFlow artifacts |
-| `pickleflow-starter-standalone` | [`starters/standalone/`](starters/standalone) | All-in-one starter with JUnit Platform, Guice DI, SpEL, SmallRye Config, and reporters |
-| `pickleflow-starter-spring-boot` | [`starters/spring-boot/`](starters/spring-boot) | Spring Boot starter wiring Spring ApplicationContext, Environment, SpEL, and JUnit Platform |
+| `pickleflow-starter-standalone` | [`starters/standalone/`](starters/standalone) | All-in-one starter with JUnit Platform, Guice DI, SmallRye Config, and reporters |
+| `pickleflow-starter-spring-boot` | [`starters/spring-boot/`](starters/spring-boot) | Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform |
 
 ### Core & Annotation Processing
 
@@ -199,7 +198,7 @@ Zero-reflection portable parser, AST, formatter, query engine, and WasmGC distri
 | `pickleflow-gherkin-dialect-es` | [`gherkin/dialects/es/`](gherkin/dialects/es) | Spanish localized Gherkin dialect pack |
 | `pickleflow-gherkin-dialect-pt` | [`gherkin/dialects/pt/`](gherkin/dialects/pt) | Portuguese localized Gherkin dialect pack |
 
-### Config, Expressions, Injection, Reporting & Runners
+### Config, Injection, Reporting & Runners
 
 Pluggable SPI adapters for enterprise Java stacks.
 
@@ -208,15 +207,13 @@ Pluggable SPI adapters for enterprise Java stacks.
 | `pickleflow-config-api` | [`config/api/`](config/api) | Configuration SPI |
 | `pickleflow-config-smallrye` | [`config/smallrye/`](config/smallrye) | SmallRye Config adapter |
 | `pickleflow-config-spring` | [`config/spring/`](config/spring) | Spring Environment adapter |
-| `pickleflow-expression-api` | [`expression/api/`](expression/api) | Expression evaluation SPI |
-| `pickleflow-expression-spel` | [`expression/spel/`](expression/spel) | Spring Expression Language (SpEL) evaluator |
-| `pickleflow-expression-cel` | [`expression/cel/`](expression/cel) | Common Expression Language (CEL) evaluator |
 | `pickleflow-injection-api` | [`injection/api/`](injection/api) | Dependency injection & scenario scope SPI |
 | `pickleflow-injection-guice` | [`injection/guice/`](injection/guice) | Google Guice DI adapter |
 | `pickleflow-injection-spring` | [`injection/spring/`](injection/spring) | Spring ApplicationContext DI adapter |
 | `pickleflow-reporting-api` | [`reporting/api/`](reporting/api) | Reporting SPI |
 | `pickleflow-reporting-console` | [`reporting/console/`](reporting/console) | Structured console reporter |
 | `pickleflow-reporting-junit-xml` | [`reporting/junit-xml/`](reporting/junit-xml) | JUnit XML report writer |
+| `pickleflow-reporting-results` | [`reporting/results/`](reporting/results) | Run results as newline-delimited JSON in the interchange format |
 | `pickleflow-runner-core` | [`runners/core/`](runners/core) | PickleFlowRuntime builder, discovery, and execution coordinator |
 | `pickleflow-runner-junit5` | [`runners/junit5/`](runners/junit5) | JUnit 5 (JUnit Platform) TestEngine integration |
 
@@ -259,7 +256,7 @@ The `cucumber-compatibility` job publishes PickleFlow to Maven Local and runs up
 - JSpecify @NullMarked enforced at compile time by NullAway + ErrorProne (-Werror)
 - Checkstyle 10.26.1 with zero warnings/errors and Javadoc -Xwerror
 - No internal third-party implementation APIs (verifyNoInternalThirdPartyApis)
-- JaCoCo 0.8.14 aggregated coverage across core, processor, Gherkin, config, expression, injection, reporting, runners, and starters
+- JaCoCo 0.8.14 aggregated coverage across core, processor, Gherkin, config, injection, reporting, runners, and starters
 
 ---
 
@@ -292,7 +289,7 @@ The [`website/`](website) module (`:pickleflow-website`) builds a zero-dependenc
 
 ## Documentation
 
-- [Extended Gherkin Specification](docs/extended-gherkin.md) — Complete syntax, @Meta tag schemas, strict/required tags, DocStrings, placeholders, expressions, dialects, parameter types, and queries.
+- [Extended Gherkin Specification](docs/extended-gherkin.md) — Complete syntax, @Meta tag schemas, strict/required tags, DocStrings, dialects, parameter types, and queries.
 - [Migrating from Cucumber-JVM](docs/cucumber-migration.md) — 5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-processor-cucumber.
 - [Interchange Formats](docs/interchange-formats.md) — The language-neutral vocabulary and diagnostics formats producers write and the CLI and MCP server read: schemas, locations, codes, and versioning.
 - [Agent & Contributor Engineering Rules](docs/agent-instructions.md) — Module boundary rules, centralized version catalog, JPMS, NullAway, ErrorProne, Checkstyle, and Javadoc conventions.

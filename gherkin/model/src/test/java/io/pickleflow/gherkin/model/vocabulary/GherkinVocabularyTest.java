@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin.model.vocabulary;
 
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.dialect.TestDialects;
@@ -47,7 +46,6 @@ class GherkinVocabularyTest {
                 .tagTypes(List.of(firstRetry))
                 .stepTypes(List.of(firstStep))
                 .docStringTypes(List.of("JSON", "sql"))
-                .variable("env.url", "first")
                 .origin(new GherkinVocabulary.Origin("p1", "2026-01-01T00:00:00Z", "fp1"))
                 .build();
 
@@ -58,15 +56,11 @@ class GherkinVocabularyTest {
                 .parameterType(customIntFirst)
                 .parameterType(customMoney)
                 .docStringTypes(List.of("json", "yaml", "  "))
-                .valueSyntax(ValueSyntax.builder().placeholder("{{", "}}").expression("<%", "%>").build())
-                .variable("env.url", "second")
-                .variable("env.token", "token")
                 .origin(new GherkinVocabulary.Origin("p2", "2026-01-01T00:00:00Z", "fp2"))
                 .build();
 
         GherkinVocabulary third = GherkinVocabulary.builder()
                 .parameterType(customIntSecond)
-                .valueSyntax(ValueSyntax.builder().placeholder("[[", "]]").expression("{%", "%}").build())
                 .build();
 
         GherkinVocabulary merged = GherkinVocabulary.merge(List.of(first, second, third));
@@ -85,10 +79,5 @@ class GherkinVocabularyTest {
         assertThat(merged.parameterType("{string}")).isPresent();
 
         assertThat(merged.docStringTypes()).containsExactly("JSON", "sql", "yaml");
-        assertThat(merged.variables()).containsExactly(
-                new GherkinVocabulary.Variable("env.url", "first"),
-                new GherkinVocabulary.Variable("env.token", "token"));
-        assertThat(merged.valueSyntax())
-                .isEqualTo(ValueSyntax.builder().placeholder("{{", "}}").expression("<%", "%>").build());
     }
 }

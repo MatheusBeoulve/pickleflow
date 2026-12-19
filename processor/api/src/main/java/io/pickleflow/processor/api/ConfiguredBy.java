@@ -16,12 +16,8 @@ import java.lang.annotation.Target;
  * taking the tag annotation, or a public no-argument constructor. The configurer runs at the start of each matching
  * scope, before its arounds and children, with the scope's {@link io.pickleflow.platform.api.ConfigurationScope}. It
  * may use the scope's lifetime to register objects, for example a {@code Configuration} or an application context,
- * and hands what it opens to the lifetime's {@code onClose} to have it closed when the scope ends. A placeholder or
- * expression in the tag is resolved before the configurer is made.</p>
- *
- * <p>A {@code Configuration} it registers is read by that scope's placeholders and expressions, and an
- * {@code ExpressionEngine} it registers evaluates that scope's expressions; the scope's descendants inherit both. The
- * configurer runs again for each attempt of a retried scope.</p>
+ * and hands what it opens to the lifetime's {@code onClose} to have it closed when the scope ends. The scope's
+ * descendants see what it registers. The configurer runs again for each attempt of a retried scope.</p>
  *
  * <p>Without a tag, it binds by query: on a class or method, with the {@code @Where} filters that apply there, a
  * configurer with a public no-argument constructor runs for each matching scenario. On an annotation that is not a

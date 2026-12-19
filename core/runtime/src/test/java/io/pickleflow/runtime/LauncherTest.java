@@ -20,7 +20,6 @@ import io.pickleflow.platform.api.ObserverDefinition;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.ParameterTypeDefinition;
 import io.pickleflow.platform.api.PendingException;
-import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Started;
 import io.pickleflow.platform.api.Status;
@@ -56,19 +55,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class LauncherTest {
 
-    /** Resolves to the ids of the path it is bound to, such as {@code run/checkout:raw}. */
-    private final ResolverFactory resolvers = path -> new Resolver() {
-        @Override
-        public String text(String raw) {
-            return String.join("/", path.stream().map(node -> node.descriptor().id()).toList()) + ":" + raw;
-        }
-
-        @Override
-        public Object value(String raw) {
-            return text(raw);
-        }
-    };
-    private final DefaultEngine engine = new DefaultEngine(resolvers, 2, Clock.systemUTC());
+    private final DefaultEngine engine = new DefaultEngine(2, Clock.systemUTC());
     private static final Action PASS = lifetime -> { };
 
     private final TestObjectContainer objects = new TestObjectContainer();
@@ -93,7 +80,7 @@ class LauncherTest {
     void thePlanPutsTheFeaturesUnderTheRunNode() {
         Middleware around = execution -> execution.proceed();
 
-        Launcher launcher = Launcher.builder(engine, objects, resolvers)
+        Launcher launcher = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay"), feature("refunds", "refund")))
                 .glue(Report.class, CheckoutSteps.class, Report.class)
                 .around(around)
@@ -120,7 +107,7 @@ class LauncherTest {
             }
         };
 
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
                 .glue(CheckoutSteps.class)
                 .listener(noting)
@@ -135,7 +122,7 @@ class LauncherTest {
     void observersAreMadeFromTheRunLifetimeAndSeeTheWholeRun() {
         AtomicReference<@Nullable Report> report = new AtomicReference<>();
 
-        Launcher.builder(engine, objects, resolvers)
+        Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
                 .glue(Report.class)
                 .observer(lifetime -> {
@@ -172,7 +159,7 @@ class LauncherTest {
         ExecutableSpecification hooks = hooks(List.of(runAround(hookAround, 0, Report.class)),
                 List.of(new ObserverDefinition(0, null, hookObserver, List.of(Report.class))));
 
-        Launcher launcher = Launcher.builder(engine, objects, resolvers)
+        Launcher launcher = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
                 .glue(CheckoutSteps.class)
                 .around(outer)
@@ -191,7 +178,7 @@ class LauncherTest {
 
     @Test
     void theSelectionKeepsMatchingNodesWithWhatHoldsThemAndWhatTheyHold() {
-        Launcher launcher = Launcher.builder(engine, objects, resolvers)
+        Launcher launcher = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay", "refund"), feature("refunds", "partial")))
                 .select(node -> node.descriptor().id().equals("refund"))
                 .build();
@@ -201,7 +188,7 @@ class LauncherTest {
 
     @Test
     void selectingAContainerKeepsAllOfIt() {
-        Launcher launcher = Launcher.builder(engine, objects, resolvers)
+        Launcher launcher = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay"), feature("refunds", "partial")))
                 .select(node -> node.descriptor().id().equals("refunds"))
                 .build();
@@ -213,7 +200,7 @@ class LauncherTest {
     void aFailingListenerKeepsNoOtherFromTheEvents() {
         List<Event> seen = Collections.synchronizedList(new ArrayList<>());
 
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
                 .listener(event -> {
                     throw new AssertionError("broken listener");
@@ -231,7 +218,7 @@ class LauncherTest {
     void aRunLifetimeFailingToCloseFailsAPassingRun() {
         objects.failClosing("run");
 
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
                 .build()
                 .run();
@@ -247,7 +234,7 @@ class LauncherTest {
             throw new IllegalStateException("run hook");
         };
 
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
                 .around(failing)
                 .build()
@@ -260,7 +247,7 @@ class LauncherTest {
 
     @Test
     void aPlanTheEngineRefusesStillClosesTheRunLifetime() {
-        Launcher launcher = Launcher.builder(engine, objects, resolvers)
+        Launcher launcher = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay"), feature("checkout", "again")))
                 .build();
 
@@ -270,14 +257,14 @@ class LauncherTest {
 
     @Test
     void aRunOpensTheConfiguredScope() {
-        Launcher.builder(engine, objects, resolvers).scope("suite").build().run();
+        Launcher.builder(engine, objects).scope("suite").build().run();
 
         assertThat(objects.log()).containsExactly("open suite", "close suite");
     }
 
     @Test
     void discoveringWithALoaderThatHasNoSpecificationsAddsNone() {
-        Launcher launcher = Launcher.builder(engine, objects, resolvers)
+        Launcher launcher = Launcher.builder(engine, objects)
                 .discover(new ClassLoader(null) { })
                 .build();
 
@@ -286,7 +273,7 @@ class LauncherTest {
 
     @Test
     void aRunFailsWhenAFeatureOrScenarioFailsThoughItsNodeContinues() {
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", scenario("pay", PASS), scenario("refund", fail("refund broke"))),
                         feature("cart", scenario("add", fail("add broke")))))
                 .build()
@@ -305,7 +292,7 @@ class LauncherTest {
             scenarios.add(scenario("s" + i, fail("broke " + i)));
         }
 
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", scenarios.toArray(Container[]::new))))
                 .build()
                 .run();
@@ -319,7 +306,7 @@ class LauncherTest {
 
     @Test
     void aRunIsPendingWhenNothingFailedAndAScenarioIsPending() {
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", scenario("pay", PASS),
                         scenario("refund", lifetime -> {
                             throw new PendingException("not yet");
@@ -352,29 +339,13 @@ class LauncherTest {
         Container retried = new Container(flaky.descriptor(), flaky.parallelism(), flaky.onChildFailure(),
                 List.of(retryOnce), flaky.arounds(), flaky.constraints(), flaky.children());
 
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", retried)))
                 .build()
                 .run();
 
         assertThat(attempts).hasSize(2);
         assertThat(result.status()).isEqualTo(Status.PASSED);
-    }
-
-    @Test
-    void theRunsLifetimeHasTheResolverOfTheRunsNode() {
-        List<String> resolved = Collections.synchronizedList(new ArrayList<>());
-
-        Launcher.builder(engine, objects, resolvers)
-                .features(List.of(feature("checkout", "pay")))
-                .around(execution -> {
-                    resolved.add(execution.lifetime().getInstance(Resolver.class).text("${env}"));
-                    execution.proceed();
-                })
-                .build()
-                .run();
-
-        assertThat(resolved).containsExactly("run:${env}");
     }
 
     @Test
@@ -393,7 +364,7 @@ class LauncherTest {
         System.clearProperty(DiscoveredSpecification.PROPERTY);
 
         try (Unnamed loader = new Unnamed(directory, DiscoveredSpecification.class)) {
-            Launcher launcher = Launcher.builder(engine, objects, resolvers).discover(loader).build();
+            Launcher launcher = Launcher.builder(engine, objects).discover(loader).build();
 
             assertThat(launcher.plan().children()).extracting(node -> node.descriptor().id())
                     .containsExactly("features/discovered.feature:1");
@@ -441,7 +412,7 @@ class LauncherTest {
     @Test
     void selectingKeepsTheRunArounds() {
         Middleware hook = execution -> execution.proceed();
-        Launcher launcher = Launcher.builder(engine, objects, resolvers)
+        Launcher launcher = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay", "refund")))
                 .specifications(List.of(hooks(List.of(runAround(hook, 0)), List.of())))
                 .select(node -> node.descriptor().id().equals("refund"))
@@ -473,7 +444,7 @@ class LauncherTest {
             }
         };
 
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
                 .specifications(List.of(
                         hooks(List.of(runAround(secondAround, 10)),
@@ -491,7 +462,7 @@ class LauncherTest {
     void anAssertionErrorFromClosingTheRunLifetimeFailsAPassingRun() {
         ObjectContainer failingObjects = failingCloseObjects(new AssertionError("mock not verified"));
 
-        Result result = Launcher.builder(engine, failingObjects, resolvers)
+        Result result = Launcher.builder(engine, failingObjects)
                 .features(List.of(feature("checkout", "pay")))
                 .build()
                 .run();
@@ -504,7 +475,7 @@ class LauncherTest {
     void anAssertionErrorFromClosingTheRunLifetimeIsSuppressedInAFailingRun() {
         ObjectContainer failingObjects = failingCloseObjects(new AssertionError("closing run error"));
 
-        Result result = Launcher.builder(engine, failingObjects, resolvers)
+        Result result = Launcher.builder(engine, failingObjects)
                 .features(List.of(feature("checkout", "pay")))
                 .around(execution -> {
                     throw new IllegalStateException("run hook");
@@ -568,7 +539,7 @@ class LauncherTest {
     void observersReturningNullAreSkippedCleanly() {
         List<Event> seen = Collections.synchronizedList(new ArrayList<>());
 
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
                 .observer(lifetime -> null)
                 .observer(lifetime -> seen::add)
@@ -584,11 +555,9 @@ class LauncherTest {
         List<String> log = Collections.synchronizedList(new ArrayList<>());
         class CloseableObserver implements EventListener, AutoCloseable {
             private final String name;
-            private final Lifetime lifetime;
 
-            CloseableObserver(String name, Lifetime lifetime) {
+            CloseableObserver(String name) {
                 this.name = name;
-                this.lifetime = lifetime;
             }
 
             @Override
@@ -596,12 +565,11 @@ class LauncherTest {
 
             @Override
             public void close() {
-                Resolver resolver = lifetime.getInstance(Resolver.class);
-                log.add("close " + name + " " + resolver.text("ok"));
+                log.add("close " + name);
             }
         }
 
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
                 .listener(event -> {
                     if (event instanceof Completed completed && completed.node().descriptor().kind() == Descriptor.Kind.RUN) {
@@ -609,13 +577,13 @@ class LauncherTest {
                         log.add("completed run");
                     }
                 })
-                .observer(lifetime -> new CloseableObserver("first", lifetime))
-                .observer(lifetime -> new CloseableObserver("second", lifetime))
+                .observer(lifetime -> new CloseableObserver("first"))
+                .observer(lifetime -> new CloseableObserver("second"))
                 .build()
                 .run();
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
-        assertThat(log).containsExactly("completed run", "close second run:ok", "close first run:ok");
+        assertThat(log).containsExactly("completed run", "close second", "close first");
         assertThat(objects.log()).containsExactly("open run", "completed run", "close run");
     }
 
@@ -631,7 +599,7 @@ class LauncherTest {
             }
         }
 
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
                 .observer(lifetime -> new BrokenObserver())
                 .build()
@@ -653,7 +621,7 @@ class LauncherTest {
             }
         }
 
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", scenario("pay", fail("payment declined")))))
                 .observer(lifetime -> new BrokenObserver())
                 .build()
@@ -670,7 +638,7 @@ class LauncherTest {
 
     @Test
     void theBuilderRefusesWhatCannotRun() {
-        Launcher.Builder builder = Launcher.builder(engine, objects, resolvers);
+        Launcher.Builder builder = Launcher.builder(engine, objects);
 
         assertThatThrownBy(() -> builder.parallelism(-1)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> builder.scope(" ")).isInstanceOf(IllegalArgumentException.class);

@@ -35,10 +35,7 @@ import java.lang.annotation.Target;
  * method returns is ignored. An instance method runs on the glue object of the scenario's lifetime, so the steps of one
  * scenario share its fields; a static method needs none.</p>
  *
- * <p>In a step expression, each placeholder slot also matches runtime placeholders and expressions written in the
- * project's {@link io.pickleflow.gherkin.model.ValueSyntax ValueSyntax} ({@code ${...}} and {@code #{...}} by
- * default); placeholders and expressions are evaluated at runtime before parameter conversion, while static tools match
- * them without evaluating them. A capture of a parameter type a {@link ParameterType} method declares is converted by
+ * <p>A capture of a parameter type a {@link ParameterType} method declares is converted by
  * that method; a capture of a {@linkplain ParameterTypeSchema#defaults() built-in parameter type}, such as
  * {@code {int}} or {@code {string}}, becomes the type it declares. Any other argument goes to the
  * {@link DefaultConverter}: a DataTable or DocString that no {@link DataTableType} or {@link DocStringType} converts, a

@@ -1,7 +1,6 @@
 package io.pickleflow.gherkin.api;
 
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
-import io.pickleflow.gherkin.api.value.Interpolator;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
@@ -107,9 +106,4 @@ public interface Gherkin {
      * @return project vocabulary configured for this instance
      */
     GherkinVocabulary vocabulary();
-
-    /**
-     * @return stateless interpolator configured for this instance
-     */
-    Interpolator interpolator();
 }

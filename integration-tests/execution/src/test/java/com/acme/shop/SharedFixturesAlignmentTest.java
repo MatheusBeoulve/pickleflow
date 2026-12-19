@@ -1,15 +1,11 @@
 package com.acme.shop;
 
-import com.acme.shop.support.SimpleExpressionEngine;
 import com.acme.shop.support.SimpleObjectContainer;
-import io.pickleflow.expression.api.ExpressionContext;
 import io.pickleflow.gherkin.jvm.ClasspathDialects;
 import io.pickleflow.gherkin.jvm.ClasspathVocabulary;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
-import io.pickleflow.gherkin.value.DefaultInterpolator;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Event;
@@ -17,7 +13,6 @@ import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.processor.PickleFlowProcessor;
 import io.pickleflow.runtime.DefaultEngine;
-import io.pickleflow.runtime.InterpolatingResolvers;
 import io.pickleflow.runtime.Launcher;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterAll;
@@ -55,7 +50,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
@@ -93,7 +87,7 @@ class SharedFixturesAlignmentTest {
             "passing/case-insensitive-keywords.feature",
             "passing/rich-extended-tags.feature",
             "passing/localized-dialects.feature",
-            "passing/placeholders-expressions-and-star-steps.feature",
+            "passing/descriptions-and-star-steps.feature",
             "passing/multi-feature-and-mixed-directives.feature",
             "passing/nested-meta-tags-and-composed-steps.feature",
             "passing/rule-backgrounds-and-comments.feature",
@@ -207,11 +201,9 @@ class SharedFixturesAlignmentTest {
 
         try (URLClassLoader loader = isolatedLoader(compiled.classesDir())) {
             SimpleObjectContainer objects = new SimpleObjectContainer();
-            DefaultInterpolator interpolator = DefaultInterpolator.of(ValueSyntax.DEFAULT, new SimpleExpressionEngine());
-            InterpolatingResolvers resolvers = new InterpolatingResolvers(interpolator, context(Map.of("env", "staging")));
-            DefaultEngine engine = new DefaultEngine(resolvers, 4, Clock.systemUTC());
+            DefaultEngine engine = new DefaultEngine(4, Clock.systemUTC());
 
-            Result result = Launcher.builder(engine, objects, resolvers)
+            Result result = Launcher.builder(engine, objects)
                     .discover(loader)
                     .parallelism(4)
                     .build()
@@ -349,12 +341,10 @@ class SharedFixturesAlignmentTest {
 
         try (URLClassLoader loader = isolatedLoader(compiled.classesDir())) {
             SimpleObjectContainer objects = new SimpleObjectContainer();
-            DefaultInterpolator interpolator = DefaultInterpolator.of(ValueSyntax.DEFAULT, new SimpleExpressionEngine());
-            InterpolatingResolvers resolvers = new InterpolatingResolvers(interpolator, context(Map.of()));
-            DefaultEngine engine = new DefaultEngine(resolvers, 1, Clock.systemUTC());
+            DefaultEngine engine = new DefaultEngine(1, Clock.systemUTC());
             List<Event> events = new CopyOnWriteArrayList<>();
 
-            Result result = Launcher.builder(engine, objects, resolvers)
+            Result result = Launcher.builder(engine, objects)
                     .discover(loader)
                     .listener(events::add)
                     .build()
@@ -418,11 +408,9 @@ class SharedFixturesAlignmentTest {
 
         try (URLClassLoader loader = isolatedLoader(appResult.classesDir(), libResult.classesDir())) {
             SimpleObjectContainer objects = new SimpleObjectContainer();
-            DefaultInterpolator interpolator = DefaultInterpolator.of(ValueSyntax.DEFAULT, new SimpleExpressionEngine());
-            InterpolatingResolvers resolvers = new InterpolatingResolvers(interpolator, context(Map.of()));
-            DefaultEngine engine = new DefaultEngine(resolvers, 1, Clock.systemUTC());
+            DefaultEngine engine = new DefaultEngine(1, Clock.systemUTC());
 
-            Result result = Launcher.builder(engine, objects, resolvers)
+            Result result = Launcher.builder(engine, objects)
                     .discover(loader)
                     .build()
                     .run();
@@ -629,25 +617,6 @@ class SharedFixturesAlignmentTest {
             }
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         }
-    }
-
-    private static ExpressionContext context(Map<String, Object> variables) {
-        return new ExpressionContext() {
-            @Override
-            public Optional<Object> variable(String name) {
-                return Optional.ofNullable(variables.get(name));
-            }
-
-            @Override
-            public Optional<Object> bean(String name) {
-                return Optional.empty();
-            }
-
-            @Override
-            public boolean restricted() {
-                return false;
-            }
-        };
     }
 
     record CompilationResult(

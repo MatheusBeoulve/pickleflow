@@ -16,12 +16,10 @@ import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.platform.api.FeatureLocation;
 import io.pickleflow.platform.api.Leaf;
 import io.pickleflow.platform.api.Middleware;
-import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.ObserverDefinition;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.ParameterTypeDefinition;
 import io.pickleflow.platform.api.PendingException;
-import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.StepDefinition;
 import io.pickleflow.platform.api.TagDefinition;
 import io.pickleflow.runner.core.ConfigurationProvider;
@@ -29,7 +27,6 @@ import io.pickleflow.runner.core.ObjectContainerProvider;
 import io.pickleflow.runner.core.PickleFlowRuntime;
 import io.pickleflow.runtime.DefaultEngine;
 import io.pickleflow.runtime.Launcher;
-import io.pickleflow.runtime.ResolverFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.platform.engine.ConfigurationParameters;
@@ -128,24 +125,8 @@ class PickleFlowTestEngineTest {
                         Location.UNKNOWN, List.of()),
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(passed, retried, rule));
 
-        ResolverFactory resolvers = new ResolverFactory() {
-            @Override
-            public Resolver resolver(List<Node> path) {
-                return new Resolver() {
-                    @Override
-                    public String text(String raw) {
-                        return raw;
-                    }
-
-                    @Override
-                    public Object value(String raw) {
-                        return raw;
-                    }
-                };
-            }
-        };
         PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
-        Launcher launcher = Launcher.builder(new DefaultEngine(resolvers), new TestContainer(), resolvers)
+        Launcher launcher = Launcher.builder(new DefaultEngine(), new TestContainer())
                 .features(List.of(feature))
                 .listener(delegating)
                 .build();
@@ -204,9 +185,8 @@ class PickleFlowTestEngineTest {
                 0, OnChildFailure.CONTINUE, List.of(skipAll), List.of(), List.of(),
                 List.of(childInSkippedContainer));
 
-        ResolverFactory resolvers = noopResolvers();
         PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
-        Launcher launcher = Launcher.builder(new DefaultEngine(resolvers), new TestContainer(), resolvers)
+        Launcher launcher = Launcher.builder(new DefaultEngine(), new TestContainer())
                 .features(List.of(activeFeature, skippedFeature))
                 .listener(delegating)
                 .build();
@@ -233,7 +213,6 @@ class PickleFlowTestEngineTest {
 
     @Test
     void reportsRunAroundAndLifetimeCloseFailuresOnEngineDescriptor() {
-        ResolverFactory resolvers = noopResolvers();
         Leaf passing = scenario("f.feature:4", "Passing", List.of(), l -> {});
         Container feature = new Container(
                 new Descriptor("f.feature:1", Descriptor.Kind.FEATURE, "F", "feature", null,
@@ -241,7 +220,7 @@ class PickleFlowTestEngineTest {
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(passing));
 
         PickleFlowTestEngine.DelegatingListener delegatingAround = new PickleFlowTestEngine.DelegatingListener();
-        Launcher failingAroundLauncher = Launcher.builder(new DefaultEngine(resolvers), new TestContainer(), resolvers)
+        Launcher failingAroundLauncher = Launcher.builder(new DefaultEngine(), new TestContainer())
                 .around(execution -> {
                     throw new IllegalStateException("run-around-boom");
                 })
@@ -277,7 +256,7 @@ class PickleFlowTestEngineTest {
                 };
             }
         };
-        Launcher failingCloseLauncher = Launcher.builder(new DefaultEngine(resolvers), failingCloseContainer, resolvers)
+        Launcher failingCloseLauncher = Launcher.builder(new DefaultEngine(), failingCloseContainer)
                 .features(List.of(feature))
                 .listener(delegatingClose)
                 .build();
@@ -536,9 +515,8 @@ class PickleFlowTestEngineTest {
         assertThat(plainRecorded.results.get("Plain").getStatus()).isEqualTo(TestExecutionResult.Status.SUCCESSFUL);
 
         // Empty prebuilt launcher produces plain EngineDescriptor
-        ResolverFactory resolvers = noopResolvers();
         PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
-        Launcher emptyLauncher = Launcher.builder(new DefaultEngine(resolvers), new TestContainer(), resolvers)
+        Launcher emptyLauncher = Launcher.builder(new DefaultEngine(), new TestContainer())
                 .build();
         TestDescriptor emptyRoot = PickleFlowTestEngine.discover(rootId, emptyLauncher, delegating);
         assertThat(emptyRoot.getChildren()).isEmpty();
@@ -551,7 +529,7 @@ class PickleFlowTestEngineTest {
                 lifetime -> {
                     throw new IllegalStateException("parse failed");
                 });
-        Launcher brokenLauncher = Launcher.builder(new DefaultEngine(resolvers), new TestContainer(), resolvers)
+        Launcher brokenLauncher = Launcher.builder(new DefaultEngine(), new TestContainer())
                 .features(List.of(brokenFeature))
                 .listener(delegating)
                 .build();
@@ -690,54 +668,14 @@ class PickleFlowTestEngineTest {
         }
     }
 
-    private static ResolverFactory noopResolvers() {
-        return new ResolverFactory() {
-            @Override
-            public Resolver resolver(List<Node> path) {
-                return new Resolver() {
-                    @Override
-                    public String text(String raw) {
-                        return raw;
-                    }
-
-                    @Override
-                    public Object value(String raw) {
-                        return raw;
-                    }
-                };
-            }
-        };
-    }
-
     @Test
-    void resolvesDisplayNamesWithTheNodePath() {
-        Leaf passed = scenario("f.feature:4", "Pays in ${feature.name}", List.of(), l -> {});
+    void usesTheWrittenNamesAsDisplayNames() {
+        Leaf passed = scenario("f.feature:4", "Pays by card", List.of(), l -> {});
         Container feature = new Container(
                 new Descriptor("f.feature:1", Descriptor.Kind.FEATURE, "Checkout", "feature", null,
                         Location.UNKNOWN, List.of()),
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(passed));
-        ResolverFactory resolvers = new ResolverFactory() {
-            @Override
-            public Resolver resolver(List<Node> path) {
-                String featureName = path.stream()
-                        .filter(node -> node.descriptor().kind() == Descriptor.Kind.FEATURE)
-                        .findFirst()
-                        .map(node -> node.descriptor().name())
-                        .orElse("");
-                return new Resolver() {
-                    @Override
-                    public String text(String raw) {
-                        return raw.replace("${feature.name}", featureName);
-                    }
-
-                    @Override
-                    public Object value(String raw) {
-                        return text(raw);
-                    }
-                };
-            }
-        };
-        Launcher launcher = Launcher.builder(new DefaultEngine(resolvers), new TestContainer(), resolvers)
+        Launcher launcher = Launcher.builder(new DefaultEngine(), new TestContainer())
                 .features(List.of(feature))
                 .build();
         PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
@@ -747,7 +685,7 @@ class PickleFlowTestEngineTest {
 
         assertThat(root.getDescendants())
                 .extracting(TestDescriptor::getDisplayName)
-                .contains("Checkout", "Pays in Checkout");
+                .contains("Checkout", "Pays by card");
     }
 
     private static Leaf scenario(String id, String name, List<Tag> tags, Action action) {

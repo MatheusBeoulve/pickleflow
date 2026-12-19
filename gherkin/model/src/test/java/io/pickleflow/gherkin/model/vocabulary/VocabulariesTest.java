@@ -2,7 +2,6 @@ package io.pickleflow.gherkin.model.vocabulary;
 
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.gherkin.model.SourceLocation;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.TestDialects;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
@@ -69,8 +68,6 @@ class VocabulariesTest {
             .docStringTypes(List.of("json", "sql"))
             .converters(List.of(CART_ROWS, new GherkinVocabulary.Converter(GherkinVocabulary.Converter.Kind.DOC_STRING,
                     "json", "", List.of(), null)))
-            .valueSyntax(ValueSyntax.builder().placeholder("{{", "}}").placeholderDefault("|").noExpressions().build())
-            .variable("gateway.url", "The payment gateway")
             .origin(new GherkinVocabulary.Origin("PickleFlow test", "2026-11-19T10:00:00Z", "abc123")).build();
 
     @Test
@@ -88,8 +85,6 @@ class VocabulariesTest {
         assertThat(read.dialects().find("klingon")).map(GherkinDialect::languageCode).contains("tlh");
         assertThat(read.docStringTypes()).containsExactly("json", "sql");
         assertThat(read.converters()).isEqualTo(VOCABULARY.converters());
-        assertThat(read.valueSyntax()).isEqualTo(VOCABULARY.valueSyntax());
-        assertThat(read.variables()).isEqualTo(VOCABULARY.variables());
         assertThat(read.origin()).isEqualTo(VOCABULARY.origin());
         assertThat(read.tagType("@reintentar")).contains(RETRY);
     }
@@ -238,7 +233,6 @@ class VocabulariesTest {
 
         assertThat(reading.vocabulary().tagTypes()).containsExactly(ISSUE);
         assertThat(reading.vocabulary().docStringTypes()).isEmpty();
-        assertThat(reading.vocabulary().variables()).isEqualTo(VOCABULARY.variables());
         assertThat(reading.problems()).extracting(VocabularyProblem::code, VocabularyProblem::path).containsExactly(
                 Tuple.tuple(VocabularyProblem.Code.INVALID, "tagTypes[0].attributes[3].default"),
                 Tuple.tuple(VocabularyProblem.Code.WRONG_TYPE, "docStringTypes"));

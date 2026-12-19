@@ -17,9 +17,6 @@ public interface ConfigurationScope {
     /** @return the scope's lifetime */
     Lifetime lifetime();
 
-    /** @return the resolver bound to the node, or {@code null} when none is available */
-    @Nullable Resolver resolver();
-
     /** @return the attempt number of the scope, counting from 1 */
     int attempt();
 

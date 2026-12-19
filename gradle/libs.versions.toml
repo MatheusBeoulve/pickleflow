@@ -19,7 +19,6 @@ jakartaInjectApi = "2.0.1"
 springFramework = "6.2.6"
 springBoot = "3.4.5"
 smallryeConfig = "3.12.2"
-cel = "0.15.0"
 teavm = "0.16.0"
 cucumber = "7.20.1"
 apiguardianApi = "1.1.2"
@@ -53,11 +52,9 @@ guice = { module = "com.google.inject:guice", version.ref = "guice" }
 jakarta-inject-api = { module = "jakarta.inject:jakarta.inject-api", version.ref = "jakartaInjectApi" }
 spring-core = { module = "org.springframework:spring-core", version.ref = "springFramework" }
 spring-context = { module = "org.springframework:spring-context", version.ref = "springFramework" }
-spring-expression = { module = "org.springframework:spring-expression", version.ref = "springFramework" }
 spring-boot = { module = "org.springframework.boot:spring-boot", version.ref = "springBoot" }
 spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure", version.ref = "springBoot" }
 smallrye-config = { module = "io.smallrye.config:smallrye-config", version.ref = "smallryeConfig" }
-cel = { module = "dev.cel:cel", version.ref = "cel" }
 cucumber-bom = { module = "io.cucumber:cucumber-bom", version.ref = "cucumber" }
 cucumber-java = { module = "io.cucumber:cucumber-java" }
 apiguardian-api = { module = "org.apiguardian:apiguardian-api", version.ref = "apiguardianApi" }

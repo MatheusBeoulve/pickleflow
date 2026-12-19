@@ -13,7 +13,7 @@ export interface VocabularyProblem {
 /**
  * A vocabulary as plain JSON data, as `readVocabulary` reads it and `vocabulary()` writes it. Only `format` is
  * required; a field left out keeps the standard vocabulary's (English, no tag or step types, the default parameter
- * types, `${...}` and `#{...}`). Reading checks every field and reports what it leaves out as a `VocabularyProblem`.
+ * types). Reading checks every field and reports what it leaves out as a `VocabularyProblem`.
  */
 export interface VocabularyData {
   format: 1;
@@ -24,8 +24,6 @@ export interface VocabularyData {
   /** The whole set step expressions may use: when given, the default `{int}`, `{string}`, ... apply only if listed. */
   parameterTypes?: ParameterTypeData[];
   docStringTypes?: string[];
-  valueSyntax?: ValueSyntaxData;
-  variables?: VariableData[];
 }
 
 export interface VocabularyOrigin {
@@ -123,24 +121,6 @@ export interface ParameterTypeData {
   example?: string;
 }
 
-export interface DelimitersData {
-  open: string;
-  close: string;
-}
-
-export interface ValueSyntaxData {
-  /** `null` turns placeholders off. */
-  placeholder?: DelimitersData | null;
-  placeholderDefault?: string;
-  /** `null` turns expressions off. */
-  expression?: DelimitersData | null;
-}
-
-export interface VariableData {
-  name: string;
-  description?: string;
-}
-
 export interface VocabularyReading {
   vocabulary: VocabularyData;
   problems: VocabularyProblem[];
@@ -182,8 +162,6 @@ export type HighlightKind =
   | "DOCSTRING_FENCE"
   | "DOCSTRING_CONTENT_TYPE"
   | "DOCSTRING_TEXT"
-  | "PLACEHOLDER"
-  | "EXPRESSION"
   | "OUTLINE_PARAMETER"
   | "STEP_ARGUMENT";
 
@@ -239,15 +217,6 @@ export interface DocStringInjection {
   ranges: DocStringRange[];
 }
 
-export interface ValueSpan {
-  kind: "PLACEHOLDER" | "EXPRESSION";
-  key: string;
-  body: string;
-  offset: number;
-  end: number;
-  closed: boolean;
-}
-
 export interface OutlineParameter {
   name: string;
   offset: number;
@@ -282,7 +251,6 @@ export type CompletionKind =
   | "ATTRIBUTE"
   | "VALUE"
   | "PARAMETER"
-  | "VARIABLE"
   | "DIRECTIVE"
   | "KEYWORD"
   | "DOCSTRING_TYPE"
@@ -311,7 +279,7 @@ export interface CompletionItem {
   tail: string;
 }
 
-export type HoverKind = "TAG" | "ATTRIBUTE" | "PARAMETER" | "VARIABLE" | "STEP";
+export type HoverKind = "TAG" | "ATTRIBUTE" | "PARAMETER" | "STEP";
 
 export interface HoverInfo extends SpanRange {
   kind: HoverKind;
@@ -350,7 +318,6 @@ export interface AnalyzeResult {
   highlights: Highlight[];
   outline: DocumentOutline;
   docStrings: DocStringInjection[];
-  values: ValueSpan[];
   parameters: OutlineParameter[];
 }
 
@@ -652,7 +619,6 @@ export interface GherkinSession {
   highlights(text: string): Highlight[];
   outline(text: string): DocumentOutline;
   docStrings(text: string): DocStringInjection[];
-  values(text: string): ValueSpan[];
   parameters(text: string): OutlineParameter[];
   indentOf(text: string, line: number): number;
   indentAfter(text: string, line: number): number;
@@ -663,7 +629,7 @@ export interface GherkinSession {
   quickFixes(text: string): QuickFix[];
   format(text: string, options?: FormatOptions | null): string;
   parse(text: string): Feature[];
-  expand(text: string, variables?: Record<string, unknown> | null): Feature[];
+  expand(text: string): Feature[];
   query(text: string, expression: string): Scenario[];
   applyEdits(text: string, edits: TextEdit[]): string;
   document(text: string): GherkinDocument;

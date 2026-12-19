@@ -58,11 +58,6 @@ dependencies {
     jacocoAggregation(project(":pickleflow-config-smallrye"))
     jacocoAggregation(project(":pickleflow-config-spring"))
 
-    // Expression
-    jacocoAggregation(project(":pickleflow-expression-api"))
-    jacocoAggregation(project(":pickleflow-expression-spel"))
-    jacocoAggregation(project(":pickleflow-expression-cel"))
-
     // Injection
     jacocoAggregation(project(":pickleflow-injection-api"))
     jacocoAggregation(project(":pickleflow-injection-guice"))
@@ -208,9 +203,6 @@ val publishedProjects: List<String> = listOf(
     ":pickleflow-config-api",
     ":pickleflow-config-smallrye",
     ":pickleflow-config-spring",
-    ":pickleflow-expression-api",
-    ":pickleflow-expression-spel",
-    ":pickleflow-expression-cel",
     ":pickleflow-injection-api",
     ":pickleflow-injection-guice",
     ":pickleflow-injection-spring",

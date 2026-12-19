@@ -4,7 +4,6 @@ import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.ConfigurationScope;
 import io.pickleflow.platform.api.Execution;
 import io.pickleflow.platform.api.Node;
-import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Status;
 import org.jspecify.annotations.Nullable;
 
@@ -23,11 +22,6 @@ record ExecutionConfigurationScope(Execution execution) implements Configuration
     @Override
     public Lifetime lifetime() {
         return execution.lifetime();
-    }
-
-    @Override
-    public @Nullable Resolver resolver() {
-        return execution.resolver();
     }
 
     @Override

@@ -1,7 +1,5 @@
 package io.pickleflow.gherkin;
 
-import io.pickleflow.expression.api.ExpressionContext;
-import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.model.Examples;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Location;
@@ -12,7 +10,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,7 +25,7 @@ class OutlinesTest {
 
               @Smoke
               Scenario Outline: Discount for <kind>
-                Given a <kind> customer of "${<env>.url}"
+                Given a <kind> customer of "<env>"
                 And the prices:
                   | item   | price   |
                   | <item> | <price> |
@@ -63,7 +60,7 @@ class OutlinesTest {
         assertThat(member.isOutline()).isFalse();
         assertThat(member.keyword()).isEqualTo("Scenario Outline");
         assertThat(member.tags()).extracting(Tag::nameWithoutPrefix).containsExactly("Smoke", "Members");
-        assertThat(member.steps().get(0).text()).isEqualTo("a member customer of \"${staging.url}\"");
+        assertThat(member.steps().get(0).text()).isEqualTo("a member customer of \"staging\"");
         assertThat(member.steps().get(1).dataTable().rows()).containsExactly(List.of("item", "price"), List.of("book", "90"));
         assertThat(member.steps().get(2).docString().content()).isEqualTo("member pays 90 <unknown>");
         Examples members = outline.examples().get(0);
@@ -83,30 +80,12 @@ class OutlinesTest {
     }
 
     @Test
-    void expandsWholeFeaturesBeforeTheirValuesAreResolved() {
-        Gherkin gherkin = DefaultGherkin.standard();
-        Map<String, Object> vars = Map.of("staging.url", "https://staging", "prod.url", "https://prod");
-        ExpressionContext context = new ExpressionContext() {
-            @Override
-            public Optional<Object> variable(String name) {
-                return Optional.ofNullable(vars.get(name));
-            }
-
-            @Override
-            public Optional<Object> bean(String name) {
-                return Optional.empty();
-            }
-
-            @Override
-            public boolean restricted() {
-                return false;
-            }
-        };
-        Feature resolved = gherkin.interpolator().resolve(gherkin.expand(FEATURE), context);
+    void expandsWholeFeatures() {
+        Feature resolved = DefaultGherkin.standard().expand(FEATURE);
 
         assertThat(resolved.scenarios()).extracting(Scenario::name)
                 .containsExactly("Plain", "Discount for member", "Discount for vip");
-        assertThat(resolved.scenarios().get(2).steps().get(0).text()).isEqualTo("a vip customer of \"https://prod\"");
+        assertThat(resolved.scenarios().get(2).steps().get(0).text()).isEqualTo("a vip customer of \"prod\"");
         assertThat(resolved.rules().get(0).scenarios()).extracting(Scenario::name).containsExactly("Refund 5");
         assertThat(Outlines.substitute("<a> and <b>", Map.of("a", "1"))).isEqualTo("1 and <b>");
     }

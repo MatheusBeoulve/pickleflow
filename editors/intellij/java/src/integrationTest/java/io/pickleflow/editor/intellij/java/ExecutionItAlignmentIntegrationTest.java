@@ -210,7 +210,7 @@ public class ExecutionItAlignmentIntegrationTest extends LightJavaCodeInsightFix
             assertThat(injected).isNotNull().isNotEmpty();
             PsiElement injectedPsi = injected.get(0).first;
             assertThat(injectedPsi.getLanguage().getID()).isEqualTo("JSON");
-            assertThat(injectedPsi.getText()).isEqualTo("{\"sum\": \"#{1 + 2}\", \"feature\": \"#{#feature.name}\"}");
+            assertThat(injectedPsi.getText()).isEqualTo("{\"sum\": 3, \"feature\": \"Store Checkout Lifecycle\"}");
             assertThat(PsiTreeUtil.findChildrenOfType(injectedPsi, PsiErrorElement.class)).isEmpty();
         }
     }

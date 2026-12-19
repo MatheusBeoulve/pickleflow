@@ -229,7 +229,6 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
             "gherkin/api",
             "gherkin/syntax",
             "gherkin/core",
-            "expression/api",
             "interchange"
         )
         private val BLOCK_COMMENT = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
@@ -261,7 +260,7 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
                 return Layer.CORE_IMPL
             }
             val domain = topLevelDomain(normalized)
-            if (domain in setOf("config", "expression", "injection", "reporting", "gherkin") &&
+            if (domain in setOf("config", "injection", "reporting", "gherkin") &&
                 normalized != "gherkin/wasm-integration-test"
             ) {
                 return Layer.DOMAIN_IMPL

@@ -61,7 +61,7 @@ public final class ResultsReporter implements Reporter {
         Path file = file(ReportSessions.configurationOf(lifetime).orElse(null))
                 .orElseThrow(() -> new IllegalStateException("no results file: set " + FILE_KEY + " or "
                         + ENVIRONMENT));
-        return new ResultsSession(file, ReportSessions.resolverOf(lifetime).orElse(null));
+        return new ResultsSession(file);
     }
 
     private Optional<Path> file(@Nullable Configuration configuration) {

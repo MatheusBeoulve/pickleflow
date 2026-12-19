@@ -60,7 +60,6 @@ dependencies {
     compileOnly(project(":pickleflow-gherkin-syntax"))
     compileOnly(project(":pickleflow-gherkin-model"))
     compileOnly(project(":pickleflow-gherkin-api"))
-    compileOnly(project(":pickleflow-expression-api"))
     // The Gherkin plugin, which this one depends on, ships the shared jars (model, annotation-api, jspecify): a second
     // copy here would be a second class, which the IDE rejects as a loader constraint violation. Only the glue
     // annotations, which the Gherkin plugin knows nothing of, are this plugin's own.
@@ -72,7 +71,6 @@ dependencies {
     testImplementation(project(":pickleflow-gherkin-syntax"))
     testImplementation(project(":pickleflow-gherkin-model"))
     testImplementation(project(":pickleflow-gherkin-api"))
-    testImplementation(project(":pickleflow-expression-api"))
     testImplementation(project(":pickleflow-annotation-api"))
     testImplementation(libs.junit4)
     testRuntimeOnly(libs.junit.vintage.engine)
@@ -80,7 +78,6 @@ dependencies {
     apiJars(project(":pickleflow-gherkin-syntax"))
     apiJars(project(":pickleflow-gherkin-model"))
     apiJars(project(":pickleflow-gherkin-api"))
-    apiJars(project(":pickleflow-expression-api"))
     apiJars(project(":pickleflow-annotation-api"))
     apiJars(project(":pickleflow-glue-annotation-api"))
     apiJars(project(":pickleflow-platform-api"))

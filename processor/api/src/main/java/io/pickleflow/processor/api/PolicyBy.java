@@ -24,9 +24,6 @@ import java.lang.annotation.Target;
  *   <li>A tag that is not {@link io.pickleflow.gherkin.model.tag.Meta#repeatable() repeatable} gives one policy, as
  *       the element nearest the scenario writes it: a scenario's {@code @Retry(maxAttempts = 5)} overrides its
  *       feature's {@code @Retry(maxAttempts = 2)}. A repeatable tag gives one policy each time it is written.</li>
- *   <li>An attribute of a primitive, {@code String} or enum type may be written as a placeholder or expression, read
- *       each time the policy runs, in the lifetime it runs in (so {@code ${feature.name}} is known there, the
- *       scenario's own variables are not); other attributes are written as constants.</li>
  *   <li>Policies of one scenario wrap it in {@link #order()}, then in the order its tags are written, the feature's
  *       first.</li>
  * </ul>

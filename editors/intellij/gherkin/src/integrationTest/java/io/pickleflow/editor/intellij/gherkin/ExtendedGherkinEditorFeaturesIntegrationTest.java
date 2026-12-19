@@ -110,7 +110,7 @@ public class ExtendedGherkinEditorFeaturesIntegrationTest extends BasePlatformTe
                 @CustomMetaTag(maxAttempts = 2)
                 Feature: Online Store
                   # Regular prose comment
-                  Scenario Outline: Buy ${productName} <qty>
+                  Scenario Outline: Buy <productName> <qty>
                     Given user selects <qty>
                 """);
         ExtendedGherkinSpellcheckingStrategy strategy = new ExtendedGherkinSpellcheckingStrategy();

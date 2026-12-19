@@ -104,7 +104,6 @@ class GherkinModelTest {
         assertThat(reading.vocabulary().tagType("@com.acme.Critical")).contains(criticalType);
         assertThat(reading.vocabulary().stepType("CheckoutSteps#seed")).contains(stepType);
         assertThat(reading.vocabulary().parameterType("{sku}")).contains(paramType);
-        assertThat(ValueSyntax.DEFAULT.find("url=${api.url:http://localhost} id=#{#id}")).hasSize(2);
 
         Map<String, Object> legacyFormat = Map.of(
                 "format", Vocabularies.FORMAT,

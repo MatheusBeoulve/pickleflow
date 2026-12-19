@@ -2,26 +2,19 @@ package com.acme.shop;
 
 import com.acme.shop.support.RunRecorder;
 import com.acme.shop.support.ShoppingSession;
-import com.acme.shop.support.SimpleExpressionEngine;
 import com.acme.shop.support.SimpleObjectContainer;
-import io.pickleflow.expression.api.ExpressionContext;
-import io.pickleflow.gherkin.model.ValueSyntax;
-import io.pickleflow.gherkin.value.DefaultInterpolator;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.runtime.DefaultEngine;
-import io.pickleflow.runtime.InterpolatingResolvers;
 import io.pickleflow.runtime.Launcher;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 class ShopAcceptanceTest {
@@ -32,12 +25,10 @@ class ShopAcceptanceTest {
         SimpleObjectContainer objects = new SimpleObjectContainer()
                 .register("run", RunRecorder.class, () -> recorder)
                 .register("scenario", ShoppingSession.class, () -> new ShoppingSession(recorder));
-        DefaultInterpolator interpolator = DefaultInterpolator.of(ValueSyntax.DEFAULT, new SimpleExpressionEngine());
-        InterpolatingResolvers resolvers = new InterpolatingResolvers(interpolator, context(Map.of()));
-        DefaultEngine engine = new DefaultEngine(resolvers, 4, Clock.systemUTC());
+        DefaultEngine engine = new DefaultEngine(4, Clock.systemUTC());
         List<Event> events = new CopyOnWriteArrayList<>();
 
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .discover(ShopAcceptanceTest.class.getClassLoader())
                 .parallelism(4)
                 .listener(events::add)
@@ -84,11 +75,9 @@ class ShopAcceptanceTest {
         SimpleObjectContainer objects = new SimpleObjectContainer()
                 .register("run", RunRecorder.class, () -> recorder)
                 .register("scenario", ShoppingSession.class, () -> new ShoppingSession(recorder));
-        DefaultInterpolator interpolator = DefaultInterpolator.of(ValueSyntax.DEFAULT, new SimpleExpressionEngine());
-        InterpolatingResolvers resolvers = new InterpolatingResolvers(interpolator, context(Map.of()));
-        DefaultEngine engine = new DefaultEngine(resolvers, 2, Clock.systemUTC());
+        DefaultEngine engine = new DefaultEngine(2, Clock.systemUTC());
 
-        Result result = Launcher.builder(engine, objects, resolvers)
+        Result result = Launcher.builder(engine, objects)
                 .discover(ShopAcceptanceTest.class.getClassLoader())
                 .select(node -> node.descriptor().name().contains("Settle EUR refund"))
                 .build()
@@ -101,24 +90,5 @@ class ShopAcceptanceTest {
                 "env:prod",
                 "pkg:PAY:$120:usd-settlement:PAY:{\"currency\":\"USD\"}"
         );
-    }
-
-    private static ExpressionContext context(Map<String, Object> variables) {
-        return new ExpressionContext() {
-            @Override
-            public Optional<Object> variable(String name) {
-                return Optional.ofNullable(variables.get(name));
-            }
-
-            @Override
-            public Optional<Object> bean(String name) {
-                return Optional.empty();
-            }
-
-            @Override
-            public boolean restricted() {
-                return false;
-            }
-        };
     }
 }

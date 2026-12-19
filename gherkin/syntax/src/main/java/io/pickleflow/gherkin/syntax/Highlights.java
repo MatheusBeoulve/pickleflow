@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.model.ValueSpan;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import org.jspecify.annotations.Nullable;
 
@@ -10,8 +9,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * What to color where: the tokens of a tree, with the placeholders, expressions and outline parameters inside them
- * colored on top, as non-overlapping runs on one line each (what LSP semantic tokens and editor highlighters take).
+ * What to color where: the tokens of a tree, with the outline parameters and step arguments inside them colored on
+ * top, as non-overlapping runs on one line each (what LSP semantic tokens and editor highlighters take).
  * Line breaks and the whitespace starting a line have no run.
  *
  * @since 0.1.0
@@ -52,10 +51,6 @@ public final class Highlights {
         DOCSTRING_CONTENT_TYPE,
         /** A DocString line, when no injected language colors it. */
         DOCSTRING_TEXT,
-        /** A {@code ${...}} placeholder. */
-        PLACEHOLDER,
-        /** A {@code #{...}} expression. */
-        EXPRESSION,
         /** A {@code <column>} outline parameter. */
         OUTLINE_PARAMETER,
         /** A matched parameter argument inside step text. */
@@ -87,29 +82,26 @@ public final class Highlights {
     private Highlights() {}
 
     /**
-     * Computes syntax highlight runs across {@code tree} with placeholders, expressions, and outline parameters.
+     * Computes syntax highlight runs across {@code tree} with outline parameters.
      *
      * @param tree       a syntax tree
-     * @param values     its placeholders and expressions, at offsets in its text
      * @param parameters its outline parameters
      * @return the runs, in text order
      */
-    public static List<Highlight> of(SyntaxTree tree, List<ValueSpan> values, List<OutlineParameter> parameters) {
-        return of(tree, values, parameters, List.of());
+    public static List<Highlight> of(SyntaxTree tree, List<OutlineParameter> parameters) {
+        return of(tree, parameters, List.of());
     }
 
     /**
-     * Computes syntax highlight runs across {@code tree} with matched step arguments, placeholders, expressions, and
-     * outline parameters.
+     * Computes syntax highlight runs across {@code tree} with matched step arguments and outline parameters.
      *
      * @param tree          a syntax tree
-     * @param values        its placeholders and expressions, at offsets in its text
      * @param parameters    its outline parameters
      * @param stepArguments matched step parameter arguments inside step text
      * @return the runs, in text order
      */
     @SuppressWarnings("EnumOrdinal") // compact byte[] paint table indexed by KINDS[code - 1]
-    public static List<Highlight> of(SyntaxTree tree, List<ValueSpan> values, List<OutlineParameter> parameters,
+    public static List<Highlight> of(SyntaxTree tree, List<OutlineParameter> parameters,
                                      List<StepMatcher.Span> stepArguments) {
         String text = tree.text();
         int len = text.length();
@@ -120,12 +112,6 @@ public final class Highlights {
             if (arg.offset() < arg.end()) {
                 fill(paint, arg.offset(), arg.end(), stepArgCode);
             }
-        }
-        byte placeholderCode = (byte) (Kind.PLACEHOLDER.ordinal() + 1);
-        byte expressionCode = (byte) (Kind.EXPRESSION.ordinal() + 1);
-        for (ValueSpan span : values) {
-            fill(paint, span.start(), span.end(),
-                    span.kind() == ValueSpan.Kind.PLACEHOLDER ? placeholderCode : expressionCode);
         }
         byte paramCode = (byte) (Kind.OUTLINE_PARAMETER.ordinal() + 1);
         for (OutlineParameter parameter : parameters) {

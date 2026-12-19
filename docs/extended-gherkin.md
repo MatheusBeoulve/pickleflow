@@ -9,8 +9,6 @@ PickleFlow reads standard Gherkin unchanged and adds a typed, expressive layer o
 * [Tag inheritance](#tag-inheritance)
 * [Multiple features per file](#multiple-features-per-file)
 * [DocString languages](#docstring-languages)
-* [Placeholders `${...}`](#placeholders-)
-* [Expressions `#{...}`](#expressions-)
 * [Localized dialects](#localized-dialects)
 * [Step patterns and parameter types](#step-patterns-and-parameter-types)
 * [Querying specifications](#querying-specifications)
@@ -270,100 +268,7 @@ Content types are not case-sensitive. In addition to host-side editor integratio
 * PickleFlow completes known DocString content types right after opening fences (`"""json`, `"""xml`, `"""sql`, or project-declared types).
 * Optional JVM extensions (`DocStringLanguage` SPI, outside the core Gherkin libraries) can contribute server-side or CLI content **validation** and **formatting** for content types such as `json`, `xml`, or `sql`.
 
-A DocString with no content type, or with one that no host or extension handles, is treated as plain text. Placeholders and expressions work in DocStrings of every language.
-
----
-
-## Placeholders `${...}`
-
-Placeholders insert configured values into names, step text, DataTable cells, DocStrings and tag attributes.
-
-```gherkin
-@Environment("${env.target:staging}")
-Scenario: Pays by card on ${env.target:staging}
-  Given the payment gateway endpoint is "${gateway.url:https://sandbox.payments.internal}"
-```
-
-* `${key}` is replaced by the value of `key`.
-* `${key:default}` uses `default` when `key` has no value.
-* A placeholder with no value and no default is left in the text unchanged.
-
-Values come from the running scenario (`${scenario.name}`, `${feature.name}`, `${rule.name}`) and from the project's configuration.
-
-### Resolution order
-
-Names and steps are resolved in this order:
-
-1. Scenario Outline parameters: `<column>` from the current Examples row.
-2. Placeholders: `${...}`.
-3. Expressions: `#{...}`.
-
-So an Examples column can feed a placeholder key, and a placeholder can feed an expression.
-
----
-
-## Expressions `#{...}`
-
-Expressions compute values while a scenario runs. Like placeholders, they can be used in names, step text, DataTable cells, DocStrings and tag attributes:
-
-```gherkin
-@Timeout("#{#timeoutMs}")
-Scenario: Pays by card in #{#feature.name}
-  Given a cart for customer "#{#scenario.name}" with total 149.99
-```
-
-A tag attribute written as a single expression or placeholder (using the project's configured delimiters, `${...}` and `#{...}` by default) takes the evaluated value with its runtime type, so when `timeoutMs` is a number, `@Timeout("#{#timeoutMs}")` holds that number, not text. Because expressions and placeholders are runtime-only, static validation defers type checking for dynamic attributes (unless static text is written where a `{ ... }` object is expected) and allows step-expression parameters to match dynamic value spans, while validating resolved values after runtime interpolation. An attribute that holds mixed literal text and expressions is text.
-
-The names of features, rules, backgrounds, scenarios and Examples are resolved too. An element's name is resolved before what it holds, so `#scenario.name` in a step reads the resolved name. A name can use the elements around it but not its own: a feature name can't use `#feature`, a rule name can use `#feature` but not `#rule`, and a scenario name can use `#feature` and `#rule` but not `#scenario`.
-
-A `Background` runs for every scenario of its feature or rule, and `#scenario` in a background step is the scenario running it:
-
-```gherkin
-Feature: Checkout
-  Background:
-    Given a cart named "#{#scenario.name}"
-
-  Scenario: Pays by card
-    Then the cart "Pays by card" is paid
-```
-
-### Variables
-
-| Variable          | Value                                                |
-|-------------------|------------------------------------------------------|
-| `#scenario`       | The running scenario (`#scenario.name`)              |
-| `#feature`        | Its feature (`#feature.name`)                        |
-| `#rule`           | Its rule, when inside one (`#rule.name`)             |
-| `#status`         | The scenario's status, once known                    |
-| `#<name>`         | Any value stored in the scenario's state             |
-
-### Expression languages
-
-The expression language is chosen per project. A richer expression language adds operators, conditions
-(`#isCI ? 60 : 15`), fallbacks (`?:`), safe navigation (`?.`) and, where the project allows it, calls into the
-application under test:
-
-```gherkin
-When the customer submits payment with payload:
-  """json
-  {
-    "idempotencyKey": "#{@idGenerator.nextKey(#scenario.name)}"
-  }
-  """
-```
-
-What an expression may reach is decided by the language and the project, not by the specification.
-
-### Other delimiters
-
-`${key:default}` and `#{expression}` are the default way to write values. A project can choose other delimiters, and another default separator, for placeholders and expressions alike, for example to avoid a clash with a template language its specifications carry:
-
-```gherkin
-Given the payment gateway endpoint is "{{gateway.url|https://sandbox.payments.internal}}"
-And a cart for customer "<%= #scenario.name %>"
-```
-
-Either kind can also be turned off, such as expressions for projects that only want placeholders. Everything else on this page works the same with other delimiters: placeholders nest, quotes inside an expression hide its delimiters, and values resolve in the same order. Specifications are read with the delimiters their project chooses, so a project that changes them changes them for all of its specifications and tools.
+A DocString with no content type, or with one that no host or extension handles, is treated as plain text.
 
 ---
 
@@ -498,7 +403,7 @@ Feature: Resilient Card Checkout
   So that my order completes reliably
 
   Background:
-    Given the payment gateway endpoint is "${gateway.url:https://sandbox.payments.internal}"
+    Given the payment gateway endpoint is "https://sandbox.payments.internal"
     And the gateway health check is active
 
   @Smoke
@@ -508,16 +413,16 @@ Feature: Resilient Card Checkout
   @Timeout(30000)
   @Environments(["staging", "prod"])
   Scenario: Recover from a single gateway timeout
-    Given a cart for customer "#{#scenario.name}" with total 149.99
+    Given a cart for customer "Ada Lovelace" with total 149.99
     And the following payment items:
       | sku       | quantity | unitPrice |
       | SUB-PRO-1 | 1        | 149.99    |
     When the customer submits payment with payload:
       """json
       {
-        "currency": "${checkout.currency:USD}",
+        "currency": "USD",
         "amount": 149.99,
-        "idempotencyKey": "#{@idGenerator.nextKey(#scenario.name)}"
+        "idempotencyKey": "PAY-402-1"
       }
       """
     Then the payment status should be "AUTHORIZED"

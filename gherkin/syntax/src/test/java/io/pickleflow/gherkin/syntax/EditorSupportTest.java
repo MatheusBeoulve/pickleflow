@@ -12,7 +12,6 @@ import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.syntax.tag.TagContext;
 import io.pickleflow.annotation.api.AliasFor;
-import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -229,23 +228,6 @@ class EditorSupportTest {
     }
 
     @Test
-    void knowsTheVariablesValuesMayName() {
-        GherkinLanguage configured = LANGUAGE.toBuilder().variable("gateway.url", "The payment gateway").build();
-        assertThat(configured.variables()).extracting(GherkinLanguage.KnownVariable::name).containsExactly("scenario",
-                "scenario.name", "feature", "feature.name", "rule", "rule.name", "status", "gateway.url");
-        assertThat(configured.toBuilder().build().variables()).hasSize(8);
-    }
-
-    @Test
-    void aVocabularyReplacesTheVariablesSetBefore() {
-        GherkinVocabulary vocabulary = GherkinVocabulary.builder().variable("gateway.url", "The payment gateway").build();
-        GherkinLanguage configured = GherkinLanguage.builder().variable("old.key", "Gone").vocabulary(vocabulary).build();
-        assertThat(configured.toBuilder().vocabulary(vocabulary).build().variables())
-                .extracting(GherkinLanguage.KnownVariable::name).endsWith("rule.name", "status", "gateway.url")
-                .doesNotContain("old.key");
-    }
-
-    @Test
     void docStringTypesDifferingOnlyInCaseAreListedOnce() {
         GherkinLanguage configured = GherkinLanguage.builder().docStringTypes(List.of("json", "JSON", " Json ", "xml"))
                 .build();
@@ -321,16 +303,16 @@ class EditorSupportTest {
     }
 
     @Test
-    void highlightsValuesAndParametersInsideTheirTokens() {
+    void highlightsParametersInsideTheirTokens() {
         String text = """
                 # extended: true
                 Feature: F
                   @Lock(mode = READ)
                   Scenario Outline: S
-                    Given a ${user} for <kind>
+                    Given a user for <kind>
                       \"\"\"
-                      #{1 +
-                       1}
+                      some
+                       text
                       \"\"\"
 
                     Examples:
@@ -339,10 +321,9 @@ class EditorSupportTest {
                 """;
         List<Highlights.Highlight> highlights = LANGUAGE.highlights(LANGUAGE.parse(text));
         List<String> runs = highlights.stream().map(h -> h.kind() + " " + text.substring(h.offset(), h.end())).toList();
-        assertThat(runs).containsSubsequence("KEYWORD Given", "STEP_TEXT a ", "PLACEHOLDER ${user}", "STEP_TEXT  for ",
+        assertThat(runs).containsSubsequence("KEYWORD Given", "STEP_TEXT a user for ",
                 "OUTLINE_PARAMETER <kind>");
         assertThat(runs).contains("TAG_ATTRIBUTE mode", "WORD READ", "DIRECTIVE # extended: true", "CELL kind");
-        assertThat(runs).containsSubsequence("EXPRESSION #{1 +", "EXPRESSION 1}");
         assertThat(runs).noneMatch(run -> run.substring(run.indexOf(' ') + 1).isBlank());
         assertThat(highlights).allSatisfy(h -> assertThat(text.substring(h.offset(), h.end())).doesNotContain("\n"));
     }
@@ -517,7 +498,6 @@ class EditorSupportTest {
         private final GherkinLanguage richLanguage = GherkinLanguage.builder()
                 .dialects(TestDialects.all())
                 .docStringTypes(List.of("json", "sql", "xml"))
-                .variable("gateway.url", "Payment gateway URL")
                 .tagTypes(List.of(
                         TagTypes.of(Owner.class),
                         TagTypes.of(Lock.class),
@@ -616,13 +596,12 @@ class EditorSupportTest {
         }
 
         @Test
-        void suggestsOutlineParametersWithRowPreviewsAndValueVariables() {
+        void suggestsOutlineParametersWithRowPreviews() {
             String outline = """
                     # extended: true
                     Feature: Checkout
                       Scenario Outline: Pay with <me^>
-                        Given gateway ${ga^}
-                        And expression #{#sc^}
+                        Given gateway <currency>
 
                         Examples:
                           | method | currency |
@@ -634,19 +613,6 @@ class EditorSupportTest {
                     .containsExactly(tuple("<method>", "<method>"));
             assertThat(paramItems.get(0).documentation()).contains("card, pix");
             assertThat(paramItems.get(0).kind()).isEqualTo(Completions.Kind.PARAMETER);
-
-            List<Completions.Item> placeholderItems = completeAt(replaceOnlyMarker(outline, "${ga^}"));
-            assertThat(placeholderItems).extracting(Completions.Item::label, Completions.Item::insertText)
-                    .containsExactly(tuple("${gateway.url}", "${gateway.url}"));
-            String cleanOutline = outline.replace("^", "");
-            assertThat(TextEdit.apply(cleanOutline, List.of(placeholderItems.get(0).textEdit())))
-                    .isEqualTo(cleanOutline.replace("${ga}", "${gateway.url}"));
-
-            List<Completions.Item> exprItems = completeAt(replaceOnlyMarker(outline, "#{#sc^}"));
-            assertThat(exprItems).extracting(Completions.Item::label, Completions.Item::insertText)
-                    .containsExactlyInAnyOrder(
-                            tuple("#scenario", "#scenario"),
-                            tuple("#scenario.name", "#scenario.name"));
         }
 
         @Test
@@ -671,7 +637,7 @@ class EditorSupportTest {
         }
 
         @Test
-        void highlightsValuesParametersAndImplicitObjects() {
+        void highlightsImplicitObjects() {
             String text = """
                     # extended: true
                     @Owners([{ name = Julia, access = "LIMITED" }])
@@ -716,7 +682,6 @@ class EditorSupportTest {
         public @interface Old {}
 
         private final GherkinLanguage hoverLanguage = GherkinLanguage.builder()
-                .variable("gateway.url", "Payment gateway URL")
                 .tagTypes(List.of(TagTypes.of(Owner.class), TagTypes.of(Lock.class), TagTypes.of(Old.class)))
                 .build();
 
@@ -773,7 +738,7 @@ class EditorSupportTest {
         }
 
         @Test
-        void returnsTagAttributeOutlineAndVariableHovers() {
+        void returnsTagAttributeAndOutlineHovers() {
             String source = """
                     # extended: true
                     @Owner(team = "core")
@@ -781,7 +746,7 @@ class EditorSupportTest {
                     Feature: Checkout
                       @Lock(mode = READ)
                       Scenario Outline: Pay by <method>
-                        Given endpoint "${gateway.url}" for "#{#scenario.name}"
+                        Given endpoint "https://pay.example" for "card"
 
                         Examples:
                           | method |
@@ -819,15 +784,6 @@ class EditorSupportTest {
                     .get()
                     .extracting(Hovers.Hover::description)
                     .isEqualTo("Values from Examples: card, cash");
-
-            Hovers.Hover placeholderHover = hoverAt(source, "${gateway.url}");
-            assertThat(placeholderHover.kind()).isEqualTo(Hovers.Kind.VARIABLE);
-            assertThat(placeholderHover.description()).isEqualTo("Payment gateway URL");
-
-            Hovers.Hover exprHover = hoverAt(source, "#scenario.name");
-            assertThat(exprHover.kind()).isEqualTo(Hovers.Kind.VARIABLE);
-            assertThat(exprHover.title()).isEqualTo("#scenario.name");
-            assertThat(exprHover.description()).isEqualTo("The running scenario's name");
 
             assertThat(hoverLanguage.hover(hoverLanguage.parse(source), source.indexOf("Checkout"))).isEmpty();
         }
@@ -1281,7 +1237,6 @@ class EditorSupportTest {
     class StepGlueSupport {
 
         private final GherkinLanguage stepLanguage = GherkinLanguage.builder()
-                .variable("gateway.url", "Payment gateway URL")
                 .parameterType(new ParameterTypeSchema("$color", List.of("red", "green|blue"), 0, "", "Color",
                         "Palette color"))
                 .stepTypes(List.of(
@@ -1319,7 +1274,7 @@ class EditorSupportTest {
             String source = """
                     Feature: Checkout
                       Background:
-                        Given the gateway is "${gateway.url}"
+                        Given the gateway is "https://pay.example"
                         And items in cart
                           | sku |
                           | A   |
@@ -1691,12 +1646,12 @@ class EditorSupportTest {
         }
 
         @Test
-        void highlightsMatchedStepArgumentsBehindPlaceholdersAndParameters() {
+        void highlightsMatchedStepArgumentsBehindParameters() {
             String source = """
                     Feature: Highlights
                       Scenario Outline: Cukes
                         Given I have <n> blue cucumbers in my belly
-                        And the gateway is "${gateway.url}"
+                        And the gateway is "https://pay.example"
                         When I pay 42.50 in BRL
                           ```json
                           {}
@@ -1711,15 +1666,11 @@ class EditorSupportTest {
             assertThat(highlights)
                     .filteredOn(h -> h.kind() == Highlights.Kind.STEP_ARGUMENT)
                     .extracting(h -> source.substring(h.offset(), h.end()))
-                    .containsExactly("blue", "\"", "\"", "42.50", "BRL");
+                    .containsExactly("blue", "\"https://pay.example\"", "42.50", "BRL");
             assertThat(highlights)
                     .filteredOn(h -> h.kind() == Highlights.Kind.OUTLINE_PARAMETER)
                     .extracting(h -> source.substring(h.offset(), h.end()))
                     .containsExactly("<n>");
-            assertThat(highlights)
-                    .filteredOn(h -> h.kind() == Highlights.Kind.PLACEHOLDER)
-                    .extracting(h -> source.substring(h.offset(), h.end()))
-                    .containsExactly("${gateway.url}");
         }
 
         @Test
@@ -1768,11 +1719,11 @@ class EditorSupportTest {
                 assertThat(item.documentation()).isEqualTo("Verifies receipt");
             });
 
-            // Hover over matched step text vs nested ${gateway.url} placeholder
+            // Hover over matched step text
             String hoverSrc = """
                     Feature: Hover
                       Scenario: S
-                        Given the gateway is "${gateway.url}"
+                        Given the gateway is "https://pay.example"
                         When I pay 12 in USD
                           ```txt
                           ok
@@ -1784,10 +1735,7 @@ class EditorSupportTest {
             assertThat(stepHover.title()).isEqualTo("the gateway is {string}");
             assertThat(stepHover.signature()).isEqualTo("GIVEN: the gateway is {string}");
             assertThat(stepHover.description()).contains("Configures payment gateway")
-                    .as("a string's value is the text inside its quotes").contains("url: String = ${gateway.url}");
-
-            Hovers.Hover varHover = stepLanguage.hover(hoverTree, hoverSrc.indexOf("${gateway.url}") + 2).orElseThrow();
-            assertThat(varHover.kind()).isEqualTo(Hovers.Kind.VARIABLE);
+                    .as("a string's value is the text inside its quotes").contains("url: String = https://pay.example");
 
             Hovers.Hover regexHover = stepLanguage.hover(hoverTree, hoverSrc.indexOf("pay 12")).orElseThrow();
             assertThat(regexHover.kind()).isEqualTo(Hovers.Kind.STEP);

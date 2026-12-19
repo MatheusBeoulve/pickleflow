@@ -13,7 +13,6 @@ import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.query.QueryTarget;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
@@ -42,13 +41,13 @@ import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.ParameterTypeDefinition;
 import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.platform.api.Permit;
-import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.StepDefinition;
 import io.pickleflow.platform.api.TagDefinition;
 import org.jspecify.annotations.Nullable;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -69,8 +68,8 @@ import java.util.function.Predicate;
  *
  * <p>A feature, rule and scenario open the lifetimes of the scopes {@code feature}, {@code rule} and {@code scenario};
  * an outline holds one container per Examples table, which holds one scenario per row; a background's steps run first
- * in each scenario of its feature or rule. A step runs the step definition it matches, its captured values, table
- * cells and DocString resolved by the lifetime's {@link Resolver}; a step no definition matches is pending. A node's
+ * in each scenario of its feature or rule. A step runs the step definition it matches with its captured values, table
+ * and DocString as written; a step no definition matches is pending. A node's
  * own tags give its constraints; the tags in effect in a scenario its policies; the arounds of a scope wrap the
  * lifetimes of that scope their filter matches.</p>
  *
@@ -132,7 +131,6 @@ public final class TreeBuilder {
     private final List<AroundDefinition> arounds;
     private final List<ConfigurerDefinition> configurers;
     private final Map<String, TagDefinition> tags = new HashMap<>();
-    private final ValueSyntax valueSyntax;
     private final Map<String, StepMatcher> matchers = new ConcurrentHashMap<>();
     /** The size each pool was first given, and by which tag, across the files built. */
     private final Map<String, Permit> pools = new HashMap<>();
@@ -146,7 +144,7 @@ public final class TreeBuilder {
      */
     public TreeBuilder(List<StepDefinition> steps, List<ParameterTypeDefinition> parameterTypes,
                        List<AroundDefinition> arounds, List<TagDefinition> tags) {
-        this(steps, parameterTypes, arounds, tags, ValueSyntax.DEFAULT, List.of());
+        this(steps, parameterTypes, arounds, tags, List.of());
     }
 
     /**
@@ -154,23 +152,10 @@ public final class TreeBuilder {
      * @param parameterTypes the parameter types their patterns may name
      * @param arounds        the arounds; those of the run's scope are left to the run
      * @param tags           the tags that constrain or give policies
-     * @param valueSyntax    placeholder and expression syntax used for constraints and dynamic tag attributes
-     */
-    public TreeBuilder(List<StepDefinition> steps, List<ParameterTypeDefinition> parameterTypes,
-                       List<AroundDefinition> arounds, List<TagDefinition> tags, ValueSyntax valueSyntax) {
-        this(steps, parameterTypes, arounds, tags, valueSyntax, List.of());
-    }
-
-    /**
-     * @param steps          the step definitions
-     * @param parameterTypes the parameter types their patterns may name
-     * @param arounds        the arounds; those of the run's scope are left to the run
-     * @param tags           the tags that constrain or give policies
-     * @param valueSyntax    placeholder and expression syntax used for constraints and dynamic tag attributes
      * @param configurers    query-selected configurers, outside tag definitions
      */
     public TreeBuilder(List<StepDefinition> steps, List<ParameterTypeDefinition> parameterTypes,
-                       List<AroundDefinition> arounds, List<TagDefinition> tags, ValueSyntax valueSyntax,
+                       List<AroundDefinition> arounds, List<TagDefinition> tags,
                        List<ConfigurerDefinition> configurers) {
         this.steps = List.copyOf(steps);
         for (StepDefinition step : this.steps) {
@@ -184,7 +169,6 @@ public final class TreeBuilder {
                 this.tags.putIfAbsent(key(name), tag);
             }
         }
-        this.valueSyntax = Objects.requireNonNull(valueSyntax, "valueSyntax");
     }
 
     /**
@@ -260,17 +244,17 @@ public final class TreeBuilder {
     // Constraints
     // ------------------------------------------------------------------------------------------------
 
-    private static Lock lock(Tag tag, TagType type, TagDefinition.Resource resource, ValueSyntax valueSyntax) {
+    private static Lock lock(Tag tag, TagType type, TagDefinition.Resource resource) {
         String name = resource.name();
         if (name.isEmpty()) {
-            name = text(constant(tag, type, "value", valueSyntax));
+            name = text(constant(tag, type, "value"));
         }
         if (name.isBlank()) {
             throw new IllegalArgumentException("@" + type.name() + " names no shared resource: give @SharedResource "
                     + "a value, or the tag a value");
         }
         String access = resource.accessAttribute().isEmpty() ? resource.access().name()
-                : text(constant(tag, type, resource.accessAttribute(), valueSyntax)).toUpperCase(Locale.ROOT);
+                : text(constant(tag, type, resource.accessAttribute())).toUpperCase(Locale.ROOT);
         try {
             return new Lock(name, Lock.Access.valueOf(access));
         } catch (IllegalArgumentException e) {
@@ -279,10 +263,10 @@ public final class TreeBuilder {
         }
     }
 
-    private static Permit permit(Tag tag, TagType type, TagDefinition.Pool pool, ValueSyntax valueSyntax) {
+    private static Permit permit(Tag tag, TagType type, TagDefinition.Pool pool) {
         String name = pool.name();
         if (name.isEmpty() && type.attribute("value").isPresent()) {
-            name = text(constant(tag, type, "value", valueSyntax));
+            name = text(constant(tag, type, "value"));
         }
         if (name.isBlank()) {
             name = type.name();
@@ -303,8 +287,8 @@ public final class TreeBuilder {
         }
     }
 
-    /** The value {@code tag} gives {@code attribute}, else its default; it must be written as a constant. */
-    private static @Nullable Object constant(Tag tag, TagType type, String attribute, ValueSyntax valueSyntax) {
+    /** The value {@code tag} gives {@code attribute}, else its default. */
+    private static @Nullable Object constant(Tag tag, TagType type, String attribute) {
         Map<String, Object> values;
         try {
             values = TagValues.values(type, tag);
@@ -314,10 +298,6 @@ public final class TreeBuilder {
         Object value = values.get(attribute);
         if (value == null) {
             value = type.attribute(attribute).map(TagAttribute::defaultValue).orElse(null);
-        }
-        if (value instanceof String text && !valueSyntax.find(text).isEmpty()) {
-            throw new IllegalArgumentException("@" + type.name() + "'s attribute '" + attribute + "' gives a "
-                    + "constraint, read before anything runs, so it must be a constant, not '" + text + "'");
         }
         return value;
     }
@@ -490,11 +470,11 @@ public final class TreeBuilder {
                 try {
                     TagDefinition.Resource resource = definition.resource();
                     if (resource != null) {
-                        constraints.add(lock(tag, definition.type(), resource, valueSyntax));
+                        constraints.add(lock(tag, definition.type(), resource));
                     }
                     TagDefinition.Pool pool = definition.pool();
                     if (pool != null) {
-                        Permit permit = permit(tag, definition.type(), pool, valueSyntax);
+                        Permit permit = permit(tag, definition.type(), pool);
                         agree(permit, definition.type());
                         constraints.add(permit);
                     }
@@ -509,10 +489,8 @@ public final class TreeBuilder {
         /**
          * The policies of a scenario: one per tag in effect whose definition has a policy, made from the tag,
          * ordered by their {@code order}, then as the tags are. A tag that is not repeatable counts once, as the node
-         * nearest the scenario writes it: a scenario's {@code @Retry} overrides its feature's. A tag value written as
-         * a placeholder or expression is read when the policy runs, through the lifetime it runs in.
+         * nearest the scenario writes it: a scenario's {@code @Retry} overrides its feature's.
          */
-        @SuppressWarnings("resource") // resolvers are borrowed from the execution's lifetime
         private List<Middleware> policies(List<Tag> tags, Scenario scenario, QueryTarget target) {
             record Ordered(int order, Middleware middleware) {}
 
@@ -535,19 +513,13 @@ public final class TreeBuilder {
                     continue;
                 }
                 Middleware middleware;
-                if (hasDynamicValues(tag, valueSyntax)) {
-                    middleware = execution -> policy.factory()
-                            .apply(resolved(tag, resolverOf(execution), valueSyntax))
-                            .execute(execution);
-                } else {
-                    try {
-                        middleware = Objects.requireNonNull(policy.factory().apply(tag),
-                                "the policy of @" + definition.type().name());
-                    } catch (RuntimeException e) {
-                        errors.add(BuildProblem.of(BuildProblem.Kind.ERROR, JvmProblem.TAG_POLICY_FAILED, path,
-                                tag.line() > 0 ? tag.line() : scenario.line(), String.valueOf(e.getMessage())));
-                        continue;
-                    }
+                try {
+                    middleware = Objects.requireNonNull(policy.factory().apply(tag),
+                            "the policy of @" + definition.type().name());
+                } catch (RuntimeException e) {
+                    errors.add(BuildProblem.of(BuildProblem.Kind.ERROR, JvmProblem.TAG_POLICY_FAILED, path,
+                            tag.line() > 0 ? tag.line() : scenario.line(), String.valueOf(e.getMessage())));
+                    continue;
                 }
                 policies.add(new Ordered(policy.order(), middleware));
             }
@@ -609,8 +581,7 @@ public final class TreeBuilder {
         }
 
         /**
-         * The configurers {@code tags} bind, whose filter matches {@code target}. A tag with a placeholder or
-         * expression is resolved when the configurer runs, through the scope it configures, as a policy's is.
+         * The configurers {@code tags} bind, whose filter matches {@code target}.
          */
         private List<OrderedMiddleware> tagConfigurers(List<Tag> tags, QueryTarget target) {
             List<OrderedMiddleware> found = new ArrayList<>();
@@ -619,12 +590,10 @@ public final class TreeBuilder {
                 if (definition == null) {
                     continue;
                 }
-                boolean dynamic = hasDynamicValues(tag, valueSyntax);
                 for (TagDefinition.ConfigurerBinding binding : definition.configurers()) {
                     if (bindings.matches(binding.filter(), target)) {
-                        found.add(new OrderedMiddleware(binding.order(), configuring(execution ->
-                                binding.factory().apply(dynamic ? resolved(tag, resolverOf(execution), valueSyntax)
-                                        : tag))));
+                        found.add(new OrderedMiddleware(binding.order(),
+                                configuring(execution -> binding.factory().apply(tag))));
                     }
                 }
             }
@@ -637,12 +606,6 @@ public final class TreeBuilder {
                 configurer.apply(execution).configure(new ExecutionConfigurationScope(execution));
                 execution.proceed();
             };
-        }
-
-        @SuppressWarnings("resource") // borrowed from the engine, not opened here
-        private static Resolver resolverOf(Execution execution) {
-            Resolver resolver = execution.resolver();
-            return resolver != null ? resolver : execution.lifetime().getInstance(Resolver.class);
         }
 
         private static List<Middleware> ordered(List<OrderedMiddleware> found) {
@@ -683,20 +646,14 @@ public final class TreeBuilder {
                 StepDefinition definition = Objects.requireNonNull(byId.get(match.stepType().id()),
                         match.stepType().id());
                 glue.addAll(definition.glue());
-                List<@Nullable String> raw = new ArrayList<>();
+                List<@Nullable String> values = new ArrayList<>();
                 for (StepMatcher.Argument argument : match.arguments()) {
-                    raw.add(argument.valueIn(step.text()));
+                    values.add(argument.valueIn(step.text()));
                 }
+                List<@Nullable String> captured = Collections.unmodifiableList(values);
                 Object block = definition.type().argument() == StepType.Argument.NONE ? null
                         : block(step, definition);
-                action = lifetime -> {
-                    Resolver resolver = lifetime.getInstance(Resolver.class);
-                    List<@Nullable String> values = new ArrayList<>(raw.size());
-                    for (String value : raw) {
-                        values.add(value == null ? null : resolver.text(value));
-                    }
-                    definition.action().run(lifetime, values, resolvedBlock(block, resolver));
-                };
+                action = lifetime -> definition.action().run(lifetime, captured, block);
             }
             String id = uniqueId(path + ":" + step.line() + "@" + scenario.line());
             return new Leaf(descriptor(id, Descriptor.Kind.STEP, name, null, step.line(), step.column(), tags),
@@ -846,61 +803,6 @@ public final class TreeBuilder {
             int seen = idCounts.merge(base, 1, Integer::sum);
             return seen == 1 ? base : base + "#" + seen;
         }
-    }
-
-    /** A table's cells or a DocString's body, their placeholders and expressions resolved. */
-    private static @Nullable Object resolvedBlock(@Nullable Object block, Resolver resolver) {
-        return switch (block) {
-            case null -> null;
-            case DataTable table -> {
-                List<List<String>> rows = new ArrayList<>(table.rows().size());
-                for (List<String> row : table.rows()) {
-                    rows.add(row.stream().map(resolver::text).toList());
-                }
-                yield DataTable.of(rows);
-            }
-            case DocString docString -> new DocString(docString.contentType(), resolver.text(docString.content()),
-                    docString.delimiter(), docString.line());
-            default -> block;
-        };
-    }
-
-    /** Whether a value of {@code tag} is written as a placeholder or expression, read when its policy runs. */
-    private static boolean hasDynamicValues(Tag tag, ValueSyntax valueSyntax) {
-        return tag.attributes().values().stream().anyMatch(value -> dynamic(value, valueSyntax));
-    }
-
-    private static boolean dynamic(Object value, ValueSyntax valueSyntax) {
-        return switch (value) {
-            case String text -> !valueSyntax.find(text).isEmpty();
-            case List<?> list -> list.stream().anyMatch(item -> item != null && dynamic(item, valueSyntax));
-            case Map<?, ?> map -> map.values().stream().anyMatch(item -> item != null && dynamic(item, valueSyntax));
-            default -> false;
-        };
-    }
-
-    /** {@code tag} with the values written as placeholders or expressions read through {@code resolver}. */
-    private static Tag resolved(Tag tag, Resolver resolver, ValueSyntax valueSyntax) {
-        Map<String, Object> attributes = new LinkedHashMap<>();
-        tag.attributes().forEach((name, value) -> attributes.put(name, resolvedValue(value, resolver, valueSyntax)));
-        return new Tag(tag.name(), attributes, tag.line(), tag.column());
-    }
-
-    private static Object resolvedValue(Object value, Resolver resolver, ValueSyntax valueSyntax) {
-        return switch (value) {
-            case String text when !valueSyntax.find(text).isEmpty() ->
-                    Objects.requireNonNull(resolver.value(text), text);
-            case List<?> list -> list.stream()
-                    .map(item -> resolvedValue(Objects.requireNonNull(item), resolver, valueSyntax))
-                    .toList();
-            case Map<?, ?> map -> {
-                Map<String, Object> resolved = new LinkedHashMap<>();
-                map.forEach((key, item) -> resolved.put(String.valueOf(key),
-                        resolvedValue(Objects.requireNonNull(item), resolver, valueSyntax)));
-                yield resolved;
-            }
-            default -> value;
-        };
     }
 
     private static List<Tag> concat(List<Tag> first, List<Tag> second) {

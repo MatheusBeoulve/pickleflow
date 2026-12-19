@@ -17,8 +17,7 @@ import java.util.Set;
 /**
  * Shared editor completions for Extended Gherkin: {@code @Meta} tag names (filtered by target element and
  * repeatability), tag attributes (including {@code @AliasFor}), enum/boolean/nested-tag values, Scenario Outline
- * {@code <column>} parameters, {@code ${...}}/{@code #{...}} variables, DocString content types, file directives, and
- * active dialect keywords at line start.
+ * {@code <column>} parameters, DocString content types, file directives, and active dialect keywords at line start.
  *
  * @since 0.1.0
  */
@@ -34,8 +33,6 @@ public final class Completions {
         VALUE,
         /** An outline parameter, {@code <column>}, from the Examples. */
         PARAMETER,
-        /** A variable inside {@code ${...}} or {@code #{...}}. */
-        VARIABLE,
         /** A header directive, {@code # language:} or {@code # extended:}, or its value. */
         DIRECTIVE,
         /** A keyword of the dialect, such as {@code Scenario:} or {@code Given}. */
@@ -181,43 +178,37 @@ public final class Completions {
         int lineStart = tree.lineStart(line);
         int lineEnd = lineEndOffset(text, lineStart);
 
-        // 1. Placeholders and expressions (${...} / #{...}) can sit inside steps, names, tables, DocStrings, and tags
-        List<Item> valueItems = ValueCompletions.completeValueExpression(language, tree, text, lineStart, lineEnd, offset);
-        if (!valueItems.isEmpty()) {
-            return List.copyOf(valueItems);
-        }
-
-        // 2. Inside a tag (@Name, attributes, values, nested tags)
+        // 1. Inside a tag (@Name, attributes, values, nested tags)
         Optional<TagContext> tagContext = TagContext.at(tree, offset);
         if (tagContext.isPresent()) {
             return List.copyOf(TagCompletions.completeTag(language, tree, tagContext.get(), offset));
         }
 
-        // 3. Scenario Outline <parameter>
+        // 2. Scenario Outline <parameter>
         List<Item> parameterItems = completeOutlineParameter(tree, text, lineStart, lineEnd, offset);
         if (!parameterItems.isEmpty()) {
             return List.copyOf(parameterItems);
         }
 
-        // 4. DocString opening fence content type ("""json / ```sql)
+        // 3. DocString opening fence content type ("""json / ```sql)
         List<Item> docStringItems = completeDocStringType(language, tree, text, lineStart, lineEnd, offset);
         if (!docStringItems.isEmpty()) {
             return List.copyOf(docStringItems);
         }
 
-        // 5. File header directives (# extended: true / # language: xx)
+        // 4. File header directives (# extended: true / # language: xx)
         List<Item> directiveItems = completeDirectives(language, tree, text, lineStart, lineEnd, offset);
         if (!directiveItems.isEmpty()) {
             return List.copyOf(directiveItems);
         }
 
-        // 6. Step definitions on a step line after its step keyword
+        // 5. Step definitions on a step line after its step keyword
         List<Item> stepItems = completeSteps(language, tree, text, line, lineStart, offset);
         if (!stepItems.isEmpty()) {
             return List.copyOf(stepItems);
         }
 
-        // 7. Active dialect keywords at line start
+        // 6. Active dialect keywords at line start
         return List.copyOf(KeywordCompletions.completeKeywords(language, tree, text, lineStart, offset));
     }
 

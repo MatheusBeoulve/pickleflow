@@ -1,7 +1,6 @@
 package io.pickleflow.cli.workspace;
 
 import io.pickleflow.gherkin.model.SourceLocation;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.query.Queries;
@@ -1216,9 +1215,6 @@ public final class WorkspaceIndex {
         }
         Set<String> docStringTypes = new LinkedHashSet<>();
         Set<GherkinVocabulary.Converter> converters = new LinkedHashSet<>();
-        Map<String, GherkinVocabulary.Variable> variables = new LinkedHashMap<>();
-        ValueSyntax valueSyntax = ValueSyntax.DEFAULT;
-        boolean customSyntax = false;
         GherkinVocabulary.Origin origin = null;
 
         for (GherkinVocabulary vocab : sources) {
@@ -1238,13 +1234,6 @@ public final class WorkspaceIndex {
             }
             docStringTypes.addAll(vocab.docStringTypes());
             converters.addAll(vocab.converters());
-            for (GherkinVocabulary.Variable variable : vocab.variables()) {
-                variables.putIfAbsent(variable.name(), variable);
-            }
-            if (!customSyntax && !vocab.valueSyntax().equals(ValueSyntax.DEFAULT)) {
-                valueSyntax = vocab.valueSyntax();
-                customSyntax = true;
-            }
             if (origin == null && vocab.origin() != null) {
                 origin = vocab.origin();
             }
@@ -1261,8 +1250,6 @@ public final class WorkspaceIndex {
                 .replaceParameterTypes(parameterTypes.values())
                 .docStringTypes(docStringTypes)
                 .converters(converters)
-                .valueSyntax(valueSyntax)
-                .variables(variables.values())
                 .origin(origin)
                 .build();
     }

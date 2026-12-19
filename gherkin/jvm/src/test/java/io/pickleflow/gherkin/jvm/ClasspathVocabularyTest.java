@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin.jvm;
 
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
@@ -126,7 +125,6 @@ class ClasspathVocabularyTest {
 
         try (URLClassLoader loader = new URLClassLoader(new URL[]{dir.toUri().toURL()}, getClass().getClassLoader())) {
             ClasspathVocabulary.Scan first = ClasspathVocabulary.scan(loader);
-            assertThat(first.vocabulary().valueSyntax()).isEqualTo(ValueSyntax.DEFAULT);
 
             assertThat(ClasspathVocabulary.scanIfChanged(loader, first.vocabulary())).isEmpty();
             assertThat(ClasspathVocabulary.scanIfChanged(loader, first.fingerprint())).isEmpty();
@@ -215,7 +213,6 @@ class ClasspathVocabularyTest {
             assertThat(scan.vocabulary().tagTypes()).isEmpty();
             assertThat(scan.vocabulary().docStringTypes()).isEmpty();
             assertThat(scan.vocabulary().dialects()).isEqualTo(GherkinDialects.standard());
-            assertThat(scan.vocabulary().valueSyntax()).isEqualTo(ValueSyntax.DEFAULT);
             assertThat(scan.fingerprint()).isEqualTo(ClasspathVocabulary.fingerprint(roots));
         }
 
@@ -243,7 +240,6 @@ class ClasspathVocabularyTest {
         assertThat(scan.tagClass("@Dono")).contains(TagTypeReaderContract.Owner.class.getName());
         assertThat(scan.tagClass("owner")).contains(TagTypeReaderContract.Owner.class.getName());
         assertThat(scan.tagClass("@RETRY")).contains(TagTypeReaderContract.Retry.class.getName());
-        assertThat(scan.vocabulary().valueSyntax()).isEqualTo(ValueSyntax.DEFAULT);
         assertThat(scan.fingerprint()).isEqualTo(ClasspathVocabulary.fingerprint(roots));
 
         Files.delete(jarFile);

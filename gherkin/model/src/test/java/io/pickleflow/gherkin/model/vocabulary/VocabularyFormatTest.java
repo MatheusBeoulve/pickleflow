@@ -1,6 +1,5 @@
 package io.pickleflow.gherkin.model.vocabulary;
 
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
@@ -36,8 +35,6 @@ class VocabularyFormatTest {
                     List.of(StepType.Parameter.of("amount", "int")), StepType.Argument.DATA_TABLE, "Pays", ""))
             .replaceParameterTypes(List.of(new ParameterTypeSchema("$cents", List.of("(\\d+)c"), 1, "", "long", "Cents")))
             .docStringTypes(List.of("json"))
-            .valueSyntax(ValueSyntax.builder().placeholder("{{", "}}").placeholderDefault("|").noExpressions().build())
-            .variable("url", "The URL")
             .origin(new GherkinVocabulary.Origin("test", "2026-12-04T00:00:00Z", "abc"))
             .build();
 
@@ -53,7 +50,7 @@ class VocabularyFormatTest {
         Map<String, Object> data = Vocabularies.write(EVERYTHING);
 
         assertThat(data.keySet()).as(BUMP, 1).containsExactly("format", "origin", "dialects", "tagTypes", "stepTypes",
-                "parameterTypes", "docStringTypes", "valueSyntax", "variables");
+                "parameterTypes", "docStringTypes");
         assertThat(object(data.get("origin")).keySet()).as(BUMP, 1)
                 .containsExactly("producer", "exportedAt", "fingerprint");
         Map<String, Object> dialect = first(data.get("dialects"));
@@ -76,10 +73,6 @@ class VocabularyFormatTest {
         assertThat(first(stepType.get("parameters")).keySet()).as(BUMP, 1).containsExactly("name", "type");
         assertThat(first(data.get("parameterTypes")).keySet()).as(BUMP, 1)
                 .containsExactly("placeholder", "regexps", "valueGroup", "escape", "type", "description");
-        Map<String, Object> valueSyntax = object(data.get("valueSyntax"));
-        assertThat(valueSyntax.keySet()).as(BUMP, 1).containsExactly("placeholder", "placeholderDefault", "expression");
-        assertThat(object(valueSyntax.get("placeholder")).keySet()).as(BUMP, 1).containsExactly("open", "close");
-        assertThat(first(data.get("variables")).keySet()).as(BUMP, 1).containsExactly("name", "description");
     }
 
     @Test
@@ -92,8 +85,6 @@ class VocabularyFormatTest {
                 .containsEntry("patternKind", "EXPRESSION").containsEntry("argument", "DATA_TABLE");
         assertThat(first(data.get("tagTypes"))).as(BUMP, 1).containsEntry("targets", List.of("SCENARIO"))
                 .containsEntry("repeatable", true);
-        assertThat(object(data.get("valueSyntax"))).as(BUMP, 1).containsEntry("expression", null)
-                .containsEntry("placeholderDefault", "|");
     }
 
     @Test

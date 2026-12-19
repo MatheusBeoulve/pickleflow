@@ -47,7 +47,7 @@ public class GherkinParserTest {
               So that my order completes reliably
 
               Background:
-                Given the payment gateway endpoint is "${gateway.url:https://sandbox.payments.internal}"
+                Given the payment gateway endpoint is "https://sandbox.payments.internal"
                 And the gateway health check is active
 
               @Smoke
@@ -57,16 +57,16 @@ public class GherkinParserTest {
               @Timeout(30000)
               @Environments(["staging", "prod"])
               Scenario: Recover from a single gateway timeout
-                Given a cart for customer "#{#scenario.name}" with total 149.99
+                Given a cart for customer "Ada Lovelace" with total 149.99
                 And the following payment items:
                   | sku       | quantity | unitPrice |
                   | SUB-PRO-1 | 1        | 149.99    |
                 When the customer submits payment with payload:
                   \"""json
                   {
-                    "currency": "${checkout.currency:USD}",
+                    "currency": "USD",
                     "amount": 149.99,
-                    "idempotencyKey": "#{@idGenerator.nextKey(#scenario.name)}"
+                    "idempotencyKey": "PAY-402-1"
                   }
                   \"""
                 Then the payment status should be "AUTHORIZED"

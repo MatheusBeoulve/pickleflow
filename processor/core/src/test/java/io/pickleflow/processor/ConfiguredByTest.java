@@ -9,7 +9,6 @@ import org.junit.jupiter.api.io.TempDir;
 import javax.tools.Diagnostic;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,12 +48,8 @@ class ConfiguredByTest {
                 .source("domain.ScopedConfigurer", """
                         package domain;
 
-                        import io.pickleflow.config.api.Configuration;
                         import io.pickleflow.platform.api.Configurer;
                         import io.pickleflow.platform.api.ConfigurationScope;
-
-                        import java.util.List;
-                        import java.util.Optional;
 
                         public final class ScopedConfigurer implements Configurer {
                             private final Scoped tag;
@@ -65,19 +60,7 @@ class ConfiguredByTest {
 
                             @Override
                             public void configure(ConfigurationScope scope) {
-                                String value = tag.value();
-                                scope.lifetime().addInstance(Configuration.class, new Configuration() {
-                                    @Override
-                                    public <T> Optional<T> get(String key, Class<T> clazz) {
-                                        return "env".equals(key) ? Optional.of(clazz.cast(value)) : Optional.empty();
-                                    }
-
-                                    @Override
-                                    public <T> List<T> getList(String key, Class<T> elementType) {
-                                        return List.of();
-                                    }
-                                });
-                                scope.lifetime().addInstance(Marker.class, new Marker(value));
+                                scope.lifetime().addInstance(Marker.class, new Marker(tag.value()));
                             }
                         }
                         """)
@@ -116,17 +99,17 @@ class ConfiguredByTest {
                         Feature: Orders
                           @Scoped("scoped")
                           Scenario: Scoped
-                            Given the shop on ${env}
+                            Given the shop on main
                           Scenario: Plain
-                            Given the shop on ${env}
+                            Given the shop on main
                         """)
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        Result result = compilation.run(Map.of("env", "base"), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
-        assertThat(Calls.take()).containsExactly("marker scoped", "shop scoped", "shop base");
+        assertThat(Calls.take()).containsExactly("marker scoped", "shop main", "shop main");
     }
 
     @Test
@@ -135,28 +118,14 @@ class ConfiguredByTest {
                 .source("domain.WhereConfigurer", """
                         package domain;
 
-                        import io.pickleflow.config.api.Configuration;
                         import io.pickleflow.platform.api.Configurer;
                         import io.pickleflow.platform.api.ConfigurationScope;
-
-                        import java.util.List;
-                        import java.util.Optional;
+                        import io.pickleflow.processor.Calls;
 
                         public final class WhereConfigurer implements Configurer {
                             @Override
                             public void configure(ConfigurationScope scope) {
-                                scope.lifetime().addInstance(Configuration.class, new Configuration() {
-                                    @Override
-                                    public <T> Optional<T> get(String key, Class<T> clazz) {
-                                        return "env".equals(key)
-                                                ? Optional.of(clazz.cast("where")) : Optional.empty();
-                                    }
-
-                                    @Override
-                                    public <T> List<T> getList(String key, Class<T> elementType) {
-                                        return List.of();
-                                    }
-                                });
+                                Calls.add("configured " + scope.node().descriptor().name());
                             }
                         }
                         """)
@@ -188,92 +157,17 @@ class ConfiguredByTest {
                         Feature: Where
                           @plain
                           Scenario: Match
-                            Given the shop on ${env}
+                            Given the shop on main
                           Scenario: Miss
-                            Given the shop on ${env}
+                            Given the shop on main
                         """)
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        Result result = compilation.run(Map.of("env", "base"), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
-        assertThat(Calls.take()).containsExactly("shop where", "shop base");
-    }
-
-    @Test
-    void aTagConfigurerCanSupplyAScopedExpressionEngine() {
-        Compilation compilation = new Compilation(directory)
-                .source("engine.WithEngine", """
-                        package engine;
-
-                        import io.pickleflow.gherkin.model.tag.Meta;
-                        import io.pickleflow.gherkin.model.tag.MetaTarget;
-                        import io.pickleflow.processor.api.ConfiguredBy;
-                        import java.lang.annotation.*;
-
-                        @Meta(targets = MetaTarget.SCENARIO)
-                        @ConfiguredBy(EngineConfigurer.class)
-                        @Retention(RetentionPolicy.RUNTIME)
-                        @Target(ElementType.METHOD)
-                        public @interface WithEngine {
-                        }
-                        """)
-                .source("engine.EngineConfigurer", """
-                        package engine;
-
-                        import io.pickleflow.expression.api.ExpressionContext;
-                        import io.pickleflow.expression.api.ExpressionEngine;
-                        import io.pickleflow.platform.api.Configurer;
-                        import io.pickleflow.platform.api.ConfigurationScope;
-
-                        import java.util.Optional;
-
-                        public final class EngineConfigurer implements Configurer {
-                            public EngineConfigurer(WithEngine tag) {
-                            }
-
-                            @Override
-                            public void configure(ConfigurationScope scope) {
-                                scope.lifetime().addInstance(ExpressionEngine.class, new ExpressionEngine() {
-                                    @Override
-                                    public <T> Optional<T> evaluate(String expression, ExpressionContext context,
-                                                                    Class<T> clazz) {
-                                        return Optional.of(clazz.cast("engine:" + expression));
-                                    }
-                                });
-                            }
-                        }
-                        """)
-                .source("engine.EngineSteps", """
-                        package engine;
-
-                        import io.pickleflow.glue.annotation.api.Given;
-                        import io.pickleflow.processor.Calls;
-
-                        class EngineSteps {
-                            @Given("the expression is {word}")
-                            void expression(String value) {
-                                Calls.add("expression " + value);
-                            }
-                        }
-                        """)
-                .feature("features/engine.feature", """
-                        # extended: true
-                        Feature: Engines
-                          @WithEngine
-                          Scenario: Scoped engine
-                            Given the expression is #{ignored}
-                          Scenario: Plain
-                            Given the expression is plain
-                        """)
-                .compile();
-
-        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        Result result = compilation.run(Map.of(), new ArrayList<>());
-
-        assertThat(result.status()).isEqualTo(Status.PASSED);
-        assertThat(Calls.take()).containsExactly("expression engine:ignored", "expression plain");
+        assertThat(Calls.take()).containsExactly("configured Match", "shop main", "shop main");
     }
 
     @Test
@@ -363,14 +257,14 @@ class ConfiguredByTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("early", "where", "late", "step");
     }
 
     @Test
-    void aFeatureTagConfigurerAppliesToItsScenarios() {
+    void aFeatureTagConfigurerConfiguresItsFeatureOnceForAllItsScenarios() {
         Compilation compilation = new Compilation(directory)
                 .source("domain.Scoped", """
                         package domain;
@@ -391,31 +285,20 @@ class ConfiguredByTest {
                 .source("domain.ScopedConfigurer", """
                         package domain;
 
-                        import io.pickleflow.config.api.Configuration;
                         import io.pickleflow.platform.api.ConfigurationScope;
                         import io.pickleflow.platform.api.Configurer;
-
-                        import java.util.List;
-                        import java.util.Optional;
+                        import io.pickleflow.processor.Calls;
 
                         public final class ScopedConfigurer implements Configurer {
+                            private final Scoped tag;
+
                             public ScopedConfigurer(Scoped tag) {
+                                this.tag = tag;
                             }
 
                             @Override
                             public void configure(ConfigurationScope scope) {
-                                scope.lifetime().addInstance(Configuration.class, new Configuration() {
-                                    @Override
-                                    public <T> Optional<T> get(String key, Class<T> clazz) {
-                                        return "env".equals(key)
-                                                ? Optional.of(clazz.cast("feature-scope")) : Optional.empty();
-                                    }
-
-                                    @Override
-                                    public <T> List<T> getList(String key, Class<T> elementType) {
-                                        return List.of();
-                                    }
-                                });
+                                Calls.add(tag.value() + " " + scope.node().descriptor().name());
                             }
                         }
                         """)
@@ -437,17 +320,17 @@ class ConfiguredByTest {
                         @Scoped("feature-scope")
                         Feature: Feature scope
                           Scenario: One
-                            Given the shop on ${env}
+                            Given the shop on main
                           Scenario: Two
-                            Given the shop on ${env}
+                            Given the shop on main
                         """)
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        Result result = compilation.run(Map.of("env", "base"), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
-        assertThat(Calls.take()).containsExactly("shop feature-scope", "shop feature-scope");
+        assertThat(Calls.take()).containsExactly("feature-scope Feature scope", "shop main", "shop main");
     }
 
     private static final String SHOP_TAG = """
@@ -529,33 +412,10 @@ class ConfiguredByTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("open one", "step", "close one", "open two", "step", "close two");
-    }
-
-    @Test
-    void aPlaceholderInTheTagIsResolvedBeforeTheConfigurerIsMade() {
-        Compilation compilation = new Compilation(directory)
-                .source("domain.Shop", SHOP_TAG)
-                .source("domain.ShopConfigurer", SHOP_CONFIGURER)
-                .source("domain.ShopName", SHOP_NAME)
-                .source("domain.Steps", STEPS)
-                .feature("features/order.feature", """
-                        # extended: true
-                        Feature: Orders
-                          @Shop("${shop.name}")
-                          Scenario: Configured
-                            Given a step
-                        """)
-                .compile();
-
-        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        Result result = compilation.run(Map.of("shop.name", "resolved"), new ArrayList<>());
-
-        assertThat(result.status()).as("%s", result.failure()).isEqualTo(Status.PASSED);
-        assertThat(Calls.take()).containsExactly("open resolved", "step", "close resolved");
     }
 
     @Test
@@ -595,7 +455,7 @@ class ConfiguredByTest {
         assertThat(app.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(library.generated()).contains("domain.Shop__Tag");
         assertThat(app.generated()).doesNotContain("domain.Shop__Tag");
-        Result result = app.run(Map.of(), new ArrayList<>());
+        Result result = app.run(new ArrayList<>());
 
         assertThat(result.status()).as("%s", result.failure()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("open library", "step", "close library");
@@ -659,7 +519,7 @@ class ConfiguredByTest {
 
         assertThat(library.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(app.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        Result result = app.run(Map.of(), new ArrayList<>());
+        Result result = app.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("configured Marked", "step", "step");
@@ -688,7 +548,7 @@ class ConfiguredByTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).as("%s", result.failure()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("open everywhere", "step", "close everywhere");
@@ -770,7 +630,7 @@ class ConfiguredByTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).as("%s", result.failure()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("payments Paid", "step", "step");

@@ -12,7 +12,6 @@ import javax.tools.Diagnostic;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -118,7 +117,7 @@ class PoliciesTest {
         assertThat(compilation.generated()).contains("policy.Retry__Tag");
         List<Event> events = new ArrayList<>();
 
-        Result result = compilation.run(Map.of(), events);
+        Result result = compilation.run(events);
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("attempt 1 of 2", "attempt 2 of 2", "passed");
@@ -174,7 +173,7 @@ class PoliciesTest {
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).as("@Inspect (order 1) wraps @Retry (order 2)")
@@ -249,36 +248,14 @@ class PoliciesTest {
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("equal true true", "hash true", "type Retry", "passed");
     }
 
     @Test
-    void aValueWrittenAsAPlaceholderIsReadWhenThePolicyRuns() {
-        Compilation compilation = new Compilation(directory)
-                .source("policy.Retry", RETRY)
-                .source("policy.RetryPolicy", RETRY_POLICY)
-                .source("shop.FlakySteps", FLAKY_STEPS)
-                .feature("features/flaky.feature", """
-                        # extended: true
-                        Feature: Flaky
-                          @Retry(maxAttempts = "${attempts}")
-                          Scenario: Configured
-                            Given a flaky step
-                        """)
-                .compile();
-        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-
-        Result result = compilation.run(Map.of("attempts", 5), new ArrayList<>());
-
-        assertThat(result.status()).isEqualTo(Status.PASSED);
-        assertThat(Calls.take()).containsExactly("attempt 1 of 5", "attempt 2 of 5", "passed");
-    }
-
-    @Test
-    void dynamicExpressionsWorkInArrayAndNestedAnnotationAttributes() {
+    void arrayAndNestedAnnotationAttributesReachThePolicy() {
         Compilation compilation = new Compilation(directory)
                 .source("policy.Outer", """
                         package policy;
@@ -320,86 +297,19 @@ class PoliciesTest {
                         }
                         """)
                 .source("shop.FlakySteps", FLAKY_STEPS.replace("runs++ == 0", "false"))
-                .feature("features/dynamic.feature", """
+                .feature("features/nested.feature", """
                         # extended: true
-                        Feature: Dynamic
-                          @Outer(labels = ["${env}", "fixed"], detail = { name = "${target}" })
+                        Feature: Nested
+                          @Outer(labels = ["prod", "fixed"], detail = { name = "eu" })
                           Scenario: Configured
                             Given a flaky step
                         """)
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.run(Map.of("env", "prod", "target", "eu"), new ArrayList<>()).status())
+        assertThat(compilation.run(new ArrayList<>()).status())
                 .isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("prod,fixed eu", "passed");
-    }
-
-    @Test
-    void dynamicEnumValuesNormalizeAndInvalidDynamicCharsFailTheirScenario() {
-        Compilation compilation = new Compilation(directory)
-                .source("policy.Level", """
-                        package policy;
-
-                        public enum Level { LOW, WARN, HIGH }
-                        """)
-                .source("policy.Alert", """
-                        package policy;
-
-                        import io.pickleflow.gherkin.model.tag.Meta;
-                        import io.pickleflow.platform.api.Execution;
-                        import io.pickleflow.platform.api.Middleware;
-                        import io.pickleflow.processor.Calls;
-                        import io.pickleflow.processor.api.PolicyBy;
-                        import java.lang.annotation.*;
-
-                        @Meta
-                        @PolicyBy(Alert.Policy.class)
-                        @Retention(RetentionPolicy.RUNTIME)
-                        public @interface Alert {
-                            Level level();
-
-                            char mark() default '!';
-
-                            final class Policy implements Middleware {
-                                private final Alert alert;
-
-                                public Policy(Alert alert) {
-                                    this.alert = alert;
-                                }
-
-                                @Override
-                                public void execute(Execution execution) throws Throwable {
-                                    Calls.add(alert.mark() + ":" + alert.level());
-                                    execution.proceed();
-                                }
-                            }
-                        }
-                        """)
-                .source("shop.FlakySteps", FLAKY_STEPS.replace("runs++ == 0", "false"))
-                .feature("features/alert.feature", """
-                        # extended: true
-                        Feature: Alert
-                          @Alert(level = "${lvl}", mark = "${mark}")
-                          Scenario: One
-                            Given a flaky step
-                        """)
-                .compile();
-
-        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.run(Map.of("lvl", "warn", "mark", "*"), new ArrayList<>()).status())
-                .isEqualTo(Status.PASSED);
-        assertThat(Calls.take()).containsExactly("*:WARN", "passed");
-
-        assertThat(compilation.run(Map.of("lvl", "Level.HIGH", "mark", "?"), new ArrayList<>()).status())
-                .isEqualTo(Status.PASSED);
-        assertThat(Calls.take()).containsExactly("?:HIGH", "passed");
-
-        Result badChar = compilation.run(Map.of("lvl", "HIGH", "mark", "ab"), new ArrayList<>());
-        assertThat(badChar.status()).isEqualTo(Status.FAILED);
-        // read when the run starts, the value is validated as one written in the file: its scenario fails
-        assertThat(badChar.failure().getCause()).isInstanceOf(AssertionError.class)
-                .hasMessageContaining("expected single character, got 'ab'");
     }
 
     @Test
@@ -482,7 +392,7 @@ class PoliciesTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactlyInAnyOrder("marker true", "int true java.lang.Integer", "passed");
     }
 
@@ -533,7 +443,7 @@ class PoliciesTest {
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("attempt 1 of 5", "passed", "attempt 1 of 2", "passed");
     }
 
@@ -586,7 +496,7 @@ class PoliciesTest {
                 .compile();
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
 
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("-feature", "'quote", "\\backslash", "passed");
     }
 
@@ -622,7 +532,7 @@ class PoliciesTest {
 
         assertThat(main.generated()).contains("policy.Retry__Tag");
         assertThat(tests.generated()).doesNotContain("policy.Retry__Tag");
-        assertThat(tests.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(tests.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
     }
 
     @Test
@@ -635,7 +545,7 @@ class PoliciesTest {
         assertThat(again.messages(Diagnostic.Kind.ERROR)).isEmpty();
         assertThat(again.messages(Diagnostic.Kind.WARNING)).isEmpty();
         assertThat(again.generated()).contains("policy.Retry__Tag");
-        assertThat(again.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(again.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
     }
 
     @Test
@@ -672,7 +582,7 @@ class PoliciesTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        Result result = compilation.run(Map.of(), new ArrayList<>());
+        Result result = compilation.run(new ArrayList<>());
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("attempt 1 of 2", "step", "step");

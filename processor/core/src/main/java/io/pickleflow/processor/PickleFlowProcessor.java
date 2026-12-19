@@ -93,7 +93,7 @@ import java.util.function.Function;
  * {@code # language:} headers name from the class path's dialect jars (English is built in): its errors (including
  * missing required {@code @Meta} tags) are compilation errors; its warnings, such as a step no definition matches, are
  * compilation warnings. Then it is bound as the runtime will bind it: a step matching more than one definition, a step
- * lacking the table or DocString its definition takes, or a constraint read from a placeholder is a compilation error.
+ * lacking the table or DocString its definition takes, or a constraint that cannot be read is a compilation error.
  * Features a {@code FeatureSource} reads have no text: their tags are checked on the model, and their unmatched steps
  * warned of.</p>
  *
@@ -302,7 +302,7 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                 // a FeatureSource gives no text to check as editors do: its tags are checked on the model, and the
                 // builder warns of the steps no definition matches
                 features = file.features();
-                if (!checkTags(file, features, glue, language, problems)) {
+                if (!checkTags(file, features, glue, problems)) {
                     clean = false;
                     continue;
                 }
@@ -513,11 +513,10 @@ public final class PickleFlowProcessor extends AbstractProcessor {
      * @return whether they have no error
      */
     private static boolean checkTags(FeatureFile file, List<Feature> features, GlueReader.Glue glue,
-                                     GherkinLanguage language, ProblemReport problems) {
+                                     ProblemReport problems) {
         MetaTagValidator validator = MetaTagValidator.of(glue.tags().stream()
-                        .map(GlueReader.TagDeclaration::type)
-                        .toList())
-                .valueSyntax(language.valueSyntax());
+                .map(GlueReader.TagDeclaration::type)
+                .toList());
         boolean clean = true;
         for (MetaTagViolation violation : validator.validate(features)) {
             clean &= violation.kind() == MetaTagViolation.Kind.DEPRECATED;

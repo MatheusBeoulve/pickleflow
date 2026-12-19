@@ -175,28 +175,28 @@ public class ExtendedGherkinPluginIntegrationTest extends BasePlatformTestCase {
         assertEquals("    ", new ExtendedGherkinLineIndentProvider().getLineIndent(
                 getProject(), myFixture.getEditor(), ExtendedGherkinLanguage.INSTANCE, indentFile.getTextLength()));
 
-        // 6. JSON DocString masks unquoted expressions & outline parameters while preserving real JSON error checks
+        // 6. JSON DocString masks unquoted outline parameters while preserving real JSON error checks
         if (Language.findLanguageByID("JSON") != null) {
-            PsiFile jsonExpressions = myFixture.configureByText("json-expr.feature", """
-                    Feature: JSON Expressions
+            PsiFile jsonOutline = myFixture.configureByText("json-outline.feature", """
+                    Feature: JSON Outline
                       Scenario Outline: Payload
                         When payload:
                           \"""json
-                          {"sum": #{1 + 2}, "qty": <qty>, "feature": "#{#feature.name}"}
+                          {"sum": 3, "qty": <qty>, "sku": "<qty>"}
                           \"""
                         Examples:
                           | qty |
                           | 3   |
                     """);
             ExtendedGherkinDocStringElement exprHost =
-                    PsiTreeUtil.findChildOfType(jsonExpressions, ExtendedGherkinDocStringElement.class);
+                    PsiTreeUtil.findChildOfType(jsonOutline, ExtendedGherkinDocStringElement.class);
             assertNotNull(exprHost);
             List<Pair<PsiElement, TextRange>> injectedExpr =
                     InjectedLanguageManager.getInstance(getProject()).getInjectedPsiFiles(exprHost);
             assertNotNull(injectedExpr);
             assertFalse(injectedExpr.isEmpty());
             PsiElement validJson = injectedExpr.get(0).first;
-            assertEquals("{\"sum\": 0, \"qty\": 0, \"feature\": \"#{#feature.name}\"}", validJson.getText());
+            assertEquals("{\"sum\": 3, \"qty\": 0, \"sku\": \"<qty>\"}", validJson.getText());
             assertTrue(PsiTreeUtil.findChildrenOfType(validJson, PsiErrorElement.class).isEmpty());
 
             PsiFile brokenJson = myFixture.configureByText("json-broken.feature", """

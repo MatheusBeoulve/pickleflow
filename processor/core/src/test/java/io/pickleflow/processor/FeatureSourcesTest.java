@@ -13,7 +13,6 @@ import javax.tools.Diagnostic;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -78,7 +77,7 @@ class FeatureSourcesTest {
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
                 .contains("features/shop:6", "No step definition matches 'an unknown step'");
         assertThat(compilation.specification()).startsWith(SpecificationWriter.PACKAGE + ".");
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).as("its unknown step is pending")
+        assertThat(compilation.run(new ArrayList<>()).status()).as("its unknown step is pending")
                 .isEqualTo(Status.PENDING);
         assertThat(Calls.take()).containsExactly("step");
     }
@@ -99,7 +98,7 @@ class FeatureSourcesTest {
         assertThat(compilation.messages(Diagnostic.Kind.WARNING)).singleElement().asString()
                 .contains("features/shop:3", "Step 'a step' is for Given steps, but is used as a When step; it runs "
                         + "with it");
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("step");
     }
 
@@ -171,7 +170,7 @@ class FeatureSourcesTest {
                 .compile();
 
         assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
-        assertThat(compilation.run(Map.of(), new ArrayList<>()).status()).isEqualTo(Status.PASSED);
+        assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         assertThat(Calls.take()).containsExactly("step", "step");
     }
 

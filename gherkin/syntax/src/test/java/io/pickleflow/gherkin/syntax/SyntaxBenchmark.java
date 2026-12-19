@@ -52,21 +52,21 @@ public final class SyntaxBenchmark {
         sb.append("# extended: true\n");
         for (int f = 0; f < features; f++) {
             sb.append("@Epic(\"Payments\")\n");
-            sb.append("Feature: Feature ").append(f).append(" ${env}\n");
+            sb.append("Feature: Feature ").append(f).append("\n");
             sb.append("  As a shopper\n");
             sb.append("  Background:\n");
             sb.append("    Given a session\n");
             for (int s = 0; s < scenariosPerFeature; s++) {
                 sb.append("  @smoke @Retry(maxAttempts = 3)\n");
                 sb.append("  Scenario Outline: Scenario ").append(f).append('_').append(s).append(" <kind>\n");
-                sb.append("    Given a cart for \"#{#scenario.name}\" with <kind>\n");
+                sb.append("    Given a cart for \"Pays <kind>\" with <kind>\n");
                 sb.append("      | sku | qty |\n");
                 sb.append("      | A   | 1   |\n");
                 sb.append("    When I pay\n");
                 if (s % 10 == 0) {
                     sb.append("    And payload:\n");
                     sb.append("      ```json\n");
-                    sb.append("      {\"x\": \"${y}\"}\n");
+                    sb.append("      {\"x\": \"y\"}\n");
                     sb.append("      ```\n");
                 }
                 sb.append("    Then it succeeds\n");

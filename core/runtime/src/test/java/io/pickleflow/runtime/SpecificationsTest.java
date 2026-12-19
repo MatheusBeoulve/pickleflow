@@ -1,24 +1,18 @@
 package io.pickleflow.runtime;
 
-import io.pickleflow.expression.api.ExpressionContext;
-import io.pickleflow.expression.api.ExpressionEngine;
 import io.pickleflow.gherkin.model.Feature;
-import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.parser.GherkinParser;
-import io.pickleflow.gherkin.value.DefaultInterpolator;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.platform.api.FeatureLocation;
 import io.pickleflow.platform.api.GlueFilter;
 import io.pickleflow.platform.api.Leaf;
-import io.pickleflow.platform.api.Lock;
-import io.pickleflow.platform.api.Resolver;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.StepAction;
@@ -39,7 +33,6 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,19 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class SpecificationsTest {
 
-    /** Resolves text as written. */
-    private final ResolverFactory resolvers = path -> new Resolver() {
-        @Override
-        public String text(String raw) {
-            return raw;
-        }
-
-        @Override
-        public Object value(String raw) {
-            return raw;
-        }
-    };
-    private final DefaultEngine engine = new DefaultEngine(resolvers, 1, Clock.systemUTC());
+    private final DefaultEngine engine = new DefaultEngine(1, Clock.systemUTC());
     private final List<String> ran = Collections.synchronizedList(new ArrayList<>());
 
     @TempDir
@@ -254,147 +235,6 @@ class SpecificationsTest {
                 .extracting(node -> node.descriptor().name()).containsExactly("First", "Second"));
     }
 
-    @Test
-    void customValueSyntaxFromResolversAppliesToDynamicTagsAndConstraintChecks() throws IOException {
-        ValueSyntax custom = ValueSyntax.builder()
-                .placeholder("[[", "]]")
-                .placeholderDefault("|")
-                .expression("%(", ")")
-                .build();
-        InterpolatingResolvers customResolvers = new InterpolatingResolvers(
-                DefaultInterpolator.of(custom, new ExpressionEngine() {
-                    @Override
-                    public <T> Optional<T> evaluate(String expression, ExpressionContext context, Class<T> clazz) {
-                        return Optional.of(clazz.cast(expression));
-                    }
-                }),
-                new ExpressionContext() {
-                    @Override
-                    public Optional<Object> variable(String name) {
-                        return "env".equals(name) ? Optional.of("staging") : Optional.empty();
-                    }
-
-                    @Override
-                    public Optional<Object> bean(String name) {
-                        return Optional.empty();
-                    }
-
-                    @Override
-                    public boolean restricted() {
-                        return false;
-                    }
-                });
-        write("features/custom.feature", """
-                # extended: true
-                Feature: Custom syntax
-                  @Policy("[[env]]")
-                  Scenario: Uses custom placeholder
-                    Given ok
-                """);
-        TagType policyType = new TagType("tags.Policy", "Policy", List.of(), "",
-                List.of(MetaTarget.SCENARIO), false, "",
-                List.of(TagAttribute.of("value", AttributeType.of(AttributeType.Kind.STRING), null)));
-        TagType lockType = new TagType("tags.Lock", "Lock", List.of(), "",
-                List.of(MetaTarget.SCENARIO), false, "",
-                List.of(TagAttribute.of("value", AttributeType.of(AttributeType.Kind.STRING), null)));
-        TagDefinition policyTag = new TagDefinition(policyType, null, null,
-                new TagDefinition.Policy(0, tag -> execution -> {
-                    ran.add("policy:" + tag.attributes().get("value"));
-                    execution.proceed();
-                }));
-        ExecutableSpecification specification = new LauncherTest.Specification(
-                List.of(location()),
-                List.of(step("ok", (lifetime, values, argument) -> ran.add("ok"))),
-                List.of(),
-                List.of(),
-                List.of(policyTag));
-        URLClassLoader loader = new URLClassLoader(new URL[]{classes.toUri().toURL()}, getClass().getClassLoader());
-        Result policyResult = Launcher.builder(
-                        new DefaultEngine(customResolvers, 1, Clock.systemUTC()),
-                        new TestObjectContainer(),
-                        customResolvers)
-                .discover(loader)
-                .specifications(List.of(specification))
-                .build()
-                .run();
-
-        assertThat(policyResult.status()).isEqualTo(Status.PASSED);
-        assertThat(ran).containsExactly("policy:staging", "ok");
-
-        List<Feature> dynamicLock = new GherkinParser().read("""
-                # extended: true
-                Feature: Dynamic lock
-                  @Lock("[[db]]")
-                  Scenario: Fails
-                    Given ok
-                """, URI.create("classpath:features/lock.feature"));
-        TreeBuilder builder = new TreeBuilder(
-                List.of(step("ok", (lifetime, values, argument) -> { })),
-                List.of(),
-                List.of(),
-                List.of(new TagDefinition(lockType,
-                        new TagDefinition.Resource("", Lock.Access.WRITE, ""), null, null)),
-                custom);
-        TreeBuilder.Built built = builder.build("features/lock.feature",
-                URI.create("classpath:features/lock.feature"), dynamicLock, true);
-        assertThat(built.failing()).singleElement().asString().contains("must be a constant", "[[db]]");
-    }
-
-    @Test
-    void dynamicPolicyTagValuesSeeTheScenarioVariable() throws Exception {
-        write("features/dynamic-policy.feature", """
-                # extended: true
-                Feature: Dynamic policy
-                  @Note("${scenario.name}")
-                  Scenario: Named scenario
-                    Given ok
-                """);
-        TagType noteType = new TagType("tags.Note", "Note", List.of(), "",
-                List.of(MetaTarget.SCENARIO), false, "",
-                List.of(TagAttribute.of("value", AttributeType.of(AttributeType.Kind.STRING), null)));
-        List<String> seen = new ArrayList<>();
-        TagDefinition note = new TagDefinition(noteType, null, null,
-                new TagDefinition.Policy(0, tag -> execution -> {
-                    seen.add(String.valueOf(tag.attributes().get("value")));
-                    execution.proceed();
-                }));
-        ExecutableSpecification specification = new LauncherTest.Specification(
-                List.of(location()), List.of(step("ok", (lifetime, values, argument) -> ran.add("ok"))),
-                List.of(), List.of(), List.of(note));
-
-        ExpressionContext context = new ExpressionContext() {
-            @Override
-            public Optional<Object> variable(String name) {
-                return Optional.empty();
-            }
-
-            @Override
-            public Optional<Object> bean(String name) {
-                return Optional.empty();
-            }
-
-            @Override
-            public boolean restricted() {
-                return false;
-            }
-        };
-        ResolverFactory dynamicResolvers = new InterpolatingResolvers(DefaultInterpolator.standard(), context);
-        URLClassLoader loader = new URLClassLoader(
-                new URL[]{classes.toUri().toURL()}, getClass().getClassLoader());
-        Result result = Launcher.builder(
-                        new DefaultEngine(dynamicResolvers, 1, Clock.systemUTC()),
-                        new TestObjectContainer(),
-                        dynamicResolvers)
-                .discover(loader)
-                .specifications(List.of(specification))
-                .build()
-                .run();
-
-        assertThat(result.status()).isEqualTo(Status.PASSED);
-        assertThat(seen).containsExactly("Named scenario");
-        assertThat(ran).containsExactly("ok");
-    }
-
     private Result run(ExecutableSpecification specification) {
         return launcher(specification).build().run();
     }
@@ -407,7 +247,7 @@ class SpecificationsTest {
             throw new IllegalStateException(e);
         }
         // discovering through a loader with no specifications listed: its class path holds the features
-        return Launcher.builder(engine, new TestObjectContainer(), resolvers)
+        return Launcher.builder(engine, new TestObjectContainer())
                 .discover(loader)
                 .specifications(List.of(specification));
     }
