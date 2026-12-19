@@ -21,6 +21,21 @@ class QueryAnalysisTest {
                             "LOW"))));
 
     @Test
+    void reportsUnknownTagsAsAskedAndUnknownAttributesAlways() {
+        String query = "@wip and @Jira(PAY-402) and @Owner(team = core) and @Priority(bad = 1)";
+
+        assertThat(QueryAnalysis.validate(query, TAGS, QueryAnalysis.UnknownTags.IGNORED))
+                .extracting(QueryAnalysis.Issue::code).containsExactly("QUERY_UNKNOWN_ATTRIBUTE");
+        assertThat(QueryAnalysis.validate(query, TAGS, QueryAnalysis.UnknownTags.REPORTED_WHEN_FILTERED))
+                .extracting(issue -> query.substring(issue.offset(), issue.end()))
+                .containsExactly("@Jira", "@Owner", "bad");
+        assertThat(QueryAnalysis.validate(query, TAGS, QueryAnalysis.UnknownTags.REPORTED))
+                .extracting(issue -> query.substring(issue.offset(), issue.end()))
+                .containsExactly("@wip", "@Jira", "@Owner", "bad");
+        assertThat(QueryAnalysis.validate(query, TAGS)).hasSize(4);
+    }
+
+    @Test
     void highlightsValidatesCompletesAndMatchesScenarios() {
         String query = "@Priority(level = HIGH) and not @Smoke";
         assertThat(QueryAnalysis.highlights(query))

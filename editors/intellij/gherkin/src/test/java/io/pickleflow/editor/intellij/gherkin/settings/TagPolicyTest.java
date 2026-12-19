@@ -2,6 +2,7 @@ package io.pickleflow.editor.intellij.gherkin.settings;
 
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
+import io.pickleflow.gherkin.syntax.QueryAnalysis;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +28,15 @@ class TagPolicyTest {
         assertThat(TagPolicy.fromProperties(properties("strict", "yes"), SETTINGS)).isEqualTo(SETTINGS);
         assertThat(TagPolicy.fromProperties(properties("off", null), SETTINGS))
                 .isEqualTo(new TagPolicy(TagPolicy.Strictness.OFF, true));
+    }
+
+    @Test
+    void reportsUnknownTagsInQueriesAsItReportsTheirUse() {
+        assertThat(new TagPolicy(TagPolicy.Strictness.OFF, false).unknownQueryTags())
+                .isEqualTo(QueryAnalysis.UnknownTags.IGNORED);
+        assertThat(SETTINGS.unknownQueryTags()).isEqualTo(QueryAnalysis.UnknownTags.REPORTED_WHEN_FILTERED);
+        assertThat(new TagPolicy(TagPolicy.Strictness.ERROR, false).unknownQueryTags())
+                .isEqualTo(QueryAnalysis.UnknownTags.REPORTED);
     }
 
     @Test

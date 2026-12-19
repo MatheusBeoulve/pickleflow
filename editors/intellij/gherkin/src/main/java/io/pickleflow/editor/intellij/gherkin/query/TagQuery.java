@@ -24,7 +24,9 @@ import java.util.Objects;
 
 /**
  * Runs a tag query, such as {@code @smoke and not @wip}, over the project's feature files: which scenarios it
- * selects, and what is wrong with it, checked against the {@code @Meta} types of every feature's glue.
+ * selects, and what is wrong with it, checked against the {@code @Meta} types of every feature's glue. A tag no
+ * {@code @Meta} declares is reported as the project's {@link io.pickleflow.editor.intellij.gherkin.settings.TagPolicy}
+ * reports its use in a file.
  */
 public final class TagQuery {
 
@@ -84,7 +86,8 @@ public final class TagQuery {
             }
         }
 
-        List<QueryAnalysis.Issue> issues = new ArrayList<>(QueryAnalysis.validate(query, tagTypes(analyses)));
+        List<QueryAnalysis.Issue> issues = new ArrayList<>(QueryAnalysis.validate(query, tagTypes(analyses),
+                service.tagPolicy().unknownQueryTags()));
         issues.sort(Comparator.comparing(QueryAnalysis.Issue::severity));
         if (issues.stream().anyMatch(issue -> issue.severity() == Diagnostic.Severity.ERROR)) {
             return new Result(query, List.of(), issues);

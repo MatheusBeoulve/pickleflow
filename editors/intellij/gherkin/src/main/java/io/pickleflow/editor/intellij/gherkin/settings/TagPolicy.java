@@ -2,6 +2,7 @@ package io.pickleflow.editor.intellij.gherkin.settings;
 
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
+import io.pickleflow.gherkin.syntax.QueryAnalysis;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -46,6 +47,16 @@ public record TagPolicy(@NotNull Strictness strictness, boolean allowFlags) {
             case WARNING -> builder.strictTags(allowFlags, Diagnostic.Severity.WARNING);
             case ERROR -> builder.strictTags(allowFlags, Diagnostic.Severity.ERROR);
         };
+    }
+
+    /**
+     * @return which tags no {@code @Meta} declares a tag query reports, as this policy reports their use in a file
+     */
+    public @NotNull QueryAnalysis.UnknownTags unknownQueryTags() {
+        if (strictness == Strictness.OFF) {
+            return QueryAnalysis.UnknownTags.IGNORED;
+        }
+        return allowFlags ? QueryAnalysis.UnknownTags.REPORTED_WHEN_FILTERED : QueryAnalysis.UnknownTags.REPORTED;
     }
 
     /**

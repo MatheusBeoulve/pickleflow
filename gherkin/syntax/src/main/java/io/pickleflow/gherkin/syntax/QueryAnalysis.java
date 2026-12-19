@@ -134,6 +134,19 @@ public final class QueryAnalysis {
         }
     }
 
+    /**
+     * Which tags a query names that no {@code @Meta} annotation declares are reported, as {@code QUERY_UNKNOWN_TAG}
+     * warnings; strict tags decide the same of a feature file using them.
+     */
+    public enum UnknownTags {
+        /** None, as without strict tags. */
+        IGNORED,
+        /** Those the query filters on by value or attribute, as strict tags that allow flags such as {@code @smoke}. */
+        REPORTED_WHEN_FILTERED,
+        /** All of them. */
+        REPORTED
+    }
+
     private enum QTokenKind { TAG, WORD, STRING, OPERATOR, COLON, COMMA, LPAREN, RPAREN, LBRACE, RBRACE, AND, OR, NOT }
 
     private record QToken(QTokenKind kind, String text, int offset, int end) {}
@@ -207,8 +220,22 @@ public final class QueryAnalysis {
      * @return issues found
      */
     public static List<Issue> validate(String query, List<TagType> tagTypes) {
+        return validate(query, tagTypes, UnknownTags.REPORTED);
+    }
+
+    /**
+     * Validates query syntax and, when {@code tagTypes} is non-empty, warns on unknown attributes of declared tags and
+     * on the unknown tags {@code unknownTags} reports.
+     *
+     * @param query       tag query string
+     * @param tagTypes    known project {@code @Meta} tag types (pass empty list to check syntax only)
+     * @param unknownTags which tags no {@code @Meta} declares are reported
+     * @return issues found
+     */
+    public static List<Issue> validate(String query, List<TagType> tagTypes, UnknownTags unknownTags) {
         Objects.requireNonNull(query, "query");
         Objects.requireNonNull(tagTypes, "tagTypes");
+        Objects.requireNonNull(unknownTags, "unknownTags");
         if (query.isBlank()) {
             return List.of();
         }
@@ -225,7 +252,7 @@ public final class QueryAnalysis {
         }
         List<QToken> tokens = tokenize(query);
         List<Issue> issues = new ArrayList<>();
-        validateExpression(parsed, tokens, tagTypes, issues);
+        validateExpression(parsed, tokens, tagTypes, unknownTags, issues);
         return List.copyOf(issues);
     }
 
@@ -324,25 +351,29 @@ public final class QueryAnalysis {
     private static void validateExpression(QueryExpression expr,
                                            List<QToken> tokens,
                                            List<TagType> tagTypes,
+                                           UnknownTags unknownTags,
                                            List<Issue> issues) {
         switch (expr) {
             case AndQueryExpression(QueryExpression left, QueryExpression right) -> {
-                validateExpression(left, tokens, tagTypes, issues);
-                validateExpression(right, tokens, tagTypes, issues);
+                validateExpression(left, tokens, tagTypes, unknownTags, issues);
+                validateExpression(right, tokens, tagTypes, unknownTags, issues);
             }
             case OrQueryExpression(QueryExpression left, QueryExpression right) -> {
-                validateExpression(left, tokens, tagTypes, issues);
-                validateExpression(right, tokens, tagTypes, issues);
+                validateExpression(left, tokens, tagTypes, unknownTags, issues);
+                validateExpression(right, tokens, tagTypes, unknownTags, issues);
             }
-            case NotQueryExpression(QueryExpression operand) -> validateExpression(operand, tokens, tagTypes, issues);
+            case NotQueryExpression(QueryExpression operand) ->
+                    validateExpression(operand, tokens, tagTypes, unknownTags, issues);
             case TagQueryExpression tagExpr -> {
                 TagType matched = findTagType(tagTypes, tagExpr.name());
                 QToken tagToken = findTagToken(tokens, tagExpr.name());
                 int start = tagToken != null ? tagToken.offset() : 0;
                 int end = tagToken != null ? tagToken.end() : 0;
                 if (matched == null) {
-                    issues.add(new Issue(Diagnostic.Severity.WARNING, "QUERY_UNKNOWN_TAG",
-                            "No @Meta annotation declares @" + tagExpr.name(), start, end));
+                    if (reports(unknownTags, tagExpr)) {
+                        issues.add(new Issue(Diagnostic.Severity.WARNING, "QUERY_UNKNOWN_TAG",
+                                "No @Meta annotation declares @" + tagExpr.name(), start, end));
+                    }
                     return;
                 }
                 String attrPath = tagExpr.attribute().orElse(null);
@@ -363,6 +394,15 @@ public final class QueryAnalysis {
                 // structural selectors / match-all
             }
         }
+    }
+
+    private static boolean reports(UnknownTags unknownTags, TagQueryExpression tagExpr) {
+        return switch (unknownTags) {
+            case IGNORED -> false;
+            case REPORTED -> true;
+            case REPORTED_WHEN_FILTERED -> tagExpr.attribute().isPresent() || tagExpr.operator().isPresent()
+                    || tagExpr.objectFilter().isPresent();
+        };
     }
 
     private static @Nullable TagType findTagType(List<TagType> tagTypes, String name) {
