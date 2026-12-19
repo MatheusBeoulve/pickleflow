@@ -233,6 +233,51 @@ class TreeBuilderTest {
     }
 
     @Test
+    void makesATagsConfigurerOnceWhenBuildingAndReportsOneThatCannotBeMade() throws Throwable {
+        List<String> trace = new ArrayList<>();
+        TagType setupType = tagType("Setup", List.of(), List.of(MetaTarget.SCENARIO), false,
+                List.of(new TagAttribute("env", AttributeType.of(AttributeType.Kind.STRING), "", List.of())));
+        TagType brokenType = tagType("BrokenSetup", List.of(), List.of(MetaTarget.SCENARIO), false, List.of());
+        TagDefinition setup = new TagDefinition(setupType, null, null, null, List.of(
+                new TagDefinition.ConfigurerBinding(0, GlueFilter.NONE, tag -> {
+                    trace.add("made:" + tag.attributes().get("env"));
+                    return scope -> trace.add("configured:" + scope.attempt());
+                })));
+        TagDefinition broken = new TagDefinition(brokenType, null, null, null, List.of(
+                new TagDefinition.ConfigurerBinding(0, GlueFilter.NONE, tag -> {
+                    throw new IllegalStateException("bad configurer");
+                })));
+        TreeBuilder builder = new TreeBuilder(List.of(), List.of(), List.of(), List.of(setup, broken));
+
+        TreeBuilder.Built built = builder.build("setup.feature", SPEC_URI, PARSER.read("""
+                # extended: true
+                Feature: Setup
+                  @Setup(env = "prod")
+                  Scenario: Configured
+                """, SPEC_URI), true);
+        assertThat(built.errors()).isEmpty();
+        assertThat(built.failing()).isEmpty();
+        assertThat(trace).as("made while building, before anything runs").containsExactly("made:prod");
+
+        Container scenarioNode = (Container) built.features().get(0).children().get(0);
+        Middleware configurer = scenarioNode.arounds().get(0);
+        TestLifetime lifetime = TestLifetime.root();
+        configurer.execute(new TestExecution(scenarioNode, lifetime));
+        configurer.execute(new TestExecution(scenarioNode, lifetime));
+        assertThat(trace).as("one configurer for every attempt")
+                .containsExactly("made:prod", "configured:1", "configured:1");
+
+        TreeBuilder.Built brokenBuilt = builder.build("broken-setup.feature", SPEC_URI, PARSER.read("""
+                # extended: true
+                Feature: Broken
+                  @BrokenSetup
+                  Scenario: Broken
+                """, SPEC_URI), true);
+        assertThat(brokenBuilt.failing()).singleElement().asString()
+                .startsWith("broken-setup.feature:3: ").contains("bad configurer");
+    }
+
+    @Test
     void handlesStepBlocksDisambiguationNearMissesAndWarnings() throws Throwable {
         List<Object> receivedBlocks = new ArrayList<>();
         StepType skuStep = new StepType("sku", StepType.Kind.GIVEN, "item {sku}",

@@ -112,7 +112,7 @@ public final class RunAccumulator {
 
         return Optional.of(new RunSnapshot(
                 root,
-                displayName(root),
+                RunIndex.displayName(root),
                 effectiveRunStatus,
                 effectiveRunResult,
                 startedAt.get(),
@@ -128,7 +128,7 @@ public final class RunAccumulator {
         Status reportedStatus = featureCompleted != null ? featureCompleted.result().status() : Status.SKIPPED;
         Duration featureDuration = featureCompleted != null ? featureCompleted.result().duration() : Duration.ZERO;
         Throwable featureFailure = featureCompleted != null ? featureCompleted.result().failure() : null;
-        String featureName = displayName(node);
+        String featureName = RunIndex.displayName(node);
 
         if (node instanceof Leaf) {
             Map<Status, Integer> leafCounts = emptyCounts();
@@ -171,7 +171,7 @@ public final class RunAccumulator {
             Throwable failure = completed != null ? completed.result().failure() : null;
             List<Result> attemptResults = attemptResultsFor(descriptor.id());
             int attempts = completed != null ? completed.attempts() : attemptResults.size();
-            String scenarioName = displayName(node);
+            String scenarioName = RunIndex.displayName(node);
 
             counts.merge(status, 1, Integer::sum);
             scenarios.add(new RunSnapshot.ScenarioSnapshot(
@@ -204,11 +204,6 @@ public final class RunAccumulator {
             results.add(finished.result());
         }
         return results;
-    }
-
-    private static String displayName(Node node) {
-        Descriptor descriptor = node.descriptor();
-        return descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
     }
 
     private static Result effectiveRunResult(Result raw,

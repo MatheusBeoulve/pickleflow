@@ -31,7 +31,6 @@ import io.pickleflow.platform.api.Configurer;
 import io.pickleflow.platform.api.Constraint;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
-import io.pickleflow.platform.api.Execution;
 import io.pickleflow.platform.api.GlueFilter;
 import io.pickleflow.platform.api.Leaf;
 import io.pickleflow.platform.api.Lock;
@@ -59,8 +58,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Builds the execution tree of feature files from the glue of their compilation, as the runtime does when a run starts
@@ -244,36 +243,6 @@ public final class TreeBuilder {
     // Constraints
     // ------------------------------------------------------------------------------------------------
 
-    private static Lock lock(Tag tag, TagType type, TagDefinition.Resource resource) {
-        String name = resource.name();
-        if (name.isEmpty()) {
-            name = text(constant(tag, type, "value"));
-        }
-        if (name.isBlank()) {
-            throw new IllegalArgumentException("@" + type.name() + " names no shared resource: give @SharedResource "
-                    + "a value, or the tag a value");
-        }
-        String access = resource.accessAttribute().isEmpty() ? resource.access().name()
-                : text(constant(tag, type, resource.accessAttribute())).toUpperCase(Locale.ROOT);
-        try {
-            return new Lock(name, Lock.Access.valueOf(access));
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("@" + type.name() + " gives the access '" + access + "', not READ or "
-                    + "WRITE", e);
-        }
-    }
-
-    private static Permit permit(Tag tag, TagType type, TagDefinition.Pool pool) {
-        String name = pool.name();
-        if (name.isEmpty() && type.attribute("value").isPresent()) {
-            name = text(constant(tag, type, "value"));
-        }
-        if (name.isBlank()) {
-            name = type.name();
-        }
-        return new Permit(name, pool.size());
-    }
-
     /** Checks every tag naming a pool gives it one size, which the engine requires of a run. */
     private void agree(Permit permit, TagType type) {
         Permit first = pools.putIfAbsent(permit.pool(), permit);
@@ -285,25 +254,6 @@ public final class TreeBuilder {
                     + poolTags.get(permit.pool()) + " gave it " + first.size() + "; every @Group naming a pool must "
                     + "give it the same size");
         }
-    }
-
-    /** The value {@code tag} gives {@code attribute}, else its default. */
-    private static @Nullable Object constant(Tag tag, TagType type, String attribute) {
-        Map<String, Object> values;
-        try {
-            values = TagValues.values(type, tag);
-        } catch (MetaTagException e) {
-            throw new IllegalArgumentException(e.getMessage(), e);
-        }
-        Object value = values.get(attribute);
-        if (value == null) {
-            value = type.attribute(attribute).map(TagAttribute::defaultValue).orElse(null);
-        }
-        return value;
-    }
-
-    private static String text(@Nullable Object value) {
-        return value == null ? "" : String.valueOf(value);
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -329,6 +279,8 @@ public final class TreeBuilder {
         private final Map<String, Integer> idCounts = new HashMap<>();
         private @Nullable Feature feature;
         private @Nullable Rule rule;
+        /** Each tag's values, by the tag as written, read once for the file's constraints. */
+        private final Map<Tag, Map<String, Object>> tagValues = new HashMap<>();
 
         FileBuild(String path, URI uri, String featurePackage, boolean checked,
                   Map<Integer, List<BuildProblem>> tagProblems) {
@@ -449,7 +401,7 @@ public final class TreeBuilder {
             Container built = container(Descriptor.Kind.SCENARIO, scenario.name(), "scenario", scenario.line(),
                     scenario.column(), tags, scenario.origin() != null ? List.of() : scenario.tags(), target,
                     List.of(), policies(tags, scenario, target), OnChildFailure.STOP, children);
-            List<Middleware> scenarioConfigurers = scenarioConfigurers(scenario.tags(), target);
+            List<Middleware> scenarioConfigurers = scenarioConfigurers(scenario.tags(), target, scenario.line());
             if (scenarioConfigurers.isEmpty()) {
                 return built;
             }
@@ -457,6 +409,63 @@ public final class TreeBuilder {
             arounds.addAll(built.arounds());
             return new Container(built.descriptor(), built.parallelism(), built.onChildFailure(), built.policies(),
                     arounds, built.constraints(), built.children());
+        }
+
+        private Lock lock(Tag tag, TagType type, TagDefinition.Resource resource) {
+            String name = resource.name();
+            if (name.isEmpty()) {
+                name = text(constant(tag, type, "value"));
+            }
+            if (name.isBlank()) {
+                throw new IllegalArgumentException("@" + type.name() + " names no shared resource: give "
+                        + "@SharedResource a value, or the tag a value");
+            }
+            String access = resource.accessAttribute().isEmpty() ? resource.access().name()
+                    : text(constant(tag, type, resource.accessAttribute())).toUpperCase(Locale.ROOT);
+            try {
+                return new Lock(name, Lock.Access.valueOf(access));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("@" + type.name() + " gives the access '" + access
+                        + "', not READ or WRITE", e);
+            }
+        }
+
+        private Permit permit(Tag tag, TagType type, TagDefinition.Pool pool) {
+            String name = pool.name();
+            if (name.isEmpty() && type.attribute("value").isPresent()) {
+                name = text(constant(tag, type, "value"));
+            }
+            if (name.isBlank()) {
+                name = type.name();
+            }
+            return new Permit(name, pool.size());
+        }
+
+        /** The value {@code tag} gives {@code attribute}, else its default. */
+        private @Nullable Object constant(Tag tag, TagType type, String attribute) {
+            Object value = values(tag, type).get(attribute);
+            if (value == null) {
+                value = type.attribute(attribute).map(TagAttribute::defaultValue).orElse(null);
+            }
+            return value;
+        }
+
+        /** The values {@code tag} gives, read once: a tag's values are as written, so every use sees the same. */
+        private Map<String, Object> values(Tag tag, TagType type) {
+            Map<String, Object> read = tagValues.get(tag);
+            if (read == null) {
+                try {
+                    read = TagValues.values(type, tag);
+                } catch (MetaTagException e) {
+                    throw new IllegalArgumentException(e.getMessage(), e);
+                }
+                tagValues.put(tag, read);
+            }
+            return read;
+        }
+
+        private static String text(@Nullable Object value) {
+            return value == null ? "" : String.valueOf(value);
         }
 
         /** The constraints a node's own tags give it, in their order. */
@@ -543,7 +552,7 @@ public final class TreeBuilder {
             List<Constraint> constraints = constraints(ownTags, line);
             List<Middleware> wrapping = new ArrayList<>();
             if (target != null && !configurerTags.isEmpty()) {
-                wrapping.addAll(configurers(configurerTags, target));
+                wrapping.addAll(configurers(configurerTags, target, line));
             }
             if (scope != null && target != null) {
                 List<AroundDefinition> matching = new ArrayList<>();
@@ -564,26 +573,28 @@ public final class TreeBuilder {
         }
 
         /** The configurers of {@code tags} whose filter matches {@code target}, ordered outermost first. */
-        private List<Middleware> configurers(List<Tag> tags, QueryTarget target) {
-            return ordered(tagConfigurers(tags, target));
+        private List<Middleware> configurers(List<Tag> tags, QueryTarget target, int line) {
+            return ordered(tagConfigurers(tags, target, line));
         }
 
         /** The tag and query-selected configurers of a scenario, ordered together, outermost first. */
-        private List<Middleware> scenarioConfigurers(List<Tag> tags, QueryTarget target) {
-            List<OrderedMiddleware> found = tagConfigurers(tags, target);
+        private List<Middleware> scenarioConfigurers(List<Tag> tags, QueryTarget target, int line) {
+            List<OrderedMiddleware> found = tagConfigurers(tags, target, line);
             for (ConfigurerDefinition definition : configurers) {
                 if (bindings.matches(definition.filter(), target)) {
                     found.add(new OrderedMiddleware(definition.order(),
-                            configuring(execution -> definition.factory().get())));
+                            configuring(definition.factory())));
                 }
             }
             return ordered(found);
         }
 
         /**
-         * The configurers {@code tags} bind, whose filter matches {@code target}.
+         * The configurers {@code tags} bind, whose filter matches {@code target}, each made now from its tag: a tag's
+         * values are as written, so one configurer serves every attempt of its scope. One that cannot be made is
+         * an error of the build, as a policy's is.
          */
-        private List<OrderedMiddleware> tagConfigurers(List<Tag> tags, QueryTarget target) {
+        private List<OrderedMiddleware> tagConfigurers(List<Tag> tags, QueryTarget target, int line) {
             List<OrderedMiddleware> found = new ArrayList<>();
             for (Tag tag : tags) {
                 TagDefinition definition = definition(tag);
@@ -591,19 +602,28 @@ public final class TreeBuilder {
                     continue;
                 }
                 for (TagDefinition.ConfigurerBinding binding : definition.configurers()) {
-                    if (bindings.matches(binding.filter(), target)) {
-                        found.add(new OrderedMiddleware(binding.order(),
-                                configuring(execution -> binding.factory().apply(tag))));
+                    if (!bindings.matches(binding.filter(), target)) {
+                        continue;
                     }
+                    Configurer configurer;
+                    try {
+                        configurer = Objects.requireNonNull(binding.factory().apply(tag),
+                                "the configurer of @" + definition.type().name());
+                    } catch (RuntimeException e) {
+                        errors.add(BuildProblem.of(BuildProblem.Kind.ERROR, JvmProblem.TAG_CONFIGURER_FAILED, path,
+                                tag.line() > 0 ? tag.line() : line, String.valueOf(e.getMessage())));
+                        continue;
+                    }
+                    found.add(new OrderedMiddleware(binding.order(), configuring(() -> configurer)));
                 }
             }
             return found;
         }
 
         /** A configurer's middleware: it configures the scope, then lets the scope run. */
-        private static Middleware configuring(Function<Execution, Configurer> configurer) {
+        private static Middleware configuring(Supplier<Configurer> configurer) {
             return execution -> {
-                configurer.apply(execution).configure(new ExecutionConfigurationScope(execution));
+                configurer.get().configure(new ExecutionConfigurationScope(execution));
                 execution.proceed();
             };
         }

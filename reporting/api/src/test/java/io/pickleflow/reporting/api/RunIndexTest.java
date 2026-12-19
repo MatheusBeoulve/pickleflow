@@ -39,11 +39,11 @@ class RunIndexTest {
         assertThat(index.featureOf(feature)).contains(feature);
         assertThat(index.featureOf(step)).contains(feature);
         assertThat(index.pathOf(step)).containsExactly(run, feature, rule, scenario, step);
-        assertThat(index.displayName(step)).isEqualTo("Given user pays");
+        assertThat(RunIndex.displayName(step)).isEqualTo("Given user pays");
 
         Leaf blankStep = new Leaf(
                 new Descriptor("blank-id", Descriptor.Kind.STEP, "  ", null, null, Location.UNKNOWN, List.of()),
                 List.of(), List.of(), List.of(), l -> { });
-        assertThat(RunIndex.of(blankStep).displayName(blankStep)).isEqualTo("blank-id");
+        assertThat(RunIndex.displayName(blankStep)).isEqualTo("blank-id");
     }
 }

@@ -178,9 +178,8 @@ final class ResultsSession implements ReportSession {
         return null;
     }
 
-    private String name(Node node) {
-        RunIndex run = index;
-        return run == null ? node.descriptor().name() : run.displayName(node);
+    private static String name(Node node) {
+        return RunIndex.displayName(node);
     }
 
     /** A feature file: relative to the results file when both are files, else as the run knows it. */

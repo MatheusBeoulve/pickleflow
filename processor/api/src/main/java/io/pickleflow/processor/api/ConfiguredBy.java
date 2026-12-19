@@ -17,7 +17,9 @@ import java.lang.annotation.Target;
  * scope, before its arounds and children, with the scope's {@link io.pickleflow.platform.api.ConfigurationScope}. It
  * may use the scope's lifetime to register objects, for example a {@code Configuration} or an application context,
  * and hands what it opens to the lifetime's {@code onClose} to have it closed when the scope ends. The scope's
- * descendants see what it registers. The configurer runs again for each attempt of a retried scope.</p>
+ * descendants see what it registers. A tag's configurer is made once for each scope it applies to, when the run
+ * builds its tree, and that one runs again for each attempt of a retried scope; one that cannot be made from its tag
+ * fails the build of the run, before anything runs.</p>
  *
  * <p>Without a tag, it binds by query: on a class or method, with the {@code @Where} filters that apply there, a
  * configurer with a public no-argument constructor runs for each matching scenario. On an annotation that is not a

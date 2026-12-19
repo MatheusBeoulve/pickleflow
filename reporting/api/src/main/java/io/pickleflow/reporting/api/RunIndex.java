@@ -81,12 +81,13 @@ public final class RunIndex {
     }
 
     /**
-     * Returns the display name of {@code node}: its name, or its id when the name is blank.
+     * Returns the display name of {@code node}: its name, or its id when the name is blank. Names are as the feature
+     * writes them, so it needs no index: every reporter names a node the same way, before the run starts too.
      *
      * @param node tree node
      * @return display name
      */
-    public String displayName(Node node) {
+    public static String displayName(Node node) {
         Objects.requireNonNull(node, "node");
         Descriptor descriptor = node.descriptor();
         return descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
