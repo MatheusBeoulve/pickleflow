@@ -9,6 +9,7 @@ import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.GherkinException;
 import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
@@ -633,14 +634,50 @@ public final class PickleFlowProcessor extends AbstractProcessor {
                 .tagTypes(tagTypes.values())
                 .stepTypes(stepTypes.values());
         Set<String> docStringTypes = new LinkedHashSet<>();
+        List<GherkinVocabulary.Converter> converters = new ArrayList<>();
         for (GlueReader.Converter converter : glue.converters()) {
-            if (converter.kind() == GlueReader.ConverterKind.PARAMETER_TYPE && converter.parameterType() != null) {
-                builder.parameterType(converter.parameterType());
-            } else if (converter.kind() == GlueReader.ConverterKind.DOC_STRING_TYPE) {
+            ParameterTypeSchema parameterType = converter.parameterType();
+            if (converter.kind() == GlueReader.ConverterKind.PARAMETER_TYPE && parameterType != null) {
+                builder.parameterType(parameterType.source() != null ? parameterType
+                        : parameterType.withSource(sources.apply(converter.method())));
+                continue;
+            }
+            GherkinVocabulary.Converter.Kind kind = switch (converter.kind()) {
+                case DOC_STRING_TYPE -> GherkinVocabulary.Converter.Kind.DOC_STRING;
+                case DATA_TABLE_TYPE -> GherkinVocabulary.Converter.Kind.DATA_TABLE;
+                case DEFAULT, PARAMETER_TYPE -> GherkinVocabulary.Converter.Kind.DEFAULT;
+            };
+            if (converter.kind() == GlueReader.ConverterKind.DOC_STRING_TYPE) {
                 docStringTypes.addAll(converter.contentTypes());
             }
+            List<String> served = glue.steps().stream().filter(step -> serves(converter, step))
+                    .map(step -> step.stepType().id()).distinct().toList();
+            String contentTypes = String.join(",", converter.contentTypes());
+            converters.add(new GherkinVocabulary.Converter(kind, contentTypes,
+                    ElementAnnotations.simpleType(converter.type()), served, sources.apply(converter.method())));
         }
-        return builder.docStringTypes(docStringTypes).origin(origin).build();
+        return builder.docStringTypes(docStringTypes).converters(converters).origin(origin).build();
+    }
+
+    /** Whether {@code step} may run through {@code converter}: for a capture, its table, or its DocString. */
+    private static boolean serves(GlueReader.Converter converter, GlueStep step) {
+        for (GlueReader.Conversion conversion : step.conversions()) {
+            GlueReader.Converter through = switch (conversion) {
+                case GlueReader.Conversion.Converted converted -> converted.converter();
+                case GlueReader.Conversion.Defaulted defaulted -> defaulted.converter();
+                default -> null;
+            };
+            if (converter.equals(through)) {
+                return true;
+            }
+        }
+        GlueReader.TableConversion table = step.table();
+        if (table != null && (converter.equals(table.converter()) || converter.equals(table.defaultConverter()))) {
+            return true;
+        }
+        GlueReader.DocConversion docString = step.docString();
+        return docString != null && (docString.converters().contains(converter)
+                || converter.equals(docString.defaultConverter()));
     }
 
 }

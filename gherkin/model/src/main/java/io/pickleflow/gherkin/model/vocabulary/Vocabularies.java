@@ -113,6 +113,9 @@ public final class Vocabularies {
         data.put("stepTypes", vocabulary.stepTypes().stream().map(Vocabularies::write).toList());
         data.put("parameterTypes", vocabulary.parameterTypes().stream().map(Vocabularies::write).toList());
         data.put("docStringTypes", vocabulary.docStringTypes());
+        if (!vocabulary.converters().isEmpty()) {
+            data.put("converters", vocabulary.converters().stream().map(Vocabularies::write).toList());
+        }
         data.put("valueSyntax", write(vocabulary.valueSyntax()));
         data.put("variables", vocabulary.variables().stream().map(variable -> {
             Map<String, Object> entry = new LinkedHashMap<>();
@@ -222,6 +225,21 @@ public final class Vocabularies {
         if (!parameter.example().isEmpty()) {
             data.put("example", parameter.example());
         }
+        putSource(data, parameter.source());
+        return data;
+    }
+
+    private static Map<String, Object> write(GherkinVocabulary.Converter converter) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("kind", converter.kind().name());
+        if (!converter.contentType().isEmpty()) {
+            data.put("contentType", converter.contentType());
+        }
+        if (!converter.type().isEmpty()) {
+            data.put("type", converter.type());
+        }
+        data.put("steps", converter.steps());
+        putSource(data, converter.source());
         return data;
     }
 
@@ -333,6 +351,9 @@ public final class Vocabularies {
             if (root.containsKey("docStringTypes")) {
                 attempt(() -> builder.docStringTypes(each(list(root, "docStringTypes", ""), "docStringTypes",
                         (item, path) -> text(item, path))));
+            }
+            if (root.containsKey("converters")) {
+                attempt(() -> builder.converters(converters(list(root, "converters", ""))));
             }
             if (root.containsKey("valueSyntax")) {
                 attempt(() -> builder.valueSyntax(valueSyntax(object(root.get("valueSyntax"), "valueSyntax"))));
@@ -578,8 +599,33 @@ public final class Vocabularies {
             String type = optionalText(data, "type", path, ParameterTypeSchema.ANY);
             String description = optionalText(data, "description", path, "");
             String example = optionalText(data, "example", path, "");
+            SourceLocation source = source(data, path);
             return build(path, () -> new ParameterTypeSchema(placeholder, regexps, valueGroup, escape, type,
-                    description, example));
+                    description, example, source));
+        }
+
+        /** The converters; one that cannot be read, such as of a kind a later version adds, is reported. */
+        private List<GherkinVocabulary.Converter> converters(List<?> items) {
+            List<GherkinVocabulary.Converter> converters = new ArrayList<>();
+            for (int i = 0; i < items.size(); i++) {
+                String path = "converters[" + i + "]";
+                try {
+                    Map<String, Object> data = object(items.get(i), path);
+                    GherkinVocabulary.Converter.Kind kind = enumValue(GherkinVocabulary.Converter.Kind.values(),
+                            text(data, "kind", path), path + ".kind", "converter kind");
+                    String contentType = optionalText(data, "contentType", path, "");
+                    String type = optionalText(data, "type", path, "");
+                    List<String> steps = data.containsKey("steps")
+                            ? each(list(data, "steps", path), path + ".steps", (item, where) -> text(item, where))
+                            : List.of();
+                    SourceLocation source = source(data, path);
+                    converters.add(build(path, () -> new GherkinVocabulary.Converter(kind, contentType, type, steps,
+                            source)));
+                } catch (Skip e) {
+                    // reported; the converter is left out
+                }
+            }
+            return converters;
         }
 
         private <E extends Enum<E>> E enumValue(E[] values, String name, String path, String label) {

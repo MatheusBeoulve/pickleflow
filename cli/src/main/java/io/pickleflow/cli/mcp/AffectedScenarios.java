@@ -7,9 +7,11 @@ import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.query.QueryText;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.syntax.ScenarioExplanation;
 import io.pickleflow.interchange.bindings.Bindings;
 import org.jspecify.annotations.Nullable;
@@ -17,6 +19,7 @@ import org.jspecify.annotations.Nullable;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -48,7 +51,8 @@ final class AffectedScenarios {
     /**
      * Something declared in a producer's source, with what it applies to.
      *
-     * @param kind    what it is: {@code step}, {@code tag}, or a binding's kind
+     * @param kind    what it is: {@code step}, {@code tag}, {@code parameterType}, {@code converter}, or a binding's
+     *                kind
      * @param id      its id
      * @param path    its file, relative to the workspace
      * @param line    where it is declared
@@ -222,7 +226,24 @@ final class AffectedScenarios {
             SourceLocation source = stepType.source();
             if (source != null && source.at().line() > 0) {
                 all.add(new Declaration("step", stepType.id(), source.uri(), source.at().line(),
-                        scenario -> runs(scenario, stepType.id())));
+                        scenario -> runs(scenario, Set.of(stepType.id()))));
+            }
+        }
+        GherkinVocabulary vocabulary = snapshot.vocabulary();
+        for (ParameterTypeSchema parameterType : vocabulary.parameterTypes()) {
+            SourceLocation source = parameterType.source();
+            if (source != null && source.at().line() > 0) {
+                Set<String> using = using(vocabulary, parameterType.placeholder());
+                all.add(new Declaration("parameterType", parameterType.placeholder(), source.uri(),
+                        source.at().line(), scenario -> runs(scenario, using)));
+            }
+        }
+        for (GherkinVocabulary.Converter converter : vocabulary.converters()) {
+            SourceLocation source = converter.source();
+            if (source != null && source.at().line() > 0) {
+                Set<String> served = Set.copyOf(converter.steps());
+                all.add(new Declaration("converter", converter.type(), source.uri(), source.at().line(),
+                        scenario -> runs(scenario, served)));
             }
         }
         for (TagType tagType : snapshot.vocabulary().tagTypes()) {
@@ -252,14 +273,33 @@ final class AffectedScenarios {
         return byFile;
     }
 
-    /** Whether a step of the scenario runs with the definition, or names it as an ambiguous candidate. */
-    private static boolean runs(WorkspaceScenarios.Scenario scenario, String id) {
+    /** The ids of the step definitions whose patterns take the parameter type written {@code placeholder}. */
+    private static Set<String> using(GherkinVocabulary vocabulary, String placeholder) {
+        Set<String> ids = new HashSet<>();
+        for (StepType stepType : vocabulary.stepTypes()) {
+            try {
+                if (StepMatcher.captures(stepType, vocabulary.parameterTypes()).contains(placeholder)) {
+                    ids.add(stepType.id());
+                }
+            } catch (IllegalArgumentException e) {
+                // a pattern that does not compile matches no step
+            }
+        }
+        return ids;
+    }
+
+    /** Whether a step of the scenario runs with one of the definitions, or names one as an ambiguous candidate. */
+    private static boolean runs(WorkspaceScenarios.Scenario scenario, Set<String> ids) {
+        if (ids.isEmpty()) {
+            return false;
+        }
         for (ScenarioExplanation.Step step : scenario.explanation().steps()) {
             StepMatcher.Match match = step.match();
-            if (match != null && match.stepType().id().equals(id)) {
+            if (match != null && ids.contains(match.stepType().id())) {
                 return true;
             }
-            if (step.diagnostics().stream().anyMatch(diagnostic -> diagnostic.list("definitions").contains(id))) {
+            if (step.diagnostics().stream().anyMatch(diagnostic -> diagnostic.list("definitions").stream()
+                    .anyMatch(ids::contains))) {
                 return true;
             }
         }

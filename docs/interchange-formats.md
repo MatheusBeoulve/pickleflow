@@ -30,7 +30,7 @@ The schemas are JSON Schema (draft 2020-12) and are the contract: a producer val
 ## Vocabulary
 
 What specifications may use: dialects, tag types, step types, parameter types, DocString types, value syntax and
-variables. A step type or tag type may say where it is declared, for tools to show and follow:
+variables. A step type, tag type or parameter type may say where it is declared, for tools to show and follow:
 
 ```json
 {
@@ -44,6 +44,20 @@ variables. A step type or tag type may say where it is declared, for tools to sh
 
 `uri` is required in a `source`; `line`, `column` and `symbol` are given when known. Nothing reads a `source` to
 decide what a step matches.
+
+`converters` lists the rest of the code between a step and its definition: what turns a DocString (`DOC_STRING`, of a
+`contentType` when it reads one), a DataTable (`DATA_TABLE`) or, by default, anything else (`DEFAULT`) into what
+definitions take. Only its producer can tell which definitions go through it, so each names them in `steps`:
+
+```json
+{
+  "kind": "DOC_STRING",
+  "contentType": "json",
+  "type": "Order",
+  "steps": ["glue.pay_steps.with_order"],
+  "source": { "uri": "glue/converters.py", "line": 4 }
+}
+```
 
 ## Diagnostics
 
@@ -245,9 +259,11 @@ the outcome of, from the places producers give alone:
   scenario of the rule; any other, such as the feature's tags or Background, every scenario of the file. A blank line,
   or a comment after the file's header, affects none.
 * A changed line of a producer's source is owned by the declaration of the file with a `source` declared at or before
-  it, up to the next one: step definitions and tag types from the vocabulary, and bindings. Lines before a file's
-  first declaration, such as its imports, are owned by all of them. A step definition affects the scenarios it runs a
-  step of, or is an ambiguous candidate in; a tag type, those carrying its tag; a binding, those it applies to.
+  it, up to the next one: step definitions, tag types, parameter types and converters from the vocabulary, and
+  bindings. Lines before a file's first declaration, such as its imports, are owned by all of them. A step definition
+  affects the scenarios it runs a step of, or is an ambiguous candidate in; a parameter type, those of the definitions
+  whose patterns take it; a converter, those of the definitions it names; a tag type, those carrying its tag; a
+  binding, those it applies to.
 * A changed file that is no feature and declares nothing, such as a helper the glue calls, is `unmapped`: its effect
   is not known, and a caller may run more to be safe.
 

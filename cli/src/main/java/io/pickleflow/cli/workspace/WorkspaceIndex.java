@@ -1190,6 +1190,12 @@ public final class WorkspaceIndex {
                         .map(step -> step.withSource(rebased(step.source(), base, workspaceRoot))).toList())
                 .tagTypes(vocabulary.tagTypes().stream()
                         .map(tag -> tag.withSource(rebased(tag.source(), base, workspaceRoot))).toList())
+                .replaceParameterTypes(vocabulary.parameterTypes().stream()
+                        .map(type -> type.withSource(rebased(type.source(), base, workspaceRoot))).toList())
+                .converters(vocabulary.converters().stream()
+                        .map(converter -> new GherkinVocabulary.Converter(converter.kind(), converter.contentType(),
+                                converter.type(), converter.steps(), rebased(converter.source(), base, workspaceRoot)))
+                        .toList())
                 .build();
     }
 
@@ -1209,6 +1215,7 @@ public final class WorkspaceIndex {
             parameterTypes.put(builtIn.placeholder(), builtIn);
         }
         Set<String> docStringTypes = new LinkedHashSet<>();
+        Set<GherkinVocabulary.Converter> converters = new LinkedHashSet<>();
         Map<String, GherkinVocabulary.Variable> variables = new LinkedHashMap<>();
         ValueSyntax valueSyntax = ValueSyntax.DEFAULT;
         boolean customSyntax = false;
@@ -1230,6 +1237,7 @@ public final class WorkspaceIndex {
                 parameterTypes.put(param.placeholder(), param);
             }
             docStringTypes.addAll(vocab.docStringTypes());
+            converters.addAll(vocab.converters());
             for (GherkinVocabulary.Variable variable : vocab.variables()) {
                 variables.putIfAbsent(variable.name(), variable);
             }
@@ -1252,6 +1260,7 @@ public final class WorkspaceIndex {
                 .stepTypes(steps.values())
                 .replaceParameterTypes(parameterTypes.values())
                 .docStringTypes(docStringTypes)
+                .converters(converters)
                 .valueSyntax(valueSyntax)
                 .variables(variables.values())
                 .origin(origin)

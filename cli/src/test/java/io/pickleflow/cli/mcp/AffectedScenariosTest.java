@@ -125,6 +125,25 @@ class AffectedScenariosTest {
     }
 
     @Test
+    void parameterTypesAndConvertersAffectTheScenariosRunningTheStepsTheyServe() throws IOException {
+        Path vocabulary = workspace.resolve(".pickleflow/vocabulary.json");
+        write(".pickleflow/vocabulary.json", Files.readString(vocabulary)
+                .replace("\"pattern\": \"the shopper pays\"", "\"pattern\": \"the shopper {payment}\"")
+                .replace("\"stepTypes\": [", """
+                        "parameterTypes": [ { "placeholder": "{payment}", "regexps": ["pays"],
+                                              "source": { "uri": "../glue/types.py", "line": 2 } } ],
+                        "converters": [ { "kind": "DATA_TABLE", "type": "Refund", "steps": ["steps.refund"],
+                                          "source": { "uri": "../glue/types.py", "line": 6 } } ],
+                        "stepTypes": ["""));
+        index = new WorkspaceIndex(WorkspaceConfig.load(workspace, null, false, false));
+
+        assertThat(names(affected(Map.of("path", "glue/types.py", "lines", List.of(3)))))
+                .containsExactly("Paid late", "In the browser", "On the desktop");
+        assertThat(names(affected(Map.of("path", "glue/types.py", "lines", List.of(7)))))
+                .containsExactly("Refunded at once", "Refunded late");
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void tagsAndBindingsAffectWhatTheyApplyTo() throws IOException {
         assertThat(names(affected(Map.of("path", "glue/tags.py")))).containsExactly("Refunded late");

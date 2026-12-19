@@ -123,6 +123,30 @@ class VocabularyExportTest {
         assertThat(tag.symbol()).isEqualTo("shop.Retry");
         assertThat(Path.of(vocabFile.getParent().toUri().resolve(tag.uri())))
                 .isEqualTo(directory.resolve("src/shop/Retry.java"));
+
+        // parameter types and converters too, converters with the step definitions they serve
+        SourceLocation sku = vocabulary.parameterTypes().stream().filter(type -> type.placeholder().equals("{sku}"))
+                .findFirst().orElseThrow().source();
+        assertThat(sku).isNotNull();
+        assertThat(sku.symbol()).isEqualTo("shop.CartSteps#parseSku");
+        assertThat(vocabulary.parameterTypes().stream().filter(type -> type.placeholder().equals("{int}"))
+                .findFirst().orElseThrow().source()).as("a default is declared nowhere").isNull();
+        String addSku = vocabulary.stepTypes().get(0).id();
+        assertThat(vocabulary.converters()).satisfiesExactlyInAnyOrder(
+                converter -> {
+                    assertThat(converter.kind()).isEqualTo(GherkinVocabulary.Converter.Kind.DOC_STRING);
+                    assertThat(converter.contentType()).isEqualTo("json");
+                    assertThat(converter.steps()).isEmpty();
+                    assertThat(converter.source()).isNotNull();
+                    assertThat(converter.source().symbol()).isEqualTo("shop.CartSteps#jsonPayload");
+                },
+                converter -> {
+                    assertThat(converter.kind()).isEqualTo(GherkinVocabulary.Converter.Kind.DATA_TABLE);
+                    assertThat(converter.type()).isEqualTo("List");
+                    assertThat(converter.steps()).containsExactly(addSku);
+                    assertThat(converter.source()).isNotNull();
+                    assertThat(converter.source().symbol()).isEqualTo("shop.CartSteps#itemRows");
+                });
     }
 
     private static @Nullable Object toPlain(JsonValue value) {

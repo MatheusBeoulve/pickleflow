@@ -1,5 +1,7 @@
 package io.pickleflow.gherkin.model.vocabulary;
 
+import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.TestDialects;
@@ -39,7 +41,12 @@ class VocabulariesTest {
             TagAttribute.of("weight", AttributeType.of(AttributeType.Kind.FLOAT), 1.5f)));
 
     private static final ParameterTypeSchema COLOR = new ParameterTypeSchema("$color",
-            List.of("(red)", "(green|blue)ish"), 1, "\\", "Color", "Supported palette color", "blueish");
+            List.of("(red)", "(green|blue)ish"), 1, "\\", "Color", "Supported palette color", "blueish",
+            new SourceLocation("../src/shop/Colors.java", new Location(12, 5), "shop.Colors#color"));
+
+    private static final GherkinVocabulary.Converter CART_ROWS = new GherkinVocabulary.Converter(
+            GherkinVocabulary.Converter.Kind.DATA_TABLE, "", "List", List.of("CartSteps#items"),
+            new SourceLocation("../src/shop/Rows.java", new Location(20, 5), "shop.Rows#rows"));
 
     private static final StepType GIVEN_CART = new StepType("CartSteps#items", StepType.Kind.GIVEN,
             "a cart with {int} $color items", StepType.PatternKind.EXPRESSION,
@@ -60,6 +67,8 @@ class VocabulariesTest {
             .stepType(GIVEN_CART).stepType(WHEN_PAY)
             .parameterType(COLOR)
             .docStringTypes(List.of("json", "sql"))
+            .converters(List.of(CART_ROWS, new GherkinVocabulary.Converter(GherkinVocabulary.Converter.Kind.DOC_STRING,
+                    "json", "", List.of(), null)))
             .valueSyntax(ValueSyntax.builder().placeholder("{{", "}}").placeholderDefault("|").noExpressions().build())
             .variable("gateway.url", "The payment gateway")
             .origin(new GherkinVocabulary.Origin("PickleFlow test", "2026-11-19T10:00:00Z", "abc123")).build();
@@ -78,10 +87,23 @@ class VocabulariesTest {
         assertThat(read.dialects().dialects()).containsExactlyInAnyOrderElementsOf(VOCABULARY.dialects().dialects());
         assertThat(read.dialects().find("klingon")).map(GherkinDialect::languageCode).contains("tlh");
         assertThat(read.docStringTypes()).containsExactly("json", "sql");
+        assertThat(read.converters()).isEqualTo(VOCABULARY.converters());
         assertThat(read.valueSyntax()).isEqualTo(VOCABULARY.valueSyntax());
         assertThat(read.variables()).isEqualTo(VOCABULARY.variables());
         assertThat(read.origin()).isEqualTo(VOCABULARY.origin());
         assertThat(read.tagType("@reintentar")).contains(RETRY);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void leavesOutAConverterOfAKindItDoesNotKnow() {
+        Map<String, Object> data = Vocabularies.write(VOCABULARY);
+        ((List<Map<String, Object>>) data.get("converters")).get(1).put("kind", "SOMETHING_NEW");
+
+        Vocabularies.Reading reading = Vocabularies.read(data);
+
+        assertThat(reading.vocabulary().converters()).containsExactly(CART_ROWS);
+        assertThat(reading.problems()).extracting(VocabularyProblem::path).containsExactly("converters[1].kind");
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.pickleflow.gherkin.model.vocabulary;
 
+import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.ValueSyntax;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,6 +34,8 @@ import java.util.Set;
  *                       the {@linkplain Builder builder} starts with {@link ParameterTypeSchema#defaults()}
  * @param docStringTypes the DocString content types the project uses ({@code json}, {@code sql}, ...); checking their
  *                       content is code, supplied apart
+ * @param converters     the code turning a DocString, a DataTable or, by default, anything else into what step
+ *                       definitions take, the definitions it serves, and where it is declared; may be empty
  * @param valueSyntax    how placeholders and expressions are written
  * @param variables      the variables placeholders and expressions may name, for completion and hovers
  * @param origin         where the vocabulary was exported from, or {@code null} when it was not exported
@@ -39,7 +43,43 @@ import java.util.Set;
  */
 public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes, List<StepType> stepTypes,
                                 List<ParameterTypeSchema> parameterTypes, List<String> docStringTypes,
-                                ValueSyntax valueSyntax, List<Variable> variables, @Nullable Origin origin) {
+                                List<Converter> converters, ValueSyntax valueSyntax, List<Variable> variables,
+                                @Nullable Origin origin) {
+
+    /**
+     * Code turning what a step gives into what its definition takes, other than a parameter type: a DocString of
+     * {@code json} into a {@code Customer}, a DataTable's rows into items, or a default for what nothing else
+     * converts. It names the step definitions it serves, as only its producer can tell, and where it is declared.
+     *
+     * @param kind        what it converts
+     * @param contentType for a DocString converter, the content type it reads, such as {@code json}; empty for any
+     * @param type        what it converts into, as its producer names types; empty when not known
+     * @param steps       the ids of the step definitions it serves
+     * @param source      where it is declared; {@code null} when not known
+     */
+    public record Converter(Kind kind, String contentType, String type, List<String> steps,
+                            @Nullable SourceLocation source) {
+
+        /** What a converter converts. */
+        public enum Kind {
+            /** A step's DocString. */
+            DOC_STRING,
+            /** A step's DataTable, whole or by entry, row or cell. */
+            DATA_TABLE,
+            /** Whatever no other converter does, by the type a step definition takes. */
+            DEFAULT
+        }
+
+        /**
+         * @throws NullPointerException if a component but the source is {@code null}
+         */
+        public Converter {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(contentType, "contentType");
+            Objects.requireNonNull(type, "type");
+            steps = List.copyOf(steps);
+        }
+    }
 
     /**
      * A variable placeholders and expressions may name.
@@ -90,6 +130,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
         stepTypes = List.copyOf(Objects.requireNonNull(stepTypes, "stepTypes"));
         parameterTypes = List.copyOf(Objects.requireNonNull(parameterTypes, "parameterTypes"));
         docStringTypes = List.copyOf(docStringTypes);
+        converters = List.copyOf(converters);
         Objects.requireNonNull(valueSyntax, "valueSyntax");
         variables = List.copyOf(variables);
         Set<String> tagIds = new HashSet<>();
@@ -125,8 +166,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
      */
     public GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes, List<String> docStringTypes,
                              ValueSyntax valueSyntax, List<Variable> variables, @Nullable Origin origin) {
-        this(dialects, tagTypes, List.of(), ParameterTypeSchema.defaults(), docStringTypes, valueSyntax, variables,
-                origin);
+        this(dialects, tagTypes, List.of(), ParameterTypeSchema.defaults(), docStringTypes, List.of(), valueSyntax,
+                variables, origin);
     }
 
     /**
@@ -173,6 +214,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
 
         List<String> docStringTypes = new ArrayList<>();
         Set<String> seenDocStringKeys = new HashSet<>();
+        Set<Converter> converters = new LinkedHashSet<>();
 
         Map<String, Variable> variables = new LinkedHashMap<>();
         ValueSyntax valueSyntax = ValueSyntax.DEFAULT;
@@ -213,6 +255,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
                     docStringTypes.add(type);
                 }
             }
+            converters.addAll(vocabulary.converters());
             for (Variable variable : vocabulary.variables()) {
                 variables.putIfAbsent(variable.name(), variable);
             }
@@ -228,6 +271,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
                 stepTypes,
                 List.copyOf(parameterTypes.values()),
                 docStringTypes,
+                List.copyOf(converters),
                 valueSyntax,
                 List.copyOf(variables.values()),
                 null);
@@ -245,7 +289,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
      */
     public Builder toBuilder() {
         return new Builder().dialects(dialects).tagTypes(tagTypes).stepTypes(stepTypes)
-                .replaceParameterTypes(parameterTypes).docStringTypes(docStringTypes)
+                .replaceParameterTypes(parameterTypes).docStringTypes(docStringTypes).converters(converters)
                 .valueSyntax(valueSyntax).variables(variables).origin(origin);
     }
 
@@ -331,6 +375,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
         private final List<StepType> stepTypes = new ArrayList<>();
         private final List<ParameterTypeSchema> parameterTypes = new ArrayList<>(ParameterTypeSchema.defaults());
         private final List<String> docStringTypes = new ArrayList<>();
+        private final List<Converter> converters = new ArrayList<>();
         private ValueSyntax valueSyntax = ValueSyntax.DEFAULT;
         private final List<Variable> variables = new ArrayList<>();
         private @Nullable Origin origin;
@@ -434,6 +479,16 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
         }
 
         /**
+         * @param converters the converters, replacing any given before
+         * @return this builder
+         */
+        public Builder converters(Collection<Converter> converters) {
+            this.converters.clear();
+            this.converters.addAll(converters);
+            return this;
+        }
+
+        /**
          * @param valueSyntax how placeholders and expressions are written
          * @return this builder
          */
@@ -477,8 +532,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
          *                                  types share a placeholder
          */
         public GherkinVocabulary build() {
-            return new GherkinVocabulary(dialects, tagTypes, stepTypes, parameterTypes, docStringTypes, valueSyntax,
-                    variables, origin);
+            return new GherkinVocabulary(dialects, tagTypes, stepTypes, parameterTypes, docStringTypes, converters,
+                    valueSyntax, variables, origin);
         }
     }
 }

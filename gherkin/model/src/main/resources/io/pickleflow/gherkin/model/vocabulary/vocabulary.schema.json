@@ -28,6 +28,11 @@
       "items": { "$ref": "#/$defs/parameterType" }
     },
     "docStringTypes": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+    "converters": {
+      "description": "The code turning a step's DocString, DataTable or, by default, anything else into what its definition takes: the definitions it serves, and where it is declared.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/converter" }
+    },
     "valueSyntax": { "$ref": "#/$defs/valueSyntax" },
     "variables": {
       "type": "array",
@@ -195,7 +200,30 @@
         "escape": { "$ref": "#/$defs/text" },
         "type": { "$ref": "#/$defs/text" },
         "description": { "$ref": "#/$defs/text" },
-        "example": { "$ref": "#/$defs/text" }
+        "example": { "$ref": "#/$defs/text" },
+        "source": { "$ref": "#/$defs/source" }
+      }
+    },
+    "converter": {
+      "type": "object",
+      "required": ["kind", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["DOC_STRING", "DATA_TABLE", "DEFAULT"] },
+        "contentType": {
+          "description": "For a DocString, the content type it reads, such as json; absent for any.",
+          "$ref": "#/$defs/text"
+        },
+        "type": {
+          "description": "What it converts into, as its producer names types.",
+          "$ref": "#/$defs/text"
+        },
+        "steps": {
+          "description": "The ids of the step definitions it serves.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/nonBlank" }
+        },
+        "source": { "$ref": "#/$defs/source" }
       }
     },
     "delimiters": {
