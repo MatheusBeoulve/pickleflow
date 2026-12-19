@@ -1,123 +1,133 @@
-// Mobile navigation toggle
+// Mobile navigation
 const navToggle = document.querySelector(".nav-toggle");
 const primaryNav = document.getElementById("primary-nav");
 if (navToggle && primaryNav) {
-  navToggle.addEventListener("click", () => {
-    const open = primaryNav.classList.toggle("is-open");
+  const setOpen = (open) => {
+    primaryNav.classList.toggle("is-open", open);
     navToggle.setAttribute("aria-expanded", String(open));
+    navToggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+  };
+  navToggle.addEventListener("click", () => setOpen(!primaryNav.classList.contains("is-open")));
+  primaryNav.addEventListener("click", (event) => {
+    if (event.target.closest("a")) setOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") setOpen(false);
   });
 }
 
-// Tabs
+// Tabs, with arrow keys moving between them
 for (const tabRoot of document.querySelectorAll("[data-tabs]")) {
-  const buttons = [...tabRoot.querySelectorAll("[data-tab]")];
-  const panels = [...tabRoot.querySelectorAll("[data-panel]")];
-  for (const btn of buttons) {
-    btn.addEventListener("click", () => {
-      const target = btn.dataset.tab;
-      for (const b of buttons) {
-        const active = b === btn;
-        b.classList.toggle("is-active", active);
-        b.setAttribute("aria-selected", String(active));
-      }
-      for (const p of panels) {
-        p.classList.toggle("is-active", p.dataset.panel === target);
+  const buttons = [...tabRoot.querySelectorAll(":scope > .tab-bar [data-tab]")];
+  const panels = [...tabRoot.querySelectorAll(":scope > [data-panel]")];
+  const select = (btn, focus) => {
+    for (const b of buttons) {
+      const active = b === btn;
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-selected", String(active));
+      b.tabIndex = active ? 0 : -1;
+    }
+    for (const p of panels) {
+      const active = p.dataset.panel === btn.dataset.tab;
+      p.classList.toggle("is-active", active);
+      p.hidden = !active;
+    }
+    if (focus) btn.focus();
+  };
+  buttons.forEach((btn, index) => {
+    btn.addEventListener("click", () => select(btn, false));
+    btn.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (step) {
+        event.preventDefault();
+        select(buttons[(index + step + buttons.length) % buttons.length], true);
       }
     });
-  }
+  });
 }
 
-// Copy-to-clipboard buttons
+// Copy buttons
 for (const btn of document.querySelectorAll("[data-copy]")) {
   btn.addEventListener("click", async () => {
-    const text = btn.dataset.copy ?? "";
     const original = btn.textContent;
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(btn.dataset.copy ?? "");
       btn.textContent = "Copied";
     } catch {
-      btn.textContent = "Copy manually";
+      btn.textContent = "Press ⌘C";
     }
     setTimeout(() => {
       btn.textContent = original;
-    }, 1600);
+    }, 1500);
   });
 }
 
-// Live Extended Gherkin WasmGC Playground
-const pgStatus = document.getElementById("pgStatus");
-const pgSource = document.getElementById("pgSourceInput");
-const pgHighlight = document.getElementById("pgHighlightOutput");
-const pgDiags = document.getElementById("pgDiagList");
-const pgModel = document.getElementById("pgModelOutput");
-const pgStrict = document.getElementById("pgStrictTags");
-const pgAllowFlags = document.getElementById("pgAllowFlags");
-const pgQuery = document.getElementById("pgQueryInput");
-const pgFormatBtn = document.getElementById("pgFormatBtn");
+// Docs: mark the section being read in the sidebar
+const toc = document.querySelector("[data-toc]");
+if (toc && "IntersectionObserver" in window) {
+  const links = new Map([...toc.querySelectorAll("a")].map((a) => [decodeURIComponent(a.hash.slice(1)), a]));
+  const headings = [...links.keys()].map((id) => document.getElementById(id)).filter(Boolean);
+  const visible = new Set();
+  const update = () => {
+    const current = headings.find((h) => visible.has(h)) ?? null;
+    for (const [id, link] of links) {
+      link.classList.toggle("is-current", current !== null && current.id === id);
+    }
+  };
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visible.add(entry.target);
+        else visible.delete(entry.target);
+      }
+      update();
+    },
+    { rootMargin: "-72px 0px -60% 0px" }
+  );
+  headings.forEach((h) => observer.observe(h));
+}
 
-if (pgStatus && pgSource && pgHighlight && pgDiags && pgModel) {
-  const PLAYGROUND_VOCABULARY = {
+// Playground: PickleFlow's Gherkin parser, compiled to WebAssembly GC
+const pg = {
+  status: document.getElementById("pgStatus"),
+  source: document.getElementById("pgSourceInput"),
+  highlight: document.getElementById("pgHighlightOutput"),
+  problems: document.getElementById("pgDiagList"),
+  problemCount: document.getElementById("pgProblemCount"),
+  matches: document.getElementById("pgQueryList"),
+  matchCount: document.getElementById("pgQueryCount"),
+  strict: document.getElementById("pgStrictTags"),
+  query: document.getElementById("pgQueryInput"),
+  format: document.getElementById("pgFormatBtn")
+};
+
+if (Object.values(pg).every(Boolean)) {
+  const tagType = (name, description, targets, attributes) => ({
+    name, aliases: [], description, targets, repeatable: false, deprecatedReason: "", attributes
+  });
+  const attribute = (name, type, defaultValue) => ({ name, type, default: defaultValue, aliases: [] });
+  const VOCABULARY = {
     format: 1,
     dialects: [
       {
-        code: "en",
-        name: "English",
-        nativeName: "English",
-        aliases: [],
+        code: "en", name: "English", nativeName: "English", aliases: [],
         keywords: {
-          feature: ["Feature", "Business Need", "Ability"],
-          rule: ["Rule"],
-          background: ["Background"],
-          scenario: ["Scenario", "Example"],
-          scenarioOutline: ["Scenario Outline", "Scenario Template"],
-          examples: ["Examples", "Scenarios"],
-          given: ["Given"],
-          when: ["When"],
-          then: ["Then"],
-          and: ["And"],
-          but: ["But"]
+          feature: ["Feature", "Business Need", "Ability"], rule: ["Rule"], background: ["Background"],
+          scenario: ["Scenario", "Example"], scenarioOutline: ["Scenario Outline", "Scenario Template"],
+          examples: ["Examples", "Scenarios"], given: ["Given"], when: ["When"], then: ["Then"], and: ["And"], but: ["But"]
         }
       }
     ],
     tagTypes: [
-      {
-        name: "Owner",
-        aliases: [],
-        description: "Team or individual owning this specification",
-        targets: ["FEATURE", "RULE", "SCENARIO", "EXAMPLES"],
-        repeatable: false,
-        deprecatedReason: "",
-        attributes: [
-          { name: "value", type: { kind: "STRING", array: false, name: "String", constants: [] }, default: null, aliases: [] }
-        ]
-      },
-      {
-        name: "Retry",
-        aliases: [],
-        description: "Retries a flaky scenario up to maxAttempts times",
-        targets: ["SCENARIO"],
-        repeatable: false,
-        deprecatedReason: "",
-        attributes: [
-          { name: "maxAttempts", type: { kind: "INT", array: false, name: "int", constants: [] }, default: 2, aliases: [] }
-        ]
-      },
-      {
-        name: "Severity",
-        aliases: [],
-        description: "Importance level",
-        targets: ["FEATURE", "RULE", "SCENARIO"],
-        repeatable: false,
-        deprecatedReason: "",
-        attributes: [
-          {
-            name: "value",
-            type: { kind: "ENUM", array: false, name: "SeverityLevel", constants: ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
-            default: "MEDIUM",
-            aliases: []
-          }
-        ]
-      }
+      tagType("Owner", "Team or person owning this specification", ["FEATURE", "RULE", "SCENARIO", "EXAMPLES"], [
+        attribute("value", { kind: "STRING", array: false, name: "String", constants: [] }, null)
+      ]),
+      tagType("Retry", "Runs a failing scenario again, up to maxAttempts times", ["SCENARIO"], [
+        attribute("maxAttempts", { kind: "INT", array: false, name: "int", constants: [] }, 2)
+      ]),
+      tagType("Severity", "How important the specification is", ["FEATURE", "RULE", "SCENARIO"], [
+        attribute("value", { kind: "ENUM", array: false, name: "SeverityLevel", constants: ["LOW", "MEDIUM", "HIGH", "CRITICAL"] }, "MEDIUM")
+      ])
     ],
     docStringTypes: ["json", "sql", "xml"]
   };
@@ -125,92 +135,100 @@ if (pgStatus && pgSource && pgHighlight && pgDiags && pgModel) {
   let runtime;
   let session;
 
-  const renderPlainFallback = () => {
-    pgHighlight.textContent = pgSource.value;
-    pgDiags.replaceChildren();
-    const note = document.createElement("div");
-    note.className = "diag WARNING";
-    note.textContent = "Live WasmGC analysis requires serving the bundle over HTTP(S) in a WasmGC-capable browser (Chrome 119+, Firefox 120+, Safari 18.2+).";
-    pgDiags.append(note);
-    pgModel.textContent = JSON.stringify({ note: "Serve dist/ over HTTP to enable live WasmGC execution." }, null, 2);
+  const setStatus = (text, state) => {
+    pg.status.textContent = text;
+    pg.status.dataset.state = state;
+  };
+
+  const item = (className, ...children) => {
+    const li = document.createElement("li");
+    li.className = className;
+    li.append(...children);
+    return li;
+  };
+
+  const element = (tag, className, text) => {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.textContent = text;
+    return node;
   };
 
   const renderHighlights = (text, highlights) => {
     const frag = document.createDocumentFragment();
     let cursor = 0;
     for (const h of highlights) {
-      if (h.offset > cursor) {
-        frag.append(text.slice(cursor, h.offset));
-      }
-      const span = document.createElement("span");
-      span.className = "tok-" + h.kind;
-      span.textContent = text.slice(h.offset, h.end);
-      frag.append(span);
+      if (h.offset > cursor) frag.append(text.slice(cursor, h.offset));
+      const token = document.createElement("span");
+      token.className = "tok-" + h.kind;
+      token.textContent = text.slice(h.offset, h.end);
+      frag.append(token);
       cursor = h.end;
     }
-    if (cursor < text.length) {
-      frag.append(text.slice(cursor));
+    if (cursor < text.length) frag.append(text.slice(cursor));
+    pg.highlight.replaceChildren(frag);
+  };
+
+  const renderProblems = (diagnostics) => {
+    pg.problemCount.textContent = String(diagnostics.length);
+    pg.problemCount.dataset.state = diagnostics.some((d) => d.severity === "ERROR") ? "error" : diagnostics.length ? "warning" : "ok";
+    if (diagnostics.length === 0) {
+      pg.problems.replaceChildren(item("pg-empty", "No problems found."));
+      return;
     }
-    pgHighlight.replaceChildren(frag);
+    pg.problems.replaceChildren(
+      ...diagnostics.map((d) =>
+        item(
+          "pg-item severity-" + String(d.severity).toLowerCase(),
+          element("span", "pg-where", `Line ${d.line}:${d.column}`),
+          element("span", "pg-message", d.message),
+          element("code", "pg-code", d.code)
+        )
+      )
+    );
+  };
+
+  const renderMatches = (text) => {
+    let names;
+    try {
+      names = session.query(text, pg.query.value).map((s) => s.name);
+    } catch (err) {
+      pg.matchCount.textContent = "!";
+      pg.matchCount.dataset.state = "error";
+      pg.matches.replaceChildren(item("pg-item severity-error", element("span", "pg-message", err.message)));
+      return;
+    }
+    pg.matchCount.textContent = String(names.length);
+    pg.matchCount.dataset.state = "ok";
+    pg.matches.replaceChildren(
+      ...(names.length === 0
+        ? [item("pg-empty", "No scenario matches this query.")]
+        : names.map((name) => item("pg-item", element("span", "pg-message", name))))
+    );
   };
 
   const refresh = () => {
     if (!session) return;
-    const text = pgSource.value;
-    const t0 = performance.now();
+    const text = pg.source.value;
     const analysis = session.analyze(text);
-    const elapsed = (performance.now() - t0).toFixed(2);
     renderHighlights(text, analysis.highlights);
-
-    pgDiags.replaceChildren();
-    if (analysis.diagnostics.length === 0) {
-      const ok = document.createElement("div");
-      ok.className = "diag OK";
-      ok.textContent = `No issues found (${elapsed} ms)`;
-      pgDiags.append(ok);
-    } else {
-      for (const d of analysis.diagnostics) {
-        const item = document.createElement("div");
-        item.className = "diag " + d.severity;
-        item.textContent = `[${d.severity} ${d.group}:${d.code}] ${d.line}:${d.column} — ${d.message}`;
-        pgDiags.append(item);
-      }
-    }
-
-    const info = {
-      analyzeMs: Number(elapsed),
-      outline: analysis.outline,
-      docStrings: analysis.docStrings
-    };
-    try {
-      info.queryMatches = session.query(text, pgQuery.value).map((s) => s.name);
-    } catch (err) {
-      info.queryError = err.message;
-    }
-    pgModel.textContent = JSON.stringify(info, null, 2);
+    renderProblems(analysis.diagnostics);
+    renderMatches(text);
   };
 
   const rebuildSession = () => {
     if (!runtime) return;
-    session = runtime.create(PLAYGROUND_VOCABULARY, {
-      strictTags: Boolean(pgStrict?.checked),
-      allowFlags: Boolean(pgAllowFlags?.checked)
-    });
-    const probs = session.vocabularyProblems();
-    pgStatus.textContent =
-      probs.length === 0
-        ? "Ready (WebAssembly GC active)"
-        : `Ready with ${probs.length} vocabulary warning(s)`;
+    session = runtime.create(VOCABULARY, { strictTags: pg.strict.checked, allowFlags: true });
+    setStatus("Ready", "ready");
     refresh();
   };
 
-  pgSource.addEventListener("input", refresh);
-  pgQuery?.addEventListener("input", refresh);
-  pgStrict?.addEventListener("change", rebuildSession);
-  pgAllowFlags?.addEventListener("change", rebuildSession);
-  pgFormatBtn?.addEventListener("click", () => {
+  pg.source.addEventListener("input", refresh);
+  pg.query.addEventListener("input", refresh);
+  pg.strict.addEventListener("change", rebuildSession);
+  pg.format.addEventListener("click", () => {
     if (!session) return;
-    pgSource.value = session.format(pgSource.value, { preserveLineSeparator: true });
+    pg.source.value = session.format(pg.source.value, { preserveLineSeparator: true });
     refresh();
   });
 
@@ -219,8 +237,11 @@ if (pgStatus && pgSource && pgHighlight && pgDiags && pgModel) {
     runtime = await loadPickleFlow();
     rebuildSession();
   } catch (err) {
-    pgStatus.textContent = "WasmGC unavailable in current context";
-    renderPlainFallback();
-    console.info("PickleFlow Wasm playground fallback:", err);
+    setStatus("Unavailable", "error");
+    pg.highlight.textContent = pg.source.value;
+    pg.problems.replaceChildren(
+      item("pg-empty", "The playground needs a browser with WebAssembly GC (Chrome 119+, Firefox 120+, Safari 18.2+), and the page served over HTTP.")
+    );
+    console.info("PickleFlow playground unavailable:", err);
   }
 }

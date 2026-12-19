@@ -1,23 +1,136 @@
 import { escapeHtml } from "./markdown.mjs";
 
-function renderNav(activePage) {
+const GITHUB_ICON = `<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>`;
+
+// ------------------------------------------------------------------------------------------------
+// Static code highlighting, for the snippets the page is built with
+// ------------------------------------------------------------------------------------------------
+
+/** Escapes {@code text}, turning `backticks` into inline code. */
+function inline(text) {
+  return escapeHtml(text).replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+
+function unescapeHtml(html) {
+  return html
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
+/** Colours the Gherkin and Java code blocks a document's Markdown rendered. */
+function highlightBlocks(html) {
+  return html.replace(/<code class="language-(gherkin|java)">([\s\S]*?)<\/code>/g,
+    (_, language, code) => `<code class="language-${language}">${highlightCode(unescapeHtml(code), language)}</code>`);
+}
+
+function span(kind, text) {
+  return `<span class="tok-${kind}">${escapeHtml(text)}</span>`;
+}
+
+/** Highlights {@code text} with {@code rules}, each a sticky regular expression and the token kind it marks. */
+function tokenize(text, rules) {
+  let out = "";
+  let plain = "";
+  let i = 0;
+  outer: while (i < text.length) {
+    for (const [regex, kind] of rules) {
+      regex.lastIndex = i;
+      const match = regex.exec(text);
+      if (match && match[0].length > 0) {
+        out += escapeHtml(plain) + (kind ? span(kind, match[0]) : escapeHtml(match[0]));
+        plain = "";
+        i += match[0].length;
+        continue outer;
+      }
+    }
+    plain += text[i];
+    i += 1;
+  }
+  return out + escapeHtml(plain);
+}
+
+const GHERKIN_STEP = /^(\s*)(Given|When|Then|And|But|\*)(\s)(.*)$/;
+const GHERKIN_HEADER = /^(\s*)(Feature|Rule|Background|Scenario Outline|Scenario Template|Scenario|Example|Examples|Scenarios)(:)(.*)$/;
+const GHERKIN_INLINE = [
+  [/"[^"]*"/y, "STRING"],
+  [/<[^>\s]+>/y, "OUTLINE_PARAMETER"],
+  [/\b\d+(?:\.\d+)?\b/y, "NUMBER"]
+];
+const GHERKIN_TAGS = [
+  [/@[\w.]+/y, "TAG"],
+  [/"[^"]*"/y, "STRING"],
+  [/\b\d+(?:\.\d+)?\b/y, "NUMBER"],
+  [/\b[A-Za-z_]\w*(?=\s*=)/y, "TAG_ATTRIBUTE"]
+];
+
+function highlightGherkin(code) {
+  return code
+    .split("\n")
+    .map((line) => {
+      if (/^\s*#/.test(line)) {
+        return span(/^\s*#\s*(extended|language)\s*:/.test(line) ? "DIRECTIVE" : "COMMENT", line);
+      }
+      if (/^\s*@/.test(line)) {
+        return tokenize(line, GHERKIN_TAGS);
+      }
+      const header = GHERKIN_HEADER.exec(line);
+      if (header) {
+        return escapeHtml(header[1]) + span("KEYWORD", header[2] + header[3]) + span("NAME", header[4]);
+      }
+      const step = GHERKIN_STEP.exec(line);
+      if (step) {
+        return escapeHtml(step[1]) + span("KEYWORD", step[2]) + escapeHtml(step[3]) + tokenize(step[4], GHERKIN_INLINE);
+      }
+      return tokenize(line, GHERKIN_INLINE);
+    })
+    .join("\n");
+}
+
+const JAVA_RULES = [
+  [/\/\*[\s\S]*?\*\//y, "COMMENT"],
+  [/\/\/[^\n]*/y, "COMMENT"],
+  [/"(?:[^"\\\n]|\\.)*"/y, "STRING"],
+  [/@interface\b/y, "KEYWORD"],
+  [/@[A-Za-z_][\w.]*/y, "TAG"],
+  [/\b(?:public|private|protected|class|interface|enum|void|int|long|boolean|default|return|new|static|final|import|package)\b/y, "KEYWORD"],
+  [/\b[A-Z][A-Za-z0-9_]*\b/y, "TYPE"],
+  [/\b\d+\b/y, "NUMBER"],
+  [/[A-Za-z_]\w*/y, null]
+];
+
+export function highlightCode(code, language) {
+  if (language === "gherkin") return highlightGherkin(code);
+  if (language === "java") return tokenize(code, JAVA_RULES);
+  return escapeHtml(code);
+}
+
+// ------------------------------------------------------------------------------------------------
+// Layout
+// ------------------------------------------------------------------------------------------------
+
+function navLink(href, label, active) {
+  return `<a href="${href}"${active ? ' aria-current="page"' : ""}>${label}</a>`;
+}
+
+function renderNav(project, activePage) {
   return `<header class="site-header">
   <div class="container nav-inner">
-    <a class="brand" href="index.html" aria-label="PickleFlow home">
-      <img src="assets/logo-icon.svg" alt="" width="34" height="34" />
-      <span class="brand-text"><strong>Pickle</strong><span>Flow</span></span>
+    <a class="brand" href="index.html" aria-label="${escapeHtml(project.name)} home">
+      <img src="assets/logo-icon.svg" alt="" width="30" height="30" />
+      <span class="brand-text">Pickle<span>Flow</span></span>
     </a>
-    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Toggle navigation">
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu">
       <span></span><span></span><span></span>
     </button>
     <nav id="primary-nav" class="nav-links" aria-label="Primary">
-      <a href="index.html#features"${activePage === "home" ? ' aria-current="page"' : ""}>Features</a>
-      <a href="index.html#playground">Playground</a>
-      <a href="index.html#quickstart">Quick Start</a>
-      <a href="index.html#modules">Modules</a>
-      <a href="index.html#ci">CI &amp; Quality</a>
-      <a href="extended-gherkin.html"${activePage === "extended-gherkin" ? ' class="is-active" aria-current="page"' : ""}>Extended Gherkin</a>
-      <a class="nav-cta" href="https://github.com/MatheusBeoulve/pickleflow" target="_blank" rel="noopener noreferrer">GitHub</a>
+      ${navLink("index.html#get-started", "Get started", false)}
+      ${navLink("index.html#playground", "Playground", false)}
+      ${navLink("extended-gherkin.html", "Extended Gherkin", activePage === "extended-gherkin")}
+      ${navLink("cucumber-migration.html", "From Cucumber", activePage === "cucumber-migration")}
+      <a class="nav-github" href="${escapeHtml(project.repoUrl)}" target="_blank" rel="noopener noreferrer">${GITHUB_ICON}<span>GitHub</span></a>
     </nav>
   </div>
 </header>`;
@@ -27,18 +140,14 @@ function renderFooter(project) {
   return `<footer class="site-footer">
   <div class="container footer-inner">
     <div class="footer-brand">
-      <img src="assets/logo-icon.svg" alt="" width="28" height="28" />
-      <div>
-        <strong>${escapeHtml(project.name)}</strong>
-        <p>${escapeHtml(project.licenseName)} · Java ${escapeHtml(project.javaVersion)}+ · Version ${escapeHtml(project.version)}</p>
-      </div>
+      <img src="assets/logo-icon.svg" alt="" width="22" height="22" />
+      <span>${escapeHtml(project.name)} ${escapeHtml(project.version)} · ${escapeHtml(project.license)}</span>
     </div>
-    <div class="footer-links">
-      <a href="extended-gherkin.html">Extended Gherkin Spec</a>
-      <a href="cucumber-migration.html">Cucumber-JVM Migration</a>
-      <a href="${escapeHtml(project.repoUrl)}" target="_blank" rel="noopener noreferrer">Repository</a>
-      <a href="${escapeHtml(project.ciWorkflowUrl)}" target="_blank" rel="noopener noreferrer">CI Pipeline</a>
-    </div>
+    <nav class="footer-links" aria-label="Footer">
+      <a href="extended-gherkin.html">Extended Gherkin</a>
+      <a href="cucumber-migration.html">From Cucumber</a>
+      <a href="${escapeHtml(project.repoUrl)}" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </nav>
   </div>
 </footer>`;
 }
@@ -52,17 +161,14 @@ function renderLayout({ title, description, activePage, project, bodyHtml }) {
   <title>${escapeHtml(title)}</title>
   <meta name="description" content="${escapeHtml(description)}" />
   <meta name="theme-color" content="#4B0096" />
+  <meta name="color-scheme" content="light dark" />
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
-  <div class="aura-backdrop" aria-hidden="true">
-    <div class="aura-orb aura-orb-1"></div>
-    <div class="aura-orb aura-orb-2"></div>
-    <div class="aura-orb aura-orb-3"></div>
-  </div>
-  ${renderNav(activePage)}
-  <main>
+<body class="page-${escapeHtml(activePage)}">
+  <a class="skip-link" href="#main">Skip to content</a>
+  ${renderNav(project, activePage)}
+  <main id="main">
     ${bodyHtml}
   </main>
   ${renderFooter(project)}
@@ -72,296 +178,218 @@ function renderLayout({ title, description, activePage, project, bodyHtml }) {
 `;
 }
 
-export function renderHomePage(project) {
-  const heroBadges = project.badges
-    .map((b) => {
-      const href = b.siteUrl ?? b.linkUrl;
-      return `<a class="pill-badge" href="${escapeHtml(href)}"${
-        href.startsWith("http") ? ' target="_blank" rel="noopener noreferrer"' : ""
-      }>${escapeHtml(b.label)}</a>`;
-    })
-    .join("\n          ");
+// ------------------------------------------------------------------------------------------------
+// Pieces
+// ------------------------------------------------------------------------------------------------
 
-  const featureCards = project.features
+function copyButton(text) {
+  return `<button class="copy-btn" type="button" data-copy="${escapeHtml(text)}" aria-label="Copy to clipboard">Copy</button>`;
+}
+
+function codeBlock(code, language) {
+  return `<div class="code-with-copy">
+              <pre class="code-block"><code>${highlightCode(code, language)}</code></pre>
+              ${copyButton(code)}
+            </div>`;
+}
+
+/** Tabs over code: each tab a label and a panel's code. */
+function codeTabs({ label, tabs, className = "" }) {
+  const buttons = tabs
     .map(
-      (f) => `<article class="glass-card feature-card">
-          <span class="chip">${escapeHtml(f.badge)}</span>
-          <h3>${escapeHtml(f.title)}</h3>
-          <p>${escapeHtml(f.summary)}</p>
-        </article>`
+      (tab, index) =>
+        `<button class="tab-btn${index === 0 ? " is-active" : ""}" type="button" role="tab" id="tab-${tab.id}" aria-controls="panel-${tab.id}" aria-selected="${index === 0}" tabindex="${index === 0 ? 0 : -1}" data-tab="${tab.id}">${escapeHtml(tab.label)}</button>`
     )
-    .join("\n        ");
-
-  const moduleGroupCards = project.moduleGroups
-    .map((group) => {
-      const rows = group.modules
-        .map(
-          (m) => `<tr>
-                <td><code>${escapeHtml(m.artifact)}</code></td>
-                <td><code>${escapeHtml(m.path)}/</code></td>
-                <td>${escapeHtml(m.role)}</td>
-              </tr>`
-        )
-        .join("\n              ");
-      return `<article class="glass-card module-group">
-          <div class="module-group-header">
-            <h3>${escapeHtml(group.name)}</h3>
-            <p>${escapeHtml(group.description)}</p>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Artifact</th>
-                  <th>Path</th>
-                  <th>Responsibility</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${rows}
-              </tbody>
-            </table>
-          </div>
-        </article>`;
-    })
-    .join("\n        ");
-
-  const ciCards = project.ci.jobs
-    .map(
-      (job) => `<article class="glass-card ci-card">
-          <div class="ci-card-top">
-            <span class="status-dot" aria-hidden="true"></span>
-            <span class="ci-env">${escapeHtml(job.environment)}</span>
-          </div>
-          <h3>${escapeHtml(job.name)}</h3>
-          <p>${escapeHtml(job.summary)}</p>
-        </article>`
-    )
-    .join("\n        ");
-
-  const qualityList = project.ci.qualityStandards
-    .map((q) => `<li>${escapeHtml(q)}</li>`)
     .join("\n            ");
-
-  const compatList = project.ci.compatMatrix
-    .map((c) => `<li><code>${escapeHtml(c)}</code></li>`)
-    .join("\n            ");
-
-  const commandRows = project.commands
+  const panels = tabs
     .map(
-      (c) => `<div class="command-row">
-            <span class="command-label">${escapeHtml(c.title)}</span>
-            <div class="code-with-copy">
-              <pre class="code-block"><code>${escapeHtml(c.command)}</code></pre>
-              <button class="copy-btn" type="button" data-copy="${escapeHtml(c.command)}">Copy</button>
-            </div>
+      (tab, index) =>
+        `<div class="tab-panel${index === 0 ? " is-active" : ""}" role="tabpanel" id="panel-${tab.id}" aria-labelledby="tab-${tab.id}" data-panel="${tab.id}"${index === 0 ? "" : " hidden"}>
+            ${codeBlock(tab.code, tab.language)}
           </div>`
     )
     .join("\n          ");
-
-  const bodyHtml = `
-    <section class="hero">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <div class="badge-row">
-            ${heroBadges}
+  return `<div class="code-tabs ${className}" data-tabs>
+          <div class="tab-bar" role="tablist" aria-label="${escapeHtml(label)}">
+            ${buttons}
           </div>
-          <h1>${escapeHtml(project.name)} <span>for Java</span></h1>
-          <p class="hero-lead">${escapeHtml(project.tagline)}</p>
-          <p class="hero-desc">${escapeHtml(project.description)}</p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="#quickstart">Get Started</a>
-            <a class="btn btn-glass" href="#playground">Try Wasm Playground</a>
-            <a class="btn btn-glass" href="extended-gherkin.html">Read Extended Gherkin</a>
-          </div>
-        </div>
-        <div class="hero-visual">
-          <div class="glass-card hero-showcase">
-            <div class="showcase-logo">
-              <img src="assets/logo-horizontal.svg" alt="${escapeHtml(project.name)} for Java" width="380" />
-            </div>
-            <pre class="code-block hero-snippet"><code>${escapeHtml(project.quickStart.featureExample)}</code></pre>
-          </div>
-        </div>
-      </div>
-    </section>
+          ${panels}
+        </div>`;
+}
 
-    <section id="features" class="section">
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">Capabilities</span>
-          <h2>Readable specifications backed by compile-time precision</h2>
-          <p>Keep every existing <code>.feature</code> file intact while unlocking typed schemas, static analysis, and zero-reflection execution.</p>
-        </div>
-        <div class="feature-grid">
-          ${featureCards}
-        </div>
-      </div>
-    </section>
-
-    <section id="playground" class="section">
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">Live WebAssembly GC</span>
-          <h2>Extended Gherkin Browser Playground</h2>
-          <p>Powered directly by <code>:pickleflow-gherkin-wasm</code> compiled to WebAssembly GC—validate tags, inspect diagnostics, format tables, and run tag queries locally in your browser.</p>
-        </div>
-        <div class="glass-card playground-card">
-          <div class="playground-toolbar">
-            <div class="toolbar-actions">
-              <button id="pgFormatBtn" class="btn btn-primary btn-sm" type="button">Format Gherkin</button>
-              <label class="toggle-check"><input type="checkbox" id="pgStrictTags" /> Strict tags</label>
-              <label class="toggle-check"><input type="checkbox" id="pgAllowFlags" checked /> Allow marker flags</label>
-            </div>
-            <div class="toolbar-query">
-              <label for="pgQueryInput">Query</label>
-              <input id="pgQueryInput" type="text" value="@smoke and @Retry(maxAttempts &gt;= 2)" spellcheck="false" />
-            </div>
-            <span id="pgStatus" class="pg-status">Loading pickleflow-gherkin.wasm…</span>
-          </div>
-
-          <div class="playground-grid">
-            <div class="pg-pane">
-              <div class="pg-pane-head">Feature Source</div>
-              <textarea id="pgSourceInput" spellcheck="false"># extended: true
+const PLAYGROUND_SOURCE = `# extended: true
 @Owner("payments-team")
 Feature: Checkout by card
 
   @smoke @Retry(maxAttempts = 3)
   @Severity(HIGH)
-  Scenario Outline: Pay with &lt;method&gt;
-    Given a cart for "guest" using &lt;method&gt;
+  Scenario Outline: Pay with <method>
+    Given a cart for "guest" using <method>
       | sku | qty |
       | A|1|
-    When submitting payload:
-      """json
-      {"env": "sandbox"}
-      """
+    When the order is submitted
     Then the order succeeds
 
     Examples:
       | method |
-      | card |</textarea>
-            </div>
+      | card |`;
+
+// ------------------------------------------------------------------------------------------------
+// Pages
+// ------------------------------------------------------------------------------------------------
+
+export function renderHomePage(project) {
+  const site = project.site;
+
+  const facts = site.facts.map((fact) => `<li>${escapeHtml(fact)}</li>`).join("");
+
+  const highlights = site.highlights
+    .map(
+      (h) => `<article class="card highlight">
+            <h3>${escapeHtml(h.title)}</h3>
+            <p>${inline(h.text)}</p>
+          </article>`
+    )
+    .join("\n          ");
+
+  const docs = project.docs
+    .filter((doc) => !doc.repoPath.includes("agent-instructions"))
+    .map((doc) => {
+      const external = doc.siteHref.startsWith("http");
+      return `<a class="card doc-card" href="${escapeHtml(doc.siteHref)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>
+            <h3>${escapeHtml(doc.title)}${external ? ' <span class="external" aria-label="(opens GitHub)">↗</span>' : ""}</h3>
+            <p>${escapeHtml(doc.description)}</p>
+          </a>`;
+    })
+    .join("\n          ");
+
+  const example = codeTabs({
+    label: "Example files",
+    className: "code-window",
+    tabs: site.example.map((file) => ({ id: `example-${file.id}`, label: file.file, code: file.code, language: file.language }))
+  });
+
+  const install = codeTabs({
+    label: "Build tool",
+    tabs: [
+      { id: "install-gradle", label: "Gradle", code: project.quickStart.gradleStandalone, language: "text" },
+      { id: "install-maven", label: "Maven", code: project.quickStart.mavenStandalone, language: "text" },
+      { id: "install-spring", label: "Spring Boot", code: project.quickStart.gradleSpringBoot, language: "text" }
+    ]
+  });
+
+  const bodyHtml = `
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <ul class="hero-facts" aria-label="At a glance">${facts}</ul>
+          <h1>${escapeHtml(site.headline)}</h1>
+          <p class="lead">${escapeHtml(site.lead)}</p>
+          <div class="actions">
+            <a class="btn btn-primary" href="#get-started">Get started</a>
+            <a class="btn btn-secondary" href="#playground">Try it in your browser</a>
+          </div>
+        </div>
+        <div class="hero-example">
+          ${example}
+        </div>
+      </div>
+    </section>
+
+    <section id="why" class="section">
+      <div class="container">
+        <h2 class="section-title">Why ${escapeHtml(project.name)}</h2>
+        <div class="highlight-grid">
+          ${highlights}
+        </div>
+      </div>
+    </section>
+
+    <section id="get-started" class="section section-alt">
+      <div class="container">
+        <h2 class="section-title">Get started</h2>
+        <p class="section-lead">Every artifact is versioned by <code>pickleflow-bom</code>. You need Java ${escapeHtml(project.javaVersion)} or newer.</p>
+        <ol class="steps">
+          <li>
+            <h3>Add the dependencies</h3>
+            ${install}
+          </li>
+          <li>
+            <h3>Write features and glue</h3>
+            <p>Put your <code>.feature</code> files under <code>src/test/resources</code> and annotate step methods with <code>@Given</code>, <code>@When</code> and <code>@Then</code>, as in the example above. The build checks them against each other.</p>
+            <p class="note">Coming from Cucumber-JVM? Your <code>cucumber-java</code> glue can run as it is: <a href="cucumber-migration.html">read the migration guide</a>.</p>
+          </li>
+          <li>
+            <h3>Run them</h3>
+            ${codeBlock(site.run, "text")}
+            <p>Each scenario is a JUnit test, so your IDE and CI show it like any other test.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="playground" class="section">
+      <div class="container">
+        <h2 class="section-title">Try it in your browser</h2>
+        <p class="section-lead">This is ${escapeHtml(project.name)}'s own parser, compiled to WebAssembly. Edit the feature: try <code>@Severity(URGENT)</code> to see a problem, or press Format to tidy the table.</p>
+        <div class="card playground">
+          <div class="pg-toolbar">
+            <button id="pgFormatBtn" class="btn btn-secondary btn-sm" type="button">Format</button>
+            <label class="switch"><input type="checkbox" id="pgStrictTags" /> <span>Strict tags</span></label>
+            <label class="pg-query"><span>Query</span><input id="pgQueryInput" type="text" value="@smoke and @Retry(maxAttempts &gt;= 2)" spellcheck="false" autocomplete="off" /></label>
+            <span id="pgStatus" class="pg-status" role="status">Loading…</span>
+          </div>
+          <div class="pg-grid">
             <div class="pg-pane">
-              <div class="pg-pane-head">Highlighted Tokens</div>
-              <pre id="pgHighlightOutput" class="highlight-view"></pre>
+              <label class="pg-pane-head" for="pgSourceInput">checkout.feature</label>
+              <textarea id="pgSourceInput" spellcheck="false" autocomplete="off">${escapeHtml(PLAYGROUND_SOURCE)}</textarea>
             </div>
-            <div class="pg-pane">
-              <div class="pg-pane-head">Diagnostics &amp; Tag Validation</div>
-              <div id="pgDiagList" class="diag-list"></div>
-            </div>
-            <div class="pg-pane">
-              <div class="pg-pane-head">Query Matches &amp; Outline</div>
-              <pre id="pgModelOutput" class="model-view"></pre>
+            <div class="pg-pane pg-output" data-tabs>
+              <div class="tab-bar pg-tabs" role="tablist" aria-label="Analysis">
+                <button class="tab-btn is-active" type="button" role="tab" id="tab-pg-highlight" aria-controls="panel-pg-highlight" aria-selected="true" tabindex="0" data-tab="pg-highlight">Highlighted</button>
+                <button class="tab-btn" type="button" role="tab" id="tab-pg-problems" aria-controls="panel-pg-problems" aria-selected="false" tabindex="-1" data-tab="pg-problems">Problems <span id="pgProblemCount" class="count">0</span></button>
+                <button class="tab-btn" type="button" role="tab" id="tab-pg-query" aria-controls="panel-pg-query" aria-selected="false" tabindex="-1" data-tab="pg-query">Query <span id="pgQueryCount" class="count">0</span></button>
+              </div>
+              <div class="tab-panel is-active" role="tabpanel" id="panel-pg-highlight" aria-labelledby="tab-pg-highlight" data-panel="pg-highlight">
+                <pre id="pgHighlightOutput" class="code-block pg-view"></pre>
+              </div>
+              <div class="tab-panel" role="tabpanel" id="panel-pg-problems" aria-labelledby="tab-pg-problems" data-panel="pg-problems" hidden>
+                <ul id="pgDiagList" class="pg-list"></ul>
+              </div>
+              <div class="tab-panel" role="tabpanel" id="panel-pg-query" aria-labelledby="tab-pg-query" data-panel="pg-query" hidden>
+                <ul id="pgQueryList" class="pg-list"></ul>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="quickstart" class="section">
+    <section id="docs" class="section section-alt">
       <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">Quick Start</span>
-          <h2>Start standalone or drop into Spring Boot</h2>
-          <p>Align every artifact with <code>${escapeHtml(project.group)}:pickleflow-bom:${escapeHtml(project.version)}</code> on Java ${escapeHtml(project.javaVersion)}+.</p>
+        <h2 class="section-title">Documentation</h2>
+        <div class="doc-grid">
+          ${docs}
         </div>
-
-        <div class="glass-card tabs-card" data-tabs>
-          <div class="tab-bar" role="tablist" aria-label="Quick Start setup">
-            <button class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-tab="gradle-standalone">Gradle (Standalone)</button>
-            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="maven-standalone">Maven (Standalone)</button>
-            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="gradle-spring">Gradle (Spring Boot)</button>
-            <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="java-glue">Java Glue &amp; @Meta</button>
-          </div>
-
-          <div class="tab-panel is-active" data-panel="gradle-standalone">
-            <div class="code-with-copy">
-              <pre class="code-block"><code>${escapeHtml(project.quickStart.gradleStandalone)}</code></pre>
-              <button class="copy-btn" type="button" data-copy="${escapeHtml(project.quickStart.gradleStandalone)}">Copy</button>
-            </div>
-          </div>
-          <div class="tab-panel" data-panel="maven-standalone">
-            <div class="code-with-copy">
-              <pre class="code-block"><code>${escapeHtml(project.quickStart.mavenStandalone)}</code></pre>
-              <button class="copy-btn" type="button" data-copy="${escapeHtml(project.quickStart.mavenStandalone)}">Copy</button>
-            </div>
-          </div>
-          <div class="tab-panel" data-panel="gradle-spring">
-            <div class="code-with-copy">
-              <pre class="code-block"><code>${escapeHtml(project.quickStart.gradleSpringBoot)}</code></pre>
-              <button class="copy-btn" type="button" data-copy="${escapeHtml(project.quickStart.gradleSpringBoot)}">Copy</button>
-            </div>
-          </div>
-          <div class="tab-panel" data-panel="java-glue">
-            <div class="code-with-copy">
-              <pre class="code-block"><code>${escapeHtml(project.quickStart.javaExample)}</code></pre>
-              <button class="copy-btn" type="button" data-copy="${escapeHtml(project.quickStart.javaExample)}">Copy</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="modules" class="section">
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">Modular Architecture</span>
-          <h2>Clean SPIs with focused adapters</h2>
-          <p>API modules depend only on JSpecify, with JPMS descriptors and compile-time boundary enforcement.</p>
-        </div>
-        <div class="module-groups">
-          ${moduleGroupCards}
-        </div>
-      </div>
-    </section>
-
-    <section id="ci" class="section">
-      <div class="container">
-        <div class="section-head">
-          <span class="eyebrow">Continuous Integration</span>
-          <h2>Automated verification across JVM, IDE, and WasmGC</h2>
-          <p>Defined in <code>${escapeHtml(project.ci.workflowFile)}</code> for ${escapeHtml(project.ci.triggers.join(", "))}.</p>
-        </div>
-
-        <div class="ci-grid">
-          ${ciCards}
-        </div>
-
-        <div class="ci-details-grid">
-          <article class="glass-card">
-            <h3>Quality &amp; Architecture Gates</h3>
-            <ul class="clean-list">
-              ${qualityList}
-            </ul>
-          </article>
-          <article class="glass-card">
-            <h3>Cucumber Compatibility Matrix</h3>
-            <p class="muted-note">Artifacts are published to Maven Local and verified against upstream <code>cucumber/cucumber-jvm</code> <code>v7.20.1</code> suites:</p>
-            <ul class="clean-list">
-              ${compatList}
-            </ul>
-          </article>
-        </div>
-
-        <article class="glass-card commands-card">
-          <h3>Local Build &amp; Verification Commands</h3>
-          <div class="command-list">
-            ${commandRows}
-          </div>
-        </article>
       </div>
     </section>
   `;
 
   return renderLayout({
-    title: `${project.name} — Extended Gherkin & Modular BDD for Java`,
-    description: project.tagline,
+    title: `${project.name}: Gherkin for Java, checked as you compile`,
+    description: site.lead,
     activePage: "home",
     project,
     bodyHtml
   });
+}
+
+/** Drops a contents list written at the top of a document: the page's sidebar lists the sections. */
+function withoutLeadingContents(html) {
+  const firstHeading = html.search(/<h2[\s>]/);
+  if (firstHeading < 0) return html;
+  const head = html.slice(0, firstHeading).replace(/<ul>(?:\s*<li><a href="#[^"]+">[\s\S]*?<\/a><\/li>)+\s*<\/ul>/, "");
+  return head + html.slice(firstHeading);
 }
 
 export function renderDocsPage(project, { title, html, toc, eyebrow = "Documentation", activePage = "docs" }) {
@@ -371,27 +399,21 @@ export function renderDocsPage(project, { title, html, toc, eyebrow = "Documenta
     .join("\n            ");
 
   const bodyHtml = `
-    <section class="docs-section">
-      <div class="container docs-layout">
-        <aside class="docs-sidebar glass-card" aria-label="Table of Contents">
-          <div class="docs-sidebar-head">
-            <span class="eyebrow">${escapeHtml(eyebrow)}</span>
-            <h2>${escapeHtml(title)}</h2>
-          </div>
-          <nav class="docs-toc">
-            ${tocItems}
-          </nav>
-          <a class="btn btn-glass btn-sm docs-back" href="index.html">Back to Overview</a>
-        </aside>
-        <article class="docs-article glass-card markdown-body">
-          ${html}
-        </article>
-      </div>
-    </section>
+    <div class="container docs-layout">
+      <aside class="docs-sidebar" aria-label="On this page">
+        <p class="docs-eyebrow">${escapeHtml(eyebrow)}</p>
+        <nav class="docs-toc" data-toc>
+          ${tocItems}
+        </nav>
+      </aside>
+      <article class="docs-article markdown-body">
+        ${highlightBlocks(withoutLeadingContents(html))}
+      </article>
+    </div>
   `;
 
   return renderLayout({
-    title: `${title} — ${project.name}`,
+    title: `${title}: ${project.name}`,
     description: `${title} documentation for ${project.name}.`,
     activePage,
     project,

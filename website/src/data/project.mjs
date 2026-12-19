@@ -319,6 +319,74 @@ public class CheckoutSteps {
         command: "./gradlew installLocalPlugins"
       }
     ],
+    // What the website shows; the README keeps the fuller reference above.
+    site: {
+      headline: "Gherkin for Java, checked as you compile.",
+      lead:
+        "PickleFlow runs your .feature files on the JUnit Platform. An annotation processor reads them against your step definitions while javac runs, so a mistyped tag or an ambiguous step fails the build instead of the test run.",
+      facts: ["Java 21+", "JUnit Platform", "Apache-2.0"],
+      highlights: [
+        {
+          title: "Your features, unchanged",
+          text: "Standard Gherkin runs as written. Add `# extended: true` to a file when you want typed tags and more."
+        },
+        {
+          title: "Tags with a schema",
+          text: "Declare a tag as a Java annotation with `@Meta`. Its attributes are typed, completed in the editor, and validated by the build."
+        },
+        {
+          title: "Checked at compile time",
+          text: "Step definitions, hooks and tags are indexed by javac. Wrong tags and ambiguous steps are compile errors; unmatched steps are warnings."
+        },
+        {
+          title: "Made for the IDE",
+          text: "IntelliJ IDEA plugins add completion, go-to-definition between steps and glue, inspections and quick fixes."
+        }
+      ],
+      example: [
+        {
+          id: "feature",
+          file: "checkout.feature",
+          language: "gherkin",
+          code: `# extended: true
+Feature: Checkout
+
+  @Retry(maxAttempts = 3)
+  Scenario: Pay by card
+    Given a cart with 2 books
+    When the customer pays by card
+    Then the order is confirmed`
+        },
+        {
+          id: "steps",
+          file: "CheckoutSteps.java",
+          language: "java",
+          code: `public class CheckoutSteps {
+
+    @Given("a cart with {int} books")
+    public void cartWithBooks(int books) { /* ... */ }
+
+    @When("the customer pays by card")
+    public void payByCard() { /* ... */ }
+
+    @Then("the order is confirmed")
+    public void orderConfirmed() { /* ... */ }
+}`
+        },
+        {
+          id: "tag",
+          file: "Retry.java",
+          language: "java",
+          code: `@Meta(targets = MetaTarget.SCENARIO)
+@PolicyBy(RetryPolicy.class)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Retry {
+    int maxAttempts() default 3;
+}`
+        }
+      ],
+      run: "./gradlew test"
+    },
     docs: [
       {
         title: "Extended Gherkin Specification",
