@@ -334,7 +334,7 @@ export function renderHomePage(project) {
         <p class="section-lead">This is ${escapeHtml(project.name)}'s own parser, compiled to WebAssembly, behind a real editor. Type <code>@</code> for tag completion, hover a tag for its documentation, or change <code>HIGH</code> to <code>URGENT</code> and use the quick fix.</p>
         <div class="card playground">
           <div class="pg-toolbar">
-            <button id="pgFormatBtn" class="btn btn-secondary btn-sm" type="button" title="Format (Shift+Alt+F)">Format</button>
+            <button id="pgFormatBtn" class="btn btn-secondary btn-sm" type="button" title="Format (Shift+Alt+F)" data-mac-title="Format (Shift+Option+F)">Format</button>
             <label class="switch"><input type="checkbox" id="pgStrictTags" /> <span>Strict tags</span></label>
             <label class="pg-query"><span>Query</span><input id="pgQueryInput" type="text" value="@smoke and @Retry(maxAttempts &gt;= 2)" spellcheck="false" autocomplete="off" /></label>
             <span id="pgStatus" class="pg-status" role="status">Loading…</span>
@@ -346,7 +346,7 @@ export function renderHomePage(project) {
                 <span id="pgPosition" class="pg-position" aria-live="off"></span>
               </div>
               <textarea id="pgSourceInput" class="pg-fallback" spellcheck="false" autocomplete="off">${escapeHtml(PLAYGROUND_SOURCE)}</textarea>
-              <p class="pg-keys"><kbd>Ctrl</kbd>+<kbd>Space</kbd> complete · <kbd>Tab</kbd> next table cell · <kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> format · <kbd>Ctrl</kbd>+<kbd>.</kbd> quick fix · <kbd>F8</kbd> next problem</p>
+              <p class="pg-keys"><span><kbd>Ctrl</kbd>+<kbd>Space</kbd> complete</span> · <span><kbd>Tab</kbd> next table cell</span> · <span><kbd>Shift</kbd>+<kbd data-mac="Option">Alt</kbd>+<kbd>F</kbd> format</span> · <span><kbd data-mac="Cmd">Ctrl</kbd>+<kbd>.</kbd> quick fix</span> · <span><kbd>F8</kbd> next problem</span></p>
             </div>
             <div class="pg-pane pg-side" data-tabs>
               <div class="tab-bar pg-tabs" role="tablist" aria-label="Analysis">

@@ -1,3 +1,14 @@
+// Keyboard hints name the keys of the visitor's platform
+const platform = navigator.userAgentData?.platform || navigator.platform || "";
+if (/mac|iphone|ipad/i.test(platform)) {
+  for (const key of document.querySelectorAll("kbd[data-mac]")) {
+    key.textContent = key.dataset.mac;
+  }
+  for (const element of document.querySelectorAll("[data-mac-title]")) {
+    element.title = element.dataset.macTitle;
+  }
+}
+
 // Mobile navigation
 const navToggle = document.querySelector(".nav-toggle");
 const primaryNav = document.getElementById("primary-nav");

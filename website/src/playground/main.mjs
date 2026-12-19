@@ -161,7 +161,7 @@ export async function mount(root) {
   });
 
   const useSession = (runtime) => {
-    language.use(runtime.create(VOCABULARY, { strictTags: ui.strict.checked, allowFlags: true }));
+    language.use(runtime.create(VOCABULARY, { strictTags: ui.strict.checked, allowFlags: false }));
     refresh(feature);
     refresh(query);
     showMatches();
