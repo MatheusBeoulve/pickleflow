@@ -543,7 +543,10 @@ export function queryEditor({ parent, doc, language, onChange }) {
         message: issue.message
       }));
     },
-    { delay: 120 }
+    {
+      delay: 120,
+      needsRefresh: (update) => update.transactions.some((tr) => tr.effects.some((e) => e.is(reanalyze)))
+    }
   );
   const queryColours = ViewPlugin.fromClass(
     class {

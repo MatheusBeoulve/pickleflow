@@ -650,6 +650,10 @@ export interface GherkinSession {
     methodParameterCount?: number
   ): StepExpressionAnalysisResult;
   completeStepExpression(pattern: string, offset: number): TextCompletion[];
+  /**
+   * Highlights and checks a tag query. A tag no `@Meta` declares is reported as strict tags report it in a file: not
+   * without `strictTags`, and with `allowFlags` only when the query filters on its attributes.
+   */
   analyzeQuery(query: string): QueryAnalysisResult;
   completeQuery(query: string, offset: number): TextCompletion[];
   matchingScenarios(text: string, query: string): RunTarget[];

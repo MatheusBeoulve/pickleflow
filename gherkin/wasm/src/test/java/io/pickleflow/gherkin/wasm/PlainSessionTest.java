@@ -210,10 +210,23 @@ class PlainSessionTest {
 
         assertThat(maps(session.analyzeQuery("@smoke and").get("issues"))).isNotEmpty();
         assertThat(maps(session.analyzeQuery("@Retry and not @Legacy").get("issues"))).isEmpty();
-        assertThat(maps(session.analyzeQuery("@smoke").get("issues"))).extracting(i -> i.get("code"))
+        assertThat(maps(session.analyzeQuery("@smoke").get("issues"))).isEmpty();
+        assertThat(maps(session(true, null).analyzeQuery("@smoke").get("issues"))).extracting(i -> i.get("code"))
                 .containsExactly("QUERY_UNKNOWN_TAG");
+        assertThat(maps(session.analyzeQuery("@Retry(tries = 2)").get("issues"))).extracting(i -> i.get("code"))
+                .containsExactly("QUERY_UNKNOWN_ATTRIBUTE");
         assertThat(maps(session.completeQuery("@Ret", 4))).extracting(c -> c.get("label"))
                 .anyMatch(label -> label.toString().contains("Retry"));
+    }
+
+    @Test
+    void reportsQueriedUnknownTagsAsStrictTagsReportTheirUse() {
+        GherkinVocabulary vocabulary = GherkinVocabulary.builder().tagTypes(List.of(RETRY)).build();
+        PlainSession flagsAllowed = new PlainSession(new Vocabularies.Reading(vocabulary, List.of()), true, true, null);
+        assertThat(maps(flagsAllowed.analyzeQuery("@smoke and @Retry").get("issues"))).isEmpty();
+        assertThat(maps(flagsAllowed.analyzeQuery("@Owner (team = core)").get("issues")))
+                .extracting(i -> i.get("code"))
+                .containsExactly("QUERY_UNKNOWN_TAG");
     }
 
     @Test

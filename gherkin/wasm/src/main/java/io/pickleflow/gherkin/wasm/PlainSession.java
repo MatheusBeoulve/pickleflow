@@ -37,6 +37,8 @@ final class PlainSession {
     private final List<VocabularyProblem> vocabularyProblems;
     private final GherkinLanguage language;
     private final Gherkin gherkin;
+    private final boolean strictTags;
+    private final boolean allowFlags;
 
     /**
      * @param reading            the vocabulary read, and any problems found reading it
@@ -48,6 +50,8 @@ final class PlainSession {
                  @Nullable String strictTagsSeverity) {
         this.vocabulary = reading.vocabulary();
         this.vocabularyProblems = reading.problems();
+        this.strictTags = strictTags;
+        this.allowFlags = allowFlags;
         GherkinLanguage.Builder builder = GherkinLanguage.builder().vocabulary(vocabulary);
         if (strictTags) {
             builder.strictTags(allowFlags, "WARNING".equalsIgnoreCase(strictTagsSeverity)
@@ -280,7 +284,27 @@ final class PlainSession {
     Map<String, @Nullable Object> analyzeQuery(String query) {
         Objects.requireNonNull(query, "query");
         return SyntaxMapper.queryAnalysis(QueryAnalysis.highlights(query),
-                QueryAnalysis.validate(query, language.tagTypes()));
+                QueryAnalysis.validate(query, language.tagTypes()).stream()
+                        .filter(issue -> !"QUERY_UNKNOWN_TAG".equals(issue.code()) || reportsUnknown(query, issue))
+                        .toList());
+    }
+
+    /**
+     * Whether a query naming a tag no {@code @Meta} declares is reported, as a feature file using it would be: only
+     * under strict tags and, when flags are allowed, only when the query filters on the tag's attributes.
+     */
+    private boolean reportsUnknown(String query, QueryAnalysis.Issue issue) {
+        if (!strictTags) {
+            return false;
+        }
+        if (!allowFlags) {
+            return true;
+        }
+        int next = issue.end();
+        while (next < query.length() && Character.isWhitespace(query.charAt(next))) {
+            next++;
+        }
+        return next < query.length() && query.charAt(next) == '(';
     }
 
     List<@Nullable Object> completeQuery(String query, int offset) {
