@@ -90,5 +90,13 @@
                 implementation="io.pickleflow.editor.intellij.java.JavaStepPatternDocTargetProvider"/>
         <platform.backend.documentation.linkHandler
                 implementation="io.pickleflow.editor.intellij.java.JavaStepPatternDocLinks"/>
+
+        <configurationType
+                implementation="io.pickleflow.editor.intellij.java.execution.PickleFlowRunConfigurationType"/>
+        <runConfigurationProducer
+                implementation="io.pickleflow.editor.intellij.java.execution.PickleFlowRunConfigurationProducer"/>
+        <runLineMarkerContributor
+                language="ExtendedGherkin"
+                implementationClass="io.pickleflow.editor.intellij.java.execution.PickleFlowRunLineMarkerContributor"/>
     </extensions>
 </idea-plugin>

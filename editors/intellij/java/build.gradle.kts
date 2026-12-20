@@ -10,6 +10,7 @@ import org.gradle.api.tasks.TaskProvider
 import org.gradle.process.CommandLineArgumentProvider
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+import org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask
 
 plugins {
     id("pickleflow.java-conventions")
@@ -27,6 +28,13 @@ pickleflow {
 }
 
 val apiJars: Configuration = configurations.create("apiJars") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+}
+
+// Shipped as a runtime helper jar in lib/rt/ and appended to launched test JVMs so user projects need no extra dep.
+val teamcityReporterJar: Configuration = configurations.create("teamcityReporterJar") {
     isCanBeConsumed = false
     isCanBeResolved = true
     isTransitive = false
@@ -85,6 +93,8 @@ dependencies {
     apiJars(project(":pickleflow-injection-api"))
     apiJars(project(":pickleflow-gherkin-dialect-es"))
     apiJars(project(":pickleflow-gherkin-dialect-pt"))
+
+    teamcityReporterJar(project(":pickleflow-reporting-teamcity"))
 }
 
 configurations.named("runtimeClasspath") {
@@ -105,6 +115,12 @@ val verifyNoJarSharedWithGherkinPlugin: TaskProvider<Task> = tasks.register("ver
             "The Java plugin ships jars the Gherkin plugin it depends on ships too, which the IDE would load " +
                 "twice: $shared"
         }
+    }
+}
+
+tasks.withType<PrepareSandboxTask>().configureEach {
+    from(teamcityReporterJar) {
+        into(pluginName.map { "$it/lib/rt" })
     }
 }
 

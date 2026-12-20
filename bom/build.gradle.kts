@@ -49,14 +49,19 @@ dependencies {
         api(project(":pickleflow-reporting-console"))
         api(project(":pickleflow-reporting-junit-xml"))
         api(project(":pickleflow-reporting-results"))
+        api(project(":pickleflow-reporting-teamcity"))
+        api(project(":pickleflow-reporting-events"))
 
         // Runners
         api(project(":pickleflow-runner-core"))
         api(project(":pickleflow-runner-junit5"))
+        api(project(":pickleflow-runner-testng"))
 
         // Starters
         api(project(":pickleflow-starter-standalone"))
+        api(project(":pickleflow-starter-standalone-testng"))
         api(project(":pickleflow-starter-spring-boot"))
+        api(project(":pickleflow-starter-spring-boot-testng"))
 
         // CLI
         api(project(":pickleflow-cli"))

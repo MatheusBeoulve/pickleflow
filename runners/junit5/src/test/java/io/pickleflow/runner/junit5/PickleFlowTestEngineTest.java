@@ -43,6 +43,7 @@ import org.junit.platform.engine.TestTag;
 import org.junit.platform.engine.UniqueId;
 import org.junit.platform.engine.discovery.ClassNameFilter;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
+import org.junit.platform.engine.discovery.FilePosition;
 import org.junit.platform.engine.discovery.PackageNameFilter;
 import org.junit.platform.engine.reporting.ReportEntry;
 import org.junit.platform.engine.support.descriptor.ClassSource;
@@ -391,6 +392,31 @@ class PickleFlowTestEngineTest {
                     engineId);
             assertThat(cpResRoot.getDescendants())
                     .anyMatch(d -> "Slow billing".equals(d.getDisplayName()));
+
+            TestDescriptor fileLineRoot = engine.discover(
+                    discoveryRequest(DiscoverySelectors.selectFile(featureFile.toFile(), FilePosition.from(7, 1))),
+                    engineId);
+            assertThat(fileLineRoot.getDescendants())
+                    .filteredOn(TestDescriptor::isTest)
+                    .hasSize(1);
+            TestDescriptor noLineMatchRoot = engine.discover(
+                    discoveryRequest(DiscoverySelectors.selectFile(featureFile.toFile(), FilePosition.from(99, 1))),
+                    engineId);
+            assertThat(noLineMatchRoot.getDescendants()).isEmpty();
+
+            TestDescriptor cpResLineRoot = engine.discover(
+                    discoveryRequest(DiscoverySelectors.selectClasspathResource(
+                            "features/billing.feature", FilePosition.from(4, 1))),
+                    engineId);
+            assertThat(cpResLineRoot.getDescendants())
+                    .filteredOn(TestDescriptor::isTest)
+                    .hasSize(1)
+                    .allMatch(d -> "Slow billing".equals(d.getDisplayName()));
+            TestDescriptor cpResNoLineMatchRoot = engine.discover(
+                    discoveryRequest(DiscoverySelectors.selectClasspathResource(
+                            "features/billing.feature", FilePosition.from(99, 1))),
+                    engineId);
+            assertThat(cpResNoLineMatchRoot.getDescendants()).isEmpty();
 
             TestDescriptor uidRoot = engine.discover(
                     discoveryRequest(DiscoverySelectors.selectUniqueId(rowDescriptor.getUniqueId())),

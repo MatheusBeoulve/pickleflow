@@ -8,7 +8,7 @@ import org.jetbrains.annotations.PropertyKey;
 /**
  * The texts the PickleFlow for Java plugin shows people, from {@code messages/PickleFlowJavaBundle.properties}.
  */
-final class PickleFlowJavaBundle {
+public final class PickleFlowJavaBundle {
 
     static final String PATH = "messages.PickleFlowJavaBundle";
 
@@ -21,8 +21,8 @@ final class PickleFlowJavaBundle {
      * @param params the values its placeholders ({@code {0}}, {@code {1}}, ...) take
      * @return the text
      */
-    static @Nls @NotNull String message(@NotNull @PropertyKey(resourceBundle = PATH) String key,
-                                        Object... params) {
+    public static @Nls @NotNull String message(@NotNull @PropertyKey(resourceBundle = PATH) String key,
+                                               Object... params) {
         return BUNDLE.getMessage(key, params);
     }
 }

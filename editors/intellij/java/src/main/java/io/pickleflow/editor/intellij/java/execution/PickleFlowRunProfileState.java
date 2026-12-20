@@ -1,0 +1,121 @@
+package io.pickleflow.editor.intellij.java.execution;
+
+import com.intellij.execution.DefaultExecutionResult;
+import com.intellij.execution.ExecutionException;
+import com.intellij.execution.ExecutionResult;
+import com.intellij.execution.Executor;
+import com.intellij.execution.configurations.JavaCommandLineState;
+import com.intellij.execution.configurations.JavaParameters;
+import com.intellij.execution.process.OSProcessHandler;
+import com.intellij.execution.runners.ExecutionEnvironment;
+import com.intellij.execution.runners.ProgramRunner;
+import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil;
+import com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties;
+import com.intellij.execution.testframework.ui.BaseTestsOutputConsoleView;
+import com.intellij.execution.util.JavaParametersUtil;
+import com.intellij.openapi.module.Module;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.nio.file.Path;
+import java.util.List;
+
+/**
+ * Launches {@code io.pickleflow.runner.core.PickleFlowMain} with the module's test classpath, appends the plugin's
+ * packaged {@code pickleflow-reporting-teamcity.jar}, and attaches an SMTestRunner console.
+ */
+public final class PickleFlowRunProfileState extends JavaCommandLineState {
+
+    private final PickleFlowRunConfiguration configuration;
+    private final @Nullable List<String> explicitTargets;
+
+    /** Creates a run state executing {@code configuration}. */
+    public PickleFlowRunProfileState(@NotNull ExecutionEnvironment environment,
+                                     @NotNull PickleFlowRunConfiguration configuration) {
+        this(environment, configuration, null);
+    }
+
+    /** Creates a run state executing only {@code explicitTargets} (for rerunning failed scenarios). */
+    public PickleFlowRunProfileState(@NotNull ExecutionEnvironment environment,
+                                     @NotNull PickleFlowRunConfiguration configuration,
+                                     @Nullable List<String> explicitTargets) {
+        super(environment);
+        this.configuration = configuration;
+        this.explicitTargets = explicitTargets != null ? List.copyOf(explicitTargets) : null;
+    }
+
+    @Override
+    protected JavaParameters createJavaParameters() throws ExecutionException {
+        JavaParameters params = new JavaParameters();
+        params.setUseClasspathJar(true);
+
+        Module module = configuration.getConfigurationModule().getModule();
+        if (module == null) {
+            throw new ExecutionException("No module configured for PickleFlow run configuration");
+        }
+        String jrePath = configuration.isAlternativeJrePathEnabled()
+                ? configuration.getAlternativeJrePath()
+                : null;
+        JavaParametersUtil.configureModule(module, params, JavaParameters.JDK_AND_CLASSES_AND_TESTS, jrePath);
+        JavaParametersUtil.configureConfiguration(params, configuration);
+
+        Path teamCityJar = PickleFlowRunSupport.findTeamCityReporterJar();
+        if (teamCityJar != null) {
+            params.getClassPath().add(teamCityJar.toFile());
+        }
+
+        params.setMainClass(PickleFlowRunSupport.MAIN_CLASS);
+        params.getVMParametersList().add("-Dpickleflow.reporting.teamcity.enabled=true");
+        params.getVMParametersList().add("-Dpickleflow.reporting.console.enabled=false");
+
+        if (explicitTargets != null && !explicitTargets.isEmpty()) {
+            for (String target : explicitTargets) {
+                params.getProgramParametersList().add("--select");
+                params.getProgramParametersList().add(target);
+            }
+        } else {
+            appendConfiguredTargets(params);
+        }
+
+        if (!configuration.getQuery().isBlank()) {
+            params.getProgramParametersList().add("--query");
+            params.getProgramParametersList().add(configuration.getQuery());
+        }
+        if (configuration.getParallelism() > 0) {
+            params.getProgramParametersList().add("--parallelism");
+            params.getProgramParametersList().add(Integer.toString(configuration.getParallelism()));
+        }
+        return params;
+    }
+
+    @Override
+    public @NotNull ExecutionResult execute(@NotNull Executor executor,
+                                            @NotNull ProgramRunner<?> runner) throws ExecutionException {
+        OSProcessHandler processHandler = startProcess();
+        SMTRunnerConsoleProperties properties = new PickleFlowConsoleProperties(configuration, executor);
+        BaseTestsOutputConsoleView console =
+                SMTestRunnerConnectionUtil.createAndAttachConsole("PickleFlow", processHandler, properties);
+        return new DefaultExecutionResult(console, processHandler, createActions(console, processHandler, executor));
+    }
+
+    private void appendConfiguredTargets(JavaParameters params) {
+        switch (configuration.getTargetKind()) {
+            case DIRECTORY, FEATURE_FILE -> {
+                if (!configuration.getTargetPath().isBlank()) {
+                    params.getProgramParametersList().add("--select");
+                    params.getProgramParametersList().add(configuration.getTargetPath());
+                }
+            }
+            case LINE -> {
+                if (!configuration.getTargetPath().isBlank() && configuration.getLineNumber() > 0) {
+                    params.getProgramParametersList().add("--select");
+                    params.getProgramParametersList().add(
+                            configuration.getTargetPath() + ":" + configuration.getLineNumber());
+                }
+            }
+            case ALL, QUERY -> {
+                // Discover all (optionally filtered by --query).
+            }
+        }
+    }
+}

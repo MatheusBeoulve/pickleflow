@@ -608,17 +608,16 @@ public final class PickleFlowTestEngine implements TestEngine {
         Path nodePath = Path.of(uri).normalize().toAbsolutePath();
         for (FileSelector selector : selectors) {
             Path selectorPath = selector.getPath().normalize().toAbsolutePath();
-            if (nodePath.equals(selectorPath)) {
-                return true;
-            }
-            if (Files.exists(nodePath) && Files.exists(selectorPath)) {
+            boolean fileMatches = nodePath.equals(selectorPath);
+            if (!fileMatches && Files.exists(nodePath) && Files.exists(selectorPath)) {
                 try {
-                    if (Files.isSameFile(nodePath, selectorPath)) {
-                        return true;
-                    }
+                    fileMatches = Files.isSameFile(nodePath, selectorPath);
                 } catch (IOException ignored) {
                     // Treat inaccessible paths as non-matching.
                 }
+            }
+            if (fileMatches && matchesPosition(node, selector.getPosition().orElse(null))) {
+                return true;
             }
         }
         return false;
@@ -642,14 +641,21 @@ public final class PickleFlowTestEngine implements TestEngine {
         URI uri = node.descriptor().uri();
         for (ClasspathResourceSelector selector : selectors) {
             String resource = selector.getClasspathResourceName();
-            if (nodeId.equals(resource) || nodeId.startsWith(resource + ":")) {
-                return true;
-            }
-            if (uri != null && uri.toString().endsWith("/" + resource)) {
+            boolean resourceMatches = nodeId.equals(resource) || nodeId.startsWith(resource + ":")
+                    || (uri != null && uri.toString().endsWith("/" + resource));
+            if (resourceMatches && matchesPosition(node, selector.getPosition().orElse(null))) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean matchesPosition(Node node,
+                                           org.junit.platform.engine.discovery.@Nullable FilePosition position) {
+        if (position == null) {
+            return true;
+        }
+        return node.descriptor().location().line() == position.getLine();
     }
 
     private static boolean matchesPackage(Node node, List<PackageSelector> selectors) {

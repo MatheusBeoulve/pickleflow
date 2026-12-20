@@ -13,6 +13,7 @@ checkstyle = "10.26.1"
 jacoco = "0.8.14"
 junit = "5.10.2"
 junit4 = "4.13.2"
+testng = "7.10.2"
 assertj = "3.25.3"
 guice = "7.0.0"
 jakartaInjectApi = "2.0.1"
@@ -47,6 +48,7 @@ junit-platform-engine = { module = "org.junit.platform:junit-platform-engine" }
 junit-platform-testkit = { module = "org.junit.platform:junit-platform-testkit" }
 junit-vintage-engine = { module = "org.junit.vintage:junit-vintage-engine" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
+testng = { module = "org.testng:testng", version.ref = "testng" }
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 guice = { module = "com.google.inject:guice", version.ref = "guice" }
 jakarta-inject-api = { module = "jakarta.inject:jakarta.inject-api", version.ref = "jakartaInjectApi" }

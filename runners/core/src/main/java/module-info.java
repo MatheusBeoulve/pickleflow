@@ -12,6 +12,7 @@ module io.pickleflow.runner.core {
     requires transitive io.pickleflow.config.api;
     requires transitive io.pickleflow.injection.api;
     requires io.pickleflow.gherkin;
+    requires io.pickleflow.interchange;
     requires io.pickleflow.reporting.api;
     requires static io.avaje.spi;
 

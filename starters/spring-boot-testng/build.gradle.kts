@@ -1,0 +1,30 @@
+plugins {
+    id("pickleflow.library-conventions")
+}
+
+description = "Spring Boot TestNG starter wiring Spring Environment, Spring ApplicationContext scopes, TestNG runner, and reporters."
+
+pickleflow {
+    javacLint.set("all,-processing,-requires-automatic,-requires-transitive-automatic,-exports")
+}
+
+dependencies {
+    api(project(":pickleflow-glue-annotation-api"))
+    api(project(":pickleflow-processor-api"))
+    api(project(":pickleflow-runtime"))
+    api(project(":pickleflow-runner-testng"))
+    api(project(":pickleflow-injection-spring"))
+    api(project(":pickleflow-config-spring"))
+    api(project(":pickleflow-reporting-console"))
+    api(project(":pickleflow-reporting-junit-xml"))
+    api(project(":pickleflow-reporting-results"))
+    api(libs.spring.boot)
+    api(libs.spring.boot.autoconfigure)
+
+    compileOnly(libs.avaje.spi.service)
+    annotationProcessor(libs.avaje.spi.service)
+}
+
+tasks.test {
+    modularity.inferModulePath.set(false)
+}

@@ -50,6 +50,8 @@ public final class PickleFlowRuntime {
     public static final String PARALLELISM_KEY = "pickleflow.parallelism";
     /** Configuration key holding a PickleFlow Query Language filter expression. */
     public static final String QUERY_KEY = "pickleflow.query";
+    /** Configuration key holding comma- or semicolon-separated {@code <path>[:<line>]} targets. */
+    public static final String SELECT_KEY = NodeTargetSelector.SELECT_KEY;
 
     private PickleFlowRuntime() {}
 
@@ -130,7 +132,16 @@ public final class PickleFlowRuntime {
         }
         Container plan = launcher.build().plan();
 
-        Optional<String> queryText = resolveQueryText(loader, overrides);
+        Optional<String> selectText = resolveProperty(loader, overrides, SELECT_KEY);
+        if (selectText.isPresent()) {
+            List<NodeTargetSelector.Target> targets = NodeTargetSelector.parseList(selectText.get());
+            if (!targets.isEmpty()) {
+                Set<String> targetIds = NodeTargetSelector.matchingIds(plan, targets);
+                plan = pruneToIds(plan, targetIds);
+            }
+        }
+
+        Optional<String> queryText = resolveProperty(loader, overrides, QUERY_KEY);
         if (queryText.isEmpty()) {
             return plan;
         }
@@ -171,19 +182,19 @@ public final class PickleFlowRuntime {
         return null;
     }
 
-    private static Optional<String> resolveQueryText(ClassLoader loader, Map<String, String> overrides) {
-        if (overrides.containsKey(QUERY_KEY)) {
-            return nonBlank(overrides.get(QUERY_KEY));
+    private static Optional<String> resolveProperty(ClassLoader loader, Map<String, String> overrides, String key) {
+        if (overrides.containsKey(key)) {
+            return nonBlank(overrides.get(key));
         }
-        String systemProperty = System.getProperty(QUERY_KEY);
+        String systemProperty = System.getProperty(key);
         if (systemProperty != null) {
             return nonBlank(systemProperty);
         }
-        Optional<String> fromPickleflow = readClasspathProperty(loader, "pickleflow.properties", QUERY_KEY);
+        Optional<String> fromPickleflow = readClasspathProperty(loader, "pickleflow.properties", key);
         if (fromPickleflow.isPresent()) {
             return nonBlank(fromPickleflow.get());
         }
-        Optional<String> fromJunit = readClasspathProperty(loader, "junit-platform.properties", QUERY_KEY);
+        Optional<String> fromJunit = readClasspathProperty(loader, "junit-platform.properties", key);
         return fromJunit.flatMap(PickleFlowRuntime::nonBlank);
     }
 
@@ -494,13 +505,25 @@ public final class PickleFlowRuntime {
 
                 Predicate<Node> effectiveSelection = selection;
                 if (applyQuery) {
+                    Optional<String> selectText = resolvedConfig.get(SELECT_KEY, String.class)
+                            .map(String::trim)
+                            .filter(value -> !value.isEmpty());
+                    if (selectText.isPresent()) {
+                        List<NodeTargetSelector.Target> targets = NodeTargetSelector.parseList(selectText.get());
+                        if (!targets.isEmpty()) {
+                            Launcher unfiltered = newLauncherBuilder(engine, resolvedObjects,
+                                    configuredParallelism, effectiveSelection, List.of(), List.of()).build();
+                            Set<String> targetIds = NodeTargetSelector.matchingIds(unfiltered.plan(), targets);
+                            effectiveSelection = node -> targetIds.contains(node.descriptor().id());
+                        }
+                    }
                     Optional<String> queryText = resolvedConfig.get(QUERY_KEY, String.class)
                             .map(String::trim)
                             .filter(value -> !value.isEmpty());
                     if (queryText.isPresent()) {
                         QueryExpression query = Queries.parse(queryText.get());
                         Launcher unfiltered = newLauncherBuilder(engine, resolvedObjects,
-                                configuredParallelism, selection, List.of(), List.of()).build();
+                                configuredParallelism, effectiveSelection, List.of(), List.of()).build();
                         Set<String> matchingIds = NodeQueryFilter.matchingIds(unfiltered.plan(), query);
                         effectiveSelection = node -> matchingIds.contains(node.descriptor().id());
                     }

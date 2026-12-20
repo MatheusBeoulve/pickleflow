@@ -13,6 +13,7 @@ dependencies {
     api(project(":pickleflow-config-api"))
     api(project(":pickleflow-injection-api"))
     implementation(project(":pickleflow-gherkin"))
+    implementation(project(":pickleflow-interchange"))
     implementation(project(":pickleflow-reporting-api"))
 
     compileOnly(libs.avaje.spi.service)

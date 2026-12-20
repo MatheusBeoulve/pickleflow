@@ -57,14 +57,19 @@ includeAt("pickleflow-reporting-api", "reporting/api")
 includeAt("pickleflow-reporting-console", "reporting/console")
 includeAt("pickleflow-reporting-junit-xml", "reporting/junit-xml")
 includeAt("pickleflow-reporting-results", "reporting/results")
+includeAt("pickleflow-reporting-teamcity", "reporting/teamcity")
+includeAt("pickleflow-reporting-events", "reporting/events")
 
 // Runners
 includeAt("pickleflow-runner-core", "runners/core")
 includeAt("pickleflow-runner-junit5", "runners/junit5")
+includeAt("pickleflow-runner-testng", "runners/testng")
 
 // Starters
 includeAt("pickleflow-starter-standalone", "starters/standalone")
+includeAt("pickleflow-starter-standalone-testng", "starters/standalone-testng")
 includeAt("pickleflow-starter-spring-boot", "starters/spring-boot")
+includeAt("pickleflow-starter-spring-boot-testng", "starters/spring-boot-testng")
 
 // Interchange formats between producers, runners and tools
 includeAt("pickleflow-interchange", "interchange")
