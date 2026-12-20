@@ -253,6 +253,40 @@ test("analyze performs single-pass diagnostics, meta-tag checks, highlights, out
   assert.equal(analysis.docStrings.length, 1);
   assert.equal(analysis.docStrings[0].contentType, "json");
   assert.equal(analysis.parameters.length, 2);
+
+  // Folds keep header keywords in sight, separate multi-line tag blocks, and exclude trailing newlines
+  const taggedFeature = [
+    "# extended: true",
+    "@Owner(team = 'payments')",
+    "Feature: Checkout",
+    "",
+    "  @smoke @Retry(maxAttempts = 3)",
+    "  @Lock",
+    "  Scenario Outline: Pay with <method>",
+    "    Given <method>",
+    "      | sku |",
+    "      | A   |",
+    "    Examples:",
+    "      | method |",
+    "      | card   |",
+    ""
+  ].join("\n");
+  assert.deepEqual(
+    session.outline(taggedFeature).folds.map(f => [f.kind, f.startLine, f.endLine]),
+    [
+      ["FEATURE", 3, 13],
+      ["TAGS", 5, 6],
+      ["SCENARIO", 7, 13],
+      ["DATA_TABLE", 9, 10],
+      ["EXAMPLES", 11, 13],
+      ["DATA_TABLE", 12, 13]
+    ]
+  );
+  assert.deepEqual(session.outline("# extended: true\n@Owner(\"unclosed\n").folds, []);
+  assert.deepEqual(
+    session.outline("# extended: true\n@Owner(\"line1\nline2\n").folds.map(f => [f.kind, f.startLine, f.endLine]),
+    [["TAGS", 2, 3]]
+  );
 });
 
 test("exposes indent, tagContext, outlineContext, tagType, and broken formatting helpers", () => {

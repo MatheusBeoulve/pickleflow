@@ -177,9 +177,30 @@ class EditorSupportTest {
                       | card |
                 """;
         SyntaxTree tree = LANGUAGE.parse(text);
-        assertThat(DocumentOutline.folds(tree)).extracting(DocumentOutline.Fold::kind).containsExactly(
-                NodeKind.FEATURE, NodeKind.TAGS, NodeKind.DESCRIPTION, NodeKind.SCENARIO, NodeKind.DATA_TABLE,
-                NodeKind.EXAMPLES, NodeKind.DATA_TABLE);
+        List<DocumentOutline.Fold> folds = DocumentOutline.folds(tree);
+        assertThat(folds).extracting(
+                DocumentOutline.Fold::kind,
+                fold -> tree.line(fold.offset()),
+                fold -> tree.line(fold.end())
+        ).containsExactly(
+                tuple(NodeKind.TAGS, 2, 4),
+                tuple(NodeKind.FEATURE, 5, 17),
+                tuple(NodeKind.DESCRIPTION, 6, 7),
+                tuple(NodeKind.SCENARIO, 10, 17),
+                tuple(NodeKind.DATA_TABLE, 12, 13),
+                tuple(NodeKind.EXAMPLES, 15, 17),
+                tuple(NodeKind.DATA_TABLE, 16, 17)
+        );
+        assertThat(folds).extracting(fold -> text.substring(fold.offset(), fold.end()))
+                .containsExactly(
+                        "@Owner(\n  team = \"core\"\n)",
+                        text.substring(text.indexOf("Feature: Checkout")).stripTrailing(),
+                        "Shoppers pay.\n  More text.",
+                        text.substring(text.indexOf("Scenario Outline: Pays <kind>")).stripTrailing(),
+                        "| sku |\n      | A   |",
+                        text.substring(text.indexOf("Examples: Kinds")).stripTrailing(),
+                        "| kind |\n      | card |"
+                );
 
         DocumentOutline.Symbol feature = DocumentOutline.symbols(tree).get(0);
         assertThat(feature.name()).isEqualTo("Checkout");
@@ -198,6 +219,67 @@ class EditorSupportTest {
                 .isEqualTo(NodeKind.ROW);
         assertThat(DocumentOutline.runTargetAt(tree, 11)).get().extracting(DocumentOutline.RunTarget::kind)
                 .isEqualTo(NodeKind.SCENARIO);
+    }
+
+    @Test
+    void foldsExcludeTagsTrailingWhitespaceAndEmptyTaggedHeaders() {
+        String emptyTagged = """
+                # extended: true
+                @Owner(
+                  team = "core"
+                )
+                Feature: Empty
+                """;
+        SyntaxTree emptyFeatureTree = LANGUAGE.parse(emptyTagged);
+        assertThat(DocumentOutline.folds(emptyFeatureTree)).extracting(
+                DocumentOutline.Fold::kind,
+                fold -> emptyFeatureTree.line(fold.offset()),
+                fold -> emptyFeatureTree.line(fold.end())
+        ).containsExactly(tuple(NodeKind.TAGS, 2, 4));
+
+        String emptyTaggedScenario = """
+                # extended: true
+                Feature: F
+                  @Owner(
+                    team = "core"
+                  )
+                  Scenario: Empty
+
+                  @smoke
+                  Scenario: AlsoEmpty
+                """;
+        SyntaxTree emptyScenarioTree = LANGUAGE.parse(emptyTaggedScenario);
+        assertThat(DocumentOutline.folds(emptyScenarioTree)).extracting(
+                DocumentOutline.Fold::kind,
+                fold -> emptyScenarioTree.line(fold.offset()),
+                fold -> emptyScenarioTree.line(fold.end())
+        ).containsExactly(
+                tuple(NodeKind.FEATURE, 2, 9),
+                tuple(NodeKind.TAGS, 3, 5)
+        );
+
+        String unclosedSingleLine = "# extended: true\n@Owner(\"unclosed\n";
+        SyntaxTree singleLineTree = LANGUAGE.parse(unclosedSingleLine);
+        assertThat(DocumentOutline.folds(singleLineTree)).isEmpty();
+
+        String unclosedMultiLine = "# extended: true\n@Owner(\"line1\nline2\n";
+        SyntaxTree multiLineTree = LANGUAGE.parse(unclosedMultiLine);
+        assertThat(DocumentOutline.folds(multiLineTree)).extracting(
+                DocumentOutline.Fold::kind,
+                fold -> multiLineTree.line(fold.offset()),
+                fold -> multiLineTree.line(fold.end())
+        ).containsExactly(tuple(NodeKind.TAGS, 2, 3));
+
+        String blankDocString = "Feature: F\n  Scenario: S\n    Given x\n      \"\"\"\n      \n";
+        SyntaxTree blankDocTree = LANGUAGE.parse(blankDocString);
+        assertThat(DocumentOutline.folds(blankDocTree)).extracting(
+                DocumentOutline.Fold::kind,
+                fold -> blankDocTree.line(fold.offset()),
+                fold -> blankDocTree.line(fold.end())
+        ).containsExactly(
+                tuple(NodeKind.FEATURE, 1, 4),
+                tuple(NodeKind.SCENARIO, 2, 4)
+        );
     }
 
     @Test

@@ -9,10 +9,8 @@ import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
+import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinPsi;
 import io.pickleflow.gherkin.syntax.DocumentOutline;
-import io.pickleflow.gherkin.syntax.NodeKind;
-import io.pickleflow.gherkin.syntax.SyntaxNode;
-import io.pickleflow.gherkin.syntax.SyntaxToken;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -41,9 +39,9 @@ public final class ExtendedGherkinFoldingBuilder extends FoldingBuilderEx implem
         CharSequence text = document.getImmutableCharSequence();
         List<FoldingDescriptor> descriptors = new ArrayList<>();
         for (DocumentOutline.Fold fold : DocumentOutline.folds(tree)) {
-            TextRange range = foldedRange(tree, fold, text);
+            TextRange range = foldedRange(fold, text);
             if (range != null) {
-                descriptors.add(new FoldingDescriptor(root.getNode(), range, null, PLACEHOLDER));
+                descriptors.add(new FoldingDescriptor(foldNode(file, root, fold), range, null, PLACEHOLDER));
             }
         }
         return descriptors.toArray(FoldingDescriptor.EMPTY_ARRAY);
@@ -53,31 +51,26 @@ public final class ExtendedGherkinFoldingBuilder extends FoldingBuilderEx implem
      * From the end of the region's first line in sight to the end of its last non-blank line, or {@code null} if that
      * is empty.
      */
-    static @Nullable TextRange foldedRange(SyntaxTree tree, DocumentOutline.Fold fold, CharSequence text) {
+    static @Nullable TextRange foldedRange(DocumentOutline.Fold fold, CharSequence text) {
         int end = Math.min(fold.end(), text.length());
         while (end > fold.offset() && Character.isWhitespace(text.charAt(end - 1))) {
             end--;
         }
-        int start = lineEnd(text, firstLineInSight(tree, fold));
+        int start = lineEnd(text, fold.offset());
         return start < end ? TextRange.create(start, end) : null;
     }
 
-    /** Where the line to keep in sight is: a header's keyword, which follows its tags; else the region's start. */
-    private static int firstLineInSight(SyntaxTree tree, DocumentOutline.Fold fold) {
-        for (SyntaxNode node : tree.nodesAt(fold.offset())) {
-            if (node.kind() == fold.kind() && node.offset() == fold.offset()) {
-                SyntaxToken keyword = header(fold.kind()) ? node.keyword() : null;
-                return keyword != null ? keyword.offset() : fold.offset();
+    private static @NotNull ASTNode foldNode(@NotNull PsiFile file,
+                                             @NotNull PsiElement root,
+                                             @NotNull DocumentOutline.Fold fold) {
+        for (PsiElement current = file.findElementAt(fold.offset());
+             current != null && !(current instanceof PsiFile);
+             current = current.getParent()) {
+            if (ExtendedGherkinPsi.kind(current) == fold.kind()) {
+                return current.getNode();
             }
         }
-        return fold.offset();
-    }
-
-    private static boolean header(NodeKind kind) {
-        return switch (kind) {
-            case FEATURE, RULE, BACKGROUND, SCENARIO, EXAMPLES -> true;
-            default -> false;
-        };
+        return root.getNode();
     }
 
     private static int lineEnd(CharSequence text, int offset) {

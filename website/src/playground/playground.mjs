@@ -497,7 +497,11 @@ export function featureEditor({ parent, doc, language, onProblems, onChange }) {
       extensions: [
         lineNumbers(),
         highlightActiveLineGutter(),
-        foldGutter({ openText: "▾", closedText: "▸" }),
+        foldGutter({
+          openText: "▾",
+          closedText: "▸",
+          foldingChanged: (update) => update.transactions.some((tr) => tr.effects.some((e) => e.is(reanalyze)))
+        }),
         codeFolding(),
         folding(language),
         history(),

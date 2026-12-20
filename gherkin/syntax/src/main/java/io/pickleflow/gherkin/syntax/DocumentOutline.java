@@ -19,8 +19,8 @@ public final class DocumentOutline {
      * spanning several lines.
      *
      * @param kind   what folds
-     * @param offset where it starts
-     * @param end    where it ends
+     * @param offset where it starts: a header's keyword, or else the node's start
+     * @param end    where it ends, trailing whitespace excluded
      */
     public record Fold(NodeKind kind, int offset, int end) {}
 
@@ -115,28 +115,73 @@ public final class DocumentOutline {
     }
 
     private static void folds(SyntaxTree tree, SyntaxNode node, List<Fold> folds) {
-        switch (node.kind()) {
-            case FEATURE, RULE, BACKGROUND, SCENARIO, EXAMPLES, DATA_TABLE, DOC_STRING, DESCRIPTION, TAGS -> {
-                if (tree.line(node.offset()) < tree.line(node.end())) {
-                    folds.add(new Fold(node.kind(), node.offset(), node.end()));
+        NodeKind kind = node.kind();
+        int start = foldStart(node);
+        int end = trimTrailingWhitespace(tree.text(), start, node.end());
+        boolean foldable = isFoldable(kind);
+        if (!descendsForFolds(kind)) {
+            if (foldable && start < end && tree.line(start) < tree.line(end)) {
+                folds.add(new Fold(kind, start, end));
+            }
+            return;
+        }
+        SyntaxElement[] children = node.rawChildren();
+        int i = 0;
+        if (foldable) {
+            // Leading tags precede a header's keyword in text order.
+            for (; i < children.length && children[i].offset() < start; i++) {
+                if (children[i] instanceof SyntaxNode inner) {
+                    folds(tree, inner, folds);
                 }
             }
-            default -> {
-                // not a region
+            if (start < end && tree.line(start) < tree.line(end)) {
+                folds.add(new Fold(kind, start, end));
             }
         }
-        switch (node.kind()) {
-            case DATA_TABLE, DOC_STRING, DESCRIPTION, TAGS -> {
-                // hold no further foldable regions
-            }
-            default -> {
-                for (SyntaxElement child : node.rawChildren()) {
-                    if (child instanceof SyntaxNode inner) {
-                        folds(tree, inner, folds);
-                    }
-                }
+        for (; i < children.length; i++) {
+            if (children[i] instanceof SyntaxNode inner) {
+                folds(tree, inner, folds);
             }
         }
+    }
+
+    private static int foldStart(SyntaxNode node) {
+        if (isHeader(node.kind())) {
+            SyntaxToken keyword = node.keyword();
+            if (keyword != null) {
+                return keyword.offset();
+            }
+        }
+        return node.offset();
+    }
+
+    private static boolean isHeader(NodeKind kind) {
+        return switch (kind) {
+            case FEATURE, RULE, BACKGROUND, SCENARIO, EXAMPLES -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean isFoldable(NodeKind kind) {
+        return switch (kind) {
+            case FEATURE, RULE, BACKGROUND, SCENARIO, EXAMPLES, DATA_TABLE, DOC_STRING, DESCRIPTION, TAGS -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean descendsForFolds(NodeKind kind) {
+        return switch (kind) {
+            case DATA_TABLE, DOC_STRING, DESCRIPTION, TAGS -> false;
+            default -> true;
+        };
+    }
+
+    private static int trimTrailingWhitespace(String text, int start, int end) {
+        int at = Math.min(end, text.length());
+        while (at > start && Character.isWhitespace(text.charAt(at - 1))) {
+            at--;
+        }
+        return at;
     }
 
     private static void symbols(SyntaxNode node, List<Symbol> symbols) {

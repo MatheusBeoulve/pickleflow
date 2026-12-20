@@ -54,6 +54,44 @@ public class ExtendedGherkinOutlineIntegrationTest extends BasePlatformTestCase 
                 "| item | price | ... | book | 12    |",
                 "\"\"\"json ... \"\"\"",
                 "Scenario: Refund ... Given a paid cart"), folds);
+        assertEquals(List.of(
+                NodeKind.FEATURE,
+                NodeKind.SCENARIO,
+                NodeKind.DATA_TABLE,
+                NodeKind.DOC_STRING,
+                NodeKind.SCENARIO),
+                Arrays.stream(regions).map(r -> ExtendedGherkinPsi.kind(r.getElement().getPsi())).toList());
+    }
+
+    public void testMultiLineTagBlockAndTaggedHeaderFoldIndependentlyWithoutShadowing() {
+        String text = """
+                # extended: true
+                @Owner(
+                  team = "core"
+                )
+                Feature: Store
+                  @smoke
+                  @slow
+                  Rule: Refunds
+                    @wip
+                    Scenario: Empty
+                """;
+        PsiFile file = myFixture.configureByText("store.feature", text);
+        Document document = myFixture.getEditor().getDocument();
+
+        FoldingDescriptor[] regions = new ExtendedGherkinFoldingBuilder().buildFoldRegions(file, document, false);
+
+        assertEquals(List.of(
+                "@Owner( ... )",
+                "Feature: Store ... Scenario: Empty",
+                "@smoke ... @slow",
+                "Rule: Refunds ... Scenario: Empty"), foldSummaries(document, regions));
+        assertEquals(List.of(
+                NodeKind.TAGS,
+                NodeKind.FEATURE,
+                NodeKind.TAGS,
+                NodeKind.RULE),
+                Arrays.stream(regions).map(r -> ExtendedGherkinPsi.kind(r.getElement().getPsi())).toList());
     }
 
     public void testTheStructureViewHoldsThePsiOfEachElementAndFollowsTheCaret() {

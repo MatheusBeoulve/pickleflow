@@ -77,8 +77,10 @@ final class SyntaxMapper {
         result.put("symbols", symbols(tree, DocumentOutline.symbols(tree)));
         result.put("folds", Plain.array(DocumentOutline.folds(tree), fold -> {
             Map<String, @Nullable Object> item = range(fold.kind().name(), fold.offset(), fold.end());
-            item.put("startLine", tree.line(clamp(fold.offset(), tree)));
-            item.put("endLine", tree.line(clamp(fold.end(), tree)));
+            int startPos = clamp(fold.offset(), tree);
+            int endPos = clamp(Math.max(fold.offset(), fold.end() - 1), tree);
+            item.put("startLine", tree.line(startPos));
+            item.put("endLine", tree.line(endPos));
             return item;
         }));
         result.put("runTargets", runTargets(DocumentOutline.runTargets(tree)));
