@@ -12,13 +12,13 @@ import io.pickleflow.gherkin.model.tag.TagValues;
 import io.pickleflow.platform.api.GlueFilter;
 import org.jspecify.annotations.Nullable;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
@@ -26,7 +26,7 @@ import java.util.function.Consumer;
  */
 final class BindingResolver {
 
-    private final Map<String, QueryExpression> queries = new ConcurrentHashMap<>();
+    private final Map<String, QueryExpression> queries = new HashMap<>();
     private final Set<String> brokenQueries = new HashSet<>();
     private final Consumer<String> errors;
 
