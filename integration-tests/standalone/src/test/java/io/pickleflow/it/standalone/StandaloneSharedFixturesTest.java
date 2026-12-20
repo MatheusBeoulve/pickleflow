@@ -141,6 +141,14 @@ class StandaloneSharedFixturesTest {
         return names;
     }
 
+    static Path compilePassingFixturesForIntegration(Path workDir) throws IOException {
+        return compilePassingFixtures(workDir);
+    }
+
+    static URLClassLoader isolatedLoaderForIntegration(Path classesDir) throws IOException {
+        return isolatedLoader(classesDir);
+    }
+
     private static Path compilePassingFixtures(Path workDir) throws IOException {
         Map<String, String> javaSources = new LinkedHashMap<>();
         for (String file : DEMO_GLUE_FILES) {

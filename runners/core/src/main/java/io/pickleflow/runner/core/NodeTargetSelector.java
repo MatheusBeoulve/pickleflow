@@ -3,6 +3,7 @@ package io.pickleflow.runner.core;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Node;
+import io.pickleflow.reporting.api.ReportSessions;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -14,7 +15,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Parses and evaluates {@code <path>[:<line>]} target selectors against a PickleFlow execution tree.
@@ -27,9 +27,6 @@ public final class NodeTargetSelector {
 
     /** Configuration key holding comma- or semicolon-separated {@code <path>[:<line>]} targets. */
     public static final String SELECT_KEY = "pickleflow.select";
-
-    /** The {@code :line@scenario#duplicate} suffix of a node id. */
-    private static final Pattern ID_SUFFIX = Pattern.compile(":\\d+(?:@\\d+)?(?:#\\d+)?$");
 
     private NodeTargetSelector() {}
 
@@ -127,7 +124,7 @@ public final class NodeTargetSelector {
      */
     public static String featurePath(Node node) {
         Objects.requireNonNull(node, "node");
-        return ID_SUFFIX.matcher(node.descriptor().id()).replaceFirst("").replace('\\', '/');
+        return ReportSessions.resourcePath(node.descriptor());
     }
 
     /**

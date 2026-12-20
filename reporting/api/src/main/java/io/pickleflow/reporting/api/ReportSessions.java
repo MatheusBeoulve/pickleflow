@@ -2,6 +2,7 @@ package io.pickleflow.reporting.api;
 
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Event;
 
 import java.io.IOException;
@@ -9,11 +10,15 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 
 /**
  * Composable helpers for building {@link ReportSession}s and looking up optional run services from {@link Lifetime}.
  */
 public final class ReportSessions {
+
+    /** The {@code :line@scenario#duplicate} suffix of a PickleFlow node id. */
+    private static final Pattern ID_SUFFIX = Pattern.compile(":\\d+(?:@\\d+)?(?:#\\d+)?$");
 
     private ReportSessions() {
     }
@@ -86,6 +91,21 @@ public final class ReportSessions {
                 }
             }
         };
+    }
+
+    /**
+     * Returns the feature file resource path a descriptor id begins with, without its line, scenario, and duplicate
+     * suffix, normalized to forward slashes. Returns an empty string for {@link Descriptor.Kind#RUN} nodes.
+     *
+     * @param descriptor node descriptor
+     * @return normalized resource path, or empty string for the root run node
+     */
+    public static String resourcePath(Descriptor descriptor) {
+        Objects.requireNonNull(descriptor, "descriptor");
+        if (descriptor.kind() == Descriptor.Kind.RUN) {
+            return "";
+        }
+        return ID_SUFFIX.matcher(descriptor.id()).replaceFirst("").replace('\\', '/');
     }
 
     /**

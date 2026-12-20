@@ -51,6 +51,7 @@ public abstract class AbstractTestNGPickleFlowTests {
     private final AtomicReference<@Nullable Throwable> runError = new AtomicReference<>();
     private final AtomicBoolean anyChildFailed = new AtomicBoolean();
     private final Set<Throwable> childFailures = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
+    private final List<Throwable> containerFailures = Collections.synchronizedList(new ArrayList<>());
     private @Nullable Thread coordinator;
 
     /** Creates a new TestNG PickleFlow runner base class. */
@@ -69,6 +70,7 @@ public abstract class AbstractTestNGPickleFlowTests {
         runError.set(null);
         anyChildFailed.set(false);
         childFailures.clear();
+        containerFailures.clear();
         coordinator = null;
 
         ClassLoader loader = resolveClassLoader();
@@ -93,6 +95,13 @@ public abstract class AbstractTestNGPickleFlowTests {
                         }
                     }
                     future.complete(result);
+                } else if (result.status() == Status.FAILED
+                        && event.node().descriptor().kind() != Descriptor.Kind.RUN
+                        && event.node().descriptor().kind() != Descriptor.Kind.STEP) {
+                    Throwable failure = result.failure();
+                    if (failure != null && !isCausedByReportedChild(failure)) {
+                        containerFailures.add(failure);
+                    }
                 }
             }
         };
@@ -197,11 +206,25 @@ public abstract class AbstractTestNGPickleFlowTests {
             if (!anyChildFailed.get() || failure == null) {
                 throw failure != null ? failure : new AssertionError("PickleFlow run failed");
             }
-            Throwable cause = failure.getCause();
-            if (cause == null || !childFailures.contains(cause)) {
+            if (failure.getSuppressed().length > 0 || !isCausedByReportedChild(failure)) {
                 throw failure;
             }
         }
+        synchronized (containerFailures) {
+            for (Throwable containerFailure : containerFailures) {
+                if (!isCausedByReportedChild(containerFailure)) {
+                    throw containerFailure;
+                }
+            }
+        }
+    }
+
+    private boolean isCausedByReportedChild(Throwable failure) {
+        if (childFailures.contains(failure)) {
+            return true;
+        }
+        Throwable cause = failure.getCause();
+        return cause != null && childFailures.contains(cause);
     }
 
     /**

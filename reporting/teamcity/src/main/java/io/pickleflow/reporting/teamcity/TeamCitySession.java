@@ -9,17 +9,19 @@ import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Started;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.reporting.api.ReportSession;
+import io.pickleflow.reporting.api.ReportSessions;
 import org.jspecify.annotations.Nullable;
 
 import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Emits hierarchical TeamCity service messages for a single PickleFlow run.
@@ -34,11 +36,12 @@ final class TeamCitySession implements ReportSession {
     static final String LOCATION_PROTOCOL = "pickleflow://";
 
     private static final String ROOT_NODE_ID = "0";
-    private static final Pattern ID_SUFFIX = Pattern.compile(":\\d+(?:@\\d+)?(?:#\\d+)?$");
 
     private final PrintStream out;
     private final Map<String, String> parentIds = new HashMap<>();
     private final Set<String> startedIds = new HashSet<>();
+    private final Set<Throwable> reportedFailures = Collections.newSetFromMap(new IdentityHashMap<>());
+    private boolean anyTestFailed;
 
     TeamCitySession(PrintStream out) {
         this.out = Objects.requireNonNull(out, "out");
@@ -53,6 +56,8 @@ final class TeamCitySession implements ReportSession {
         if (kind == Descriptor.Kind.RUN) {
             if (event instanceof Started) {
                 indexTree(node, ROOT_NODE_ID);
+            } else if (event instanceof Completed completed && completed.result().status() == Status.FAILED) {
+                emitUnreportedFailure(ROOT_NODE_ID, completed.result().failure(), "PickleFlow run failed");
             }
             return;
         }
@@ -97,13 +102,16 @@ final class TeamCitySession implements ReportSession {
         }
         if (status == Status.FAILED) {
             Throwable failure = result.failure();
+            anyTestFailed = true;
+            if (failure != null) {
+                reportedFailures.add(failure);
+            }
             emit("testFailed",
                     "nodeId", nodeId,
                     "parentNodeId", parentId,
                     "name", name,
                     "message", messageOf(failure),
-                    "details", stackTraceOf(failure),
-                    "duration", Long.toString(durationMs));
+                    "details", stackTraceOf(failure));
         } else if (status == Status.PENDING || status == Status.SKIPPED) {
             emit("testIgnored",
                     "nodeId", nodeId,
@@ -122,11 +130,43 @@ final class TeamCitySession implements ReportSession {
         if (startedIds.add(nodeId)) {
             emitStart(false, nodeId, parentId, name, locationHint);
         }
+        if (result.status() == Status.FAILED) {
+            emitUnreportedFailure(nodeId, result.failure(), name + " failed");
+        }
         emit("testSuiteFinished",
                 "nodeId", nodeId,
                 "parentNodeId", parentId,
                 "name", name,
                 "duration", Long.toString(result.duration().toMillis()));
+    }
+
+    private void emitUnreportedFailure(String nodeId, @Nullable Throwable failure, String fallbackMessage) {
+        if (failure == null) {
+            if (!anyTestFailed || !ROOT_NODE_ID.equals(nodeId)) {
+                emit("message", "nodeId", nodeId, "text", fallbackMessage, "status", "ERROR");
+            }
+            return;
+        }
+        Throwable cause = failure.getCause();
+        boolean causedByReportedTest = reportedFailures.contains(failure)
+                || (cause != null && reportedFailures.contains(cause));
+        if (!causedByReportedTest) {
+            reportedFailures.add(failure);
+            emit("message",
+                    "nodeId", nodeId,
+                    "text", messageOf(failure, fallbackMessage),
+                    "errorDetails", stackTraceOf(failure),
+                    "status", "ERROR");
+        }
+        for (Throwable suppressed : failure.getSuppressed()) {
+            if (reportedFailures.add(suppressed)) {
+                emit("message",
+                        "nodeId", nodeId,
+                        "text", messageOf(suppressed, fallbackMessage),
+                        "errorDetails", stackTraceOf(suppressed),
+                        "status", "ERROR");
+            }
+        }
     }
 
     private void emitStart(boolean isTest, String nodeId, String parentId, String name, String locationHint) {
@@ -175,7 +215,7 @@ final class TeamCitySession implements ReportSession {
     }
 
     static String locationHint(Descriptor descriptor) {
-        String path = ID_SUFFIX.matcher(descriptor.id()).replaceFirst("").replace('\\', '/');
+        String path = ReportSessions.resourcePath(descriptor);
         if (path.isBlank()) {
             return "";
         }

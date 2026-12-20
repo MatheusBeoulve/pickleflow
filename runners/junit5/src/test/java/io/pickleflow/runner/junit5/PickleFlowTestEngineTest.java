@@ -5,6 +5,8 @@ import io.pickleflow.gherkin.model.Examples;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.gherkin.model.Scenario;
+import io.pickleflow.gherkin.model.StepKeyword;
+import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
@@ -270,6 +272,70 @@ class PickleFlowTestEngineTest {
         assertThat(closeRecorded.results.get("PickleFlow").getStatus()).isEqualTo(TestExecutionResult.Status.FAILED);
         assertThat(closeRecorded.results.get("PickleFlow").getThrowable())
                 .hasValueSatisfying(t -> assertThat(t).hasMessage("close-boom"));
+    }
+
+    @Test
+    void selectsEnclosingScenarioWhenFilePositionTargetsStepLine(@TempDir Path tempDir) throws Exception {
+        Path services = tempDir.resolve("META-INF/services");
+        Files.createDirectories(services);
+        Files.writeString(services.resolve(ConfigurationProvider.class.getName()),
+                StaticConfigProvider.class.getName() + "\n");
+        Files.writeString(services.resolve(ObjectContainerProvider.class.getName()),
+                StaticContainerProvider.class.getName() + "\n");
+        Files.writeString(services.resolve(ExecutableSpecification.class.getName()),
+                TestSpec.class.getName() + "\n");
+
+        URI cpUri = URI.create("classpath:features/step-target.feature");
+        Scenario scenario = new Scenario("Step target", "", List.of(),
+                List.of(new StepNode(StepKeyword.GIVEN, "Given", "a step", null, null, 6, 3)),
+                List.of(), cpUri, 4, 1, null);
+        Feature feature = new Feature("en", false, "Steps", "", List.of(), null,
+                List.of(scenario), List.of(), List.of(), cpUri, 1, 1);
+        TestSpec.setLocations(List.of(new FeatureLocation.Read("features/step-target.feature", cpUri, List.of(feature))));
+
+        ClassLoader original = Thread.currentThread().getContextClassLoader();
+        try (URLClassLoader loader = new URLClassLoader(
+                new URL[]{tempDir.toUri().toURL()}, PickleFlowTestEngineTest.class.getClassLoader())) {
+            Thread.currentThread().setContextClassLoader(loader);
+            PickleFlowTestEngine engine = new PickleFlowTestEngine();
+            UniqueId engineId = UniqueId.forEngine(PickleFlowTestEngine.ENGINE_ID);
+
+            TestDescriptor stepLineRoot = engine.discover(
+                    discoveryRequest(DiscoverySelectors.selectClasspathResource(
+                            "features/step-target.feature", FilePosition.from(6, 1))),
+                    engineId);
+            assertThat(stepLineRoot.getDescendants())
+                    .filteredOn(TestDescriptor::isTest)
+                    .hasSize(1)
+                    .allMatch(d -> "Step target".equals(d.getDisplayName()));
+
+            Path stepFile = tempDir.resolve("file-step.feature");
+            Files.writeString(stepFile, "Feature: FileSteps\n");
+            URI fileUri = stepFile.toUri();
+            Scenario fileScenario = new Scenario("File step target", "", List.of(),
+                    List.of(new StepNode(StepKeyword.WHEN, "When", "triggered", null, null, 7, 5)),
+                    List.of(), fileUri, 4, 1, null);
+            Feature fileFeature = new Feature("en", false, "FileSteps", "", List.of(), null,
+                    List.of(fileScenario), List.of(), List.of(), fileUri, 1, 1);
+            TestSpec.setLocations(List.of(new FeatureLocation.Read("features/file-step.feature", fileUri,
+                    List.of(fileFeature))));
+
+            TestDescriptor fileStepRoot = engine.discover(
+                    discoveryRequest(DiscoverySelectors.selectFile(stepFile.toFile(), FilePosition.from(7, 1))),
+                    engineId);
+            assertThat(fileStepRoot.getDescendants())
+                    .filteredOn(TestDescriptor::isTest)
+                    .hasSize(1)
+                    .allMatch(d -> "File step target".equals(d.getDisplayName()));
+
+            TestDescriptor fileNoMatchRoot = engine.discover(
+                    discoveryRequest(DiscoverySelectors.selectFile(stepFile.toFile(), FilePosition.from(42, 1))),
+                    engineId);
+            assertThat(fileNoMatchRoot.getDescendants()).isEmpty();
+        } finally {
+            Thread.currentThread().setContextClassLoader(original);
+            TestSpec.setLocations(List.of());
+        }
     }
 
     @Test

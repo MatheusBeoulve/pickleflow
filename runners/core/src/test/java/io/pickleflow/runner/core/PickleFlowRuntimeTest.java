@@ -88,6 +88,51 @@ class PickleFlowRuntimeTest {
     }
 
     @Test
+    void combinesSelectTargetsAndQueryFilterInSingleRuntimeBuild() {
+        List<String> executed = new CopyOnWriteArrayList<>();
+        Leaf smokeA = scenario("a.feature:4", "Smoke A", List.of(new Tag("smoke", Map.of(), 3, 1)), executed);
+        Leaf slowA = scenario("a.feature:10", "Slow A", List.of(new Tag("slow", Map.of(), 9, 1)), executed);
+        Leaf smokeB = scenario("b.feature:4", "Smoke B", List.of(new Tag("smoke", Map.of(), 3, 1)), executed);
+        Container featureA = new Container(
+                new Descriptor("a.feature:1", Descriptor.Kind.FEATURE, "A", "feature", null,
+                        Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(smokeA, slowA));
+        Container featureB = new Container(
+                new Descriptor("b.feature:1", Descriptor.Kind.FEATURE, "B", "feature", null,
+                        Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(smokeB));
+
+        Launcher launcher = PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
+                .discover(false)
+                .configuration(configOf(Map.of(
+                        PickleFlowRuntime.QUERY_KEY, "@smoke",
+                        "gateway.env", "qa")))
+                .objects(new MapContainer())
+                .features(List.of(featureA, featureB))
+                .selectTargets(List.of(NodeTargetSelector.parse("a.feature")))
+                .build();
+
+        Result result = launcher.run();
+        assertThat(result.status()).isEqualTo(Status.PASSED);
+        assertThat(executed).containsExactly("Smoke A:qa");
+    }
+
+    private static Configuration configOf(Map<String, String> values) {
+        return new Configuration() {
+            @Override
+            public <T> Optional<T> get(String key, Class<T> clazz) {
+                String raw = values.get(key);
+                return raw == null ? Optional.empty() : Optional.of(clazz.cast(raw));
+            }
+
+            @Override
+            public <T> List<T> getList(String key, Class<T> elementType) {
+                return List.of();
+            }
+        };
+    }
+
+    @Test
     void queryFilteringPreservesContainerSelectors() {
         List<String> executed = new CopyOnWriteArrayList<>();
         Leaf smoke = scenario("f1.feature:4", "Smoke checkout", List.of(new Tag("smoke", Map.of(), 3, 1)), executed);

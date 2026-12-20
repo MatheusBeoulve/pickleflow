@@ -10,6 +10,7 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.roots.OrderEnumerator;
 import com.intellij.openapi.roots.ProjectFileIndex;
 import com.intellij.openapi.util.TextRange;
+import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.JavaPsiFacade;
@@ -85,6 +86,16 @@ public final class PickleFlowRunSupport {
             String relative = VfsUtilCore.getRelativePath(file, root, '/');
             if (relative != null && !relative.isEmpty()) {
                 return relative;
+            }
+        }
+        String basePath = project.getBasePath();
+        if (basePath != null) {
+            VirtualFile baseDir = LocalFileSystem.getInstance().findFileByPath(basePath);
+            if (baseDir != null) {
+                String relative = VfsUtilCore.getRelativePath(file, baseDir, '/');
+                if (relative != null && !relative.isEmpty()) {
+                    return relative;
+                }
             }
         }
         return file.getName();

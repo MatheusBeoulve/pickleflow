@@ -11,6 +11,7 @@ import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.EventListener;
 import io.pickleflow.platform.api.Leaf;
 import io.pickleflow.platform.api.Middleware;
+import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.runner.core.PickleFlowRuntime;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -98,6 +100,265 @@ class AbstractTestNGPickleFlowTestsTest {
         assertThat(MixedOutcomesSuite.FEATURE_AROUND_COUNT.get()).isEqualTo(1);
     }
 
+    public static final class ContainerHookAndCloseFailureSuite extends AbstractTestNGPickleFlowTests {
+        public ContainerHookAndCloseFailureSuite() {}
+
+        @Override
+        protected Launcher buildLauncher(ClassLoader loader, Map<String, String> overrides, EventListener listener) {
+            Leaf fail = scenario("h.feature:4", "Failing scenario", 4, List.of(), l -> {
+                throw new AssertionError("scenario failure");
+            });
+            Middleware failingFeatureHook = execution -> {
+                Throwable childError = null;
+                try {
+                    execution.proceed();
+                } catch (Throwable t) {
+                    childError = t;
+                }
+                IllegalStateException hookError = new IllegalStateException("feature hook failure");
+                if (childError != null) {
+                    hookError.addSuppressed(childError);
+                }
+                throw hookError;
+            };
+            Container feature = new Container(
+                    new Descriptor("h.feature:1", Descriptor.Kind.FEATURE, "HookFail", "feature", null,
+                            new Location(1, 1), List.of()),
+                    0, OnChildFailure.CONTINUE, List.of(), List.of(failingFeatureHook), List.of(), List.of(fail));
+
+            return PickleFlowRuntime.builder(loader)
+                    .discover(false)
+                    .configuration(mapConfig(overrides))
+                    .objects(new TestObjectContainer())
+                    .features(List.of(feature))
+                    .listener(listener)
+                    .build();
+        }
+    }
+
+    @Test
+    void surfacesContainerHookFailureEvenWhenScenarioAlsoFailed() {
+        XmlSuite suite = new XmlSuite();
+        suite.setName("HookFailureSuite");
+        XmlTest xmlTest = new XmlTest(suite);
+        xmlTest.setName("Hook");
+        xmlTest.setXmlClasses(List.of(new XmlClass(ContainerHookAndCloseFailureSuite.class)));
+
+        TestListenerAdapter adapter = new TestListenerAdapter();
+        TestNG testNG = new TestNG(false);
+        testNG.setXmlSuites(List.of(suite));
+        testNG.addListener(adapter);
+        testNG.run();
+
+        assertThat(adapter.getFailedTests()).hasSize(1);
+        assertThat(adapter.getFailedTests().get(0).getThrowable()).hasMessage("scenario failure");
+        assertThat(adapter.getConfigurationFailures())
+                .anySatisfy(result -> assertThat(result.getThrowable())
+                        .hasRootCauseMessage("feature hook failure"));
+    }
+
+    public static final class EmptySuite extends AbstractTestNGPickleFlowTests {
+        public EmptySuite() {}
+
+        @Override
+        protected Launcher buildLauncher(ClassLoader loader, Map<String, String> overrides, EventListener listener) {
+            return PickleFlowRuntime.builder(loader)
+                    .discover(false)
+                    .configuration(mapConfig(overrides))
+                    .objects(new TestObjectContainer())
+                    .listener(listener)
+                    .build();
+        }
+    }
+
+    public static final class CloseFailureSuite extends AbstractTestNGPickleFlowTests {
+        public CloseFailureSuite() {}
+
+        @Override
+        protected Launcher buildLauncher(ClassLoader loader, Map<String, String> overrides, EventListener listener) {
+            Leaf fail = scenario("c.feature:4", "Scenario fails", 4, List.of(), l -> {
+                throw new AssertionError("scenario boom");
+            });
+            Container feature = new Container(
+                    new Descriptor("c.feature:1", Descriptor.Kind.FEATURE, "CloseFeat", "feature", null,
+                            new Location(1, 1), List.of()),
+                    0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(fail));
+            ObjectContainer failingCloseContainer = new ObjectContainer() {
+                @Override
+                public void addClass(Class<?> glueClass) {}
+
+                @Override
+                public <T> void addInstance(Class<T> type, T instance) {}
+
+                @Override
+                public Lifetime open(String scope) {
+                    return new TestLifetime() {
+                        @Override
+                        public void close() {
+                            if ("run".equals(scope)) {
+                                throw new IllegalStateException("run lifetime close boom");
+                            }
+                            super.close();
+                        }
+                    };
+                }
+            };
+            return PickleFlowRuntime.builder(loader)
+                    .discover(false)
+                    .configuration(mapConfig(overrides))
+                    .objects(failingCloseContainer)
+                    .features(List.of(feature))
+                    .listener(listener)
+                    .build();
+        }
+    }
+
+    public static final class OverridesAndSelectionSuite extends AbstractTestNGPickleFlowTests {
+        static volatile Map<String, String> observedOverrides = Map.of();
+
+        public OverridesAndSelectionSuite() {}
+
+        @Override
+        protected Map<String, String> configurationOverrides() {
+            return Map.of(PickleFlowRuntime.QUERY_KEY, "@fast");
+        }
+
+        @Override
+        protected Predicate<Node> selection() {
+            return node -> node.descriptor().name().equals("Included")
+                    || node.descriptor().name().equals("BrokenFeat");
+        }
+
+        @Override
+        protected Launcher buildLauncher(ClassLoader loader, Map<String, String> overrides, EventListener listener) {
+            observedOverrides = Map.copyOf(overrides);
+            Leaf included = scenario("o.feature:4", "Included", 4,
+                    List.of(new Tag("fast", Map.of(), 3, 1)), l -> {});
+            Leaf excluded = scenario("o.feature:8", "Excluded", 8,
+                    List.of(new Tag("fast", Map.of(), 7, 1)), l -> {});
+            Leaf brokenFeature = new Leaf(
+                    new Descriptor("broken.feature:1", Descriptor.Kind.FEATURE, "BrokenFeat", "feature", null,
+                            new Location(1, 1), List.of(new Tag("fast", Map.of(), 1, 1))),
+                    List.of(), List.of(), List.of(), l -> {
+                        throw new AssertionError("broken feature");
+                    });
+            Container feature = new Container(
+                    new Descriptor("o.feature:1", Descriptor.Kind.FEATURE, "Overrides", "feature", null,
+                            new Location(1, 1), List.of()),
+                    0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(included, excluded));
+            return PickleFlowRuntime.builder(loader)
+                    .discover(false)
+                    .configuration(mapConfig(overrides))
+                    .objects(new TestObjectContainer())
+                    .features(List.of(feature, brokenFeature))
+                    .select(selection())
+                    .listener(listener)
+                    .build();
+        }
+    }
+
+    @Test
+    void handlesEmptySuiteSuppressedCloseFailureOverridesSelectionAndBrokenFeatures() {
+        XmlSuite emptyXml = new XmlSuite();
+        emptyXml.setName("Empty");
+        XmlTest emptyTest = new XmlTest(emptyXml);
+        emptyTest.setXmlClasses(List.of(new XmlClass(EmptySuite.class)));
+        TestListenerAdapter emptyAdapter = new TestListenerAdapter();
+        TestNG emptyNg = new TestNG(false);
+        emptyNg.setXmlSuites(List.of(emptyXml));
+        emptyNg.addListener(emptyAdapter);
+        emptyNg.run();
+        assertThat(emptyAdapter.getPassedTests()).isEmpty();
+        assertThat(emptyAdapter.getFailedTests()).isEmpty();
+        assertThat(emptyAdapter.getConfigurationFailures()).isEmpty();
+
+        XmlSuite closeXml = new XmlSuite();
+        closeXml.setName("CloseFail");
+        XmlTest closeTest = new XmlTest(closeXml);
+        closeTest.setXmlClasses(List.of(new XmlClass(CloseFailureSuite.class)));
+        TestListenerAdapter closeAdapter = new TestListenerAdapter();
+        TestNG closeNg = new TestNG(false);
+        closeNg.setXmlSuites(List.of(closeXml));
+        closeNg.addListener(closeAdapter);
+        closeNg.run();
+        assertThat(closeAdapter.getFailedTests()).hasSize(1);
+        assertThat(closeAdapter.getFailedTests().get(0).getThrowable()).hasMessage("scenario boom");
+        assertThat(closeAdapter.getConfigurationFailures())
+                .anySatisfy(r -> assertThat(r.getThrowable().getSuppressed())
+                        .anySatisfy(s -> assertThat(s).hasMessage("run lifetime close boom")));
+
+        XmlSuite overrideXml = new XmlSuite();
+        overrideXml.setName("Overrides");
+        XmlTest overrideTest = new XmlTest(overrideXml);
+        overrideTest.setParameters(Map.of(PickleFlowRuntime.QUERY_KEY, "@slow"));
+        overrideTest.setXmlClasses(List.of(new XmlClass(OverridesAndSelectionSuite.class)));
+        TestListenerAdapter overrideAdapter = new TestListenerAdapter();
+        TestNG overrideNg = new TestNG(false);
+        overrideNg.setXmlSuites(List.of(overrideXml));
+        overrideNg.addListener(overrideAdapter);
+        overrideNg.run();
+        assertThat(OverridesAndSelectionSuite.observedOverrides)
+                .containsEntry(PickleFlowRuntime.QUERY_KEY, "@fast");
+        assertThat(overrideAdapter.getPassedTests()).hasSize(1);
+        assertThat(overrideAdapter.getFailedTests()).hasSize(1);
+        assertThat(overrideAdapter.getFailedTests().get(0).getThrowable()).hasMessage("broken feature");
+
+        assertThat(new AbstractTestNGPickleFlowTests.PickleFlowScenario("id", "Checkout", "Buy", 12).toString())
+                .isEqualTo("Checkout > Buy (line 12)");
+        assertThat(new AbstractTestNGPickleFlowTests.PickleFlowScenario("id", "", "Buy", 0).toString())
+                .isEqualTo("Buy");
+    }
+
+    public static final class RunErrorSuite extends AbstractTestNGPickleFlowTests {
+        public RunErrorSuite() {}
+
+        @Override
+        protected Launcher buildLauncher(ClassLoader loader, Map<String, String> overrides, EventListener listener) {
+            Leaf pass = scenario("e.feature:4", "Never runs", 4, List.of(), l -> {});
+            Container feature = new Container(
+                    new Descriptor("e.feature:1", Descriptor.Kind.FEATURE, "ErrFeat", "feature", null,
+                            new Location(1, 1), List.of()),
+                    0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(pass));
+            ObjectContainer throwingOpenContainer = new ObjectContainer() {
+                @Override
+                public void addClass(Class<?> glueClass) {}
+
+                @Override
+                public <T> void addInstance(Class<T> type, T instance) {}
+
+                @Override
+                public Lifetime open(String scope) {
+                    throw new IllegalStateException("open failed");
+                }
+            };
+            return PickleFlowRuntime.builder(loader)
+                    .discover(false)
+                    .configuration(mapConfig(overrides))
+                    .objects(throwingOpenContainer)
+                    .features(List.of(feature))
+                    .listener(listener)
+                    .build();
+        }
+    }
+
+    @Test
+    void surfacesCoordinatorRunErrorInTestsAndTeardown() {
+        XmlSuite xml = new XmlSuite();
+        xml.setName("RunError");
+        XmlTest test = new XmlTest(xml);
+        test.setXmlClasses(List.of(new XmlClass(RunErrorSuite.class)));
+        TestListenerAdapter adapter = new TestListenerAdapter();
+        TestNG ng = new TestNG(false);
+        ng.setXmlSuites(List.of(xml));
+        ng.addListener(adapter);
+        ng.run();
+
+        assertThat(adapter.getFailedTests()).hasSize(1);
+        assertThat(adapter.getFailedTests().get(0).getThrowable()).hasMessage("open failed");
+        assertThat(adapter.getConfigurationFailures())
+                .anySatisfy(r -> assertThat(r.getThrowable()).hasMessage("open failed"));
+    }
+
     private static Leaf scenario(String id, String name, int line, List<Tag> tags, Action action) {
         return new Leaf(new Descriptor(id, Descriptor.Kind.SCENARIO, name, "scenario", null,
                 new Location(line, 3), tags), List.of(), List.of(), List.of(), action);
@@ -144,7 +405,7 @@ class AbstractTestNGPickleFlowTestsTest {
         }
     }
 
-    private static final class TestLifetime implements Lifetime {
+    private static class TestLifetime implements Lifetime {
         private final Map<Class<?>, Object> instances = new LinkedHashMap<>();
         private final List<TestLifetime> children = new ArrayList<>();
 

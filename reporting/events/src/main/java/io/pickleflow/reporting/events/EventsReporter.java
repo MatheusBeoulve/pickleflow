@@ -18,8 +18,9 @@ import java.util.function.Function;
  * Opt-in {@link Reporter} streaming every PickleFlow lifecycle event ({@code started}, {@code finished},
  * {@code completed}) as compact newline-delimited JSON (NDJSON) for VS Code, editors, and external tools.
  *
- * <p>Enabled automatically when {@value #FILE_KEY} or environment variable {@value #ENVIRONMENT} is set, or explicitly
- * via {@code pickleflow.reporting.events.enabled=true} (which streams to stdout unless a file is configured).</p>
+ * <p>Enabled automatically when {@value #FILE_KEY} or environment variable {@value #ENVIRONMENT} is set (use {@code -}
+ * for stdout), or explicitly via {@code pickleflow.reporting.events.enabled=true} (which streams to stdout unless a
+ * file is configured).</p>
  */
 @ServiceProvider(Reporter.class)
 public final class EventsReporter implements Reporter {
@@ -57,7 +58,7 @@ public final class EventsReporter implements Reporter {
 
     @Override
     public boolean enabled(Configuration configuration) {
-        return file(Objects.requireNonNull(configuration, "configuration")).isPresent();
+        return rawTarget(Objects.requireNonNull(configuration, "configuration")).isPresent();
     }
 
     @Override
@@ -70,21 +71,24 @@ public final class EventsReporter implements Reporter {
     }
 
     private Optional<Path> file(@Nullable Configuration configuration) {
+        return rawTarget(configuration)
+                .filter(value -> !"-".equals(value))
+                .map(Path::of);
+    }
+
+    private Optional<String> rawTarget(@Nullable Configuration configuration) {
         Optional<String> configured = Optional.ofNullable(configuration)
                 .flatMap(config -> config.get(FILE_KEY, String.class))
                 .map(String::strip)
                 .filter(value -> !value.isEmpty());
         if (configured.isPresent()) {
-            return "-".equals(configured.get()) ? Optional.empty() : configured.map(Path::of);
+            return configured;
         }
         String envValue = environment.apply(ENVIRONMENT);
         if (envValue == null) {
             return Optional.empty();
         }
         String stripped = envValue.strip();
-        if (stripped.isEmpty() || "-".equals(stripped)) {
-            return Optional.empty();
-        }
-        return Optional.of(Path.of(stripped));
+        return stripped.isEmpty() ? Optional.empty() : Optional.of(stripped);
     }
 }

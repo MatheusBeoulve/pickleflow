@@ -196,9 +196,15 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
             targets.forEach { target ->
                 val targetLayer = classify(target)
                 if (targetLayer == Layer.STARTER && target != dir) {
-                    violations.add(
-                        "Starter module '$dir' must not depend on another starter '$target' in '$config'"
-                    )
+                    val base = target.removeSuffix("-core")
+                    val isMatchingCore = target.endsWith("-core")
+                        && !dir.endsWith("-core")
+                        && (dir == base || dir.startsWith("$base-"))
+                    if (!isMatchingCore) {
+                        violations.add(
+                            "Starter module '$dir' must not depend on another starter '$target' in '$config'"
+                        )
+                    }
                 } else if (target.startsWith("editors/") || target.startsWith("integration-tests/")) {
                     violations.add(
                         "Starter module '$dir' must not depend on '$target' in '$config'"

@@ -3,6 +3,7 @@ package io.pickleflow.reporting.events;
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
@@ -26,6 +27,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -100,5 +102,173 @@ class EventsReporterTest {
         EventsReporter fromEnv = new EventsReporter(System.out,
                 key -> EventsReporter.ENVIRONMENT.equals(key) ? "/tmp/events.ndjson" : null);
         assertThat(fromEnv.enabled(empty)).isTrue();
+
+        EventsReporter stdoutFromEnv = new EventsReporter(System.out,
+                key -> EventsReporter.ENVIRONMENT.equals(key) ? "-" : null);
+        assertThat(stdoutFromEnv.enabled(empty)).isTrue();
+
+        Configuration stdoutConfig = new Configuration() {
+            @Override
+            public <T> Optional<T> get(String key, Class<T> clazz) {
+                if (EventsReporter.FILE_KEY.equals(key) && clazz == String.class) {
+                    return Optional.of(clazz.cast("-"));
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public <T> List<T> getList(String key, Class<T> elementType) {
+                return List.of();
+            }
+        };
+        assertThat(disabled.enabled(stdoutConfig)).isTrue();
+
+        EventsReporter configOverridesEnv = new EventsReporter(System.out,
+                key -> EventsReporter.ENVIRONMENT.equals(key) ? "/tmp/ignored.ndjson" : null);
+        assertThat(configOverridesEnv.enabled(stdoutConfig)).isTrue();
+    }
+
+    @Test
+    void handlesRetriesNullFailureMessagesNestedParentsAndClosedSession(@TempDir Path tempDir) throws Exception {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        EventsSession session = new EventsSession(new PrintStream(buffer, true, StandardCharsets.UTF_8));
+        Instant now = Instant.parse("2026-12-19T00:00:00Z");
+
+        Leaf scenario = new Leaf(
+                new Descriptor("features\\nested\\a.feature:10@1", Descriptor.Kind.SCENARIO, "Row", "scenario",
+                        null, new Location(10, 5), List.of()),
+                List.of(), List.of(), List.of(), lifetime -> {});
+        Container examples = new Container(
+                new Descriptor("features/nested/a.feature:8", Descriptor.Kind.EXAMPLES, "Examples", null,
+                        null, new Location(8, 3), List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(scenario));
+        Container outline = new Container(
+                new Descriptor("features/nested/a.feature:5", Descriptor.Kind.OUTLINE, "Outline", null,
+                        null, new Location(5, 3), List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(examples));
+        Container rule = new Container(
+                new Descriptor("features/nested/a.feature:3", Descriptor.Kind.RULE, "Rule", "rule",
+                        null, new Location(3, 3), List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(outline));
+        Container feature = new Container(
+                new Descriptor("features/nested/a.feature:1", Descriptor.Kind.FEATURE, "Feat", "feature",
+                        null, new Location(1, 1), List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(rule));
+        Container run = new Container(
+                new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
+
+        session.on(new Started(run, 1, now));
+        session.on(new Started(scenario, 1, now));
+        session.on(new Finished(scenario, 1, new Result(Status.FAILED, new IllegalStateException(),
+                Duration.ofMillis(2)), now));
+        session.on(new Started(scenario, 2, now));
+        session.on(new Finished(scenario, 2, new Result(Status.PASSED, null, Duration.ofMillis(4)), now));
+        session.on(new Completed(scenario, 2, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
+        session.close();
+        session.close();
+        // Events after close are silently ignored.
+        session.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(10)), now));
+
+        List<String> lines = buffer.toString(StandardCharsets.UTF_8).strip().lines().toList();
+        assertThat(lines).hasSize(6);
+        assertThat(lines.get(0)).contains("\"parentId\":null", "\"resourcePath\":null");
+        assertThat(lines.get(2))
+                .contains("\"type\":\"finished\"", "\"attempt\":1")
+                .contains("\"parentId\":\"features/nested/a.feature:8\"")
+                .contains("\"resourcePath\":\"features/nested/a.feature\"")
+                .contains("\"message\":\"java.lang.IllegalStateException\"");
+        assertThat(lines.get(5))
+                .contains("\"type\":\"completed\"", "\"attempts\":2", "\"status\":\"PASSED\"", "\"failure\":null");
+
+        Path nestedFile = tempDir.resolve("sub/dir/events.ndjson");
+        try (EventsSession fileSession = new EventsSession(nestedFile)) {
+            fileSession.on(new Started(run, 1, now));
+        }
+        assertThat(Files.isRegularFile(nestedFile)).isTrue();
+    }
+
+    @Test
+    void opensStdoutOrFileSessionBasedOnLifetimeConfiguration(@TempDir Path tempDir) throws Exception {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        EventsReporter reporter = new EventsReporter(new PrintStream(buffer, true, StandardCharsets.UTF_8), key -> null);
+        Configuration stdoutConfig = configOf(EventsReporter.FILE_KEY, "-");
+        Lifetime stdoutLifetime = lifetimeOf(stdoutConfig);
+        try (var session = reporter.open(stdoutLifetime)) {
+            Container run = new Container(
+                    new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null, Location.UNKNOWN, List.of()),
+                    0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of());
+            session.on(new Started(run, 1, Instant.parse("2026-12-19T00:00:00Z")));
+        }
+        assertThat(buffer.toString(StandardCharsets.UTF_8)).contains("\"type\":\"started\"", "\"id\":\"run\"");
+
+        Path file = tempDir.resolve("out.ndjson");
+        Configuration fileConfig = configOf(EventsReporter.FILE_KEY, file.toString());
+        try (var session = reporter.open(lifetimeOf(fileConfig))) {
+            Container run = new Container(
+                    new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null, Location.UNKNOWN, List.of()),
+                    0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of());
+            session.on(new Started(run, 1, Instant.parse("2026-12-19T00:00:00Z")));
+        }
+        assertThat(Files.readString(file, StandardCharsets.UTF_8)).contains("\"type\":\"started\"");
+    }
+
+    @Test
+    void treatsBlankConfigAsDisabledAndFallsBackToEnvironment() {
+        Configuration blankConfig = configOf(EventsReporter.FILE_KEY, "   ");
+        EventsReporter reporter = new EventsReporter(System.out,
+                key -> EventsReporter.ENVIRONMENT.equals(key) ? "/tmp/env.ndjson" : null);
+        assertThat(reporter.enabled(blankConfig)).isTrue();
+
+        EventsReporter blankEnv = new EventsReporter(System.out, key -> "  ");
+        assertThat(blankEnv.enabled(blankConfig)).isFalse();
+    }
+
+    private static Configuration configOf(String key, String value) {
+        return new Configuration() {
+            @Override
+            public <T> Optional<T> get(String candidate, Class<T> clazz) {
+                if (key.equals(candidate) && clazz == String.class) {
+                    return Optional.of(clazz.cast(value));
+                }
+                return Optional.empty();
+            }
+
+            @Override
+            public <T> List<T> getList(String candidate, Class<T> elementType) {
+                return List.of();
+            }
+        };
+    }
+
+    private static Lifetime lifetimeOf(Configuration configuration) {
+        return new Lifetime() {
+            @Override
+            public <T> T getInstance(Class<T> type) {
+                if (type == Configuration.class) {
+                    return type.cast(configuration);
+                }
+                throw new NoSuchElementException(type.getName());
+            }
+
+            @Override
+            public <T> void addInstance(Class<T> type, T instance) {}
+
+            @Override
+            public void onClose(AutoCloseable resource) {}
+
+            @Override
+            public <T> Optional<T> findInstance(Class<T> type) {
+                return type == Configuration.class ? Optional.of(type.cast(configuration)) : Optional.empty();
+            }
+
+            @Override
+            public Lifetime open(String scope) {
+                return this;
+            }
+
+            @Override
+            public void close() {}
+        };
     }
 }

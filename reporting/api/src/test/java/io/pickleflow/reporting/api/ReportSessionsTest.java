@@ -251,4 +251,22 @@ class ReportSessionsTest {
         ReportSession noop = event -> { };
         noop.close();
     }
+
+    @Test
+    void resourcePathStripsNodeSuffixNormalizesSlashesAndHandlesRunNodes() {
+        Descriptor run = new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null, Location.UNKNOWN, List.of());
+        Descriptor feature = new Descriptor("features\\shop\\cart.feature:1", Descriptor.Kind.FEATURE, "Cart",
+                "feature", null, new Location(1, 1), List.of());
+        Descriptor scenario = new Descriptor("features/shop/cart.feature:15@2#1", Descriptor.Kind.SCENARIO, "Buy",
+                "scenario", null, new Location(15, 3), List.of());
+        Descriptor plain = new Descriptor("features/plain.feature", Descriptor.Kind.FEATURE, "Plain",
+                null, null, Location.UNKNOWN, List.of());
+
+        assertThat(ReportSessions.resourcePath(run)).isEmpty();
+        assertThat(ReportSessions.resourcePath(feature)).isEqualTo("features/shop/cart.feature");
+        assertThat(ReportSessions.resourcePath(scenario)).isEqualTo("features/shop/cart.feature");
+        assertThat(ReportSessions.resourcePath(plain)).isEqualTo("features/plain.feature");
+        assertThatThrownBy(() -> ReportSessions.resourcePath(null))
+                .isInstanceOf(NullPointerException.class);
+    }
 }

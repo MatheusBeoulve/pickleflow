@@ -91,12 +91,157 @@ class TeamCityReporterTest {
                         + "name='Pass |[1|]' duration='12']")
                 .contains("##teamcity[testFailed nodeId='features/cart.feature:8' parentNodeId='features/cart.feature:1' "
                         + "name='Fail |'x|'' message='boom||bad'")
+                .doesNotContain("testFailed nodeId='features/cart.feature:8' parentNodeId='features/cart.feature:1' "
+                        + "name='Fail |'x|'' message='boom||bad' duration=")
                 .contains("##teamcity[testIgnored nodeId='features/cart.feature:12' parentNodeId='features/cart.feature:1' "
                         + "name='Pending' message='wip']")
                 .contains("##teamcity[testIgnored nodeId='features/cart.feature:16' parentNodeId='features/cart.feature:1' "
                         + "name='Skipped' message='Skipped' locationHint='pickleflow://features/cart.feature:16']")
                 .contains("##teamcity[testSuiteFinished nodeId='features/cart.feature:1' parentNodeId='0' name='Cart' "
                         + "duration='20']");
+    }
+
+    @Test
+    void reportsRunContainerAndSuppressedCloseFailuresWithoutDuplicatingTestFailures() {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        TeamCitySession session = new TeamCitySession(new PrintStream(buffer, true, StandardCharsets.UTF_8));
+        Instant now = Instant.parse("2026-12-19T00:00:00Z");
+
+        Leaf failing = scenario("features/hooks.feature:4", "Boom", 4);
+        Container feature = new Container(
+                new Descriptor("features/hooks.feature:1", Descriptor.Kind.FEATURE, "Hooks", "feature", null,
+                        new Location(1, 1), List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(failing));
+        Container run = new Container(
+                new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
+
+        AssertionError testError = new AssertionError("scenario broke");
+        IllegalStateException featureHookError = new IllegalStateException("feature teardown broke");
+        IllegalStateException closeError = new IllegalStateException("close broke");
+        AssertionError runWrapper = new AssertionError("1 node failed", testError);
+        runWrapper.addSuppressed(closeError);
+
+        session.on(new Started(run, 1, now));
+        session.on(new Started(feature, 1, now));
+        session.on(new Started(failing, 1, now));
+        session.on(new Completed(failing, 1, new Result(Status.FAILED, testError, Duration.ofMillis(2)), now));
+        session.on(new Completed(feature, 1, new Result(Status.FAILED, featureHookError, Duration.ofMillis(3)), now));
+        session.on(new Completed(run, 1, new Result(Status.FAILED, runWrapper, Duration.ofMillis(4)), now));
+
+        String output = buffer.toString(StandardCharsets.UTF_8);
+        assertThat(output)
+                .contains("##teamcity[message nodeId='features/hooks.feature:1' text='feature teardown broke'")
+                .contains("##teamcity[message nodeId='0' text='close broke'")
+                .doesNotContain("##teamcity[message nodeId='0' text='1 node failed'");
+    }
+
+    @Test
+    void handlesRetriesStepsBrokenFeaturesNullMessagesAndUnicodeEscaping() {
+        assertThat(TeamCitySession.escape("\u0085\u2028\u2029")).isEqualTo("|x|l|p");
+
+        Descriptor runDesc = new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null,
+                Location.UNKNOWN, List.of());
+        Descriptor noLineDesc = new Descriptor("features/no-line.feature", Descriptor.Kind.FEATURE, "NoLine",
+                null, null, Location.UNKNOWN, List.of());
+        assertThat(TeamCitySession.locationHint(runDesc)).isEmpty();
+        assertThat(TeamCitySession.locationHint(noLineDesc)).isEqualTo("pickleflow://features/no-line.feature");
+
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        TeamCitySession session = new TeamCitySession(new PrintStream(buffer, true, StandardCharsets.UTF_8));
+        Instant now = Instant.parse("2026-12-19T00:00:00Z");
+
+        Leaf step = new Leaf(new Descriptor("features/r.feature:5", Descriptor.Kind.STEP, "Given x", null, null,
+                new Location(5, 5), List.of()), List.of(), List.of(), List.of(), lifetime -> {});
+        Leaf retried = scenario("features/r.feature:4", "Flaky", 4);
+        Leaf skippedAfterStart = scenario("features/r.feature:9", "Dynamic skip", 9);
+        Leaf nullFailure = scenario("features/r.feature:12", "Null fail", 12);
+        Leaf blankMsgFailure = scenario("features/r.feature:15", "Blank fail", 15);
+        Leaf pendingNull = scenario("features/r.feature:18", "Pending null", 18);
+        Leaf brokenFeature = new Leaf(new Descriptor("features/broken.feature:1", Descriptor.Kind.FEATURE,
+                "Broken", "feature", null, new Location(1, 1), List.of()),
+                List.of(), List.of(), List.of(), lifetime -> {});
+        Container feature = new Container(
+                new Descriptor("features/r.feature:1", Descriptor.Kind.FEATURE, "Retry", "feature", null,
+                        new Location(1, 1), List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(),
+                List.of(retried, skippedAfterStart, nullFailure, blankMsgFailure, pendingNull));
+        Container run = new Container(runDesc, 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(),
+                List.of(feature, brokenFeature));
+
+        session.on(new Started(run, 1, now));
+        session.on(new Started(step, 1, now));
+        session.on(new Completed(step, 1, new Result(Status.PASSED, null, Duration.ofMillis(1)), now));
+
+        session.on(new Started(retried, 1, now));
+        session.on(new Started(retried, 2, now));
+        session.on(new Completed(retried, 2, new Result(Status.PASSED, null, Duration.ofMillis(8)), now));
+
+        session.on(new Started(skippedAfterStart, 1, now));
+        session.on(new Completed(skippedAfterStart, 1, new Result(Status.SKIPPED, null, Duration.ZERO), now));
+
+        session.on(new Completed(nullFailure, 1, new Result(Status.FAILED, new AssertionError(), Duration.ZERO), now));
+        session.on(new Completed(blankMsgFailure, 1, new Result(Status.FAILED, new RuntimeException("   "),
+                Duration.ZERO), now));
+        session.on(new Completed(pendingNull, 1, new Result(Status.PENDING, new PendingException(), Duration.ZERO), now));
+        session.on(new Completed(brokenFeature, 1, new Result(Status.FAILED, new IllegalStateException("parse"),
+                Duration.ofMillis(2)), now));
+
+        // Duplicate suppressed throwable is emitted only once.
+        IllegalStateException sharedClose = new IllegalStateException("shared close");
+        AssertionError runError = new AssertionError("run");
+        runError.addSuppressed(sharedClose);
+        session.on(new Completed(run, 1, new Result(Status.FAILED, runError, Duration.ofMillis(10)), now));
+        session.on(new Completed(run, 1, new Result(Status.FAILED, runError, Duration.ofMillis(10)), now));
+
+        String output = buffer.toString(StandardCharsets.UTF_8);
+        assertThat(output.split("##teamcity\\[testStarted nodeId='features/r.feature:4'", -1)).hasSize(2);
+        assertThat(output.split("##teamcity\\[message nodeId='0' text='shared close'", -1)).hasSize(2);
+        assertThat(output)
+                .doesNotContain("Given x")
+                .contains("##teamcity[testIgnored nodeId='features/r.feature:9' parentNodeId='features/r.feature:1' "
+                        + "name='Dynamic skip' message='Skipped']")
+                .contains("##teamcity[testFinished nodeId='features/r.feature:9' parentNodeId='features/r.feature:1' "
+                        + "name='Dynamic skip' duration='0']")
+                .contains("##teamcity[testFailed nodeId='features/r.feature:12' parentNodeId='features/r.feature:1' "
+                        + "name='Null fail' message='java.lang.AssertionError'")
+                .contains("##teamcity[testFailed nodeId='features/r.feature:15' parentNodeId='features/r.feature:1' "
+                        + "name='Blank fail' message='java.lang.RuntimeException'")
+                .contains("##teamcity[testIgnored nodeId='features/r.feature:18' parentNodeId='features/r.feature:1' "
+                        + "name='Pending null' message='not implemented yet']")
+                .contains("##teamcity[testFailed nodeId='features/broken.feature:1' parentNodeId='0' "
+                        + "name='Broken' message='parse'");
+    }
+
+    @Test
+    void reportsRunFailureOnlyWhenNotCausedByAlreadyReportedTest() {
+        Descriptor runDesc = new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null,
+                Location.UNKNOWN, List.of());
+        Instant now = Instant.parse("2026-12-19T00:00:00Z");
+
+        ByteArrayOutputStream noTestsBuffer = new ByteArrayOutputStream();
+        TeamCitySession noTestsSession = new TeamCitySession(
+                new PrintStream(noTestsBuffer, true, StandardCharsets.UTF_8));
+        Container emptyRun = new Container(runDesc, 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(),
+                List.of());
+        noTestsSession.on(new Started(emptyRun, 1, now));
+        noTestsSession.on(new Completed(emptyRun, 1,
+                new Result(Status.FAILED, new IllegalStateException("run hook boom"), Duration.ZERO), now));
+        assertThat(noTestsBuffer.toString(StandardCharsets.UTF_8))
+                .contains("##teamcity[message nodeId='0' text='run hook boom'")
+                .contains("status='ERROR']");
+
+        ByteArrayOutputStream withFailedTestBuffer = new ByteArrayOutputStream();
+        TeamCitySession withFailedTestSession = new TeamCitySession(
+                new PrintStream(withFailedTestBuffer, true, StandardCharsets.UTF_8));
+        Leaf failing = scenario("f.feature:2", "Fail", 2);
+        AssertionError childBoom = new AssertionError("boom");
+        withFailedTestSession.on(new Completed(failing, 1,
+                new Result(Status.FAILED, childBoom, Duration.ZERO), now));
+        withFailedTestSession.on(new Completed(emptyRun, 1,
+                new Result(Status.FAILED, new AssertionError("1 node failed", childBoom), Duration.ZERO), now));
+        assertThat(withFailedTestBuffer.toString(StandardCharsets.UTF_8))
+                .doesNotContain("1 node failed");
     }
 
     private static Leaf scenario(String id, String name, int line) {

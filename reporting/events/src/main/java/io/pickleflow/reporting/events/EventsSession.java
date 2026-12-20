@@ -11,6 +11,7 @@ import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Started;
 import io.pickleflow.reporting.api.ReportSession;
+import io.pickleflow.reporting.api.ReportSessions;
 import org.jspecify.annotations.Nullable;
 
 import java.io.BufferedWriter;
@@ -27,15 +28,12 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.regex.Pattern;
 
 /**
  * Streams one compact JSON object per PickleFlow lifecycle event ({@code started}, {@code finished},
  * {@code completed}), flushed immediately so IDE controllers and external tools can update live.
  */
 final class EventsSession implements ReportSession {
-
-    private static final Pattern ID_SUFFIX = Pattern.compile(":\\d+(?:@\\d+)?(?:#\\d+)?$");
 
     private final @Nullable Path file;
     private final @Nullable PrintStream stream;
@@ -84,8 +82,8 @@ final class EventsSession implements ReportSession {
         line.put("parentId", descriptor.kind() == Descriptor.Kind.RUN ? null : parentIds.get(descriptor.id()));
         line.put("kind", descriptor.kind().name());
         line.put("name", descriptor.name());
-        line.put("resourcePath", descriptor.kind() == Descriptor.Kind.RUN
-                ? null : ID_SUFFIX.matcher(descriptor.id()).replaceFirst("").replace('\\', '/'));
+        String resourcePath = ReportSessions.resourcePath(descriptor);
+        line.put("resourcePath", resourcePath.isEmpty() ? null : resourcePath);
         line.put("uri", descriptor.uri() != null ? descriptor.uri().toString() : null);
         line.put("line", descriptor.location().line());
         line.put("column", descriptor.location().column());

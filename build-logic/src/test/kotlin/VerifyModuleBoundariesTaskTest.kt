@@ -178,6 +178,21 @@ class VerifyModuleBoundariesTaskTest {
         val starterEx = assertThrows(GradleException::class.java) { badStarter.verify() }
         assertTrue(starterEx.message!!.contains("starters/spring-boot"))
         assertTrue(starterEx.message!!.contains("editors/intellij/java"))
+
+        // Starter may depend on its own matching *-core module, but not another starter's core
+        createTask(
+            tempDir,
+            ":pickleflow-starter-standalone-testng",
+            "starters/standalone-testng",
+            mainProjectDeps = mapOf("api" to listOf("starters/standalone-core"))
+        ).verify()
+        val wrongCore = createTask(
+            tempDir,
+            ":pickleflow-starter-standalone-testng",
+            "starters/standalone-testng",
+            mainProjectDeps = mapOf("api" to listOf("starters/spring-boot-core"))
+        )
+        assertThrows(GradleException::class.java) { wrongCore.verify() }
     }
 
     private fun createTask(

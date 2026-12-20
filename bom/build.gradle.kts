@@ -58,8 +58,10 @@ dependencies {
         api(project(":pickleflow-runner-testng"))
 
         // Starters
+        api(project(":pickleflow-starter-standalone-core"))
         api(project(":pickleflow-starter-standalone"))
         api(project(":pickleflow-starter-standalone-testng"))
+        api(project(":pickleflow-starter-spring-boot-core"))
         api(project(":pickleflow-starter-spring-boot"))
         api(project(":pickleflow-starter-spring-boot-testng"))
 

@@ -1,7 +1,6 @@
 package io.pickleflow.editor.intellij.java.execution;
 
 import com.intellij.execution.Executor;
-import com.intellij.execution.testframework.TestConsoleProperties;
 import com.intellij.execution.testframework.actions.AbstractRerunFailedTestsAction;
 import com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties;
 import com.intellij.execution.testframework.sm.runner.SMTestLocator;
@@ -29,10 +28,5 @@ public final class PickleFlowConsoleProperties extends SMTRunnerConsolePropertie
     @Override
     public @NotNull AbstractRerunFailedTestsAction createRerunFailedTestsAction(@NotNull ConsoleView consoleView) {
         return new PickleFlowRerunFailedTestsAction(consoleView, this);
-    }
-
-    @Override
-    public boolean isPrintTestingStartedTime() {
-        return TestConsoleProperties.SHOW_INLINE_STATISTICS.value(this);
     }
 }

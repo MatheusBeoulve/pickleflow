@@ -3,6 +3,7 @@ package io.pickleflow.editor.intellij.java.execution;
 import com.intellij.execution.Executor;
 import com.intellij.execution.JavaRunConfigurationBase;
 import com.intellij.execution.ShortenCommandLine;
+import com.intellij.execution.configuration.EnvironmentVariablesComponent;
 import com.intellij.execution.configurations.ConfigurationFactory;
 import com.intellij.execution.configurations.JavaRunConfigurationModule;
 import com.intellij.execution.configurations.RunConfiguration;
@@ -177,6 +178,8 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
                 shortenCommandLine = null;
             }
         }
+        envs.clear();
+        EnvironmentVariablesComponent.readExternal(element, envs);
     }
 
     @Override
@@ -201,6 +204,7 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
         if (shortenCommandLine != null) {
             JDOMExternalizerUtil.writeField(element, FIELD_SHORTEN_CMD, shortenCommandLine.name());
         }
+        EnvironmentVariablesComponent.writeExternal(element, envs);
     }
 
     public @NotNull PickleFlowRunTargetKind getTargetKind() {

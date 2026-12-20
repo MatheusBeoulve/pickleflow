@@ -66,8 +66,10 @@ includeAt("pickleflow-runner-junit5", "runners/junit5")
 includeAt("pickleflow-runner-testng", "runners/testng")
 
 // Starters
+includeAt("pickleflow-starter-standalone-core", "starters/standalone-core")
 includeAt("pickleflow-starter-standalone", "starters/standalone")
 includeAt("pickleflow-starter-standalone-testng", "starters/standalone-testng")
+includeAt("pickleflow-starter-spring-boot-core", "starters/spring-boot-core")
 includeAt("pickleflow-starter-spring-boot", "starters/spring-boot")
 includeAt("pickleflow-starter-spring-boot-testng", "starters/spring-boot-testng")
 

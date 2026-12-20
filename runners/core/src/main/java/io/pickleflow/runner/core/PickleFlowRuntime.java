@@ -95,7 +95,7 @@ public final class PickleFlowRuntime {
      */
     public static Container discoverPlan(ClassLoader loader, Map<String, String> overrides,
                                          Predicate<Node> selection) {
-        return discoverPlan(loader, overrides, selection, null, true);
+        return discoverPlan(loader, overrides, selection, null, true, List.of());
     }
 
     /**
@@ -112,16 +112,18 @@ public final class PickleFlowRuntime {
                                          Predicate<Node> selection,
                                          Iterable<? extends ExecutableSpecification> specifications) {
         Objects.requireNonNull(specifications, "specifications");
-        return discoverPlan(loader, overrides, selection, specifications, false);
+        return discoverPlan(loader, overrides, selection, specifications, false, List.of());
     }
 
-    private static Container discoverPlan(ClassLoader loader, Map<String, String> overrides,
-                                          Predicate<Node> selection,
-                                          @Nullable Iterable<? extends ExecutableSpecification> specifications,
-                                          boolean useServiceLoader) {
+    static Container discoverPlan(ClassLoader loader, Map<String, String> overrides,
+                                  Predicate<Node> selection,
+                                  @Nullable Iterable<? extends ExecutableSpecification> specifications,
+                                  boolean useServiceLoader,
+                                  List<NodeTargetSelector.Target> explicitTargets) {
         Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(overrides, "overrides");
         Objects.requireNonNull(selection, "selection");
+        Objects.requireNonNull(explicitTargets, "explicitTargets");
 
         Launcher.Builder launcher = Launcher.builder(NOOP_ENGINE, NOOP_CONTAINER)
                 .select(selection);
@@ -132,13 +134,14 @@ public final class PickleFlowRuntime {
         }
         Container plan = launcher.build().plan();
 
-        Optional<String> selectText = resolveProperty(loader, overrides, SELECT_KEY);
-        if (selectText.isPresent()) {
-            List<NodeTargetSelector.Target> targets = NodeTargetSelector.parseList(selectText.get());
-            if (!targets.isEmpty()) {
-                Set<String> targetIds = NodeTargetSelector.matchingIds(plan, targets);
-                plan = pruneToIds(plan, targetIds);
-            }
+        List<NodeTargetSelector.Target> targets = !explicitTargets.isEmpty()
+                ? List.copyOf(explicitTargets)
+                : resolveProperty(loader, overrides, SELECT_KEY)
+                        .map(NodeTargetSelector::parseList)
+                        .orElse(List.of());
+        if (!targets.isEmpty()) {
+            Set<String> targetIds = NodeTargetSelector.matchingIds(plan, targets);
+            plan = pruneToIds(plan, targetIds);
         }
 
         Optional<String> queryText = resolveProperty(loader, overrides, QUERY_KEY);
@@ -358,6 +361,7 @@ public final class PickleFlowRuntime {
         private final List<ExecutableSpecification> specifications = new ArrayList<>();
         private final List<Node> features = new ArrayList<>();
         private final List<EventListener> listeners = new ArrayList<>();
+        private final List<NodeTargetSelector.Target> selectTargets = new ArrayList<>();
         private Predicate<Node> selection = node -> true;
         private boolean discover = true;
         private boolean applyQuery = true;
@@ -424,6 +428,20 @@ public final class PickleFlowRuntime {
          */
         public Builder applyQuery(boolean applyQuery) {
             this.applyQuery = applyQuery;
+            return this;
+        }
+
+        /**
+         * Adds explicit parsed {@code <path>[:<line>]} selection targets, bypassing comma/semicolon splitting of
+         * {@value PickleFlowRuntime#SELECT_KEY} when non-empty.
+         *
+         * @param targets parsed target selectors
+         * @return this builder
+         */
+        public Builder selectTargets(List<NodeTargetSelector.Target> targets) {
+            for (NodeTargetSelector.Target target : Objects.requireNonNull(targets, "targets")) {
+                this.selectTargets.add(Objects.requireNonNull(target, "target"));
+            }
             return this;
         }
 
@@ -505,27 +523,33 @@ public final class PickleFlowRuntime {
 
                 Predicate<Node> effectiveSelection = selection;
                 if (applyQuery) {
-                    Optional<String> selectText = resolvedConfig.get(SELECT_KEY, String.class)
-                            .map(String::trim)
-                            .filter(value -> !value.isEmpty());
-                    if (selectText.isPresent()) {
-                        List<NodeTargetSelector.Target> targets = NodeTargetSelector.parseList(selectText.get());
-                        if (!targets.isEmpty()) {
-                            Launcher unfiltered = newLauncherBuilder(engine, resolvedObjects,
-                                    configuredParallelism, effectiveSelection, List.of(), List.of()).build();
-                            Set<String> targetIds = NodeTargetSelector.matchingIds(unfiltered.plan(), targets);
-                            effectiveSelection = node -> targetIds.contains(node.descriptor().id());
-                        }
-                    }
+                    List<NodeTargetSelector.Target> resolvedTargets = !selectTargets.isEmpty()
+                            ? List.copyOf(selectTargets)
+                            : resolvedConfig.get(SELECT_KEY, String.class)
+                                    .map(String::trim)
+                                    .filter(value -> !value.isEmpty())
+                                    .map(NodeTargetSelector::parseList)
+                                    .orElse(List.of());
                     Optional<String> queryText = resolvedConfig.get(QUERY_KEY, String.class)
                             .map(String::trim)
                             .filter(value -> !value.isEmpty());
-                    if (queryText.isPresent()) {
-                        QueryExpression query = Queries.parse(queryText.get());
+                    if (!resolvedTargets.isEmpty() || queryText.isPresent()) {
                         Launcher unfiltered = newLauncherBuilder(engine, resolvedObjects,
                                 configuredParallelism, effectiveSelection, List.of(), List.of()).build();
-                        Set<String> matchingIds = NodeQueryFilter.matchingIds(unfiltered.plan(), query);
-                        effectiveSelection = node -> matchingIds.contains(node.descriptor().id());
+                        Container candidatePlan = unfiltered.plan();
+                        Set<String> matchedIds = null;
+                        if (!resolvedTargets.isEmpty()) {
+                            matchedIds = NodeTargetSelector.matchingIds(candidatePlan, resolvedTargets);
+                            candidatePlan = pruneToIds(candidatePlan, matchedIds);
+                        }
+                        if (queryText.isPresent()) {
+                            QueryExpression query = Queries.parse(queryText.get());
+                            matchedIds = NodeQueryFilter.matchingIds(candidatePlan, query);
+                        }
+                        if (matchedIds != null) {
+                            Set<String> finalIds = matchedIds;
+                            effectiveSelection = node -> finalIds.contains(node.descriptor().id());
+                        }
                     }
                 }
                 return newLauncherBuilder(engine, resolvedObjects,

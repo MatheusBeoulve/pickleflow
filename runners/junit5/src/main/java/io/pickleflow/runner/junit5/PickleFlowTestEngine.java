@@ -655,7 +655,28 @@ public final class PickleFlowTestEngine implements TestEngine {
         if (position == null) {
             return true;
         }
-        return node.descriptor().location().line() == position.getLine();
+        int targetLine = position.getLine();
+        Descriptor.Kind kind = node.descriptor().kind();
+        if (kind != Descriptor.Kind.STEP && node.descriptor().location().line() == targetLine) {
+            return true;
+        }
+        if (kind == Descriptor.Kind.SCENARIO && node instanceof Container container) {
+            return containsStepAtLine(container, targetLine);
+        }
+        return false;
+    }
+
+    private static boolean containsStepAtLine(Container container, int line) {
+        for (Node child : container.children()) {
+            if (child.descriptor().kind() == Descriptor.Kind.STEP
+                    && child.descriptor().location().line() == line) {
+                return true;
+            }
+            if (child instanceof Container nested && containsStepAtLine(nested, line)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean matchesPackage(Node node, List<PackageSelector> selectors) {

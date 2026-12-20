@@ -38,11 +38,18 @@ val publishedProjects: List<String> = listOf(
     ":pickleflow-reporting-console",
     ":pickleflow-reporting-junit-xml",
     ":pickleflow-reporting-results",
+    ":pickleflow-reporting-teamcity",
+    ":pickleflow-reporting-events",
     ":pickleflow-interchange",
     ":pickleflow-runner-core",
     ":pickleflow-runner-junit5",
+    ":pickleflow-runner-testng",
+    ":pickleflow-starter-standalone-core",
     ":pickleflow-starter-standalone",
+    ":pickleflow-starter-standalone-testng",
+    ":pickleflow-starter-spring-boot-core",
     ":pickleflow-starter-spring-boot",
+    ":pickleflow-starter-spring-boot-testng",
     ":pickleflow-cli"
 )
 

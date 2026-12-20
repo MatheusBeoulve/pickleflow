@@ -1,6 +1,7 @@
 package io.pickleflow.runner.core;
 
 import io.pickleflow.gherkin.model.Tag;
+import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.interchange.results.JsonLine;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceLoader;
+import java.util.Set;
 
 /**
  * Protocol-agnostic command-line entrypoint for discovering and executing PickleFlow specifications from IDEs, CI
@@ -85,10 +87,16 @@ public final class PickleFlowMain {
             return 0;
         }
 
-        Map<String, String> overrides = new LinkedHashMap<>(options.overrides());
-        if (!options.selects().isEmpty()) {
-            overrides.put(NodeTargetSelector.SELECT_KEY, String.join(",", options.selects()));
+        List<NodeTargetSelector.Target> parsedTargets;
+        try {
+            parsedTargets = options.selects().stream().map(NodeTargetSelector::parse).toList();
+        } catch (IllegalArgumentException e) {
+            err.println("Error: " + e.getMessage());
+            printUsage(err);
+            return 2;
         }
+
+        Map<String, String> overrides = new LinkedHashMap<>(options.overrides());
         if (options.query() != null) {
             overrides.put(PickleFlowRuntime.QUERY_KEY, options.query());
         }
@@ -112,33 +120,88 @@ public final class PickleFlowMain {
             return 1;
         }
 
-        Container plan;
-        try {
-            plan = PickleFlowRuntime.discoverPlan(loader, overrides, node -> true, specs);
-        } catch (RuntimeException e) {
-            err.println("Error discovering specifications: " + e.getMessage());
-            return 1;
-        }
-
         if (options.discoverOnly()) {
+            Container plan;
+            try {
+                plan = PickleFlowRuntime.discoverPlan(loader, overrides, node -> true, specs, false, parsedTargets);
+            } catch (RuntimeException e) {
+                err.println("Error discovering specifications: " + e.getMessage());
+                return 1;
+            }
             out.println(JsonLine.write(nodeToJson(plan)));
             out.flush();
             return 0;
         }
 
-        if (!options.selects().isEmpty() && plan.children().isEmpty()) {
-            err.println("No PickleFlow scenarios matched selection: " + String.join(", ", options.selects()));
+        Set<String> preselectedIds = null;
+        if (!parsedTargets.isEmpty()) {
+            try {
+                Map<String, String> selectOnlyOverrides = new LinkedHashMap<>(overrides);
+                selectOnlyOverrides.remove(PickleFlowRuntime.QUERY_KEY);
+                Container selectPlan = PickleFlowRuntime.discoverPlan(
+                        loader, selectOnlyOverrides, node -> true, specs, false, parsedTargets);
+                if (selectPlan.children().isEmpty()) {
+                    err.println("No PickleFlow scenarios matched selection: " + String.join(", ", options.selects()));
+                    return 1;
+                }
+                if (options.query() != null && !options.query().isBlank()) {
+                    Set<String> matchedIds = NodeQueryFilter.matchingIds(selectPlan, Queries.parse(options.query()));
+                    if (matchedIds.isEmpty()) {
+                        err.println("No PickleFlow scenarios matched selection ("
+                                + String.join(", ", options.selects())
+                                + ") and query (" + options.query() + ")");
+                        return 1;
+                    }
+                    preselectedIds = matchedIds;
+                }
+            } catch (RuntimeException e) {
+                err.println("Error discovering specifications: " + e.getMessage());
+                return 1;
+            }
+        }
+
+        Launcher launcher;
+        try {
+            PickleFlowRuntime.Builder builder = PickleFlowRuntime.builder(loader)
+                    .overrides(overrides)
+                    .discover(false)
+                    .specifications(specs);
+            if (preselectedIds != null) {
+                Set<String> finalIds = preselectedIds;
+                builder.applyQuery(false).select(node -> finalIds.contains(node.descriptor().id()));
+            } else {
+                builder.selectTargets(parsedTargets);
+            }
+            launcher = builder.build();
+        } catch (RuntimeException e) {
+            err.println("Error discovering specifications: " + e.getMessage());
+            return 1;
+        }
+
+        if (!parsedTargets.isEmpty() && launcher.plan().children().isEmpty()) {
+            String activeQuery = options.query() != null
+                    ? options.query()
+                    : overrides.get(PickleFlowRuntime.QUERY_KEY);
+            if (activeQuery != null && !activeQuery.isBlank()) {
+                err.println("No PickleFlow scenarios matched selection (" + String.join(", ", options.selects())
+                        + ") and query (" + activeQuery + ")");
+            } else {
+                err.println("No PickleFlow scenarios matched selection: " + String.join(", ", options.selects()));
+            }
             return 1;
         }
 
         try {
-            Launcher launcher = PickleFlowRuntime.builder(loader)
-                    .overrides(overrides)
-                    .discover(false)
-                    .specifications(specs)
-                    .build();
             Result result = launcher.run();
             if (result.status() == Status.FAILED) {
+                Throwable failure = result.failure();
+                if (failure != null) {
+                    err.println("PickleFlow execution failed: "
+                            + (failure.getMessage() != null ? failure.getMessage() : failure));
+                    failure.printStackTrace(err);
+                } else {
+                    err.println("PickleFlow execution failed.");
+                }
                 return 1;
             }
             return 0;
