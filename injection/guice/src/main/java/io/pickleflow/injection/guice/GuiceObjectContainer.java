@@ -114,11 +114,14 @@ public final class GuiceObjectContainer implements ObjectContainer {
         synchronized (lock) {
             ResolvedInjector current = resolved;
             if (current == null) {
-                Set<Key<?>> userBoundKeys = collectBoundKeys(userModules);
+                List<Element> userElements = userModules.isEmpty() ? List.of() : Elements.getElements(userModules);
+                Set<Key<?>> userBoundKeys = collectBoundKeys(userElements);
                 List<Module> modules = new ArrayList<>();
                 modules.add(new PickleFlowScopeModule(
                         Set.copyOf(glueClasses), Map.copyOf(rootInstances), userBoundKeys));
-                modules.addAll(userModules);
+                if (!userElements.isEmpty()) {
+                    modules.add(Elements.getModule(userElements));
+                }
                 try {
                     Injector created = Guice.createInjector(modules);
                     current = new ResolvedInjector(created, indexNamedBindings(created));
@@ -155,12 +158,12 @@ public final class GuiceObjectContainer implements ObjectContainer {
 
     private record ResolvedInjector(Injector injector, Map<String, List<Key<?>>> namedBindings) {}
 
-    private static Set<Key<?>> collectBoundKeys(List<Module> modules) {
-        if (modules.isEmpty()) {
+    private static Set<Key<?>> collectBoundKeys(List<Element> elements) {
+        if (elements.isEmpty()) {
             return Set.of();
         }
         Set<Key<?>> keys = new LinkedHashSet<>();
-        for (Element element : Elements.getElements(modules)) {
+        for (Element element : elements) {
             if (element instanceof Binding<?> binding) {
                 keys.add(binding.getKey());
             } else if (element instanceof PrivateElements priv) {

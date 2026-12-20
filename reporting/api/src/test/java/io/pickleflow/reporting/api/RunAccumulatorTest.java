@@ -163,4 +163,37 @@ class RunAccumulatorTest {
     private static Descriptor descriptor(String id, Descriptor.Kind kind, String name) {
         return new Descriptor(id, kind, name, null, null, Location.UNKNOWN, List.of());
     }
+
+    @Test
+    void recordsRuleFailuresAndFeatureFailuresAlongsidePendingScenarios() {
+        RunAccumulator acc = new RunAccumulator();
+        Leaf pendingScenario = scenario("s1", "Pending");
+        Leaf skippedScenario = scenario("s2", "Skipped");
+        Container rule = new Container(
+                descriptor("r1", Descriptor.Kind.RULE, "Broken rule"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(skippedScenario));
+        Container feature = new Container(
+                descriptor("f1", Descriptor.Kind.FEATURE, "Feature with pending and failures"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(pendingScenario, rule));
+        Container run = new Container(
+                descriptor("run", Descriptor.Kind.RUN, "Run"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
+
+        Instant now = Instant.parse("2026-01-01T10:00:00Z");
+        acc.record(new Started(run, 1, now));
+        acc.record(new Completed(pendingScenario, 1,
+                new Result(Status.PENDING, new PendingException("todo"), Duration.ofMillis(1)), now));
+        acc.record(new Completed(skippedScenario, 1, new Result(Status.SKIPPED, null, Duration.ZERO), now));
+        acc.record(new Completed(rule, 1,
+                new Result(Status.FAILED, new AssertionError("rule-boom"), Duration.ofMillis(2)), now));
+        acc.record(new Completed(feature, 1,
+                new Result(Status.FAILED, new AssertionError("feature-boom"), Duration.ofMillis(3)), now));
+        acc.record(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(5)), now));
+
+        RunSnapshot snapshot = acc.snapshot().orElseThrow();
+        assertThat(snapshot.features().get(0).status()).isEqualTo(Status.FAILED);
+        assertThat(snapshot.failures())
+                .extracting(RunSnapshot.FailureSnapshot::label)
+                .contains("Broken rule", "Feature with pending and failures");
+    }
 }

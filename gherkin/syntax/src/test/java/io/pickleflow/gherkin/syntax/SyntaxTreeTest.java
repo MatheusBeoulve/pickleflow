@@ -217,4 +217,10 @@ class SyntaxTreeTest {
         }
         return null;
     }
+
+    @Test
+    void columnIsOneBasedEvenAtOffsetZeroWithByteOrderMark() {
+        SyntaxTree tree = GherkinLanguage.standard().parse("\uFEFFjust a comment\n");
+        assertThat(tree.column(0)).isGreaterThanOrEqualTo(1);
+    }
 }

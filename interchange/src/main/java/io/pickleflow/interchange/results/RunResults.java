@@ -56,7 +56,11 @@ public final class RunResults {
         public Failure {
             Objects.requireNonNull(message, "message");
             Objects.requireNonNull(type, "type");
-            trace = Objects.requireNonNull(trace, "trace").length() > MAX_TRACE ? trace.substring(0, MAX_TRACE) : trace;
+            Objects.requireNonNull(trace, "trace");
+            if (trace.length() > MAX_TRACE) {
+                int end = Character.isHighSurrogate(trace.charAt(MAX_TRACE - 1)) ? MAX_TRACE - 1 : MAX_TRACE;
+                trace = trace.substring(0, end);
+            }
         }
     }
 
@@ -295,7 +299,10 @@ public final class RunResults {
                 if (!(data instanceof Map<?, ?> line)) {
                     throw new IllegalArgumentException("not a JSON object");
                 }
-                switch (String.valueOf(line.get("event"))) {
+                if (!(line.get("event") instanceof String event)) {
+                    throw new IllegalArgumentException("event is a text");
+                }
+                switch (event) {
                     case "started" -> {
                         if (!(line.get("format") instanceof Number format) || format.doubleValue() != FORMAT) {
                             throw new IllegalArgumentException("not results of format " + FORMAT);

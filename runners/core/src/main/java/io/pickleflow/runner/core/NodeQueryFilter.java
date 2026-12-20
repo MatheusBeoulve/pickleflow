@@ -91,7 +91,13 @@ final class NodeQueryFilter {
         List<StepNode> steps = new ArrayList<>();
         for (Node child : container.children()) {
             if (child.descriptor().kind() == Descriptor.Kind.STEP) {
-                steps.add(StepNode.given(child.descriptor().name()));
+                Descriptor stepDesc = child.descriptor();
+                String text = stepDesc.name();
+                String kw = stepDesc.scope();
+                if (kw != null && !kw.isEmpty() && text.startsWith(kw + " ")) {
+                    text = text.substring(kw.length() + 1);
+                }
+                steps.add(StepNode.given(text));
             }
         }
         return steps;

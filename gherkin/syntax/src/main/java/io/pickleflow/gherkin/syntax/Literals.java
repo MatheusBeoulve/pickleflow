@@ -130,7 +130,13 @@ public final class Literals {
                         throw escape(literal, at - 2, Math.max(2, end - (at - 2)));
                     }
                     try {
-                        value.append((char) Integer.parseInt(literal.substring(at, at + 4), 16));
+                        String hex = literal.substring(at, at + 4);
+                        for (int i = 0; i < 4; i++) {
+                            if (Character.digit(hex.charAt(i), 16) < 0) {
+                                throw new NumberFormatException("Invalid hex digit in \\u" + hex);
+                            }
+                        }
+                        value.append((char) Integer.parseInt(hex, 16));
                     } catch (NumberFormatException e) {
                         LiteralException invalid = escape(literal, at - 2, 6);
                         invalid.initCause(e);

@@ -126,7 +126,7 @@ public final class SyntaxTree {
      * @throws IndexOutOfBoundsException if {@code offset} is outside the text
      */
     public int column(int offset) {
-        return offset - lineStart(line(offset)) + 1;
+        return Math.max(1, offset - lineStart(line(offset)) + 1);
     }
 
     /**

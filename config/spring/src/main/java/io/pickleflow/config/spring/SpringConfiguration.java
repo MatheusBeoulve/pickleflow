@@ -116,6 +116,9 @@ public final class SpringConfiguration implements Configuration {
         List<T> result = new ArrayList<>(parts.length);
         for (String part : parts) {
             String trimmed = part.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
             if (elementType == String.class) {
                 result.add(elementType.cast(trimmed));
                 continue;

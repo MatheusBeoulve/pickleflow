@@ -263,7 +263,7 @@ final class DocumentTables {
     }
 
     private static String escapeCell(String value) {
-        return value.replace("\\", "\\\\").replace("|", "\\|").replace("\n", "\\n");
+        return value.replace("\\", "\\\\").replace("|", "\\|").replace("\r", "\\r").replace("\n", "\\n");
     }
 
     private static boolean hasComments(SyntaxNode node) {

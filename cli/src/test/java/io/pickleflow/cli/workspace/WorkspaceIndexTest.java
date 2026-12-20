@@ -257,4 +257,22 @@ class WorkspaceIndexTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining(".feature");
     }
+
+    @Test
+    void runScenariosDoesNotReExpandPlaceholdersAcrossSubstitutedValues() throws Exception {
+        Assumptions.assumeFalse(
+                System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win"));
+        Files.writeString(workspace.resolve("pickleflow.json"), """
+                {
+                  "runners": {
+                    "echo": "printf '%s' {query}"
+                  }
+                }
+                """, StandardCharsets.UTF_8);
+        WorkspaceIndex index = new WorkspaceIndex(WorkspaceConfig.load(workspace, null, false, false));
+
+        WorkspaceIndex.RunnerResult result = index.runScenarios(
+                "echo", "scenario:\"{path}\"", "$(echo INJECTED)");
+        assertThat(result.output()).doesNotContain("INJECTED");
+    }
 }

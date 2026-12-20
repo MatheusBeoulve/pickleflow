@@ -152,7 +152,7 @@ public final class Sarif {
         }
         Map<String, Object> artifact = new LinkedHashMap<>();
         artifact.put("uri", uri);
-        if (!uri.contains(":")) {
+        if (!uri.startsWith("/") && !hasScheme(uri)) {
             artifact.put("uriBaseId", BASE);
         }
         Map<String, Object> physical = new LinkedHashMap<>();
@@ -167,6 +167,24 @@ public final class Sarif {
             physical.put("region", written);
         }
         return physical;
+    }
+
+    private static boolean hasScheme(String uri) {
+        int colon = uri.indexOf(':');
+        if (colon <= 0) {
+            return false;
+        }
+        for (int i = 0; i < colon; i++) {
+            char c = uri.charAt(i);
+            if (c == '/' || c == '?' || c == '#') {
+                return false;
+            }
+            if (i == 0 ? !Character.isLetter(c)
+                    : !(Character.isLetterOrDigit(c) || c == '+' || c == '-' || c == '.')) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static String level(DiagnosticReport.Severity severity) {

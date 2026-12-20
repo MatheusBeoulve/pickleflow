@@ -39,6 +39,7 @@ final class TeamCitySession implements ReportSession {
 
     private final PrintStream out;
     private final Map<String, String> parentIds = new HashMap<>();
+    private final Map<String, Node> nodesById = new HashMap<>();
     private final Set<String> startedIds = new HashSet<>();
     private final Set<Throwable> reportedFailures = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean anyTestFailed;
@@ -89,6 +90,7 @@ final class TeamCitySession implements ReportSession {
         Status status = result.status();
         long durationMs = result.duration().toMillis();
         if (status == Status.SKIPPED && !startedIds.contains(nodeId)) {
+            ensureSuiteStarted(parentId);
             emit("testIgnored",
                     "nodeId", nodeId,
                     "parentNodeId", parentId,
@@ -186,11 +188,29 @@ final class TeamCitySession implements ReportSession {
         }
     }
 
+    private void ensureSuiteStarted(String suiteId) {
+        if (ROOT_NODE_ID.equals(suiteId) || startedIds.contains(suiteId)) {
+            return;
+        }
+        Node suite = nodesById.get(suiteId);
+        if (suite == null) {
+            return;
+        }
+        String grandParentId = parentIds.getOrDefault(suiteId, ROOT_NODE_ID);
+        ensureSuiteStarted(grandParentId);
+        if (startedIds.add(suiteId)) {
+            Descriptor descriptor = suite.descriptor();
+            String suiteName = descriptor.name().isBlank() ? suiteId : descriptor.name();
+            emitStart(false, suiteId, grandParentId, suiteName, locationHint(descriptor));
+        }
+    }
+
     private void indexTree(Node node, String parentId) {
         String id = node.descriptor().id();
         String nextParent = node.descriptor().kind() == Descriptor.Kind.RUN ? ROOT_NODE_ID : id;
         if (node.descriptor().kind() != Descriptor.Kind.RUN) {
             parentIds.put(id, parentId);
+            nodesById.put(id, node);
         }
         if (node instanceof Container container) {
             for (Node child : container.children()) {

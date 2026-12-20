@@ -471,4 +471,19 @@ class GherkinDocumentEditsTest {
         assertThat(DefaultGherkin.standard().format(crlf))
                 .isEqualTo("Feature: F\r\n\r\n  Scenario: S\r\n    Given x\r\n");
     }
+
+    @Test
+    void removingMultiLineTagAndTagOnItsClosingLineProducesValidEdits() {
+        String text = """
+                # extended: true
+                Feature: F
+                  @Foo(
+                    a = 1
+                  ) @Foo(2)
+                  Scenario: S
+                    Given x
+                """;
+        String edited = editScenario(text, scenario -> scenario.removeTag("@Foo"));
+        assertThat(edited).isEqualTo("# extended: true\nFeature: F\n  Scenario: S\n    Given x\n");
+    }
 }

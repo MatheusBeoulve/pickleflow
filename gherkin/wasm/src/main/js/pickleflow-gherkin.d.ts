@@ -23,7 +23,23 @@ export interface VocabularyData {
   stepTypes?: StepTypeData[];
   /** The whole set step expressions may use: when given, the default `{int}`, `{string}`, ... apply only if listed. */
   parameterTypes?: ParameterTypeData[];
+  converters?: ConverterData[];
   docStringTypes?: string[];
+}
+
+export interface SourceData {
+  uri: string;
+  line?: number;
+  column?: number;
+  symbol?: string;
+}
+
+export interface ConverterData {
+  kind: "DOC_STRING" | "DATA_TABLE" | "DEFAULT";
+  contentType?: string;
+  type: string;
+  steps?: string[];
+  source?: SourceData;
 }
 
 export interface VocabularyOrigin {
@@ -58,6 +74,7 @@ export interface TagTypeData {
   repeatable?: boolean;
   deprecatedReason?: string;
   attributes?: TagAttributeData[];
+  source?: SourceData;
 }
 
 export interface TagAttributeData {
@@ -65,6 +82,7 @@ export interface TagAttributeData {
   type: AttributeTypeData;
   /** The default value; left out or `null` when the attribute is required. */
   default?: unknown;
+  required?: boolean;
   aliases?: string[];
 }
 
@@ -95,11 +113,9 @@ export interface StepTypeData {
   argument?: "NONE" | "DATA_TABLE" | "DOC_STRING" | "ANY";
   description?: string;
   deprecatedReason?: string;
-  /**
-   * The header a DataTable argument is expected to have, for completions to write it: column names, or row names
-   * down the first column when `transposed`.
-   */
+  where?: string;
   table?: { names: string[]; transposed?: boolean };
+  source?: SourceData;
 }
 
 export interface ParameterTypeData {
@@ -114,11 +130,8 @@ export interface ParameterTypeData {
   /** The type the value should become; defaults to `"any"`. */
   type?: string;
   description?: string;
-  /**
-   * A text it matches, as a step writes it, that completions fill in and problems show as what a value should look
-   * like; must match one of `regexps`. Defaults to none, and a sample read from `regexps` is used.
-   */
   example?: string;
+  source?: SourceData;
 }
 
 export interface VocabularyReading {

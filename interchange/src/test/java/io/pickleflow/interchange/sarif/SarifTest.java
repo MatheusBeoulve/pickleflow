@@ -61,4 +61,28 @@ class SarifTest {
         assertThat(artifact).containsEntry("uri", "features/paying%20online.feature")
                 .containsEntry("uriBaseId", Sarif.BASE);
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void distinguishesRelativePathsWithColonsFromAbsoluteAndRootedUris() {
+        DiagnosticReport.Diagnostic relativeColon = new DiagnosticReport.Diagnostic("gherkin/NO_FEATURE",
+                DiagnosticReport.Severity.WARNING, "Relative with colon",
+                new DiagnosticReport.Location("features/a:b.feature", null), Map.of(), List.of(), Map.of());
+        DiagnosticReport.Diagnostic rooted = new DiagnosticReport.Diagnostic("gherkin/NO_FEATURE",
+                DiagnosticReport.Severity.WARNING, "Rooted path",
+                new DiagnosticReport.Location("/abs/path.feature", null), Map.of(), List.of(), Map.of());
+
+        Map<String, Object> log = Sarif.log("file:///work/shop/", List.of(
+                new Sarif.Run("PickleFlow", List.of(), List.of(relativeColon, rooted))));
+        List<Map<String, Object>> results = (List<Map<String, Object>>)
+                ((List<Map<String, Object>>) log.get("runs")).getFirst().get("results");
+
+        Map<String, Object> relativeArtifact = (Map<String, Object>) ((Map<String, Object>) ((List<Map<String, Object>>)
+                results.get(0).get("locations")).getFirst().get("physicalLocation")).get("artifactLocation");
+        Map<String, Object> rootedArtifact = (Map<String, Object>) ((Map<String, Object>) ((List<Map<String, Object>>)
+                results.get(1).get("locations")).getFirst().get("physicalLocation")).get("artifactLocation");
+
+        assertThat(relativeArtifact).containsEntry("uriBaseId", Sarif.BASE);
+        assertThat(rootedArtifact).doesNotContainKey("uriBaseId");
+    }
 }

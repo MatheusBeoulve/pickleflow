@@ -118,6 +118,15 @@ test("reads, normalizes, and rejects invalid/deeply nested/circular vocabularies
   assert.ok(tooDeep.problems.some(p => p.code === "TOO_LARGE"));
 });
 
+test("create validates strictTagsSeverity type and d.ts includes source/where/required/converters", async () => {
+  assert.throws(() => runtime.create(undefined, { strictTagsSeverity: 123 }), TypeError);
+  const dts = await readFile(new URL("../../main/js/pickleflow-gherkin.d.ts", import.meta.url), "utf8");
+  assert.match(dts, /\bconverters\b/);
+  assert.match(dts, /\brequired\b/);
+  assert.match(dts, /\bwhere\b/);
+  assert.match(dts, /\bsource\b/);
+});
+
 test("supports multiple independent sessions concurrently on separate files", () => {
   const englishSession = runtime.create(null);
   const frenchSession = runtime.create(makeVocabulary());

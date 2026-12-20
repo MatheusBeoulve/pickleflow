@@ -317,9 +317,12 @@ final class BridgeWriter {
                             "throw new $T($S + value + $S + $N.pattern())",
                             IllegalArgumentException.class, "Parameter value '", "' did not match ", field);
                     method.endControlFlow();
+                    String regexp = Objects.requireNonNull(converter.parameterType()).regexps().get(0);
+                    List<Integer> outerGroups = outermostCapturingGroups(regexp);
                     List<CodeBlock> groups = new ArrayList<>(paramCount);
-                    for (int i = 1; i <= paramCount; i++) {
-                        groups.add(CodeBlock.of("matcher.group($L)", i));
+                    for (int i = 0; i < paramCount; i++) {
+                        int groupIndex = i < outerGroups.size() ? outerGroups.get(i) : i + 1;
+                        groups.add(CodeBlock.of("matcher.group($L)", groupIndex));
                     }
                     addConverterReturn(method, glue, name, converter.isStatic(), CodeBlock.join(groups, ", "));
                     return method.build();
@@ -551,6 +554,44 @@ final class BridgeWriter {
             code.add(", $T.class", TypeName.get(types.erasure(parameter.asType())));
         }
         return code.build();
+    }
+
+    private static List<Integer> outermostCapturingGroups(String regexp) {
+        List<Integer> groups = new ArrayList<>();
+        int depth = 0;
+        int capturingIndex = 0;
+        boolean inCharClass = false;
+        for (int i = 0; i < regexp.length(); i++) {
+            char c = regexp.charAt(i);
+            if (c == '\\') {
+                i++;
+                continue;
+            }
+            if (inCharClass) {
+                if (c == ']') {
+                    inCharClass = false;
+                }
+                continue;
+            }
+            if (c == '[') {
+                inCharClass = true;
+            } else if (c == '(') {
+                boolean nonCapturing = i + 1 < regexp.length() && regexp.charAt(i + 1) == '?'
+                        && !(i + 2 < regexp.length() && regexp.charAt(i + 2) == '<'
+                                && i + 3 < regexp.length() && regexp.charAt(i + 3) != '='
+                                && regexp.charAt(i + 3) != '!');
+                if (!nonCapturing) {
+                    capturingIndex++;
+                    if (depth == 0) {
+                        groups.add(capturingIndex);
+                    }
+                }
+                depth++;
+            } else if (c == ')' && depth > 0) {
+                depth--;
+            }
+        }
+        return groups;
     }
 
     /** The name generated code writes {@code type} with: erased when it holds a type variable it cannot write. */

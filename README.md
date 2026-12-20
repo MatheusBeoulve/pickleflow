@@ -166,8 +166,12 @@ Drop-in dependencies and bill of materials for quick adoption.
 | Artifact | Path | Responsibility |
 |---|---|---|
 | `pickleflow-bom` | [`bom/`](bom) | Bill of Materials aligning versions across all PickleFlow artifacts |
+| `pickleflow-starter-standalone-core` | [`starters/standalone-core/`](starters/standalone-core) | Shared standalone starter wiring Guice DI, SmallRye Config, and reporters |
 | `pickleflow-starter-standalone` | [`starters/standalone/`](starters/standalone) | All-in-one starter with JUnit Platform, Guice DI, SmallRye Config, and reporters |
+| `pickleflow-starter-standalone-testng` | [`starters/standalone-testng/`](starters/standalone-testng) | Standalone TestNG starter with Guice DI, SmallRye Config, and reporters |
+| `pickleflow-starter-spring-boot-core` | [`starters/spring-boot-core/`](starters/spring-boot-core) | Shared Spring Boot starter wiring Spring ApplicationContext and Environment |
 | `pickleflow-starter-spring-boot` | [`starters/spring-boot/`](starters/spring-boot) | Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform |
+| `pickleflow-starter-spring-boot-testng` | [`starters/spring-boot-testng/`](starters/spring-boot-testng) | Spring Boot TestNG starter wiring Spring ApplicationContext and Environment |
 
 ### Core & Annotation Processing
 
@@ -214,8 +218,11 @@ Pluggable SPI adapters for enterprise Java stacks.
 | `pickleflow-reporting-console` | [`reporting/console/`](reporting/console) | Structured console reporter |
 | `pickleflow-reporting-junit-xml` | [`reporting/junit-xml/`](reporting/junit-xml) | JUnit XML report writer |
 | `pickleflow-reporting-results` | [`reporting/results/`](reporting/results) | Run results as newline-delimited JSON in the interchange format |
+| `pickleflow-reporting-teamcity` | [`reporting/teamcity/`](reporting/teamcity) | TeamCity service-message reporter |
+| `pickleflow-reporting-events` | [`reporting/events/`](reporting/events) | Structured JSON-line event reporter |
 | `pickleflow-runner-core` | [`runners/core/`](runners/core) | PickleFlowRuntime builder, discovery, and execution coordinator |
 | `pickleflow-runner-junit5` | [`runners/junit5/`](runners/junit5) | JUnit 5 (JUnit Platform) TestEngine integration |
+| `pickleflow-runner-testng` | [`runners/testng/`](runners/testng) | TestNG runner integration |
 
 ### IDE Plugins & Project Website
 

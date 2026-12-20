@@ -142,27 +142,40 @@ public final class RunAccumulator {
                     toCounts(leafCounts), List.of());
         }
 
+        int failuresBefore = failures.size();
         Map<Status, Integer> featureCounts = emptyCounts();
         List<RunSnapshot.ScenarioSnapshot> scenarios = new ArrayList<>();
-        collectScenarios(node, featureName, scenarios, featureCounts, failures);
+        boolean childContainerFailed = collectScenarios(node, featureName, scenarios, featureCounts, failures);
 
-        if (featureFailure != null && featureCounts.getOrDefault(Status.FAILED, 0) == 0
-                && featureCounts.getOrDefault(Status.PENDING, 0) == 0) {
+        if (featureFailure != null && !alreadyRecorded(featureFailure, failures, failuresBefore)) {
             failures.add(new RunSnapshot.FailureSnapshot(
                     featureName, reportedStatus, featureFailure.getMessage(), featureFailure));
         }
 
-        Status effectiveFeatureStatus = effectiveStatus(reportedStatus, featureCounts);
+        Status effectiveFeatureStatus = childContainerFailed
+                ? Status.FAILED
+                : effectiveStatus(reportedStatus, featureCounts);
         return new RunSnapshot.FeatureSnapshot(
                 node, featureName, effectiveFeatureStatus, featureDuration, false, featureFailure,
                 toCounts(featureCounts), scenarios);
     }
 
-    private void collectScenarios(Node node,
-                                  String featureName,
-                                  List<RunSnapshot.ScenarioSnapshot> scenarios,
-                                  Map<Status, Integer> counts,
-                                  List<RunSnapshot.FailureSnapshot> failures) {
+    private static boolean alreadyRecorded(Throwable failure, List<RunSnapshot.FailureSnapshot> failures, int fromIndex) {
+        Throwable cause = failure.getCause();
+        for (int i = fromIndex; i < failures.size(); i++) {
+            Throwable recorded = failures.get(i).failure();
+            if (Objects.equals(recorded, failure) || (cause != null && Objects.equals(recorded, cause))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean collectScenarios(Node node,
+                                     String featureName,
+                                     List<RunSnapshot.ScenarioSnapshot> scenarios,
+                                     Map<Status, Integer> counts,
+                                     List<RunSnapshot.FailureSnapshot> failures) {
         Descriptor descriptor = node.descriptor();
         if (descriptor.kind() == Descriptor.Kind.SCENARIO) {
             Completed completed = completedById.get(descriptor.id());
@@ -180,13 +193,29 @@ public final class RunAccumulator {
                 failures.add(new RunSnapshot.FailureSnapshot(
                         scenarioName, status, failure.getMessage(), failure));
             }
-            return;
+            return status == Status.FAILED;
         }
+        boolean childFailed = false;
         if (node instanceof Container container) {
             for (Node child : container.children()) {
-                collectScenarios(child, featureName, scenarios, counts, failures);
+                if (collectScenarios(child, featureName, scenarios, counts, failures)) {
+                    childFailed = true;
+                }
+            }
+            if (!childFailed && descriptor.kind() != Descriptor.Kind.FEATURE) {
+                Completed completed = completedById.get(descriptor.id());
+                if (completed != null && completed.result().status() == Status.FAILED) {
+                    Throwable failure = completed.result().failure();
+                    failures.add(new RunSnapshot.FailureSnapshot(
+                            RunIndex.displayName(node),
+                            Status.FAILED,
+                            failure != null ? failure.getMessage() : "Failed",
+                            failure));
+                    childFailed = true;
+                }
             }
         }
+        return childFailed;
     }
 
     private List<Result> attemptResultsFor(String nodeId) {

@@ -272,6 +272,27 @@ class PickleFlowTestEngineTest {
         assertThat(closeRecorded.results.get("PickleFlow").getStatus()).isEqualTo(TestExecutionResult.Status.FAILED);
         assertThat(closeRecorded.results.get("PickleFlow").getThrowable())
                 .hasValueSatisfying(t -> assertThat(t).hasMessage("close-boom"));
+
+        Leaf failingLeaf = new Leaf(
+                new Descriptor("s-fail", Descriptor.Kind.SCENARIO, "Failing", "scenario",
+                        URI.create("classpath:features/fail.feature"), new Location(2, 3), List.of()),
+                List.of(), List.of(), List.of(),
+                lifetime -> {
+                    throw new AssertionError("child-boom");
+                });
+        Container failingFeature = new Container(
+                new Descriptor("f-fail", Descriptor.Kind.FEATURE, "Fail", "feature",
+                        URI.create("classpath:features/fail.feature"), new Location(1, 1), List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(failingLeaf));
+        Launcher bothFailingLauncher = Launcher.builder(new DefaultEngine(), failingCloseContainer)
+                .features(List.of(failingFeature))
+                .listener(delegatingClose)
+                .build();
+        TestDescriptor bothRoot = PickleFlowTestEngine.discover(
+                UniqueId.forEngine(PickleFlowTestEngine.ENGINE_ID), bothFailingLauncher, delegatingClose);
+        RecordingListener bothRecorded = new RecordingListener();
+        engine.execute(new ExecutionRequest(bothRoot, bothRecorded, new EmptyConfig()));
+        assertThat(bothRecorded.results.get("PickleFlow").getStatus()).isEqualTo(TestExecutionResult.Status.FAILED);
     }
 
     @Test

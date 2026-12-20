@@ -248,4 +248,40 @@ class TeamCityReporterTest {
         return new Leaf(new Descriptor(id, Descriptor.Kind.SCENARIO, name, "scenario", null,
                 new Location(line, 3), List.of()), List.of(), List.of(), List.of(), lifetime -> {});
     }
+
+    @Test
+    void doesNotEmitTestIgnoredBeforeUnstartedParentSuiteStarts() {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        TeamCitySession session = new TeamCitySession(new PrintStream(buffer, true, StandardCharsets.UTF_8));
+        Instant now = Instant.parse("2026-12-19T00:00:00Z");
+
+        Leaf skipped = scenario("f.feature:5", "Skipped child", 5);
+        Container rule = new Container(
+                new Descriptor("f.feature:3", Descriptor.Kind.RULE, "Rule", "rule", null,
+                        new Location(3, 3), List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(skipped));
+        Container feature = new Container(
+                new Descriptor("f.feature:1", Descriptor.Kind.FEATURE, "Feature", "feature", null,
+                        new Location(1, 1), List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(rule));
+        Container run = new Container(
+                new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
+
+        session.on(new Started(run, 1, now));
+        session.on(new Started(feature, 1, now));
+        session.on(new Completed(skipped, 1, new Result(Status.SKIPPED, null, Duration.ZERO), now));
+        session.on(new Completed(rule, 1,
+                new Result(Status.FAILED, new AssertionError("rule-boom"), Duration.ZERO), now));
+        session.on(new Completed(feature, 1,
+                new Result(Status.FAILED, new AssertionError("feature-boom"), Duration.ZERO), now));
+        session.on(new Completed(run, 1,
+                new Result(Status.FAILED, new AssertionError("run-boom"), Duration.ZERO), now));
+
+        String output = buffer.toString(StandardCharsets.UTF_8);
+        int suiteStart = output.indexOf("testSuiteStarted nodeId='f.feature:3'");
+        int testIgnored = output.indexOf("testIgnored nodeId='f.feature:5'");
+        assertThat(suiteStart).isNotNegative();
+        assertThat(testIgnored).isGreaterThan(suiteStart);
+    }
 }

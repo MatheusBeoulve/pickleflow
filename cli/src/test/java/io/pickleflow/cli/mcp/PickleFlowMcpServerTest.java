@@ -291,6 +291,17 @@ class PickleFlowMcpServerTest {
         assertThat(unknownMethod.get("error")).isNotNull();
     }
 
+    @Test
+    void formatFeatureRefusesToReadNonFeatureWorkspaceFiles() throws Exception {
+        Files.writeString(workspace.resolve(".env"), "API_SECRET=hunter2\n", StandardCharsets.UTF_8);
+        sendRequest(req(1, "initialize", Map.of("protocolVersion", "2024-11-05")));
+        sendNotification("notifications/initialized");
+
+        Map<String, @Nullable Object> response = sendRequest(
+                toolCall(2, McpTools.TOOL_FORMAT_FEATURE, Map.of("path", ".env", "write", false)));
+        assertThat(obj(response.get("result")).get("isError")).isEqualTo(true);
+    }
+
     private @Nullable String readResourceText(int id, String uri) throws Exception {
         Map<String, @Nullable Object> resp = sendRequest(req(id, "resources/read", Map.of("uri", uri)));
         List<Object> contents = list(obj(resp.get("result")).get("contents"));

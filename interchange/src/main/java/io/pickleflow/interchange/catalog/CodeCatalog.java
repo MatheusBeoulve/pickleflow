@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  */
 public record CodeCatalog(String owner, List<Code> codes) {
 
-    private static final Pattern OWNER = Pattern.compile("[a-z][a-z0-9.-]*");
+    private static final Pattern OWNER = Pattern.compile("[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*");
     private static final Pattern NAME = Pattern.compile("[A-Z][A-Z0-9_]*");
 
     /**

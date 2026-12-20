@@ -1009,4 +1009,58 @@ class CucumberProcessorTest {
         Result result = application.run(events);
         assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
     }
+
+    @Test
+    void reportsErrorForUnsupportedCucumberExpressionAlternation() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp.resolve("alt"))
+                .source("alt.PetSteps", """
+                        package alt;
+
+                        import io.cucumber.java.en.Given;
+
+                        public class PetSteps {
+                            @Given("I have a cat/dog")
+                            public void pet() {}
+                        }
+                        """)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isNotEmpty();
+    }
+
+    @Test
+    void capturesOutermostGroupsForMultiParameterCucumberParameterType() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp.resolve("nested-param"))
+                .feature("features/vehicle.feature", """
+                        Feature: Vehicles
+                          Scenario: Drive
+                            Given a blue car
+                        """)
+                .source("vehicle.Steps", """
+                        package vehicle;
+
+                        import io.cucumber.java.ParameterType;
+                        import io.cucumber.java.en.Given;
+
+                        public class Steps {
+                            public static String last;
+
+                            @ParameterType("((red|blue)) (car|truck)")
+                            public String vehicle(String color, String kind) {
+                                return color + ":" + kind;
+                            }
+
+                            @Given("a {vehicle}")
+                            public void aVehicle(String vehicle) {
+                                last = vehicle;
+                            }
+                        }
+                        """)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+        Class<?> steps = Class.forName("vehicle.Steps", true, compilation.loader());
+        assertThat(steps.getField("last").get(null)).isEqualTo("blue:car");
+    }
 }

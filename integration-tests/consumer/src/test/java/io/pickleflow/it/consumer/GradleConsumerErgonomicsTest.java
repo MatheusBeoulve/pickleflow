@@ -314,4 +314,18 @@ class GradleConsumerErgonomicsTest {
         }
         Files.writeString(path, content, StandardCharsets.UTF_8);
     }
+
+    @Test
+    void rootPublishedProjectsAndBomIncludeInterchangeRequiredByCli() throws IOException {
+        Path repoRoot = Path.of("").toAbsolutePath().normalize();
+        while (repoRoot != null && !Files.isRegularFile(repoRoot.resolve("settings.gradle.kts"))) {
+            repoRoot = repoRoot.getParent();
+        }
+        assertThat(repoRoot).isNotNull();
+        String rootBuild = Files.readString(repoRoot.resolve("build.gradle.kts"), StandardCharsets.UTF_8);
+        String bomBuild = Files.readString(repoRoot.resolve("bom/build.gradle.kts"), StandardCharsets.UTF_8);
+
+        assertThat(rootBuild).contains("\":pickleflow-interchange\"");
+        assertThat(bomBuild).contains("project(\":pickleflow-interchange\")");
+    }
 }

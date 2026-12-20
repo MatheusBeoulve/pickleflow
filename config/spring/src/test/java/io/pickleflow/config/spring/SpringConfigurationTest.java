@@ -57,4 +57,13 @@ class SpringConfigurationTest {
         assertThatThrownBy(() -> config.getList("bad.list", Integer.class))
                 .isInstanceOf(ClassCastException.class);
     }
+
+    @Test
+    void ignoresEmptySegmentsInCommaSeparatedLists() {
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(new MapPropertySource("tags", Map.of("app.tags", "smoke,,fast,")));
+        SpringConfiguration config = SpringConfiguration.of(env);
+
+        assertThat(config.getList("app.tags", String.class)).containsExactly("smoke", "fast");
+    }
 }

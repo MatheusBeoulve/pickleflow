@@ -84,6 +84,9 @@ dependencies {
     jacocoAggregation(project(":pickleflow-starter-spring-boot"))
     jacocoAggregation(project(":pickleflow-starter-spring-boot-testng"))
 
+    // Interchange
+    jacocoAggregation(project(":pickleflow-interchange"))
+
     // CLI
     jacocoAggregation(project(":pickleflow-cli"))
 }
@@ -228,6 +231,7 @@ val publishedProjects: List<String> = listOf(
     ":pickleflow-starter-spring-boot-core",
     ":pickleflow-starter-spring-boot",
     ":pickleflow-starter-spring-boot-testng",
+    ":pickleflow-interchange",
     ":pickleflow-cli"
 )
 
@@ -267,7 +271,7 @@ publishedProjects.forEach { path ->
 
 val stageMavenCentralRelease: TaskProvider<Task> = tasks.register("stageMavenCentralRelease") {
     group = "publishing"
-    description = "Stages all 32 non-SNAPSHOT PickleFlow artifacts into build/release-staging."
+    description = "Stages all 39 non-SNAPSHOT PickleFlow artifacts into build/release-staging."
     dependsOn(verifyReleaseVersion, cleanReleaseStaging)
     dependsOn(stageReleaseTasks)
 }

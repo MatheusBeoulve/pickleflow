@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { renderMarkdown } from "../markdown.mjs";
+import { createProjectData } from "../data/project.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const websiteRoot = path.resolve(__dirname, "../..");
@@ -113,4 +114,33 @@ test("docs/assets/logo-*.svg match canonical website/src/assets/logo-*.svg", () 
       `docs/assets/${logoName} is out of date. Run \`./gradlew :pickleflow-website:syncReadme\`.`
     );
   }
+});
+
+test("markdown link hrefs reject mixed-case javascript and data URIs", () => {
+  const { html } = renderMarkdown("[xss](JavaScript:alert(1)) [data](data:text/html,<script>alert(1)</script>)");
+  assert.doesNotMatch(html, /href="javascript:/i);
+  assert.doesNotMatch(html, /href="data:/i);
+});
+
+test("project.mjs moduleGroups cover all published library modules in settings.gradle.kts", () => {
+  const settings = fs.readFileSync(path.join(repoRoot, "settings.gradle.kts"), "utf8");
+  const allModules = [...settings.matchAll(/includeAt\("(pickleflow-[^"]+)"/g)].map((m) => m[1]);
+  const nonPublished = new Set([
+    "pickleflow-gherkin-wasm-integration-test",
+    "pickleflow-it-fixture-sources",
+    "pickleflow-execution-it",
+    "pickleflow-standalone-it",
+    "pickleflow-spring-boot-it",
+    "pickleflow-consumer-it"
+  ]);
+  const listed = new Set(
+    createProjectData().moduleGroups.flatMap((group) => group.modules.map((mod) => mod.artifact))
+  );
+  const missing = allModules.filter((name) => !nonPublished.has(name) && !listed.has(name));
+  assert.deepEqual(missing, []);
+});
+
+test("markdown table rows unescape escaped pipes", () => {
+  const { html } = renderMarkdown("| A | B |\n|---|---|\n| x\\|y | z |");
+  assert.match(html, /<td>x\|y<\/td>/);
 });

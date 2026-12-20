@@ -279,7 +279,10 @@ public final class CucumberGlueSource implements GlueSource {
                 inPlaceholder = true;
             } else if (ch == '}') {
                 inPlaceholder = false;
-            } else if (!inPlaceholder && (ch == '(' || ch == ')' || ch == '|' || ch == '\\')) {
+            } else if (!inPlaceholder && (ch == '(' || ch == ')' || ch == '|' || ch == '\\'
+                    || (ch == '/' && i > 0 && i + 1 < pattern.length()
+                            && !Character.isWhitespace(pattern.charAt(i - 1))
+                            && !Character.isWhitespace(pattern.charAt(i + 1))))) {
                 return true;
             }
         }

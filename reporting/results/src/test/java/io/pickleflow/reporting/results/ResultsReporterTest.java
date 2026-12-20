@@ -196,4 +196,40 @@ class ResultsReporterTest {
             public void close() {}
         };
     }
+
+    @Test
+    void recordsFeatureAndRuleHookFailuresEvenWithSkippedChildren(@TempDir Path dir) throws Exception {
+        Leaf skipped = step("s1", "Given skipped", dir.resolve("f.feature").toUri(), 4);
+        Container rule = new Container(new Descriptor("r1", Descriptor.Kind.RULE, "Broken Rule", "rule",
+                dir.resolve("f.feature").toUri(), new Location(3, 3), List.of()), 0, OnChildFailure.CONTINUE,
+                List.of(), List.of(), List.of(), List.of(skipped));
+        Container feature = new Container(new Descriptor("f1", Descriptor.Kind.FEATURE, "Broken Feature", "feature",
+                dir.resolve("f.feature").toUri(), new Location(1, 1), List.of()), 0, OnChildFailure.CONTINUE,
+                List.of(), List.of(), List.of(), List.of(rule));
+        Container run = new Container(new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null,
+                Location.UNKNOWN, List.of()), 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(),
+                List.of(feature));
+
+        Path file = dir.resolve("results.ndjson");
+        Reporter reporter = new ResultsReporter(name -> name.equals(ResultsReporter.ENVIRONMENT)
+                ? file.toString() : null);
+        try (ReportSession session = reporter.open(lifetime(config(Map.of())))) {
+            session.on(new Started(run, 1, NOW));
+            session.on(new Started(feature, 1, NOW));
+            session.on(new Completed(skipped, 1, new Result(Status.SKIPPED, null, Duration.ZERO), NOW));
+            session.on(new Completed(rule, 1,
+                    new Result(Status.FAILED, new AssertionError("rule-hook-boom"), Duration.ofMillis(1)), NOW));
+            session.on(new Completed(feature, 1,
+                    new Result(Status.FAILED, new AssertionError("feature-hook-boom"), Duration.ofMillis(2)), NOW));
+            session.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(5)), NOW));
+        }
+
+        List<Object> parsed = new ArrayList<>();
+        for (String line : lines(file)) {
+            parsed.add(JSON.readValue(line, Object.class));
+        }
+        RunResults.Reading reading = RunResults.read(parsed);
+        assertThat(reading.failures()).hasSize(2);
+        assertThat(Objects.requireNonNull(reading.finished()).get("status")).isEqualTo("FAILED");
+    }
 }

@@ -253,6 +253,9 @@ public record Bindings(String producer, String fingerprint, List<Binding> bindin
         putText(item, "resource", binding.resource());
         putText(item, "access", binding.access());
         putText(item, "accessAttribute", binding.accessAttribute());
+        if (binding.kind() == Kind.POOL && binding.size() < 1) {
+            throw new IllegalArgumentException("pool binding '" + binding.id() + "' needs size >= 1");
+        }
         if (binding.size() > 0) {
             item.put("size", binding.size());
         }
@@ -313,6 +316,10 @@ public record Bindings(String producer, String fingerprint, List<Binding> bindin
         }
         List<Binding> bindings = new ArrayList<>();
         List<String> problems = new ArrayList<>();
+        Object rawProducer = document.get("producer");
+        if (!(rawProducer instanceof String producerText) || producerText.isBlank()) {
+            problems.add("producer: missing or blank");
+        }
         List<?> entries = document.get("bindings") instanceof List<?> list ? list : List.of();
         for (int i = 0; i < entries.size(); i++) {
             try {
@@ -360,6 +367,12 @@ public record Bindings(String producer, String fingerprint, List<Binding> bindin
     }
 
     private static int number(@Nullable Object data) {
-        return data instanceof Number number ? number.intValue() : 0;
+        if (data == null) {
+            return 0;
+        }
+        if (data instanceof Number number && number.doubleValue() == number.intValue()) {
+            return number.intValue();
+        }
+        throw new IllegalArgumentException("expected whole number, got: " + data);
     }
 }

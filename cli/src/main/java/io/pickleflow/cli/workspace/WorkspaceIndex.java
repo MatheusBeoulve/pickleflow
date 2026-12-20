@@ -53,6 +53,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.function.Consumer;
 
 /**
@@ -450,10 +452,10 @@ public final class WorkspaceIndex {
             resolvedQuery = query.trim();
         }
         String resolvedPath = "";
-        if (path != null && !path.isBlank()) {
-            Path target = resolveWorkspacePath(path.trim());
-            resolvedPath = relativize(target);
-        }
+            if (path != null && !path.isBlank()) {
+                Path target = resolveWorkspacePath(path.trim());
+                resolvedPath = relativize(target);
+            }
         boolean windows = isWindows();
         Path resultsFile;
         try {
@@ -463,10 +465,10 @@ public final class WorkspaceIndex {
             throw new UncheckedIOException("Failed creating a file for the run's results", e);
         }
         try {
-            String command = selected.getValue()
-                    .replace("{query}", quoteForShell(resolvedQuery, windows))
-                    .replace("{path}", quoteForShell(resolvedPath, windows))
-                    .replace("{results}", quoteForShell(resultsFile.toString(), windows));
+            String command = substituteRunnerPlaceholders(selected.getValue(),
+                    quoteForShell(resolvedQuery, windows),
+                    quoteForShell(resolvedPath, windows),
+                    quoteForShell(resultsFile.toString(), windows));
             CommandResult result = runShellCommand("runner '" + selected.getKey() + "'", command,
                     Map.of(RESULTS_ENVIRONMENT, resultsFile.toString()));
             return new RunnerResult(selected.getKey(), command, result.exitCode(), result.output(),
@@ -807,6 +809,24 @@ public final class WorkspaceIndex {
         } catch (IOException ignored) {
             // The stream closes with the process or after a timeout; partial output still stands.
         }
+    }
+
+    private static final Pattern RUNNER_PLACEHOLDER = Pattern.compile("\\{(query|path|results)}");
+
+    private static String substituteRunnerPlaceholders(String template, String query, String path, String results) {
+        Matcher matcher = RUNNER_PLACEHOLDER.matcher(template);
+        StringBuilder out = new StringBuilder(template.length());
+        while (matcher.find()) {
+            String replacement = switch (matcher.group(1)) {
+                case "query" -> query;
+                case "path" -> path;
+                case "results" -> results;
+                default -> matcher.group(0);
+            };
+            matcher.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(out);
+        return out.toString();
     }
 
     private static void stop(Process process) {

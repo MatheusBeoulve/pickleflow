@@ -474,4 +474,20 @@ class GuiceObjectContainerTest {
             throw new IllegalStateException("close-boom");
         }
     }
+
+    @Test
+    void configuresUserModulesOnlyOnce() {
+        AtomicInteger configureCount = new AtomicInteger();
+        GuiceObjectContainer container = new GuiceObjectContainer(List.of(new AbstractModule() {
+            @Override
+            protected void configure() {
+                configureCount.incrementAndGet();
+                bind(String.class).toInstance("hello");
+            }
+        }));
+        try (Lifetime run = container.open("run")) {
+            assertThat(run.getInstance(String.class)).isEqualTo("hello");
+        }
+        assertThat(configureCount.get()).isEqualTo(1);
+    }
 }

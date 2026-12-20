@@ -338,7 +338,7 @@ public final class PickleFlowTestEngine implements TestEngine {
             return failure != null ? failure : new AssertionError("PickleFlow run failed");
         }
         Throwable cause = failure.getCause();
-        if (cause == null || !childFailures.contains(cause)) {
+        if (failure.getSuppressed().length > 0 || cause == null || !childFailures.contains(cause)) {
             return failure;
         }
         return null;

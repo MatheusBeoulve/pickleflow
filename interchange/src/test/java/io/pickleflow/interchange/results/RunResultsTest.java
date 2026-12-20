@@ -81,4 +81,16 @@ class RunResultsTest {
         assertThat(JsonLine.write(Map.of("text", "a\"b\\c\nd e\u0001")))
                 .isEqualTo("{\"text\":\"a\\\"b\\\\c\\nd\\u2028e\\u0001\"}");
     }
+
+    @Test
+    void reportsMissingEventAndPreservesSurrogatePairsWhenTruncatingTrace() {
+        RunResults.Reading reading = RunResults.read(List.of(Map.of("id", "no-event")));
+        assertThat(reading.problems()).singleElement().asString().startsWith("line 1:");
+
+        String prefix = "x".repeat(RunResults.MAX_TRACE - 1);
+        String withEmojiAtBoundary = prefix + "\uD83D\uDE00";
+        RunResults.Failure failure = new RunResults.Failure("boom", "Error", withEmojiAtBoundary);
+        String trace = failure.trace();
+        assertThat(Character.isHighSurrogate(trace.charAt(trace.length() - 1))).isFalse();
+    }
 }

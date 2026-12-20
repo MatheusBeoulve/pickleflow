@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** A bindings document is written in the published shape and reads back whole. */
 class BindingsTest {
@@ -48,5 +49,19 @@ class BindingsTest {
                         "phase", "before", "extra", true))));
         assertThat(reading.bindings().bindings()).extracting(Bindings.Binding::id).containsExactly("a");
         assertThat(reading.problems()).singleElement().asString().startsWith("bindings[0]:");
+    }
+
+    @Test
+    void rejectsMissingProducerAndLossyFloatOrderAndInvalidPoolSize() throws IOException {
+        Bindings.Reading missingProducer = Bindings.read(Map.of("format", 1, "bindings", List.of()));
+        assertThat(missingProducer.problems()).isNotEmpty();
+
+        Bindings.Reading floatOrder = Bindings.read(Map.of("format", 1, "producer", "p", "bindings", List.of(
+                Map.of("kind", "around", "id", "a", "scope", "step", "phase", "before", "order", 1.9))));
+        assertThat(floatOrder.problems()).singleElement().asString().contains("bindings[0]");
+
+        Bindings invalidPool = new Bindings("p", "", List.of(
+                Bindings.Binding.of(Bindings.Kind.POOL, "Browser").withTag("Browser")));
+        assertThatThrownBy(invalidPool::write).isInstanceOf(IllegalArgumentException.class);
     }
 }

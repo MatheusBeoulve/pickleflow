@@ -33,6 +33,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -51,6 +52,7 @@ final class ResultsSession implements ReportSession {
     private final Map<String, List<RunResults.Step>> steps = new HashMap<>();
     private final Map<String, List<RunResults.Attempt>> attempts = new HashMap<>();
     private final Set<String> written = new HashSet<>();
+    private final Set<String> failedScenarioIds = new HashSet<>();
     private final Map<Status, Integer> counts = new EnumMap<>(Status.class);
     private boolean closed;
     /** Whether a feature was told of as failing of itself, which accounts for the run failing. */
@@ -78,6 +80,7 @@ final class ResultsSession implements ReportSession {
             case Completed completed when kind == Descriptor.Kind.SCENARIO -> scenario(node, completed.result());
             case Completed completed when kind == Descriptor.Kind.FEATURE -> feature(node, completed.result());
             case Completed completed when kind == Descriptor.Kind.RUN -> finish(node, completed.result());
+            case Completed completed when node instanceof Container -> containerFailure(node, completed.result());
             default -> {
                 // other nodes are told of through their scenarios
             }
@@ -105,6 +108,9 @@ final class ResultsSession implements ReportSession {
             return;
         }
         counts.merge(result.status(), 1, Integer::sum);
+        if (result.status() == Status.FAILED) {
+            failedScenarioIds.add(descriptor.id());
+        }
         RunIndex run = index;
         Node feature = run == null ? null : run.featureOf(node).orElse(null);
         write(RunResults.scenario(new RunResults.Scenario(descriptor.id(), name(node),
@@ -127,10 +133,21 @@ final class ResultsSession implements ReportSession {
         write(RunResults.failed("feature", name(node), uri(node.descriptor().uri()), failureOf(thrown)));
     }
 
+    private void containerFailure(Node node, Result result) {
+        Throwable thrown = result.failure();
+        if (result.status() != Status.FAILED || thrown == null
+                || (node instanceof Container container && failedWithin(container))) {
+            return;
+        }
+        featureFailed = true;
+        String kind = node.descriptor().kind().name().toLowerCase(Locale.ROOT);
+        write(RunResults.failed(kind, name(node), uri(node.descriptor().uri()), failureOf(thrown)));
+    }
+
     private boolean failedWithin(Container container) {
         for (Node child : container.children()) {
             if (child.descriptor().kind() == Descriptor.Kind.SCENARIO
-                    ? written.contains(child.descriptor().id())
+                    ? failedScenarioIds.contains(child.descriptor().id())
                     : child instanceof Container inner && failedWithin(inner)) {
                 return true;
             }

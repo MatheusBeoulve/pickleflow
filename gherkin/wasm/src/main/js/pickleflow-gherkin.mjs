@@ -437,7 +437,10 @@ export async function loadPickleFlow(wasmSource) {
     create(vocabularyData = null, options = {}) {
       const strictTags = Boolean(options?.strictTags);
       const allowFlags = Boolean(options?.allowFlags);
-      const strictTagsSeverity = options?.strictTagsSeverity ?? "ERROR";
+      const strictTagsSeverity = requireText(
+        options?.strictTagsSeverity ?? "ERROR",
+        "options.strictTagsSeverity"
+      );
       return wrapSession(exports.create(vocabularyData ?? null, strictTags, allowFlags, strictTagsSeverity));
     }
   };

@@ -65,6 +65,9 @@ dependencies {
         api(project(":pickleflow-starter-spring-boot"))
         api(project(":pickleflow-starter-spring-boot-testng"))
 
+        // Interchange
+        api(project(":pickleflow-interchange"))
+
         // CLI
         api(project(":pickleflow-cli"))
     }

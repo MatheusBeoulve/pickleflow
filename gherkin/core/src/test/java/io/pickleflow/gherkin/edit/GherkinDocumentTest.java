@@ -644,4 +644,18 @@ class GherkinDocumentTest {
         assertThat(TextEdit.apply(source, updated.edits())).isEqualTo(updated.text());
         assertThat(updated.errors()).isEmpty();
     }
+
+    @Test
+    void setCellEscapesCarriageReturns() {
+        String source = """
+                Feature: Tables
+                  Scenario: S
+                    Given data:
+                      | col |
+                      | old |
+                """;
+        GherkinDocument updated = GherkinDocument.parse(source)
+                .editFeature(0, f -> f.editScenario(0, s -> s.editStep(0, step -> step.setCell(1, 0, "a\rb"))));
+        assertThat(updated.text()).contains("| a\\rb |");
+    }
 }

@@ -36,7 +36,7 @@ function renderInline(text) {
 
   // Links: [label](href)
   html = html.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => {
-    const safeHref = href.startsWith("javascript:") ? "#" : href;
+    const safeHref = sanitizeHref(href);
     const isExternal = /^https?:\/\//i.test(safeHref);
     const attrs = isExternal ? ` target="_blank" rel="noopener noreferrer"` : "";
     return `<a href="${safeHref}"${attrs}>${label}</a>`;
@@ -51,6 +51,15 @@ function renderInline(text) {
   return html;
 }
 
+function sanitizeHref(href) {
+  const normalized = href.replace(/[\u0000-\u001F\u007F\s]+/g, "");
+  if (!normalized) return "#";
+  if (normalized.startsWith("#") || !/^[a-z][a-z0-9+.-]*:/i.test(normalized)) {
+    return href;
+  }
+  return /^(?:https?|mailto):/i.test(normalized) ? href : "#";
+}
+
 function splitTableRow(line) {
   const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
   const cells = [];
@@ -59,13 +68,12 @@ function splitTableRow(line) {
   for (let i = 0; i < trimmed.length; i++) {
     const ch = trimmed[i];
     if (escaped) {
-      current += ch;
+      current += ch === "|" ? ch : `\\${ch}`;
       escaped = false;
       continue;
     }
     if (ch === "\\") {
       escaped = true;
-      current += ch;
       continue;
     }
     if (ch === "|") {
@@ -74,6 +82,9 @@ function splitTableRow(line) {
     } else {
       current += ch;
     }
+  }
+  if (escaped) {
+    current += "\\";
   }
   cells.push(current.trim());
   return cells;

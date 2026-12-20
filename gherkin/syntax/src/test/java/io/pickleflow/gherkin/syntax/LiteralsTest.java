@@ -91,6 +91,10 @@ class LiteralsTest {
                     assertThat(e.offset()).isEqualTo(1);
                     assertThat(e.length()).as("the escape up to the closing quote").isEqualTo(4);
                 });
+        assertThatThrownBy(() -> Literals.string("\"\\u+041\"")).asInstanceOf(type(LiteralException.class))
+                .extracting(LiteralException::problem).isEqualTo(Problem.ESCAPE_INVALID);
+        assertThatThrownBy(() -> Literals.string("\"\\u-041\"")).asInstanceOf(type(LiteralException.class))
+                .extracting(LiteralException::problem).isEqualTo(Problem.ESCAPE_INVALID);
     }
 
     @Test

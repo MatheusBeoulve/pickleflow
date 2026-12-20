@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TableEditsTest {
 
@@ -68,5 +69,24 @@ class TableEditsTest {
                 .contains("Examples:")
                 .contains("| user | item |");
         assertThat(TableEdits.convertToOutline(GherkinLanguage.standard().parse(outline), 25)).isEmpty();
+    }
+
+    @Test
+    void formatTableAtPreservesCommentsAndInsertColumnEscapesTrailingBackslash() {
+        String withComment = """
+                Feature: Tables
+                  Scenario: Commented
+                    Given users:
+                      | name | role |
+                      # keep this comment
+                      | Alice | ADMIN |
+                """;
+        SyntaxTree tree = GherkinLanguage.standard().parse(withComment);
+        TextEdit format = TableEdits.formatTableAt(tree, withComment.indexOf("Alice")).orElseThrow();
+        assertThat(TextEdit.apply(withComment, List.of(format))).contains("# keep this comment");
+
+        SyntaxTree plainTree = GherkinLanguage.standard().parse(TABLE_FEATURE);
+        assertThatThrownBy(() -> TableEdits.insertColumnAfter(plainTree, TABLE_FEATURE.indexOf("name"), "path\\"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

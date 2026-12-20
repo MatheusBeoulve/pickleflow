@@ -51,5 +51,6 @@ class CodeCatalogsTest {
         assertThatThrownBy(() -> new CodeCatalog("py", List.of(code, code)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("twice");
         assertThatThrownBy(() -> new CodeCatalog("Py", List.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CodeCatalog("foo..bar", List.of())).isInstanceOf(IllegalArgumentException.class);
     }
 }

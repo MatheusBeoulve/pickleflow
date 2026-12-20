@@ -337,15 +337,16 @@ final class DocumentStructure {
         for (SyntaxNode tagNode : multiLine) {
             int startLine = tree.line(tagNode.offset());
             int endLine = tree.line(tagNode.end() - 1);
-            if (isOnlyNonWhitespaceBefore(state, startLine, tagNode.offset())
-                    && isOnlyNonWhitespaceAfter(state, endLine, tagNode.end())) {
+            boolean beforeClear = isOnlyNonWhitespaceBefore(state, startLine, tagNode.offset());
+            if (beforeClear && isOnlyNonWhitespaceAfter(state, endLine, tagNode.end())) {
                 edits.add(TextEdit.delete(tree.lineStart(startLine), state.afterLineBreak(endLine)));
-            } else if (!isOnlyNonWhitespaceBefore(state, startLine, tagNode.offset())) {
+            } else if (!beforeClear) {
                 int prevNonSpace = lastNonSpaceBefore(state, startLine, tagNode.offset());
                 edits.add(TextEdit.delete(prevNonSpace + 1, tagNode.end()));
             } else {
+                int start = byLine.containsKey(endLine) ? tree.lineStart(startLine) : tagNode.offset();
                 int nextNonSpace = firstNonSpaceAfter(state, endLine, tagNode.end());
-                edits.add(TextEdit.delete(tagNode.offset(), nextNonSpace));
+                edits.add(TextEdit.delete(start, nextNonSpace));
             }
         }
         for (var entry : byLine.entrySet()) {
@@ -353,16 +354,20 @@ final class DocumentStructure {
             List<SyntaxNode> tagsOnLine = entry.getValue();
             int firstStart = tagsOnLine.get(0).offset();
             int lastEnd = tagsOnLine.get(tagsOnLine.size() - 1).end();
+            boolean precededByRemovedMultiLine = multiLineEndsOn(tree, multiLine, line, firstStart);
             boolean nothingBefore = isOnlyNonWhitespaceBefore(state, line, firstStart);
             boolean nothingAfter = isOnlyNonWhitespaceAfter(state, line, lastEnd);
-            if (nothingBefore && nothingAfter && coversAllTagsBetween(state, line, firstStart, lastEnd, tagsOnLine)) {
+            if (!precededByRemovedMultiLine && nothingBefore && nothingAfter
+                    && coversAllTagsBetween(state, line, firstStart, lastEnd, tagsOnLine)) {
                 edits.add(TextEdit.delete(tree.lineStart(line), state.afterLineBreak(line)));
                 continue;
             }
             for (int i = 0; i < tagsOnLine.size(); i++) {
                 SyntaxNode tagNode = tagsOnLine.get(i);
-                boolean hasPrevContent = !isOnlyNonWhitespaceBefore(state, line, tagNode.offset())
-                        && prevContentSurvives(state, line, tagNode.offset(), tagsOnLine, i);
+                boolean afterMultiLine = multiLineEndsOn(tree, multiLine, line, tagNode.offset());
+                boolean hasPrevContent = !afterMultiLine
+                        && !isOnlyNonWhitespaceBefore(state, line, tagNode.offset())
+                        && prevContentSurvives(state, line, tagNode.offset(), tagsOnLine, i, multiLine);
                 if (hasPrevContent) {
                     int prevNonSpace = lastNonSpaceBefore(state, line, tagNode.offset());
                     edits.add(TextEdit.delete(prevNonSpace + 1, tagNode.end()));
@@ -370,7 +375,8 @@ final class DocumentStructure {
                     int nextNonSpace = firstNonSpaceAfter(state, line, tagNode.end());
                     edits.add(TextEdit.delete(tagNode.offset(), nextNonSpace));
                 } else {
-                    edits.add(TextEdit.delete(tree.lineStart(line), state.afterLineBreak(line)));
+                    int start = afterMultiLine ? tagNode.offset() : tree.lineStart(line);
+                    edits.add(TextEdit.delete(start, state.afterLineBreak(line)));
                 }
             }
         }
@@ -391,15 +397,31 @@ final class DocumentStructure {
         return cursor <= end && text.substring(cursor, end).isBlank();
     }
 
+    private static boolean multiLineEndsOn(SyntaxTree tree, List<SyntaxNode> multiLine, int line, int beforeOffset) {
+        for (SyntaxNode tagNode : multiLine) {
+            if (tree.line(tagNode.end() - 1) == line && tagNode.end() <= beforeOffset) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean prevContentSurvives(DocumentState state, int line, int beforeOffset,
-                                               List<SyntaxNode> removed, int currentIndex) {
-        int lineStart = state.tree().lineStart(line);
+                                               List<SyntaxNode> removed, int currentIndex,
+                                               List<SyntaxNode> multiLine) {
+        SyntaxTree tree = state.tree();
+        int lineStart = tree.lineStart(line);
         int prevNonSpace = lastNonSpaceBefore(state, line, beforeOffset);
+        for (SyntaxNode earlier : multiLine) {
+            if (prevNonSpace >= earlier.offset() && prevNonSpace < earlier.end()) {
+                return false;
+            }
+        }
         for (int i = 0; i < currentIndex; i++) {
             SyntaxNode earlier = removed.get(i);
             if (prevNonSpace >= earlier.offset() && prevNonSpace < earlier.end()) {
                 return !isOnlyNonWhitespaceBefore(state, line, earlier.offset())
-                        && prevContentSurvives(state, line, earlier.offset(), removed, i);
+                        && prevContentSurvives(state, line, earlier.offset(), removed, i, multiLine);
             }
         }
         return prevNonSpace >= lineStart;

@@ -1366,6 +1366,9 @@ final class McpTools {
         if (resolved == null) {
             throw new IllegalArgumentException("Provide either 'path' or 'content'");
         }
+        if (!resolved.getFileName().toString().endsWith(".feature")) {
+            throw new IllegalArgumentException("Not a .feature file: " + pathText);
+        }
         if (!Files.isRegularFile(resolved)) {
             throw new IllegalArgumentException("File does not exist: " + pathText);
         }

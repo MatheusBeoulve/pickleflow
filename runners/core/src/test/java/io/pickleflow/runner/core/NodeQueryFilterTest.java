@@ -94,4 +94,26 @@ class NodeQueryFilterTest {
         Set<String> noMatches = NodeQueryFilter.matchingIds(runPlan, Queries.parse("@nonexistent"));
         assertThat(noMatches).isEmpty();
     }
+
+    @Test
+    void matchesStepTextWithoutDuplicatingKeywordPrefix() {
+        Leaf step = new Leaf(
+                new Descriptor("shop.feature:6", Descriptor.Kind.STEP, "When the user pays by card", "When",
+                        null, Location.UNKNOWN, List.of()),
+                List.of(), List.of(), List.of(), l -> {});
+        Container scenario = new Container(
+                new Descriptor("shop.feature:5", Descriptor.Kind.SCENARIO, "Checkout", "scenario",
+                        null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(step));
+        Container feature = new Container(
+                new Descriptor("shop.feature:1", Descriptor.Kind.FEATURE, "Shop", "feature",
+                        null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(scenario));
+        Container run = new Container(
+                new Descriptor("run", Descriptor.Kind.RUN, "Run", "run", null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
+
+        assertThat(NodeQueryFilter.matchingIds(run, Queries.parse("step:\"the user pays*\"")))
+                .containsExactly("shop.feature:5");
+    }
 }

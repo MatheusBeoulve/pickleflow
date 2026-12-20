@@ -98,10 +98,7 @@ public final class TableEdits {
         int replaceStart = tree.lineStart(tree.line(firstRow.offset()));
         String margin = horizontalMargin(text, replaceStart, firstRow.offset());
         int lastRowLineEnd = lineEndWithoutNewline(text, lastRow);
-        String formatted = GherkinFormatter.formatTable(escapedRows, margin, eol);
-        if (formatted.endsWith(eol)) {
-            formatted = formatted.substring(0, formatted.length() - eol.length());
-        }
+        String formatted = formatTablePreservingComments(table, rows, escapedRows, margin, eol);
         return Optional.of(TextEdit.replace(replaceStart, lastRowLineEnd, formatted));
     }
 
@@ -210,7 +207,7 @@ public final class TableEdits {
         Objects.requireNonNull(header, "header");
         String cleaned = header.strip();
         if (cleaned.isEmpty() || cleaned.indexOf('\n') >= 0 || cleaned.indexOf('\r') >= 0
-                || cleaned.indexOf('|') >= 0) {
+                || cleaned.indexOf('|') >= 0 || endsWithOddBackslashes(cleaned)) {
             throw new IllegalArgumentException("Invalid column header: " + header);
         }
         Optional<SyntaxNode> maybeTable = tableAt(tree, offset);
@@ -245,11 +242,54 @@ public final class TableEdits {
         int replaceStart = tree.lineStart(tree.line(firstRow.offset()));
         String margin = horizontalMargin(text, replaceStart, firstRow.offset());
         int replaceEnd = lineEndWithoutNewline(text, lastRow);
+        String formatted = formatTablePreservingComments(table, rows, escapedRows, margin, eol);
+        return Optional.of(TextEdit.replace(replaceStart, replaceEnd, formatted));
+    }
+
+    private static boolean endsWithOddBackslashes(String text) {
+        int count = 0;
+        for (int i = text.length() - 1; i >= 0 && text.charAt(i) == '\\'; i--) {
+            count++;
+        }
+        return (count & 1) == 1;
+    }
+
+    private static String formatTablePreservingComments(SyntaxNode table, List<SyntaxNode> rows,
+                                                        List<List<String>> escapedRows, String margin, String eol) {
         String formatted = GherkinFormatter.formatTable(escapedRows, margin, eol);
         if (formatted.endsWith(eol)) {
             formatted = formatted.substring(0, formatted.length() - eol.length());
         }
-        return Optional.of(TextEdit.replace(replaceStart, replaceEnd, formatted));
+        List<SyntaxToken> comments = new ArrayList<>();
+        int firstRowStart = rows.get(0).offset();
+        int lastRowEnd = rows.get(rows.size() - 1).end();
+        for (SyntaxElement child : table.children()) {
+            if (child instanceof SyntaxToken token && token.kind() == TokenKind.COMMENT
+                    && token.offset() > firstRowStart && token.offset() < lastRowEnd) {
+                comments.add(token);
+            }
+        }
+        if (comments.isEmpty()) {
+            return formatted;
+        }
+        String[] formattedRows = formatted.split(eol, -1);
+        StringBuilder out = new StringBuilder(formatted.length() + comments.size() * 32);
+        int commentIdx = 0;
+        for (int r = 0; r < rows.size(); r++) {
+            int rowStart = rows.get(r).offset();
+            while (commentIdx < comments.size() && comments.get(commentIdx).offset() < rowStart) {
+                if (out.length() > 0) {
+                    out.append(eol);
+                }
+                out.append(margin).append(comments.get(commentIdx).text().stripTrailing());
+                commentIdx++;
+            }
+            if (out.length() > 0) {
+                out.append(eol);
+            }
+            out.append(formattedRows[r]);
+        }
+        return out.toString();
     }
 
     /**

@@ -103,8 +103,12 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
         description: "Drop-in dependencies and bill of materials for quick adoption.",
         modules: [
           { artifact: "pickleflow-bom", path: "bom", role: "Bill of Materials aligning versions across all PickleFlow artifacts" },
+          { artifact: "pickleflow-starter-standalone-core", path: "starters/standalone-core", role: "Shared standalone starter wiring Guice DI, SmallRye Config, and reporters" },
           { artifact: "pickleflow-starter-standalone", path: "starters/standalone", role: "All-in-one starter with JUnit Platform, Guice DI, SmallRye Config, and reporters" },
-          { artifact: "pickleflow-starter-spring-boot", path: "starters/spring-boot", role: "Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform" }
+          { artifact: "pickleflow-starter-standalone-testng", path: "starters/standalone-testng", role: "Standalone TestNG starter with Guice DI, SmallRye Config, and reporters" },
+          { artifact: "pickleflow-starter-spring-boot-core", path: "starters/spring-boot-core", role: "Shared Spring Boot starter wiring Spring ApplicationContext and Environment" },
+          { artifact: "pickleflow-starter-spring-boot", path: "starters/spring-boot", role: "Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform" },
+          { artifact: "pickleflow-starter-spring-boot-testng", path: "starters/spring-boot-testng", role: "Spring Boot TestNG starter wiring Spring ApplicationContext and Environment" }
         ]
       },
       {
@@ -148,8 +152,11 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-reporting-console", path: "reporting/console", role: "Structured console reporter" },
           { artifact: "pickleflow-reporting-junit-xml", path: "reporting/junit-xml", role: "JUnit XML report writer" },
           { artifact: "pickleflow-reporting-results", path: "reporting/results", role: "Run results as newline-delimited JSON in the interchange format" },
+          { artifact: "pickleflow-reporting-teamcity", path: "reporting/teamcity", role: "TeamCity service-message reporter" },
+          { artifact: "pickleflow-reporting-events", path: "reporting/events", role: "Structured JSON-line event reporter" },
           { artifact: "pickleflow-runner-core", path: "runners/core", role: "PickleFlowRuntime builder, discovery, and execution coordinator" },
-          { artifact: "pickleflow-runner-junit5", path: "runners/junit5", role: "JUnit 5 (JUnit Platform) TestEngine integration" }
+          { artifact: "pickleflow-runner-junit5", path: "runners/junit5", role: "JUnit 5 (JUnit Platform) TestEngine integration" },
+          { artifact: "pickleflow-runner-testng", path: "runners/testng", role: "TestNG runner integration" }
         ]
       },
       {
