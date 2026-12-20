@@ -278,13 +278,13 @@ public final class TableEdits {
         for (int r = 0; r < rows.size(); r++) {
             int rowStart = rows.get(r).offset();
             while (commentIdx < comments.size() && comments.get(commentIdx).offset() < rowStart) {
-                if (out.length() > 0) {
+                if (!out.isEmpty()) {
                     out.append(eol);
                 }
                 out.append(margin).append(comments.get(commentIdx).text().stripTrailing());
                 commentIdx++;
             }
-            if (out.length() > 0) {
+            if (!out.isEmpty()) {
                 out.append(eol);
             }
             out.append(formattedRows[r]);
