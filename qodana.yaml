@@ -34,3 +34,7 @@ exclude:
   - name: CanConvertToMultiDollarString
     paths:
       - build-logic/
+  # Build-logic compiles cleanly under Gradle, but Qodana's Kotlin sanity check flags ASM-heavy task files.
+  - name: QodanaKotlinSanity
+    paths:
+      - build-logic/

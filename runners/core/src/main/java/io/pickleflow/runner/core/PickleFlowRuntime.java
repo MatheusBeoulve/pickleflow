@@ -537,19 +537,20 @@ public final class PickleFlowRuntime {
                         Launcher unfiltered = newLauncherBuilder(engine, resolvedObjects,
                                 configuredParallelism, effectiveSelection, List.of(), List.of()).build();
                         Container candidatePlan = unfiltered.plan();
-                        Set<String> matchedIds = null;
+                        Set<String> matchedIds;
                         if (!resolvedTargets.isEmpty()) {
                             matchedIds = NodeTargetSelector.matchingIds(candidatePlan, resolvedTargets);
-                            candidatePlan = pruneToIds(candidatePlan, matchedIds);
-                        }
-                        if (queryText.isPresent()) {
-                            QueryExpression query = Queries.parse(queryText.get());
+                            if (queryText.isPresent()) {
+                                candidatePlan = pruneToIds(candidatePlan, matchedIds);
+                                QueryExpression query = Queries.parse(queryText.get());
+                                matchedIds = NodeQueryFilter.matchingIds(candidatePlan, query);
+                            }
+                        } else {
+                            QueryExpression query = Queries.parse(queryText.orElseThrow());
                             matchedIds = NodeQueryFilter.matchingIds(candidatePlan, query);
                         }
-                        if (matchedIds != null) {
-                            Set<String> finalIds = matchedIds;
-                            effectiveSelection = node -> finalIds.contains(node.descriptor().id());
-                        }
+                        Set<String> finalIds = matchedIds;
+                        effectiveSelection = node -> finalIds.contains(node.descriptor().id());
                     }
                 }
                 return newLauncherBuilder(engine, resolvedObjects,
