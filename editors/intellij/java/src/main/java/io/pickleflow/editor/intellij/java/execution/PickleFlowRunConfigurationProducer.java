@@ -36,9 +36,6 @@ public final class PickleFlowRunConfigurationProducer extends LazyRunConfigurati
                 return false;
             }
             String path = PickleFlowRunSupport.resourcePath(element.getProject(), dirVf);
-            if (path == null) {
-                return false;
-            }
             configuration.setModule(module);
             configuration.setTargetKind(PickleFlowRunTargetKind.DIRECTORY);
             configuration.setTargetPath(path);
@@ -71,8 +68,7 @@ public final class PickleFlowRunConfigurationProducer extends LazyRunConfigurati
         }
         if (element instanceof PsiDirectory directory) {
             String path = PickleFlowRunSupport.resourcePath(element.getProject(), directory.getVirtualFile());
-            return path != null
-                    && configuration.getTargetKind() == PickleFlowRunTargetKind.DIRECTORY
+            return configuration.getTargetKind() == PickleFlowRunTargetKind.DIRECTORY
                     && path.equals(configuration.getTargetPath());
         }
         PickleFlowRunSupport.ResolvedTarget target = PickleFlowRunSupport.resolveTarget(element);

@@ -176,9 +176,9 @@ public final class PickleFlowMain {
         return specs;
     }
 
-    private static Map<String, Object> nodeToJson(Node node) {
+    private static Map<String, @Nullable Object> nodeToJson(Node node) {
         Descriptor descriptor = node.descriptor();
-        Map<String, Object> map = new LinkedHashMap<>();
+        Map<String, @Nullable Object> map = new LinkedHashMap<>();
         map.put("id", descriptor.id());
         map.put("kind", descriptor.kind().name());
         map.put("name", descriptor.name());
@@ -190,7 +190,7 @@ public final class PickleFlowMain {
         map.put("column", descriptor.location().column());
         map.put("tags", descriptor.tags().stream().map(Tag::name).toList());
         if (node instanceof Container container) {
-            List<Map<String, Object>> children = new ArrayList<>(container.children().size());
+            List<Map<String, @Nullable Object>> children = new ArrayList<>(container.children().size());
             for (Node child : container.children()) {
                 children.add(nodeToJson(child));
             }

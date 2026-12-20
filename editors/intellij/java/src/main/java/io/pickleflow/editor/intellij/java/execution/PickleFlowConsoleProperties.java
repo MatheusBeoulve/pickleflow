@@ -7,7 +7,6 @@ import com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties
 import com.intellij.execution.testframework.sm.runner.SMTestLocator;
 import com.intellij.execution.ui.ConsoleView;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * {@link SMTRunnerConsoleProperties} configuring the hierarchical PickleFlow test results tree, source navigation,
@@ -28,7 +27,7 @@ public final class PickleFlowConsoleProperties extends SMTRunnerConsolePropertie
     }
 
     @Override
-    public @Nullable AbstractRerunFailedTestsAction createRerunFailedTestsAction(@NotNull ConsoleView consoleView) {
+    public @NotNull AbstractRerunFailedTestsAction createRerunFailedTestsAction(@NotNull ConsoleView consoleView) {
         return new PickleFlowRerunFailedTestsAction(consoleView, this);
     }
 

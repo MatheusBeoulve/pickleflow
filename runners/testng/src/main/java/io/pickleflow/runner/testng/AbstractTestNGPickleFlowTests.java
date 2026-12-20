@@ -130,7 +130,7 @@ public abstract class AbstractTestNGPickleFlowTests {
      * @param scenario scenario descriptor supplied by {@link #scenarios()}
      * @throws Throwable the scenario's failure if it failed, or {@link SkipException} if skipped or pending
      */
-    @Test(groups = "pickleflow", description = "Runs PickleFlow Scenarios", dataProvider = "scenarios")
+    @Test(description = "Runs PickleFlow Scenarios", dataProvider = "scenarios")
     public void runScenario(PickleFlowScenario scenario) throws Throwable {
         CompletableFuture<Result> future = outcomes.get(scenario.id());
         if (future == null) {
@@ -276,14 +276,14 @@ public abstract class AbstractTestNGPickleFlowTests {
         Descriptor descriptor = node.descriptor();
         Descriptor.Kind kind = descriptor.kind();
         String featureName = kind == Descriptor.Kind.FEATURE
-                ? (descriptor.name().isBlank() ? descriptor.id() : descriptor.name())
+                ? displayName(descriptor)
                 : currentFeature;
 
         boolean isScenario = kind == Descriptor.Kind.SCENARIO
                 || (kind == Descriptor.Kind.FEATURE && node instanceof Leaf);
         if (isScenario) {
-            String displayName = descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
-            out.add(new PickleFlowScenario(descriptor.id(), featureName, displayName, descriptor.location().line()));
+            out.add(new PickleFlowScenario(descriptor.id(), featureName, displayName(descriptor),
+                    descriptor.location().line()));
             outcomes.put(descriptor.id(), new CompletableFuture<>());
             return;
         }
@@ -292,6 +292,10 @@ public abstract class AbstractTestNGPickleFlowTests {
                 collectScenarios(child, featureName, out, outcomes);
             }
         }
+    }
+
+    private static String displayName(Descriptor descriptor) {
+        return descriptor.name().isBlank() ? descriptor.id() : descriptor.name();
     }
 
     private ClassLoader resolveClassLoader() {

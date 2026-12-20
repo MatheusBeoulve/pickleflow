@@ -64,7 +64,7 @@ final class EventsSession implements ReportSession {
             indexTree(node, null);
         }
 
-        Map<String, Object> line = new LinkedHashMap<>();
+        Map<String, @Nullable Object> line = new LinkedHashMap<>();
         switch (event) {
             case Started started -> {
                 line.put("type", "started");
@@ -129,7 +129,7 @@ final class EventsSession implements ReportSession {
         }
     }
 
-    private static void appendResult(Map<String, Object> line, Result result) {
+    private static void appendResult(Map<String, @Nullable Object> line, Result result) {
         line.put("status", result.status().name());
         line.put("durationMs", result.duration().toMillis());
         Throwable failure = result.failure();

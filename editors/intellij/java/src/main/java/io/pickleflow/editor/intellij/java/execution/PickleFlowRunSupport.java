@@ -79,7 +79,7 @@ public final class PickleFlowRunSupport {
      * Computes the classpath-relative forward-slash path of {@code file} under its owning source or resource root,
      * falling back to the project base path when outside a root.
      */
-    public static @Nullable String resourcePath(@NotNull Project project, @NotNull VirtualFile file) {
+    public static @NotNull String resourcePath(@NotNull Project project, @NotNull VirtualFile file) {
         VirtualFile root = ProjectFileIndex.getInstance(project).getSourceRootForFile(file);
         if (root != null) {
             String relative = VfsUtilCore.getRelativePath(file, root, '/');
@@ -105,9 +105,6 @@ public final class PickleFlowRunSupport {
         }
         Project project = file.getProject();
         String path = resourcePath(project, vf);
-        if (path == null) {
-            return null;
-        }
         Document document = PsiDocumentManager.getInstance(project).getDocument(file);
         if (document == null) {
             return new ResolvedTarget(PickleFlowRunTargetKind.FEATURE_FILE, path, 0, vf.getNameWithoutExtension());

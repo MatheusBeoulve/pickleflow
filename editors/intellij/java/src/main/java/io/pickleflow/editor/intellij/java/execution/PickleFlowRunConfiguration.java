@@ -23,6 +23,7 @@ import org.jdom.Element;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.Serial;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -33,6 +34,7 @@ import java.util.Map;
  */
 public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
     private static final String FIELD_TARGET_KIND = "PICKLEFLOW_TARGET_KIND";
@@ -133,13 +135,13 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
     }
 
     @Override
-    public @Nullable String suggestedName() {
+    public @NotNull String suggestedName() {
         return switch (targetKind) {
-            case ALL -> "All PickleFlow features";
-            case DIRECTORY -> targetPath.isBlank() ? "PickleFlow directory" : targetPath;
-            case FEATURE_FILE -> targetPath.isBlank() ? "PickleFlow feature" : targetPath;
-            case LINE -> targetPath.isBlank() ? "PickleFlow scenario" : targetPath + ":" + lineNumber;
-            case QUERY -> query.isBlank() ? "PickleFlow query" : "Query: " + query;
+            case ALL -> "All PickleFlow Features";
+            case DIRECTORY -> targetPath.isBlank() ? "PickleFlow Directory" : targetPath;
+            case FEATURE_FILE -> targetPath.isBlank() ? "PickleFlow Feature" : targetPath;
+            case LINE -> targetPath.isBlank() ? "PickleFlow Scenario" : targetPath + ":" + lineNumber;
+            case QUERY -> query.isBlank() ? "PickleFlow Query" : "Query: " + query;
         };
     }
 
@@ -242,7 +244,7 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
     }
 
     @Override
-    public @Nullable String getRunClass() {
+    public @NotNull String getRunClass() {
         return PickleFlowRunSupport.MAIN_CLASS;
     }
 

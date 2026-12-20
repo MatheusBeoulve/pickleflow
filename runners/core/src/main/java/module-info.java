@@ -1,3 +1,4 @@
+import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.reporting.api.Reporter;
 import io.pickleflow.runner.core.ConfigurationProvider;
 import io.pickleflow.runner.core.ObjectContainerProvider;
@@ -22,6 +23,7 @@ module io.pickleflow.runner.core {
     uses ObjectContainerProvider;
     uses ObserverProvider;
     uses Reporter;
+    uses ExecutableSpecification;
 
     provides ObserverProvider with ReportingObserverProvider;
 }
