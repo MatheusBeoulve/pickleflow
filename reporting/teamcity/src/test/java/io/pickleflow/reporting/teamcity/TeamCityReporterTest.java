@@ -95,8 +95,12 @@ class TeamCityReporterTest {
                         + "name='Fail |'x|'' message='boom||bad' duration=")
                 .contains("##teamcity[testIgnored nodeId='features/cart.feature:12' parentNodeId='features/cart.feature:1' "
                         + "name='Pending' message='wip']")
+                .contains("##teamcity[testStarted nodeId='features/cart.feature:16' parentNodeId='features/cart.feature:1' "
+                        + "name='Skipped' captureStandardOutput='false' locationHint='pickleflow://features/cart.feature:16']")
                 .contains("##teamcity[testIgnored nodeId='features/cart.feature:16' parentNodeId='features/cart.feature:1' "
-                        + "name='Skipped' message='Skipped' locationHint='pickleflow://features/cart.feature:16']")
+                        + "name='Skipped' message='Skipped']")
+                .contains("##teamcity[testFinished nodeId='features/cart.feature:16' parentNodeId='features/cart.feature:1' "
+                        + "name='Skipped' duration='0']")
                 .contains("##teamcity[testSuiteFinished nodeId='features/cart.feature:1' parentNodeId='0' name='Cart' "
                         + "duration='20']");
     }
@@ -280,8 +284,12 @@ class TeamCityReporterTest {
 
         String output = buffer.toString(StandardCharsets.UTF_8);
         int suiteStart = output.indexOf("testSuiteStarted nodeId='f.feature:3'");
+        int testStart = output.indexOf("testStarted nodeId='f.feature:5'");
         int testIgnored = output.indexOf("testIgnored nodeId='f.feature:5'");
+        int testFinished = output.indexOf("testFinished nodeId='f.feature:5'");
         assertThat(suiteStart).isNotNegative();
-        assertThat(testIgnored).isGreaterThan(suiteStart);
+        assertThat(testStart).isGreaterThan(suiteStart);
+        assertThat(testIgnored).isGreaterThan(testStart);
+        assertThat(testFinished).isGreaterThan(testIgnored);
     }
 }

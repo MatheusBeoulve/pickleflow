@@ -89,17 +89,10 @@ final class TeamCitySession implements ReportSession {
     private void completeTest(String nodeId, String parentId, String name, String locationHint, Result result) {
         Status status = result.status();
         long durationMs = result.duration().toMillis();
-        if (status == Status.SKIPPED && !startedIds.contains(nodeId)) {
-            ensureSuiteStarted(parentId);
-            emit("testIgnored",
-                    "nodeId", nodeId,
-                    "parentNodeId", parentId,
-                    "name", name,
-                    "message", "Skipped",
-                    "locationHint", locationHint);
-            return;
-        }
+        // IntelliJ's GeneralIdBasedToSMTRunnerEventsConvertor.onTestIgnored requires the node to already exist
+        // (registered by testStarted) or it silently drops the test from the results tree.
         if (startedIds.add(nodeId)) {
+            ensureSuiteStarted(parentId);
             emitStart(true, nodeId, parentId, name, locationHint);
         }
         if (status == Status.FAILED) {
@@ -130,6 +123,7 @@ final class TeamCitySession implements ReportSession {
 
     private void completeSuite(String nodeId, String parentId, String name, String locationHint, Result result) {
         if (startedIds.add(nodeId)) {
+            ensureSuiteStarted(parentId);
             emitStart(false, nodeId, parentId, name, locationHint);
         }
         if (result.status() == Status.FAILED) {

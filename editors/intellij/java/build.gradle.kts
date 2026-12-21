@@ -40,6 +40,17 @@ val teamcityReporterJar: Configuration = configurations.create("teamcityReporter
     isTransitive = false
 }
 
+// Used solely by integrationTest to compile and execute a real standalone PickleFlow project end-to-end.
+val integrationRunnerClasspath: Configuration = configurations.create("integrationRunnerClasspath") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+val integrationProcessorClasspath: Configuration = configurations.create("integrationProcessorClasspath") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 sourceSets {
     create("integrationTest") {
         resources.srcDir(project(":pickleflow-it-fixture-sources").file("src/main/resources"))
@@ -95,6 +106,9 @@ dependencies {
     apiJars(project(":pickleflow-gherkin-dialect-pt"))
 
     teamcityReporterJar(project(":pickleflow-reporting-teamcity"))
+
+    integrationRunnerClasspath(project(":pickleflow-starter-standalone"))
+    integrationProcessorClasspath(project(":pickleflow-processor"))
 }
 
 configurations.named("runtimeClasspath") {
@@ -239,13 +253,22 @@ class PickleFlowApiJarsArgumentProvider(
     @Suppress("unused") // used by Gradle (@Classpath / @InputDirectory) or locally
     @get:Classpath val jars: FileCollection,
     @Suppress("unused") // used by Gradle (@Classpath / @InputDirectory) or locally
+    @get:Classpath val runnerJars: FileCollection,
+    @Suppress("unused") // used by Gradle (@Classpath / @InputDirectory) or locally
+    @get:Classpath val processorJars: FileCollection,
+    @Suppress("unused") // used by Gradle (@Classpath / @InputDirectory) or locally
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    val executionItTestDir: File
+    val executionItTestDir: File,
+    @get:org.gradle.api.tasks.Input
+    val jdkHome: Provider<String>
 ) : CommandLineArgumentProvider {
     override fun asArguments(): Iterable<String> = listOf(
         "-Dpickleflow.api.jars=${jars.files.joinToString(File.pathSeparator) { it.absolutePath }}",
-        "-Dpickleflow.execution.it.dir=${executionItTestDir.parentFile.parentFile.absolutePath}"
+        "-Dpickleflow.runner.jars=${runnerJars.files.joinToString(File.pathSeparator) { it.absolutePath }}",
+        "-Dpickleflow.processor.jars=${processorJars.files.joinToString(File.pathSeparator) { it.absolutePath }}",
+        "-Dpickleflow.execution.it.dir=${executionItTestDir.parentFile.parentFile.absolutePath}",
+        "-Dpickleflow.jdk.home=${jdkHome.get()}"
     )
 }
 
@@ -254,10 +277,16 @@ intellijPlatformTesting.testIde.register("integrationTest") {
         val integrationTestSourceSet = sourceSets.getByName("integrationTest")
         testClassesDirs = integrationTestSourceSet.output.classesDirs
         classpath += integrationTestSourceSet.runtimeClasspath
+        val jdkHome = javaToolchains.compilerFor {
+            languageVersion.set(JavaLanguageVersion.of(21))
+        }.map { it.metadata.installationPath.asFile.absolutePath }
         jvmArgumentProviders.add(
             PickleFlowApiJarsArgumentProvider(
                 apiJars,
-                project(":pickleflow-execution-it").file("src/test")
+                integrationRunnerClasspath,
+                integrationProcessorClasspath,
+                project(":pickleflow-execution-it").file("src/test"),
+                jdkHome
             )
         )
         useJUnitPlatform()

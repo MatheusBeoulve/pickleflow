@@ -1,0 +1,567 @@
+package io.pickleflow.editor.intellij.java;
+
+import com.intellij.execution.DefaultExecutionResult;
+import com.intellij.execution.ExecutionResult;
+import com.intellij.execution.Executor;
+import com.intellij.execution.actions.ConfigurationContext;
+import com.intellij.execution.executors.DefaultRunExecutor;
+import com.intellij.execution.process.ProcessAdapter;
+import com.intellij.execution.process.ProcessEvent;
+import com.intellij.execution.process.ProcessHandler;
+import com.intellij.execution.process.ProcessOutputTypes;
+import com.intellij.execution.runners.ExecutionEnvironment;
+import com.intellij.execution.runners.ExecutionEnvironmentBuilder;
+import com.intellij.execution.runners.ProgramRunner;
+import com.intellij.execution.testframework.TestConsoleProperties;
+import com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties;
+import com.intellij.execution.testframework.sm.runner.SMTestProxy;
+import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView;
+import com.intellij.openapi.module.Module;
+import com.intellij.openapi.projectRoots.JavaSdk;
+import com.intellij.openapi.projectRoots.Sdk;
+import com.intellij.openapi.roots.CompilerModuleExtension;
+import com.intellij.openapi.roots.ContentEntry;
+import com.intellij.openapi.roots.ModifiableRootModel;
+import com.intellij.openapi.roots.SourceFolder;
+import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.util.Key;
+import com.intellij.openapi.vfs.LocalFileSystem;
+import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiFile;
+import com.intellij.testFramework.LightProjectDescriptor;
+import com.intellij.testFramework.PlatformTestUtil;
+import com.intellij.testFramework.PsiTestUtil;
+import com.intellij.testFramework.fixtures.DefaultLightProjectDescriptor;
+import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
+import io.pickleflow.editor.intellij.java.execution.PickleFlowRunConfiguration;
+import io.pickleflow.editor.intellij.java.execution.PickleFlowRunConfigurationProducer;
+import io.pickleflow.editor.intellij.java.execution.PickleFlowRunLineMarkerContributor;
+import io.pickleflow.editor.intellij.java.execution.PickleFlowRunProfileState;
+import io.pickleflow.editor.intellij.java.execution.PickleFlowRunSupport;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.jps.model.java.JavaResourceRootType;
+import org.jetbrains.jps.model.java.JavaSourceRootType;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/**
+ * End-to-end integration test executing a real compiled PickleFlow project through the IntelliJ plugin's gutter
+ * marker, run configuration producer, {@link PickleFlowRunProfileState}, bundled TeamCity reporter jar, and
+ * {@code SMTestRunner} test tree.
+ */
+public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    private static final String FEATURE_SOURCE = """
+            # extended: true
+            Feature: Sample Cart
+
+              Scenario: Passes cleanly
+                Given a cart with 1 item
+
+              Scenario: Fails assertion
+                Given a cart that fails
+
+              Scenario: Marked pending
+                Given a cart that is pending
+
+              @SkipMe
+              Scenario: Skipped before start
+                Given a cart with 1 item
+
+              Rule: Quantities
+                Scenario Outline: Positive counts
+                  Given a cart with <count> item
+
+                  Examples:
+                    | count |
+                    | 1     |
+                    | 2     |
+            """;
+
+    private static final String SKIP_ME_SOURCE = """
+            package sample;
+
+            import io.pickleflow.gherkin.model.tag.Meta;
+            import io.pickleflow.gherkin.model.tag.MetaTarget;
+            import io.pickleflow.processor.api.PolicyBy;
+
+            import java.lang.annotation.Retention;
+            import java.lang.annotation.RetentionPolicy;
+
+            @Retention(RetentionPolicy.RUNTIME)
+            @Meta(targets = {MetaTarget.SCENARIO})
+            @PolicyBy(SkipPolicy.class)
+            public @interface SkipMe {}
+            """;
+
+    private static final String SKIP_POLICY_SOURCE = """
+            package sample;
+
+            import io.pickleflow.platform.api.Execution;
+            import io.pickleflow.platform.api.Middleware;
+
+            public final class SkipPolicy implements Middleware {
+
+                public SkipPolicy(SkipMe tag) {}
+
+                @Override
+                public void execute(Execution execution) {
+                    // Intentionally do not call proceed() so the scenario completes SKIPPED without starting.
+                }
+            }
+            """;
+
+    private static final String GLUE_SOURCE = """
+            package sample;
+
+            import io.pickleflow.glue.annotation.api.Given;
+            import io.pickleflow.platform.api.PendingException;
+
+            public class CartSteps {
+
+                @Given("a cart with {int} item")
+                public void cartWithItem(int count) {
+                    if (count <= 0) {
+                        throw new AssertionError("Expected positive count");
+                    }
+                }
+
+                @Given("a cart that fails")
+                public void cartFails() {
+                    throw new AssertionError("intentional boom");
+                }
+
+                @Given("a cart that is pending")
+                public void cartPending() {
+                    throw new PendingException("work in progress");
+                }
+            }
+            """;
+
+    private Path tempBuildDir;
+
+    @Override
+    protected void setUp() throws Exception {
+        tempBuildDir = Files.createTempDirectory("pickleflow-ij-e2e");
+        super.setUp();
+    }
+
+    @Override
+    protected void tearDown() throws Exception {
+        try {
+            super.tearDown();
+        } finally {
+            if (tempBuildDir != null && Files.exists(tempBuildDir)) {
+                try (Stream<Path> walk = Files.walk(tempBuildDir)) {
+                    walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                        try {
+                            Files.deleteIfExists(path);
+                        } catch (IOException ignored) {
+                            // best effort cleanup
+                        }
+                    });
+                }
+            }
+        }
+    }
+
+    @Override
+    protected @NotNull LightProjectDescriptor getProjectDescriptor() {
+        return new DefaultLightProjectDescriptor() {
+            @Override
+            public Sdk getSdk() {
+                String jdkHome = System.getProperty("pickleflow.jdk.home", System.getProperty("java.home"));
+                return JavaSdk.getInstance().createJdk("TestJDK", jdkHome, false);
+            }
+
+            @Override
+            public void configureModule(@NotNull Module module,
+                                        @NotNull ModifiableRootModel model,
+                                        @NotNull ContentEntry contentEntry) {
+                super.configureModule(module, model, contentEntry);
+                VirtualFile contentRoot = contentEntry.getFile();
+                if (contentRoot != null) {
+                    for (SourceFolder folder : List.of(contentEntry.getSourceFolders())) {
+                        contentEntry.removeSourceFolder(Objects.requireNonNull(folder));
+                    }
+                    try {
+                        VirtualFile testJava = createChildDir(contentRoot, "test-java");
+                        VirtualFile testResources = createChildDir(contentRoot, "test-resources");
+                        contentEntry.addSourceFolder(testJava, JavaSourceRootType.TEST_SOURCE);
+                        contentEntry.addSourceFolder(testResources, JavaResourceRootType.TEST_RESOURCE);
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                }
+                List<Path> runnerJars = splitPaths("pickleflow.runner.jars");
+                int idx = 0;
+                for (Path jar : runnerJars) {
+                    assertFalse("User project must not require pickleflow-reporting-teamcity: " + jar,
+                            jar.getFileName().toString().startsWith("pickleflow-reporting-teamcity"));
+                    PsiTestUtil.addLibrary(
+                            model,
+                            "pickleflow-runner-" + idx++,
+                            jar.getParent().toString(),
+                            jar.getFileName().toString());
+                }
+                try {
+                    Path compiledClasses = compileSampleFixture(tempBuildDir, runnerJars);
+                    VirtualFile outVf = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(compiledClasses);
+                    assertNotNull("Expected compiled output directory at " + compiledClasses, outVf);
+                    CompilerModuleExtension compiler = model.getModuleExtension(CompilerModuleExtension.class);
+                    compiler.inheritCompilerOutputPath(false);
+                    compiler.setCompilerOutputPathForTests(outVf);
+                    compiler.setCompilerOutputPath(outVf);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+        };
+    }
+
+    public void testRunsFeatureFromGutterIntoSMTestRunnerTree() throws Exception {
+        Path bundledJar = PickleFlowRunSupport.findTeamCityReporterJar();
+        assertNotNull("Bundled pickleflow-reporting-teamcity jar must be present in plugin sandbox", bundledJar);
+
+        myFixture.addFileToProject("test-java/sample/SkipMe.java", SKIP_ME_SOURCE);
+        myFixture.addFileToProject("test-java/sample/SkipPolicy.java", SKIP_POLICY_SOURCE);
+        myFixture.addFileToProject("test-java/sample/CartSteps.java", GLUE_SOURCE);
+        PsiFile feature = myFixture.addFileToProject("test-resources/features/sample.feature", FEATURE_SOURCE);
+
+        PsiElement featureKeyword = feature.findElementAt(feature.getText().indexOf("Feature:"));
+        assertNotNull(featureKeyword);
+        assertTrue(PickleFlowRunSupport.isRunnableKeywordToken(featureKeyword));
+        assertNotNull("Expected gutter Run icon on Feature keyword",
+                new PickleFlowRunLineMarkerContributor().getInfo(featureKeyword));
+
+        PickleFlowRunConfigurationProducer producer = new PickleFlowRunConfigurationProducer();
+        var fromContext = producer.createConfigurationFromContext(new ConfigurationContext(featureKeyword));
+        assertNotNull("Producer should create run configuration from Feature keyword", fromContext);
+
+        PickleFlowRunConfiguration config = (PickleFlowRunConfiguration) fromContext.getConfiguration();
+        config.checkConfiguration();
+
+        RunOutcome outcome = executeConfiguration(config);
+        try {
+            SMTestProxy.SMRootTestProxy root = outcome.root();
+            String diagnostics = outcome.diagnostics();
+
+            assertEquals("Expected non-zero exit code due to failing scenario.\n" + diagnostics,
+                    Integer.valueOf(1), outcome.exitCode());
+            assertTrue("Expected TeamCity test tree to contain Sample Cart suite.\n" + diagnostics,
+                    !root.getChildren().isEmpty());
+
+            SMTestProxy featureSuite = findByName(root, "Sample Cart");
+            assertNotNull("Expected 'Sample Cart' suite node.\n" + diagnostics, featureSuite);
+
+            SMTestProxy passed = findByName(featureSuite, "Passes cleanly");
+            assertNotNull("Expected passing scenario.\n" + diagnostics, passed);
+            assertTrue("Expected passing scenario to be passed.\n" + diagnostics, passed.isPassed());
+            assertEquals("pickleflow://features/sample.feature:4", passed.getLocationUrl());
+
+            SMTestProxy failed = findByName(featureSuite, "Fails assertion");
+            assertNotNull("Expected failing scenario.\n" + diagnostics, failed);
+            assertTrue("Expected failing scenario to be defect.\n" + diagnostics, failed.isDefect());
+            assertEquals("intentional boom", failed.getErrorMessage());
+
+            SMTestProxy pending = findByName(featureSuite, "Marked pending");
+            assertNotNull("Expected pending scenario.\n" + diagnostics, pending);
+            assertTrue("Expected pending scenario to be ignored.\n" + diagnostics, pending.isIgnored());
+
+            SMTestProxy skipped = findByName(featureSuite, "Skipped before start");
+            assertNotNull("Expected skipped scenario to be visible in test tree.\n" + diagnostics, skipped);
+            assertTrue("Expected skipped scenario to be ignored.\n" + diagnostics, skipped.isIgnored());
+            assertEquals("pickleflow://features/sample.feature:14", skipped.getLocationUrl());
+
+            SMTestProxy ruleSuite = findByName(featureSuite, "Quantities");
+            assertNotNull("Expected 'Quantities' rule suite node.\n" + diagnostics, ruleSuite);
+            assertTrue("Expected nested outline/examples children under Rule.\n" + diagnostics,
+                    !ruleSuite.getChildren().isEmpty());
+        } finally {
+            outcome.dispose();
+        }
+    }
+
+    @SuppressWarnings("deprecation") // Asserts SMTRunnerConsoleProperties.serviceMessageHasNewLinePrefix()
+    public void testRunsSinglePassingScenarioFromGutter() throws Exception {
+        myFixture.addFileToProject("test-java/sample/SkipMe.java", SKIP_ME_SOURCE);
+        myFixture.addFileToProject("test-java/sample/SkipPolicy.java", SKIP_POLICY_SOURCE);
+        myFixture.addFileToProject("test-java/sample/CartSteps.java", GLUE_SOURCE);
+        PsiFile feature = myFixture.addFileToProject("test-resources/features/sample.feature", FEATURE_SOURCE);
+
+        PsiElement scenarioKeyword = feature.findElementAt(feature.getText().indexOf("Scenario: Passes cleanly"));
+        assertNotNull(scenarioKeyword);
+        PickleFlowRunConfiguration config = produceConfig(scenarioKeyword);
+        RunOutcome outcome = executeConfiguration(config);
+        try {
+            assertEquals("Expected exit code 0.\n" + outcome.diagnostics(),
+                    Integer.valueOf(0), outcome.exitCode());
+            SMTRunnerConsoleProperties properties = (SMTRunnerConsoleProperties) outcome.console().getProperties();
+            assertTrue("Expected serviceMessageHasNewLinePrefix=true so leading newlines do not flood console",
+                    properties.serviceMessageHasNewLinePrefix());
+            assertFalse("Expected HIDE_PASSED_TESTS to default to false so passing runs appear in the test tree",
+                    TestConsoleProperties.HIDE_PASSED_TESTS.value(properties));
+            SMTestProxy featureSuite = findByName(outcome.root(), "Sample Cart");
+            assertNotNull("Expected 'Sample Cart' suite.\n" + outcome.diagnostics(), featureSuite);
+            SMTestProxy passed = findByName(featureSuite, "Passes cleanly");
+            assertNotNull("Expected 'Passes cleanly' scenario.\n" + outcome.diagnostics(), passed);
+            assertTrue("Expected passed.\n" + outcome.diagnostics(), passed.isPassed());
+            assertEquals(1, featureSuite.getChildren().size());
+            assertTrue("Expected passing scenario not to be filtered out by live tree filter.\n"
+                    + outcome.diagnostics(),
+                    outcome.console().getResultsViewer().getTreeBuilder().getTreeStructure().getFilter()
+                            .shouldAccept(passed));
+        } finally {
+            outcome.dispose();
+        }
+    }
+
+    public void testRunsSkippedOnlyScenarioFromGutterWithoutEmptyTree() throws Exception {
+        myFixture.addFileToProject("test-java/sample/SkipMe.java", SKIP_ME_SOURCE);
+        myFixture.addFileToProject("test-java/sample/SkipPolicy.java", SKIP_POLICY_SOURCE);
+        myFixture.addFileToProject("test-java/sample/CartSteps.java", GLUE_SOURCE);
+        PsiFile feature = myFixture.addFileToProject("test-resources/features/sample.feature", FEATURE_SOURCE);
+
+        PsiElement skippedKeyword = feature.findElementAt(feature.getText().indexOf("Scenario: Skipped before start"));
+        assertNotNull(skippedKeyword);
+        PickleFlowRunConfiguration config = produceConfig(skippedKeyword);
+        RunOutcome outcome = executeConfiguration(config);
+        try {
+            assertEquals("Expected exit code 0 for skipped scenario.\n" + outcome.diagnostics(),
+                    Integer.valueOf(0), outcome.exitCode());
+            SMTestProxy featureSuite = findByName(outcome.root(), "Sample Cart");
+            assertNotNull("Expected 'Sample Cart' suite.\n" + outcome.diagnostics(), featureSuite);
+            SMTestProxy skipped = findByName(featureSuite, "Skipped before start");
+            assertNotNull("Expected skipped scenario in tree.\n" + outcome.diagnostics(), skipped);
+            assertTrue("Expected ignored status.\n" + outcome.diagnostics(), skipped.isIgnored());
+        } finally {
+            outcome.dispose();
+        }
+    }
+
+    public void testRunsSingleOutlineExampleRowFromGutter() throws Exception {
+        myFixture.addFileToProject("test-java/sample/SkipMe.java", SKIP_ME_SOURCE);
+        myFixture.addFileToProject("test-java/sample/SkipPolicy.java", SKIP_POLICY_SOURCE);
+        myFixture.addFileToProject("test-java/sample/CartSteps.java", GLUE_SOURCE);
+        PsiFile feature = myFixture.addFileToProject("test-resources/features/sample.feature", FEATURE_SOURCE);
+
+        PsiElement rowCell = feature.findElementAt(feature.getText().indexOf("| 2     |") + 2);
+        assertNotNull(rowCell);
+        PickleFlowRunConfiguration config = produceConfig(rowCell);
+        RunOutcome outcome = executeConfiguration(config);
+        try {
+            assertEquals("Expected exit code 0 for outline example row.\n" + outcome.diagnostics(),
+                    Integer.valueOf(0), outcome.exitCode());
+            SMTestProxy featureSuite = findByName(outcome.root(), "Sample Cart");
+            assertNotNull("Expected 'Sample Cart' suite.\n" + outcome.diagnostics(), featureSuite);
+            assertTrue("Expected Rule suite under feature.\n" + outcome.diagnostics(),
+                    !featureSuite.getChildren().isEmpty());
+        } finally {
+            outcome.dispose();
+        }
+    }
+
+    private PickleFlowRunConfiguration produceConfig(PsiElement element) throws Exception {
+        PickleFlowRunConfigurationProducer producer = new PickleFlowRunConfigurationProducer();
+        var fromContext = producer.createConfigurationFromContext(new ConfigurationContext(element));
+        assertNotNull("Producer should create run configuration from " + element.getText(), fromContext);
+        PickleFlowRunConfiguration config = (PickleFlowRunConfiguration) fromContext.getConfiguration();
+        config.checkConfiguration();
+        return config;
+    }
+
+    private RunOutcome executeConfiguration(PickleFlowRunConfiguration config) throws Exception {
+        Executor executor = DefaultRunExecutor.getRunExecutorInstance();
+        ProgramRunner<?> runner = ProgramRunner.getRunner(executor.getId(), config);
+        assertNotNull("Expected ProgramRunner for PickleFlow run configuration", runner);
+
+        ExecutionEnvironment env = ExecutionEnvironmentBuilder.create(executor, config).build();
+        PickleFlowRunProfileState state = (PickleFlowRunProfileState) config.getState(executor, env);
+        ExecutionResult result = state.execute(executor, runner);
+        assertTrue(result instanceof DefaultExecutionResult);
+        assertTrue(result.getExecutionConsole() instanceof SMTRunnerConsoleView);
+
+        SMTRunnerConsoleView console = (SMTRunnerConsoleView) result.getExecutionConsole();
+        ProcessHandler processHandler = result.getProcessHandler();
+        StringBuilder stdout = new StringBuilder();
+        StringBuilder stderr = new StringBuilder();
+        processHandler.addProcessListener(new ProcessAdapter() {
+            @Override
+            @SuppressWarnings("rawtypes")
+            public void onTextAvailable(@NotNull ProcessEvent event, @NotNull Key outputType) {
+                if (ProcessOutputTypes.STDERR.equals(outputType)) {
+                    stderr.append(event.getText());
+                } else if (ProcessOutputTypes.STDOUT.equals(outputType)) {
+                    stdout.append(event.getText());
+                }
+            }
+        });
+
+        processHandler.startNotify();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+        while (!processHandler.isProcessTerminated() && System.nanoTime() < deadline) {
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+            Thread.sleep(Duration.ofMillis(25));
+        }
+        if (!processHandler.isProcessTerminated()) {
+            Disposer.dispose(console);
+            fail("Timed out waiting for PickleFlowMain process to exit.\nSTDOUT:\n" + stdout
+                    + "\nSTDERR:\n" + stderr);
+        }
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+
+        SMTestProxy.SMRootTestProxy root = console.getResultsViewer().getTestsRootNode();
+        String diagnostics = "EXIT=" + processHandler.getExitCode()
+                + "\nSTDOUT:\n" + stdout
+                + "\nSTDERR:\n" + stderr
+                + "\nTREE:\n" + dumpTree(root, 0);
+        return new RunOutcome(console, root, processHandler.getExitCode(), diagnostics);
+    }
+
+    private record RunOutcome(
+            SMTRunnerConsoleView console,
+            SMTestProxy.SMRootTestProxy root,
+            Integer exitCode,
+            String diagnostics) {
+        void dispose() {
+            Disposer.dispose(console);
+        }
+    }
+
+    private static Path compileSampleFixture(Path rootDir, List<Path> runnerJars) throws IOException {
+        Path srcDir = rootDir.resolve("src");
+        Path resourcesDir = rootDir.resolve("resources");
+        Path classesDir = rootDir.resolve("classes");
+        Files.createDirectories(srcDir.resolve("sample"));
+        Files.createDirectories(resourcesDir.resolve("features"));
+        Files.createDirectories(classesDir);
+
+        Path skipMeFile = srcDir.resolve("sample/SkipMe.java");
+        Path skipPolicyFile = srcDir.resolve("sample/SkipPolicy.java");
+        Path javaFile = srcDir.resolve("sample/CartSteps.java");
+        Files.writeString(skipMeFile, SKIP_ME_SOURCE, StandardCharsets.UTF_8);
+        Files.writeString(skipPolicyFile, SKIP_POLICY_SOURCE, StandardCharsets.UTF_8);
+        Files.writeString(javaFile, GLUE_SOURCE, StandardCharsets.UTF_8);
+        Files.writeString(resourcesDir.resolve("features/sample.feature"), FEATURE_SOURCE, StandardCharsets.UTF_8);
+        Files.writeString(classesDir.resolve("features/sample.feature").getParent() != null
+                ? Files.createDirectories(classesDir.resolve("features")).resolve("sample.feature")
+                : classesDir.resolve("sample.feature"), FEATURE_SOURCE, StandardCharsets.UTF_8);
+
+        String jdkHome = System.getProperty("pickleflow.jdk.home", System.getProperty("java.home"));
+        Path javac = Path.of(jdkHome, "bin", isWindows() ? "javac.exe" : "javac");
+        assertTrue("Expected javac at " + javac, Files.isExecutable(javac));
+
+        List<Path> processorJars = splitPaths("pickleflow.processor.jars");
+        String classpath = joinPaths(runnerJars);
+        String processorPath = joinPaths(mergePaths(runnerJars, processorJars));
+        ProcessBuilder pb = new ProcessBuilder(
+                javac.toString(),
+                "-classpath", classpath,
+                "-processorpath", processorPath,
+                "-processor", "io.pickleflow.processor.PickleFlowProcessor",
+                "-d", classesDir.toString(),
+                "-Apickleflow.features=" + resourcesDir,
+                skipMeFile.toString(),
+                skipPolicyFile.toString(),
+                javaFile.toString()
+        );
+        pb.redirectErrorStream(true);
+        try {
+            Process process = pb.start();
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            int exit = process.waitFor();
+            if (exit != 0) {
+                fail("Failed compiling sample PickleFlow fixture (exit " + exit + "):\n" + output);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted compiling sample fixture", e);
+        }
+        return classesDir;
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+    }
+
+    private static List<Path> splitPaths(String property) {
+        String raw = System.getProperty(property, "");
+        List<Path> result = new ArrayList<>();
+        for (String entry : raw.split(Pattern.quote(File.pathSeparator), -1)) {
+            if (!entry.isBlank()) {
+                Path path = Path.of(entry);
+                if (Files.isRegularFile(path)) {
+                    result.add(path);
+                }
+            }
+        }
+        return result;
+    }
+
+    private static List<Path> mergePaths(List<Path> first, List<Path> second) {
+        List<Path> merged = new ArrayList<>(first);
+        for (Path p : second) {
+            if (!merged.contains(p)) {
+                merged.add(p);
+            }
+        }
+        return merged;
+    }
+
+    private static String joinPaths(List<Path> paths) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < paths.size(); i++) {
+            if (i > 0) {
+                sb.append(File.pathSeparatorChar);
+            }
+            sb.append(paths.get(i).toAbsolutePath());
+        }
+        return sb.toString();
+    }
+
+    private static SMTestProxy findByName(SMTestProxy parent, String name) {
+        for (SMTestProxy child : parent.getChildren()) {
+            if (name.equals(child.getName())) {
+                return child;
+            }
+        }
+        return null;
+    }
+
+    private static String dumpTree(SMTestProxy node, int depth) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("  ".repeat(depth))
+                .append(node.getName())
+                .append(" [suite=").append(node.isSuite())
+                .append(", passed=").append(node.isPassed())
+                .append(", defect=").append(node.isDefect())
+                .append(", ignored=").append(node.isIgnored())
+                .append(", url=").append(node.getLocationUrl())
+                .append("]\n");
+        for (SMTestProxy child : node.getChildren()) {
+            sb.append(dumpTree(child, depth + 1));
+        }
+        return sb.toString();
+    }
+
+    private static VirtualFile createChildDir(VirtualFile parent, String name) throws IOException {
+        VirtualFile existing = parent.findChild(name);
+        return existing != null ? existing
+                : parent.createChildDirectory(PickleFlowEndToEndExecutionIntegrationTest.class, name);
+    }
+}
