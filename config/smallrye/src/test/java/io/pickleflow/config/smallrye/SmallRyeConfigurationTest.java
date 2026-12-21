@@ -28,7 +28,6 @@ class SmallRyeConfigurationTest {
         assertThat(config.get("pickleflow.base", String.class)).contains("from-pickleflow-properties");
         assertThat(config.get("pickleflow.env.url", String.class)).contains("https://staging.example.test");
         assertThat(config.get("env.override", String.class)).contains("from-override");
-        assertThat(config.get("junit.setting", String.class)).contains("from-junit-platform");
         assertThat(config.get("missing.key", String.class)).isEmpty();
         assertThat(config.get("retries", Integer.class)).contains(3);
         assertThat(config.getList("tags", String.class)).containsExactly("smoke", "fast");

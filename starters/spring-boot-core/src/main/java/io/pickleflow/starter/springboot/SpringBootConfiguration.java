@@ -1,9 +1,9 @@
 package io.pickleflow.starter.springboot;
 
 import io.pickleflow.config.api.Configuration;
-import io.pickleflow.config.api.Configurations;
 import io.pickleflow.config.spring.SpringConfiguration;
 import io.pickleflow.injection.spring.SpringObjectContainer;
+import io.pickleflow.runner.core.RunnerConfigurations;
 import org.springframework.boot.Banner;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -35,9 +35,9 @@ import java.util.ServiceLoader;
  *
  * <p>Reads {@value #CLASSES_KEY} (comma-separated Spring Boot / {@code @Configuration} class names),
  * {@value #PROFILES_KEY}, and {@value #WEB_TYPE_KEY} ({@code NONE} by default) from overrides, system properties,
- * environment variables, {@code pickleflow.properties}, profile-specific {@code pickleflow-<profile>.properties},
- * or {@code junit-platform.properties}, and invokes any {@link ServiceLoader}-discovered
- * {@link SpringApplicationCustomizer}s before starting the context.</p>
+ * environment variables, {@code pickleflow.properties}, or profile-specific {@code pickleflow-<profile>.properties},
+ * and invokes any {@link ServiceLoader}-discovered {@link SpringApplicationCustomizer}s before starting the
+ * context.</p>
  */
 public final class SpringBootConfiguration implements Configuration, AutoCloseable {
 
@@ -70,10 +70,9 @@ public final class SpringBootConfiguration implements Configuration, AutoCloseab
         Objects.requireNonNull(overrides, "overrides");
 
         Map<String, Object> fileDefaults = new LinkedHashMap<>();
-        loadClasspathProperties(loader, Configurations.JUNIT_PLATFORM_PROPERTIES, fileDefaults);
-        loadClasspathProperties(loader, Configurations.PICKLEFLOW_PROPERTIES, fileDefaults);
+        loadClasspathProperties(loader, RunnerConfigurations.PICKLEFLOW_PROPERTIES, fileDefaults);
 
-        Configuration bootstrapConfig = Configurations.defaults(loader, overrides);
+        Configuration bootstrapConfig = RunnerConfigurations.defaults(loader, overrides);
         Map<String, Object> overrideMap = new LinkedHashMap<>(overrides);
         Class<?>[] sources = resolveSources(loader, bootstrapConfig);
         WebApplicationType webType = resolveWebType(bootstrapConfig);

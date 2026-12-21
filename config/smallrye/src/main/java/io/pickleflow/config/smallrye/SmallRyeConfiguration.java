@@ -1,7 +1,6 @@
 package io.pickleflow.config.smallrye;
 
 import io.pickleflow.config.api.Configuration;
-import io.pickleflow.config.api.Configurations;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfig;
 import io.smallrye.config.SmallRyeConfigBuilder;
@@ -23,13 +22,16 @@ import java.util.Optional;
  * {@link Configuration} backed by {@link SmallRyeConfig}.
  *
  * <p>The {@link #defaults(ClassLoader, Map)} factory layers configuration in increasing precedence:
- * {@code META-INF/microprofile-config.properties}, {@code junit-platform.properties}, {@code pickleflow.properties},
+ * {@code META-INF/microprofile-config.properties}, {@code pickleflow.properties},
  * profile-specific {@code pickleflow-<profile>.properties} (when {@code pickleflow.profile} is set),
  * environment variables, system properties, and explicit override maps.</p>
  */
 public final class SmallRyeConfiguration implements Configuration {
 
-    private static final int JUNIT_PROPERTIES_ORDINAL = 250;
+    /** Configuration key selecting an optional {@code pickleflow-<profile>.properties} file. */
+    public static final String PROFILE_KEY = "pickleflow.profile";
+
+    private static final String PICKLEFLOW_PROPERTIES = "pickleflow.properties";
     private static final int PICKLEFLOW_PROPERTIES_ORDINAL = 260;
     private static final int PROFILE_PROPERTIES_ORDINAL = 270;
     private static final int OVERRIDES_ORDINAL = 500;
@@ -65,14 +67,13 @@ public final class SmallRyeConfiguration implements Configuration {
                 .addDefaultSources()
                 .addDiscoveredConverters();
         List<ConfigSource> extra = new ArrayList<>();
-        addClasspathProperties(loader, Configurations.JUNIT_PLATFORM_PROPERTIES, JUNIT_PROPERTIES_ORDINAL, extra);
-        addClasspathProperties(loader, Configurations.PICKLEFLOW_PROPERTIES, PICKLEFLOW_PROPERTIES_ORDINAL, extra);
+        addClasspathProperties(loader, PICKLEFLOW_PROPERTIES, PICKLEFLOW_PROPERTIES_ORDINAL, extra);
         if (!overrides.isEmpty()) {
             extra.add(new MapBackedConfigSource("pickleflow-overrides", Map.copyOf(overrides), OVERRIDES_ORDINAL) {});
         }
         builder.withSources(extra);
         SmallRyeConfig base = builder.build();
-        Optional<String> profile = base.getOptionalValue(Configurations.PROFILE_KEY, String.class)
+        Optional<String> profile = base.getOptionalValue(PROFILE_KEY, String.class)
                 .map(String::trim)
                 .filter(value -> !value.isEmpty());
         if (profile.isEmpty()) {

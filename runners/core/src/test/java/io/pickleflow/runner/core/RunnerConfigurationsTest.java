@@ -1,5 +1,6 @@
-package io.pickleflow.config.api;
+package io.pickleflow.runner.core;
 
+import io.pickleflow.config.api.Configuration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -14,29 +15,21 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class ConfigurationsTest {
+class RunnerConfigurationsTest {
 
     @Test
     void normalizesKeysToEnvironmentVariableNames() {
-        assertThat(Configurations.toEnvironmentVariable("pickleflow.spring.web-application-type"))
+        assertThat(RunnerConfigurations.toEnvironmentVariable("pickleflow.spring.web-application-type"))
                 .isEqualTo("PICKLEFLOW_SPRING_WEB_APPLICATION_TYPE");
-        assertThat(Configurations.toEnvironmentVariable("PICKLEFLOW_RESULTS"))
+        assertThat(RunnerConfigurations.toEnvironmentVariable("PICKLEFLOW_RESULTS"))
                 .isEqualTo("PICKLEFLOW_RESULTS");
-        assertThat(Configurations.toEnvironmentVariable("app.a/b:c"))
+        assertThat(RunnerConfigurations.toEnvironmentVariable("app.a/b:c"))
                 .isEqualTo("APP_A_B_C");
     }
 
     @Test
     void layersPropertiesProfilesEnvironmentSystemPropertiesAndOverrides(@TempDir Path tempDir) throws Exception {
-        Files.writeString(tempDir.resolve(Configurations.JUNIT_PLATFORM_PROPERTIES), """
-                layer.junit=junit
-                layer.pickle=junit
-                layer.profile=junit
-                layer.env=junit
-                layer.sys=junit
-                layer.override=junit
-                """, StandardCharsets.UTF_8);
-        Files.writeString(tempDir.resolve(Configurations.PICKLEFLOW_PROPERTIES), """
+        Files.writeString(tempDir.resolve(RunnerConfigurations.PICKLEFLOW_PROPERTIES), """
                 pickleflow.profile=staging
                 layer.pickle=pickle
                 layer.profile=pickle
@@ -66,9 +59,8 @@ class ConfigurationsTest {
         );
 
         try (URLClassLoader loader = new URLClassLoader(new URL[] {tempDir.toUri().toURL()}, null)) {
-            Configuration config = Configurations.defaults(loader, overrides, sys::get, env::get);
+            Configuration config = RunnerConfigurations.defaults(loader, overrides, sys::get, env::get);
 
-            assertThat(config.get("layer.junit", String.class)).contains("junit");
             assertThat(config.get("layer.pickle", String.class)).contains("pickle");
             assertThat(config.get("layer.profile", String.class)).contains("staging");
             assertThat(config.get("layer.env", String.class)).contains("   ");
@@ -86,7 +78,7 @@ class ConfigurationsTest {
         );
 
         try (URLClassLoader loader = new URLClassLoader(new URL[] {tempDir.toUri().toURL()}, null)) {
-            Configuration config = Configurations.defaults(loader, Map.of(), key -> null, env::get);
+            Configuration config = RunnerConfigurations.defaults(loader, Map.of(), key -> null, env::get);
 
             assertThat(config.get("ci.flag", Boolean.class)).contains(true);
             assertThat(config.get("exact.env.key", String.class)).contains("exact-value");
@@ -95,7 +87,7 @@ class ConfigurationsTest {
 
     @Test
     void convertsSupportedTypesListsAndReportsFailures() {
-        Configuration config = Configurations.ofMap(Map.of(
+        Configuration config = RunnerConfigurations.ofMap(Map.of(
                 "str", "hello",
                 "int", " 42 ",
                 "long", "9876543210",

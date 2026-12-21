@@ -1,5 +1,6 @@
-package io.pickleflow.config.api;
+package io.pickleflow.runner.core;
 
+import io.pickleflow.config.api.Configuration;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -23,19 +24,17 @@ import java.util.Properties;
 import java.util.function.Function;
 
 /**
- * Pure-JDK factories and helpers for layered {@link Configuration} instances backed by classpath properties files,
- * profile-specific properties files, environment variables, system properties, and explicit override maps.
+ * Pure-JDK factories and helpers for layered {@link Configuration} instances used during runner bootstrap and
+ * fallback configuration when no {@link ConfigurationProvider} is registered.
  */
-public final class Configurations {
+public final class RunnerConfigurations {
 
     /** Default classpath properties file for PickleFlow configuration. */
     public static final String PICKLEFLOW_PROPERTIES = "pickleflow.properties";
-    /** Secondary classpath properties file compatible with JUnit Platform configuration. */
-    public static final String JUNIT_PLATFORM_PROPERTIES = "junit-platform.properties";
     /** Configuration key selecting an optional profile-specific {@code pickleflow-<profile>.properties} file. */
     public static final String PROFILE_KEY = "pickleflow.profile";
 
-    private Configurations() {}
+    private RunnerConfigurations() {}
 
     /**
      * Converts a dotted or hyphenated configuration key into its conventional uppercase environment variable name by
@@ -84,7 +83,6 @@ public final class Configurations {
     /**
      * Builds a layered {@link Configuration} in increasing precedence:
      * <ol>
-     *     <li>{@value #JUNIT_PLATFORM_PROPERTIES} on the classpath</li>
      *     <li>{@value #PICKLEFLOW_PROPERTIES} on the classpath</li>
      *     <li>{@code pickleflow-<profile>.properties} on the classpath when {@value #PROFILE_KEY} is set</li>
      *     <li>Environment variables (exact key or normalized via {@link #toEnvironmentVariable(String)})</li>
@@ -109,7 +107,6 @@ public final class Configurations {
 
         Map<String, String> overrideCopy = Map.copyOf(overrides);
         Map<String, String> fileValues = new LinkedHashMap<>();
-        loadClasspathProperties(loader, JUNIT_PLATFORM_PROPERTIES, fileValues);
         loadClasspathProperties(loader, PICKLEFLOW_PROPERTIES, fileValues);
 
         resolveRaw(PROFILE_KEY, overrideCopy, systemProperties, environment, fileValues)

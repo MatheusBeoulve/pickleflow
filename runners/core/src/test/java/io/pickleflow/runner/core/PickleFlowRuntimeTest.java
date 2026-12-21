@@ -438,10 +438,8 @@ class PickleFlowRuntimeTest {
 
             Files.writeString(tempDir.resolve("pickleflow.properties"),
                     PickleFlowRuntime.QUERY_KEY + "=@smoke\n");
-            Files.writeString(tempDir.resolve("junit-platform.properties"),
-                    PickleFlowRuntime.QUERY_KEY + "=@junit\n");
 
-            // discoverPlan reading pickleflow.properties, junit-platform.properties, system property, and blank override
+            // discoverPlan reading pickleflow.properties, system property, and blank override
             Container emptyDiscovered = PickleFlowRuntime.discoverPlan(loader, Map.of(), node -> true);
             assertThat(emptyDiscovered.children()).isEmpty();
             Container blankQuery = PickleFlowRuntime.discoverPlan(
@@ -466,18 +464,6 @@ class PickleFlowRuntimeTest {
             Container propFiltered = PickleFlowRuntime.discoverPlan(
                     loader, Map.of(), node -> true, List.of(spec));
             assertThat(propFiltered.children()).isEmpty();
-
-            // Check junit-platform.properties fallback in isolated dir without pickleflow.properties
-            Path junitOnlyDir = tempDir.resolve("junit-only");
-            Files.createDirectories(junitOnlyDir);
-            Files.writeString(junitOnlyDir.resolve("junit-platform.properties"),
-                    PickleFlowRuntime.QUERY_KEY + "=@missing\n");
-            try (URLClassLoader junitLoader = new URLClassLoader(
-                    new URL[]{junitOnlyDir.toUri().toURL()}, PickleFlowRuntimeTest.class.getClassLoader())) {
-                Container junitFiltered = PickleFlowRuntime.discoverPlan(
-                        junitLoader, Map.of(), node -> true, List.of(spec));
-                assertThat(junitFiltered.children()).isEmpty();
-            }
         }
         assertThat(seen).containsExactly("7|true|[a, b]|[]");
     }

@@ -1,7 +1,6 @@
 package io.pickleflow.runner.core;
 
 import io.pickleflow.config.api.Configuration;
-import io.pickleflow.config.api.Configurations;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.injection.api.Lifetime;
@@ -126,7 +125,7 @@ public final class PickleFlowRuntime {
         }
         Container plan = launcher.build().plan();
 
-        Configuration discoveryConfig = Configurations.defaults(loader, overrides);
+        Configuration discoveryConfig = RunnerConfigurations.defaults(loader, overrides);
         List<NodeTargetSelector.Target> targets = !explicitTargets.isEmpty()
                 ? List.copyOf(explicitTargets)
                 : discoveryConfig.get(SELECT_KEY, String.class)
@@ -231,7 +230,7 @@ public final class PickleFlowRuntime {
                 .map(ServiceLoader.Provider::get)
                 .max(Comparator.comparingInt(ConfigurationProvider::priority))
                 .map(provider -> provider.create(loader, overrides))
-                .orElseGet(() -> Configurations.defaults(loader, overrides));
+                .orElseGet(() -> RunnerConfigurations.defaults(loader, overrides));
     }
 
     private static ObjectContainer resolveObjectContainer(Configuration configuration, ClassLoader loader) {
