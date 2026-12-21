@@ -95,7 +95,7 @@ const JAVA_RULES = [
   [/"(?:[^"\\\n]|\\.)*"/y, "STRING"],
   [/@interface\b/y, "KEYWORD"],
   [/@[A-Za-z_][\w.]*/y, "TAG"],
-  [/\b(?:public|private|protected|class|interface|enum|void|int|long|boolean|default|return|new|static|final|import|package)\b/y, "KEYWORD"],
+  [/\b(?:public|private|protected|class|interface|enum|void|int|long|boolean|default|return|new|static|final|import|package|implements|extends)\b/y, "KEYWORD"],
   [/\b[A-Z][A-Za-z0-9_]*\b/y, "TYPE"],
   [/\b\d+\b/y, "NUMBER"],
   [/[A-Za-z_]\w*/y, null]
@@ -127,6 +127,7 @@ function renderNav(project, activePage) {
     </button>
     <nav id="primary-nav" class="nav-links" aria-label="Primary">
       ${navLink("index.html#get-started", "Get started", false)}
+      ${navLink("index.html#frameworks", "Frameworks", false)}
       ${navLink("index.html#playground", "Playground", false)}
       ${navLink("extended-gherkin.html", "Extended Gherkin", activePage === "extended-gherkin")}
       ${navLink("cucumber-migration.html", "From Cucumber", activePage === "cucumber-migration")}
@@ -274,7 +275,18 @@ export function renderHomePage(project) {
     tabs: [
       { id: "install-gradle", label: "Gradle", code: project.quickStart.gradleStandalone, language: "text" },
       { id: "install-maven", label: "Maven", code: project.quickStart.mavenStandalone, language: "text" },
-      { id: "install-spring", label: "Spring Boot", code: project.quickStart.gradleSpringBoot, language: "text" }
+      { id: "install-spring", label: "Spring Boot", code: project.quickStart.gradleSpringBoot, language: "text" },
+      { id: "install-spring-test", label: "Spring Boot Test", code: project.quickStart.gradleSpringBootTest, language: "text" },
+      { id: "install-micronaut", label: "Micronaut", code: project.quickStart.gradleMicronaut, language: "text" }
+    ]
+  });
+
+  const frameworks = codeTabs({
+    label: "Framework integration",
+    className: "code-window",
+    tabs: [
+      { id: "fw-spring-test", label: "Spring Boot Test", code: project.quickStart.springTestConfiguredByExample, language: "java" },
+      { id: "fw-micronaut", label: "Micronaut", code: project.quickStart.micronautConfiguredByExample, language: "java" }
     ]
   });
 
@@ -328,7 +340,17 @@ export function renderHomePage(project) {
       </div>
     </section>
 
-    <section id="playground" class="section">
+    <section id="frameworks" class="section">
+      <div class="container">
+        <h2 class="section-title">Scoped framework contexts</h2>
+        <p class="section-lead">Attach a <code>@ConfiguredBy</code> tag to any feature, rule, or scenario to replace its active <code>Lifetime</code> and delegate straight to Spring Boot Test or Micronaut—with reference-counted leases so parallel scenarios and <code>@DirtiesContext</code> stay safe.</p>
+        <div class="frameworks-example">
+          ${frameworks}
+        </div>
+      </div>
+    </section>
+
+    <section id="playground" class="section section-alt">
       <div class="container">
         <h2 class="section-title">Try it in your browser</h2>
         <p class="section-lead">This is ${escapeHtml(project.name)}'s own parser, compiled to WebAssembly, behind a real editor. Type <code>@</code> for tag completion, hover a tag for its documentation, or change <code>HIGH</code> to <code>URGENT</code> and use the quick fix.</p>
@@ -365,7 +387,7 @@ export function renderHomePage(project) {
       </div>
     </section>
 
-    <section id="docs" class="section section-alt">
+    <section id="docs" class="section">
       <div class="container">
         <h2 class="section-title">Documentation</h2>
         <div class="doc-grid">

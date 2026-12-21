@@ -6,7 +6,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
     name: "PickleFlow",
     tagline: "Typed Extended Gherkin, compile-time glue indexing, and modular BDD execution for Java.",
     description:
-      "PickleFlow is a modular BDD specification and execution platform for Java 21+. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, compile-time annotation processing, JUnit Platform execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.",
+      "PickleFlow is a modular BDD specification and execution platform for Java 21+. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, compile-time annotation processing, scoped DI & framework integrations (Guice, Spring Boot, Spring Boot Test, Micronaut), JUnit Platform and TestNG execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.",
     version,
     group,
     javaVersion,
@@ -83,11 +83,18 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           "Compile-time glue discovery indexes @Given, @When, @Then step definitions, hooks, converters, parameter types, and @Meta tag schemas—with a Cucumber compatibility processor for existing Cucumber-Java suites."
       },
       {
+        id: "scoped-frameworks",
+        badge: "DI & Scopes",
+        title: "Scoped Framework & DI Integrations",
+        summary:
+          "Use @ConfiguredBy tags to replace the active execution Lifetime (ConfigurationScope.replaceLifetime / Execution.proceed(Lifetime)) and delegate directly to Spring Boot Test (@SpringBootTest, @WebMvcTest, @DataJpaTest, @DirtiesContext) via SpringTestConfigurer or Micronaut via MicronautContextConfigurer—backed by reference-counted leases safe for parallel scenarios. Includes Guice standalone, programmatic Spring Boot bootstrapping (SpringApplicationCustomizer), and TestNG starters."
+      },
+      {
         id: "ide",
         badge: "Tooling",
         title: "IntelliJ IDEA Gherkin & Java Plugins",
         summary:
-          "Dedicated IntelliJ plugins provide syntax highlighting, completions, inspections, quick fixes, DocString language injection, and Java glue navigation—verified against IntelliJ 2024.3 and 2025.2."
+          "Dedicated IntelliJ plugins provide syntax highlighting, completions, inspections, quick fixes, DocString language injection, Java glue navigation, and gutter runs showing passing and skipped scenarios in the test tree—verified against IntelliJ 2024.3 and 2025.2."
       },
       {
         id: "wasm",
@@ -230,6 +237,47 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
     testImplementation("${group}:pickleflow-starter-spring-boot")
     testAnnotationProcessor("${group}:pickleflow-processor")
 }`,
+      gradleSpringBootTest: `dependencies {
+    testImplementation(platform("${group}:pickleflow-bom:${version}"))
+    testImplementation("${group}:pickleflow-starter-spring-boot")
+    testImplementation("${group}:pickleflow-starter-spring-boot-test")
+    testAnnotationProcessor("${group}:pickleflow-processor")
+}`,
+      gradleMicronaut: `dependencies {
+    testImplementation(platform("${group}:pickleflow-bom:${version}"))
+    testImplementation("${group}:pickleflow-starter-micronaut")
+    testAnnotationProcessor("${group}:pickleflow-processor")
+    testAnnotationProcessor("io.micronaut:micronaut-inject-java")
+}`,
+      springTestConfiguredByExample: `@SpringBootTest(classes = ShopConfig.class, properties = "shop.greeting=hello")
+public static class ShopSpringSpec {}
+
+public static final class ShopSpringConfigurer implements Configurer {
+    @Override
+    public void configure(ConfigurationScope scope) {
+        SpringTestConfigurer.of(ShopSpringSpec.class).configure(scope);
+    }
+}
+
+@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
+@ConfiguredBy(ShopSpringConfigurer.class)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface WithShopSpring {}`,
+      micronautConfiguredByExample: `public static final class ShopMicronautConfigurer implements Configurer {
+    @Override
+    public void configure(ConfigurationScope scope) {
+        MicronautContextConfigurer.builder()
+                .environments("shop")
+                .property("shop.greeting", "hello")
+                .build()
+                .configure(scope);
+    }
+}
+
+@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
+@ConfiguredBy(ShopMicronautConfigurer.class)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface WithShopMicronaut {}`,
       featureExample: `# extended: true
 # language: en
 Feature: Standalone Checkout
@@ -351,8 +399,16 @@ public class CheckoutSteps {
           text: "Step definitions, hooks and tags are indexed by javac. Wrong tags and ambiguous steps are compile errors; unmatched steps are warnings."
         },
         {
+          title: "Scoped DI & test frameworks",
+          text: "Swap the active `Lifetime` from a `@ConfiguredBy` tag to run `@SpringBootTest`, `@WebMvcTest`, `@DirtiesContext`, or Micronaut contexts per scope—safe in parallel."
+        },
+        {
+          title: "Run anywhere",
+          text: "Execute on JUnit Platform, TestNG, or the CLI with console, JUnit XML, NDJSON, and TeamCity reporters."
+        },
+        {
           title: "Made for the IDE",
-          text: "IntelliJ IDEA plugins add completion, go-to-definition between steps and glue, inspections and quick fixes."
+          text: "IntelliJ IDEA plugins add completion, glue navigation, inspections, quick fixes, and gutter runs showing passing and skipped scenarios."
         }
       ],
       example: [

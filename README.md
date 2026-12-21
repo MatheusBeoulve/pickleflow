@@ -16,14 +16,15 @@
 
 ## Overview
 
-PickleFlow is a modular BDD specification and execution platform for Java 21+. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, compile-time annotation processing, JUnit Platform execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.
+PickleFlow is a modular BDD specification and execution platform for Java 21+. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, compile-time annotation processing, scoped DI & framework integrations (Guice, Spring Boot, Spring Boot Test, Micronaut), JUnit Platform and TestNG execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.
 
 ### Key Features
 
 - **Extended Gherkin & Standard Compatibility** — Opt into # extended: true per feature or keep plain standard Gherkin (# extended: false). Supports multi-feature files, DocString language injections (json, xml, sql), and pluggable localized dialects (en, es, pt).
 - **Typed @Meta Tag Schemas & Queries** — Model tags as Java @Meta annotations with typed attributes, defaults, @AliasFor aliases, nested { ... } objects, repeatable/required constraints, strict-tag validation, and boolean tag queries (@Smoke AND @Retry(maxAttempts >= 2)).
 - **Annotation Processor Glue Indexing** — Compile-time glue discovery indexes @Given, @When, @Then step definitions, hooks, converters, parameter types, and @Meta tag schemas—with a Cucumber compatibility processor for existing Cucumber-Java suites.
-- **IntelliJ IDEA Gherkin & Java Plugins** — Dedicated IntelliJ plugins provide syntax highlighting, completions, inspections, quick fixes, DocString language injection, and Java glue navigation—verified against IntelliJ 2024.3 and 2025.2.
+- **Scoped Framework & DI Integrations** — Use @ConfiguredBy tags to replace the active execution Lifetime (ConfigurationScope.replaceLifetime / Execution.proceed(Lifetime)) and delegate directly to Spring Boot Test (@SpringBootTest, @WebMvcTest, @DataJpaTest, @DirtiesContext) via SpringTestConfigurer or Micronaut via MicronautContextConfigurer—backed by reference-counted leases safe for parallel scenarios. Includes Guice standalone, programmatic Spring Boot bootstrapping (SpringApplicationCustomizer), and TestNG starters.
+- **IntelliJ IDEA Gherkin & Java Plugins** — Dedicated IntelliJ plugins provide syntax highlighting, completions, inspections, quick fixes, DocString language injection, Java glue navigation, and gutter runs showing passing and skipped scenarios in the test tree—verified against IntelliJ 2024.3 and 2025.2.
 - **TeaVM WebAssembly GC Gherkin Engine** — The portable Gherkin core compiles to a compact WebAssembly GC ES module with TypeScript definitions for browser editors, Node.js tooling, live diagnostics, formatting, and AST querying.
 
 ---
@@ -97,7 +98,7 @@ dependencies {
 </build>
 ```
 
-Using Spring Boot? Replace `pickleflow-starter-standalone` with `io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot`:
+Using Spring Boot? Replace `pickleflow-starter-standalone` with `io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot` (and configure sources programmatically via `SpringApplicationCustomizer` or `SpringBootConfiguration.bootstrap(...)`):
 
 ```kotlin
 dependencies {
@@ -106,6 +107,30 @@ dependencies {
     testAnnotationProcessor("io.github.matheusbeoulve.pickleflow:pickleflow-processor")
 }
 ```
+
+Using Spring Boot Test annotations (`@SpringBootTest`, `@WebMvcTest`, `@DataJpaTest`, `@DirtiesContext`)? Add `pickleflow-starter-spring-boot-test`:
+
+```kotlin
+dependencies {
+    testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot")
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot-test")
+    testAnnotationProcessor("io.github.matheusbeoulve.pickleflow:pickleflow-processor")
+}
+```
+
+Using Micronaut? Use `pickleflow-starter-micronaut` with Micronaut's compile-time annotation processor:
+
+```kotlin
+dependencies {
+    testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-micronaut")
+    testAnnotationProcessor("io.github.matheusbeoulve.pickleflow:pickleflow-processor")
+    testAnnotationProcessor("io.micronaut:micronaut-inject-java")
+}
+```
+
+Prefer TestNG? Use `pickleflow-starter-standalone-testng` or `pickleflow-starter-spring-boot-testng`.
 
 ### 2. Write an Extended Gherkin Specification
 
@@ -151,6 +176,49 @@ public class CheckoutSteps {
     @Then("the configured discount is {int} percent")
     public void discountIs(int percent) { /* ... */ }
 }
+```
+
+### 4. Scoped Framework Contexts (`@ConfiguredBy`)
+
+`ConfigurationScope.replaceLifetime(Lifetime)` and `Execution.proceed(Lifetime)` let a `@ConfiguredBy` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. Both `SpringTestConfigurer` and `MicronautContextConfigurer` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's `Configuration`.
+
+**Spring Boot Test (`pickleflow-starter-spring-boot-test`)**
+
+```java
+@SpringBootTest(classes = ShopConfig.class, properties = "shop.greeting=hello")
+public static class ShopSpringSpec {}
+
+public static final class ShopSpringConfigurer implements Configurer {
+    @Override
+    public void configure(ConfigurationScope scope) {
+        SpringTestConfigurer.of(ShopSpringSpec.class).configure(scope);
+    }
+}
+
+@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
+@ConfiguredBy(ShopSpringConfigurer.class)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface WithShopSpring {}
+```
+
+**Micronaut (`pickleflow-starter-micronaut`)**
+
+```java
+public static final class ShopMicronautConfigurer implements Configurer {
+    @Override
+    public void configure(ConfigurationScope scope) {
+        MicronautContextConfigurer.builder()
+                .environments("shop")
+                .property("shop.greeting", "hello")
+                .build()
+                .configure(scope);
+    }
+}
+
+@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
+@ConfiguredBy(ShopMicronautConfigurer.class)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface WithShopMicronaut {}
 ```
 
 ---

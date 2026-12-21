@@ -81,11 +81,25 @@ ${project.quickStart.gradleStandalone}
 ${project.quickStart.mavenStandalone}
 \`\`\`
 
-Using Spring Boot? Replace \`pickleflow-starter-standalone\` with \`${project.group}:pickleflow-starter-spring-boot\`:
+Using Spring Boot? Replace \`pickleflow-starter-standalone\` with \`${project.group}:pickleflow-starter-spring-boot\` (and configure sources programmatically via \`SpringApplicationCustomizer\` or \`SpringBootConfiguration.bootstrap(...)\`):
 
 \`\`\`kotlin
 ${project.quickStart.gradleSpringBoot}
 \`\`\`
+
+Using Spring Boot Test annotations (\`@SpringBootTest\`, \`@WebMvcTest\`, \`@DataJpaTest\`, \`@DirtiesContext\`)? Add \`pickleflow-starter-spring-boot-test\`:
+
+\`\`\`kotlin
+${project.quickStart.gradleSpringBootTest}
+\`\`\`
+
+Using Micronaut? Use \`pickleflow-starter-micronaut\` with Micronaut's compile-time annotation processor:
+
+\`\`\`kotlin
+${project.quickStart.gradleMicronaut}
+\`\`\`
+
+Prefer TestNG? Use \`pickleflow-starter-standalone-testng\` or \`pickleflow-starter-spring-boot-testng\`.
 
 ### 2. Write an Extended Gherkin Specification
 
@@ -97,6 +111,22 @@ ${project.quickStart.featureExample}
 
 \`\`\`java
 ${project.quickStart.javaExample}
+\`\`\`
+
+### 4. Scoped Framework Contexts (\`@ConfiguredBy\`)
+
+\`ConfigurationScope.replaceLifetime(Lifetime)\` and \`Execution.proceed(Lifetime)\` let a \`@ConfiguredBy\` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. Both \`SpringTestConfigurer\` and \`MicronautContextConfigurer\` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's \`Configuration\`.
+
+**Spring Boot Test (\`pickleflow-starter-spring-boot-test\`)**
+
+\`\`\`java
+${project.quickStart.springTestConfiguredByExample}
+\`\`\`
+
+**Micronaut (\`pickleflow-starter-micronaut\`)**
+
+\`\`\`java
+${project.quickStart.micronautConfiguredByExample}
 \`\`\`
 
 ---

@@ -60,7 +60,7 @@ tasks.test {
 }
 ```
 
-Using Spring Boot? Replace `pickleflow-starter-standalone` with `pickleflow-starter-spring-boot`.
+Using Spring Boot? Replace `pickleflow-starter-standalone` with `pickleflow-starter-spring-boot` (add `pickleflow-starter-spring-boot-test` for `@SpringBootTest`, `@WebMvcTest`, `@DataJpaTest`, and `@DirtiesContext`). Using Micronaut? Replace it with `pickleflow-starter-micronaut` and add `io.micronaut:micronaut-inject-java` as a `testAnnotationProcessor`.
 
 ### Maven (`pom.xml`)
 
