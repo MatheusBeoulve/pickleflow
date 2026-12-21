@@ -164,7 +164,7 @@ intellijPlatform {
     buildSearchableOptions = false
     pluginConfiguration {
         id = "io.pickleflow.java"
-        name = "PickleFlow for Java"
+        name = "PickleFlow: Java"
         version = project.version.toString()
         description = """
             <p>
@@ -194,7 +194,7 @@ intellijPlatform {
             </ul>
             <p><b>Requirements</b></p>
             <p>
-              Requires <b>Extended Gherkin (PickleFlow)</b>, the IntelliJ <b>Java</b> plugin, and IntelliJ Platform 2024.3 or later.
+              Requires <b>PickleFlow: Gherkin</b>, the IntelliJ <b>Java</b> plugin, and IntelliJ Platform 2024.3 or later.
             </p>
             <p><b>Documentation &amp; Links</b></p>
             <ul>

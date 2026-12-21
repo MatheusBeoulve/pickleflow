@@ -11,7 +11,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
- * Vocabulary and PSI target resolvers contributed by a host-language plugin (such as PickleFlow for Java), with the
+ * Vocabulary and PSI target resolvers contributed by a host-language plugin (such as PickleFlow: Java), with the
  * glue that exists but that the feature cannot use. A contributor builds one with {@link #builder}; what it leaves out
  * is none, or leads nowhere.
  *

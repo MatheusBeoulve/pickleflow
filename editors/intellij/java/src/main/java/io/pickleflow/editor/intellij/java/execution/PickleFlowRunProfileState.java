@@ -62,7 +62,7 @@ public final class PickleFlowRunProfileState extends JavaCommandLineState {
         Path teamCityJar = PickleFlowRunSupport.findTeamCityReporterJar();
         if (teamCityJar == null) {
             throw new ExecutionException(
-                    "Could not locate bundled pickleflow-reporting-teamcity.jar in the PickleFlow for Java plugin.");
+                    "Could not locate bundled pickleflow-reporting-teamcity.jar in the PickleFlow: Java plugin.");
         }
         params.getClassPath().add(teamCityJar.toFile());
 

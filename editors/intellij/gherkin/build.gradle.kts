@@ -78,7 +78,7 @@ intellijPlatform {
     buildSearchableOptions = false
     pluginConfiguration {
         id = "io.pickleflow.gherkin"
-        name = "Extended Gherkin (PickleFlow)"
+        name = "PickleFlow: Gherkin"
         version = project.version.toString()
         description = """
             <p>
@@ -108,7 +108,7 @@ intellijPlatform {
             <p><b>Tag Queries &amp; Extensibility</b></p>
             <ul>
               <li>Dedicated <b>Tag Query</b> tool window for running boolean tag expressions such as <code>@smoke and not @wip</code></li>
-              <li>Open extension points (<code>glueContributor</code>, <code>stepCreator</code>, <code>stepKindFixer</code>) used by companion plugins such as <i>PickleFlow for Java</i></li>
+              <li>Open extension points (<code>glueContributor</code>, <code>stepCreator</code>, <code>stepKindFixer</code>) used by companion plugins such as <i>PickleFlow: Java</i></li>
             </ul>
             <p><b>Compatibility</b></p>
             <p>
