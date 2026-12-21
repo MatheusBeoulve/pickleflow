@@ -112,12 +112,11 @@ public final class Configurations {
         loadClasspathProperties(loader, JUNIT_PLATFORM_PROPERTIES, fileValues);
         loadClasspathProperties(loader, PICKLEFLOW_PROPERTIES, fileValues);
 
-        Optional<String> profile = resolveRaw(PROFILE_KEY, overrideCopy, systemProperties, environment, fileValues)
+        resolveRaw(PROFILE_KEY, overrideCopy, systemProperties, environment, fileValues)
                 .map(String::trim)
-                .filter(value -> !value.isEmpty());
-        if (profile.isPresent()) {
-            loadClasspathProperties(loader, "pickleflow-" + profile.get() + ".properties", fileValues);
-        }
+                .filter(value -> !value.isEmpty())
+                .ifPresent(profile -> loadClasspathProperties(
+                        loader, "pickleflow-" + profile + ".properties", fileValues));
 
         Map<String, String> immutableFiles = Map.copyOf(fileValues);
         return new ResolvedConfiguration(
