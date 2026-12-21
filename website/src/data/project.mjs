@@ -108,7 +108,10 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-starter-standalone-testng", path: "starters/standalone-testng", role: "Standalone TestNG starter with Guice DI, SmallRye Config, and reporters" },
           { artifact: "pickleflow-starter-spring-boot-core", path: "starters/spring-boot-core", role: "Shared Spring Boot starter wiring Spring ApplicationContext and Environment" },
           { artifact: "pickleflow-starter-spring-boot", path: "starters/spring-boot", role: "Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform" },
-          { artifact: "pickleflow-starter-spring-boot-testng", path: "starters/spring-boot-testng", role: "Spring Boot TestNG starter wiring Spring ApplicationContext and Environment" }
+          { artifact: "pickleflow-starter-spring-boot-testng", path: "starters/spring-boot-testng", role: "Spring Boot TestNG starter wiring Spring ApplicationContext and Environment" },
+          { artifact: "pickleflow-starter-spring-boot-test", path: "starters/spring-boot-test", role: "Spring Boot Test starter delegating scoped lifetimes to TestContextManager (@SpringBootTest, @WebMvcTest, @DirtiesContext)" },
+          { artifact: "pickleflow-starter-micronaut-core", path: "starters/micronaut-core", role: "Shared Micronaut starter wiring ApplicationContext and PropertyResolver" },
+          { artifact: "pickleflow-starter-micronaut", path: "starters/micronaut", role: "Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform" }
         ]
       },
       {
@@ -145,9 +148,11 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-config-api", path: "config/api", role: "Configuration SPI" },
           { artifact: "pickleflow-config-smallrye", path: "config/smallrye", role: "SmallRye Config adapter" },
           { artifact: "pickleflow-config-spring", path: "config/spring", role: "Spring Environment adapter" },
+          { artifact: "pickleflow-config-micronaut", path: "config/micronaut", role: "Micronaut PropertyResolver adapter" },
           { artifact: "pickleflow-injection-api", path: "injection/api", role: "Dependency injection & scenario scope SPI" },
           { artifact: "pickleflow-injection-guice", path: "injection/guice", role: "Google Guice DI adapter" },
           { artifact: "pickleflow-injection-spring", path: "injection/spring", role: "Spring ApplicationContext DI adapter" },
+          { artifact: "pickleflow-injection-micronaut", path: "injection/micronaut", role: "Micronaut ApplicationContext DI adapter" },
           { artifact: "pickleflow-reporting-api", path: "reporting/api", role: "Reporting SPI" },
           { artifact: "pickleflow-reporting-console", path: "reporting/console", role: "Structured console reporter" },
           { artifact: "pickleflow-reporting-junit-xml", path: "reporting/junit-xml", role: "JUnit XML report writer" },

@@ -57,7 +57,7 @@ public interface Execution {
      * @throws Throwable                     the failure or {@link PendingException} that ended what it wraps
      * @since 0.1.0
      */
-    @SuppressWarnings("ReferenceEquality") // identity check avoids treating distinct wrappers as the same lifetime
+    @SuppressWarnings({"ReferenceEquality", "resource"}) // identity check; borrowed lifetime owned by caller
     default void proceed(Lifetime lifetime) throws Throwable {
         Objects.requireNonNull(lifetime, "lifetime");
         if (lifetime == lifetime()) {

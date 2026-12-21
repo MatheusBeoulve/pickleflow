@@ -272,7 +272,7 @@ public final class SpringTestConfigurer implements Configurer {
     }
 
     private static void releaseLease(ContextLease lease, TestContextManager manager) {
-        TestContextManager dirtyMgr = null;
+        TestContextManager dirtyMgr;
         synchronized (CONTEXT_LOCK) {
             lease.activeCount--;
             if (lease.activeCount == 0) {

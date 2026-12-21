@@ -3,6 +3,7 @@ import org.gradle.api.GradleException
 import org.gradle.api.Task
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.tasks.Classpath
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -260,7 +261,7 @@ class PickleFlowApiJarsArgumentProvider(
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     val executionItTestDir: File,
-    @get:org.gradle.api.tasks.Input
+    @get:Input
     val jdkHome: Provider<String>
 ) : CommandLineArgumentProvider {
     override fun asArguments(): Iterable<String> = listOf(

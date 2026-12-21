@@ -172,6 +172,9 @@ Drop-in dependencies and bill of materials for quick adoption.
 | `pickleflow-starter-spring-boot-core` | [`starters/spring-boot-core/`](starters/spring-boot-core) | Shared Spring Boot starter wiring Spring ApplicationContext and Environment |
 | `pickleflow-starter-spring-boot` | [`starters/spring-boot/`](starters/spring-boot) | Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform |
 | `pickleflow-starter-spring-boot-testng` | [`starters/spring-boot-testng/`](starters/spring-boot-testng) | Spring Boot TestNG starter wiring Spring ApplicationContext and Environment |
+| `pickleflow-starter-spring-boot-test` | [`starters/spring-boot-test/`](starters/spring-boot-test) | Spring Boot Test starter delegating scoped lifetimes to TestContextManager (@SpringBootTest, @WebMvcTest, @DirtiesContext) |
+| `pickleflow-starter-micronaut-core` | [`starters/micronaut-core/`](starters/micronaut-core) | Shared Micronaut starter wiring ApplicationContext and PropertyResolver |
+| `pickleflow-starter-micronaut` | [`starters/micronaut/`](starters/micronaut) | Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform |
 
 ### Core & Annotation Processing
 
@@ -211,9 +214,11 @@ Pluggable SPI adapters for enterprise Java stacks.
 | `pickleflow-config-api` | [`config/api/`](config/api) | Configuration SPI |
 | `pickleflow-config-smallrye` | [`config/smallrye/`](config/smallrye) | SmallRye Config adapter |
 | `pickleflow-config-spring` | [`config/spring/`](config/spring) | Spring Environment adapter |
+| `pickleflow-config-micronaut` | [`config/micronaut/`](config/micronaut) | Micronaut PropertyResolver adapter |
 | `pickleflow-injection-api` | [`injection/api/`](injection/api) | Dependency injection & scenario scope SPI |
 | `pickleflow-injection-guice` | [`injection/guice/`](injection/guice) | Google Guice DI adapter |
 | `pickleflow-injection-spring` | [`injection/spring/`](injection/spring) | Spring ApplicationContext DI adapter |
+| `pickleflow-injection-micronaut` | [`injection/micronaut/`](injection/micronaut) | Micronaut ApplicationContext DI adapter |
 | `pickleflow-reporting-api` | [`reporting/api/`](reporting/api) | Reporting SPI |
 | `pickleflow-reporting-console` | [`reporting/console/`](reporting/console) | Structured console reporter |
 | `pickleflow-reporting-junit-xml` | [`reporting/junit-xml/`](reporting/junit-xml) | JUnit XML report writer |

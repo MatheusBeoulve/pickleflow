@@ -263,8 +263,8 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
 
             assertEquals("Expected non-zero exit code due to failing scenario.\n" + diagnostics,
                     Integer.valueOf(1), outcome.exitCode());
-            assertTrue("Expected TeamCity test tree to contain Sample Cart suite.\n" + diagnostics,
-                    !root.getChildren().isEmpty());
+            assertFalse("Expected TeamCity test tree to contain Sample Cart suite.\n" + diagnostics,
+                    root.getChildren().isEmpty());
 
             SMTestProxy featureSuite = findByName(root, "Sample Cart");
             assertNotNull("Expected 'Sample Cart' suite node.\n" + diagnostics, featureSuite);
@@ -290,8 +290,8 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
 
             SMTestProxy ruleSuite = findByName(featureSuite, "Quantities");
             assertNotNull("Expected 'Quantities' rule suite node.\n" + diagnostics, ruleSuite);
-            assertTrue("Expected nested outline/examples children under Rule.\n" + diagnostics,
-                    !ruleSuite.getChildren().isEmpty());
+            assertFalse("Expected nested outline/examples children under Rule.\n" + diagnostics,
+                    ruleSuite.getChildren().isEmpty());
         } finally {
             outcome.dispose();
         }
@@ -369,8 +369,8 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
                     Integer.valueOf(0), outcome.exitCode());
             SMTestProxy featureSuite = findByName(outcome.root(), "Sample Cart");
             assertNotNull("Expected 'Sample Cart' suite.\n" + outcome.diagnostics(), featureSuite);
-            assertTrue("Expected Rule suite under feature.\n" + outcome.diagnostics(),
-                    !featureSuite.getChildren().isEmpty());
+            assertFalse("Expected Rule suite under feature.\n" + outcome.diagnostics(),
+                    featureSuite.getChildren().isEmpty());
         } finally {
             outcome.dispose();
         }

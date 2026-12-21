@@ -131,6 +131,7 @@ test("project.mjs moduleGroups cover all published library modules in settings.g
     "pickleflow-execution-it",
     "pickleflow-standalone-it",
     "pickleflow-spring-boot-it",
+    "pickleflow-micronaut-it",
     "pickleflow-consumer-it"
   ]);
   const listed = new Set(

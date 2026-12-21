@@ -498,10 +498,8 @@ public final class MicronautObjectContainer implements ObjectContainer {
                 openChildren = new ArrayList<>(children);
                 createdBeansSnapshot = new ArrayList<>();
                 for (Map<BeanIdentifier, CreatedBean<?>> map : scopedBeanMaps.values()) {
-                    synchronized (map) {
-                        createdBeansSnapshot.addAll(map.values());
-                        map.clear();
-                    }
+                    createdBeansSnapshot.addAll(map.values());
+                    map.clear();
                 }
                 dynamicSnapshot = new ArrayList<>(dynamicCloseables);
                 owned = new ArrayList<>(ownedResources);

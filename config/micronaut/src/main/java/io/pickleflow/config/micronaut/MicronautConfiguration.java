@@ -104,7 +104,7 @@ public final class MicronautConfiguration implements Configuration {
         return List.of();
     }
 
-    private <T> List<T> convertList(String key, List<?> rawList, Class<T> elementType) {
+    private <T> List<T> convertList(String key, List<? extends @Nullable Object> rawList, Class<T> elementType) {
         List<T> result = new ArrayList<>(rawList.size());
         for (Object item : rawList) {
             if (item == null) {
