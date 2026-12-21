@@ -190,4 +190,14 @@ class SpringBootStarterTest {
             assertThat(run).isNotNull();
         }
     }
+
+    @Test
+    void bootstrapsExplicitProgrammaticSourcesWithoutClassesProperty() {
+        ClassLoader loader = SpringBootStarterTest.class.getClassLoader();
+        try (SpringBootConfiguration config = SpringBootConfiguration.bootstrap(
+                loader, Map.of("app.env", "programmatic"), TestApplication.class)) {
+            assertThat(config.get("app.env", String.class)).contains("programmatic");
+            assertThat(config.findBean("greeter")).isPresent();
+        }
+    }
 }

@@ -24,6 +24,7 @@ import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagValues;
 import io.pickleflow.gherkin.syntax.Problem;
 import io.pickleflow.gherkin.syntax.StepProblems;
+import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.Action;
 import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.ConfigurerDefinition;
@@ -635,8 +636,18 @@ public final class TreeBuilder {
         /** A configurer's middleware: it configures the scope, then lets the scope run. */
         private static Middleware configuring(Supplier<Configurer> configurer) {
             return execution -> {
-                configurer.get().configure(new ExecutionConfigurationScope(execution));
-                execution.proceed();
+                ExecutionConfigurationScope scope = new ExecutionConfigurationScope(execution);
+                try {
+                    configurer.get().configure(scope);
+                } finally {
+                    scope.finish();
+                }
+                Lifetime replacement = scope.replacement();
+                if (replacement != null) {
+                    execution.proceed(replacement);
+                } else {
+                    execution.proceed();
+                }
             };
         }
 

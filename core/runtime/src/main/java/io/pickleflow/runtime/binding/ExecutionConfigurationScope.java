@@ -7,12 +7,20 @@ import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.Status;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Objects;
+
 /**
  * An {@link Execution} shown to a configurer without its {@link Execution#proceed() proceed()} control.
- *
- * @param execution the execution of the scope being configured
  */
-record ExecutionConfigurationScope(Execution execution) implements ConfigurationScope {
+final class ExecutionConfigurationScope implements ConfigurationScope {
+
+    private final Execution execution;
+    private @Nullable Lifetime replacement;
+    private boolean finished;
+
+    ExecutionConfigurationScope(Execution execution) {
+        this.execution = Objects.requireNonNull(execution, "execution");
+    }
 
     @Override
     public Node node() {
@@ -21,7 +29,7 @@ record ExecutionConfigurationScope(Execution execution) implements Configuration
 
     @Override
     public Lifetime lifetime() {
-        return execution.lifetime();
+        return replacement != null ? replacement : execution.lifetime();
     }
 
     @Override
@@ -32,5 +40,22 @@ record ExecutionConfigurationScope(Execution execution) implements Configuration
     @Override
     public @Nullable Status status() {
         return execution.status();
+    }
+
+    @Override
+    public void replaceLifetime(Lifetime replacement) {
+        Objects.requireNonNull(replacement, "replacement");
+        if (finished) {
+            throw new IllegalStateException("Cannot replace lifetime after configure() has returned");
+        }
+        this.replacement = replacement;
+    }
+
+    void finish() {
+        finished = true;
+    }
+
+    @Nullable Lifetime replacement() {
+        return replacement;
     }
 }

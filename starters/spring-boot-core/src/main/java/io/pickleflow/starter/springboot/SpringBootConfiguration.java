@@ -5,6 +5,7 @@ import io.pickleflow.config.spring.SpringConfiguration;
 import io.pickleflow.injection.spring.SpringObjectContainer;
 import io.pickleflow.runner.core.RunnerConfigurations;
 import org.springframework.boot.Banner;
+import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -66,19 +67,37 @@ public final class SpringBootConfiguration implements Configuration, AutoCloseab
      * @return bootstrapped Spring Boot configuration
      */
     public static SpringBootConfiguration bootstrap(ClassLoader loader, Map<String, String> overrides) {
+        return bootstrap(loader, overrides, new Class<?>[0]);
+    }
+
+    /**
+     * Bootstraps a Spring Boot {@link ConfigurableApplicationContext} using explicit {@code sources}, {@code loader},
+     * and {@code overrides}. When {@code sources} is empty, falls back to {@value #CLASSES_KEY} and any sources added
+     * by {@link SpringApplicationCustomizer}s before warning and booting an empty context.
+     *
+     * @param loader    class loader for resource and class resolution
+     * @param overrides highest-precedence configuration properties
+     * @param sources   programmatic Spring Boot / {@code @Configuration} source classes
+     * @return bootstrapped Spring Boot configuration
+     */
+    public static SpringBootConfiguration bootstrap(ClassLoader loader, Map<String, String> overrides,
+                                                    Class<?>... sources) {
         Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(overrides, "overrides");
+        Objects.requireNonNull(sources, "sources");
 
         Map<String, Object> fileDefaults = new LinkedHashMap<>();
         loadClasspathProperties(loader, RunnerConfigurations.PICKLEFLOW_PROPERTIES, fileDefaults);
 
         Configuration bootstrapConfig = RunnerConfigurations.defaults(loader, overrides);
         Map<String, Object> overrideMap = new LinkedHashMap<>(overrides);
-        Class<?>[] sources = resolveSources(loader, bootstrapConfig);
+        Class<?>[] initialSources = sources.length > 0
+                ? sources.clone()
+                : resolveConfiguredSources(loader, bootstrapConfig);
         WebApplicationType webType = resolveWebType(bootstrapConfig);
         String[] profiles = resolveProfiles(bootstrapConfig);
 
-        SpringApplicationBuilder builder = new SpringApplicationBuilder(sources)
+        SpringApplicationBuilder builder = new SpringApplicationBuilder(initialSources)
                 .resourceLoader(new DefaultResourceLoader(loader))
                 .web(webType)
                 .bannerMode(Banner.Mode.OFF)
@@ -100,7 +119,14 @@ public final class SpringBootConfiguration implements Configuration, AutoCloseab
                 .map(ServiceLoader.Provider::get)
                 .sorted(Comparator.comparingInt(SpringApplicationCustomizer::order))
                 .forEach(customizer -> customizer.customize(builder, loader, immutableOverrides));
-        ConfigurableApplicationContext context = builder.run();
+        SpringApplication application = builder.build();
+        if (application.getAllSources().isEmpty()) {
+            LOG.log(System.Logger.Level.WARNING,
+                    "No Spring configuration classes specified programmatically or via '" + CLASSES_KEY
+                            + "'; booting empty Spring Boot application context");
+            application.addPrimarySources(List.of(EmptySpringConfiguration.class));
+        }
+        ConfigurableApplicationContext context = application.run();
         return new SpringBootConfiguration(context);
     }
 
@@ -144,13 +170,10 @@ public final class SpringBootConfiguration implements Configuration, AutoCloseab
         return delegate.getList(key, elementType);
     }
 
-    private static Class<?>[] resolveSources(ClassLoader loader, Configuration bootstrapConfig) {
+    private static Class<?>[] resolveConfiguredSources(ClassLoader loader, Configuration bootstrapConfig) {
         Optional<String> raw = bootstrapConfig.get(CLASSES_KEY, String.class);
         if (raw.isEmpty() || raw.get().isBlank()) {
-            LOG.log(System.Logger.Level.WARNING,
-                    "No Spring configuration classes specified via '" + CLASSES_KEY
-                            + "'; booting empty Spring Boot application context");
-            return new Class<?>[] {EmptySpringConfiguration.class};
+            return new Class<?>[0];
         }
         List<Class<?>> classes = new ArrayList<>();
         for (String token : raw.get().split(",", -1)) {
@@ -163,12 +186,6 @@ public final class SpringBootConfiguration implements Configuration, AutoCloseab
                             "Cannot load Spring class '" + name + "' declared in " + CLASSES_KEY, e);
                 }
             }
-        }
-        if (classes.isEmpty()) {
-            LOG.log(System.Logger.Level.WARNING,
-                    "No non-blank Spring configuration classes specified via '" + CLASSES_KEY
-                            + "'; booting empty Spring Boot application context");
-            return new Class<?>[] {EmptySpringConfiguration.class};
         }
         return classes.toArray(new Class<?>[0]);
     }

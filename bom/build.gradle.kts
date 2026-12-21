@@ -38,11 +38,13 @@ dependencies {
         api(project(":pickleflow-config-api"))
         api(project(":pickleflow-config-smallrye"))
         api(project(":pickleflow-config-spring"))
+        api(project(":pickleflow-config-micronaut"))
 
         // Injection
         api(project(":pickleflow-injection-api"))
         api(project(":pickleflow-injection-guice"))
         api(project(":pickleflow-injection-spring"))
+        api(project(":pickleflow-injection-micronaut"))
 
         // Reporting
         api(project(":pickleflow-reporting-api"))
@@ -64,6 +66,9 @@ dependencies {
         api(project(":pickleflow-starter-spring-boot-core"))
         api(project(":pickleflow-starter-spring-boot"))
         api(project(":pickleflow-starter-spring-boot-testng"))
+        api(project(":pickleflow-starter-spring-boot-test"))
+        api(project(":pickleflow-starter-micronaut-core"))
+        api(project(":pickleflow-starter-micronaut"))
 
         // Interchange
         api(project(":pickleflow-interchange"))

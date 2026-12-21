@@ -37,6 +37,10 @@ public class ShopSteps {
 
     @Then("the scenario cart state stays isolated")
     public void cartStateIsolated() {
-        Assertions.assertThat(cartState.instanceNumber()).isGreaterThanOrEqualTo(1);
+        boolean firstTime = CartState.SEEN_INSTANCES.add(cartState.instanceNumber());
+        Assertions.assertThat(firstTime)
+                .as("Expected a fresh @ScenarioScoped CartState per scenario, saw duplicate #%d",
+                        cartState.instanceNumber())
+                .isTrue();
     }
 }

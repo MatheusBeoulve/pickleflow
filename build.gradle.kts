@@ -57,11 +57,13 @@ dependencies {
     jacocoAggregation(project(":pickleflow-config-api"))
     jacocoAggregation(project(":pickleflow-config-smallrye"))
     jacocoAggregation(project(":pickleflow-config-spring"))
+    jacocoAggregation(project(":pickleflow-config-micronaut"))
 
     // Injection
     jacocoAggregation(project(":pickleflow-injection-api"))
     jacocoAggregation(project(":pickleflow-injection-guice"))
     jacocoAggregation(project(":pickleflow-injection-spring"))
+    jacocoAggregation(project(":pickleflow-injection-micronaut"))
 
     // Reporting
     jacocoAggregation(project(":pickleflow-reporting-api"))
@@ -83,6 +85,9 @@ dependencies {
     jacocoAggregation(project(":pickleflow-starter-spring-boot-core"))
     jacocoAggregation(project(":pickleflow-starter-spring-boot"))
     jacocoAggregation(project(":pickleflow-starter-spring-boot-testng"))
+    jacocoAggregation(project(":pickleflow-starter-spring-boot-test"))
+    jacocoAggregation(project(":pickleflow-starter-micronaut-core"))
+    jacocoAggregation(project(":pickleflow-starter-micronaut"))
 
     // Interchange
     jacocoAggregation(project(":pickleflow-interchange"))
@@ -213,9 +218,11 @@ val publishedProjects: List<String> = listOf(
     ":pickleflow-config-api",
     ":pickleflow-config-smallrye",
     ":pickleflow-config-spring",
+    ":pickleflow-config-micronaut",
     ":pickleflow-injection-api",
     ":pickleflow-injection-guice",
     ":pickleflow-injection-spring",
+    ":pickleflow-injection-micronaut",
     ":pickleflow-reporting-api",
     ":pickleflow-reporting-console",
     ":pickleflow-reporting-junit-xml",
@@ -231,6 +238,9 @@ val publishedProjects: List<String> = listOf(
     ":pickleflow-starter-spring-boot-core",
     ":pickleflow-starter-spring-boot",
     ":pickleflow-starter-spring-boot-testng",
+    ":pickleflow-starter-spring-boot-test",
+    ":pickleflow-starter-micronaut-core",
+    ":pickleflow-starter-micronaut",
     ":pickleflow-interchange",
     ":pickleflow-cli"
 )
@@ -271,7 +281,7 @@ publishedProjects.forEach { path ->
 
 val stageMavenCentralRelease: TaskProvider<Task> = tasks.register("stageMavenCentralRelease") {
     group = "publishing"
-    description = "Stages all 39 non-SNAPSHOT PickleFlow artifacts into build/release-staging."
+    description = "Stages all 44 non-SNAPSHOT PickleFlow artifacts into build/release-staging."
     dependsOn(verifyReleaseVersion, cleanReleaseStaging)
     dependsOn(stageReleaseTasks)
 }

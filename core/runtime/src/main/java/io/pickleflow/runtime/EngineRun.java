@@ -24,6 +24,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -317,11 +318,20 @@ final class EngineRun {
 
         @Override
         public void proceed() throws Throwable {
+            proceed(lifetime);
+        }
+
+        @Override
+        @SuppressWarnings({"try", "ReferenceEquality"}) // reference equality avoids re-entering the same lifetime
+        public void proceed(Lifetime override) throws Throwable {
+            Objects.requireNonNull(override, "override");
             if (!proceeded.compareAndSet(false, true)) {
                 throw new IllegalStateException("an around of '" + node.descriptor().id() + "' proceeded twice");
             }
+            Lifetime.Scope entered = null;
             try {
-                runAround(node, lifetime, childrenHold, attempt, index + 1, bodyRan);
+                entered = override == lifetime ? null : override.enter();
+                runAround(node, override, childrenHold, attempt, index + 1, bodyRan);
                 status = Status.PASSED;
             } catch (PendingException e) {
                 status = Status.PENDING;
@@ -329,6 +339,10 @@ final class EngineRun {
             } catch (Throwable e) {
                 status = Status.FAILED;
                 throw e;
+            } finally {
+                if (entered != null) {
+                    entered.close();
+                }
             }
         }
     }

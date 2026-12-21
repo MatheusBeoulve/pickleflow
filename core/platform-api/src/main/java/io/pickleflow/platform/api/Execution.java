@@ -3,6 +3,8 @@ package io.pickleflow.platform.api;
 import io.pickleflow.injection.api.Lifetime;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Objects;
+
 /**
  * The run of a node, as a {@link Middleware} sees it.
  *
@@ -43,4 +45,25 @@ public interface Execution {
      *                               child's included (see {@link OnChildFailure#STOP})
      */
     void proceed() throws Throwable;
+
+    /**
+     * Runs what the middleware wraps using {@code lifetime} in place of {@link #lifetime()}, entering {@code lifetime}
+     * on the executing thread while it runs when it differs from {@link #lifetime()}.
+     *
+     * @param lifetime the lifetime to proceed with
+     * @throws UnsupportedOperationException if this execution does not support replacing its lifetime
+     * @throws IllegalStateException         if an around calls it a second time
+     * @throws NullPointerException          if {@code lifetime} is {@code null}
+     * @throws Throwable                     the failure or {@link PendingException} that ended what it wraps
+     * @since 0.1.0
+     */
+    @SuppressWarnings("ReferenceEquality") // identity check avoids treating distinct wrappers as the same lifetime
+    default void proceed(Lifetime lifetime) throws Throwable {
+        Objects.requireNonNull(lifetime, "lifetime");
+        if (lifetime == lifetime()) {
+            proceed();
+            return;
+        }
+        throw new UnsupportedOperationException("This execution does not support replacing its lifetime");
+    }
 }

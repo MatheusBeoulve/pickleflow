@@ -108,6 +108,20 @@ class SpringBootSharedFixturesTest {
         }
     }
 
+    @Test
+    void destroysScenarioScopedBeansWhenScenariosEnd() throws IOException {
+        int createdBefore = CartState.CREATED.get();
+        int destroyedBefore = CartState.DESTROYED.get();
+        try (URLClassLoader loader = new URLClassLoader(new URL[0], SpringBootSharedFixturesTest.class.getClassLoader())) {
+            Result result = PickleFlowRuntime.builder(loader)
+                    .build()
+                    .run();
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+        }
+        assertThat(CartState.CREATED.get() - createdBefore).isEqualTo(2);
+        assertThat(CartState.DESTROYED.get() - destroyedBefore).isEqualTo(2);
+    }
+
     private static Path compilePassingFixtures(Path workDir) throws IOException {
         Map<String, String> javaSources = new LinkedHashMap<>();
         for (String file : DEMO_GLUE_FILES) {

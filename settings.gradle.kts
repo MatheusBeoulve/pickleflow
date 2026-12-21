@@ -46,11 +46,13 @@ includeAt("pickleflow-gherkin-dialect-pt", "gherkin/dialects/pt")
 includeAt("pickleflow-config-api", "config/api")
 includeAt("pickleflow-config-smallrye", "config/smallrye")
 includeAt("pickleflow-config-spring", "config/spring")
+includeAt("pickleflow-config-micronaut", "config/micronaut")
 
 // Injection
 includeAt("pickleflow-injection-api", "injection/api")
 includeAt("pickleflow-injection-guice", "injection/guice")
 includeAt("pickleflow-injection-spring", "injection/spring")
+includeAt("pickleflow-injection-micronaut", "injection/micronaut")
 
 // Reporting
 includeAt("pickleflow-reporting-api", "reporting/api")
@@ -72,6 +74,9 @@ includeAt("pickleflow-starter-standalone-testng", "starters/standalone-testng")
 includeAt("pickleflow-starter-spring-boot-core", "starters/spring-boot-core")
 includeAt("pickleflow-starter-spring-boot", "starters/spring-boot")
 includeAt("pickleflow-starter-spring-boot-testng", "starters/spring-boot-testng")
+includeAt("pickleflow-starter-spring-boot-test", "starters/spring-boot-test")
+includeAt("pickleflow-starter-micronaut-core", "starters/micronaut-core")
+includeAt("pickleflow-starter-micronaut", "starters/micronaut")
 
 // Interchange formats between producers, runners and tools
 includeAt("pickleflow-interchange", "interchange")
@@ -88,6 +93,7 @@ includeAt("pickleflow-it-fixture-sources", "integration-tests/fixture-sources")
 includeAt("pickleflow-execution-it", "integration-tests/execution")
 includeAt("pickleflow-standalone-it", "integration-tests/standalone")
 includeAt("pickleflow-spring-boot-it", "integration-tests/spring-boot")
+includeAt("pickleflow-micronaut-it", "integration-tests/micronaut")
 includeAt("pickleflow-consumer-it", "integration-tests/consumer")
 
 // Website & documentation generator
