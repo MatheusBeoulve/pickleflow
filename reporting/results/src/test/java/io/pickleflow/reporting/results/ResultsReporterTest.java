@@ -137,6 +137,8 @@ class ResultsReporterTest {
         assertThat(new ResultsReporter(name -> null).enabled(config(Map.of()))).isFalse();
         assertThat(new ResultsReporter(name -> null).enabled(config(Map.of(ResultsReporter.FILE_KEY, "r.ndjson"))))
                 .isTrue();
+        assertThat(new ResultsReporter(name -> null).enabled(config(Map.of(ResultsReporter.ENVIRONMENT, "env.ndjson"))))
+                .isTrue();
     }
 
     private static List<String> lines(Path file) throws IOException {

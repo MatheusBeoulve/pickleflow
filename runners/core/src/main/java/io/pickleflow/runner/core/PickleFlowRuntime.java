@@ -1,6 +1,7 @@
 package io.pickleflow.runner.core;
 
 import io.pickleflow.config.api.Configuration;
+import io.pickleflow.config.api.Configurations;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.injection.api.Lifetime;
@@ -16,25 +17,16 @@ import io.pickleflow.runtime.DefaultEngine;
 import io.pickleflow.runtime.Launcher;
 import org.jspecify.annotations.Nullable;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Properties;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.function.Function;
@@ -134,9 +126,12 @@ public final class PickleFlowRuntime {
         }
         Container plan = launcher.build().plan();
 
+        Configuration discoveryConfig = Configurations.defaults(loader, overrides);
         List<NodeTargetSelector.Target> targets = !explicitTargets.isEmpty()
                 ? List.copyOf(explicitTargets)
-                : resolveProperty(loader, overrides, SELECT_KEY)
+                : discoveryConfig.get(SELECT_KEY, String.class)
+                        .map(String::trim)
+                        .filter(value -> !value.isEmpty())
                         .map(NodeTargetSelector::parseList)
                         .orElse(List.of());
         if (!targets.isEmpty()) {
@@ -144,7 +139,9 @@ public final class PickleFlowRuntime {
             plan = pruneToIds(plan, targetIds);
         }
 
-        Optional<String> queryText = resolveProperty(loader, overrides, QUERY_KEY);
+        Optional<String> queryText = discoveryConfig.get(QUERY_KEY, String.class)
+                .map(String::trim)
+                .filter(value -> !value.isEmpty());
         if (queryText.isEmpty()) {
             return plan;
         }
@@ -183,52 +180,6 @@ public final class PickleFlowRuntime {
             }
         }
         return null;
-    }
-
-    private static Optional<String> resolveProperty(ClassLoader loader, Map<String, String> overrides, String key) {
-        if (overrides.containsKey(key)) {
-            return nonBlank(overrides.get(key));
-        }
-        String systemProperty = System.getProperty(key);
-        if (systemProperty != null) {
-            return nonBlank(systemProperty);
-        }
-        Optional<String> fromPickleflow = readClasspathProperty(loader, "pickleflow.properties", key);
-        if (fromPickleflow.isPresent()) {
-            return nonBlank(fromPickleflow.get());
-        }
-        Optional<String> fromJunit = readClasspathProperty(loader, "junit-platform.properties", key);
-        return fromJunit.flatMap(PickleFlowRuntime::nonBlank);
-    }
-
-    private static Optional<String> nonBlank(@Nullable String raw) {
-        if (raw == null) {
-            return Optional.empty();
-        }
-        String trimmed = raw.trim();
-        return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
-    }
-
-    private static Optional<String> readClasspathProperty(ClassLoader loader, String resource, String key) {
-        try {
-            String found = null;
-            Enumeration<URL> urls = loader.getResources(resource);
-            while (urls.hasMoreElements()) {
-                URL url = urls.nextElement();
-                Properties props = new Properties();
-                try (InputStream in = url.openStream();
-                     InputStreamReader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
-                    props.load(reader);
-                }
-                String value = props.getProperty(key);
-                if (value != null) {
-                    found = value;
-                }
-            }
-            return Optional.ofNullable(found);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Failed reading classpath properties '" + resource + "'", e);
-        }
     }
 
     private static final Engine NOOP_ENGINE = (root, lifetime, listener) ->
@@ -280,7 +231,7 @@ public final class PickleFlowRuntime {
                 .map(ServiceLoader.Provider::get)
                 .max(Comparator.comparingInt(ConfigurationProvider::priority))
                 .map(provider -> provider.create(loader, overrides))
-                .orElseGet(() -> emptyConfiguration(overrides));
+                .orElseGet(() -> Configurations.defaults(loader, overrides));
     }
 
     private static ObjectContainer resolveObjectContainer(Configuration configuration, ClassLoader loader) {
@@ -290,67 +241,6 @@ public final class PickleFlowRuntime {
                 .map(provider -> provider.create(configuration, loader))
                 .orElseThrow(() -> new IllegalStateException(
                         "No ObjectContainerProvider found on classpath via ServiceLoader"));
-    }
-
-    private static Configuration emptyConfiguration(Map<String, String> overrides) {
-        Map<String, String> copy = Map.copyOf(overrides);
-        return new Configuration() {
-            @Override
-            public <T> Optional<T> get(String key, Class<T> clazz) {
-                String raw = copy.get(key);
-                if (raw == null) {
-                    return Optional.empty();
-                }
-                if (clazz == String.class) {
-                    return Optional.of(clazz.cast(raw));
-                }
-                if (clazz == Integer.class) {
-                    try {
-                        return Optional.of(clazz.cast(Integer.valueOf(raw)));
-                    } catch (NumberFormatException e) {
-                        ClassCastException failure = new ClassCastException(e.getMessage());
-                        failure.initCause(e);
-                        throw failure;
-                    }
-                }
-                if (clazz == Long.class) {
-                    try {
-                        return Optional.of(clazz.cast(Long.valueOf(raw)));
-                    } catch (NumberFormatException e) {
-                        ClassCastException failure = new ClassCastException(e.getMessage());
-                        failure.initCause(e);
-                        throw failure;
-                    }
-                }
-                if (clazz == Double.class) {
-                    try {
-                        return Optional.of(clazz.cast(Double.valueOf(raw)));
-                    } catch (NumberFormatException e) {
-                        ClassCastException failure = new ClassCastException(e.getMessage());
-                        failure.initCause(e);
-                        throw failure;
-                    }
-                }
-                if (clazz == Boolean.class) {
-                    return Optional.of(clazz.cast(Boolean.valueOf(raw)));
-                }
-                if (clazz == Duration.class) {
-                    try {
-                        return Optional.of(clazz.cast(Duration.parse(raw)));
-                    } catch (DateTimeParseException e) {
-                        ClassCastException failure = new ClassCastException(e.getMessage());
-                        failure.initCause(e);
-                        throw failure;
-                    }
-                }
-                throw new ClassCastException("Unsupported configuration type without provider: " + clazz.getName());
-            }
-
-            @Override
-            public <T> List<T> getList(String key, Class<T> elementType) {
-                return List.of();
-            }
-        };
     }
 
     /** Configures assembly of a {@link Launcher}. */

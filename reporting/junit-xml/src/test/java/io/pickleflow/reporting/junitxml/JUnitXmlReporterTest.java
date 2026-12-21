@@ -223,6 +223,31 @@ class JUnitXmlReporterTest {
         assertThat(runSuite.getAttribute("failures")).isEqualTo("1");
     }
 
+    @Test
+    void honorsConfiguredReportFileName(@TempDir Path tempDir) throws Exception {
+        JUnitXmlReporter reporter = new JUnitXmlReporter();
+        Leaf passed = scenario("s1", "Custom file");
+        Container feature = new Container(
+                descriptor("f1", Descriptor.Kind.FEATURE, "Custom"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(passed));
+        Container run = new Container(
+                descriptor("run", Descriptor.Kind.RUN, "PickleFlow"),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
+
+        Instant now = Instant.now();
+        Configuration cfg = config(Map.of(
+                JUnitXmlReporter.OUTPUT_DIR_KEY, tempDir.toString(),
+                JUnitXmlReporter.FILE_NAME_KEY, "custom-results.xml"));
+        try (ReportSession session = reporter.open(lifetimeWith(cfg))) {
+            session.on(new Completed(passed, 1, new Result(Status.PASSED, null, Duration.ofMillis(2)), now));
+            session.on(new Completed(feature, 1, new Result(Status.PASSED, null, Duration.ofMillis(3)), now));
+            session.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(4)), now));
+        }
+
+        assertThat(Files.isRegularFile(tempDir.resolve("custom-results.xml"))).isTrue();
+        assertThat(Files.exists(tempDir.resolve(JUnitXmlReporter.DEFAULT_REPORT_FILE))).isFalse();
+    }
+
     private static Leaf scenario(String id, String name) {
         return new Leaf(descriptor(id, Descriptor.Kind.SCENARIO, name), List.of(), List.of(), List.of(), l -> { });
     }

@@ -22,6 +22,18 @@ class ConfigurationTest {
     }
 
     @Test
+    void getOrDefaultReturnsConfiguredValueOrFallbackAndRejectsNullDefault() {
+        Configuration config = backing(Map.of("retries", 3, "invalid", "not-a-number"));
+
+        assertThat(config.getOrDefault("retries", Integer.class, 1)).isEqualTo(3);
+        assertThat(config.getOrDefault("missing", Integer.class, 5)).isEqualTo(5);
+        assertThatThrownBy(() -> config.getOrDefault("invalid", Integer.class, 5))
+                .isInstanceOf(ClassCastException.class);
+        assertThatThrownBy(() -> config.getOrDefault("missing", String.class, null))
+                .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
     void getListReturnsElementsOrEmptyListAndPropagatesClassCastException() {
         Configuration config = backing(Map.of("tags", List.of("smoke", "fast"), "retries", 3));
 

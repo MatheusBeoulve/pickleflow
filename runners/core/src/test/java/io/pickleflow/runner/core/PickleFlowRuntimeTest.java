@@ -395,6 +395,7 @@ class PickleFlowRuntimeTest {
                     Configuration cfg = lifetime.getInstance(Configuration.class);
                     seen.add(cfg.get("n", Integer.class).orElseThrow() + "|"
                             + cfg.get("flag", Boolean.class).orElseThrow() + "|"
+                            + cfg.getList("items", String.class) + "|"
                             + cfg.getList("any", String.class));
                     assertThatThrownBy(() -> cfg.get("badInt", Integer.class)).isInstanceOf(ClassCastException.class);
                     assertThatThrownBy(() -> cfg.get("badInt", Long.class)).isInstanceOf(ClassCastException.class);
@@ -411,10 +412,6 @@ class PickleFlowRuntimeTest {
         Files.createDirectories(services);
         Files.writeString(services.resolve(ObjectContainerProvider.class.getName()),
                 StubContainerProvider.class.getName() + "\n");
-        Files.writeString(tempDir.resolve("pickleflow.properties"),
-                PickleFlowRuntime.QUERY_KEY + "=@smoke\n");
-        Files.writeString(tempDir.resolve("junit-platform.properties"),
-                PickleFlowRuntime.QUERY_KEY + "=@junit\n");
 
         List<Event> events = new CopyOnWriteArrayList<>();
         try (URLClassLoader loader = new URLClassLoader(
@@ -429,7 +426,8 @@ class PickleFlowRuntimeTest {
             assertThat(result.status()).isEqualTo(Status.PASSED);
             assertThat(events).isNotEmpty();
 
-            Map<String, String> typedOverrides = Map.of("n", "7", "flag", "true", "badInt", "nope");
+            Map<String, String> typedOverrides = Map.of("n", "7", "flag", "true",
+                    "items", "a, b", "badInt", "nope");
             assertThat(PickleFlowRuntime.builder(loader)
                     .discover(false)
                     .overrides(typedOverrides)
@@ -437,6 +435,11 @@ class PickleFlowRuntimeTest {
                     .build()
                     .run()
                     .status()).isEqualTo(Status.PASSED);
+
+            Files.writeString(tempDir.resolve("pickleflow.properties"),
+                    PickleFlowRuntime.QUERY_KEY + "=@smoke\n");
+            Files.writeString(tempDir.resolve("junit-platform.properties"),
+                    PickleFlowRuntime.QUERY_KEY + "=@junit\n");
 
             // discoverPlan reading pickleflow.properties, junit-platform.properties, system property, and blank override
             Container emptyDiscovered = PickleFlowRuntime.discoverPlan(loader, Map.of(), node -> true);
@@ -476,7 +479,7 @@ class PickleFlowRuntimeTest {
                 assertThat(junitFiltered.children()).isEmpty();
             }
         }
-        assertThat(seen).containsExactly("7|true|[]");
+        assertThat(seen).containsExactly("7|true|[a, b]|[]");
     }
 
     @Test

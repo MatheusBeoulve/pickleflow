@@ -65,10 +65,17 @@ public final class ResultsReporter implements Reporter {
     }
 
     private Optional<Path> file(@Nullable Configuration configuration) {
-        Optional<String> configured = Optional.ofNullable(configuration).flatMap(config -> config.get(FILE_KEY, String.class))
+        Optional<String> configured = Optional.ofNullable(configuration)
+                .flatMap(config -> config.get(FILE_KEY, String.class))
                 .map(String::strip).filter(value -> !value.isEmpty());
         if (configured.isPresent()) {
             return configured.map(Path::of);
+        }
+        Optional<String> envKeyConfigured = Optional.ofNullable(configuration)
+                .flatMap(config -> config.get(ENVIRONMENT, String.class))
+                .map(String::strip).filter(value -> !value.isEmpty());
+        if (envKeyConfigured.isPresent()) {
+            return envKeyConfigured.map(Path::of);
         }
         return Optional.ofNullable(environment.apply(ENVIRONMENT)).map(String::strip).filter(value -> !value.isEmpty())
                 .map(Path::of);

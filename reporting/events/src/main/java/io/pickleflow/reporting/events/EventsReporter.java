@@ -84,6 +84,13 @@ public final class EventsReporter implements Reporter {
         if (configured.isPresent()) {
             return configured;
         }
+        Optional<String> envKeyConfigured = Optional.ofNullable(configuration)
+                .flatMap(config -> config.get(ENVIRONMENT, String.class))
+                .map(String::strip)
+                .filter(value -> !value.isEmpty());
+        if (envKeyConfigured.isPresent()) {
+            return envKeyConfigured;
+        }
         String envValue = environment.apply(ENVIRONMENT);
         if (envValue == null) {
             return Optional.empty();

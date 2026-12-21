@@ -40,10 +40,12 @@ public final class JUnitXmlReporter implements Reporter {
     public static final String ENABLED_KEY = "pickleflow.reporting.junit-xml.enabled";
     /** Configuration key selecting the JUnit XML output directory. */
     public static final String OUTPUT_DIR_KEY = "pickleflow.reporting.junit-xml.output-dir";
+    /** Configuration key selecting the JUnit XML report file name inside the output directory. */
+    public static final String FILE_NAME_KEY = "pickleflow.reporting.junit-xml.file-name";
     /** Default directory for JUnit XML reports. */
     public static final String DEFAULT_OUTPUT_DIR = "build/test-results/pickleflow";
-
-    private static final String REPORT_FILE = "TEST-pickleflow.xml";
+    /** Default file name for JUnit XML reports. */
+    public static final String DEFAULT_REPORT_FILE = "TEST-pickleflow.xml";
 
     private final @Nullable Path explicitOutputDir;
 
@@ -78,7 +80,14 @@ public final class JUnitXmlReporter implements Reporter {
     public ReportSession open(Lifetime lifetime) {
         Objects.requireNonNull(lifetime, "lifetime");
         Path outputDir = resolveOutputDir(lifetime);
-        return ReportSessions.onComplete(snapshot -> writeReport(snapshot, outputDir));
+        String reportFile = resolveReportFile(lifetime);
+        return ReportSessions.onComplete(snapshot -> writeReport(snapshot, outputDir, reportFile));
+    }
+
+    private String resolveReportFile(Lifetime lifetime) {
+        return ReportSessions.configurationOf(lifetime)
+                .flatMap(config -> configuredDir(config, FILE_NAME_KEY))
+                .orElse(DEFAULT_REPORT_FILE);
     }
 
     private Path resolveOutputDir(Lifetime lifetime) {
@@ -105,9 +114,10 @@ public final class JUnitXmlReporter implements Reporter {
                 .filter(value -> !value.isEmpty());
     }
 
-    private void writeReport(RunSnapshot snapshot, Path outputDir) throws IOException, XMLStreamException {
+    private void writeReport(RunSnapshot snapshot, Path outputDir, String reportFile)
+            throws IOException, XMLStreamException {
         Files.createDirectories(outputDir);
-        Path target = outputDir.resolve(REPORT_FILE);
+        Path target = outputDir.resolve(reportFile);
         Path temp = Files.createTempFile(outputDir, "TEST-pickleflow-", ".xml.tmp");
         try {
             XMLOutputFactory factory = XMLOutputFactory.newInstance();

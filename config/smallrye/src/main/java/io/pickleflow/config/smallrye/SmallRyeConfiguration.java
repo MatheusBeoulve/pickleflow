@@ -1,6 +1,7 @@
 package io.pickleflow.config.smallrye;
 
 import io.pickleflow.config.api.Configuration;
+import io.pickleflow.config.api.Configurations;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfig;
 import io.smallrye.config.SmallRyeConfigBuilder;
@@ -64,14 +65,14 @@ public final class SmallRyeConfiguration implements Configuration {
                 .addDefaultSources()
                 .addDiscoveredConverters();
         List<ConfigSource> extra = new ArrayList<>();
-        addClasspathProperties(loader, "junit-platform.properties", JUNIT_PROPERTIES_ORDINAL, extra);
-        addClasspathProperties(loader, "pickleflow.properties", PICKLEFLOW_PROPERTIES_ORDINAL, extra);
+        addClasspathProperties(loader, Configurations.JUNIT_PLATFORM_PROPERTIES, JUNIT_PROPERTIES_ORDINAL, extra);
+        addClasspathProperties(loader, Configurations.PICKLEFLOW_PROPERTIES, PICKLEFLOW_PROPERTIES_ORDINAL, extra);
         if (!overrides.isEmpty()) {
             extra.add(new MapBackedConfigSource("pickleflow-overrides", Map.copyOf(overrides), OVERRIDES_ORDINAL) {});
         }
         builder.withSources(extra);
         SmallRyeConfig base = builder.build();
-        Optional<String> profile = base.getOptionalValue("pickleflow.profile", String.class)
+        Optional<String> profile = base.getOptionalValue(Configurations.PROFILE_KEY, String.class)
                 .map(String::trim)
                 .filter(value -> !value.isEmpty());
         if (profile.isEmpty()) {

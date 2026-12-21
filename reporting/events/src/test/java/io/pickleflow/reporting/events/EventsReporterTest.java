@@ -126,6 +126,7 @@ class EventsReporterTest {
         EventsReporter configOverridesEnv = new EventsReporter(System.out,
                 key -> EventsReporter.ENVIRONMENT.equals(key) ? "/tmp/ignored.ndjson" : null);
         assertThat(configOverridesEnv.enabled(stdoutConfig)).isTrue();
+        assertThat(disabled.enabled(configOf(EventsReporter.ENVIRONMENT, "/tmp/from-config-env.ndjson"))).isTrue();
     }
 
     @Test

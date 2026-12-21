@@ -1,9 +1,9 @@
 package io.pickleflow.starter.springboot;
 
 import io.pickleflow.config.api.Configuration;
+import io.pickleflow.config.api.Configurations;
 import io.pickleflow.config.spring.SpringConfiguration;
 import io.pickleflow.injection.spring.SpringObjectContainer;
-import org.jspecify.annotations.Nullable;
 import org.springframework.boot.Banner;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -35,8 +35,9 @@ import java.util.ServiceLoader;
  *
  * <p>Reads {@value #CLASSES_KEY} (comma-separated Spring Boot / {@code @Configuration} class names),
  * {@value #PROFILES_KEY}, and {@value #WEB_TYPE_KEY} ({@code NONE} by default) from overrides, system properties,
- * {@code pickleflow.properties}, or {@code junit-platform.properties}, and invokes any
- * {@link ServiceLoader}-discovered {@link SpringApplicationCustomizer}s before starting the context.</p>
+ * environment variables, {@code pickleflow.properties}, profile-specific {@code pickleflow-<profile>.properties},
+ * or {@code junit-platform.properties}, and invokes any {@link ServiceLoader}-discovered
+ * {@link SpringApplicationCustomizer}s before starting the context.</p>
  */
 public final class SpringBootConfiguration implements Configuration, AutoCloseable {
 
@@ -69,13 +70,14 @@ public final class SpringBootConfiguration implements Configuration, AutoCloseab
         Objects.requireNonNull(overrides, "overrides");
 
         Map<String, Object> fileDefaults = new LinkedHashMap<>();
-        loadClasspathProperties(loader, "junit-platform.properties", fileDefaults);
-        loadClasspathProperties(loader, "pickleflow.properties", fileDefaults);
+        loadClasspathProperties(loader, Configurations.JUNIT_PLATFORM_PROPERTIES, fileDefaults);
+        loadClasspathProperties(loader, Configurations.PICKLEFLOW_PROPERTIES, fileDefaults);
 
+        Configuration bootstrapConfig = Configurations.defaults(loader, overrides);
         Map<String, Object> overrideMap = new LinkedHashMap<>(overrides);
-        Class<?>[] sources = resolveSources(loader, overrideMap, fileDefaults);
-        WebApplicationType webType = resolveWebType(overrideMap, fileDefaults);
-        String[] profiles = resolveProfiles(overrideMap, fileDefaults);
+        Class<?>[] sources = resolveSources(loader, bootstrapConfig);
+        WebApplicationType webType = resolveWebType(bootstrapConfig);
+        String[] profiles = resolveProfiles(bootstrapConfig);
 
         SpringApplicationBuilder builder = new SpringApplicationBuilder(sources)
                 .resourceLoader(new DefaultResourceLoader(loader))
@@ -143,17 +145,16 @@ public final class SpringBootConfiguration implements Configuration, AutoCloseab
         return delegate.getList(key, elementType);
     }
 
-    private static Class<?>[] resolveSources(ClassLoader loader, Map<String, Object> overrides,
-                                             Map<String, Object> defaults) {
-        String raw = setting(CLASSES_KEY, overrides, defaults);
-        if (raw == null || raw.isBlank()) {
+    private static Class<?>[] resolveSources(ClassLoader loader, Configuration bootstrapConfig) {
+        Optional<String> raw = bootstrapConfig.get(CLASSES_KEY, String.class);
+        if (raw.isEmpty() || raw.get().isBlank()) {
             LOG.log(System.Logger.Level.WARNING,
                     "No Spring configuration classes specified via '" + CLASSES_KEY
                             + "'; booting empty Spring Boot application context");
             return new Class<?>[] {EmptySpringConfiguration.class};
         }
         List<Class<?>> classes = new ArrayList<>();
-        for (String token : raw.split(",", -1)) {
+        for (String token : raw.get().split(",", -1)) {
             String name = token.trim();
             if (!name.isEmpty()) {
                 try {
@@ -173,40 +174,27 @@ public final class SpringBootConfiguration implements Configuration, AutoCloseab
         return classes.toArray(new Class<?>[0]);
     }
 
-    private static WebApplicationType resolveWebType(Map<String, Object> overrides, Map<String, Object> defaults) {
-        String raw = setting(WEB_TYPE_KEY, overrides, defaults);
-        if (raw == null || raw.isBlank()) {
+    private static WebApplicationType resolveWebType(Configuration bootstrapConfig) {
+        Optional<String> raw = bootstrapConfig.get(WEB_TYPE_KEY, String.class);
+        if (raw.isEmpty() || raw.get().isBlank()) {
             return WebApplicationType.NONE;
         }
-        return WebApplicationType.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        return WebApplicationType.valueOf(raw.get().trim().toUpperCase(Locale.ROOT));
     }
 
-    private static String[] resolveProfiles(Map<String, Object> overrides, Map<String, Object> defaults) {
-        String raw = setting(PROFILES_KEY, overrides, defaults);
-        if (raw == null || raw.isBlank()) {
+    private static String[] resolveProfiles(Configuration bootstrapConfig) {
+        Optional<String> raw = bootstrapConfig.get(PROFILES_KEY, String.class);
+        if (raw.isEmpty() || raw.get().isBlank()) {
             return new String[0];
         }
         List<String> profiles = new ArrayList<>();
-        for (String token : raw.split(",", -1)) {
+        for (String token : raw.get().split(",", -1)) {
             String trimmed = token.trim();
             if (!trimmed.isEmpty()) {
                 profiles.add(trimmed);
             }
         }
         return profiles.toArray(new String[0]);
-    }
-
-    private static @Nullable String setting(String key, Map<String, Object> overrides, Map<String, Object> defaults) {
-        Object override = overrides.get(key);
-        if (override != null) {
-            return override.toString();
-        }
-        String sys = System.getProperty(key);
-        if (sys != null) {
-            return sys;
-        }
-        Object fallback = defaults.get(key);
-        return fallback != null ? fallback.toString() : null;
     }
 
     private static void loadClasspathProperties(ClassLoader loader, String resource, Map<String, Object> target) {
