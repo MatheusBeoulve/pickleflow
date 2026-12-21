@@ -151,7 +151,44 @@ intellijPlatform {
         id = "io.pickleflow.java"
         name = "PickleFlow for Java"
         version = project.version.toString()
-        description = "Live IntelliJ Java PSI integration for Extended Gherkin: discovers uncompiled @Meta tags, @Step/@Given/@When/@Then definitions, @ParameterType, @DataTableType, @DocStringType, and provides Go to Definition."
+        description = """
+            <p>
+              Live Java PSI integration for
+              <a href="https://matheusbeoulve.github.io/pickleflow/">PickleFlow</a> and
+              <strong>Extended Gherkin</strong>. Connect your <code>.feature</code> files directly to
+              uncompiled Java glue code for instant feedback, navigation, and execution—no build required.
+            </p>
+            <p><b>Live Glue Discovery</b></p>
+            <ul>
+              <li>Discovers uncompiled <code>@Meta</code> tag schemas, <code>@Step</code> / <code>@Given</code> / <code>@When</code> / <code>@Then</code> step definitions, <code>@ParameterType</code>, <code>@DataTableType</code>, <code>@DocStringType</code>, and hooks directly from Java PSI</li>
+              <li>Highlights duplicate glue declarations, unreachable <code>PACKAGE</code> glue, and unmatched parameter type examples</li>
+              <li>Smart completion and inline quick documentation for step patterns and glue annotations in Java</li>
+            </ul>
+            <p><b>Navigation, Code Vision &amp; Refactoring</b></p>
+            <ul>
+              <li>Go to Definition and Find Usages across feature files and Java glue, including tag policy searches</li>
+              <li>Gutter icons and Code Vision hints on step definitions, converters, <code>@Meta</code> tags/policies, and hooks showing matched steps, values, tags, and wrapped scenarios</li>
+              <li>Create missing step definitions straight from <code>.feature</code> files into existing or new glue classes</li>
+              <li>Quick fixes to broaden step keyword matching (<code>@Step</code>) and adjust <code>@Glue(visibility = ...)</code></li>
+            </ul>
+            <p><b>Inspections &amp; Test Execution</b></p>
+            <ul>
+              <li>4 unused-glue inspections: unused step definitions, parameter types, table/DocString converters, and hooks that wrap nothing</li>
+              <li>Implicit usage support so IntelliJ does not falsely mark active glue methods as unused</li>
+              <li>Dedicated <b>PickleFlow</b> run configuration and gutter run icons for features, rules, outlines, scenarios, and tag queries—with configurable parallelism and <i>Rerun Failed Scenarios</i></li>
+            </ul>
+            <p><b>Requirements</b></p>
+            <p>
+              Requires <b>Extended Gherkin (PickleFlow)</b>, the IntelliJ <b>Java</b> plugin, and IntelliJ Platform 2024.3 or later.
+            </p>
+            <p><b>Documentation &amp; Links</b></p>
+            <ul>
+              <li><a href="https://matheusbeoulve.github.io/pickleflow/">PickleFlow Website &amp; Live Playground</a></li>
+              <li><a href="https://matheusbeoulve.github.io/pickleflow/extended-gherkin.html">Extended Gherkin Specification</a></li>
+              <li><a href="https://matheusbeoulve.github.io/pickleflow/cucumber-migration.html">Migrating from Cucumber-JVM</a></li>
+              <li><a href="https://github.com/MatheusBeoulve/pickleflow">Source Code on GitHub</a> · <a href="https://github.com/MatheusBeoulve/pickleflow/issues">Issue Tracker</a></li>
+            </ul>
+        """.trimIndent()
         vendor {
             name = "PickleFlow"
             url = "https://github.com/MatheusBeoulve/pickleflow"

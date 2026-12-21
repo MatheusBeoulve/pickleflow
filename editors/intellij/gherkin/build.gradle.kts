@@ -80,7 +80,49 @@ intellijPlatform {
         id = "io.pickleflow.gherkin"
         name = "Extended Gherkin (PickleFlow)"
         version = project.version.toString()
-        description = "Pure IntelliJ Platform PSI support for Extended Gherkin: syntax highlighting, diagnostics, quick fixes, completions, hover documentation, formatting, folding, structure view, and DocString injection."
+        description = """
+            <p>
+              Full IntelliJ Platform language support for <strong>Standard</strong> and
+              <strong>Extended Gherkin</strong> (<code>.feature</code> files), built on the
+              <a href="https://matheusbeoulve.github.io/pickleflow/">PickleFlow</a> Gherkin engine.
+            </p>
+            <p>
+              Keep your existing Gherkin features unchanged, or opt into <code># extended: true</code>
+              for typed <code>@Meta</code> tag schemas, strict tag validation, and rich IDE tooling.
+            </p>
+            <p><b>Editing &amp; Navigation</b></p>
+            <ul>
+              <li>Syntax highlighting and customizable color scheme (keywords, tags, attributes, tables, DocStrings, directives, outline parameters, and matched step arguments)</li>
+              <li>Smart code completion, live templates, spellchecking, brace matching, commenting, folding, breadcrumbs, and Structure View</li>
+              <li>Go to Symbol, Find Usages (including <code>Examples</code> columns), and inline Rename for Scenario Outline columns</li>
+              <li>Built-in formatter, line indentation provider, and configurable code style settings</li>
+              <li>Rich hover documentation and parameter-name inlay hints for matched steps</li>
+              <li>Native language injection in DocStrings (JSON, XML, HTML, YAML, SQL, JavaScript, TypeScript, Java, Markdown, and CSS)</li>
+            </ul>
+            <p><b>Inspections, Quick Fixes &amp; Refactorings</b></p>
+            <ul>
+              <li>9 inspections covering undefined/unreachable/broken steps, definition and keyword mismatches, deprecated steps and tags, undeclared or invalid <code>@Meta</code> tags, invalid DocStrings, unknown outline parameters, and probable mistakes</li>
+              <li>Configurable tag policy (<i>Off</i>, <i>Warning</i>, or <i>Error</i>), flag-tag allowance, and live sync from a properties file</li>
+              <li>7 intentions: format tables, insert table rows, convert Scenario to Outline, merge similar scenarios into an Outline, move steps to Background, inline Background, and rename outline columns</li>
+            </ul>
+            <p><b>Tag Queries &amp; Extensibility</b></p>
+            <ul>
+              <li>Dedicated <b>Tag Query</b> tool window for running boolean tag expressions such as <code>@smoke and not @wip</code></li>
+              <li>Open extension points (<code>glueContributor</code>, <code>stepCreator</code>, <code>stepKindFixer</code>) used by companion plugins such as <i>PickleFlow for Java</i></li>
+            </ul>
+            <p><b>Compatibility</b></p>
+            <p>
+              Requires IntelliJ Platform 2024.3 or later. Because this plugin claims <code>.feature</code> files,
+              it is incompatible with JetBrains' bundled <i>Gherkin</i> plugin (only one can own <code>.feature</code> files).
+            </p>
+            <p><b>Documentation &amp; Links</b></p>
+            <ul>
+              <li><a href="https://matheusbeoulve.github.io/pickleflow/">PickleFlow Website &amp; Live Playground</a></li>
+              <li><a href="https://matheusbeoulve.github.io/pickleflow/extended-gherkin.html">Extended Gherkin Specification</a></li>
+              <li><a href="https://matheusbeoulve.github.io/pickleflow/cucumber-migration.html">Migrating from Cucumber-JVM</a></li>
+              <li><a href="https://github.com/MatheusBeoulve/pickleflow">Source Code on GitHub</a> · <a href="https://github.com/MatheusBeoulve/pickleflow/issues">Issue Tracker</a></li>
+            </ul>
+        """.trimIndent()
         vendor {
             name = "PickleFlow"
             url = "https://github.com/MatheusBeoulve/pickleflow"
