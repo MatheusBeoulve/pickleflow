@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.Serial;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -252,12 +253,22 @@ public final class StepMatcher {
      * {@code null} when it cannot compile, for {@code problem}. {@code loose} matches its literal text with any value
      * for each parameter, group per parameter, for {@linkplain #nearMisses near misses}; {@code null} for a regular
      * expression, or a step expression with too little literal text to tell a near miss from another step.
+     * {@code prefix} and {@code suffix} are the literal text a step expression starts and ends with, which every text
+     * its patterns match starts and ends with: checked before them, they rule out most definitions without running a
+     * pattern. Both are empty for a regular expression.
      */
     private record CompiledStep(StepType stepType, @Nullable Pattern outline, @Nullable Pattern plain,
-                                @Nullable Pattern loose, List<Capture> captures, @Nullable String problem) {
+                                @Nullable Pattern loose, List<Capture> captures, @Nullable String problem,
+                                String prefix, String suffix) {
 
         static CompiledStep invalid(StepType stepType, String problem) {
-            return new CompiledStep(stepType, null, null, null, List.of(), problem);
+            return new CompiledStep(stepType, null, null, null, List.of(), problem, "", "");
+        }
+
+        /** Whether {@code text} has the literal text this step's patterns start and end with: they cannot match else. */
+        boolean mayMatch(String text) {
+            return text.length() >= prefix.length() + suffix.length()
+                    && text.startsWith(prefix) && text.endsWith(suffix);
         }
     }
 
@@ -328,6 +339,8 @@ public final class StepMatcher {
 
     private final List<CompiledStep> compiled;
     private final Map<StepType, CompiledStep> byStep;
+    /** The definitions by the literal text they start with, to find those a text may match without trying them all. */
+    private final Prefixes prefixes;
 
     private StepMatcher(List<CompiledStep> compiled) {
         this.compiled = compiled;
@@ -336,6 +349,57 @@ public final class StepMatcher {
             byStep.putIfAbsent(step.stepType(), step);
         }
         this.byStep = Map.copyOf(byStep);
+        this.prefixes = Prefixes.of(compiled);
+    }
+
+    /**
+     * A trie of the definitions' literal prefixes, each node holding, by their place in declaration order, the
+     * definitions whose prefix ends there: walking a text down it passes every definition whose prefix the text starts
+     * with, and no other. Built once with the matcher and only read after, so it is safe to share across threads.
+     */
+    private static final class Prefixes {
+
+        private final Map<Character, Prefixes> next = new HashMap<>();
+        private int[] ending = new int[0];
+
+        static Prefixes of(List<CompiledStep> compiled) {
+            Prefixes root = new Prefixes();
+            for (int index = 0; index < compiled.size(); index++) {
+                String prefix = compiled.get(index).prefix();
+                Prefixes node = root;
+                for (int i = 0; i < prefix.length(); i++) {
+                    node = node.next.computeIfAbsent(prefix.charAt(i), c -> new Prefixes());
+                }
+                node.ending = Arrays.copyOf(node.ending, node.ending.length + 1);
+                node.ending[node.ending.length - 1] = index;
+            }
+            return root;
+        }
+
+        /** The places, in declaration order, of the definitions whose prefix {@code text} starts with. */
+        int[] candidates(String text) {
+            int[] found = ending;
+            int count = found.length;
+            boolean own = false; // whether found is this call's array, not the root's
+            Prefixes node = this;
+            for (int i = 0; i < text.length() && node != null; i++) {
+                node = node.next.get(text.charAt(i));
+                if (node != null && node.ending.length > 0) {
+                    if (!own || count + node.ending.length > found.length) {
+                        found = Arrays.copyOf(found, Math.max(count + node.ending.length, found.length * 2));
+                        own = true;
+                    }
+                    System.arraycopy(node.ending, 0, found, count, node.ending.length);
+                    count += node.ending.length;
+                }
+            }
+            if (!own) {
+                return found; // the root's: only definitions with no prefix, in order already
+            }
+            int[] sorted = Arrays.copyOf(found, count);
+            Arrays.sort(sorted);
+            return sorted;
+        }
     }
 
     /**
@@ -481,9 +545,10 @@ public final class StepMatcher {
         }
         List<Match> matches = new ArrayList<>();
         int stepEnd = stepTextOffset + stepText.length();
-        for (CompiledStep step : compiled) {
+        for (int index : prefixes.candidates(stepText)) {
+            CompiledStep step = compiled.get(index);
             Pattern pattern = inOutline ? step.outline() : step.plain();
-            if (pattern == null || !step.stepType().kind().matches(effectiveKeyword)) {
+            if (pattern == null || !step.stepType().kind().matches(effectiveKeyword) || !step.mayMatch(stepText)) {
                 continue;
             }
             Matcher matcher = pattern.matcher(new BudgetedText(stepText));
@@ -560,7 +625,8 @@ public final class StepMatcher {
             return List.of();
         }
         List<NearMiss> fewest = new ArrayList<>();
-        for (CompiledStep step : compiled) {
+        for (int index : prefixes.candidates(stepText)) {
+            CompiledStep step = compiled.get(index);
             if (step.loose() == null || !applies.test(step.stepType())) {
                 continue;
             }
@@ -597,17 +663,13 @@ public final class StepMatcher {
         if (stepTextOffset < 0) {
             return List.of();
         }
-        for (CompiledStep step : compiled) {
-            if (step.stepType().equals(stepType)) {
-                return rejected(step, stepText, stepTextOffset);
-            }
-        }
-        return List.of();
+        CompiledStep step = byStep.get(stepType);
+        return step == null ? List.of() : rejected(step, stepText, stepTextOffset);
     }
 
     private List<Rejected> rejected(CompiledStep step, String stepText, int stepTextOffset) {
         Pattern loose = step.loose();
-        if (loose == null) {
+        if (loose == null || !step.mayMatch(stepText)) {
             return List.of();
         }
         Matcher matcher = loose.matcher(new BudgetedText(stepText));
@@ -719,7 +781,7 @@ public final class StepMatcher {
                 List<Integer> groups = Regexps.outermostGroups(stepType.pattern(), pattern.matcher("").groupCount());
                 List<Capture> captures = regexCaptures(groups, stepType.parameters(), stepType.pattern(),
                         notation.types());
-                return new CompiledStep(stepType, pattern, pattern, null, captures, null);
+                return new CompiledStep(stepType, pattern, pattern, null, captures, null, "", "");
             } catch (PatternSyntaxException e) {
                 return CompiledStep.invalid(stepType, "Invalid regular expression '" + stepType.pattern() + "': "
                         + e.getDescription());
@@ -766,6 +828,9 @@ public final class StepMatcher {
         StringBuilder plain = new StringBuilder(expr.length() * 2);
         StringBuilder loose = new StringBuilder(expr.length() * 2);
         int literal = 0;
+        // the literal text before the first placeholder, and since the last one
+        StringBuilder prefix = new StringBuilder();
+        StringBuilder suffix = new StringBuilder();
         List<Capture> captures = new ArrayList<>();
         int groups = 0;
         int i = 0;
@@ -788,9 +853,11 @@ public final class StepMatcher {
                 if (Character.isLetterOrDigit(expr.charAt(i))) {
                     literal++;
                 }
+                (captures.isEmpty() ? prefix : suffix).append(expr.charAt(i));
                 i++;
                 continue;
             }
+            suffix.setLength(0);
             int group = ++groups;
             List<Integer> valueGroups = new ArrayList<>();
             StringBuilder accepts = new StringBuilder("(?:<[^>\r\n]+>");
@@ -826,8 +893,9 @@ public final class StepMatcher {
         try {
             Pattern loosePattern = captures.isEmpty() || literal < NEAR_MISS_LITERAL ? null
                     : Pattern.compile(loose.toString());
+            // with no placeholder, the whole text is the prefix: the suffix would repeat it
             return new CompiledStep(stepType, Pattern.compile(regex.toString()), Pattern.compile(plain.toString()),
-                    loosePattern, List.copyOf(captures), null);
+                    loosePattern, List.copyOf(captures), null, prefix.toString(), suffix.toString());
         } catch (PatternSyntaxException e) {
             return CompiledStep.invalid(stepType, "Invalid step expression '" + expr + "': " + e.getDescription());
         }

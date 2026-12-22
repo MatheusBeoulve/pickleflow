@@ -370,6 +370,27 @@ class StepMatcherTest {
         return text.substring(span.offset(), span.end());
     }
 
+    @Test
+    void definitionsAreTriedByTheirLiteralTextYetMatchInDeclarationOrder() {
+        StepType anyCount = StepType.of("anyCount", StepType.Kind.GIVEN, "{int} items in the cart");
+        StepType regex = StepType.regex("regex", StepType.Kind.GIVEN, "^I add (\\d+) items in the cart$");
+        StepType add = StepType.of("add", StepType.Kind.GIVEN, "I add {int} items in the cart");
+        StepType shorter = StepType.of("shorter", StepType.Kind.GIVEN, "I {word} {int} items in the cart");
+        StepType exact = StepType.of("exact", StepType.Kind.GIVEN, "I add 3 items in the cart");
+        StepType otherEnd = StepType.of("otherEnd", StepType.Kind.GIVEN, "I add {int} items in the basket");
+        StepMatcher matcher = StepMatcher.of(List.of(anyCount, regex, add, shorter, exact, otherEnd), DEFAULTS);
+
+        assertThat(matcher.match(null, "I add 3 items in the cart", 0)).extracting(StepMatcher.Match::stepType)
+                .containsExactly(regex, add, shorter, exact);
+        assertThat(matcher.match(null, "4 items in the cart", 0)).extracting(StepMatcher.Match::stepType)
+                .containsExactly(anyCount);
+        assertThat(matcher.match(null, "I add 3 items in the", 0)).as("too short for the literal text it ends with")
+                .isEmpty();
+        assertThat(matcher.match(null, "", 0)).isEmpty();
+        assertThat(matcher.nearMisses("I add many items in the basket", 0, StepMatcherTest::all))
+                .extracting(StepMatcher.NearMiss::stepType).containsExactly(otherEnd);
+    }
+
     private static StepType regex(String pattern) {
         return StepType.regex("r", StepType.Kind.GIVEN, pattern);
     }
