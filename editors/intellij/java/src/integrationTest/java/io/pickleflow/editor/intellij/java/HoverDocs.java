@@ -13,8 +13,7 @@ import com.intellij.platform.backend.documentation.DocumentationTarget;
 import com.intellij.platform.backend.documentation.impl.ImplKt;
 import com.intellij.pom.Navigatable;
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,20 +33,20 @@ import static org.junit.Assert.assertNotNull;
  * @param hint   the one-line hint, as HTML
  */
 @SuppressWarnings({"UnstableApiUsage", "OverrideOnly"}) // test-only probe of IDE internals
-record HoverDocs(@NotNull DocumentationTarget target, @NotNull String title, @NotNull String html,
+record HoverDocs(DocumentationTarget target, String title, String html,
                  @Nullable String hint) {
 
     private static final Pattern LINK = Pattern.compile("<a href=['\"]([^'\"]+)['\"]>(.*?)</a>", Pattern.DOTALL);
 
     /** @return the documentation the IDE finds at {@code offset} of the fixture's file, which must be one */
-    static @NotNull HoverDocs at(@NotNull CodeInsightTestFixture fixture, int offset) {
+    static HoverDocs at(CodeInsightTestFixture fixture, int offset) {
         HoverDocs hover = atOrNull(fixture, offset);
         assertNotNull("documentation at " + offset, hover);
         return hover;
     }
 
     /** @return the documentation the IDE finds at {@code offset}, or {@code null} when it finds none */
-    static @Nullable HoverDocs atOrNull(@NotNull CodeInsightTestFixture fixture, int offset) {
+    static @Nullable HoverDocs atOrNull(CodeInsightTestFixture fixture, int offset) {
         List<? extends DocumentationTarget> targets = ReadAction.compute(() -> IdeDocumentationTargetProvider
                 .getInstance(fixture.getProject())
                 .documentationTargets(fixture.getEditor(), fixture.getFile(), offset));
@@ -59,7 +58,7 @@ record HoverDocs(@NotNull DocumentationTarget target, @NotNull String title, @No
     }
 
     /** @return {@code target}'s documentation, as the popup computes it */
-    static @NotNull HoverDocs of(@NotNull DocumentationTarget target) {
+    static HoverDocs of(DocumentationTarget target) {
         String title = ReadAction.compute(() -> target.computePresentation().getPresentableText());
         String hint = ReadAction.compute(target::computeDocumentationHint);
         var data = ImplKt.computeDocumentationBlocking(ReadAction.compute(target::createPointer));
@@ -72,7 +71,7 @@ record HoverDocs(@NotNull DocumentationTarget target, @NotNull String title, @No
      *
      * @return where it lands: the file and the text of the line, from the caret on; {@code null} when it has no source
      */
-    @Nullable String jumpToSource(@NotNull Project project) {
+    @Nullable String jumpToSource(Project project) {
         Navigatable source = ReadAction.compute(target::getNavigatable);
         if (source == null) {
             return null;
@@ -106,7 +105,7 @@ record HoverDocs(@NotNull DocumentationTarget target, @NotNull String title, @No
      *
      * @return the documentation it leads to
      */
-    @NotNull HoverDocs follow(@NotNull String text) {
+    HoverDocs follow(String text) {
         Matcher link = LINK.matcher(html);
         while (link.find()) {
             if (plain(link.group(2)).strip().equals(text)) {

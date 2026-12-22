@@ -13,7 +13,6 @@ import com.intellij.ui.SimpleColoredComponent;
 import com.intellij.ui.UiInterceptors;
 import com.intellij.ui.popup.AbstractPopup;
 import com.intellij.util.ui.UIUtil;
-import org.jetbrains.annotations.NotNull;
 
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -45,7 +44,7 @@ final class TargetPopups {
      *
      * @return the popup it opens
      */
-    static Shown ofGutter(@NotNull GutterMark gutter, @NotNull Editor editor) {
+    static Shown ofGutter(GutterMark gutter, Editor editor) {
         LineMarkerInfo<?> info = ((LineMarkerInfo.LineMarkerGutterIconRenderer<?>) gutter).getLineMarkerInfo();
         @SuppressWarnings("unchecked")
         GutterIconNavigationHandler<PsiElement> handler =
@@ -55,7 +54,7 @@ final class TargetPopups {
     }
 
     /** Clicks {@code gutter} as the IDE does, for a click that opens no popup, as one leading to a single target. */
-    static void click(@NotNull GutterMark gutter, @NotNull Editor editor) {
+    static void click(GutterMark gutter, Editor editor) {
         LineMarkerInfo<?> info = ((LineMarkerInfo.LineMarkerGutterIconRenderer<?>) gutter).getLineMarkerInfo();
         @SuppressWarnings("unchecked")
         GutterIconNavigationHandler<PsiElement> handler =
@@ -65,7 +64,7 @@ final class TargetPopups {
     }
 
     /** @return a left click on {@code editor}, as a person makes */
-    static MouseEvent clickOn(@NotNull Editor editor) {
+    static MouseEvent clickOn(Editor editor) {
         return new MouseEvent(editor.getContentComponent(), MouseEvent.MOUSE_CLICKED, System.currentTimeMillis(), 0, 0,
                 0, 1, false, MouseEvent.BUTTON1);
     }
@@ -75,11 +74,11 @@ final class TargetPopups {
      * while its targets are looked up in the background, and reads its title and each row as the popup's own cell
      * renderer draws it: every text fragment of the row, joined by {@code " | "}.
      */
-    static Shown open(@NotNull Consumer<MouseEvent> click, @NotNull Editor editor) {
+    static Shown open(Consumer<MouseEvent> click, Editor editor) {
         List<JBPopup> shown = new ArrayList<>();
         UiInterceptors.register(new UiInterceptors.UiInterceptor<>(JBPopup.class) {
             @Override
-            protected void doIntercept(@NotNull JBPopup popup) {
+            protected void doIntercept(JBPopup popup) {
                 shown.add(popup);
             }
         });

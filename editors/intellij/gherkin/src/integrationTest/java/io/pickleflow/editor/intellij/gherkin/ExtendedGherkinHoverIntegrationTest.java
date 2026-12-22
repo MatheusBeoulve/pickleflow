@@ -20,7 +20,6 @@ import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 
@@ -80,12 +79,12 @@ public class ExtendedGherkinHoverIntegrationTest extends BasePlatformTestCase {
                 GherkinVocabulary.builder().tagTypes(List.of(RETRY, LEGACY)).build()).build();
         ExtensionTestUtil.maskExtensions(GherkinGlueContributor.EP_NAME, List.of(new GherkinGlueContributor() {
             @Override
-            public @NotNull GherkinGlueSnapshot contribute(@NotNull Project project, @NotNull PsiFile file) {
+            public GherkinGlueSnapshot contribute(Project project, PsiFile file) {
                 return glue;
             }
 
             @Override
-            public @NotNull ModificationTracker modificationTracker(@NotNull Project project) {
+            public ModificationTracker modificationTracker(Project project) {
                 return glueChanged;
             }
         }), getTestRootDisposable());

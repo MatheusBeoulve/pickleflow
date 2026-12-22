@@ -15,7 +15,6 @@ import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueSnapshot;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.editor.intellij.gherkin.settings.ExtendedGherkinSettings;
 import io.pickleflow.editor.intellij.gherkin.settings.TagPolicy;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -143,13 +142,13 @@ public class ExtendedGherkinAnalysisCacheIntegrationTest extends BasePlatformTes
     private final class CountingContributor implements GherkinGlueContributor {
 
         @Override
-        public @NotNull GherkinGlueSnapshot contribute(@NotNull Project project, @NotNull PsiFile file) {
+        public GherkinGlueSnapshot contribute(Project project, PsiFile file) {
             contributions.incrementAndGet();
             return GherkinGlueSnapshot.EMPTY;
         }
 
         @Override
-        public @NotNull ModificationTracker modificationTracker(@NotNull Project project) {
+        public ModificationTracker modificationTracker(Project project) {
             return glue;
         }
     }

@@ -28,7 +28,6 @@ import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinDocStringElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.gherkin.syntax.Diagnostic;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.jps.model.java.JavaResourceRootType;
 import org.jetbrains.jps.model.java.JavaSourceRootType;
 
@@ -68,9 +67,9 @@ public class ExecutionItAlignmentIntegrationTest extends LightJavaCodeInsightFix
         }
 
         @Override
-        public void configureModule(@NotNull Module module,
-                                    @NotNull ModifiableRootModel model,
-                                    @NotNull ContentEntry contentEntry) {
+        public void configureModule(Module module,
+                                    ModifiableRootModel model,
+                                    ContentEntry contentEntry) {
             super.configureModule(module, model, contentEntry);
             VirtualFile contentRoot = contentEntry.getFile();
             if (contentRoot != null) {
@@ -108,7 +107,7 @@ public class ExecutionItAlignmentIntegrationTest extends LightJavaCodeInsightFix
     };
 
     @Override
-    protected @NotNull LightProjectDescriptor getProjectDescriptor() {
+    protected LightProjectDescriptor getProjectDescriptor() {
         return EXECUTION_IT_DESCRIPTOR;
     }
 

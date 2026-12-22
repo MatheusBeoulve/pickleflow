@@ -40,7 +40,6 @@ import io.pickleflow.editor.intellij.java.execution.PickleFlowRunLineMarkerContr
 import io.pickleflow.editor.intellij.java.execution.PickleFlowRunProfileState;
 import io.pickleflow.editor.intellij.java.execution.PickleFlowRunSupport;
 import io.pickleflow.editor.intellij.java.execution.RerunTargets;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.jps.model.java.JavaResourceRootType;
 import org.jetbrains.jps.model.java.JavaSourceRootType;
 
@@ -205,7 +204,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
     }
 
     @Override
-    protected @NotNull LightProjectDescriptor getProjectDescriptor() {
+    protected LightProjectDescriptor getProjectDescriptor() {
         return new DefaultLightProjectDescriptor() {
             @Override
             public Sdk getSdk() {
@@ -214,9 +213,9 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
             }
 
             @Override
-            public void configureModule(@NotNull Module module,
-                                        @NotNull ModifiableRootModel model,
-                                        @NotNull ContentEntry contentEntry) {
+            public void configureModule(Module module,
+                                        ModifiableRootModel model,
+                                        ContentEntry contentEntry) {
                 super.configureModule(module, model, contentEntry);
                 VirtualFile contentRoot = contentEntry.getFile();
                 if (contentRoot != null) {
@@ -464,7 +463,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
         processHandler.addProcessListener(new ProcessAdapter() {
             @Override
             @SuppressWarnings("rawtypes")
-            public void onTextAvailable(@NotNull ProcessEvent event, @NotNull Key outputType) {
+            public void onTextAvailable(ProcessEvent event, Key outputType) {
                 if (ProcessOutputTypes.STDERR.equals(outputType)) {
                     stderr.append(event.getText());
                 } else if (ProcessOutputTypes.STDOUT.equals(outputType)) {

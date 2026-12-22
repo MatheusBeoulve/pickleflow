@@ -19,8 +19,7 @@ import io.pickleflow.editor.intellij.gherkin.api.GherkinUnavailableStep;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -144,12 +143,12 @@ public class ExtendedGherkinUnavailableGlueIntegrationTest extends BasePlatformT
                 .build();
         ExtensionTestUtil.maskExtensions(GherkinGlueContributor.EP_NAME, List.of(new GherkinGlueContributor() {
             @Override
-            public @NotNull GherkinGlueSnapshot contribute(@NotNull Project project, @NotNull PsiFile file) {
+            public GherkinGlueSnapshot contribute(Project project, PsiFile file) {
                 return glue;
             }
 
             @Override
-            public @NotNull ModificationTracker modificationTracker(@NotNull Project project) {
+            public ModificationTracker modificationTracker(Project project) {
                 return ModificationTracker.NEVER_CHANGED;
             }
         }), getTestRootDisposable());
@@ -185,22 +184,22 @@ public class ExtendedGherkinUnavailableGlueIntegrationTest extends BasePlatformT
         }
 
         @Override
-        public @NotNull String getText() {
+        public String getText() {
             return text;
         }
 
         @Override
-        public @NotNull String getFamilyName() {
+        public String getFamilyName() {
             return text;
         }
 
         @Override
-        public boolean isAvailable(@NotNull Project project, @Nullable Editor editor, @Nullable PsiFile file) {
+        public boolean isAvailable(Project project, @Nullable Editor editor, @Nullable PsiFile file) {
             return true;
         }
 
         @Override
-        public void invoke(@NotNull Project project, @Nullable Editor editor, @Nullable PsiFile file) {
+        public void invoke(Project project, @Nullable Editor editor, @Nullable PsiFile file) {
             invocations++;
         }
 

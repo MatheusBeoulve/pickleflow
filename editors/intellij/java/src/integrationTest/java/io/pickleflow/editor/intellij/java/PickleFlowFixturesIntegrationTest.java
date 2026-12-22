@@ -36,7 +36,6 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
 import io.pickleflow.editor.intellij.gherkin.settings.ExtendedGherkinSettings;
 import io.pickleflow.editor.intellij.gherkin.settings.TagPolicy;
 import io.pickleflow.gherkin.syntax.Diagnostic;
-import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
 import java.io.IOException;
@@ -105,9 +104,9 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
         }
 
         @Override
-        public void configureModule(@NotNull Module module,
-                                    @NotNull ModifiableRootModel model,
-                                    @NotNull ContentEntry contentEntry) {
+        public void configureModule(Module module,
+                                    ModifiableRootModel model,
+                                    ContentEntry contentEntry) {
             super.configureModule(module, model, contentEntry);
             String rawJars = System.getProperty("pickleflow.api.jars", "");
             if (rawJars.isBlank()) {
@@ -136,7 +135,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
             List<Diagnostic> diagnostics) {}
 
     @Override
-    protected @NotNull LightProjectDescriptor getProjectDescriptor() {
+    protected LightProjectDescriptor getProjectDescriptor() {
         return PROJECT_DESCRIPTOR;
     }
 
