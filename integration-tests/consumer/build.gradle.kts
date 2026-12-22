@@ -57,15 +57,12 @@ val publishedProjects: List<String> = listOf(
 
 val consumerRepoDir: Provider<Directory> = rootProject.layout.buildDirectory.dir("consumer-m2")
 
+val sampleProjects: Directory = layout.projectDirectory.dir("src/test/projects")
+
 tasks.named<Test>("test") {
     dependsOn(publishedProjects.map { "$it:publishAllPublicationsToConsumerRepoRepository" })
     systemProperty("pickleflow.consumer.repo", consumerRepoDir.get().asFile.absolutePath)
     systemProperty("pickleflow.version", project.version.toString())
-}
-
-val sampleProjects = layout.projectDirectory.dir("src/test/projects")
-
-tasks.named<Test>("test") {
     inputs.dir(sampleProjects).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("sampleProjects")
     systemProperty("pickleflow.samples", sampleProjects.asFile.absolutePath)
 }
