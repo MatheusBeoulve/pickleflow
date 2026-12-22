@@ -2,7 +2,6 @@ package io.pickleflow.runner.core;
 
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.gherkin.model.query.Queries;
-import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
 import io.pickleflow.platform.api.Container;
@@ -116,69 +115,83 @@ public final class PickleFlowRuntime {
         Objects.requireNonNull(selection, "selection");
         Objects.requireNonNull(explicitTargets, "explicitTargets");
 
+        Configuration discoveryConfig = RunnerConfigurations.defaults(loader, overrides);
+        List<NodeTargetSelector.Target> targets = targets(explicitTargets, discoveryConfig);
         Launcher.Builder launcher = Launcher.builder(NOOP_ENGINE, NOOP_CONTAINER)
-                .select(selection);
+                .select(selection)
+                .files(files(targets));
         if (useServiceLoader) {
             launcher.discover(loader);
         } else if (specifications != null) {
             launcher.specifications(specifications);
         }
-        Container plan = launcher.build().plan();
+        return narrow(launcher.build(), targets, query(discoveryConfig)).launcher().plan();
+    }
 
-        Configuration discoveryConfig = RunnerConfigurations.defaults(loader, overrides);
-        List<NodeTargetSelector.Target> targets = !explicitTargets.isEmpty()
-                ? List.copyOf(explicitTargets)
-                : discoveryConfig.get(SELECT_KEY, String.class)
-                        .map(String::trim)
-                        .filter(value -> !value.isEmpty())
-                        .map(NodeTargetSelector::parseList)
-                        .orElse(List.of());
-        if (!targets.isEmpty()) {
-            Set<String> targetIds = NodeTargetSelector.matchingIds(plan, targets);
-            plan = pruneToIds(plan, targetIds);
+    /**
+     * A launcher whose plan holds what the selection targets and the query keep.
+     *
+     * @param launcher the narrowed launcher
+     * @param query    the configured query that narrowed it after the targets, if any
+     */
+    record Selection(Launcher launcher, @Nullable String query) {}
+
+    /**
+     * The nodes of {@code specifications}' features that {@code targets} select, found without booting
+     * {@link ConfigurationProvider}, {@link ObjectContainerProvider}, or reporters, such as an application context, and
+     * building only the files the targets name.
+     *
+     * @param specifications the specifications whose features are selected, read through the loader of their class
+     * @param targets        parsed targets
+     * @return the {@code RUN} container plan of what the targets select
+     */
+    static Container selectedPlan(Iterable<? extends ExecutableSpecification> specifications,
+                                  List<NodeTargetSelector.Target> targets) {
+        Launcher.Builder launcher = Launcher.builder(NOOP_ENGINE, NOOP_CONTAINER)
+                .specifications(specifications)
+                .files(files(targets));
+        return narrow(launcher.build(), targets, null).launcher().plan();
+    }
+
+    /** {@code explicit} when given, else the targets {@value #SELECT_KEY} configures. */
+    private static List<NodeTargetSelector.Target> targets(List<NodeTargetSelector.Target> explicit,
+                                                           Configuration configuration) {
+        if (!explicit.isEmpty()) {
+            return List.copyOf(explicit);
         }
-
-        Optional<String> queryText = discoveryConfig.get(QUERY_KEY, String.class)
+        return configuration.get(SELECT_KEY, String.class)
                 .map(String::trim)
-                .filter(value -> !value.isEmpty());
-        if (queryText.isEmpty()) {
-            return plan;
-        }
-        QueryExpression query = Queries.parse(queryText.get());
-        Set<String> matchingIds = NodeQueryFilter.matchingIds(plan, query);
-        return pruneToIds(plan, matchingIds);
+                .filter(value -> !value.isEmpty())
+                .map(NodeTargetSelector::parseList)
+                .orElse(List.of());
     }
 
-    private static Container pruneToIds(Container runPlan, Set<String> matchingIds) {
-        List<Node> keptFeatures = new ArrayList<>();
-        for (Node child : runPlan.children()) {
-            Node kept = pruneNode(child, matchingIds);
-            if (kept != null) {
-                keptFeatures.add(kept);
-            }
-        }
-        return new Container(runPlan.descriptor(), runPlan.parallelism(), runPlan.onChildFailure(),
-                runPlan.policies(), runPlan.arounds(), runPlan.constraints(), keptFeatures);
+    /** The query {@value #QUERY_KEY} configures, if any. */
+    private static @Nullable String query(Configuration configuration) {
+        return configuration.get(QUERY_KEY, String.class)
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .orElse(null);
     }
 
-    private static @Nullable Node pruneNode(Node node, Set<String> matchingIds) {
-        if (matchingIds.contains(node.descriptor().id())) {
-            return node;
+    /** The feature files {@code targets} need built: all of them when there are no targets. */
+    private static Predicate<Launcher.FeatureFile> files(List<NodeTargetSelector.Target> targets) {
+        return targets.isEmpty() ? file -> true : file -> NodeTargetSelector.matchesAny(file, targets);
+    }
+
+    /** Narrows {@code launcher}'s plan to {@code targets}, then to {@code query}, without building it again. */
+    private static Selection narrow(Launcher launcher, List<NodeTargetSelector.Target> targets,
+                                    @Nullable String query) {
+        Launcher narrowed = launcher;
+        if (!targets.isEmpty()) {
+            Set<String> ids = NodeTargetSelector.matchingIds(narrowed.plan(), targets);
+            narrowed = narrowed.select(node -> ids.contains(node.descriptor().id()));
         }
-        if (node instanceof Container container) {
-            List<Node> kept = new ArrayList<>();
-            for (Node child : container.children()) {
-                Node selected = pruneNode(child, matchingIds);
-                if (selected != null) {
-                    kept.add(selected);
-                }
-            }
-            if (!kept.isEmpty()) {
-                return new Container(container.descriptor(), container.parallelism(), container.onChildFailure(),
-                        container.policies(), container.arounds(), container.constraints(), kept);
-            }
+        if (query != null) {
+            Set<String> ids = NodeQueryFilter.matchingIds(narrowed.plan(), Queries.parse(query));
+            narrowed = narrowed.select(node -> ids.contains(node.descriptor().id()));
         }
-        return null;
+        return new Selection(narrowed, query);
     }
 
     private static final Engine NOOP_ENGINE = (root, lifetime, listener) ->
@@ -384,6 +397,15 @@ public final class PickleFlowRuntime {
          * @return assembled launcher
          */
         public Launcher build() {
+            return assemble().launcher();
+        }
+
+        /**
+         * Assembles the launcher as {@link #build()} does, with the query that narrowed its plan.
+         *
+         * @return the launcher and how its plan was selected
+         */
+        Selection assemble() {
             boolean ownsConfig = configuration == null;
             Configuration resolvedConfig = configuration != null
                     ? configuration
@@ -410,40 +432,15 @@ public final class PickleFlowRuntime {
                         .sorted(Comparator.comparingInt(ObserverProvider::order))
                         .forEach(provider -> allObservers.addAll(provider.observers(resolvedConfig, loader)));
 
-                Predicate<Node> effectiveSelection = selection;
-                if (applyQuery) {
-                    List<NodeTargetSelector.Target> resolvedTargets = !selectTargets.isEmpty()
-                            ? List.copyOf(selectTargets)
-                            : resolvedConfig.get(SELECT_KEY, String.class)
-                                    .map(String::trim)
-                                    .filter(value -> !value.isEmpty())
-                                    .map(NodeTargetSelector::parseList)
-                                    .orElse(List.of());
-                    Optional<String> queryText = resolvedConfig.get(QUERY_KEY, String.class)
-                            .map(String::trim)
-                            .filter(value -> !value.isEmpty());
-                    if (!resolvedTargets.isEmpty() || queryText.isPresent()) {
-                        Launcher unfiltered = newLauncherBuilder(engine, resolvedObjects,
-                                configuredParallelism, effectiveSelection, List.of(), List.of()).build();
-                        Container candidatePlan = unfiltered.plan();
-                        Set<String> matchedIds;
-                        if (!resolvedTargets.isEmpty()) {
-                            matchedIds = NodeTargetSelector.matchingIds(candidatePlan, resolvedTargets);
-                            if (queryText.isPresent()) {
-                                candidatePlan = pruneToIds(candidatePlan, matchedIds);
-                                QueryExpression query = Queries.parse(queryText.get());
-                                matchedIds = NodeQueryFilter.matchingIds(candidatePlan, query);
-                            }
-                        } else {
-                            QueryExpression query = Queries.parse(queryText.orElseThrow());
-                            matchedIds = NodeQueryFilter.matchingIds(candidatePlan, query);
-                        }
-                        Set<String> finalIds = matchedIds;
-                        effectiveSelection = node -> finalIds.contains(node.descriptor().id());
-                    }
-                }
-                return newLauncherBuilder(engine, resolvedObjects,
-                        configuredParallelism, effectiveSelection, listeners, allObservers).build();
+                List<NodeTargetSelector.Target> targets = applyQuery
+                        ? targets(selectTargets, resolvedConfig)
+                        : List.of();
+                String query = applyQuery ? query(resolvedConfig) : null;
+                Launcher launcher = newLauncherBuilder(engine, resolvedObjects, configuredParallelism,
+                        listeners, allObservers)
+                        .files(files(targets))
+                        .build();
+                return narrow(launcher, targets, query);
             } catch (RuntimeException | Error e) {
                 if (ownsConfig && resolvedConfig instanceof AutoCloseable closeable) {
                     try {
@@ -466,12 +463,11 @@ public final class PickleFlowRuntime {
         }
 
         private Launcher.Builder newLauncherBuilder(DefaultEngine engine, ObjectContainer resolvedObjects,
-                                                    int configuredParallelism,
-                                                    Predicate<Node> nodeSelection, List<EventListener> runListeners,
+                                                    int configuredParallelism, List<EventListener> runListeners,
                                                     List<Function<Lifetime, ? extends @Nullable EventListener>> runObservers) {
             Launcher.Builder launcher = Launcher.builder(engine, resolvedObjects)
                     .parallelism(configuredParallelism)
-                    .select(nodeSelection);
+                    .select(selection);
             if (discover) {
                 launcher.discover(loader);
             }

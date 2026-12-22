@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceLoader;
-import java.util.Set;
 
 /**
  * Protocol-agnostic command-line entrypoint for discovering and executing PickleFlow specifications from IDEs, CI
@@ -133,26 +132,20 @@ public final class PickleFlowMain {
             return 0;
         }
 
-        Set<String> preselectedIds = null;
+        // a selection matching nothing fails before the providers boot, such as an application context; this builds
+        // only the files the targets name, as the run's assembly does
         if (!parsedTargets.isEmpty()) {
             try {
-                Map<String, String> selectOnlyOverrides = new LinkedHashMap<>(overrides);
-                selectOnlyOverrides.remove(PickleFlowRuntime.QUERY_KEY);
-                Container selectPlan = PickleFlowRuntime.discoverPlan(
-                        loader, selectOnlyOverrides, node -> true, specs, false, parsedTargets);
-                if (selectPlan.children().isEmpty()) {
+                Container selected = PickleFlowRuntime.selectedPlan(specs, parsedTargets);
+                if (selected.children().isEmpty()) {
                     err.println("No PickleFlow scenarios matched selection: " + String.join(", ", options.selects()));
                     return 1;
                 }
-                if (options.query() != null && !options.query().isBlank()) {
-                    Set<String> matchedIds = NodeQueryFilter.matchingIds(selectPlan, Queries.parse(options.query()));
-                    if (matchedIds.isEmpty()) {
-                        err.println("No PickleFlow scenarios matched selection ("
-                                + String.join(", ", options.selects())
-                                + ") and query (" + options.query() + ")");
-                        return 1;
-                    }
-                    preselectedIds = matchedIds;
+                if (options.query() != null && !options.query().isBlank()
+                        && NodeQueryFilter.matchingIds(selected, Queries.parse(options.query())).isEmpty()) {
+                    err.println("No PickleFlow scenarios matched selection (" + String.join(", ", options.selects())
+                            + ") and query (" + options.query() + ")");
+                    return 1;
                 }
             } catch (RuntimeException e) {
                 err.println("Error discovering specifications: " + e.getMessage());
@@ -160,31 +153,25 @@ public final class PickleFlowMain {
             }
         }
 
-        Launcher launcher;
+        PickleFlowRuntime.Selection selection;
         try {
-            PickleFlowRuntime.Builder builder = PickleFlowRuntime.builder(loader)
+            selection = PickleFlowRuntime.builder(loader)
                     .overrides(overrides)
                     .discover(false)
-                    .specifications(specs);
-            if (preselectedIds != null) {
-                Set<String> finalIds = preselectedIds;
-                builder.applyQuery(false).select(node -> finalIds.contains(node.descriptor().id()));
-            } else {
-                builder.selectTargets(parsedTargets);
-            }
-            launcher = builder.build();
+                    .specifications(specs)
+                    .selectTargets(parsedTargets)
+                    .assemble();
         } catch (RuntimeException e) {
             err.println("Error discovering specifications: " + e.getMessage());
             return 1;
         }
+        Launcher launcher = selection.launcher();
 
         if (!parsedTargets.isEmpty() && launcher.plan().children().isEmpty()) {
-            String activeQuery = options.query() != null
-                    ? options.query()
-                    : overrides.get(PickleFlowRuntime.QUERY_KEY);
-            if (activeQuery != null && !activeQuery.isBlank()) {
+            // the targets matched above: a query configured outside the command line, such as by a provider, left none
+            if (selection.query() != null) {
                 err.println("No PickleFlow scenarios matched selection (" + String.join(", ", options.selects())
-                        + ") and query (" + activeQuery + ")");
+                        + ") and query (" + selection.query() + ")");
             } else {
                 err.println("No PickleFlow scenarios matched selection: " + String.join(", ", options.selects()));
             }

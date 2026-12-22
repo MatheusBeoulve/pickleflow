@@ -117,6 +117,41 @@ class PickleFlowRuntimeTest {
         assertThat(executed).containsExactly("Smoke A:qa");
     }
 
+    @Test
+    void selectTargetsBuildOnlyTheFilesTheyNameAndNarrowWithTheQueryOnce(@TempDir Path directory) throws Exception {
+        Files.writeString(directory.resolve("a.feature"), """
+                Feature: A
+                  @smoke
+                  Scenario: Smoke A
+
+                  Scenario: Plain A
+                """);
+        Files.writeString(directory.resolve("b.feature"), "this is no Gherkin\n");
+        ExecutableSpecification spec = spec(new FeatureLocation.Directory(directory.toUri()));
+
+        Launcher launcher = PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
+                .discover(false)
+                .configuration(configOf(Map.of(PickleFlowRuntime.QUERY_KEY, "@smoke")))
+                .objects(new MapContainer())
+                .specifications(List.of(spec))
+                .selectTargets(List.of(NodeTargetSelector.parse("a.feature")))
+                .build();
+
+        assertThat(launcher.plan().children()).as("b.feature is not parsed, so it does not fail")
+                .extracting(node -> node.descriptor().id()).containsExactly("a.feature:1");
+        assertThat(((Container) launcher.plan().children().get(0)).children())
+                .extracting(node -> node.descriptor().name()).containsExactly("Smoke A");
+
+        Container everything = PickleFlowRuntime.discoverPlan(PickleFlowRuntimeTest.class.getClassLoader(),
+                Map.of(), node -> true, List.of(spec));
+        assertThat(everything.children()).extracting(node -> node.descriptor().id())
+                .containsExactly("a.feature:1", "b.feature");
+        assertThat(PickleFlowRuntime.selectedPlan(List.of(spec), List.of(NodeTargetSelector.parse("a.feature:5")))
+                .children()).extracting(node -> node.descriptor().id()).containsExactly("a.feature:1");
+        assertThat(PickleFlowRuntime.selectedPlan(List.of(spec), List.of(NodeTargetSelector.parse("c.feature")))
+                .children()).isEmpty();
+    }
+
     private static Configuration configOf(Map<String, String> values) {
         return new Configuration() {
             @Override
@@ -489,10 +524,14 @@ class PickleFlowRuntimeTest {
     }
 
     private static ExecutableSpecification singleFeatureSpec(String location, URI uri, Feature feature) {
+        return spec(new FeatureLocation.Read(location, uri, List.of(feature)));
+    }
+
+    private static ExecutableSpecification spec(FeatureLocation location) {
         return new ExecutableSpecification() {
             @Override
             public List<FeatureLocation> features() {
-                return List.of(new FeatureLocation.Read(location, uri, List.of(feature)));
+                return List.of(location);
             }
 
             @Override

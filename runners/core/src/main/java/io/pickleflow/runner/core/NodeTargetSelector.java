@@ -4,6 +4,7 @@ import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Node;
 import io.pickleflow.reporting.api.ReportSessions;
+import io.pickleflow.runtime.Launcher;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -175,17 +176,40 @@ public final class NodeTargetSelector {
      * @return {@code true} if the path matches
      */
     public static boolean matchesPath(Node node, String targetPath) {
+        Objects.requireNonNull(node, "node");
+        return matchesPath(featurePath(node), node.descriptor().uri(), targetPath);
+    }
+
+    /**
+     * Checks whether a feature file lies under any of {@code targets}, as its nodes would by
+     * {@link #matchesPath(Node, String)}: the files a run of {@code targets} needs built.
+     *
+     * @param file    candidate feature file
+     * @param targets parsed targets
+     * @return {@code true} if a target's path matches the file
+     */
+    public static boolean matchesAny(Launcher.FeatureFile file, List<Target> targets) {
+        Objects.requireNonNull(file, "file");
+        Objects.requireNonNull(targets, "targets");
+        for (Target target : targets) {
+            if (matchesPath(file.path(), file.uri(), target.path())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesPath(String featurePath, @Nullable URI uri, String targetPath) {
         String normalizedTarget = normalizePath(targetPath);
         if (normalizedTarget.isEmpty()) {
             return false;
         }
-        String nodePath = normalizePath(featurePath(node));
+        String nodePath = normalizePath(featurePath);
         if (nodePath.equals(normalizedTarget)
                 || nodePath.startsWith(normalizedTarget + "/")
                 || nodePath.endsWith("/" + normalizedTarget)) {
             return true;
         }
-        URI uri = node.descriptor().uri();
         if (uri != null && "file".equalsIgnoreCase(uri.getScheme())) {
             try {
                 Path nodeFile = Path.of(uri).normalize().toAbsolutePath();

@@ -106,7 +106,7 @@ public final class Launcher {
             }
         }
         for (ExecutableSpecification specification : builder.specifications) {
-            Assembled assembled = assemble(specification, builder.loader);
+            Assembled assembled = assemble(specification, builder.loader, builder.files);
             for (Node feature : assembled.features()) {
                 Node selected = select(feature, builder.selection);
                 if (selected != null) {
@@ -146,20 +146,56 @@ public final class Launcher {
         this.observers = List.copyOf(observers);
     }
 
+    /** A launcher like {@code base}, running {@code plan}: what is kept of {@code base}'s. */
+    private Launcher(Launcher base, Container plan) {
+        this.engine = base.engine;
+        this.objects = base.objects;
+        this.scope = base.scope;
+        this.glue = base.glue;
+        this.listeners = base.listeners;
+        this.observers = base.observers;
+        this.plan = plan;
+    }
+
+    /**
+     * A feature file of a specification, as {@link Builder#files} sees it before it is built.
+     *
+     * @param path its path, such as {@code features/checkout.feature}, which the ids of its nodes start with
+     * @param uri  where it is, the {@code uri} of its nodes
+     */
+    public record FeatureFile(String path, URI uri) {
+
+        /**
+         * @throws NullPointerException if {@code path} or {@code uri} is {@code null}
+         */
+        public FeatureFile {
+            Objects.requireNonNull(path, "path");
+            Objects.requireNonNull(uri, "uri");
+        }
+    }
+
     /**
      * What a specification's features build.
      *
      * @param features the features, a file that cannot run as a node failing with why
      * @param glue     the glue classes their steps and arounds run on
-     * @param packages the packages of the files
+     * @param packages the packages of the files, those {@link Builder#files} leaves out included
      */
     private record Assembled(List<Node> features, Set<Class<?>> glue, Set<String> packages) {}
 
     private static Assembled assemble(ExecutableSpecification specification,
-                                      @Nullable ClassLoader given) {
+                                      @Nullable ClassLoader given, Predicate<FeatureFile> files) {
         ClassLoader loader = given != null ? given : loaderOf(specification);
-        List<FeatureReader.Source> sources = FeatureReader.read(specification.features(), loader,
-                entryOf(specification));
+        Set<String> packages = new LinkedHashSet<>();
+        List<FeatureReader.Source> sources = new ArrayList<>();
+        for (FeatureReader.Source source : FeatureReader.read(specification.features(), loader,
+                entryOf(specification))) {
+            // a file left out still reaches its package's run arounds and observers, as when it is built
+            packages.add(FeaturePaths.packageOf(source.path()));
+            if (files.test(new FeatureFile(source.path(), source.uri()))) {
+                sources.add(source);
+            }
+        }
         Set<String> languages = new LinkedHashSet<>();
         for (FeatureReader.Source source : sources) {
             if (source.text() != null) {
@@ -177,9 +213,7 @@ public final class Launcher {
                 specification.arounds(), specification.tags(), specification.configurers());
         List<Node> features = new ArrayList<>();
         Set<Class<?>> glue = new LinkedHashSet<>();
-        Set<String> packages = new LinkedHashSet<>();
         for (FeatureReader.Source source : sources) {
-            packages.add(FeaturePaths.packageOf(source.path()));
             List<Feature> read;
             if (source.text() == null) {
                 read = source.features();
@@ -286,10 +320,36 @@ public final class Launcher {
 
     /**
      * @return the glue classes registered before the run's lifetime opens: those added to the builder, then those the
-     *         specifications' selected and unselected features, run arounds and observers run on, without repeats
+     *         specifications' selected and unselected features, run arounds and observers run on, without repeats;
+     *         a file {@link Builder#files} leaves out adds none
      */
     public List<Class<?>> glue() {
         return glue;
+    }
+
+    /**
+     * Narrows the plan without reading or building the features again: the nodes of this launcher's plan that
+     * {@code selection} keeps, each with everything in it and the containers holding it, as {@link Builder#select}
+     * keeps them. The run's node, its arounds, the glue, the listeners and the observers stay as they are, a run
+     * around reaching the features left out included.
+     *
+     * <p>The two launchers share their {@link ObjectContainer}, which accepts glue only before its first lifetime:
+     * run one of them.</p>
+     *
+     * @param selection the nodes to keep
+     * @return a launcher running what {@code selection} keeps of this one's plan
+     */
+    public Launcher select(Predicate<Node> selection) {
+        Objects.requireNonNull(selection, "selection");
+        List<Node> features = new ArrayList<>();
+        for (Node feature : plan.children()) {
+            Node selected = select(feature, selection);
+            if (selected != null) {
+                features.add(selected);
+            }
+        }
+        return new Launcher(this, new Container(plan.descriptor(), plan.parallelism(), plan.onChildFailure(),
+                plan.policies(), plan.arounds(), plan.constraints(), features));
     }
 
     /**
@@ -500,6 +560,7 @@ public final class Launcher {
         private final List<EventListener> listeners = new ArrayList<>();
         private final List<Function<Lifetime, ? extends @Nullable EventListener>> observers = new ArrayList<>();
         private Predicate<Node> selection = node -> true;
+        private Predicate<FeatureFile> files = file -> true;
         private String name = "PickleFlow";
         private String scope = "run";
         private int parallelism;
@@ -556,6 +617,21 @@ public final class Launcher {
          */
         public Builder select(Predicate<Node> selection) {
             this.selection = Objects.requireNonNull(selection, "selection");
+            return this;
+        }
+
+        /**
+         * Builds only the specifications' feature files {@code files} accepts, such as those a run of a few scenarios
+         * selects; the others are left out of the plan without being parsed or bound, so their glue is not registered
+         * and a problem in them goes unreported. They still count for the run arounds and observers reaching their
+         * package. Every file is built by default. Features added with {@link #features} are not files: this keeps
+         * them all.
+         *
+         * @param files the files to build
+         * @return this builder
+         */
+        public Builder files(Predicate<FeatureFile> files) {
+            this.files = Objects.requireNonNull(files, "files");
             return this;
         }
 

@@ -424,6 +424,82 @@ class LauncherTest {
     }
 
     @Test
+    void filesLeftOutAreNotBuiltButStillReachTheRunAroundsOfTheirPackage(@TempDir Path directory) throws IOException {
+        Files.writeString(directory.resolve("kept.feature"), """
+                Feature: Kept
+                  Scenario: Runs
+                """);
+        Files.createDirectories(directory.resolve("other"));
+        Files.writeString(directory.resolve("other/broken.feature"), "this is no Gherkin\n");
+        Middleware hook = execution -> execution.proceed();
+        AroundDefinition otherAround = new AroundDefinition("Other.around", "run", 0, GlueFilter.NONE, "other", hook,
+                List.of(Report.class));
+        ExecutableSpecification specification = new Specification(
+                List.of(new FeatureLocation.Directory(directory.toUri())), List.of(), List.of(otherAround), List.of(),
+                List.of());
+        List<Launcher.FeatureFile> seen = new ArrayList<>();
+
+        Launcher launcher = Launcher.builder(engine, objects)
+                .specifications(List.of(specification))
+                .files(file -> {
+                    seen.add(file);
+                    return file.path().equals("kept.feature");
+                })
+                .build();
+
+        assertThat(seen).extracting(Launcher.FeatureFile::path).containsExactly("kept.feature", "other/broken.feature");
+        assertThat(seen).extracting(Launcher.FeatureFile::uri)
+                .containsExactly(directory.resolve("kept.feature").toUri(),
+                        directory.resolve("other/broken.feature").toUri());
+        assertThat(launcher.plan().children()).as("the broken file is not parsed, so it does not fail")
+                .extracting(node -> node.descriptor().id()).containsExactly("kept.feature:1");
+        assertThat(launcher.plan().arounds()).as("its package still reaches the run around")
+                .extracting(Around::middleware).containsExactly(hook);
+        assertThat(launcher.glue()).containsExactly(Report.class);
+
+        Launcher everything = Launcher.builder(engine, new TestObjectContainer())
+                .specifications(List.of(specification))
+                .build();
+        assertThat(everything.plan().children()).extracting(node -> node.descriptor().id())
+                .containsExactly("kept.feature:1", "other/broken.feature");
+    }
+
+    @Test
+    void narrowingALauncherKeepsItsRunNodeGlueAndObserversWithoutBuildingAgain() {
+        Middleware hook = execution -> execution.proceed();
+        AtomicReference<@Nullable Report> report = new AtomicReference<>();
+        Launcher launcher = Launcher.builder(engine, objects)
+                .features(List.of(feature("checkout", "pay", "refund"), feature("refunds", "partial")))
+                .specifications(List.of(hooks(List.of(runAround(hook, 0)), List.of())))
+                .glue(Report.class)
+                .observer(lifetime -> {
+                    report.set(lifetime.getInstance(Report.class));
+                    return report.get();
+                })
+                .parallelism(3)
+                .name("nightly")
+                .select(node -> node.descriptor().id().equals("checkout"))
+                .build();
+
+        Launcher narrowed = launcher.select(node -> node.descriptor().id().equals("refund"));
+
+        assertThat(ids(narrowed.plan())).containsExactly("run", "checkout", "refund", "refund-step");
+        assertThat(narrowed.plan().descriptor()).isEqualTo(launcher.plan().descriptor());
+        assertThat(narrowed.plan().parallelism()).isEqualTo(3);
+        assertThat(narrowed.plan().arounds()).extracting(Around::middleware).containsExactly(hook);
+        assertThat(narrowed.glue()).isEqualTo(launcher.glue());
+        assertThat(ids(launcher.plan())).as("the launcher narrowed from is left as it was")
+                .containsExactly("run", "checkout", "pay", "pay-step", "refund", "refund-step");
+        assertThat(launcher.select(node -> node.descriptor().id().equals("partial")).plan().children())
+                .as("what the builder's selection left out is not there to narrow to").isEmpty();
+
+        assertThat(narrowed.run().status()).isEqualTo(Status.PASSED);
+        assertThat(objects.log()).containsExactly("glue Report", "open run", "close run");
+        assertThat(report.get()).isNotNull();
+        assertThat(report.get().seen).contains("Started", "Completed");
+    }
+
+    @Test
     void runAroundsAndObserversAcrossCompilationsAreSortedByOrder() {
         List<String> calls = Collections.synchronizedList(new ArrayList<>());
         Middleware secondAround = execution -> {

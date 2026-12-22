@@ -19,6 +19,7 @@ import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.ParameterTypeDefinition;
 import io.pickleflow.platform.api.StepDefinition;
 import io.pickleflow.platform.api.TagDefinition;
+import io.pickleflow.runtime.Launcher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -77,6 +78,28 @@ class NodeTargetSelectorTest {
                 .isEqualTo("features/a.feature");
         assertThat(new NodeTargetSelector.Target("./features/a.feature", 7).format())
                 .isEqualTo("features/a.feature:7");
+    }
+
+    @Test
+    void aFeatureFileMatchesTheTargetsItsNodesWould(@TempDir Path tempDir) throws Exception {
+        Launcher.FeatureFile classpath = new Launcher.FeatureFile("features/shop/cart.feature",
+                URI.create("classpath:features/shop/cart.feature"));
+        Path onDisk = Files.createDirectories(tempDir.resolve("src/features")).resolve("checkout.feature");
+        Files.writeString(onDisk, "Feature: Checkout\n");
+        Launcher.FeatureFile directory = new Launcher.FeatureFile("checkout.feature", onDisk.toUri());
+
+        assertThat(NodeTargetSelector.matchesAny(classpath, List.of(NodeTargetSelector.parse("features/shop"))))
+                .isTrue();
+        assertThat(NodeTargetSelector.matchesAny(classpath,
+                List.of(NodeTargetSelector.parse("other.feature"), NodeTargetSelector.parse("shop/cart.feature:7"))))
+                .as("a line target needs its whole file").isTrue();
+        assertThat(NodeTargetSelector.matchesAny(classpath, List.of(NodeTargetSelector.parse("features/shopping"))))
+                .isFalse();
+        assertThat(NodeTargetSelector.matchesAny(classpath, List.of())).isFalse();
+        assertThat(NodeTargetSelector.matchesAny(directory,
+                List.of(NodeTargetSelector.parse(tempDir.resolve("src").toString())))).isTrue();
+        assertThat(NodeTargetSelector.matchesAny(directory,
+                List.of(NodeTargetSelector.parse(tempDir.resolve("elsewhere").toString())))).isFalse();
     }
 
     @Test
