@@ -25,6 +25,7 @@ public class BookstoreSession {
      * leaves a cart behind: put the books back once the scenario is over.
      */
     @Around(scope = "scenario")
+    @SuppressWarnings("resource") // the scenario owns its lifetime and closes it
     public void openTheStore(Execution scenario) throws Throwable {
         scenario.lifetime().findInstance(StoreCurrency.class).ifPresent(chosen -> store.sellIn(chosen.currency()));
         try {

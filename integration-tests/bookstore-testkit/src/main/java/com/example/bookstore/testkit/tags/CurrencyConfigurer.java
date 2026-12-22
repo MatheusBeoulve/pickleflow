@@ -13,6 +13,7 @@ public final class CurrencyConfigurer implements Configurer {
     }
 
     @Override
+    @SuppressWarnings("resource") // the scope owns its lifetime and closes it
     public void configure(ConfigurationScope scope) {
         // On a feature, this runs once for the feature: its scenarios see what it registers.
         scope.lifetime().addInstance(StoreCurrency.class, new StoreCurrency(currency));

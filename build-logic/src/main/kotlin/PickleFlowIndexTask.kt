@@ -53,6 +53,7 @@ abstract class PickleFlowIndexTask : DefaultTask() {
     abstract val featureDirs: ConfigurableFileCollection
 
     /** The specification reads explicit feature directories from their absolute paths, so those paths are inputs. */
+    @Suppress("unused") // used by Gradle (@Input)
     @get:Input
     val featureDirLocations: List<String>
         get() = featureDirs.files.filter(File::isDirectory).map(File::getAbsolutePath)
@@ -61,6 +62,7 @@ abstract class PickleFlowIndexTask : DefaultTask() {
     @get:Internal
     abstract val resourceDirs: ConfigurableFileCollection
 
+    @Suppress("unused") // used by Gradle (@InputFiles)
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     val resourceFeatures: FileTree

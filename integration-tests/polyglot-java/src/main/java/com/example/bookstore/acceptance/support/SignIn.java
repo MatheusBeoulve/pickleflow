@@ -13,6 +13,7 @@ public final class SignIn implements Configurer {
     }
 
     @Override
+    @SuppressWarnings("resource") // the scope owns its lifetime and closes it
     public void configure(ConfigurationScope scope) {
         scope.lifetime().addInstance(Reader.class, reader);
     }

@@ -141,6 +141,8 @@ class IndexerBuildLayoutTest {
         assertThat(second.specificationClass()).isNull();
         assertThat(services).doesNotExist();
         assertThat(specification).doesNotExist();
+        assertThat(testClasses.resolve("pickleflow")).as("the directories the specification was in").doesNotExist();
+        assertThat(testClasses.resolve("META-INF/services")).doesNotExist();
         assertThat(bridge).isRegularFile();
         assertThat(testClasses.resolve("bookstore/CatalogSteps.class")).isRegularFile();
 

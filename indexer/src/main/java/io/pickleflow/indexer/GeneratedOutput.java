@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 /**
  * The files one indexer run writes to its output directory, listed in {@value #MANIFEST} so the next run can remove
@@ -31,8 +32,8 @@ final class GeneratedOutput {
     }
 
     /**
-     * Deletes the files the previous run listed. A path outside the output directory is skipped: the list is the
-     * indexer's own, but it lives in a directory others write to.
+     * Deletes the files the previous run listed, and the directories that leaves empty. A path outside the output
+     * directory is skipped: the list is the indexer's own, but it lives in a directory others write to.
      */
     void removePrevious() {
         Path manifest = root.resolve(MANIFEST);
@@ -49,11 +50,29 @@ final class GeneratedOutput {
                 Path file = root.resolve(relative).normalize();
                 if (file.startsWith(root) && !file.equals(root)) {
                     Files.deleteIfExists(file);
+                    removeEmptyParents(file);
                 }
             }
             Files.deleteIfExists(manifest);
+            removeEmptyParents(manifest);
         } catch (IOException e) {
             throw new UncheckedIOException("cannot remove the files the last PickleFlow run generated in " + root, e);
+        }
+    }
+
+    /** Deletes the directories above {@code file} that hold nothing, up to the output directory. */
+    private void removeEmptyParents(Path file) throws IOException {
+        for (Path dir = file.getParent(); dir != null && dir.startsWith(root) && !dir.equals(root);
+                dir = dir.getParent()) {
+            if (!Files.isDirectory(dir)) {
+                continue;
+            }
+            try (Stream<Path> entries = Files.list(dir)) {
+                if (entries.findAny().isPresent()) {
+                    return;
+                }
+            }
+            Files.delete(dir);
         }
     }
 
