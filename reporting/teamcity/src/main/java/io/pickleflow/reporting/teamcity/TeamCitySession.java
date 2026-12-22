@@ -9,12 +9,9 @@ import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Started;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.reporting.api.ReportSession;
-import io.pickleflow.reporting.api.ReportSessions;
 import org.jspecify.annotations.Nullable;
 
 import java.io.PrintStream;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,17 +20,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import static io.pickleflow.reporting.teamcity.ServiceMessages.locationHint;
+import static io.pickleflow.reporting.teamcity.ServiceMessages.messageOf;
+import static io.pickleflow.reporting.teamcity.ServiceMessages.stackTraceOf;
+
 /**
  * Emits hierarchical TeamCity service messages for a single PickleFlow run.
  *
  * <p>Features, Rules, Outlines, and Examples map to {@code testSuiteStarted}/{@code testSuiteFinished}, while
  * Scenarios (and broken Feature leaves) map to {@code testStarted}/{@code testFinished} so retries inside a scenario
- * report a single clean lifecycle.</p>
+ * report a single clean lifecycle. Steps and arounds are not reported: a scenario is one test, as TeamCity counts and
+ * tracks it; {@link TeamCityTreeSession} shows them, for IDEs.</p>
  */
 final class TeamCitySession implements ReportSession {
-
-    /** Protocol prefix for IntelliJ {@code SMTestLocator} navigation back to source feature files. */
-    static final String LOCATION_PROTOCOL = "pickleflow://";
 
     private static final String ROOT_NODE_ID = "0";
 
@@ -214,67 +213,6 @@ final class TeamCitySession implements ReportSession {
     }
 
     private void emit(String messageName, String... kvPairs) {
-        StringBuilder sb = new StringBuilder(128);
-        // Frame with leading and trailing newlines so interleaved stdout cannot corrupt parsing.
-        sb.append('\n').append("##teamcity[").append(messageName);
-        for (int i = 0; i < kvPairs.length; i += 2) {
-            String value = kvPairs[i + 1];
-            if (!value.isEmpty()) {
-                sb.append(' ').append(kvPairs[i]).append("='").append(escape(value)).append('\'');
-            }
-        }
-        sb.append(']').append('\n');
-        out.print(sb);
-        out.flush();
-    }
-
-    static String locationHint(Descriptor descriptor) {
-        String path = ReportSessions.resourcePath(descriptor);
-        if (path.isBlank()) {
-            return "";
-        }
-        int line = descriptor.location().line();
-        return line > 0 ? LOCATION_PROTOCOL + path + ":" + line : LOCATION_PROTOCOL + path;
-    }
-
-    static String escape(String value) {
-        StringBuilder sb = new StringBuilder(value.length() + 16);
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            switch (c) {
-                case '|' -> sb.append("||");
-                case '\'' -> sb.append("|'");
-                case '\n' -> sb.append("|n");
-                case '\r' -> sb.append("|r");
-                case '[' -> sb.append("|[");
-                case ']' -> sb.append("|]");
-                case '\u0085' -> sb.append("|x");
-                case '\u2028' -> sb.append("|l");
-                case '\u2029' -> sb.append("|p");
-                default -> sb.append(c);
-            }
-        }
-        return sb.toString();
-    }
-
-    private static String messageOf(@Nullable Throwable failure) {
-        return messageOf(failure, "Failed");
-    }
-
-    private static String messageOf(@Nullable Throwable failure, String fallback) {
-        if (failure == null) {
-            return fallback;
-        }
-        String message = failure.getMessage();
-        return (message == null || message.isBlank()) ? failure.getClass().getName() : message;
-    }
-
-    private static String stackTraceOf(@Nullable Throwable failure) {
-        if (failure == null) {
-            return "";
-        }
-        StringWriter buffer = new StringWriter();
-        failure.printStackTrace(new PrintWriter(buffer));
-        return buffer.toString();
+        ServiceMessages.emit(out, messageName, kvPairs);
     }
 }

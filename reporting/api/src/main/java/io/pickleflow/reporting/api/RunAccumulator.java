@@ -1,5 +1,7 @@
 package io.pickleflow.reporting.api;
 
+import io.pickleflow.platform.api.AroundFinished;
+import io.pickleflow.platform.api.AroundStarted;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
@@ -62,6 +64,12 @@ public final class RunAccumulator {
                 startedAt.updateAndGet(existing -> existing == null || started.timestamp().isBefore(existing)
                         ? started.timestamp()
                         : existing);
+            }
+            case AroundStarted ignored -> {
+                // arounds are not part of the snapshot: their node's attempts carry their outcome
+            }
+            case AroundFinished ignored -> {
+                // as above
             }
             case Finished finished -> finishedById
                     .computeIfAbsent(finished.node().descriptor().id(),

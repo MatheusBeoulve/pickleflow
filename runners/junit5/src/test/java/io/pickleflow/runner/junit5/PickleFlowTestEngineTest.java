@@ -10,6 +10,7 @@ import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
+import io.pickleflow.platform.api.Around;
 import io.pickleflow.platform.api.Action;
 import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.Container;
@@ -224,9 +225,9 @@ class PickleFlowTestEngineTest {
 
         PickleFlowTestEngine.DelegatingListener delegatingAround = new PickleFlowTestEngine.DelegatingListener();
         Launcher failingAroundLauncher = Launcher.builder(new DefaultEngine(), new TestContainer())
-                .around(execution -> {
+                .around(new Around("boom", execution -> {
                     throw new IllegalStateException("run-around-boom");
-                })
+                }))
                 .features(List.of(feature))
                 .listener(delegatingAround)
                 .build();

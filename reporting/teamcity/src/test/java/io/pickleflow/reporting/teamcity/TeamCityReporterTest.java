@@ -2,15 +2,22 @@ package io.pickleflow.reporting.teamcity;
 
 import io.pickleflow.config.api.Configuration;
 import io.pickleflow.gherkin.model.Location;
+import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.platform.api.Around;
+import io.pickleflow.platform.api.AroundFinished;
+import io.pickleflow.platform.api.AroundStarted;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
+import io.pickleflow.platform.api.Event;
+import io.pickleflow.platform.api.Execution;
 import io.pickleflow.platform.api.Leaf;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Started;
 import io.pickleflow.platform.api.Status;
+import io.pickleflow.reporting.api.ReportSession;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
@@ -19,6 +26,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,7 +50,7 @@ class TeamCityReporterTest {
         TeamCityReporter reporter = new TeamCityReporter();
         assertThat(reporter.id()).isEqualTo("teamcity");
         assertThat(reporter.enabled(empty)).isFalse();
-        assertThat(TeamCitySession.escape("a|b'c\nd\re[f]g")).isEqualTo("a||b|'c|nd|re|[f|]g");
+        assertThat(ServiceMessages.escape("a|b'c\nd\re[f]g")).isEqualTo("a||b|'c|nd|re|[f|]g");
     }
 
     @Test
@@ -142,14 +151,14 @@ class TeamCityReporterTest {
 
     @Test
     void handlesRetriesStepsBrokenFeaturesNullMessagesAndUnicodeEscaping() {
-        assertThat(TeamCitySession.escape("\u0085\u2028\u2029")).isEqualTo("|x|l|p");
+        assertThat(ServiceMessages.escape("\u0085\u2028\u2029")).isEqualTo("|x|l|p");
 
         Descriptor runDesc = new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null,
                 Location.UNKNOWN, List.of());
         Descriptor noLineDesc = new Descriptor("features/no-line.feature", Descriptor.Kind.FEATURE, "NoLine",
                 null, null, Location.UNKNOWN, List.of());
-        assertThat(TeamCitySession.locationHint(runDesc)).isEmpty();
-        assertThat(TeamCitySession.locationHint(noLineDesc)).isEqualTo("pickleflow://features/no-line.feature");
+        assertThat(ServiceMessages.locationHint(runDesc)).isEmpty();
+        assertThat(ServiceMessages.locationHint(noLineDesc)).isEqualTo("pickleflow://features/no-line.feature");
 
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         TeamCitySession session = new TeamCitySession(new PrintStream(buffer, true, StandardCharsets.UTF_8));
@@ -246,6 +255,105 @@ class TeamCityReporterTest {
                 new Result(Status.FAILED, new AssertionError("1 node failed", childBoom), Duration.ZERO), now));
         assertThat(withFailedTestBuffer.toString(StandardCharsets.UTF_8))
                 .doesNotContain("1 node failed");
+    }
+
+    @Test
+    void writesScenariosAsTestsUnlessTheStepsKeyAsksForTheTree() throws Exception {
+        Around hook = new Around("Hooks.open", Execution::proceed);
+        Leaf step = new Leaf(new Descriptor("tree.feature:4", Descriptor.Kind.STEP, "Given a cart", null, null,
+                new Location(4, 5), List.of()), List.of(), List.of(), List.of(), lifetime -> { });
+        Container scenario = new Container(new Descriptor("tree.feature:3", Descriptor.Kind.SCENARIO, "Cart",
+                "scenario", null, new Location(3, 3), List.of()), 1, OnChildFailure.STOP, List.of(), List.of(hook),
+                List.of(), List.of(step));
+        Container run = new Container(
+                new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null, Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(scenario));
+        Instant now = Instant.parse("2026-12-19T00:00:00Z");
+        Result passed = new Result(Status.PASSED, null, Duration.ofMillis(1));
+        List<Event> events = List.of(new Started(run, 1, now), new Started(scenario, 1, now),
+                new AroundStarted(scenario, 1, hook, now), new Started(step, 1, now),
+                new Completed(step, 1, passed, now), new AroundFinished(scenario, 1, hook, passed, now),
+                new Completed(scenario, 1, passed, now), new Completed(run, 1, passed, now));
+
+        for (Map<String, Object> settings : List.<Map<String, Object>>of(Map.of(),
+                Map.of(TeamCityReporter.STEPS_KEY, false))) {
+            String output = report(settings, events);
+            assertThat(output)
+                    .as("scenarios are TeamCity's tests, steps and arounds not reported, with %s", settings)
+                    .contains("##teamcity[testStarted nodeId='tree.feature:3' parentNodeId='0' name='Cart' "
+                            + "captureStandardOutput='false' locationHint='pickleflow://tree.feature:3']")
+                    .contains("##teamcity[testFinished nodeId='tree.feature:3' parentNodeId='0' name='Cart' "
+                            + "duration='1']")
+                    .doesNotContain("Given a cart")
+                    .doesNotContain("Hooks.open");
+        }
+
+        assertThat(report(Map.of(TeamCityReporter.STEPS_KEY, true), events))
+                .as("for an IDE's tree, the scenario is a suite, the around and the step its nodes")
+                .contains("##teamcity[testSuiteStarted nodeId='tree.feature:3' parentNodeId='0' name='Cart' "
+                        + "locationHint='pickleflow://tree.feature:3' metainfo='scenario']")
+                .contains("##teamcity[testSuiteStarted nodeId='tree.feature:3/Hooks.open' "
+                        + "parentNodeId='tree.feature:3' name='Hooks.open' metainfo='around']")
+                .contains("##teamcity[testStarted nodeId='tree.feature:4' parentNodeId='tree.feature:3/Hooks.open' "
+                        + "name='Given a cart' captureStandardOutput='false' "
+                        + "locationHint='pickleflow://tree.feature:4' metainfo='step']");
+    }
+
+    /** What the reporter writes of {@code events} in a run configured with {@code settings}. */
+    private static String report(Map<String, Object> settings, List<Event> events) throws Exception {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        TeamCityReporter reporter = new TeamCityReporter(new PrintStream(buffer, true, StandardCharsets.UTF_8));
+        Configuration configuration = new Configuration() {
+            @Override
+            public <T> Optional<T> get(String key, Class<T> clazz) {
+                return Optional.ofNullable(settings.get(key)).map(clazz::cast);
+            }
+
+            @Override
+            public <T> List<T> getList(String key, Class<T> elementType) {
+                return List.of();
+            }
+        };
+        try (ReportSession session = reporter.open(new ConfiguredLifetime(configuration))) {
+            events.forEach(session::on);
+        }
+        return buffer.toString(StandardCharsets.UTF_8);
+    }
+
+    /** A run lifetime holding only its configuration. */
+    private record ConfiguredLifetime(Configuration configuration) implements Lifetime {
+
+        @Override
+        public <T> T getInstance(Class<T> type) {
+            if (type == Configuration.class) {
+                return type.cast(configuration);
+            }
+            throw new NoSuchElementException(type.getName());
+        }
+
+        @Override
+        public <T> Optional<T> findInstance(Class<T> type) {
+            return type == Configuration.class ? Optional.of(type.cast(configuration)) : Optional.empty();
+        }
+
+        @Override
+        public <T> void addInstance(Class<T> type, T instance) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void onClose(AutoCloseable resource) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Lifetime open(String scope) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void close() {
+        }
     }
 
     private static Leaf scenario(String id, String name, int line) {

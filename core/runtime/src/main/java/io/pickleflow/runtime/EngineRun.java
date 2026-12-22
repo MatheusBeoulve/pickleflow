@@ -1,6 +1,9 @@
 package io.pickleflow.runtime;
 
 import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.platform.api.Around;
+import io.pickleflow.platform.api.AroundFinished;
+import io.pickleflow.platform.api.AroundStarted;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Constraint;
 import io.pickleflow.platform.api.Container;
@@ -262,10 +265,24 @@ final class EngineRun {
 
     private void runAround(Node node, Lifetime lifetime, Hold childrenHold, int attempt, int index,
                            AtomicBoolean bodyRan) throws Throwable {
-        List<Middleware> arounds = node.arounds();
+        List<Around> arounds = node.arounds();
         if (index < arounds.size()) {
-            arounds.get(index).execute(
-                    new AroundExecution(node, lifetime, childrenHold, attempt, index, bodyRan));
+            Around around = arounds.get(index);
+            publish(new AroundStarted(node, attempt, around, clock.instant()));
+            long start = System.nanoTime();
+            Throwable failure = null;
+            try {
+                around.middleware().execute(
+                        new AroundExecution(node, lifetime, childrenHold, attempt, index, bodyRan));
+            } catch (Throwable e) {
+                failure = e;
+                throw e;
+            } finally {
+                Status status = failure == null ? Status.PASSED
+                        : failure instanceof PendingException ? Status.PENDING : Status.FAILED;
+                publish(new AroundFinished(node, attempt, around, new Result(status, failure, since(start)),
+                        clock.instant()));
+            }
             return;
         }
         bodyRan.set(true);

@@ -399,7 +399,8 @@ public final class PickleFlowProcessor extends AbstractProcessor {
 
     private static List<AroundDefinition> validationArounds(GlueReader.Glue glue) {
         return glue.arounds().stream()
-                .map(around -> new AroundDefinition(around.scope(), around.order(), around.filter(),
+                .map(around -> new AroundDefinition(around.displayName(), around.scope(), around.order(),
+                        around.filter(),
                         SpecificationWriter.featurePackage(around.reach()), NO_MIDDLEWARE, List.of()))
                 .toList();
     }

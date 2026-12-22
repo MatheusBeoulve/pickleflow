@@ -3,6 +3,7 @@ package io.pickleflow.runtime;
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
+import io.pickleflow.platform.api.Around;
 import io.pickleflow.platform.api.Action;
 import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.Completed;
@@ -78,7 +79,7 @@ class LauncherTest {
 
     @Test
     void thePlanPutsTheFeaturesUnderTheRunNode() {
-        Middleware around = execution -> execution.proceed();
+        Around around = new Around("around", execution -> execution.proceed());
 
         Launcher launcher = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay"), feature("refunds", "refund")))
@@ -162,7 +163,7 @@ class LauncherTest {
         Launcher launcher = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
                 .glue(CheckoutSteps.class)
-                .around(outer)
+                .around(new Around("outer", outer))
                 .specifications(List.of(hooks, hooks(List.of(runAround(hookAround, 0, Report.class)),
                         List.of(new ObserverDefinition(0, null, hookObserver, List.of(Report.class))))))
                 .build();
@@ -170,10 +171,10 @@ class LauncherTest {
 
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(launcher.plan().arounds()).as("the same hook, listed twice, wraps once")
-                .containsExactly(outer, hookAround);
+                .extracting(Around::middleware).containsExactly(outer, hookAround);
         assertThat(launcher.glue()).containsExactly(CheckoutSteps.class, Report.class);
         assertThat(calls).containsExactly("builder around", "hook around RUN",
-                "observed [Started, Finished, Completed]");
+                "observed [Started, AroundStarted, AroundStarted, AroundFinished, AroundFinished, Finished, Completed]");
     }
 
     @Test
@@ -236,7 +237,7 @@ class LauncherTest {
 
         Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
-                .around(failing)
+                .around(new Around("failing", failing))
                 .build()
                 .run();
 
@@ -418,7 +419,7 @@ class LauncherTest {
                 .select(node -> node.descriptor().id().equals("refund"))
                 .build();
 
-        assertThat(launcher.plan().arounds()).containsExactly(hook);
+        assertThat(launcher.plan().arounds()).extracting(Around::middleware).containsExactly(hook);
         assertThat(ids(launcher.plan())).containsExactly("run", "checkout", "refund", "refund-step");
     }
 
@@ -477,9 +478,9 @@ class LauncherTest {
 
         Result result = Launcher.builder(engine, failingObjects)
                 .features(List.of(feature("checkout", "pay")))
-                .around(execution -> {
+                .around(new Around("run hook", execution -> {
                     throw new IllegalStateException("run hook");
-                })
+                }))
                 .build()
                 .run();
 
@@ -652,7 +653,7 @@ class LauncherTest {
     }
 
     private static AroundDefinition runAround(Middleware middleware, int order, Class<?>... glue) {
-        return new AroundDefinition("run", order, GlueFilter.NONE, null, middleware, List.of(glue));
+        return new AroundDefinition("Report.around", "run", order, GlueFilter.NONE, null, middleware, List.of(glue));
     }
 
     /** A specification, as the processor generates one. */

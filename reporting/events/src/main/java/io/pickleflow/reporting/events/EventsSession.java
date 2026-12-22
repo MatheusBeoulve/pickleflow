@@ -2,6 +2,8 @@ package io.pickleflow.reporting.events;
 
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.interchange.results.JsonLine;
+import io.pickleflow.platform.api.AroundFinished;
+import io.pickleflow.platform.api.AroundStarted;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
@@ -30,8 +32,9 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Streams one compact JSON object per PickleFlow lifecycle event ({@code started}, {@code finished},
- * {@code completed}), flushed immediately so IDE controllers and external tools can update live.
+ * Streams one compact JSON object per PickleFlow lifecycle event ({@code started}, {@code aroundStarted},
+ * {@code aroundFinished}, {@code finished}, {@code completed}), flushed immediately so IDE controllers and external
+ * tools can update live.
  */
 final class EventsSession implements ReportSession {
 
@@ -68,6 +71,16 @@ final class EventsSession implements ReportSession {
                 line.put("type", "started");
                 line.put("attempt", started.attempt());
             }
+            case AroundStarted started -> {
+                line.put("type", "aroundStarted");
+                line.put("attempt", started.attempt());
+                line.put("around", started.around().name());
+            }
+            case AroundFinished finished -> {
+                line.put("type", "aroundFinished");
+                line.put("attempt", finished.attempt());
+                line.put("around", finished.around().name());
+            }
             case Finished finished -> {
                 line.put("type", "finished");
                 line.put("attempt", finished.attempt());
@@ -90,6 +103,8 @@ final class EventsSession implements ReportSession {
         line.put("tags", descriptor.tags().stream().map(Tag::name).toList());
 
         if (event instanceof Finished finished) {
+            appendResult(line, finished.result());
+        } else if (event instanceof AroundFinished finished) {
             appendResult(line, finished.result());
         } else if (event instanceof Completed completed) {
             appendResult(line, completed.result());

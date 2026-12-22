@@ -366,7 +366,7 @@ class NodeTargetSelectorTest {
 
         @Override
         public List<AroundDefinition> arounds() {
-            return List.of(new AroundDefinition("run", 0, GlueFilter.NONE, null, execution -> {
+            return List.of(new AroundDefinition("Hooks.boom", "run", 0, GlueFilter.NONE, null, execution -> {
                 throw new AssertionError("run hook boom");
             }, List.of()));
         }

@@ -2,6 +2,7 @@ package io.pickleflow.runtime.binding;
 
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.platform.api.Around;
 import io.pickleflow.platform.api.ConfigurationScope;
 import io.pickleflow.platform.api.Configurer;
 import io.pickleflow.platform.api.Container;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -168,7 +170,7 @@ class LifetimeReplacementTest {
                 lifetime -> observed.add("step:" + lifetime.getInstance(String.class) + ":" + ACTIVE_ID.get()));
         Container feature = new Container(
                 new Descriptor("s:1", Descriptor.Kind.FEATURE, "f", "feature", null, new Location(1, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(), List.of(first, second, around), List.of(), List.of(step));
+                1, OnChildFailure.STOP, List.of(), arounds(first, second, around), List.of(), List.of(step));
 
         Result result = new DefaultEngine(2, Clock.systemUTC()).run(feature, root, event -> {});
         assertThat(result.status()).isEqualTo(Status.PASSED);
@@ -199,7 +201,7 @@ class LifetimeReplacementTest {
                 });
         Container scenario = new Container(
                 new Descriptor("s:1", Descriptor.Kind.SCENARIO, "s", "scenario", null, new Location(1, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(), List.of(cfg), List.of(), List.of(failingStep));
+                1, OnChildFailure.STOP, List.of(), arounds(cfg), List.of(), List.of(failingStep));
 
         Result result = new DefaultEngine(2, Clock.systemUTC()).run(scenario, root, event -> {});
         assertThat(result.status()).isEqualTo(Status.FAILED);
@@ -231,7 +233,7 @@ class LifetimeReplacementTest {
         Container feature = new Container(
                 new Descriptor("f:1", Descriptor.Kind.FEATURE, "parallel", "feature", null,
                         new Location(1, 1), List.of()),
-                4, OnChildFailure.CONTINUE, List.of(), List.of(cfg), List.of(), children);
+                4, OnChildFailure.CONTINUE, List.of(), arounds(cfg), List.of(), children);
 
         Result result = new DefaultEngine(4, Clock.systemUTC()).run(feature, root, event -> {});
         assertThat(result.status()).isEqualTo(Status.PASSED);
@@ -253,7 +255,7 @@ class LifetimeReplacementTest {
                 List.of(), List.of(), List.of(), lifetime -> {});
         Container c1 = new Container(
                 new Descriptor("s:1", Descriptor.Kind.SCENARIO, "s", "scenario", null, new Location(1, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(), List.of(leak), List.of(), List.of(ok));
+                1, OnChildFailure.STOP, List.of(), arounds(leak), List.of(), List.of(ok));
         assertThat(new DefaultEngine(1, Clock.systemUTC()).run(c1, root, e -> {}).status()).isEqualTo(Status.PASSED);
         assertThatThrownBy(() -> leakedScope.get().replaceLifetime(root))
                 .isInstanceOf(IllegalStateException.class);
@@ -263,7 +265,7 @@ class LifetimeReplacementTest {
         Middleware useClosed = configuring(scope -> scope.replaceLifetime(closed));
         Container c2 = new Container(
                 new Descriptor("s:3", Descriptor.Kind.SCENARIO, "s2", "scenario", null, new Location(3, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(), List.of(useClosed), List.of(), List.of(ok));
+                1, OnChildFailure.STOP, List.of(), arounds(useClosed), List.of(), List.of(ok));
         Result failed = new DefaultEngine(1, Clock.systemUTC()).run(c2, root, e -> {});
         assertThat(failed.status()).isEqualTo(Status.FAILED);
         assertThat(failed.failure()).isInstanceOf(IllegalStateException.class);
@@ -303,7 +305,7 @@ class LifetimeReplacementTest {
         Container scenario = new Container(
                 new Descriptor("s:1", Descriptor.Kind.SCENARIO, "flaky", "scenario", null,
                         new Location(1, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(retryOnce), List.of(cfg), List.of(), List.of(flaky));
+                1, OnChildFailure.STOP, List.of(retryOnce), arounds(cfg), List.of(), List.of(flaky));
 
         Result result = new DefaultEngine(1, Clock.systemUTC()).run(scenario, root, e -> {});
         assertThat(result.status()).isEqualTo(Status.PASSED);
@@ -364,5 +366,9 @@ class LifetimeReplacementTest {
                 .isInstanceOf(UnsupportedOperationException.class);
         assertThatThrownBy(() -> minimalExec.proceed(null))
                 .isInstanceOf(NullPointerException.class);
+    }
+
+    private static List<Around> arounds(Middleware... middleware) {
+        return Arrays.stream(middleware).map(m -> new Around("around", m)).toList();
     }
 }

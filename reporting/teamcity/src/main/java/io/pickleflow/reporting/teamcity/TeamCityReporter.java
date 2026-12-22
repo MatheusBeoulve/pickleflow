@@ -15,13 +15,20 @@ import java.util.Objects;
  * TeamCity CI.
  *
  * <p>Disabled by default; enable with {@code pickleflow.reporting.teamcity.enabled=true} (or include {@code teamcity}
- * in {@code pickleflow.reporting.enabled}).</p>
+ * in {@code pickleflow.reporting.enabled}). Scenarios are its tests; {@value #STEPS_KEY} adds their steps and the
+ * arounds as nodes, for an IDE.</p>
  */
 @ServiceProvider(Reporter.class)
 public final class TeamCityReporter implements Reporter {
 
     /** Configuration key controlling whether TeamCity service messages are emitted. */
     public static final String ENABLED_KEY = "pickleflow.reporting.teamcity.enabled";
+
+    /**
+     * Configuration key making steps and arounds nodes of the test tree, scenarios their suites, for an IDE's test
+     * tree; off by default, so that TeamCity counts, tracks and mutes scenarios as tests.
+     */
+    public static final String STEPS_KEY = "pickleflow.reporting.teamcity.steps";
 
     private final PrintStream out;
 
@@ -53,6 +60,9 @@ public final class TeamCityReporter implements Reporter {
     @Override
     public ReportSession open(Lifetime lifetime) {
         Objects.requireNonNull(lifetime, "lifetime");
-        return ReportSessions.sequential(new TeamCitySession(out));
+        boolean steps = ReportSessions.configurationOf(lifetime)
+                .flatMap(configuration -> configuration.get(STEPS_KEY, Boolean.class))
+                .orElse(false);
+        return ReportSessions.sequential(steps ? new TeamCityTreeSession(out) : new TeamCitySession(out));
     }
 }

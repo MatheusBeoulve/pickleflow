@@ -7,6 +7,7 @@ import io.pickleflow.config.api.Configuration;
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.micronaut.ScenarioScoped;
+import io.pickleflow.platform.api.Around;
 import io.pickleflow.platform.api.Action;
 import io.pickleflow.platform.api.ConfigurationScope;
 import io.pickleflow.platform.api.Configurer;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -261,7 +263,7 @@ class MicronautContextConfigurerTest {
         return new Container(
                 new Descriptor(id + ":1", Descriptor.Kind.SCENARIO, id, "scenario", null,
                         new Location(1, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(), List.of(configuring(configurer)), List.of(), List.of(step));
+                1, OnChildFailure.STOP, List.of(), arounds(configuring(configurer)), List.of(), List.of(step));
     }
 
     @Test
@@ -349,7 +351,7 @@ class MicronautContextConfigurerTest {
         Container nestedParent = new Container(
                 new Descriptor("nested-parent", Descriptor.Kind.FEATURE, "parent", "feature", null,
                         new Location(1, 1), List.of()),
-                2, OnChildFailure.STOP, List.of(), List.of(configuring(shared)), List.of(),
+                2, OnChildFailure.STOP, List.of(), arounds(configuring(shared)), List.of(),
                 List.of(
                         new Leaf(new Descriptor("p-step", Descriptor.Kind.STEP, "p", null, null,
                                 new Location(2, 1), List.of()),
@@ -495,7 +497,7 @@ class MicronautContextConfigurerTest {
         Container parentAlpha = new Container(
                 new Descriptor("parent-alpha", Descriptor.Kind.FEATURE, "parent-alpha", "feature", null,
                         new Location(1, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(), List.of(configuring(alpha)), List.of(),
+                1, OnChildFailure.STOP, List.of(), arounds(configuring(alpha)), List.of(),
                 List.of(
                         new Leaf(new Descriptor("a1", Descriptor.Kind.STEP, "a1", null, null,
                                 new Location(2, 1), List.of()),
@@ -525,5 +527,9 @@ class MicronautContextConfigurerTest {
         assertThat(activeAlpha.get().isRunning()).isFalse();
         // Calling build() again on the same builder produces a valid reusable configurer
         assertThat(alphaBuilder.build()).isNotNull();
+    }
+
+    private static List<Around> arounds(Middleware... middleware) {
+        return Arrays.stream(middleware).map(m -> new Around("around", m)).toList();
     }
 }

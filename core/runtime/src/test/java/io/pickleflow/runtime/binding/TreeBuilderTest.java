@@ -71,14 +71,14 @@ class TreeBuilderTest {
                 false, List.of(new TagAttribute("level", AttributeType.of(AttributeType.Kind.INT),
                         1, List.of("rank"))));
         GlueFilter.TagCondition tierFilter = new GlueFilter.TagCondition(tierTag, Map.of("level", 2));
-        AroundDefinition ruleAround = new AroundDefinition("rule", 1,
+        AroundDefinition ruleAround = new AroundDefinition("DummyGlue.ruleAround", "rule", 1,
                 new GlueFilter(List.of("@Level(rank = 2)"), List.of(tierFilter)),
                 "shop", execution -> {
                     trace.add("around-before");
                     execution.proceed();
                     trace.add("around-after");
                 }, List.of(DummyGlue.class));
-        AroundDefinition runAround = new AroundDefinition("run", 0, GlueFilter.NONE, null,
+        AroundDefinition runAround = new AroundDefinition("DummyGlue.runAround", "run", 0, GlueFilter.NONE, null,
                 Execution::proceed, List.of());
 
         List<Feature> parsed = PARSER.read("""
@@ -261,7 +261,7 @@ class TreeBuilderTest {
         assertThat(trace).as("made while building, before anything runs").containsExactly("made:prod");
 
         Container scenarioNode = (Container) built.features().get(0).children().get(0);
-        Middleware configurer = scenarioNode.arounds().get(0);
+        Middleware configurer = scenarioNode.arounds().get(0).middleware();
         TestLifetime lifetime = TestLifetime.root();
         configurer.execute(new TestExecution(scenarioNode, lifetime));
         configurer.execute(new TestExecution(scenarioNode, lifetime));
@@ -296,7 +296,7 @@ class TreeBuilderTest {
         assertThat(trace).as("made while building, before anything runs").containsExactly("made");
 
         Container scenarioNode = (Container) built.features().get(0).children().get(0);
-        Middleware configurer = scenarioNode.arounds().get(0);
+        Middleware configurer = scenarioNode.arounds().get(0).middleware();
         TestLifetime lifetime = TestLifetime.root();
         configurer.execute(new TestExecution(scenarioNode, lifetime));
         configurer.execute(new TestExecution(scenarioNode, lifetime));

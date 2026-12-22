@@ -18,7 +18,7 @@ import java.util.Objects;
  * @since 0.1.0
  */
 public record Container(Descriptor descriptor, int parallelism, OnChildFailure onChildFailure,
-                        List<Middleware> policies, List<Middleware> arounds, List<Constraint> constraints,
+                        List<Middleware> policies, List<Around> arounds, List<Constraint> constraints,
                         List<Node> children) implements Node {
 
     /**

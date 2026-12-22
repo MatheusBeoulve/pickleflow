@@ -26,6 +26,7 @@ import io.pickleflow.gherkin.syntax.Problem;
 import io.pickleflow.gherkin.syntax.StepProblems;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.Action;
+import io.pickleflow.platform.api.Around;
 import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.ConfigurerDefinition;
 import io.pickleflow.platform.api.Configurer;
@@ -362,8 +363,8 @@ public final class TreeBuilder {
             Middleware fails = execution -> {
                 throw new AssertionError(message);
             };
-            return new Container(built.descriptor(), 1, OnChildFailure.STOP, List.of(), List.of(fails), List.of(),
-                    List.of());
+            return new Container(built.descriptor(), 1, OnChildFailure.STOP, List.of(),
+                    List.of(new Around("build problems", fails)), List.of(), List.of());
         }
 
         /** The tag problems reported on the lines of {@code scenario}: its keyword, its tags and its Examples'. */
@@ -402,11 +403,11 @@ public final class TreeBuilder {
             Container built = container(Descriptor.Kind.SCENARIO, scenario.name(), "scenario", scenario.line(),
                     scenario.column(), tags, scenario.origin() != null ? List.of() : scenario.tags(), target,
                     List.of(), policies(tags, scenario, target), OnChildFailure.STOP, children);
-            List<Middleware> scenarioConfigurers = scenarioConfigurers(scenario.tags(), target, scenario.line());
+            List<Around> scenarioConfigurers = scenarioConfigurers(scenario.tags(), target, scenario.line());
             if (scenarioConfigurers.isEmpty()) {
                 return built;
             }
-            List<Middleware> arounds = new ArrayList<>(scenarioConfigurers);
+            List<Around> arounds = new ArrayList<>(scenarioConfigurers);
             arounds.addAll(built.arounds());
             return new Container(built.descriptor(), built.parallelism(), built.onChildFailure(), built.policies(),
                     arounds, built.constraints(), built.children());
@@ -551,7 +552,7 @@ public final class TreeBuilder {
                                     OnChildFailure onChildFailure,
                                     List<Node> children) {
             List<Constraint> constraints = constraints(ownTags, line);
-            List<Middleware> wrapping = new ArrayList<>();
+            List<Around> wrapping = new ArrayList<>();
             if (target != null && !configurerTags.isEmpty()) {
                 wrapping.addAll(configurers(configurerTags, target, line));
             }
@@ -566,7 +567,7 @@ public final class TreeBuilder {
                 matching.sort(Comparator.comparingInt(AroundDefinition::order));
                 for (AroundDefinition around : matching) {
                     glue.addAll(around.glue());
-                    wrapping.add(around.middleware());
+                    wrapping.add(new Around(around.name(), around.middleware()));
                 }
             }
             return new Container(descriptor(uniqueId(path + ":" + line), kind, name, scope, line, column, tags), 1,
@@ -574,7 +575,7 @@ public final class TreeBuilder {
         }
 
         /** The configurers of {@code tags} whose filter matches {@code target}, ordered outermost first. */
-        private List<Middleware> configurers(List<Tag> tags, QueryTarget target, int line) {
+        private List<Around> configurers(List<Tag> tags, QueryTarget target, int line) {
             return ordered(tagConfigurers(tags, target, line));
         }
 
@@ -583,8 +584,8 @@ public final class TreeBuilder {
          * one is made now too, as a tag's is: one serves every attempt of the scenario, and one that cannot be made is
          * an error of the build.
          */
-        private List<Middleware> scenarioConfigurers(List<Tag> tags, QueryTarget target, int line) {
-            List<OrderedMiddleware> found = tagConfigurers(tags, target, line);
+        private List<Around> scenarioConfigurers(List<Tag> tags, QueryTarget target, int line) {
+            List<OrderedAround> found = tagConfigurers(tags, target, line);
             for (ConfigurerDefinition definition : configurers) {
                 if (!bindings.matches(definition.filter(), target)) {
                     continue;
@@ -597,7 +598,8 @@ public final class TreeBuilder {
                             String.valueOf(e.getMessage())));
                     continue;
                 }
-                found.add(new OrderedMiddleware(definition.order(), configuring(() -> configurer)));
+                found.add(new OrderedAround(definition.order(),
+                        new Around(configurerName(configurer), configuring(() -> configurer))));
             }
             return ordered(found);
         }
@@ -607,8 +609,8 @@ public final class TreeBuilder {
          * values are as written, so one configurer serves every attempt of its scope. One that cannot be made is
          * an error of the build, as a policy's is.
          */
-        private List<OrderedMiddleware> tagConfigurers(List<Tag> tags, QueryTarget target, int line) {
-            List<OrderedMiddleware> found = new ArrayList<>();
+        private List<OrderedAround> tagConfigurers(List<Tag> tags, QueryTarget target, int line) {
+            List<OrderedAround> found = new ArrayList<>();
             for (Tag tag : tags) {
                 TagDefinition definition = definition(tag);
                 if (definition == null) {
@@ -627,10 +629,17 @@ public final class TreeBuilder {
                                 tag.line() > 0 ? tag.line() : line, String.valueOf(e.getMessage())));
                         continue;
                     }
-                    found.add(new OrderedMiddleware(binding.order(), configuring(() -> configurer)));
+                    found.add(new OrderedAround(binding.order(),
+                            new Around("@" + definition.type().name(), configuring(() -> configurer))));
                 }
             }
             return found;
+        }
+
+        /** What reports call a query-selected configurer: its class, by its full name when it has no simple one. */
+        private static String configurerName(Configurer configurer) {
+            String simple = configurer.getClass().getSimpleName();
+            return simple.isBlank() ? configurer.getClass().getName() : simple;
         }
 
         /** A configurer's middleware: it configures the scope, then lets the scope run. */
@@ -651,13 +660,13 @@ public final class TreeBuilder {
             };
         }
 
-        private static List<Middleware> ordered(List<OrderedMiddleware> found) {
-            found.sort(Comparator.comparingInt(OrderedMiddleware::order));
-            return found.stream().map(OrderedMiddleware::middleware).toList();
+        private static List<Around> ordered(List<OrderedAround> found) {
+            found.sort(Comparator.comparingInt(OrderedAround::order));
+            return found.stream().map(OrderedAround::around).toList();
         }
 
-        /** A middleware with the order it runs in among its kind, lower outermost. */
-        private record OrderedMiddleware(int order, Middleware middleware) {}
+        /** An around with the order it runs in among its kind, lower outermost. */
+        private record OrderedAround(int order, Around around) {}
 
         /** Adds the leaves of {@code stepNodes}, run in {@code scenario}, their keywords continuing as Gherkin says. */
         private void steps(List<StepNode> stepNodes, Scenario scenario, QueryTarget target, List<Tag> tags,

@@ -12,6 +12,7 @@ import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
 import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
+import io.pickleflow.platform.api.Around;
 import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Container;
@@ -21,7 +22,6 @@ import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.EventListener;
 import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.platform.api.Leaf;
-import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.ObserverDefinition;
 import io.pickleflow.platform.api.OnChildFailure;
@@ -96,7 +96,7 @@ public final class Launcher {
         this.scope = builder.scope;
         Set<Class<?>> glue = new LinkedHashSet<>(builder.glue);
         // a run hook reaching several compilations is the same instance in each: it runs once
-        Map<Middleware, Integer> runArounds = new LinkedHashMap<>();
+        Map<Around, Integer> runArounds = new LinkedHashMap<>();
         Map<Function<Lifetime, EventListener>, Integer> runObservers = new LinkedHashMap<>();
         List<Node> features = new ArrayList<>();
         for (Node feature : builder.features) {
@@ -116,7 +116,8 @@ public final class Launcher {
             glue.addAll(assembled.glue());
             for (AroundDefinition around : specification.arounds()) {
                 if (around.scope().equals(RUN_ID) && reachesAny(around.featurePackage(), assembled.packages())
-                        && runArounds.putIfAbsent(around.middleware(), around.order()) == null) {
+                        && runArounds.putIfAbsent(new Around(around.name(), around.middleware()), around.order())
+                        == null) {
                     glue.addAll(around.glue());
                 }
             }
@@ -127,7 +128,7 @@ public final class Launcher {
                 }
             }
         }
-        List<Middleware> arounds = new ArrayList<>(builder.arounds);
+        List<Around> arounds = new ArrayList<>(builder.arounds);
         runArounds.entrySet().stream()
                 .sorted(Comparator.comparingInt(Map.Entry::getValue))
                 .map(Map.Entry::getKey)
@@ -495,7 +496,7 @@ public final class Launcher {
         private final List<Node> features = new ArrayList<>();
         private @Nullable ClassLoader loader;
         private final List<Class<?>> glue = new ArrayList<>();
-        private final List<Middleware> arounds = new ArrayList<>();
+        private final List<Around> arounds = new ArrayList<>();
         private final List<EventListener> listeners = new ArrayList<>();
         private final List<Function<Lifetime, ? extends @Nullable EventListener>> observers = new ArrayList<>();
         private Predicate<Node> selection = node -> true;
@@ -575,7 +576,7 @@ public final class Launcher {
          *               before (so inside them), and outside the specifications' run arounds
          * @return this builder
          */
-        public Builder around(Middleware around) {
+        public Builder around(Around around) {
             this.arounds.add(Objects.requireNonNull(around, "around"));
             return this;
         }

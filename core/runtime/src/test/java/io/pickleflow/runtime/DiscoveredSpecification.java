@@ -42,7 +42,7 @@ public final class DiscoveredSpecification implements ExecutableSpecification {
 
     @Override
     public List<AroundDefinition> arounds() {
-        return List.of(new AroundDefinition("run", 0, GlueFilter.NONE, null, execution -> {
+        return List.of(new AroundDefinition("DiscoveredSpecification.around", "run", 0, GlueFilter.NONE, null, execution -> {
             execution.proceed();
             System.setProperty(PROPERTY, System.getProperty(PROPERTY) + ", around "
                     + execution.node().descriptor().kind());

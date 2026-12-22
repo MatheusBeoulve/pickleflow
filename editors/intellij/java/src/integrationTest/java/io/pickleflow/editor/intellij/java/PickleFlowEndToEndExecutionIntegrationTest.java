@@ -39,6 +39,7 @@ import io.pickleflow.editor.intellij.java.execution.PickleFlowRunConfigurationPr
 import io.pickleflow.editor.intellij.java.execution.PickleFlowRunLineMarkerContributor;
 import io.pickleflow.editor.intellij.java.execution.PickleFlowRunProfileState;
 import io.pickleflow.editor.intellij.java.execution.PickleFlowRunSupport;
+import io.pickleflow.editor.intellij.java.execution.RerunTargets;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.jps.model.java.JavaResourceRootType;
 import org.jetbrains.jps.model.java.JavaSourceRootType;
@@ -81,6 +82,9 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
 
               @SkipMe
               Scenario: Skipped before start
+                Given a cart with 1 item
+
+              Scenario: Hook breaks after
                 Given a cart with 1 item
 
               Rule: Quantities
@@ -149,6 +153,24 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
                 @Given("a cart that is pending")
                 public void cartPending() {
                     throw new PendingException("work in progress");
+                }
+            }
+            """;
+
+    private static final String HOOKS_SOURCE = """
+            package sample;
+
+            import io.pickleflow.glue.annotation.api.Around;
+            import io.pickleflow.platform.api.Execution;
+
+            public class CartHooks {
+
+                @Around(scope = "scenario")
+                public void openCart(Execution scenario) throws Throwable {
+                    scenario.proceed();
+                    if (scenario.node().descriptor().name().equals("Hook breaks after")) {
+                        throw new IllegalStateException("hook broke after");
+                    }
                 }
             }
             """;
@@ -241,6 +263,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
         myFixture.addFileToProject("test-java/sample/SkipMe.java", SKIP_ME_SOURCE);
         myFixture.addFileToProject("test-java/sample/SkipPolicy.java", SKIP_POLICY_SOURCE);
         myFixture.addFileToProject("test-java/sample/CartSteps.java", GLUE_SOURCE);
+        myFixture.addFileToProject("test-java/sample/CartHooks.java", HOOKS_SOURCE);
         PsiFile feature = myFixture.addFileToProject("test-resources/features/sample.feature", FEATURE_SOURCE);
 
         PsiElement featureKeyword = feature.findElementAt(feature.getText().indexOf("Feature:"));
@@ -273,20 +296,53 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
             assertNotNull("Expected passing scenario.\n" + diagnostics, passed);
             assertTrue("Expected passing scenario to be passed.\n" + diagnostics, passed.isPassed());
             assertEquals("pickleflow://features/sample.feature:4", passed.getLocationUrl());
+            assertEquals("scenario", passed.getMetainfo());
+            SMTestProxy passedHook = child(passed, "CartHooks.openCart", diagnostics);
+            assertTrue("Expected the around to be a suite.\n" + diagnostics, passedHook.isSuite());
+            SMTestProxy passedStep = child(passedHook, "Given a cart with 1 item", diagnostics);
+            assertTrue("Expected the step to pass.\n" + diagnostics, passedStep.isPassed());
+            assertEquals("pickleflow://features/sample.feature:5", passedStep.getLocationUrl());
+            assertEquals("step", passedStep.getMetainfo());
 
             SMTestProxy failed = findByName(featureSuite, "Fails assertion");
             assertNotNull("Expected failing scenario.\n" + diagnostics, failed);
             assertTrue("Expected failing scenario to be defect.\n" + diagnostics, failed.isDefect());
-            assertEquals("intentional boom", failed.getErrorMessage());
+            SMTestProxy failedStep = child(child(failed, "CartHooks.openCart", diagnostics),
+                    "Given a cart that fails", diagnostics);
+            assertTrue("Expected the failing step to be defect.\n" + diagnostics, failedStep.isDefect());
+            assertEquals("intentional boom", failedStep.getErrorMessage());
+            assertEquals("pickleflow://features/sample.feature:8", failedStep.getLocationUrl());
 
             SMTestProxy pending = findByName(featureSuite, "Marked pending");
             assertNotNull("Expected pending scenario.\n" + diagnostics, pending);
             assertTrue("Expected pending scenario to be ignored.\n" + diagnostics, pending.isIgnored());
+            SMTestProxy pendingStep = child(child(pending, "CartHooks.openCart", diagnostics),
+                    "Given a cart that is pending", diagnostics);
+            assertTrue("Expected the pending step to be ignored.\n" + diagnostics, pendingStep.isIgnored());
 
             SMTestProxy skipped = findByName(featureSuite, "Skipped before start");
             assertNotNull("Expected skipped scenario to be visible in test tree.\n" + diagnostics, skipped);
             assertTrue("Expected skipped scenario to be ignored.\n" + diagnostics, skipped.isIgnored());
             assertEquals("pickleflow://features/sample.feature:14", skipped.getLocationUrl());
+            SMTestProxy skippedStep = child(skipped, "Given a cart with 1 item", diagnostics);
+            assertTrue("Expected the step of a scenario skipped before it started directly under it, its around "
+                    + "never having run, and ignored.\n" + diagnostics, skippedStep.isIgnored());
+
+            SMTestProxy hookBroke = findByName(featureSuite, "Hook breaks after");
+            assertNotNull("Expected scenario whose around fails.\n" + diagnostics, hookBroke);
+            assertTrue("Expected the scenario to be defect.\n" + diagnostics, hookBroke.isDefect());
+            SMTestProxy brokenHook = child(hookBroke, "CartHooks.openCart", diagnostics);
+            assertTrue("Expected the around to carry its own failure.\n" + diagnostics, brokenHook.isDefect());
+            assertEquals("hook broke after", brokenHook.getErrorMessage());
+            assertTrue("Expected the step inside the failing around to pass.\n" + diagnostics,
+                    child(brokenHook, "Given a cart with 1 item", diagnostics).isPassed());
+
+            List<SMTestProxy> failedNodes = root.getAllTests().stream()
+                    .filter(node -> node.isDefect() && !node.isIgnored())
+                    .toList();
+            assertEquals("Expected rerunning failures to select their scenarios, an around's failure included.\n"
+                    + diagnostics, List.of("features/sample.feature:7", "features/sample.feature:17"),
+                    RerunTargets.of(failedNodes));
 
             SMTestProxy ruleSuite = findByName(featureSuite, "Quantities");
             assertNotNull("Expected 'Quantities' rule suite node.\n" + diagnostics, ruleSuite);
@@ -302,6 +358,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
         myFixture.addFileToProject("test-java/sample/SkipMe.java", SKIP_ME_SOURCE);
         myFixture.addFileToProject("test-java/sample/SkipPolicy.java", SKIP_POLICY_SOURCE);
         myFixture.addFileToProject("test-java/sample/CartSteps.java", GLUE_SOURCE);
+        myFixture.addFileToProject("test-java/sample/CartHooks.java", HOOKS_SOURCE);
         PsiFile feature = myFixture.addFileToProject("test-resources/features/sample.feature", FEATURE_SOURCE);
 
         PsiElement scenarioKeyword = feature.findElementAt(feature.getText().indexOf("Scenario: Passes cleanly"));
@@ -335,6 +392,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
         myFixture.addFileToProject("test-java/sample/SkipMe.java", SKIP_ME_SOURCE);
         myFixture.addFileToProject("test-java/sample/SkipPolicy.java", SKIP_POLICY_SOURCE);
         myFixture.addFileToProject("test-java/sample/CartSteps.java", GLUE_SOURCE);
+        myFixture.addFileToProject("test-java/sample/CartHooks.java", HOOKS_SOURCE);
         PsiFile feature = myFixture.addFileToProject("test-resources/features/sample.feature", FEATURE_SOURCE);
 
         PsiElement skippedKeyword = feature.findElementAt(feature.getText().indexOf("Scenario: Skipped before start"));
@@ -358,6 +416,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
         myFixture.addFileToProject("test-java/sample/SkipMe.java", SKIP_ME_SOURCE);
         myFixture.addFileToProject("test-java/sample/SkipPolicy.java", SKIP_POLICY_SOURCE);
         myFixture.addFileToProject("test-java/sample/CartSteps.java", GLUE_SOURCE);
+        myFixture.addFileToProject("test-java/sample/CartHooks.java", HOOKS_SOURCE);
         PsiFile feature = myFixture.addFileToProject("test-resources/features/sample.feature", FEATURE_SOURCE);
 
         PsiElement rowCell = feature.findElementAt(feature.getText().indexOf("| 2     |") + 2);
@@ -454,9 +513,11 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
         Path skipMeFile = srcDir.resolve("sample/SkipMe.java");
         Path skipPolicyFile = srcDir.resolve("sample/SkipPolicy.java");
         Path javaFile = srcDir.resolve("sample/CartSteps.java");
+        Path hooksFile = srcDir.resolve("sample/CartHooks.java");
         Files.writeString(skipMeFile, SKIP_ME_SOURCE, StandardCharsets.UTF_8);
         Files.writeString(skipPolicyFile, SKIP_POLICY_SOURCE, StandardCharsets.UTF_8);
         Files.writeString(javaFile, GLUE_SOURCE, StandardCharsets.UTF_8);
+        Files.writeString(hooksFile, HOOKS_SOURCE, StandardCharsets.UTF_8);
         Files.writeString(resourcesDir.resolve("features/sample.feature"), FEATURE_SOURCE, StandardCharsets.UTF_8);
         Files.writeString(classesDir.resolve("features/sample.feature").getParent() != null
                 ? Files.createDirectories(classesDir.resolve("features")).resolve("sample.feature")
@@ -478,7 +539,8 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
                 "-Apickleflow.features=" + resourcesDir,
                 skipMeFile.toString(),
                 skipPolicyFile.toString(),
-                javaFile.toString()
+                javaFile.toString(),
+                hooksFile.toString()
         );
         pb.redirectErrorStream(true);
         try {
@@ -532,6 +594,12 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
             sb.append(paths.get(i).toAbsolutePath());
         }
         return sb.toString();
+    }
+
+    private static SMTestProxy child(SMTestProxy parent, String name, String diagnostics) {
+        SMTestProxy child = findByName(parent, name);
+        assertNotNull("Expected '" + name + "' under '" + parent.getName() + "'.\n" + diagnostics, child);
+        return child;
     }
 
     private static SMTestProxy findByName(SMTestProxy parent, String name) {

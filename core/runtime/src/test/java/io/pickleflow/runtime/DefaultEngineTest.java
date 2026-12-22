@@ -2,6 +2,9 @@ package io.pickleflow.runtime;
 
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.platform.api.AroundStarted;
+import io.pickleflow.platform.api.AroundFinished;
+import io.pickleflow.platform.api.Around;
 import io.pickleflow.platform.api.Action;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Constraint;
@@ -9,6 +12,7 @@ import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.EventListener;
+import io.pickleflow.platform.api.Execution;
 import io.pickleflow.platform.api.Finished;
 import io.pickleflow.platform.api.Leaf;
 import io.pickleflow.platform.api.Lock;
@@ -224,10 +228,37 @@ class DefaultEngineTest {
                 execution.proceed();
             };
 
-            engine.run(new Leaf(descriptor("step", "step"), List.of(), List.of(outer, inner), List.of(),
+            engine.run(new Leaf(descriptor("step", "step"), List.of(), named(outer, inner), List.of(),
                     lifetime -> order.add("action")), run, events);
 
             assertThat(order).containsExactly("outer in step #1", "inner in step", "action");
+        }
+
+        @Test
+        void eachAroundIsPublishedInsideTheAttemptWithItsOwnOutcome() {
+            Middleware passing = Execution::proceed;
+            Middleware failingAfter = execution -> {
+                execution.proceed();
+                throw new IllegalStateException("after hook");
+            };
+
+            engine.run(withArounds(leaf("step", PASS), passing, failingAfter), run, events);
+
+            assertThat(events.lines()).containsExactly("started step#1",
+                    "around around 1 started step#1", "around around 2 started step#1",
+                    "around around 2 finished step#1 FAILED", "around around 1 finished step#1 FAILED",
+                    "finished step#1 FAILED", "completed step FAILED x1");
+        }
+
+        @Test
+        void anAroundNotProceedingPassesWhileItsNodeIsSkipped() {
+            Middleware stopping = execution -> { };
+
+            engine.run(withArounds(leaf("step", PASS), stopping), run, events);
+
+            assertThat(events.lines()).containsExactly("started step#1",
+                    "around around 1 started step#1", "around around 1 finished step#1 PASSED",
+                    "finished step#1 SKIPPED", "completed step SKIPPED x1");
         }
 
         @Test
@@ -251,7 +282,9 @@ class DefaultEngineTest {
                     leaf("step", PASS)), never), run, events);
 
             assertThat(result.status()).isEqualTo(Status.SKIPPED);
-            assertThat(events.lines()).containsExactly("started scenario#1", "completed step SKIPPED x0",
+            assertThat(events.lines()).containsExactly("started scenario#1",
+                    "around around 1 started scenario#1", "around around 1 finished scenario#1 PASSED",
+                    "completed step SKIPPED x0",
                     "finished scenario#1 SKIPPED", "completed scenario SKIPPED x1");
             assertThat(run.log()).as("the attempt still opened and closed its lifetime")
                     .containsExactly("open scenario", "close scenario");
@@ -862,12 +895,20 @@ class DefaultEngineTest {
         };
     }
 
+    private static List<Around> named(Middleware... arounds) {
+        List<Around> named = new ArrayList<>();
+        for (int i = 0; i < arounds.length; i++) {
+            named.add(new Around("around " + (i + 1), arounds[i]));
+        }
+        return named;
+    }
+
     private static Node withArounds(Node node, Middleware... arounds) {
         return switch (node) {
-            case Leaf leaf -> new Leaf(leaf.descriptor(), leaf.policies(), List.of(arounds), leaf.constraints(),
+            case Leaf leaf -> new Leaf(leaf.descriptor(), leaf.policies(), named(arounds), leaf.constraints(),
                     leaf.action());
             case Container c -> new Container(c.descriptor(), c.parallelism(), c.onChildFailure(), c.policies(),
-                    List.of(arounds), c.constraints(), c.children());
+                    named(arounds), c.constraints(), c.children());
         };
     }
 
@@ -929,6 +970,10 @@ class DefaultEngineTest {
         List<String> lines() {
             return events().stream().map(event -> switch (event) {
                 case Started started -> "started " + id(started) + "#" + started.attempt();
+                case AroundStarted started -> "around " + started.around().name() + " started " + id(started)
+                        + "#" + started.attempt();
+                case AroundFinished finished -> "around " + finished.around().name() + " finished " + id(finished)
+                        + "#" + finished.attempt() + " " + finished.result().status();
                 case Finished finished -> "finished " + id(finished) + "#" + finished.attempt() + " "
                         + finished.result().status();
                 case Completed completed -> "completed " + id(completed) + " " + completed.result().status() + " x"

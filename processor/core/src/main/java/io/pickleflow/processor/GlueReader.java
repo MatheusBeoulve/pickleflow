@@ -323,6 +323,11 @@ final class GlueReader {
                       GlueFilter filter, Reach reach, GlueSource.HookPhase phase,
                       GlueSource.HookParameter parameter) {
 
+        /** What reports call the around: its glue class and method, such as {@code ShopHooks.openBrowser}. */
+        String displayName() {
+            return owner.getSimpleName() + "." + method.getSimpleName();
+        }
+
         boolean isStatic() {
             return method.getModifiers().contains(Modifier.STATIC);
         }

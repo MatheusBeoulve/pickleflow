@@ -24,7 +24,8 @@ import java.util.List;
  *       normally has dealt with it.</li>
  *   <li>For each attempt: publish {@link Started}; open a lifetime of the {@link Descriptor#scope() scope}, when the
  *       node has one, from the enclosing lifetime; run its {@link #arounds()}, outermost first, in that lifetime (or
- *       the nearest enclosing one when the node opens none), around its children or {@link Leaf#action() action};
+ *       the nearest enclosing one when the node opens none), around its children or {@link Leaf#action() action},
+ *       publishing {@link AroundStarted} before each and {@link AroundFinished} after;
  *       close the lifetime it opened; publish {@link Finished}. An around proceeds at most once, a second
  *       {@link Execution#proceed()} throwing {@link IllegalStateException}; returning without proceeding ends the
  *       attempt {@link Status#SKIPPED}, its children {@link Status#SKIPPED} with no attempt.</li>
@@ -48,9 +49,10 @@ public sealed interface Node permits Container, Leaf {
     List<Middleware> policies();
 
     /**
-     * @return what wraps the node's children or action from inside its lifetime, outermost first (glue hooks)
+     * @return what wraps the node's children or action from inside its lifetime, outermost first (glue hooks, tag
+     *         configurers)
      */
-    List<Middleware> arounds();
+    List<Around> arounds();
 
     /**
      * @return what must be held before the node starts, and stays held across its attempts

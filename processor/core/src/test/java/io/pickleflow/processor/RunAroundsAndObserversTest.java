@@ -106,7 +106,7 @@ class RunAroundsAndObserversTest {
         assertThat(compilation.run(new ArrayList<>()).status()).isEqualTo(Status.PASSED);
         // run, 2 features, 2 scenarios, 2 steps: each started, finished and completed
         assertThat(Calls.take()).containsExactly("outer", "inner RUN", "step", "completed First", "step",
-                "completed Second", "outer done", "21 events");
+                "completed Second", "outer done", "25 events");
     }
 
     @Test
@@ -138,7 +138,7 @@ class RunAroundsAndObserversTest {
         List<String> calls = Calls.take();
         assertThat(calls).as("both compilations' features, each hook once")
                 .containsExactlyInAnyOrder("outer", "inner RUN", "step", "completed First", "step",
-                        "completed Second", "outer done", "21 events");
+                        "completed Second", "outer done", "25 events");
         assertThat(calls.get(0)).isEqualTo("outer");
     }
 

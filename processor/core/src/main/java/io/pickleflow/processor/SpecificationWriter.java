@@ -258,7 +258,8 @@ final class SpecificationWriter {
                 // one instance, however many compilations list it: the run uses it once
                 ? CodeBlock.of("$T.$N", bridge, BridgeWriter.hookField(around.bridgeMethod()))
                 : CodeBlock.of("execution -> $T.$N(execution)", bridge, around.bridgeMethod());
-        return CodeBlock.of("new $T($S, $L, $L, $L, $L, $L)", AroundDefinition.class, around.scope(), around.order(),
+        return CodeBlock.of("new $T($S, $S, $L, $L, $L, $L, $L)", AroundDefinition.class, around.displayName(),
+                around.scope(), around.order(),
                 ModelLiterals.literal(around.filter()), ModelLiterals.literal(featurePackage(around.reach())),
                 middleware, glue(around.isStatic() ? Set.of() : Set.of(around.owner())));
     }

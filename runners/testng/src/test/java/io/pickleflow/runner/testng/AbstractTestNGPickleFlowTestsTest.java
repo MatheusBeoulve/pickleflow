@@ -5,6 +5,7 @@ import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
+import io.pickleflow.platform.api.Around;
 import io.pickleflow.platform.api.Action;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
@@ -24,6 +25,7 @@ import org.testng.xml.XmlSuite;
 import org.testng.xml.XmlTest;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +65,7 @@ class AbstractTestNGPickleFlowTestsTest {
             Container feature = new Container(
                     new Descriptor("f.feature:1", Descriptor.Kind.FEATURE, "Sample", "feature", null,
                             new Location(1, 1), List.of()),
-                    0, OnChildFailure.CONTINUE, List.of(), List.of(featureHook), List.of(),
+                    0, OnChildFailure.CONTINUE, List.of(), arounds(featureHook), List.of(),
                     List.of(pass, fail, pending, filteredOut));
 
             Configuration config = mapConfig(overrides);
@@ -124,7 +126,7 @@ class AbstractTestNGPickleFlowTestsTest {
             Container feature = new Container(
                     new Descriptor("h.feature:1", Descriptor.Kind.FEATURE, "HookFail", "feature", null,
                             new Location(1, 1), List.of()),
-                    0, OnChildFailure.CONTINUE, List.of(), List.of(failingFeatureHook), List.of(), List.of(fail));
+                    0, OnChildFailure.CONTINUE, List.of(), arounds(failingFeatureHook), List.of(), List.of(fail));
 
             return PickleFlowRuntime.builder(loader)
                     .discover(false)
@@ -443,5 +445,9 @@ class AbstractTestNGPickleFlowTestsTest {
         public void close() {
             children.forEach(TestLifetime::close);
         }
+    }
+
+    private static List<Around> arounds(Middleware... middleware) {
+        return Arrays.stream(middleware).map(m -> new Around("around", m)).toList();
     }
 }
