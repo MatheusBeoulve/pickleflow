@@ -398,7 +398,7 @@ public class CucumberCheckoutSteps {
     file: "build.gradle.kts",
     language: "kotlin",
     code: `plugins {
-    kotlin("jvm") version "2.4.0"
+    kotlin("jvm") version "2.5.0"
     groovy
     id("io.github.matheusbeoulve.pickleflow") version "${"$"}{version}"
 }

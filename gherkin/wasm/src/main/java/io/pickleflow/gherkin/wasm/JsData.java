@@ -63,7 +63,6 @@ final class JsData {
         return read(value, 1, new int[]{0}, false);
     }
 
-    @SuppressWarnings("deprecation") // TeaVM 0.16 deprecates JSObject.cast() without a Wasm-GC replacement
     private static @Nullable Object read(@Nullable JSObject value, int depth, int[] seen, boolean vocabulary) {
         if (value == null || JSObjects.isUndefined(value)) {
             return null;
@@ -77,20 +76,21 @@ final class JsData {
         }
         return switch (JSObjects.typeOf(value)) {
             case "string" -> {
-                JSString text = value.cast();
+                JSString text = (JSString) value;
                 yield text.stringValue();
             }
             case "boolean" -> {
-                JSBoolean bool = value.cast();
+                JSBoolean bool = (JSBoolean) value;
                 yield bool.booleanValue();
             }
             case "number" -> {
-                JSNumber number = value.cast();
+                JSNumber number = (JSNumber) value;
                 yield number(number.doubleValue());
             }
             case "object" -> {
                 if (JSArray.isArray(value)) {
-                    JSArray<@Nullable JSObject> array = value.cast();
+                    @SuppressWarnings("unchecked") // a JS array holds any value
+                    JSArray<@Nullable JSObject> array = (JSArray<@Nullable JSObject>) value;
                     int limit = vocabulary ? Math.min(array.getLength(), Vocabularies.MAX_ENTRIES + 1)
                             : array.getLength();
                     List<@Nullable Object> list = new ArrayList<>(limit);
@@ -100,7 +100,8 @@ final class JsData {
                     yield list;
                 }
                 String[] keys = JSObjects.keys(value);
-                JSMapLike<@Nullable JSObject> object = value.cast();
+                @SuppressWarnings("unchecked") // a JS object holds any value
+                JSMapLike<@Nullable JSObject> object = (JSMapLike<@Nullable JSObject>) value;
                 int limit = vocabulary ? Math.min(keys.length, Vocabularies.MAX_ENTRIES + 1) : keys.length;
                 Map<String, @Nullable Object> map = new LinkedHashMap<>();
                 for (int i = 0; i < limit; i++) {
@@ -158,9 +159,8 @@ final class JsData {
     }
 
     /** @return {@code list} as a JS array */
-    @SuppressWarnings("deprecation") // TeaVM 0.16 deprecates JSArray.create(int)
     static JSArray<@Nullable JSObject> toJsArray(List<?> list) {
-        JSArray<@Nullable JSObject> array = JSArray.create(list.size());
+        JSArray<@Nullable JSObject> array = new JSArray<>(list.size());
         for (int i = 0; i < list.size(); i++) {
             array.set(i, toJs(list.get(i)));
         }

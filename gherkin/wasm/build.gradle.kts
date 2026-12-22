@@ -19,8 +19,8 @@ plugins {
 description = "Thin TeaVM WebAssembly GC wrapper over the portable Gherkin core, plus ES module facade, TypeScript types, and Node test suite."
 
 pickleflow {
-    // TeaVM 0.16 deprecates JSObject.cast(); TeaVM's classes carry IntelliJ annotations not on the compile classpath.
-    javacLint.set("all,-processing,-deprecation,-classfile")
+    // TeaVM's classes carry IntelliJ annotations not on the compile classpath.
+    javacLint.set("all,-processing,-classfile")
 }
 
 configurations.named("annotationProcessor") {
