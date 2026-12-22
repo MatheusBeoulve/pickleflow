@@ -310,7 +310,7 @@ final class JavaPsiStepReader {
                     // no such parameter type at all: the pattern is wrong, which the Java editor reports
                     continue;
                 }
-                parameterTypes.put(placeholder, outside.parameterType());
+                parameterTypes.put(placeholder, Objects.requireNonNull(outside.parameterType()));
                 problems.add(placeholder + " is converted by " + outside.label() + ", which "
                         + JavaPsiConverterReader.cannotServe(outside, stepReach));
                 addFix(fixes, outside, stepReach);

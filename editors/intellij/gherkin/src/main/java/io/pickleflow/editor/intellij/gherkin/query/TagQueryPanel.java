@@ -118,8 +118,11 @@ final class TagQueryPanel extends JPanel implements Disposable {
     }
 
     private void openSelected() {
+        if (list.isSelectionEmpty()) {
+            return;
+        }
         TagQuery.Hit hit = list.getSelectedValue();
-        if (hit != null && hit.file().isValid()) {
+        if (hit.file().isValid()) {
             new OpenFileDescriptor(project, hit.file(), hit.target().offset()).navigate(true);
         }
     }

@@ -33,7 +33,7 @@ public final class RenameOutlineColumnIntention implements IntentionAction {
     }
 
     @Override
-    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(Project project, @Nullable Editor editor, PsiFile file) {
         return editor != null && file instanceof ExtendedGherkinFile && column(editor, file) != null;
     }
 

@@ -11,6 +11,7 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.ScenarioRefactorings;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TextEdit;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -46,7 +47,7 @@ abstract class ScenarioRefactoringIntention implements IntentionAction {
     }
 
     @Override
-    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(Project project, @Nullable Editor editor, PsiFile file) {
         return editor != null && file instanceof ExtendedGherkinFile && !edits(project, editor).isEmpty();
     }
 

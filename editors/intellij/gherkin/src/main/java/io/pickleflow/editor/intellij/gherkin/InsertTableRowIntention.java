@@ -12,6 +12,7 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TableEdits;
 import io.pickleflow.gherkin.syntax.TextEdit;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Optional;
 
@@ -31,7 +32,7 @@ public final class InsertTableRowIntention implements IntentionAction {
     }
 
     @Override
-    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(Project project, @Nullable Editor editor, PsiFile file) {
         if (editor == null || !(file instanceof ExtendedGherkinFile)) {
             return false;
         }

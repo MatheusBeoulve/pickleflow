@@ -10,6 +10,7 @@ import com.intellij.util.IncorrectOperationException;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinStepCreator;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.StepSnippets;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Intention quick fix shown on {@code STEP_UNIMPLEMENTED} diagnostics to generate a step definition via a contributed
@@ -36,7 +37,7 @@ public final class CreateStepQuickFixAction implements IntentionAction {
     }
 
     @Override
-    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(Project project, @Nullable Editor editor, PsiFile file) {
         return editor != null && file instanceof ExtendedGherkinFile
                 && creator.isAvailable(project, file, skeleton);
     }

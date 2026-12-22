@@ -11,6 +11,7 @@ import com.intellij.spellchecker.tokenizer.Tokenizer;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.ProseRanges;
 import io.pickleflow.gherkin.syntax.TokenKind;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -50,7 +51,7 @@ public final class ExtendedGherkinSpellcheckingStrategy extends SpellcheckingStr
     };
 
     @Override
-    public Tokenizer<?> getTokenizer(PsiElement element) {
+    public Tokenizer<?> getTokenizer(@Nullable PsiElement element) {
         if (element == null || element.getFirstChild() != null) {
             return EMPTY_TOKENIZER;
         }

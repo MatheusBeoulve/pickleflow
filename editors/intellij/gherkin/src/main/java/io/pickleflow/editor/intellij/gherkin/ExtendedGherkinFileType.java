@@ -1,7 +1,6 @@
 package io.pickleflow.editor.intellij.gherkin;
 
 import com.intellij.openapi.fileTypes.LanguageFileType;
-import org.jspecify.annotations.Nullable;
 
 import javax.swing.Icon;
 
@@ -32,7 +31,7 @@ public final class ExtendedGherkinFileType extends LanguageFileType {
     }
 
     @Override
-    public @Nullable Icon getIcon() {
+    public Icon getIcon() {
         return ExtendedGherkinIcons.FEATURE;
     }
 }

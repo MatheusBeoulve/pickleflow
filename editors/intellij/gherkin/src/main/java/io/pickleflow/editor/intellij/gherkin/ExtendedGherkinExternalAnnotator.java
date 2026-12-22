@@ -57,7 +57,7 @@ public final class ExtendedGherkinExternalAnnotator
     }
 
     @Override
-    public @Nullable Result doAnnotate(Result collected) {
+    public Result doAnnotate(Result collected) {
         return collected;
     }
 

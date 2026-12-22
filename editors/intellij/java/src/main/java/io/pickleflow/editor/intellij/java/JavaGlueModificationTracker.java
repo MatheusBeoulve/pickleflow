@@ -131,7 +131,7 @@ public final class JavaGlueModificationTracker implements ModificationTracker, D
     }
 
     private static PsiElement[] changedElements(PsiTreeChangeEvent event) {
-        return Arrays.stream(new PsiElement[] {event.getChild(), event.getOldChild(), event.getNewChild()})
+        return Arrays.stream(new @Nullable PsiElement[] {event.getChild(), event.getOldChild(), event.getNewChild()})
                 .filter(Objects::nonNull)
                 .toArray(PsiElement[]::new);
     }

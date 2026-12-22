@@ -81,7 +81,7 @@ final class JavaPsiConverterReader {
         <R> ArgumentConverters<R> map(Function<? super M, ? extends R> mapping) {
             Map<String, R> mapped = new HashMap<>(docStrings.size());
             docStrings.forEach((contentType, converter) -> mapped.put(contentType, mapping.apply(converter)));
-            return new ArgumentConverters<>(dataTable != null ? mapping.apply(dataTable) : null, Map.copyOf(mapped),
+            return new ArgumentConverters<R>(dataTable != null ? mapping.apply(dataTable) : null, Map.copyOf(mapped),
                     fallback != null ? mapping.apply(fallback) : null);
         }
     }
@@ -148,7 +148,7 @@ final class JavaPsiConverterReader {
          */
         ArgumentConverters<PsiMethod> argument(String parameterType) {
             boolean raw = DATA_TABLE.equals(parameterType) || DOC_STRING.equals(parameterType);
-            return new ArgumentConverters<>(dataTableMethods.get(parameterType),
+            return new ArgumentConverters<PsiMethod>(dataTableMethods.get(parameterType),
                     docStringMethods.getOrDefault(parameterType, Map.of()), raw ? null : defaultMethod);
         }
 
