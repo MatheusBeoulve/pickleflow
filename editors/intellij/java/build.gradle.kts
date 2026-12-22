@@ -261,6 +261,7 @@ class PickleFlowApiJarsArgumentProvider(
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     val executionItTestDir: File,
+    @Suppress("unused") // used by Gradle (@Input)
     @get:Input
     val jdkHome: Provider<String>
 ) : CommandLineArgumentProvider {
