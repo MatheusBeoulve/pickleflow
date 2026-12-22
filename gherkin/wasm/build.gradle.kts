@@ -7,6 +7,9 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.TaskProvider
 import org.teavm.gradle.api.OptimizationLevel
+import org.teavm.gradle.tasks.DevServerTask
+import org.teavm.gradle.tasks.GenerateJavaScriptTask
+import org.teavm.gradle.tasks.GenerateWasmGCTask
 
 plugins {
     id("pickleflow.library-conventions")
@@ -58,6 +61,12 @@ teavm {
         outputDir.set(layout.buildDirectory.dir("teavm-wasm"))
     }
 }
+
+// TeaVM collects the Java sources of every dependency for source maps, which this build does not make. It fetches
+// them with a dependency notation Gradle 10 removes, so the collection is left empty instead.
+tasks.withType<GenerateWasmGCTask>().configureEach { sourceFiles.setFrom() }
+tasks.withType<GenerateJavaScriptTask>().configureEach { sourceFiles.setFrom() }
+tasks.withType<DevServerTask>().configureEach { sourceFiles.setFrom() }
 
 val assembleWasmBundle: TaskProvider<Sync> = tasks.register<Sync>("assembleWasmBundle") {
     dependsOn(tasks.named("generateWasmGC"))
