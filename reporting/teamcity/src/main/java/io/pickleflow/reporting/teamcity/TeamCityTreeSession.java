@@ -248,7 +248,10 @@ final class TeamCityTreeSession implements ReportSession {
             return ROOT_NODE_ID;
         }
         String id = display(descriptorId);
-        Node node = nodesById.getOrDefault(descriptorId, fallback);
+        Node node = nodesById.get(descriptorId);
+        if (node == null) {
+            node = fallback;
+        }
         if (startedParents.containsKey(id) || node == null) {
             return id;
         }

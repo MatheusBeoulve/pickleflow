@@ -28,6 +28,7 @@ import java.util.List;
         requiresDependencyResolution = ResolutionScope.TEST,
         threadSafe = true
 )
+@SuppressWarnings({"FieldCanBeLocal", "FieldMayBeFinal"}) // Maven injects @Parameter fields reflectively
 public class PickleFlowIndexMojo extends AbstractMojo {
 
     @Parameter(defaultValue = "${project}", readonly = true, required = true)
@@ -42,6 +43,7 @@ public class PickleFlowIndexMojo extends AbstractMojo {
     @Parameter(defaultValue = "${project.build.testOutputDirectory}", required = true)
     private @Nullable File outputDirectory;
 
+    @SuppressWarnings("MismatchedQueryAndUpdateOfCollection") // populated reflectively by Maven
     @Parameter(property = "pickleflow.features")
     private @Nullable List<File> featureDirectories;
 
@@ -67,7 +69,7 @@ public class PickleFlowIndexMojo extends AbstractMojo {
         List<Path> classpath = new ArrayList<>();
         try {
             for (String entry : project.getTestClasspathElements()) {
-                if (entry != null && !entry.isBlank()) {
+                if (!entry.isBlank()) {
                     classpath.add(Path.of(entry));
                 }
             }

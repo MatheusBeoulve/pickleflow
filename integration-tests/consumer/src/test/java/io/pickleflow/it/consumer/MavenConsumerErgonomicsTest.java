@@ -50,6 +50,16 @@ class MavenConsumerErgonomicsTest {
                         </repository>
                     </repositories>
 
+                    <pluginRepositories>
+                        <pluginRepository>
+                            <id>pickleflow-consumer</id>
+                            <url>%s</url>
+                            <snapshots>
+                                <enabled>true</enabled>
+                            </snapshots>
+                        </pluginRepository>
+                    </pluginRepositories>
+
                     <dependencyManagement>
                         <dependencies>
                             <dependency>
@@ -92,7 +102,7 @@ class MavenConsumerErgonomicsTest {
                         </plugins>
                     </build>
                 </project>
-                """.formatted(repoUri, version, version));
+                """.formatted(repoUri, repoUri, version, version));
 
         writeFile(projectDir.resolve("src/test/resources/junit-platform.properties"), """
                 pickleflow.reporting.junit-xml.enabled=true

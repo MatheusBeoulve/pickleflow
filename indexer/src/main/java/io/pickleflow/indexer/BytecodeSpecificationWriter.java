@@ -696,13 +696,6 @@ final class BytecodeSpecificationWriter {
             mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/List", "of", "()Ljava/util/List;", true);
             return;
         }
-        boolean hasNull = false;
-        for (Object item : list) {
-            if (item == null) {
-                hasNull = true;
-                break;
-            }
-        }
         AsmTypes.emitInt(mv, list.size());
         mv.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
         for (int i = 0; i < list.size(); i++) {
@@ -711,13 +704,8 @@ final class BytecodeSpecificationWriter {
             emitModelValue(mv, list.get(i), Object.class);
             mv.visitInsn(Opcodes.AASTORE);
         }
-        if (hasNull) {
-            mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/Arrays", "asList",
-                    "([Ljava/lang/Object;)Ljava/util/List;", false);
-        } else {
-            mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/List", "of",
-                    "([Ljava/lang/Object;)Ljava/util/List;", true);
-        }
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/List", "of",
+                "([Ljava/lang/Object;)Ljava/util/List;", true);
     }
 
     private static void emitModelMap(MethodVisitor mv, Map<?, ?> map) {

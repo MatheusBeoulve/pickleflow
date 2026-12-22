@@ -498,45 +498,42 @@ final class BytecodeBridgeWriter {
                     "(Ljava/lang/Class;)Ljava/lang/Object;", true);
             mv.visitTypeInsn(Opcodes.CHECKCAST, ownerInternal);
         }
-        switch (converter.kind()) {
-            case PARAMETER_TYPE -> {
-                if (method.parametersCount() > 1) {
-                    mv.visitFieldInsn(Opcodes.GETSTATIC, bridgeInternal, patternField(converter.bridgeMethod()),
-                            "Ljava/util/regex/Pattern;");
-                    mv.visitVarInsn(Opcodes.ALOAD, 1);
-                    mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/regex/Pattern", "matcher",
-                            "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", false);
-                    mv.visitVarInsn(Opcodes.ASTORE, 2);
-                    Label matched = new Label();
-                    mv.visitVarInsn(Opcodes.ALOAD, 2);
-                    mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/regex/Matcher", "matches", "()Z", false);
-                    mv.visitJumpInsn(Opcodes.IFNE, matched);
-                    mv.visitTypeInsn(Opcodes.NEW, "java/lang/IllegalArgumentException");
-                    mv.visitInsn(Opcodes.DUP);
-                    mv.visitLdcInsn("Parameter value did not match "
-                            + Objects.requireNonNull(converter.parameterType()).regexps().get(0));
-                    mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/IllegalArgumentException", "<init>",
-                            "(Ljava/lang/String;)V", false);
-                    mv.visitInsn(Opcodes.ATHROW);
-                    mv.visitLabel(matched);
-                    String regexp = Objects.requireNonNull(converter.parameterType()).regexps().get(0);
-                    List<Integer> outerGroups = outermostCapturingGroups(regexp);
-                    for (int i = 0; i < method.parametersCount(); i++) {
-                        int groupIndex = i < outerGroups.size() ? outerGroups.get(i) : i + 1;
-                        mv.visitVarInsn(Opcodes.ALOAD, 2);
-                        AsmTypes.emitInt(mv, groupIndex);
-                        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/regex/Matcher", "group",
-                                "(I)Ljava/lang/String;", false);
-                    }
-                } else {
-                    mv.visitVarInsn(Opcodes.ALOAD, 1);
-                }
-            }
-            case DOC_STRING_TYPE, DATA_TABLE_TYPE -> mv.visitVarInsn(Opcodes.ALOAD, 1);
-            case DEFAULT -> {
+        if (converter.kind() == JandexGlueReader.ConverterKind.PARAMETER_TYPE) {
+            if (method.parametersCount() > 1) {
+                mv.visitFieldInsn(Opcodes.GETSTATIC, bridgeInternal, patternField(converter.bridgeMethod()),
+                        "Ljava/util/regex/Pattern;");
                 mv.visitVarInsn(Opcodes.ALOAD, 1);
+                mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/regex/Pattern", "matcher",
+                        "(Ljava/lang/CharSequence;)Ljava/util/regex/Matcher;", false);
+                mv.visitVarInsn(Opcodes.ASTORE, 2);
+                Label matched = new Label();
                 mv.visitVarInsn(Opcodes.ALOAD, 2);
+                mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/regex/Matcher", "matches", "()Z", false);
+                mv.visitJumpInsn(Opcodes.IFNE, matched);
+                mv.visitTypeInsn(Opcodes.NEW, "java/lang/IllegalArgumentException");
+                mv.visitInsn(Opcodes.DUP);
+                String regexp = Objects.requireNonNull(converter.parameterType()).regexps().get(0);
+                mv.visitLdcInsn("Parameter value did not match " + regexp);
+                mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/IllegalArgumentException", "<init>",
+                        "(Ljava/lang/String;)V", false);
+                mv.visitInsn(Opcodes.ATHROW);
+                mv.visitLabel(matched);
+                List<Integer> outerGroups = outermostCapturingGroups(regexp);
+                for (int i = 0; i < method.parametersCount(); i++) {
+                    int groupIndex = i < outerGroups.size() ? outerGroups.get(i) : i + 1;
+                    mv.visitVarInsn(Opcodes.ALOAD, 2);
+                    AsmTypes.emitInt(mv, groupIndex);
+                    mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/regex/Matcher", "group",
+                            "(I)Ljava/lang/String;", false);
+                }
+            } else {
+                mv.visitVarInsn(Opcodes.ALOAD, 1);
             }
+        } else if (converter.kind() == JandexGlueReader.ConverterKind.DOC_STRING_TYPE) {
+            mv.visitVarInsn(Opcodes.ALOAD, 1);
+        } else {
+            mv.visitVarInsn(Opcodes.ALOAD, 1);
+            mv.visitVarInsn(Opcodes.ALOAD, 2);
         }
         mv.visitMethodInsn(converter.isStatic() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
                 ownerInternal, method.name(), methodDesc, false);

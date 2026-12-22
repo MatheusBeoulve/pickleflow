@@ -28,6 +28,7 @@ import java.util.List;
         requiresDependencyResolution = ResolutionScope.COMPILE,
         threadSafe = true
 )
+@SuppressWarnings({"FieldCanBeLocal", "FieldMayBeFinal"}) // Maven injects @Parameter fields reflectively
 public class PickleFlowIndexMainMojo extends AbstractMojo {
 
     @Parameter(defaultValue = "${project}", readonly = true, required = true)
@@ -58,7 +59,7 @@ public class PickleFlowIndexMainMojo extends AbstractMojo {
         List<Path> classpath = new ArrayList<>();
         try {
             for (String entry : project.getCompileClasspathElements()) {
-                if (entry != null && !entry.isBlank()) {
+                if (!entry.isBlank()) {
                     classpath.add(Path.of(entry));
                 }
             }

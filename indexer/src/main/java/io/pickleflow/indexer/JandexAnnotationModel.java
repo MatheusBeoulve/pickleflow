@@ -243,7 +243,7 @@ final class JandexAnnotationModel implements AnnotationModel<ClassInfo, Annotati
         return null;
     }
 
-    /** Converts a Jandex {@link AnnotationValue} into plain Java data matching {@link ElementAnnotations}. */
+    /** Converts a Jandex {@link AnnotationValue} into plain Java data matching {@link AnnotationModel}. */
     static Object plain(AnnotationValue value) {
         return switch (value.kind()) {
             case BOOLEAN -> value.asBoolean();

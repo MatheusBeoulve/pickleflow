@@ -53,9 +53,11 @@ publishing {
     }
 }
 
-val signingKey = providers.gradleProperty("signingKey").orElse(providers.environmentVariable("SIGNING_KEY"))
-val signingPassword = providers.gradleProperty("signingPassword").orElse(providers.environmentVariable("SIGNING_PASSWORD"))
-val requireSigning = providers.gradleProperty("requireSigning").map(String::toBoolean).getOrElse(false)
+val signingKey: Provider<String> = providers.gradleProperty("signingKey")
+    .orElse(providers.environmentVariable("SIGNING_KEY"))
+val signingPassword: Provider<String> = providers.gradleProperty("signingPassword")
+    .orElse(providers.environmentVariable("SIGNING_PASSWORD"))
+val requireSigning: Boolean = providers.gradleProperty("requireSigning").map(String::toBoolean).getOrElse(false)
 
 signing {
     isRequired = requireSigning

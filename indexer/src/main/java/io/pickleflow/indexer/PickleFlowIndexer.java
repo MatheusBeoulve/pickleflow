@@ -654,6 +654,7 @@ public final class PickleFlowIndexer {
                 }
             }
             for (Path jarPath : jarPaths) {
+                @SuppressWarnings("resource") // cached in openJars and closed by close()
                 JarFile jar = openJar(jarPath);
                 if (jar == null) {
                     continue;

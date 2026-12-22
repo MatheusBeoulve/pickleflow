@@ -23,10 +23,12 @@ exclude:
       - cli/
       - config/
       - core/
+      - cucumber/
       - gherkin/
+      - indexer/
       - injection/
       - integration-tests/
-      - processor/
+      - plugins/
       - reporting/
       - runners/
       - starters/

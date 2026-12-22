@@ -566,7 +566,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
             Class<?> optionsClass = loader.loadClass("io.pickleflow.indexer.PickleFlowIndexer$Options");
             Object options = optionsClass.getMethod("of", String.class, List.class, Path.class, List.class, List.class)
                     .invoke(null, "intellij-e2e-sample", List.of(classesDir), classesDir,
-                            runnerJars, List.of(resourcesDir.resolve("features")));
+                            runnerJars, List.of(resourcesDir));
             Object result = indexerClass.getMethod("run", optionsClass).invoke(null, options);
             boolean success = (Boolean) result.getClass().getMethod("success").invoke(result);
             if (!success) {
