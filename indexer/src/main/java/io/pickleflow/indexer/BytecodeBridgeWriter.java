@@ -872,11 +872,10 @@ final class BytecodeBridgeWriter {
                 Converter conv = table != null ? table.converter() : null;
                 Converter def = table != null ? table.defaultConverter() : null;
                 if (conv != null) {
-                    int tmp = nextTemp;
-                    mv.visitVarInsn(Opcodes.ASTORE, tmp);
+                    mv.visitVarInsn(Opcodes.ASTORE, nextTemp);
                     String convBridge = AsmTypes.internalName(AsmTypes.bridgeBinaryName(conv.owner().name().toString()));
                     mv.visitVarInsn(Opcodes.ALOAD, 0);
-                    mv.visitVarInsn(Opcodes.ALOAD, tmp);
+                    mv.visitVarInsn(Opcodes.ALOAD, nextTemp);
                     mv.visitMethodInsn(Opcodes.INVOKESTATIC, convBridge, conv.bridgeMethod(),
                             "(" + LIFETIME_DESC + DATA_TABLE_DESC + ")" + AsmTypes.descriptor(conv.type()), false);
                     emitAdaptReturn(mv, conv.type(), target);
