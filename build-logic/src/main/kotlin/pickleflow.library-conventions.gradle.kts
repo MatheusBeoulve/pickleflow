@@ -71,7 +71,7 @@ afterEvaluate {
         configurations.findByName(configName)
             ?.dependencies
             ?.withType(ExternalModuleDependency::class.java)
-            ?.mapNotNull { dep -> dep.group?.let { "$it:${dep.name}" } }
+            ?.map { dep -> "${dep.group}:${dep.name}" }
             ?: emptyList()
     }
     val resolvedTestProjectDeps = testDependencyConfigs.associateWith { configName ->

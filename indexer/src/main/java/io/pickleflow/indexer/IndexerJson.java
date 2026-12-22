@@ -52,7 +52,7 @@ final class IndexerJson {
             case Map<?, ?> map -> writeObject(map, indent, out);
             case List<?> list -> writeArray(list, indent, out);
             case String text -> writeString(text, out);
-            case Boolean flag -> out.append(flag ? "true" : "false");
+            case Boolean flag -> out.append(flag.toString());
             case Number number -> out.append(number.toString());
             default -> writeString(String.valueOf(value), out);
         }

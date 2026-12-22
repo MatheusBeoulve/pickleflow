@@ -1,16 +1,15 @@
 package io.pickleflow.editor.intellij.gherkin;
 
 import com.intellij.lang.documentation.ide.IdeDocumentationTargetProvider;
+import com.intellij.model.Pointer;
 import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.fileEditor.FileEditorManager;
+import com.intellij.openapi.progress.CoroutinesKt;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.TextRange;
-import com.intellij.platform.backend.documentation.DocumentationLinkHandler;
 import com.intellij.platform.backend.documentation.DocumentationTarget;
-import com.intellij.platform.backend.documentation.LinkResolveResult;
-import com.intellij.platform.backend.documentation.ResolvedTarget;
 import com.intellij.platform.backend.documentation.impl.ImplKt;
 import com.intellij.pom.Navigatable;
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture;
@@ -24,7 +23,6 @@ import java.util.regex.Pattern;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
 
 /**
  * A hover as a person gets it: the IDE's documentation at an offset, its popup title, its text as the popup reads,
@@ -118,15 +116,15 @@ record HoverDocs(@NotNull DocumentationTarget target, @NotNull String title, @No
         throw new AssertionError("no link '" + text + "' among " + links() + " in\n" + text());
     }
 
+    /** Resolves {@code url} as a click in the popup does: through every link handler, as the IDE asks them. */
     private DocumentationTarget resolve(String url) {
-        for (DocumentationLinkHandler handler : DocumentationLinkHandler.EP_NAME.getExtensionList()) {
-            LinkResolveResult result = ReadAction.compute(() -> handler.resolveLink(target, url));
-            if (result != null) {
-                assertTrue("a link resolves to a target", result instanceof ResolvedTarget);
-                return ((ResolvedTarget) result).getTarget();
-            }
-        }
-        throw new AssertionError("the link " + url + " leads nowhere");
+        Pointer<? extends DocumentationTarget> pointer = ReadAction.compute(target::createPointer);
+        Pointer<? extends DocumentationTarget> resolved = CoroutinesKt.runBlockingMaybeCancellable(
+                (scope, continuation) -> ImplKt.resolveLinkToTarget(pointer, url, continuation));
+        assertNotNull("the link " + url + " leads somewhere", resolved);
+        DocumentationTarget linked = ReadAction.compute(resolved::dereference);
+        assertNotNull("the link " + url + " leads to a target that still exists", linked);
+        return linked;
     }
 
     static String plain(String html) {

@@ -167,7 +167,9 @@ public class PickleFlowStepArgumentDisplayIntegrationTest extends LightJavaCodeI
         handler.updateParameterInfo(step, update);
         lastUi = new MockParameterInfoUIContext<>(step);
         lastUi.setCurrentParameterIndex(update.getCurrentParameter());
-        handler.updateUI((StepMatcher.Match) create.getItemsToShow()[0], lastUi);
+        Object[] items = create.getItemsToShow();
+        assertNotNull("Parameter Info shows items", items);
+        handler.updateUI((StepMatcher.Match) items[0], lastUi);
         return lastUi.getText();
     }
 

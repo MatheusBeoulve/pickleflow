@@ -126,7 +126,7 @@ public final class JsonCodec {
             case Double number -> generator.write(key, number.doubleValue());
             case Float number -> generator.write(key, number.doubleValue());
             case Number number -> generator.write(key, number.longValue());
-            default -> generator.write(key, String.valueOf(value));
+            default -> generator.write(key, value.toString());
         }
     }
 
@@ -156,7 +156,7 @@ public final class JsonCodec {
                 case Double number -> generator.write(number.doubleValue());
                 case Float number -> generator.write(number.doubleValue());
                 case Number number -> generator.write(number.longValue());
-                default -> generator.write(String.valueOf(item));
+                default -> generator.write(item.toString());
             }
         }
     }

@@ -1,4 +1,3 @@
-import org.gradle.api.file.Directory
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.SourceSetContainer
@@ -49,7 +48,7 @@ val indexMainPickleFlow = tasks.register<PickleFlowIndexTask>("indexMainPickleFl
 
 // What indexMainPickleFlow made, while indexMain is on: a skipped run leaves its last output behind.
 val mainIndex = pickleflowIndex.indexMain.flatMap { indexed ->
-    if (indexed) indexMainPickleFlow.flatMap { it.outputDir }.map { setOf(it) } else provider { emptySet<Directory>() }
+    if (indexed) indexMainPickleFlow.flatMap { it.outputDir }.map { setOf(it) } else provider { emptySet() }
 }
 
 tasks.named<Jar>("jar") {
@@ -67,7 +66,7 @@ val indexTestPickleFlow = tasks.register<PickleFlowIndexTask>("indexTestPickleFl
     classesDirs.from(sourceSets.named("test").map { it.output.classesDirs })
     // Unless they are indexed as a library of their own, the main classes are the tests' project too.
     classesDirs.from(pickleflowIndex.indexMain.flatMap { indexed ->
-        if (indexed) provider { emptySet<File>() } else sourceSets.named("main").map { it.output.classesDirs.files }
+        if (indexed) provider { emptySet() } else sourceSets.named("main").map { it.output.classesDirs.files }
     })
     // The test runtime class path holds the main classes and the libraries: types the glue uses.
     dependencyClasspath.from(
