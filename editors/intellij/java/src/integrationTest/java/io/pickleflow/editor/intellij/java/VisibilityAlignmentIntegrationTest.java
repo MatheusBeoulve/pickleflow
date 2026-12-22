@@ -110,7 +110,6 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
         } catch (Throwable e) {
             addSuppressedException(e);
         } finally {
-            fixture = null;
             modules.clear();
             super.tearDown();
         }

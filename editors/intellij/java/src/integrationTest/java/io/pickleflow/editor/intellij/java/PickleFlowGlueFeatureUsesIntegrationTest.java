@@ -300,15 +300,16 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
     /** Runs {@code click}, waits for where it leads, and names it: the file and the text of the line landed on. */
     private String landing(Runnable click) {
         click.run();
-        Editor[] selected = new Editor[1];
         PlatformTestUtil.waitWithEventsDispatching("the click leads nowhere", () -> {
-            selected[0] = FileEditorManager.getInstance(getProject()).getSelectedTextEditor();
-            return selected[0] != null && selected[0].getVirtualFile() != null
-                    && selected[0].getVirtualFile().getName().endsWith(".feature");
+            Editor editor = FileEditorManager.getInstance(getProject()).getSelectedTextEditor();
+            return editor != null && editor.getVirtualFile() != null
+                    && editor.getVirtualFile().getName().endsWith(".feature");
         }, 10);
-        Document document = selected[0].getDocument();
-        int line = document.getLineNumber(selected[0].getCaretModel().getOffset());
-        return selected[0].getVirtualFile().getName() + ":" + document.getText(new TextRange(
+        Editor landed = FileEditorManager.getInstance(getProject()).getSelectedTextEditor();
+        assertNotNull("no editor is selected", landed);
+        Document document = landed.getDocument();
+        int line = document.getLineNumber(landed.getCaretModel().getOffset());
+        return landed.getVirtualFile().getName() + ":" + document.getText(new TextRange(
                 document.getLineStartOffset(line), document.getLineEndOffset(line))).strip();
     }
 

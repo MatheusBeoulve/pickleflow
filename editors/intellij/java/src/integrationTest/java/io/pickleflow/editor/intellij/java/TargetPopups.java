@@ -50,7 +50,9 @@ final class TargetPopups {
         GutterIconNavigationHandler<PsiElement> handler =
                 (GutterIconNavigationHandler<PsiElement>) info.getNavigationHandler();
         assertNotNull("the gutter icon has no navigation handler", handler);
-        return open(click -> handler.navigate(click, info.getElement()), editor);
+        PsiElement element = info.getElement();
+        assertNotNull("the gutter icon marks no element", element);
+        return open(click -> handler.navigate(click, element), editor);
     }
 
     /** Clicks {@code gutter} as the IDE does, for a click that opens no popup, as one leading to a single target. */
@@ -60,7 +62,9 @@ final class TargetPopups {
         GutterIconNavigationHandler<PsiElement> handler =
                 (GutterIconNavigationHandler<PsiElement>) info.getNavigationHandler();
         assertNotNull("the gutter icon has no navigation handler", handler);
-        handler.navigate(clickOn(editor), info.getElement());
+        PsiElement element = info.getElement();
+        assertNotNull("the gutter icon marks no element", element);
+        handler.navigate(clickOn(editor), element);
     }
 
     /** @return a left click on {@code editor}, as a person makes */

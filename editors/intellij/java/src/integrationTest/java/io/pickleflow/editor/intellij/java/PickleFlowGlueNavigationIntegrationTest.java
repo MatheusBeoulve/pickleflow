@@ -36,6 +36,7 @@ import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -276,7 +277,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         assertEquals("Go to Declaration on the header shows its usages", GotoDeclarationOrUsageHandler2.GTDUOutcome.SU,
                 GotoDeclarationOrUsageHandler2.testGTDUOutcome(myFixture.getEditor(), feature, header));
         assertEquals(List.of("cart.feature:<sku>", "cart.feature:<sku>", "cart.feature:<sku>"),
-                featureUsages(feature.findElementAt(header)));
+                featureUsages(Objects.requireNonNull(feature.findElementAt(header))));
     }
 
     public void testRenamingAColumnRenamesItsOutlineParameters() {
@@ -1024,7 +1025,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
 
     /** The one-line description Ctrl+hover shows at {@code offset} of {@code feature}. */
     @SuppressWarnings({"UnstableApiUsage", "OverrideOnly"}) // test-only probe of IDE internals
-    private String quickNavigateInfo(PsiFile feature, int offset) {
+    private @Nullable String quickNavigateInfo(PsiFile feature, int offset) {
         PsiElement leaf = feature.findElementAt(offset);
         PsiReference ref = feature.findReferenceAt(offset);
         PsiElement target = ref != null ? ref.resolve() : null;

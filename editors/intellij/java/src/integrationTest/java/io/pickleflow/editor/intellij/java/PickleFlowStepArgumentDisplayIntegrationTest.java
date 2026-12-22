@@ -152,10 +152,13 @@ public class PickleFlowStepArgumentDisplayIntegrationTest extends LightJavaCodeI
                 new MockCreateParameterInfoContext(myFixture.getEditor(), myFixture.getFile())));
     }
 
-    private MockParameterInfoUIContext<?> lastUi;
-
     /** Parameter Info's text at the caret, as it would show. */
     private String parameterInfo() {
+        return parameterInfoUi().getText();
+    }
+
+    /** Parameter Info at the caret, as it would show. */
+    private MockParameterInfoUIContext<?> parameterInfoUi() {
         ExtendedGherkinParameterInfoHandler handler = new ExtendedGherkinParameterInfoHandler();
         MockCreateParameterInfoContext create =
                 new MockCreateParameterInfoContext(myFixture.getEditor(), myFixture.getFile());
@@ -165,18 +168,18 @@ public class PickleFlowStepArgumentDisplayIntegrationTest extends LightJavaCodeI
                 new MockUpdateParameterInfoContext(myFixture.getEditor(), myFixture.getFile(), create.getItemsToShow());
         update.setParameterOwner(step);
         handler.updateParameterInfo(step, update);
-        lastUi = new MockParameterInfoUIContext<>(step);
-        lastUi.setCurrentParameterIndex(update.getCurrentParameter());
+        MockParameterInfoUIContext<?> ui = new MockParameterInfoUIContext<>(step);
+        ui.setCurrentParameterIndex(update.getCurrentParameter());
         Object[] items = create.getItemsToShow();
         assertNotNull("Parameter Info shows items", items);
-        handler.updateUI((StepMatcher.Match) items[0], lastUi);
-        return lastUi.getText();
+        handler.updateUI((StepMatcher.Match) items[0], ui);
+        return ui;
     }
 
     /** The highlighted part of Parameter Info's text at the caret. */
     private String highlighted() {
-        String text = parameterInfo();
-        return lastUi.getHighlightStart() < 0 ? "" : text.substring(lastUi.getHighlightStart(), lastUi.getHighlightEnd());
+        MockParameterInfoUIContext<?> ui = parameterInfoUi();
+        return ui.getHighlightStart() < 0 ? "" : ui.getText().substring(ui.getHighlightStart(), ui.getHighlightEnd());
     }
 
     /** The text of each run highlighted as a step argument. */

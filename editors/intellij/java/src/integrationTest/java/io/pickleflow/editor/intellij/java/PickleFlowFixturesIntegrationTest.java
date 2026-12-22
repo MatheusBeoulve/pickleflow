@@ -36,6 +36,7 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
 import io.pickleflow.editor.intellij.gherkin.settings.ExtendedGherkinSettings;
 import io.pickleflow.editor.intellij.gherkin.settings.TagPolicy;
 import io.pickleflow.gherkin.syntax.Diagnostic;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
@@ -537,7 +538,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
                 .toList();
     }
 
-    private static PsiElement firstResolved(PsiReference[] refs) {
+    private static @Nullable PsiElement firstResolved(PsiReference[] refs) {
         for (PsiReference ref : refs) {
             PsiElement target = ref.resolve();
             if (target != null) {

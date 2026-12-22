@@ -142,6 +142,7 @@ public class ExtendedGherkinIntentionsIntegrationTest extends BasePlatformTestCa
     }
 
     private static InputStream resource(String path) {
-        return ExtendedGherkinIntentionsIntegrationTest.class.getClassLoader().getResourceAsStream(path);
+        return Objects.requireNonNull(ExtendedGherkinIntentionsIntegrationTest.class.getClassLoader().getResourceAsStream(path),
+                () -> "no resource " + path);
     }
 }

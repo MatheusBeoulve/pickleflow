@@ -30,6 +30,7 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import org.jetbrains.jps.model.java.JavaResourceRootType;
 import org.jetbrains.jps.model.java.JavaSourceRootType;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
@@ -226,8 +227,9 @@ public class ExecutionItAlignmentIntegrationTest extends LightJavaCodeInsightFix
         }
     }
 
-    private static void assertResolvedMethod(ExtendedGherkinStepElement step, String ownerFqn, String methodName) {
-        assertThat(step).isNotNull();
+    private static void assertResolvedMethod(@Nullable ExtendedGherkinStepElement step, String ownerFqn,
+                                             String methodName) {
+        assertNotNull("no step to resolve", step);
         PsiElement target = Objects.requireNonNull(firstResolved(step.getReferences()));
         assertThat(target).isInstanceOf(PsiMethod.class);
         PsiMethod method = (PsiMethod) target;
@@ -235,7 +237,7 @@ public class ExecutionItAlignmentIntegrationTest extends LightJavaCodeInsightFix
         assertThat(method.getName()).isEqualTo(methodName);
     }
 
-    private static PsiElement firstResolved(PsiReference[] refs) {
+    private static @Nullable PsiElement firstResolved(PsiReference[] refs) {
         for (PsiReference ref : refs) {
             PsiElement target = ref.resolve();
             if (target != null) {

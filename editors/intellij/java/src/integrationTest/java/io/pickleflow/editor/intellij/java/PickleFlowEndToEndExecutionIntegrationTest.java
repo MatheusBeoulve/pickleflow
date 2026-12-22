@@ -42,6 +42,7 @@ import io.pickleflow.editor.intellij.java.execution.PickleFlowRunSupport;
 import io.pickleflow.editor.intellij.java.execution.RerunTargets;
 import org.jetbrains.jps.model.java.JavaResourceRootType;
 import org.jetbrains.jps.model.java.JavaSourceRootType;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
@@ -186,11 +187,12 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
 
     @Override
     protected void tearDown() throws Exception {
+        Path buildDir = tempBuildDir; // the platform's tearDown clears the test's fields
         try {
             super.tearDown();
         } finally {
-            if (tempBuildDir != null && Files.exists(tempBuildDir)) {
-                try (Stream<Path> walk = Files.walk(tempBuildDir)) {
+            if (Files.exists(buildDir)) {
+                try (Stream<Path> walk = Files.walk(buildDir)) {
                     walk.sorted(Comparator.reverseOrder()).forEach(path -> {
                         try {
                             Files.deleteIfExists(path);
@@ -496,7 +498,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
     private record RunOutcome(
             SMTRunnerConsoleView console,
             SMTestProxy.SMRootTestProxy root,
-            Integer exitCode,
+            @Nullable Integer exitCode,
             String diagnostics) {
         void dispose() {
             Disposer.dispose(console);
@@ -623,7 +625,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
         return child;
     }
 
-    private static SMTestProxy findByName(SMTestProxy parent, String name) {
+    private static @Nullable SMTestProxy findByName(SMTestProxy parent, String name) {
         for (SMTestProxy child : parent.getChildren()) {
             if (name.equals(child.getName())) {
                 return child;

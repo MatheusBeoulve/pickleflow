@@ -5,7 +5,6 @@ import com.intellij.openapi.fileTypes.SyntaxHighlighter;
 import com.intellij.openapi.options.colors.AttributesDescriptor;
 import com.intellij.openapi.options.colors.ColorDescriptor;
 import com.intellij.openapi.options.colors.ColorSettingsPage;
-import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.PropertyKey;
 
 import javax.swing.Icon;
@@ -22,7 +21,7 @@ public final class ExtendedGherkinColorSettingsPage implements ColorSettingsPage
             "attr", ExtendedGherkinSyntaxHighlighter.TAG_ATTRIBUTE);
 
     @Override
-    public @Nullable Icon getIcon() {
+    public Icon getIcon() {
         return ExtendedGherkinFileType.INSTANCE.getIcon();
     }
 

@@ -64,7 +64,7 @@ final class ExtendedGherkinPresentation implements ItemPresentation {
     }
 
     @Override
-    public @Nullable Icon getIcon(boolean unused) {
+    public Icon getIcon(boolean unused) {
         return ExtendedGherkinFileType.INSTANCE.getIcon();
     }
 

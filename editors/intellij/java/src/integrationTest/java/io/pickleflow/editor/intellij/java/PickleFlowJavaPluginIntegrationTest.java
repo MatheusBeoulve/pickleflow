@@ -20,6 +20,7 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -578,7 +579,7 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
         assertEquals(StepType.Kind.GIVEN, nearestStepType.kind());
     }
 
-    private static PsiElement firstResolved(PsiReference[] refs) {
+    private static @Nullable PsiElement firstResolved(PsiReference[] refs) {
         for (PsiReference ref : refs) {
             PsiElement target = ref.resolve();
             if (target != null) {

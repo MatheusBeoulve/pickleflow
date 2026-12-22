@@ -13,6 +13,7 @@ import com.intellij.psi.PsiFile;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinPsi;
 import io.pickleflow.gherkin.syntax.NodeKind;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -131,7 +132,7 @@ public class ExtendedGherkinOutlineIntegrationTest extends BasePlatformTestCase 
         return folds;
     }
 
-    private static String text(TreeElement element) {
+    private static @Nullable String text(TreeElement element) {
         ItemPresentation presentation = element.getPresentation();
         return presentation.getPresentableText();
     }
