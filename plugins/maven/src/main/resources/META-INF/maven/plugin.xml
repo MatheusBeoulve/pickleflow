@@ -59,7 +59,7 @@
           <type>java.util.List</type>
           <required>false</required>
           <editable>true</editable>
-          <description>Directories containing .feature files.</description>
+          <description>Directories to read .feature files from where they are; by default the features are the test resources', by their class path paths.</description>
         </parameter>
         <parameter>
           <name>featureUris</name>

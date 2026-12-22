@@ -62,3 +62,10 @@ tasks.named<Test>("test") {
     systemProperty("pickleflow.consumer.repo", consumerRepoDir.get().asFile.absolutePath)
     systemProperty("pickleflow.version", project.version.toString())
 }
+
+val sampleProjects = layout.projectDirectory.dir("src/test/projects")
+
+tasks.named<Test>("test") {
+    inputs.dir(sampleProjects).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("sampleProjects")
+    systemProperty("pickleflow.samples", sampleProjects.asFile.absolutePath)
+}

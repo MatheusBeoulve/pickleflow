@@ -133,6 +133,7 @@ test("project.mjs moduleGroups cover all published library modules in settings.g
     "pickleflow-spring-boot-it",
     "pickleflow-micronaut-it",
     "pickleflow-consumer-it",
+    "pickleflow-bookstore-testkit-it",
     "pickleflow-polyglot-java-it",
     "pickleflow-polyglot-kotlin-it",
     "pickleflow-polyglot-groovy-it",

@@ -94,6 +94,7 @@ includeAt("pickleflow-intellij-java", "editors/intellij/java")
 
 // Integration tests
 includeAt("pickleflow-it-fixture-sources", "integration-tests/fixture-sources")
+includeAt("pickleflow-bookstore-testkit-it", "integration-tests/bookstore-testkit")
 includeAt("pickleflow-execution-it", "integration-tests/execution")
 includeAt("pickleflow-standalone-it", "integration-tests/standalone")
 includeAt("pickleflow-spring-boot-it", "integration-tests/spring-boot")

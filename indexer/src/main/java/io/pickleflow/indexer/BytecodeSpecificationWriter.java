@@ -24,11 +24,6 @@ import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.RecordComponent;
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -104,7 +99,9 @@ final class BytecodeSpecificationWriter {
         ctor.visitMaxs(0, 0);
         ctor.visitEnd();
 
-        emitChunked(cw, internal, "features", locations.size(), (mv, idx) -> emitFeatureLocation(mv, locations.get(idx)));
+        BytecodeModelWriter models = new BytecodeModelWriter(cw, internal);
+        emitChunked(cw, internal, "features", locations.size(),
+                (mv, idx) -> emitFeatureLocation(mv, locations.get(idx), models));
 
         List<GlueStep> steps = glue.steps();
         for (int i = 0; i < steps.size(); i++) {
@@ -547,7 +544,7 @@ final class BytecodeSpecificationWriter {
                 "([Ljava/lang/Object;)Ljava/util/List;", true);
     }
 
-    private static void emitFeatureLocation(MethodVisitor mv, FeatureLocation location) {
+    private static void emitFeatureLocation(MethodVisitor mv, FeatureLocation location, BytecodeModelWriter models) {
         switch (location) {
             case FeatureLocation.Classpath cp -> {
                 mv.visitTypeInsn(Opcodes.NEW, "io/pickleflow/platform/api/FeatureLocation$Classpath");
@@ -573,187 +570,11 @@ final class BytecodeSpecificationWriter {
                 mv.visitLdcInsn(read.uri().toString());
                 mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/net/URI", "create",
                         "(Ljava/lang/String;)Ljava/net/URI;", false);
-                emitModelValue(mv, read.features(), List.class);
+                models.emit(mv, read.features(), List.class);
                 mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "io/pickleflow/platform/api/FeatureLocation$Read",
                         "<init>", "(Ljava/lang/String;Ljava/net/URI;Ljava/util/List;)V", false);
             }
         }
-    }
-
-    private static final ClassValue<RecordComponent[]> RECORD_COMPONENTS = new ClassValue<>() {
-        @Override
-        protected RecordComponent[] computeValue(Class<?> type) {
-            return type.getRecordComponents();
-        }
-    };
-
-    private static void emitModelValue(MethodVisitor mv, @Nullable Object value, Class<?> expectedType) {
-        if (value == null) {
-            mv.visitInsn(Opcodes.ACONST_NULL);
-            return;
-        }
-        if (expectedType.isPrimitive()) {
-            emitPrimitive(mv, value, expectedType);
-            return;
-        }
-        switch (value) {
-            case String text -> mv.visitLdcInsn(text);
-            case Boolean bool -> {
-                AsmTypes.emitInt(mv, bool ? 1 : 0);
-                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Boolean", "valueOf",
-                        "(Z)Ljava/lang/Boolean;", false);
-            }
-            case Integer number -> {
-                AsmTypes.emitInt(mv, number);
-                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Integer", "valueOf",
-                        "(I)Ljava/lang/Integer;", false);
-            }
-            case Long number -> {
-                mv.visitLdcInsn(number);
-                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Long", "valueOf",
-                        "(J)Ljava/lang/Long;", false);
-            }
-            case Short number -> {
-                AsmTypes.emitInt(mv, number);
-                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Short", "valueOf",
-                        "(S)Ljava/lang/Short;", false);
-            }
-            case Byte number -> {
-                AsmTypes.emitInt(mv, number);
-                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Byte", "valueOf",
-                        "(B)Ljava/lang/Byte;", false);
-            }
-            case Float number -> {
-                mv.visitLdcInsn(number);
-                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Float", "valueOf",
-                        "(F)Ljava/lang/Float;", false);
-            }
-            case Double number -> {
-                mv.visitLdcInsn(number);
-                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Double", "valueOf",
-                        "(D)Ljava/lang/Double;", false);
-            }
-            case Character character -> {
-                AsmTypes.emitInt(mv, character);
-                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Character", "valueOf",
-                        "(C)Ljava/lang/Character;", false);
-            }
-            case BigDecimal number -> {
-                mv.visitTypeInsn(Opcodes.NEW, "java/math/BigDecimal");
-                mv.visitInsn(Opcodes.DUP);
-                mv.visitLdcInsn(number.toString());
-                mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/math/BigDecimal", "<init>",
-                        "(Ljava/lang/String;)V", false);
-            }
-            case BigInteger number -> {
-                mv.visitTypeInsn(Opcodes.NEW, "java/math/BigInteger");
-                mv.visitInsn(Opcodes.DUP);
-                mv.visitLdcInsn(number.toString());
-                mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/math/BigInteger", "<init>",
-                        "(Ljava/lang/String;)V", false);
-            }
-            case URI uri -> {
-                mv.visitLdcInsn(uri.toString());
-                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/net/URI", "create",
-                        "(Ljava/lang/String;)Ljava/net/URI;", false);
-            }
-            case Enum<?> constant -> {
-                String owner = org.objectweb.asm.Type.getInternalName(constant.getDeclaringClass());
-                mv.visitFieldInsn(Opcodes.GETSTATIC, owner, constant.name(), "L" + owner + ";");
-            }
-            case List<?> list -> emitModelList(mv, list);
-            case Map<?, ?> map -> emitModelMap(mv, map);
-            case Record record -> emitModelRecord(mv, record);
-            default -> throw new IllegalArgumentException(
-                    "a value PickleFlow cannot write: " + value + " (" + value.getClass().getName() + ")");
-        }
-    }
-
-    private static void emitPrimitive(MethodVisitor mv, Object value, Class<?> expectedType) {
-        if (expectedType == boolean.class) {
-            AsmTypes.emitInt(mv, (Boolean) value ? 1 : 0);
-        } else if (expectedType == int.class) {
-            AsmTypes.emitInt(mv, (Integer) value);
-        } else if (expectedType == short.class) {
-            AsmTypes.emitInt(mv, (Short) value);
-        } else if (expectedType == byte.class) {
-            AsmTypes.emitInt(mv, (Byte) value);
-        } else if (expectedType == char.class) {
-            AsmTypes.emitInt(mv, (Character) value);
-        } else if (expectedType == long.class) {
-            mv.visitLdcInsn(value);
-        } else if (expectedType == float.class) {
-            mv.visitLdcInsn(value);
-        } else if (expectedType == double.class) {
-            mv.visitLdcInsn(value);
-        } else {
-            throw new IllegalArgumentException("unsupported primitive: " + expectedType);
-        }
-    }
-
-    private static void emitModelList(MethodVisitor mv, List<?> list) {
-        if (list.isEmpty()) {
-            mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/List", "of", "()Ljava/util/List;", true);
-            return;
-        }
-        AsmTypes.emitInt(mv, list.size());
-        mv.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
-        for (int i = 0; i < list.size(); i++) {
-            mv.visitInsn(Opcodes.DUP);
-            AsmTypes.emitInt(mv, i);
-            emitModelValue(mv, list.get(i), Object.class);
-            mv.visitInsn(Opcodes.AASTORE);
-        }
-        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/List", "of",
-                "([Ljava/lang/Object;)Ljava/util/List;", true);
-    }
-
-    private static void emitModelMap(MethodVisitor mv, Map<?, ?> map) {
-        if (map.isEmpty()) {
-            mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/Map", "of", "()Ljava/util/Map;", true);
-            return;
-        }
-        AsmTypes.emitInt(mv, map.size());
-        mv.visitTypeInsn(Opcodes.ANEWARRAY, "java/util/Map$Entry");
-        int i = 0;
-        for (Map.Entry<?, ?> entry : map.entrySet()) {
-            mv.visitInsn(Opcodes.DUP);
-            AsmTypes.emitInt(mv, i++);
-            emitModelValue(mv, entry.getKey(), Object.class);
-            emitModelValue(mv, entry.getValue(), Object.class);
-            mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/Map", "entry",
-                    "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/Map$Entry;", true);
-            mv.visitInsn(Opcodes.AASTORE);
-        }
-        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/Map", "ofEntries",
-                "([Ljava/util/Map$Entry;)Ljava/util/Map;", true);
-    }
-
-    private static void emitModelRecord(MethodVisitor mv, Record record) {
-        Class<?> type = Objects.requireNonNull(record.getClass());
-        String internal = org.objectweb.asm.Type.getInternalName(type);
-        RecordComponent[] components = RECORD_COMPONENTS.get(type);
-        org.objectweb.asm.Type[] argTypes = new org.objectweb.asm.Type[components.length];
-        mv.visitTypeInsn(Opcodes.NEW, internal);
-        mv.visitInsn(Opcodes.DUP);
-        for (int i = 0; i < components.length; i++) {
-            RecordComponent component = components[i];
-            Class<?> componentType = component.getType();
-            argTypes[i] = org.objectweb.asm.Type.getType(componentType);
-            Object componentValue;
-            try {
-                componentValue = component.getAccessor().invoke(record);
-            } catch (IllegalAccessException | InvocationTargetException e) {
-                throw new IllegalArgumentException("cannot read " + component.getName() + " of " + record, e);
-            }
-            emitModelValue(mv, componentValue, componentType);
-            if (!componentType.isPrimitive() && componentValue != null && componentType != Object.class
-                    && !componentType.isAssignableFrom(componentValue.getClass())) {
-                mv.visitTypeInsn(Opcodes.CHECKCAST, org.objectweb.asm.Type.getInternalName(componentType));
-            }
-        }
-        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, internal, "<init>",
-                org.objectweb.asm.Type.getMethodDescriptor(org.objectweb.asm.Type.VOID_TYPE, argTypes), false);
     }
 
     private static void emitStepType(MethodVisitor mv, StepType step) {

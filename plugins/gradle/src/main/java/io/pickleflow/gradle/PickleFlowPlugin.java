@@ -5,12 +5,15 @@ import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.file.Directory;
 import org.gradle.api.provider.Provider;
+import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.SourceSetContainer;
 import org.gradle.api.tasks.TaskProvider;
 import org.gradle.api.tasks.bundling.Jar;
 import org.gradle.api.tasks.testing.Test;
 
+import java.io.File;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.Set;
 
 /**
@@ -20,6 +23,9 @@ import java.util.Set;
  * @since 0.1.0
  */
 public final class PickleFlowPlugin implements Plugin<Project> {
+
+    private static final String SPECIFICATION_SERVICE =
+            "META-INF/services/io.pickleflow.platform.api.ExecutableSpecification";
 
     private static final Set<String> MAIN_COMPILERS = Set.of(
             "compileJava", "compileKotlin", "compileGroovy", "compileScala");
@@ -35,7 +41,6 @@ public final class PickleFlowPlugin implements Plugin<Project> {
         ext.getProjectId().convention(project.getPath());
         ext.getIndexMain().convention(false);
         ext.getParallel().convention(true);
-        ext.getFeatureDir().convention(project.getLayout().getProjectDirectory().dir("src/test/resources/features"));
         ext.getFeatureUris().convention(List.of());
         ext.getClasspathPrefixes().convention(List.of());
 
@@ -64,6 +69,7 @@ public final class PickleFlowPlugin implements Plugin<Project> {
                     task.onlyIf(ignored -> ext.getIndexMain().get());
                     task.dependsOn(project.getTasks().matching(t -> MAIN_COMPILERS.contains(t.getName())));
                     task.getProjectId().set(ext.getProjectId().map(id -> id + ":lib"));
+                    task.getLibrary().set(true);
                     task.getClassesDirs().from(sourceSets.named("main").map(ss -> ss.getOutput().getClassesDirs()));
                     task.getDependencyClasspath().from(project.getConfigurations().named("compileClasspath"));
                     task.getIndexerClasspath().from(indexerConfig);
@@ -71,12 +77,15 @@ public final class PickleFlowPlugin implements Plugin<Project> {
                     task.getOutputDir().set(mainOut);
                 });
 
+        // What indexMainPickleFlow made, while indexMain is on: a skipped run leaves its last output behind.
+        Provider<Set<Directory>> mainIndex = ext.getIndexMain().flatMap(indexed -> indexed
+                ? indexMain.flatMap(PickleFlowIndexTask::getOutputDir).map(Set::of)
+                : project.provider(Set::<Directory>of));
+
         project.getTasks().withType(Jar.class).matching(t -> t.getName().equals("jar")).configureEach(jar -> {
             jar.dependsOn(indexMain);
-            jar.from(indexMain.flatMap(PickleFlowIndexTask::getOutputDir), spec -> {
-                spec.exclude("META-INF/services/io.pickleflow.platform.api.ExecutableSpecification");
-                spec.exclude("pickleflow/specification/**");
-            });
+            jar.from(mainIndex,
+                    spec -> spec.exclude("META-INF/pickleflow/generated.txt"));
         });
 
         TaskProvider<PickleFlowIndexTask> indexTest = project.getTasks()
@@ -86,12 +95,20 @@ public final class PickleFlowPlugin implements Plugin<Project> {
                     task.dependsOn(project.getTasks().matching(t -> TEST_COMPILERS.contains(t.getName())));
                     task.dependsOn(indexMain);
                     task.getProjectId().set(ext.getProjectId());
+                    task.getLibrary().set(false);
                     task.getClassesDirs().from(sourceSets.named("test").map(ss -> ss.getOutput().getClassesDirs()));
+                    // Unless they are indexed as a library of their own, the main classes are the tests' project
+                    // too: their tags, converters and glue count, as if declared among the tests.
+                    task.getClassesDirs().from(ext.getIndexMain().flatMap(indexed -> indexed
+                            ? project.provider(Set::<File>of)
+                            : sourceSets.named("main").map(ss -> ss.getOutput().getClassesDirs().getFiles())));
+                    // The test runtime class path holds the main classes and the libraries: types the glue uses.
                     task.getDependencyClasspath().from(
-                            project.getConfigurations().named("testRuntimeClasspath"),
-                            indexMain.flatMap(PickleFlowIndexTask::getOutputDir));
+                            sourceSets.named("test").map(SourceSet::getRuntimeClasspath),
+                            mainIndex);
                     task.getIndexerClasspath().from(indexerConfig);
-                    task.getFeatureDirs().from(ext.getFeatureDir());
+                    task.getFeatureDirs().from(ext.getFeatureDir().map(List::of).orElse(List.of()));
+                    task.getResourceDirs().from(sourceSets.named("test").map(ss -> ss.getResources().getSrcDirs()));
                     task.getFeatureUris().set(ext.getFeatureUris());
                     task.getClasspathPrefixes().set(ext.getClasspathPrefixes());
                     task.getParallel().set(ext.getParallel());
@@ -100,11 +117,16 @@ public final class PickleFlowPlugin implements Plugin<Project> {
 
         project.getTasks().withType(Test.class).matching(t -> t.getName().equals("test")).configureEach(test -> {
             test.dependsOn(indexTest);
-            test.setTestClassesDirs(test.getTestClassesDirs()
-                    .plus(project.files(indexTest.flatMap(PickleFlowIndexTask::getOutputDir))));
+            // The index's output holds tests only when it holds a specification: a module without features,
+            // such as a step library, has no tests there, and Gradle would take it for tests it cannot find.
+            Provider<Directory> testIndex = indexTest.flatMap(PickleFlowIndexTask::getOutputDir);
+            test.setTestClassesDirs(test.getTestClassesDirs().plus(project.files((Callable<List<File>>) () -> {
+                File dir = testIndex.get().getAsFile();
+                return new File(dir, SPECIFICATION_SERVICE).isFile() ? List.of(dir) : List.of();
+            }).builtBy(indexTest)));
             test.setClasspath(project.files(
                     indexTest.flatMap(PickleFlowIndexTask::getOutputDir),
-                    indexMain.flatMap(PickleFlowIndexTask::getOutputDir)).plus(test.getClasspath()));
+                    mainIndex).plus(test.getClasspath()));
         });
     }
 }

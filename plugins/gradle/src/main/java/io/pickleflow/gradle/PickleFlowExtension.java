@@ -27,7 +27,11 @@ public interface PickleFlowExtension {
     Property<Boolean> getParallel();
 
     /**
-     * @return directory containing test {@code .feature} files (defaults to {@code src/test/resources/features})
+     * A directory of {@code .feature} files read from where it is when the tests run. Unset by default: the features
+     * are then the test resources', such as {@code src/test/resources/features/shop/cart.feature}, named by their
+     * class path paths ({@code features/shop/cart.feature}, in package {@code features.shop}).
+     *
+     * @return the directory containing test {@code .feature} files, if not the test resources
      */
     DirectoryProperty getFeatureDir();
 

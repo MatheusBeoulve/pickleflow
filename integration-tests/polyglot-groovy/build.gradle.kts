@@ -6,7 +6,7 @@ plugins {
     id("pickleflow.index")
 }
 
-description = "Polyglot Jandex+ASM indexer integration tests for Groovy (no annotationProcessor, no kapt)."
+description = "Groovy glue for the bookstore's wishlists, on top of the bookstore testkit: indexed from bytecode."
 
 pickleflowIndex {
     verifyJunitXmlReport.set(true)
@@ -14,6 +14,7 @@ pickleflowIndex {
 
 dependencies {
     testImplementation(libs.groovy)
+    testImplementation(project(":pickleflow-bookstore-testkit-it"))
     testImplementation(project(":pickleflow-starter-standalone"))
     testImplementation(project(":pickleflow-gherkin-dialect-es"))
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))

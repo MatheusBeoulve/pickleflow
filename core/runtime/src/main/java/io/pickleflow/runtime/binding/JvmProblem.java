@@ -72,6 +72,10 @@ public enum JvmProblem {
     GLUE_GENERATED_LATE(Severity.WARNING, "Glue generated after the glue was read binds nothing"),
     /** A {@code @Meta} tag another annotation processor generated after the glue was read: it is not bound. */
     TAG_GENERATED_LATE(Severity.WARNING, "A tag type generated after the glue was read is not bound"),
+    /** A PickleFlow library on the class path whose glue index cannot be read: its glue would be missing. */
+    LIBRARY_INDEX_UNREADABLE("A PickleFlow library's glue index cannot be read"),
+    /** A class path entry, or its Jandex index, that cannot be read: what it declares is not seen. */
+    CLASSPATH_ENTRY_UNREADABLE(Severity.WARNING, "A class path entry cannot be read"),
 
     // The features
 
@@ -96,6 +100,8 @@ public enum JvmProblem {
 
     /** A generated file that cannot be written. */
     OUTPUT_UNWRITABLE("A generated file cannot be written"),
+    /** Features read when compiling that are too large for the class generated to hold them. */
+    SPECIFICATION_TOO_LARGE("The features read when compiling are too large to generate"),
     /** A defect of PickleFlow's own. */
     INTERNAL_FAILURE("PickleFlow failed");
 

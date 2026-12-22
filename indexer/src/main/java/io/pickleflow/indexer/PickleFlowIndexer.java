@@ -29,6 +29,7 @@ import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.platform.api.Execution;
+import io.pickleflow.platform.api.FeatureLocation;
 import io.pickleflow.platform.api.GlueFilter;
 import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.ParameterTypeDefinition;
@@ -48,6 +49,8 @@ import org.jboss.jandex.IndexView;
 import org.jboss.jandex.IndexWriter;
 import org.jboss.jandex.Indexer;
 import org.jspecify.annotations.Nullable;
+import org.objectweb.asm.ClassTooLargeException;
+import org.objectweb.asm.MethodTooLargeException;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -127,15 +130,22 @@ public final class PickleFlowIndexer {
      * @param classesDirs       compiled {@code .class} directories to index (Java, Kotlin, Groovy, etc.)
      * @param outputDir         directory receiving {@code META-INF/jandex.idx}, bridge/spec classes, and JSON exports
      * @param classpath         dependency directories and jars (for {@code META-INF/jandex.idx} and dialects)
-     * @param featureDirs       explicit feature directories; empty to auto-discover via {@code classesDirs}
+     * @param featureDirs       explicit feature directories, read from where they are when a run starts; empty to
+     *                          find the features among the class path resources instead
      * @param classpathPrefixes optional classpath prefixes when auto-discovering features
      * @param parallel          whether to parse and check feature files in parallel
      * @param glueSources       optional additional {@link BytecodeGlueSource}s beyond {@link ServiceLoader}
      * @param featureUris       optional non-file feature URIs handled by {@link FeatureSource} SPI
+     * @param resourceDirs      the source directories the build copies to the class path, such as
+     *                          {@code src/test/resources}: where features are found when {@code featureDirs} is empty.
+     *                          Empty to guess them from {@code classesDirs}
+     * @param library           whether the classes are a library's: its glue is indexed for the projects using it, and
+     *                          no features are read and no specification is generated, so none ships with it
      */
     public record Options(String project, List<Path> classesDirs, Path outputDir, List<Path> classpath,
                           List<Path> featureDirs, List<String> classpathPrefixes, boolean parallel,
-                          List<BytecodeGlueSource> glueSources, List<String> featureUris) {
+                          List<BytecodeGlueSource> glueSources, List<String> featureUris,
+                          List<Path> resourceDirs, boolean library) {
 
         /** Validates and defensively copies lists. */
         public Options {
@@ -147,6 +157,15 @@ public final class PickleFlowIndexer {
             classpathPrefixes = List.copyOf(Objects.requireNonNull(classpathPrefixes, "classpathPrefixes"));
             glueSources = List.copyOf(Objects.requireNonNull(glueSources, "glueSources"));
             featureUris = List.copyOf(Objects.requireNonNull(featureUris, "featureUris"));
+            resourceDirs = List.copyOf(Objects.requireNonNull(resourceDirs, "resourceDirs"));
+        }
+
+        /** Options for the tests of a project, with its resource directories guessed from {@code classesDirs}. */
+        public Options(String project, List<Path> classesDirs, Path outputDir, List<Path> classpath,
+                       List<Path> featureDirs, List<String> classpathPrefixes, boolean parallel,
+                       List<BytecodeGlueSource> glueSources, List<String> featureUris) {
+            this(project, classesDirs, outputDir, classpath, featureDirs, classpathPrefixes, parallel,
+                    glueSources, featureUris, List.of(), false);
         }
 
         /** Convenience constructor without {@code featureUris}. */
@@ -171,6 +190,24 @@ public final class PickleFlowIndexer {
                                  List<Path> featureDirs) {
             return new Options(project, classesDirs, outputDir, classpath, featureDirs, List.of(), true,
                     List.of(), List.of());
+        }
+
+        /**
+         * @param dirs the source directories the build copies to the class path
+         * @return these options, finding features in {@code dirs} when no feature directory is given
+         */
+        public Options withResourceDirs(List<Path> dirs) {
+            return new Options(project, classesDirs, outputDir, classpath, featureDirs, classpathPrefixes, parallel,
+                    glueSources, featureUris, dirs, library);
+        }
+
+        /**
+         * @return these options for a library's classes: glue indexed for other projects, no features, no
+         *         specification
+         */
+        public Options asLibrary() {
+            return new Options(project, classesDirs, outputDir, classpath, featureDirs, classpathPrefixes, parallel,
+                    glueSources, featureUris, resourceDirs, true);
         }
     }
 
@@ -210,14 +247,26 @@ public final class PickleFlowIndexer {
         List<String> warnings = new ArrayList<>();
         List<DiagnosticReport.Diagnostic> diagnostics = new ArrayList<>();
 
+        GeneratedOutput output = new GeneratedOutput(options.outputDir());
+        output.removePrevious();
+        try {
+            return run(options, output, errors, warnings, diagnostics);
+        } finally {
+            output.writeManifest();
+        }
+    }
+
+    private static Result run(Options options, GeneratedOutput output, List<String> errors, List<String> warnings,
+                              List<DiagnosticReport.Diagnostic> diagnostics) {
         long t0 = System.nanoTime();
         Index localIndex = indexLocalClasses(options.classesDirs());
-        writeProjectMarker(options.outputDir(), options.project());
-        writeJandexIndex(options.outputDir(), localIndex);
+        writeProjectMarker(output, options.project());
+        writeJandexIndex(output, localIndex);
         Map<DotName, String> externalProjects = new HashMap<>();
         List<IndexView> views = new ArrayList<>();
         views.add(localIndex);
-        loadExternalIndexes(options.classpath(), options.classesDirs(), views, externalProjects);
+        loadExternalIndexes(options.classpath(), options.classesDirs(), views, externalProjects,
+                errors, warnings, diagnostics);
         IndexView composite = views.size() == 1 ? localIndex : CompositeIndex.create(views);
         Set<DotName> localClassNames = new HashSet<>();
         for (ClassInfo info : localIndex.getKnownClasses()) {
@@ -241,7 +290,7 @@ public final class PickleFlowIndexer {
         int emittedClasses = 0;
         String specClassName = null;
 
-        try (ClasspathLookup lookup = new ClasspathLookup(options.classpath())) {
+        try (ClasspathLookup lookup = new ClasspathLookup(options.classpath(), warnings)) {
             reader = new JandexGlueReader(composite, externalProjects, options.project(), sources, lookup::open);
             glue = reader.read(localClassNames);
             BytecodeSourcePositions positions = new BytecodeSourcePositions(options.classesDirs(), lookup::open);
@@ -259,8 +308,9 @@ public final class PickleFlowIndexer {
 
             Path primaryClasses = options.classesDirs().isEmpty() ? null : options.classesDirs().get(0);
             try {
-                found = FeatureFinder.find(options.featureDirs(), primaryClasses, options.classpathPrefixes(),
-                        options.featureUris(), loadFeatureSources());
+                found = options.library() ? new FeatureFinder.Found(List.of(), List.of())
+                        : FeatureFinder.find(options.featureDirs(), primaryClasses, options.resourceDirs(),
+                                options.classpathPrefixes(), options.featureUris(), loadFeatureSources());
             } catch (RuntimeException e) {
                 String msg = Objects.requireNonNullElse(e.getMessage(), e.toString());
                 errors.add(msg);
@@ -271,7 +321,7 @@ public final class PickleFlowIndexer {
             files = found.files();
 
             dialects = files.isEmpty() ? GherkinDialects.standard()
-                    : loadDialects(files, options.classpath(), errors);
+                    : loadDialects(files, options.classpath(), errors, warnings);
 
             if (!reader.failed()) {
                 long j0 = System.nanoTime();
@@ -281,9 +331,8 @@ public final class PickleFlowIndexer {
                     vocabulary = new GherkinVocabulary(base.dialects(), base.tagTypes(), base.stepTypes(),
                             base.parameterTypes(), base.docStringTypes(), base.converters(),
                             new GherkinVocabulary.Origin(PRODUCER, Instant.now().toString(), fingerprint));
-                    writeJson(options.outputDir().resolve(VOCABULARY), Vocabularies.write(vocabulary));
-                    writeJson(options.outputDir().resolve(BINDINGS),
-                            buildBindings(glue, fingerprint, files, positions).write());
+                    writeJson(output.file(VOCABULARY), Vocabularies.write(vocabulary));
+                    writeJson(output.file(BINDINGS), buildBindings(glue, fingerprint, files, positions).write());
                 }
                 emitJsonNanos += System.nanoTime() - j0;
 
@@ -297,7 +346,7 @@ public final class PickleFlowIndexer {
                 checkNanos = System.nanoTime() - c0;
 
                 long b0 = System.nanoTime();
-                emittedClasses += writeBridges(options.outputDir(), glue, lookup::open);
+                emittedClasses += writeBridges(output, glue, lookup::open);
 
                 Map<DotName, TagType> tagTypeMap = new HashMap<>();
                 for (JandexGlueReader.TagDeclaration tag : glue.tags()) {
@@ -313,20 +362,22 @@ public final class PickleFlowIndexer {
                 }
 
                 if (!files.isEmpty() && clean) {
-                    specClassName = BytecodeSpecificationWriter.className(options.project(), found.locations());
-                    byte[] specBytes = BytecodeSpecificationWriter.write(specClassName, found.locations(), glue, tagWriter);
-                    writeClass(options.outputDir(), specClassName, specBytes);
-                    emittedClasses++;
-                    writeText(options.outputDir().resolve(SERVICES), specClassName + "\n");
+                    String name = BytecodeSpecificationWriter.className(options.project(), found.locations());
+                    byte[] specBytes = specification(name, found.locations(), glue, tagWriter, errors, diagnostics);
+                    if (specBytes != null) {
+                        specClassName = name;
+                        writeClass(output, specClassName, specBytes);
+                        emittedClasses++;
+                        writeText(output.file(SERVICES), specClassName + "\n");
+                    }
                 }
 
                 for (DotName tagName : tagWriter.needed()) {
-                    if (localClassNames.contains(tagName)
-                            || !existsOnClasspath(AsmTypes.tagImplBinaryName(tagName.toString()), options.classpath())) {
+                    String tagImpl = AsmTypes.tagImplBinaryName(tagName.toString());
+                    if (localClassNames.contains(tagName) || !lookup.has(tagImpl.replace('.', '/') + ".class")) {
                         ClassInfo tagInfo = composite.getClassByName(tagName);
                         if (tagInfo != null) {
-                            writeClass(options.outputDir(), AsmTypes.tagImplBinaryName(tagName.toString()),
-                                    tagWriter.write(tagInfo));
+                            writeClass(output, tagImpl, tagWriter.write(tagInfo));
                             emittedClasses++;
                         }
                     }
@@ -336,7 +387,7 @@ public final class PickleFlowIndexer {
         }
 
         long j1 = System.nanoTime();
-        writeDiagnosticsAndCatalogs(options.outputDir(), fingerprint, diagnostics, sources);
+        writeDiagnosticsAndCatalogs(output, fingerprint, diagnostics, sources);
         emitJsonNanos += System.nanoTime() - j1;
 
         Stats stats = new Stats(localClassNames.size(), glue.localGlue().size(), glue.steps().size(),
@@ -378,8 +429,8 @@ public final class PickleFlowIndexer {
         return rel.startsWith("pickleflow/specification/") || rel.startsWith("pickleflow/index/");
     }
 
-    private static void writeJandexIndex(Path outputDir, Index index) {
-        Path file = outputDir.resolve(JANDEX_INDEX);
+    private static void writeJandexIndex(GeneratedOutput output, Index index) {
+        Path file = output.file(JANDEX_INDEX);
         try {
             Files.createDirectories(file.getParent());
             try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(file))) {
@@ -390,12 +441,19 @@ public final class PickleFlowIndexer {
         }
     }
 
-    private static void writeProjectMarker(Path outputDir, String project) {
-        writeText(outputDir.resolve(PROJECT_MARKER), project + "\n");
+    private static void writeProjectMarker(GeneratedOutput output, String project) {
+        writeText(output.file(PROJECT_MARKER), project + "\n");
     }
 
+    /**
+     * Adds the Jandex indexes of the class path entries to {@code views}. An entry PickleFlow indexed, which carries
+     * its {@value #PROJECT_MARKER}, holds glue the build needs: an index of it that cannot be read is an error, else
+     * its {@code @Glue(LIBRARY)} steps would just be undefined. Another entry's index only helps resolve types, so
+     * that one is a warning.
+     */
     private static void loadExternalIndexes(List<Path> classpath, List<Path> localDirs, List<IndexView> views,
-                                            Map<DotName, String> externalProjects) {
+                                            Map<DotName, String> externalProjects, List<String> errors,
+                                            List<String> warnings, List<DiagnosticReport.Diagnostic> diagnostics) {
         Set<Path> localSet = new HashSet<>();
         for (Path dir : localDirs) {
             localSet.add(dir.toAbsolutePath().normalize());
@@ -407,48 +465,100 @@ public final class PickleFlowIndexer {
             }
             if (Files.isDirectory(normalized)) {
                 Path idxFile = normalized.resolve(JANDEX_INDEX);
-                if (Files.isRegularFile(idxFile)) {
+                if (!Files.isRegularFile(idxFile)) {
+                    continue;
+                }
+                Path marker = normalized.resolve(PROJECT_MARKER);
+                String project = null;
+                try {
+                    project = Files.isRegularFile(marker) ? Files.readString(marker, StandardCharsets.UTF_8).strip()
+                            : null;
+                    Index idx;
                     try (InputStream in = new BufferedInputStream(Files.newInputStream(idxFile))) {
-                        Index idx = new IndexReader(in).read();
-                        Path marker = normalized.resolve(PROJECT_MARKER);
-                        String project = Files.isRegularFile(marker)
-                                ? Files.readString(marker, StandardCharsets.UTF_8).strip() : "";
-                        views.add(idx);
-                        for (ClassInfo info : idx.getKnownClasses()) {
-                            externalProjects.putIfAbsent(info.name(), project);
-                        }
-                    } catch (IOException ignored) {
-                        // skip unreadable external index
+                        idx = new IndexReader(in).read();
                     }
+                    addExternal(views, externalProjects, idx, project);
+                } catch (IOException | RuntimeException e) {
+                    unreadableIndex(normalized, project != null, e, errors, warnings, diagnostics);
                 }
             } else if (normalized.getFileName().toString().endsWith(".jar")) {
+                boolean pickleflow = false;
                 try (JarFile jar = new JarFile(normalized.toFile())) {
                     JarEntry entryIdx = jar.getJarEntry(JANDEX_INDEX);
-                    if (entryIdx != null) {
-                        Index idx;
-                        try (InputStream in = new BufferedInputStream(jar.getInputStream(entryIdx))) {
-                            idx = new IndexReader(in).read();
-                        }
-                        JarEntry marker = jar.getJarEntry(PROJECT_MARKER);
-                        String project = "";
-                        if (marker != null) {
-                            try (InputStream in = jar.getInputStream(marker)) {
-                                project = new String(in.readAllBytes(), StandardCharsets.UTF_8).strip();
-                            }
-                        }
-                        views.add(idx);
-                        for (ClassInfo info : idx.getKnownClasses()) {
-                            externalProjects.putIfAbsent(info.name(), project);
+                    if (entryIdx == null) {
+                        continue;
+                    }
+                    JarEntry marker = jar.getJarEntry(PROJECT_MARKER);
+                    pickleflow = marker != null;
+                    String project = null;
+                    if (marker != null) {
+                        try (InputStream in = jar.getInputStream(marker)) {
+                            project = new String(in.readAllBytes(), StandardCharsets.UTF_8).strip();
                         }
                     }
-                } catch (IOException ignored) {
-                    // skip unreadable jar
+                    Index idx;
+                    try (InputStream in = new BufferedInputStream(jar.getInputStream(entryIdx))) {
+                        idx = new IndexReader(in).read();
+                    }
+                    addExternal(views, externalProjects, idx, project);
+                } catch (IOException | RuntimeException e) {
+                    unreadableIndex(normalized, pickleflow, e, errors, warnings, diagnostics);
                 }
             }
         }
     }
 
-    private static int writeBridges(Path outputDir, JandexGlueReader.Glue glue,
+    private static void addExternal(List<IndexView> views, Map<DotName, String> externalProjects, Index idx,
+                                    @Nullable String project) {
+        views.add(idx);
+        for (ClassInfo info : idx.getKnownClasses()) {
+            externalProjects.putIfAbsent(info.name(), project == null ? "" : project);
+        }
+    }
+
+    private static void unreadableIndex(Path entry, boolean pickleflow, Exception cause, List<String> errors,
+                                        List<String> warnings, List<DiagnosticReport.Diagnostic> diagnostics) {
+        String reason = Objects.requireNonNullElse(cause.getMessage(), cause.getClass().getSimpleName());
+        JvmProblem problem;
+        String message;
+        if (pickleflow) {
+            problem = JvmProblem.LIBRARY_INDEX_UNREADABLE;
+            message = "cannot read " + JANDEX_INDEX + " of the PickleFlow library " + entry + ": " + reason
+                    + ". Its glue is missing from this build: rebuild the library with the PickleFlow version this "
+                    + "build uses";
+            errors.add(message);
+        } else {
+            problem = JvmProblem.CLASSPATH_ENTRY_UNREADABLE;
+            message = "cannot read " + JANDEX_INDEX + " of " + entry + ": " + reason
+                    + ". Its classes are left out of the index";
+            warnings.add(message);
+        }
+        diagnostics.add(new DiagnosticReport.Diagnostic(problem.code(),
+                pickleflow ? DiagnosticReport.Severity.ERROR : DiagnosticReport.Severity.WARNING, message,
+                new DiagnosticReport.Location(entry.toUri().toASCIIString(), null), Map.of(), List.of()));
+    }
+
+    /**
+     * The specification's bytes, or {@code null} with an error when the features read when compiling are too large
+     * for one class to hold.
+     */
+    private static byte @Nullable [] specification(String name, List<FeatureLocation> locations,
+                                                   JandexGlueReader.Glue glue, BytecodeTagWriter tagWriter,
+                                                   List<String> errors,
+                                                   List<DiagnosticReport.Diagnostic> diagnostics) {
+        try {
+            return BytecodeSpecificationWriter.write(name, locations, glue, tagWriter);
+        } catch (ClassTooLargeException | MethodTooLargeException e) {
+            String message = "the features read when compiling are too large for the generated specification "
+                    + name + " to hold (" + e.getMessage() + "): split them across more feature URIs";
+            errors.add(message);
+            diagnostics.add(new DiagnosticReport.Diagnostic(JvmProblem.SPECIFICATION_TOO_LARGE.code(),
+                    DiagnosticReport.Severity.ERROR, message, null, Map.of(), List.of()));
+            return null;
+        }
+    }
+
+    private static int writeBridges(GeneratedOutput output, JandexGlueReader.Glue glue,
                                     JandexAnnotationModel.ClassBytesLookup lookup) {
         Map<DotName, List<JandexGlueReader.GlueStep>> stepsByOwner = new HashMap<>();
         for (JandexGlueReader.GlueStep step : glue.steps()) {
@@ -475,7 +585,7 @@ public final class PickleFlowIndexer {
                     aroundsByOwner.getOrDefault(name, List.of()),
                     observersByOwner.getOrDefault(name, List.of()),
                     lookup);
-            writeClass(outputDir, AsmTypes.bridgeBinaryName(name.toString()), bytes);
+            writeClass(output, AsmTypes.bridgeBinaryName(name.toString()), bytes);
             count++;
         }
         return count;
@@ -610,7 +720,7 @@ public final class PickleFlowIndexer {
     }
 
     private static GherkinDialects loadDialects(List<FeatureFinder.FeatureFile> files, List<Path> classpath,
-                                                List<String> errors) {
+                                                List<String> errors, List<String> warnings) {
         Set<String> codes = new LinkedHashSet<>();
         for (FeatureFinder.FeatureFile file : files) {
             if (file.text() != null) {
@@ -620,19 +730,26 @@ public final class PickleFlowIndexer {
         if (codes.isEmpty()) {
             return GherkinDialects.standard();
         }
-        try (ClasspathLookup lookup = new ClasspathLookup(classpath)) {
+        try (ClasspathLookup lookup = new ClasspathLookup(classpath, warnings)) {
             ClasspathDialects.Found found = ClasspathDialects.find(codes, lookup::open);
             errors.addAll(found.problems());
             return found.dialects();
         }
     }
 
+    /**
+     * Reads resources from the class path the indexer is given. What it cannot read it reports as a warning, once
+     * per entry or file: a class or dialect there is then not seen.
+     */
     private static final class ClasspathLookup implements AutoCloseable {
         private final List<Path> dirs = new ArrayList<>();
         private final List<Path> jarPaths = new ArrayList<>();
         private final Map<Path, @Nullable JarFile> openJars = new HashMap<>();
+        private final List<String> warnings;
+        private final Set<String> reported = new HashSet<>();
 
-        ClasspathLookup(List<Path> classpath) {
+        ClasspathLookup(List<Path> classpath, List<String> warnings) {
+            this.warnings = warnings;
             for (Path entry : classpath) {
                 if (Files.isDirectory(entry)) {
                     dirs.add(entry);
@@ -648,7 +765,8 @@ public final class PickleFlowIndexer {
                 if (Files.isRegularFile(file)) {
                     try {
                         return Files.newInputStream(file);
-                    } catch (IOException ignored) {
+                    } catch (IOException e) {
+                        unreadable(file, e);
                         return null;
                     }
                 }
@@ -663,12 +781,30 @@ public final class PickleFlowIndexer {
                 if (je != null) {
                     try (InputStream in = jar.getInputStream(je)) {
                         return new ByteArrayInputStream(in.readAllBytes());
-                    } catch (IOException ignored) {
+                    } catch (IOException e) {
+                        unreadable(jarPath.resolve(resourcePath), e);
                         return null;
                     }
                 }
             }
             return PickleFlowIndexer.class.getClassLoader().getResourceAsStream(resourcePath);
+        }
+
+        /** Whether a class path entry holds the resource, not counting the indexer's own class loader. */
+        boolean has(String resourcePath) {
+            for (Path dir : dirs) {
+                if (Files.isRegularFile(dir.resolve(resourcePath))) {
+                    return true;
+                }
+            }
+            for (Path jarPath : jarPaths) {
+                @SuppressWarnings("resource") // cached in openJars and closed by close()
+                JarFile jar = openJar(jarPath);
+                if (jar != null && jar.getJarEntry(resourcePath) != null) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private @Nullable JarFile openJar(Path path) {
@@ -678,11 +814,21 @@ public final class PickleFlowIndexer {
             JarFile jar = null;
             try {
                 jar = new JarFile(path.toFile());
-            } catch (IOException ignored) {
-                // skip unreadable jar
+            } catch (IOException e) {
+                unreadable(path, e);
             }
             openJars.put(path, jar);
             return jar;
+        }
+
+        private void unreadable(Path what, IOException cause) {
+            synchronized (warnings) {
+                if (reported.add(what.toString())) {
+                    warnings.add("cannot read " + what + ": "
+                            + Objects.requireNonNullElse(cause.getMessage(), cause.getClass().getSimpleName())
+                            + ". What it declares is not seen");
+                }
+            }
         }
 
         @Override
@@ -698,25 +844,6 @@ public final class PickleFlowIndexer {
             }
             openJars.clear();
         }
-    }
-
-    private static boolean existsOnClasspath(String binaryName, List<Path> classpath) {
-        String rel = binaryName.replace('.', '/') + ".class";
-        for (Path entry : classpath) {
-            if (Files.isDirectory(entry) && Files.isRegularFile(entry.resolve(rel))) {
-                return true;
-            }
-            if (Files.isRegularFile(entry) && entry.getFileName().toString().endsWith(".jar")) {
-                try (JarFile jar = new JarFile(entry.toFile())) {
-                    if (jar.getJarEntry(rel) != null) {
-                        return true;
-                    }
-                } catch (IOException ignored) {
-                    // continue
-                }
-            }
-        }
-        return false;
     }
 
     private static GherkinVocabulary buildVocabulary(JandexGlueReader.Glue glue, GherkinDialects dialects,
@@ -955,10 +1082,10 @@ public final class PickleFlowIndexer {
                 .toList();
     }
 
-    private static void writeDiagnosticsAndCatalogs(Path outputDir, String fingerprint,
+    private static void writeDiagnosticsAndCatalogs(GeneratedOutput output, String fingerprint,
                                                     List<DiagnosticReport.Diagnostic> diagnostics,
                                                     List<BytecodeGlueSource> sources) {
-        writeJson(outputDir.resolve(DIAGNOSTICS),
+        writeJson(output.file(DIAGNOSTICS),
                 DiagnosticReports.write(new DiagnosticReport(PRODUCER, fingerprint, diagnostics)));
         List<CodeCatalog> catalogs = new ArrayList<>(List.of(JvmProblem.catalog(), InterchangeDiagnostics.catalog()));
         for (BytecodeGlueSource source : sources) {
@@ -969,12 +1096,12 @@ public final class PickleFlowIndexer {
         }
         catalogs.sort(Comparator.comparing(CodeCatalog::owner));
         for (CodeCatalog catalog : catalogs) {
-            writeJson(outputDir.resolve(CATALOGS + catalog.owner() + ".json"), CodeCatalogs.write(catalog));
+            writeJson(output.file(CATALOGS + catalog.owner() + ".json"), CodeCatalogs.write(catalog));
         }
     }
 
-    private static void writeClass(Path outputDir, String binaryName, byte[] bytes) {
-        Path file = outputDir.resolve(binaryName.replace('.', '/') + ".class");
+    private static void writeClass(GeneratedOutput output, String binaryName, byte[] bytes) {
+        Path file = output.file(binaryName.replace('.', '/') + ".class");
         try {
             Files.createDirectories(file.getParent());
             Files.write(file, bytes);

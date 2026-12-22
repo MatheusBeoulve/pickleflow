@@ -2,6 +2,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileTree
 import org.gradle.api.logging.Logging
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
@@ -9,6 +10,7 @@ import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
@@ -44,10 +46,30 @@ abstract class PickleFlowIndexTask : DefaultTask() {
     @get:Classpath
     abstract val indexerClasspath: ConfigurableFileCollection
 
+    /** Explicit feature directories, read from where they are; empty to find the features among the resources. */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     @get:Optional
     abstract val featureDirs: ConfigurableFileCollection
+
+    /** The specification reads explicit feature directories from their absolute paths, so those paths are inputs. */
+    @get:Input
+    val featureDirLocations: List<String>
+        get() = featureDirs.files.filter(File::isDirectory).map(File::getAbsolutePath)
+
+    /** The source directories copied to the class path, where features are found by default. */
+    @get:Internal
+    abstract val resourceDirs: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val resourceFeatures: FileTree
+        get() = resourceDirs.asFileTree.matching { include("**/*.feature") }
+
+    /** Whether the classes are a library's: glue indexed for other projects, no features, no specification. */
+    @get:Input
+    @get:Optional
+    abstract val library: Property<Boolean>
 
     @get:Input
     @get:Optional
@@ -78,6 +100,8 @@ abstract class PickleFlowIndexTask : DefaultTask() {
             classesDirs.set(this@PickleFlowIndexTask.classesDirs.files.filter(File::isDirectory).map(File::getAbsolutePath))
             dependencyClasspath.set(this@PickleFlowIndexTask.dependencyClasspath.files.map(File::getAbsolutePath))
             featureDirs.set(this@PickleFlowIndexTask.featureDirs.files.filter(File::isDirectory).map(File::getAbsolutePath))
+            resourceDirs.set(this@PickleFlowIndexTask.resourceDirs.files.filter(File::isDirectory).map(File::getAbsolutePath))
+            library.set(this@PickleFlowIndexTask.library.getOrElse(false))
             featureUris.set(this@PickleFlowIndexTask.featureUris.getOrElse(emptyList()))
             classpathPrefixes.set(this@PickleFlowIndexTask.classpathPrefixes.getOrElse(emptyList()))
             parallel.set(this@PickleFlowIndexTask.parallel.getOrElse(true))
@@ -91,6 +115,8 @@ abstract class PickleFlowIndexTask : DefaultTask() {
         val dependencyClasspath: ListProperty<String>
         val featureDirs: ListProperty<String>
         val featureUris: ListProperty<String>
+        val resourceDirs: ListProperty<String>
+        val library: Property<Boolean>
         val classpathPrefixes: ListProperty<String>
         val parallel: Property<Boolean>
         val outputDir: Property<String>
@@ -122,7 +148,9 @@ abstract class PickleFlowIndexTask : DefaultTask() {
                 List::class.java,
                 Boolean::class.javaPrimitiveType,
                 List::class.java,
-                List::class.java
+                List::class.java,
+                List::class.java,
+                Boolean::class.javaPrimitiveType
             )
             val options = ctor.newInstance(
                 parameters.projectId.get(),
@@ -133,7 +161,9 @@ abstract class PickleFlowIndexTask : DefaultTask() {
                 prefixes,
                 isParallel,
                 emptyList<Any>(),
-                featUris
+                featUris,
+                parameters.resourceDirs.get().map(Path::of),
+                parameters.library.get()
             )
 
             val runMethod = indexerClass.getMethod("run", optionsClass)

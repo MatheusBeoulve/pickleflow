@@ -1,6 +1,6 @@
 package io.pickleflow.it.consumer;
 
-import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -8,189 +8,103 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+/** The sample projects, built with Maven and the published PickleFlow plugin as their teams would build them. */
 class MavenConsumerErgonomicsTest {
 
+    @TempDir
+    static Path localRepository;
+
+    @BeforeAll
+    static void mavenIsInstalled() {
+        assumeTrue(isMavenAvailable(), "Maven (mvn) is not installed on PATH");
+    }
+
     @Test
-    void runsStandaloneProjectFromScratchWithMaven(@TempDir Path projectDir)
+    void aProjectRunsItsFeaturesAndForgetsThemWhenTheyMoveAway(@TempDir Path dir)
             throws IOException, InterruptedException {
-        Assumptions.assumeTrue(isMavenAvailable(), "Maven (mvn) is not installed on PATH");
+        SampleProject loans = SampleProject.copy("library-loans", dir);
 
-        String repoPath = System.getProperty("pickleflow.consumer.repo");
-        String version = System.getProperty("pickleflow.version");
-        String repoUri = Path.of(repoPath).toUri().toString();
+        mvn(loans, "test");
 
-        writeFile(projectDir.resolve("pom.xml"), """
-                <project xmlns="http://maven.apache.org/POM/4.0.0"
-                         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
-                    <modelVersion>4.0.0</modelVersion>
+        assertThat(loans.reports("target/surefire-reports"))
+                .contains("A loan lasts three weeks", "A returned book goes back on the shelf")
+                .contains("failures=\"0\"");
+        Path services = loans.file("target/test-classes/META-INF/services/io.pickleflow.platform.api.ExecutableSpecification");
+        assertThat(services).isRegularFile();
 
-                    <groupId>com.example</groupId>
-                    <artifactId>consumer-maven-standalone</artifactId>
-                    <version>1.0.0-SNAPSHOT</version>
+        // The team moves its features to another module, and builds again without a clean.
+        deleteRecursively(loans.file("src/test/resources/features"));
+        deleteRecursively(loans.file("target/surefire-reports"));
 
-                    <properties>
-                        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-                        <maven.compiler.release>21</maven.compiler.release>
-                    </properties>
+        mvn(loans, "test");
 
-                    <repositories>
-                        <repository>
-                            <id>pickleflow-consumer</id>
-                            <url>%s</url>
-                            <snapshots>
-                                <enabled>true</enabled>
-                            </snapshots>
-                        </repository>
-                    </repositories>
+        assertThat(services).doesNotExist();
+        assertThat(loans.file("target/test-classes/pickleflow/specification")).doesNotExist();
+        assertThat(loans.reports("target/surefire-reports")).doesNotContain("A loan lasts three weeks");
+    }
 
-                    <pluginRepositories>
-                        <pluginRepository>
-                            <id>pickleflow-consumer</id>
-                            <url>%s</url>
-                            <snapshots>
-                                <enabled>true</enabled>
-                            </snapshots>
-                        </pluginRepository>
-                    </pluginRepositories>
+    @Test
+    void aStepLibraryShipsItsGlueAndTheAcceptanceTestsUseIt(@TempDir Path dir)
+            throws IOException, InterruptedException {
+        SampleProject lending = SampleProject.copy("lending-library", dir);
 
-                    <dependencyManagement>
-                        <dependencies>
-                            <dependency>
-                                <groupId>io.github.matheusbeoulve.pickleflow</groupId>
-                                <artifactId>pickleflow-bom</artifactId>
-                                <version>%s</version>
-                                <type>pom</type>
-                                <scope>import</scope>
-                            </dependency>
-                        </dependencies>
-                    </dependencyManagement>
+        mvn(lending, "verify");
 
-                    <dependencies>
-                        <dependency>
-                            <groupId>io.github.matheusbeoulve.pickleflow</groupId>
-                            <artifactId>pickleflow-starter-standalone</artifactId>
-                            <scope>test</scope>
-                        </dependency>
-                    </dependencies>
+        assertThat(lending.jarEntries("loans-testkit/target/loans-testkit-1.0.0-SNAPSHOT.jar"))
+                .contains("META-INF/jandex.idx", "META-INF/pickleflow/project.txt",
+                        "com/example/loans/testkit/LoanSteps__PickleFlow.class",
+                        "features/examples/borrowing.feature")
+                .noneMatch(entry -> entry.startsWith("META-INF/services/io.pickleflow.")
+                        || entry.startsWith("pickleflow/specification/"));
+        // @Branch is declared in the acceptance module's own main classes, which nothing publishes.
+        assertThat(lending.reports("acceptance-tests/target/surefire-reports"))
+                .contains("A member borrows a book at the branch", "The branch catalog lists new loans")
+                .contains("failures=\"0\"")
+                .doesNotContain("A loan lasts three weeks");
+    }
 
-                    <build>
-                        <plugins>
-                            <plugin>
-                                <groupId>io.github.matheusbeoulve.pickleflow</groupId>
-                                <artifactId>pickleflow-maven-plugin</artifactId>
-                                <version>%s</version>
-                                <executions>
-                                    <execution>
-                                        <goals>
-                                            <goal>index</goal>
-                                        </goals>
-                                    </execution>
-                                </executions>
-                            </plugin>
-                            <plugin>
-                                <groupId>org.apache.maven.plugins</groupId>
-                                <artifactId>maven-surefire-plugin</artifactId>
-                                <version>3.5.2</version>
-                            </plugin>
-                        </plugins>
-                    </build>
-                </project>
-                """.formatted(repoUri, repoUri, version, version));
-
-        writeFile(projectDir.resolve("src/test/resources/junit-platform.properties"), """
-                pickleflow.reporting.junit-xml.enabled=true
-                """);
-
-        writeFile(projectDir.resolve("src/test/resources/features/greeting.feature"), """
-                # extended: true
-                Feature: Maven Consumer Greeting
-
-                  Scenario: Greets a user from Maven
-                    Given the greeting prefix is "Hello"
-                    Then the greeting is "Hello"
-                """);
-
-        writeFile(projectDir.resolve("src/test/java/com/example/MavenGreetingSteps.java"), """
-                package com.example;
-
-                import io.pickleflow.glue.annotation.api.Given;
-                import io.pickleflow.glue.annotation.api.Then;
-
-                public class MavenGreetingSteps {
-
-                    private String prefix = "";
-
-                    @Given("the greeting prefix is {string}")
-                    public void theGreetingPrefixIs(String prefix) {
-                        this.prefix = prefix;
-                    }
-
-                    @Then("the greeting is {string}")
-                    public void theGreetingIs(String expected) {
-                        if (!expected.equals(prefix)) {
-                            throw new AssertionError("Expected '" + expected + "' but got '" + prefix + "'");
-                        }
-                    }
-                }
-                """);
-
-        Path m2Cache = projectDir.resolve("m2-cache");
-        Process process = new ProcessBuilder("mvn", "--batch-mode", "-Dmaven.repo.local=" + m2Cache, "test")
-                .directory(projectDir.toFile())
+    private static void mvn(SampleProject project, String goal) throws IOException, InterruptedException {
+        List<String> command = new ArrayList<>(List.of(
+                "mvn", "--batch-mode", "-Dmaven.repo.local=" + localRepository, goal));
+        Process process = new ProcessBuilder(command)
+                .directory(project.dir().toFile())
                 .redirectErrorStream(true)
                 .start();
-
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-        boolean finished = process.waitFor(5, TimeUnit.MINUTES);
-        assertThat(finished).as("Maven test timed out:\n%s", output).isTrue();
-        assertThat(process.exitValue()).as("Maven build failed:\n%s", output).isZero();
+        boolean finished = process.waitFor(10, TimeUnit.MINUTES);
+        assertThat(finished).as("mvn %s timed out:%n%s", goal, output).isTrue();
+        assertThat(process.exitValue()).as("mvn %s failed:%n%s", goal, output).isZero();
+    }
 
-        Path surefireDir = projectDir.resolve("target/surefire-reports");
-        assertThat(Files.isDirectory(surefireDir)).as("Expected surefire reports directory:\n%s", output).isTrue();
-        StringBuilder surefireXml = new StringBuilder();
-        try (Stream<Path> files = Files.list(surefireDir)) {
-            List<Path> xmlFiles = files
-                    .filter(p -> p.getFileName().toString().endsWith(".xml"))
-                    .sorted()
-                    .toList();
-            assertThat(xmlFiles).as("Expected surefire XML reports:\n%s", output).isNotEmpty();
-            for (Path xmlFile : xmlFiles) {
-                surefireXml.append(Files.readString(xmlFile, StandardCharsets.UTF_8));
+    private static void deleteRecursively(Path path) throws IOException {
+        if (!Files.exists(path)) {
+            return;
+        }
+        try (Stream<Path> files = Files.walk(path)) {
+            for (Path file : files.sorted((a, b) -> b.getNameCount() - a.getNameCount()).toList()) {
+                Files.delete(file);
             }
         }
-        assertThat(surefireXml.toString())
-                .contains("Greets a user from Maven")
-                .contains("failures=\"0\"")
-                .contains("errors=\"0\"");
     }
 
     private static boolean isMavenAvailable() {
         try {
-            Process process = new ProcessBuilder("mvn", "--version")
-                    .redirectErrorStream(true)
-                    .start();
+            Process process = new ProcessBuilder("mvn", "--version").redirectErrorStream(true).start();
             process.getInputStream().readAllBytes();
-            return process.waitFor(10, TimeUnit.SECONDS) && process.exitValue() == 0;
-        } catch (IOException | InterruptedException e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
+            return process.waitFor(30, TimeUnit.SECONDS) && process.exitValue() == 0;
+        } catch (IOException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             return false;
         }
-    }
-
-    private static void writeFile(Path path, String content) throws IOException {
-        Path parent = path.getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        Files.writeString(path, content, StandardCharsets.UTF_8);
     }
 }

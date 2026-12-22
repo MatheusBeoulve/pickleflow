@@ -20,6 +20,9 @@ import java.util.List;
  * Maven goal indexing compiled {@code main} classes into {@code META-INF/jandex.idx} and direct ASM bridges
  * so downstream modules can consume {@code @Glue(LIBRARY)} steps and converters across JVM languages.
  *
+ * <p>It indexes a library: it reads no features, even ones among the main resources, and generates no specification,
+ * so the jar does not run its features in every project using it.</p>
+ *
  * @since 0.1.0
  */
 @Mojo(
@@ -75,7 +78,7 @@ public class PickleFlowIndexMainMojo extends AbstractMojo {
                 List.of(),
                 parallel,
                 List.of(),
-                List.of());
+                List.of()).asLibrary();
 
         PickleFlowIndexer.Result result = PickleFlowIndexer.run(options);
         for (String warning : result.warnings()) {

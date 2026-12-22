@@ -1,0 +1,83 @@
+package io.pickleflow.indexer;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * The files one indexer run writes to its output directory, listed in {@value #MANIFEST} so the next run can remove
+ * them first. Maven writes the output into the class directories, which hold the user's classes as well: without the
+ * list, a specification, its service entry or a bridge a run no longer generates would stay there and still load.
+ */
+final class GeneratedOutput {
+
+    /** The list of the files the last run wrote, by their paths in the output directory. */
+    static final String MANIFEST = "META-INF/pickleflow/generated.txt";
+
+    private final Path root;
+    private final Set<String> written = new TreeSet<>();
+
+    GeneratedOutput(Path root) {
+        this.root = root.toAbsolutePath().normalize();
+    }
+
+    Path root() {
+        return root;
+    }
+
+    /**
+     * Deletes the files the previous run listed. A path outside the output directory is skipped: the list is the
+     * indexer's own, but it lives in a directory others write to.
+     */
+    void removePrevious() {
+        Path manifest = root.resolve(MANIFEST);
+        if (!Files.isRegularFile(manifest)) {
+            return;
+        }
+        try {
+            List<String> lines = Files.readAllLines(manifest, StandardCharsets.UTF_8);
+            for (String line : lines) {
+                String relative = line.strip();
+                if (relative.isEmpty()) {
+                    continue;
+                }
+                Path file = root.resolve(relative).normalize();
+                if (file.startsWith(root) && !file.equals(root)) {
+                    Files.deleteIfExists(file);
+                }
+            }
+            Files.deleteIfExists(manifest);
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot remove the files the last PickleFlow run generated in " + root, e);
+        }
+    }
+
+    /**
+     * @param relative a path in the output directory, with {@code /} separators
+     * @return the file to write there, recorded for the next run to remove
+     */
+    Path file(String relative) {
+        written.add(relative);
+        return root.resolve(relative);
+    }
+
+    /** Lists the files this run wrote, for the next run. */
+    void writeManifest() {
+        Path manifest = root.resolve(MANIFEST);
+        StringBuilder text = new StringBuilder();
+        for (String relative : written) {
+            text.append(relative).append('\n');
+        }
+        try {
+            Files.createDirectories(manifest.getParent());
+            Files.writeString(manifest, text, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot write " + manifest, e);
+        }
+    }
+}

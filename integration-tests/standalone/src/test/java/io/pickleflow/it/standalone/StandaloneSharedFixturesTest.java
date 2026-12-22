@@ -32,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.jar.JarFile;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -202,6 +203,10 @@ class StandaloneSharedFixturesTest {
             if (ownGeneratedIndex != null && normalized.equals(ownGeneratedIndex)) {
                 continue;
             }
+            // The fixtures are a project of their own, on PickleFlow alone: the bookstore testkit is not theirs.
+            if (isGlueLibrary(normalized)) {
+                continue;
+            }
             classpath.add(entry);
         }
 
@@ -235,6 +240,18 @@ class StandaloneSharedFixturesTest {
         assertThat(indexed.errors()).as("Indexing failed: %s", indexed.errors()).isEmpty();
         assertThat(indexed.warnings()).as("Indexing warnings: %s", indexed.warnings()).isEmpty();
         return classesDir;
+    }
+
+    private static boolean isGlueLibrary(Path entry) throws IOException {
+        if (Files.isDirectory(entry)) {
+            return Files.exists(entry.resolve(PickleFlowIndexer.PROJECT_MARKER));
+        }
+        if (!Files.isRegularFile(entry)) {
+            return false;
+        }
+        try (JarFile jar = new JarFile(entry.toFile())) {
+            return jar.getEntry(PickleFlowIndexer.PROJECT_MARKER) != null;
+        }
     }
 
     private static URLClassLoader isolatedLoader(Path classesDir) throws IOException {

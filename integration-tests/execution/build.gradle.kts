@@ -30,6 +30,3 @@ tasks.test {
     modularity.inferModulePath.set(false)
 }
 
-pickleflowIndex {
-    featureDir.set(layout.projectDirectory.dir("src/test/resources"))
-}

@@ -85,10 +85,22 @@ final class IndexerTestHarness {
         return classesDir;
     }
 
-    PickleFlowIndexer.Result build() {
+    /** Compiles the sources into {@link #classesDir()} without indexing them. */
+    IndexerTestHarness compile() {
         compileSources();
-        writeFeatures();
+        return this;
+    }
+
+    /** @return the dependencies, then this test JVM's class path */
+    List<Path> classpath() {
         List<Path> classpath = new ArrayList<>(dependencies);
+        classpath.addAll(testClasspath());
+        return classpath;
+    }
+
+    /** @return this test JVM's class path, which holds the PickleFlow modules the glue compiles against */
+    static List<Path> testClasspath() {
+        List<Path> classpath = new ArrayList<>();
         String cp = System.getProperty("java.class.path");
         int start = 0;
         while (start <= cp.length()) {
@@ -102,6 +114,13 @@ final class IndexerTestHarness {
             }
             start = next + 1;
         }
+        return classpath;
+    }
+
+    PickleFlowIndexer.Result build() {
+        compileSources();
+        writeFeatures();
+        List<Path> classpath = classpath();
         List<Path> featDirs = features.isEmpty() ? List.of() : List.of(featuresDir);
         this.result = PickleFlowIndexer.run(PickleFlowIndexer.Options.of(
                 project, List.of(classesDir), outputDir, classpath, featDirs));
@@ -174,9 +193,14 @@ final class IndexerTestHarness {
     }
 
     Result run(List<Event> events) {
+        return run(classLoader(), events);
+    }
+
+    /** Runs the specifications {@code loader} finds, the glue made by its no-argument constructors. */
+    static Result run(ClassLoader loader, List<Event> events) {
         DefaultEngine engine = new DefaultEngine(1, Clock.systemUTC());
         return Launcher.builder(engine, new TestObjects())
-                .discover(classLoader())
+                .discover(loader)
                 .listener(events::add)
                 .build()
                 .run();

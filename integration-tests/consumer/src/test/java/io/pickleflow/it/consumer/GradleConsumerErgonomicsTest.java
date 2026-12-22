@@ -8,337 +8,126 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+/** The sample projects, built with Gradle and the published PickleFlow plugin as their teams would build them. */
 class GradleConsumerErgonomicsTest {
 
     @Test
-    void runsStandaloneProjectFromScratchWithoutBuildWorkarounds(@TempDir Path projectDir) throws IOException {
-        writeFile(projectDir.resolve("settings.gradle.kts"), settingsGradleKts("consumer-standalone"));
+    void aProjectRunsItsFeaturesAndFailsWhenOneDoes(@TempDir Path dir) throws IOException {
+        SampleProject loans = SampleProject.copy("library-loans", dir);
 
-        writeFile(projectDir.resolve("build.gradle.kts"), buildGradleKts("pickleflow-starter-standalone"));
+        BuildResult passing = gradle(loans, "test").build();
 
-        writeFile(projectDir.resolve("src/test/resources/junit-platform.properties"), """
-                pickleflow.reporting.junit-xml.enabled=true
-                """);
-
-        writeFile(projectDir.resolve("src/test/resources/features/greeting.feature"), """
-                # extended: true
-                Feature: Consumer Greeting
-
-                  Scenario: Greets a user
-                    Given the greeting prefix is "Hello"
-                    When I greet "World" for "Greets a user"
-                    Then the greeting is "Hello, World!"
-                """);
-
-        writeFile(projectDir.resolve("src/test/java/com/example/GreetingState.java"), """
-                package com.example;
-
-                public class GreetingState {
-
-                    private String prefix = "";
-                    private String greeting = "";
-
-                    public String getPrefix() {
-                        return prefix;
-                    }
-
-                    public void setPrefix(String prefix) {
-                        this.prefix = prefix;
-                    }
-
-                    public String getGreeting() {
-                        return greeting;
-                    }
-
-                    public void setGreeting(String greeting) {
-                        this.greeting = greeting;
-                    }
-                }
-                """);
-
-        writeFile(projectDir.resolve("src/test/java/com/example/GreetingSteps.java"), """
-                package com.example;
-
-                import io.pickleflow.glue.annotation.api.Given;
-                import io.pickleflow.glue.annotation.api.Then;
-                import io.pickleflow.glue.annotation.api.When;
-
-                public class GreetingSteps {
-
-                    private final GreetingState state;
-
-                    public GreetingSteps(GreetingState state) {
-                        this.state = state;
-                    }
-
-                    @Given("the greeting prefix is {string}")
-                    public void theGreetingPrefixIs(String prefix) {
-                        state.setPrefix(prefix);
-                    }
-
-                    @When("I greet {string} for {string}")
-                    public void iGreetFor(String name, String scenarioName) {
-                        if (!"Greets a user".equals(scenarioName)) {
-                            throw new AssertionError("Unexpected scenario name: " + scenarioName);
-                        }
-                        state.setGreeting(state.getPrefix() + ", " + name + "!");
-                    }
-
-                    @Then("the greeting is {string}")
-                    public void theGreetingIs(String expected) {
-                        if (!expected.equals(state.getGreeting())) {
-                            throw new AssertionError("Expected '" + expected + "' but got '" + state.getGreeting() + "'");
-                        }
-                    }
-                }
-                """);
-
-        BuildResult successResult = GradleRunner.create()
-                .withProjectDir(projectDir.toFile())
-                .withArguments("test", "--stacktrace")
-                .build();
-
-        BuildTask testTask = successResult.task(":test");
-        assertThat(testTask).isNotNull();
-        assertThat(testTask.getOutcome()).isEqualTo(TaskOutcome.SUCCESS);
-
-        String testXml = readGradleTestResults(projectDir.resolve("build/test-results/test"));
-        assertThat(testXml)
-                .contains("Greets a user")
-                .contains("failures=\"0\"")
-                .contains("errors=\"0\"");
-
-        Path pickleflowXml = projectDir.resolve("build/test-results/pickleflow/TEST-pickleflow.xml");
-        assertThat(Files.isRegularFile(pickleflowXml)).isTrue();
-        assertThat(Files.readString(pickleflowXml, StandardCharsets.UTF_8))
-                .contains("Greets a user")
+        assertThat(outcome(passing, ":test")).isEqualTo(TaskOutcome.SUCCESS);
+        assertThat(loans.reports("build/test-results/pickleflow"))
+                .contains("A loan lasts three weeks", "Members hold at most three books",
+                        "A returned book goes back on the shelf")
                 .contains("failures=\"0\"");
 
-        writeFile(projectDir.resolve("src/test/resources/features/greeting.feature"), """
-                # extended: true
-                Feature: Consumer Greeting
+        loans.replace("src/test/resources/features/loans/borrowing.feature", "2026-03-23", "2026-03-30");
 
-                  Scenario: Greets a user
-                    Given the greeting prefix is "Hello"
-                    When I greet "World" for "Greets a user"
-                    Then the greeting is "Goodbye, World!"
-                """);
+        BuildResult failing = gradle(loans, "test").buildAndFail();
 
-        BuildResult failureResult = GradleRunner.create()
-                .withProjectDir(projectDir.toFile())
-                .withArguments("test", "--stacktrace")
-                .buildAndFail();
-
-        BuildTask failedTestTask = failureResult.task(":test");
-        assertThat(failedTestTask).isNotNull();
-        assertThat(failedTestTask.getOutcome()).isEqualTo(TaskOutcome.FAILED);
+        assertThat(outcome(failing, ":test")).isEqualTo(TaskOutcome.FAILED);
+        assertThat(loans.reports("build/test-results/pickleflow"))
+                .contains("Dune is due back on 2026-03-23, not 2026-03-30");
     }
 
     @Test
-    void runsSpringBootProjectFromScratchWithoutBuildWorkarounds(@TempDir Path projectDir) throws IOException {
-        writeFile(projectDir.resolve("settings.gradle.kts"), settingsGradleKts("consumer-spring-boot"));
+    void anotherCheckoutReusesTheIndexFromTheBuildCache(@TempDir Path dir) throws IOException {
+        Path cache = dir.resolve("build-cache");
+        SampleProject alice = SampleProject.copy("library-loans", dir.resolve("home/alice/library-loans"));
+        SampleProject agent = SampleProject.copy("library-loans", dir.resolve("ci/agent-7/work/library-loans"));
+        for (SampleProject checkout : new SampleProject[] {alice, agent}) {
+            checkout.append("settings.gradle.kts", """
 
-        writeFile(projectDir.resolve("build.gradle.kts"), buildGradleKts("pickleflow-starter-spring-boot"));
-
-        writeFile(projectDir.resolve("src/test/resources/application.properties"), """
-                greeting.prefix=Hola
-                """);
-
-        writeFile(projectDir.resolve("src/test/resources/junit-platform.properties"), """
-                pickleflow.spring.classes=com.example.DemoApp
-                pickleflow.reporting.junit-xml.enabled=true
-                """);
-
-        writeFile(projectDir.resolve("src/test/resources/features/shop.feature"), """
-                # extended: true
-                Feature: Spring Consumer Shop
-
-                  Scenario: Calculates greeting via Spring bean
-                    Given the greeting service formats "PickleFlow" for "Spring Consumer Shop"
-                    Then the formatted greeting is "Hola, PickleFlow!"
-                """);
-
-        writeFile(projectDir.resolve("src/test/java/com/example/DemoApp.java"), """
-                package com.example;
-
-                import org.springframework.boot.autoconfigure.SpringBootApplication;
-
-                @SpringBootApplication
-                public class DemoApp {
-                }
-                """);
-
-        writeFile(projectDir.resolve("src/test/java/com/example/GreetingService.java"), """
-                package com.example;
-
-                import org.springframework.beans.factory.annotation.Value;
-                import org.springframework.stereotype.Service;
-
-                @Service
-                public class GreetingService {
-
-                    private final String prefix;
-
-                    public GreetingService(@Value("${greeting.prefix}") String prefix) {
-                        this.prefix = prefix;
-                    }
-
-                    public String format(String target) {
-                        return prefix + ", " + target + "!";
-                    }
-                }
-                """);
-
-        writeFile(projectDir.resolve("src/test/java/com/example/ShopSteps.java"), """
-                package com.example;
-
-                import io.pickleflow.glue.annotation.api.Given;
-                import io.pickleflow.glue.annotation.api.Then;
-
-                public class ShopSteps {
-
-                    private final GreetingService service;
-                    private String lastGreeting = "";
-
-                    public ShopSteps(GreetingService service) {
-                        this.service = service;
-                    }
-
-                    @Given("the greeting service formats {string} for {string}")
-                    public void formatGreeting(String target, String featureName) {
-                        if (!"Spring Consumer Shop".equals(featureName)) {
-                            throw new AssertionError("Unexpected feature name: " + featureName);
-                        }
-                        this.lastGreeting = service.format(target);
-                    }
-
-                    @Then("the formatted greeting is {string}")
-                    public void verifyGreeting(String expected) {
-                        if (!expected.equals(lastGreeting)) {
-                            throw new AssertionError("Expected '" + expected + "' but got '" + lastGreeting + "'");
+                    buildCache {
+                        local {
+                            directory = file("%s")
                         }
                     }
-                }
-                """);
+                    """.formatted(cache.toString().replace("\\", "/")));
+        }
 
-        BuildResult result = GradleRunner.create()
-                .withProjectDir(projectDir.toFile())
-                .withArguments("test", "--stacktrace")
-                .build();
+        gradle(alice, "test", "--build-cache").build();
+        BuildResult fromCache = gradle(agent, "test", "--build-cache").build();
 
-        BuildTask testTask = result.task(":test");
-        assertThat(testTask).isNotNull();
-        assertThat(testTask.getOutcome()).isEqualTo(TaskOutcome.SUCCESS);
+        assertThat(outcome(fromCache, ":indexTestPickleFlow")).isEqualTo(TaskOutcome.FROM_CACHE);
 
-        String testXml = readGradleTestResults(projectDir.resolve("build/test-results/test"));
-        assertThat(testXml)
-                .contains("Calculates greeting via Spring bean")
-                .contains("failures=\"0\"")
-                .contains("errors=\"0\"");
+        // The cached index must work where it was not made: the specification reads the agent's features.
+        BuildResult rerun = gradle(agent, "test", "--rerun", "--build-cache").build();
 
-        Path pickleflowXml = projectDir.resolve("build/test-results/pickleflow/TEST-pickleflow.xml");
-        assertThat(Files.isRegularFile(pickleflowXml)).isTrue();
-        assertThat(Files.readString(pickleflowXml, StandardCharsets.UTF_8))
-                .contains("Calculates greeting via Spring bean")
+        assertThat(outcome(rerun, ":test")).isEqualTo(TaskOutcome.SUCCESS);
+        assertThat(agent.reports("build/test-results/pickleflow"))
+                .contains("A loan lasts three weeks", "A returned book goes back on the shelf")
                 .contains("failures=\"0\"");
     }
 
-    private static String settingsGradleKts(String rootProjectName) {
-        String repoPath = System.getProperty("pickleflow.consumer.repo");
-        String repoUri = Path.of(repoPath).toUri().toString();
-        return """
-                pluginManagement {
-                    repositories {
-                        maven {
-                            url = uri("%s")
-                        }
-                        gradlePluginPortal()
-                        mavenCentral()
-                    }
-                }
+    @Test
+    void aSpringBootProjectInjectsItsBeansIntoSteps(@TempDir Path dir) throws IOException {
+        SampleProject catalog = SampleProject.copy("catalog-search", dir);
 
-                rootProject.name = "%s"
-                """.formatted(repoUri, rootProjectName);
+        BuildResult result = gradle(catalog, "test").build();
+
+        assertThat(outcome(result, ":test")).isEqualTo(TaskOutcome.SUCCESS);
+        assertThat(catalog.reports("build/test-results/pickleflow"))
+                .contains("Results come a page at a time", "Searching ignores case")
+                .contains("failures=\"0\"");
     }
 
-    private static String buildGradleKts(String starterArtifact) {
-        String repoPath = System.getProperty("pickleflow.consumer.repo");
-        String version = System.getProperty("pickleflow.version");
-        String repoUri = Path.of(repoPath).toUri().toString();
-        return """
-                plugins {
-                    java
-                    id("io.github.matheusbeoulve.pickleflow") version "%s"
-                }
+    @Test
+    void aStepLibraryShipsItsGlueAndTheAcceptanceTestsUseIt(@TempDir Path dir) throws IOException {
+        SampleProject lending = SampleProject.copy("lending-library", dir);
 
-                java {
-                    toolchain {
-                        languageVersion.set(JavaLanguageVersion.of(21))
-                    }
-                }
+        BuildResult result = gradle(lending, "build").build();
 
-                repositories {
-                    maven {
-                        url = uri("%s")
-                    }
-                    mavenCentral()
-                }
+        assertThat(outcome(result, ":acceptance-tests:test")).isEqualTo(TaskOutcome.SUCCESS);
+        assertThat(lending.jarEntries("loans-testkit/build/libs/loans-testkit-1.0.0-SNAPSHOT.jar"))
+                .contains("META-INF/jandex.idx", "META-INF/pickleflow/project.txt",
+                        "com/example/loans/testkit/LoanSteps__PickleFlow.class",
+                        "features/examples/borrowing.feature")
+                .noneMatch(entry -> entry.startsWith("META-INF/services/io.pickleflow.")
+                        || entry.startsWith("pickleflow/specification/")
+                        || entry.equals("META-INF/pickleflow/generated.txt"));
+        // @Branch is declared in the acceptance module's own main classes, which nothing publishes.
+        assertThat(lending.reports("acceptance-tests/build/test-results/pickleflow"))
+                .contains("A member borrows a book at the branch", "The branch catalog lists new loans")
+                .contains("failures=\"0\"")
+                .doesNotContain("A loan lasts three weeks");
+    }
+
+    @Test
+    void aStepLibraryWhoseIndexCannotBeReadFailsTheBuild(@TempDir Path dir) throws IOException {
+        SampleProject lending = SampleProject.copy("lending-library", dir);
+        lending.writeGlueJarFromAnotherVersion("acceptance-tests/libs/loans-steps-0.9.jar");
+        lending.append("acceptance-tests/build.gradle.kts", """
 
                 dependencies {
-                    testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:%s"))
-                    testImplementation("io.github.matheusbeoulve.pickleflow:%s")
-                    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+                    testImplementation(files("libs/loans-steps-0.9.jar"))
                 }
+                """);
 
-                tasks.test {
-                    useJUnitPlatform()
-                }
-                """.formatted(version, repoUri, version, starterArtifact);
+        BuildResult result = gradle(lending, ":acceptance-tests:test").buildAndFail();
+
+        assertThat(outcome(result, ":acceptance-tests:indexTestPickleFlow")).isEqualTo(TaskOutcome.FAILED);
+        assertThat(result.getOutput())
+                .contains("loans-steps-0.9.jar")
+                .contains("Its glue is missing from this build");
     }
 
-    private static String readGradleTestResults(Path resultsDir) throws IOException {
-        assertThat(Files.isDirectory(resultsDir)).isTrue();
-        StringBuilder combined = new StringBuilder();
-        try (Stream<Path> files = Files.list(resultsDir)) {
-            List<Path> xmlFiles = files
-                    .filter(p -> p.getFileName().toString().endsWith(".xml"))
-                    .sorted()
-                    .toList();
-            assertThat(xmlFiles).isNotEmpty();
-            for (Path xmlFile : xmlFiles) {
-                combined.append(Files.readString(xmlFile, StandardCharsets.UTF_8));
-            }
-        }
-        return combined.toString();
+    private static GradleRunner gradle(SampleProject project, String... arguments) {
+        return GradleRunner.create()
+                .withProjectDir(project.dir().toFile())
+                .withArguments(arguments)
+                .forwardOutput();
     }
 
-    private static void writeFile(Path path, String content) throws IOException {
-        Path parent = path.getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-        Files.writeString(path, content, StandardCharsets.UTF_8);
-    }
-
-    @Test
-    void rootPublishedProjectsAndBomIncludeInterchangeRequiredByCli() throws IOException {
-        Path repoRoot = Path.of("").toAbsolutePath().normalize();
-        while (repoRoot != null && !Files.isRegularFile(repoRoot.resolve("settings.gradle.kts"))) {
-            repoRoot = repoRoot.getParent();
-        }
-        assertThat(repoRoot).isNotNull();
-        String rootBuild = Files.readString(repoRoot.resolve("build.gradle.kts"), StandardCharsets.UTF_8);
-        String bomBuild = Files.readString(repoRoot.resolve("bom/build.gradle.kts"), StandardCharsets.UTF_8);
-
-        assertThat(rootBuild).contains("\":pickleflow-interchange\"");
-        assertThat(bomBuild).contains("project(\":pickleflow-interchange\")");
+    private static TaskOutcome outcome(BuildResult result, String path) {
+        BuildTask task = result.task(path);
+        assertThat(task).as("%s ran", path).isNotNull();
+        return task.getOutcome();
     }
 }

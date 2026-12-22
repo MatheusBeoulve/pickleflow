@@ -7,13 +7,14 @@ plugins {
     id("pickleflow.index")
 }
 
-description = "Polyglot Jandex+ASM indexer integration tests for Kotlin (no kapt, no annotationProcessor)."
+description = "Kotlin glue for the bookstore's gift cards, on top of the bookstore testkit: indexed from bytecode, no kapt."
 
 pickleflowIndex {
     verifyJunitXmlReport.set(true)
 }
 
 dependencies {
+    testImplementation(project(":pickleflow-bookstore-testkit-it"))
     testImplementation(project(":pickleflow-starter-standalone"))
     testImplementation(project(":pickleflow-gherkin-dialect-es"))
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))

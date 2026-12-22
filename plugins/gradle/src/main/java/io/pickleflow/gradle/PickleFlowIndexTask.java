@@ -4,6 +4,7 @@ import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.DirectoryProperty;
+import org.gradle.api.file.FileTree;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
 import org.gradle.api.provider.ListProperty;
@@ -12,6 +13,7 @@ import org.gradle.api.tasks.CacheableTask;
 import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFiles;
+import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.PathSensitive;
@@ -64,11 +66,44 @@ public abstract class PickleFlowIndexTask extends DefaultTask {
     @Classpath
     public abstract ConfigurableFileCollection getIndexerClasspath();
 
-    /** @return explicit feature directories */
+    /**
+     * @return explicit feature directories, read from where they are when the tests run; leave empty to find the
+     *         features among {@link #getResourceDirs() the resources}
+     */
     @InputFiles
     @PathSensitive(PathSensitivity.RELATIVE)
     @Optional
     public abstract ConfigurableFileCollection getFeatureDirs();
+
+    /**
+     * The generated specification reads an explicit feature directory from its absolute path, so that path is part of
+     * the output: a build cache entry made in another checkout would point to a directory missing here.
+     *
+     * @return the absolute paths of the explicit feature directories
+     */
+    @Input
+    public List<String> getFeatureDirLocations() {
+        return existingDirs(getFeatureDirs());
+    }
+
+    /** @return the source directories copied to the class path, where features are found by default */
+    @Internal
+    public abstract ConfigurableFileCollection getResourceDirs();
+
+    /** @return the {@code .feature} files among {@link #getResourceDirs() the resources} */
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    public FileTree getResourceFeatures() {
+        return getResourceDirs().getAsFileTree().matching(files -> files.include("**/*.feature"));
+    }
+
+    /**
+     * @return whether the classes are a library's: its glue is indexed for the projects using it, and no features are
+     *         read and no specification is generated, so none ships in its jar
+     */
+    @Input
+    @Optional
+    public abstract Property<Boolean> getLibrary();
 
     /** @return optional non-file feature URIs handled by {@code FeatureSource} SPI */
     @Input
@@ -105,6 +140,8 @@ public abstract class PickleFlowIndexTask extends DefaultTask {
             params.getClassesDirs().set(existingDirs(getClassesDirs()));
             params.getDependencyClasspath().set(allPaths(getDependencyClasspath()));
             params.getFeatureDirs().set(existingDirs(getFeatureDirs()));
+            params.getResourceDirs().set(existingDirs(getResourceDirs()));
+            params.getLibrary().set(getLibrary().getOrElse(false));
             params.getFeatureUris().set(getFeatureUris().getOrElse(List.of()));
             params.getClasspathPrefixes().set(getClasspathPrefixes().getOrElse(List.of()));
             params.getParallel().set(getParallel().getOrElse(true));
@@ -161,6 +198,12 @@ public abstract class PickleFlowIndexTask extends DefaultTask {
         /** @return feature URIs */
         ListProperty<String> getFeatureUris();
 
+        /** @return resource directories */
+        ListProperty<String> getResourceDirs();
+
+        /** @return whether the classes are a library's */
+        Property<Boolean> getLibrary();
+
         /** @return classpath prefixes */
         ListProperty<String> getClasspathPrefixes();
 
@@ -191,7 +234,7 @@ public abstract class PickleFlowIndexTask extends DefaultTask {
 
                 Constructor<?> ctor = optionsClass.getConstructor(
                         String.class, List.class, Path.class, List.class, List.class,
-                        List.class, boolean.class, List.class, List.class);
+                        List.class, boolean.class, List.class, List.class, List.class, boolean.class);
                 Object options = ctor.newInstance(
                         params.getProjectId().get(),
                         params.getClassesDirs().get().stream().map(Path::of).toList(),
@@ -201,7 +244,9 @@ public abstract class PickleFlowIndexTask extends DefaultTask {
                         params.getClasspathPrefixes().get(),
                         params.getParallel().get(),
                         List.of(),
-                        params.getFeatureUris().get());
+                        params.getFeatureUris().get(),
+                        params.getResourceDirs().get().stream().map(Path::of).toList(),
+                        params.getLibrary().get());
 
                 Method runMethod = indexerClass.getMethod("run", optionsClass);
                 Object result = runMethod.invoke(null, options);

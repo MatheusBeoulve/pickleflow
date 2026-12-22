@@ -14,10 +14,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
 /**
  * Discovers {@code .feature} files in configured directories or source-set resource directories.
+ *
+ * <p>Features found among the resources become a {@link FeatureLocation.Classpath}: the specification names them by
+ * their class path paths, so it does not depend on where the project is checked out, and the runtime reads them
+ * from the class path when a run starts. An explicit feature directory becomes a {@link FeatureLocation.Directory},
+ * read from where it is.</p>
  */
 final class FeatureFinder {
 
@@ -31,9 +38,9 @@ final class FeatureFinder {
 
     private FeatureFinder() {}
 
-    static Found find(List<Path> featureDirs, @Nullable Path classesDir, List<String> classpathPrefixes,
-                      List<String> featureUris, List<FeatureSource> featureSources) {
-        Found base = find(featureDirs, classesDir, classpathPrefixes);
+    static Found find(List<Path> featureDirs, @Nullable Path classesDir, List<Path> resourceDirs,
+                      List<String> classpathPrefixes, List<String> featureUris, List<FeatureSource> featureSources) {
+        Found base = find(featureDirs, classesDir, resourceDirs, classpathPrefixes);
         if (featureUris.isEmpty()) {
             return base;
         }
@@ -65,6 +72,17 @@ final class FeatureFinder {
     }
 
     static Found find(List<Path> featureDirs, @Nullable Path classesDir, List<String> classpathPrefixes) {
+        return find(featureDirs, classesDir, List.of(), classpathPrefixes);
+    }
+
+    /**
+     * @param featureDirs       explicit feature directories; when empty, the features are the resources'
+     * @param classesDir        the class output, to guess the resource directory from when none is given
+     * @param resourceDirs      the source directories the build copies to the class path
+     * @param classpathPrefixes the resource directories to look in, or empty for all of them
+     */
+    static Found find(List<Path> featureDirs, @Nullable Path classesDir, List<Path> resourceDirs,
+                      List<String> classpathPrefixes) {
         List<FeatureFile> files = new ArrayList<>();
         List<FeatureLocation> locations = new ArrayList<>();
         if (!featureDirs.isEmpty()) {
@@ -77,38 +95,48 @@ final class FeatureFinder {
             }
             return new Found(files, locations);
         }
-        if (classesDir != null) {
-            Path root = gradleResources(classesDir);
-            if (root == null || !Files.isDirectory(root)) {
-                root = classesDir;
+        List<Path> roots = resourceRoots(classesDir, resourceDirs);
+        List<String> prefixes = classpathPrefixes.isEmpty() ? List.of("") : classpathPrefixes;
+        for (String prefix : prefixes) {
+            String clean = trimSlashes(prefix);
+            Map<String, FeatureFile> read = new TreeMap<>();
+            for (Path root : roots) {
+                Path sub = clean.isEmpty() ? root : root.resolve(clean);
+                if (Files.isDirectory(sub)) {
+                    for (FeatureFile file : scan(sub, clean.isEmpty() ? "" : clean + "/", "classpath:")) {
+                        read.putIfAbsent(file.path(), file);
+                    }
+                }
             }
-            if (classpathPrefixes.isEmpty()) {
-                if (Files.isDirectory(root)) {
-                    List<FeatureFile> read = scan(root, "", "classpath:");
-                    files.addAll(read);
-                    if (!read.isEmpty()) {
-                        locations.add(new FeatureLocation.Classpath("", read.stream().map(FeatureFile::path).toList()));
-                    }
-                }
-            } else {
-                for (String prefix : classpathPrefixes) {
-                    String clean = trimSlashes(prefix);
-                    Path sub = clean.isEmpty() ? root : root.resolve(clean);
-                    if (!Files.isDirectory(sub) && Files.isDirectory(classesDir.resolve(clean))) {
-                        sub = classesDir.resolve(clean);
-                    }
-                    if (Files.isDirectory(sub)) {
-                        List<FeatureFile> read = scan(sub, clean.isEmpty() ? "" : clean + "/", "classpath:");
-                        files.addAll(read);
-                        if (!read.isEmpty()) {
-                            locations.add(new FeatureLocation.Classpath(clean,
-                                    read.stream().map(FeatureFile::path).toList()));
-                        }
-                    }
-                }
+            if (!read.isEmpty()) {
+                files.addAll(read.values());
+                locations.add(new FeatureLocation.Classpath(clean, List.copyOf(read.keySet())));
             }
         }
         return new Found(files, locations);
+    }
+
+    /**
+     * Where the resources are before the build copies them: the directories given, else for Gradle's class output
+     * {@code <project>/build/classes/<language>/<sourceSet>} the source set's {@code src/<sourceSet>/resources}, and
+     * then the class output itself, where Maven copies them before compiling.
+     */
+    private static List<Path> resourceRoots(@Nullable Path classesDir, List<Path> resourceDirs) {
+        List<Path> roots = new ArrayList<>();
+        for (Path dir : resourceDirs) {
+            if (Files.isDirectory(dir)) {
+                roots.add(dir);
+            }
+        }
+        if (!resourceDirs.isEmpty() || classesDir == null) {
+            return roots;
+        }
+        Path gradle = gradleResources(classesDir);
+        if (gradle != null && Files.isDirectory(gradle)) {
+            roots.add(gradle);
+        }
+        roots.add(classesDir);
+        return roots;
     }
 
     private static List<FeatureFile> scan(Path root, String pathPrefix, @Nullable String uriScheme) {

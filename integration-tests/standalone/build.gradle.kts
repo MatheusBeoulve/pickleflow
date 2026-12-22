@@ -8,6 +8,7 @@ plugins {
 description = "End-to-end verification of pickleflow-starter-standalone running .feature files directly via JUnit Platform."
 
 dependencies {
+    testImplementation(project(":pickleflow-bookstore-testkit-it"))
     testImplementation(project(":pickleflow-starter-standalone"))
     testImplementation(project(":pickleflow-reporting-teamcity"))
     testImplementation(project(":pickleflow-reporting-events"))

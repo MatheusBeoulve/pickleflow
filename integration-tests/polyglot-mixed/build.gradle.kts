@@ -8,7 +8,8 @@ plugins {
     id("pickleflow.index")
 }
 
-description = "Polyglot mixed Java + Kotlin + Groovy + cross-module Jandex library glue integration tests."
+description = "The bookstore's shipping glue written in Java, Kotlin and Groovy at once, sharing converters " +
+    "across the three languages and with the bookstore testkit."
 
 pickleflowIndex {
     verifyJunitXmlReport.set(true)
@@ -16,7 +17,7 @@ pickleflowIndex {
 
 dependencies {
     testImplementation(libs.groovy)
-    testImplementation(project(":pickleflow-polyglot-java-it"))
+    testImplementation(project(":pickleflow-bookstore-testkit-it"))
     testImplementation(project(":pickleflow-starter-standalone"))
     testImplementation(project(":pickleflow-gherkin-dialect-es"))
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))
