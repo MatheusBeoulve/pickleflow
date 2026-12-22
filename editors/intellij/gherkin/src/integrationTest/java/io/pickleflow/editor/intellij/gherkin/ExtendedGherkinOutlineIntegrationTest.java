@@ -5,7 +5,6 @@ import com.intellij.ide.structureView.StructureViewTreeElement;
 import com.intellij.ide.structureView.TreeBasedStructureViewBuilder;
 import com.intellij.ide.util.treeView.smartTree.TreeElement;
 import com.intellij.lang.folding.FoldingDescriptor;
-import com.intellij.navigation.ItemPresentation;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.psi.PsiElement;
@@ -13,7 +12,6 @@ import com.intellij.psi.PsiFile;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinPsi;
 import io.pickleflow.gherkin.syntax.NodeKind;
-import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -132,8 +130,9 @@ public class ExtendedGherkinOutlineIntegrationTest extends BasePlatformTestCase 
         return folds;
     }
 
-    private static @Nullable String text(TreeElement element) {
-        ItemPresentation presentation = element.getPresentation();
-        return presentation.getPresentableText();
+    private static String text(TreeElement element) {
+        String text = element.getPresentation().getPresentableText();
+        assertNotNull("a structure view element has no text", text);
+        return text;
     }
 }
