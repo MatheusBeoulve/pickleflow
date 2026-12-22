@@ -31,9 +31,10 @@ class VisibilityAlignmentTest {
 
     private static final String ROOT = "fixtures/visibility/";
 
-    /** {@code PickleFlow: <path>:<line>:<column>: <message> [<CODE>]}, as the processor reports a feature's problem. */
-    private static final Pattern FEATURE_PROBLEM =
-            Pattern.compile("PickleFlow: (.+\\.feature):(\\d+):\\d+: .*\\[(?:[a-z0-9.-]+/)?([A-Z0-9_]+)]\\s*$");
+    /** {@code [ERROR|WARNING: ][PickleFlow: ]<path>:<line>:<column>: <message> [<CODE>]}. */
+    private static final Pattern FEATURE_PROBLEM = Pattern.compile(
+            "^(?:(?:ERROR|WARNING|MANDATORY_WARNING): )?(?:PickleFlow: )?(.+\\.feature):(\\d+):\\d+: "
+                    + ".*\\[(?:[a-z0-9.-]+/)?([A-Z0-9_]+)]\\s*$");
 
     @TempDir
     Path tempRoot;

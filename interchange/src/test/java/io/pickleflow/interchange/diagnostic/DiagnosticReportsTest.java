@@ -40,7 +40,7 @@ class DiagnosticReportsTest {
 
     @Test
     void aReportIsWrittenInThePublishedShape() {
-        DiagnosticReport report = new DiagnosticReport("pickleflow-processor", "abc", List.of(
+        DiagnosticReport report = new DiagnosticReport("pickleflow-indexer", "abc", List.of(
                 new DiagnosticReport.Diagnostic("gherkin/STEP_AMBIGUOUS", DiagnosticReport.Severity.ERROR,
                         "Step 'the cart is checked' matches more than one step definition", AT,
                         Map.of("text", "the cart is checked"),
@@ -52,7 +52,7 @@ class DiagnosticReportsTest {
         Map<String, Object> data = DiagnosticReports.write(report);
 
         assertThat(errors(data)).isEmpty();
-        assertThat(data).containsEntry("format", 1).containsEntry("producer", "pickleflow-processor")
+        assertThat(data).containsEntry("format", 1).containsEntry("producer", "pickleflow-indexer")
                 .containsEntry("fingerprint", "abc");
         assertThat(DiagnosticReports.write(report.diagnostics().get(1)))
                 .as("what a diagnostic does not have is left out")

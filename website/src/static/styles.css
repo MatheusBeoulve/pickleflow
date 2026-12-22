@@ -835,6 +835,79 @@ kbd {
   flex-direction: column;
 }
 
+.pg-sources {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.pg-sources-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.pg-sources-head h3 {
+  margin: 0 0 2px;
+  font-size: 0.98rem;
+}
+
+.pg-sources-head p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
+.pg-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.pg-source-tabs {
+  margin-bottom: 10px;
+}
+
+.pg-source-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 6px;
+  font-size: 0.82rem;
+}
+
+.pg-source-file {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pg-source-loc {
+  font-size: 0.75rem;
+  color: var(--ink-faint);
+}
+
+.pg-source-context {
+  margin: 0 0 10px;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.pg-sources .code-block {
+  max-height: 360px;
+  overflow: auto;
+}
+
 .count {
   min-width: 20px;
   padding: 0 6px;

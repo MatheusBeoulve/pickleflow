@@ -10,7 +10,7 @@ import io.pickleflow.platform.api.ConfigurationScope;
 import io.pickleflow.platform.api.Configurer;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
-import io.pickleflow.processor.api.ConfiguredBy;
+import io.pickleflow.indexer.api.ConfiguredBy;
 import io.pickleflow.runner.core.PickleFlowRuntime;
 import io.pickleflow.runner.core.RunnerConfigurations;
 import io.pickleflow.starter.springboot.test.SpringTestConfigurer;
@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * End-to-end test proving a real {@code @Meta} + {@code @ConfiguredBy} tag compiles with {@code PickleFlowProcessor}
+ * End-to-end test proving a real {@code @Meta} + {@code @ConfiguredBy} tag indexes with {@code PickleFlowIndexer}
  * and executes through {@link PickleFlowRuntime} using {@link SpringTestConfigurer}.
  */
 @NullMarked

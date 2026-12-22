@@ -17,7 +17,7 @@
     "producer": {
       "type": "string",
       "minLength": 1,
-      "description": "What found them, such as pickleflow-processor."
+      "description": "What found them, such as pickleflow-indexer."
     },
     "fingerprint": {
       "type": "string",

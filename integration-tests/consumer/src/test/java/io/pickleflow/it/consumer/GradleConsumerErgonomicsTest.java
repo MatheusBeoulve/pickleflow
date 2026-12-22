@@ -20,9 +20,7 @@ class GradleConsumerErgonomicsTest {
 
     @Test
     void runsStandaloneProjectFromScratchWithoutBuildWorkarounds(@TempDir Path projectDir) throws IOException {
-        writeFile(projectDir.resolve("settings.gradle.kts"), """
-                rootProject.name = "consumer-standalone"
-                """);
+        writeFile(projectDir.resolve("settings.gradle.kts"), settingsGradleKts("consumer-standalone"));
 
         writeFile(projectDir.resolve("build.gradle.kts"), buildGradleKts("pickleflow-starter-standalone"));
 
@@ -146,9 +144,7 @@ class GradleConsumerErgonomicsTest {
 
     @Test
     void runsSpringBootProjectFromScratchWithoutBuildWorkarounds(@TempDir Path projectDir) throws IOException {
-        writeFile(projectDir.resolve("settings.gradle.kts"), """
-                rootProject.name = "consumer-spring-boot"
-                """);
+        writeFile(projectDir.resolve("settings.gradle.kts"), settingsGradleKts("consumer-spring-boot"));
 
         writeFile(projectDir.resolve("build.gradle.kts"), buildGradleKts("pickleflow-starter-spring-boot"));
 
@@ -255,6 +251,24 @@ class GradleConsumerErgonomicsTest {
                 .contains("failures=\"0\"");
     }
 
+    private static String settingsGradleKts(String rootProjectName) {
+        String repoPath = System.getProperty("pickleflow.consumer.repo");
+        String repoUri = Path.of(repoPath).toUri().toString();
+        return """
+                pluginManagement {
+                    repositories {
+                        maven {
+                            url = uri("%s")
+                        }
+                        gradlePluginPortal()
+                        mavenCentral()
+                    }
+                }
+
+                rootProject.name = "%s"
+                """.formatted(repoUri, rootProjectName);
+    }
+
     private static String buildGradleKts(String starterArtifact) {
         String repoPath = System.getProperty("pickleflow.consumer.repo");
         String version = System.getProperty("pickleflow.version");
@@ -262,6 +276,7 @@ class GradleConsumerErgonomicsTest {
         return """
                 plugins {
                     java
+                    id("io.github.matheusbeoulve.pickleflow") version "%s"
                 }
 
                 java {
@@ -280,15 +295,13 @@ class GradleConsumerErgonomicsTest {
                 dependencies {
                     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:%s"))
                     testImplementation("io.github.matheusbeoulve.pickleflow:%s")
-                    testAnnotationProcessor(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:%s"))
-                    testAnnotationProcessor("io.github.matheusbeoulve.pickleflow:pickleflow-processor")
                     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
                 }
 
                 tasks.test {
                     useJUnitPlatform()
                 }
-                """.formatted(repoUri, version, starterArtifact, version);
+                """.formatted(version, repoUri, version, starterArtifact);
     }
 
     private static String readGradleTestResults(Path resultsDir) throws IOException {

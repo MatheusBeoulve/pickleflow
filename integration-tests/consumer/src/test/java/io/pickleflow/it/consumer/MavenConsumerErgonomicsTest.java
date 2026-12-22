@@ -73,18 +73,16 @@ class MavenConsumerErgonomicsTest {
                     <build>
                         <plugins>
                             <plugin>
-                                <groupId>org.apache.maven.plugins</groupId>
-                                <artifactId>maven-compiler-plugin</artifactId>
-                                <version>3.13.0</version>
-                                <configuration>
-                                    <annotationProcessorPaths>
-                                        <path>
-                                            <groupId>io.github.matheusbeoulve.pickleflow</groupId>
-                                            <artifactId>pickleflow-processor</artifactId>
-                                            <version>%s</version>
-                                        </path>
-                                    </annotationProcessorPaths>
-                                </configuration>
+                                <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+                                <artifactId>pickleflow-maven-plugin</artifactId>
+                                <version>%s</version>
+                                <executions>
+                                    <execution>
+                                        <goals>
+                                            <goal>index</goal>
+                                        </goals>
+                                    </execution>
+                                </executions>
                             </plugin>
                             <plugin>
                                 <groupId>org.apache.maven.plugins</groupId>

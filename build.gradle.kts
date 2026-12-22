@@ -39,10 +39,12 @@ dependencies {
     jacocoAggregation(project(":pickleflow-glue-annotation-api"))
     jacocoAggregation(project(":pickleflow-runtime"))
 
-    // Processor
-    jacocoAggregation(project(":pickleflow-processor-api"))
-    jacocoAggregation(project(":pickleflow-processor"))
-    jacocoAggregation(project(":pickleflow-processor-cucumber"))
+    // Indexer & Build Plugins
+    jacocoAggregation(project(":pickleflow-indexer-api"))
+    jacocoAggregation(project(":pickleflow-indexer"))
+    jacocoAggregation(project(":pickleflow-gradle-plugin"))
+    jacocoAggregation(project(":pickleflow-maven-plugin"))
+    jacocoAggregation(project(":pickleflow-cucumber"))
 
     // Gherkin toolkit & dialects
     jacocoAggregation(project(":pickleflow-gherkin-model"))
@@ -204,9 +206,11 @@ val publishedProjects: List<String> = listOf(
     ":pickleflow-platform-api",
     ":pickleflow-glue-annotation-api",
     ":pickleflow-runtime",
-    ":pickleflow-processor-api",
-    ":pickleflow-processor",
-    ":pickleflow-processor-cucumber",
+    ":pickleflow-indexer-api",
+    ":pickleflow-indexer",
+    ":pickleflow-gradle-plugin",
+    ":pickleflow-maven-plugin",
+    ":pickleflow-cucumber",
     ":pickleflow-gherkin-model",
     ":pickleflow-gherkin-api",
     ":pickleflow-gherkin-syntax",

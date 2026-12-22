@@ -4,7 +4,7 @@ Move an existing `cucumber-java` test suite onto PickleFlow's JUnit Platform eng
 definitions, hooks, and `.feature` files run unchanged. See [Known limits](#known-limits) for the constructs that
 need a regular expression or annotation change first.
 
-The `pickleflow-processor-cucumber` module bridges `io.cucumber.java` annotations and parameter/table types directly into PickleFlow's compile-time index and runtime.
+The `pickleflow-cucumber` module bridges `io.cucumber.java` annotations and parameter/table types directly into PickleFlow's polyglot Jandex+ASM bytecode indexer and runtime via the `BytecodeGlueSource` SPI.
 
 ---
 
@@ -21,7 +21,7 @@ The `pickleflow-processor-cucumber` module bridges `io.cucumber.java` annotation
 
 ## 1. Update build dependencies
 
-Keep `io.cucumber:cucumber-java` on your test classpath so your existing annotations compile as before, swap out the Cucumber runner/engine dependencies for PickleFlow, and add `pickleflow-processor` + `pickleflow-processor-cucumber` as annotation processors.
+Keep `io.cucumber:cucumber-java` on your test classpath so your existing annotations compile as before, swap out the Cucumber runner/engine dependencies for PickleFlow, apply the PickleFlow Gradle or Maven plugin, and add `pickleflow-cucumber` to the indexer classpath.
 
 ### Gradle (Kotlin DSL)
 
@@ -42,15 +42,19 @@ tasks.test {
 **After**
 
 ```kotlin
+plugins {
+    java
+    id("io.github.matheusbeoulve.pickleflow") version "0.1.0-SNAPSHOT"
+}
+
 dependencies {
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
     testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone")
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-processor-cucumber")
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-cucumber")
     testImplementation("io.cucumber:cucumber-java:7.20.1")
 
-    testAnnotationProcessor(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
-    testAnnotationProcessor("io.github.matheusbeoulve.pickleflow:pickleflow-processor")
-    testAnnotationProcessor("io.github.matheusbeoulve.pickleflow:pickleflow-processor-cucumber")
+    pickleflowIndexer(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
+    pickleflowIndexer("io.github.matheusbeoulve.pickleflow:pickleflow-cucumber")
 }
 
 tasks.test {
@@ -106,7 +110,7 @@ Using Spring Boot? Replace `pickleflow-starter-standalone` with `pickleflow-star
     </dependency>
     <dependency>
         <groupId>io.github.matheusbeoulve.pickleflow</groupId>
-        <artifactId>pickleflow-processor-cucumber</artifactId>
+        <artifactId>pickleflow-cucumber</artifactId>
         <scope>test</scope>
     </dependency>
     <dependency>
@@ -120,23 +124,23 @@ Using Spring Boot? Replace `pickleflow-starter-standalone` with `pickleflow-star
 <build>
     <plugins>
         <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-compiler-plugin</artifactId>
-            <version>3.13.0</version>
-            <configuration>
-                <annotationProcessorPaths>
-                    <path>
-                        <groupId>io.github.matheusbeoulve.pickleflow</groupId>
-                        <artifactId>pickleflow-processor</artifactId>
-                        <version>0.1.0-SNAPSHOT</version>
-                    </path>
-                    <path>
-                        <groupId>io.github.matheusbeoulve.pickleflow</groupId>
-                        <artifactId>pickleflow-processor-cucumber</artifactId>
-                        <version>0.1.0-SNAPSHOT</version>
-                    </path>
-                </annotationProcessorPaths>
-            </configuration>
+            <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+            <artifactId>pickleflow-maven-plugin</artifactId>
+            <version>0.1.0-SNAPSHOT</version>
+            <executions>
+                <execution>
+                    <goals>
+                        <goal>index</goal>
+                    </goals>
+                </execution>
+            </executions>
+            <dependencies>
+                <dependency>
+                    <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+                    <artifactId>pickleflow-cucumber</artifactId>
+                    <version>0.1.0-SNAPSHOT</version>
+                </dependency>
+            </dependencies>
         </plugin>
         <plugin>
             <groupId>org.apache.maven.plugins</groupId>
@@ -153,7 +157,7 @@ Using Spring Boot? Replace `pickleflow-starter-standalone` with `pickleflow-star
 
 Delete `@Suite` / `@SelectClasspathResource` JUnit 5 suite classes or JUnit 4 `@RunWith(Cucumber.class)` runner classes.
 
-PickleFlow's annotation processor compiles an `ExecutableSpecification` registered via `META-INF/services`, and the `pickleflow` JUnit Platform `TestEngine` discovers and runs your `.feature` files automatically when you run `./gradlew test` or `mvn test`.
+PickleFlow's Jandex+ASM indexer emits an `ExecutableSpecification` bytecode class registered via `META-INF/services`, and the `pickleflow` JUnit Platform `TestEngine` discovers and runs your `.feature` files automatically when you run `./gradlew test` or `mvn test`.
 
 ---
 

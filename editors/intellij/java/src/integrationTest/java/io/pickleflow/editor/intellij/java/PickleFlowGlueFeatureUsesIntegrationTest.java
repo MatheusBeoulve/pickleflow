@@ -106,7 +106,7 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
                 public interface Middleware {}
                 """);
         myFixture.addClass("""
-                package io.pickleflow.processor.api;
+                package io.pickleflow.indexer.api;
                 import java.lang.annotation.*;
                 @Retention(RetentionPolicy.CLASS)
                 @Target(ElementType.ANNOTATION_TYPE)
@@ -117,7 +117,7 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
         myFixture.addClass("""
                 package demo;
                 import io.pickleflow.gherkin.model.tag.Meta;
-                import io.pickleflow.processor.api.PolicyBy;
+                import io.pickleflow.indexer.api.PolicyBy;
                 @Meta
                 @PolicyBy(RetryPolicy.class)
                 public @interface Smoke {}

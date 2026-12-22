@@ -2,6 +2,7 @@ import net.ltgt.gradle.errorprone.errorprone
 
 plugins {
     id("pickleflow.library-conventions")
+    id("pickleflow.index")
 }
 
 description = "Spring Boot Test integration (TestContextManager, @SpringBootTest, @WebMvcTest, @DataJpaTest, @DirtiesContext) for PickleFlow scopes."
@@ -15,9 +16,7 @@ dependencies {
     api(libs.spring.test)
     api(libs.spring.boot.test)
 
-    testImplementation(project(":pickleflow-processor"))
     testImplementation(project(":pickleflow-runner-junit5"))
-    testAnnotationProcessor(project(":pickleflow-processor"))
 }
 
 tasks.named<JavaCompile>("compileTestJava") {

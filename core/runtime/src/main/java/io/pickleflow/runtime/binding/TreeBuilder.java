@@ -133,6 +133,8 @@ public final class TreeBuilder {
     private final List<ConfigurerDefinition> configurers;
     private final Map<String, TagDefinition> tags = new HashMap<>();
     private final Map<String, StepMatcher> matchers = new ConcurrentHashMap<>();
+    private final boolean hasPackageGlue;
+    private volatile @Nullable StepMatcher globalMatcher;
     /** The size each pool was first given, and by which tag, across the files built. */
     private final Map<String, Permit> pools = new HashMap<>();
     private final Map<String, String> poolTags = new HashMap<>();
@@ -163,6 +165,8 @@ public final class TreeBuilder {
             byId.putIfAbsent(step.type().id(), step);
         }
         this.parameterTypes = List.copyOf(parameterTypes);
+        this.hasPackageGlue = this.steps.stream().anyMatch(step -> step.featurePackage() != null)
+                || this.parameterTypes.stream().anyMatch(type -> type.featurePackage() != null);
         this.arounds = arounds.stream().filter(around -> !around.scope().equals("run")).toList();
         this.configurers = List.copyOf(configurers);
         for (TagDefinition tag : tags) {
@@ -209,24 +213,40 @@ public final class TreeBuilder {
         return runs ? new Built(built, file.glue, problems) : new Built(List.of(), Set.of(), problems);
     }
 
-    /** The step matcher of the features of {@code featurePackage}: the definitions and parameter types reaching it. */
-    private StepMatcher matcher(String featurePackage) {
-        return matchers.computeIfAbsent(featurePackage, pkg -> {
-            Map<String, ParameterTypeSchema> schemas = new LinkedHashMap<>();
-            for (ParameterTypeSchema builtIn : ParameterTypeSchema.defaults()) {
-                schemas.put(builtIn.placeholder(), builtIn);
+    /**
+     * Returns the compiled {@link StepMatcher} for the features of {@code featurePackage}, caching and reusing one
+     * matcher across all packages when no step or parameter type has package visibility.
+     *
+     * @param featurePackage package of the feature file being checked or built
+     * @return the step matcher for the definitions and parameter types reaching {@code featurePackage}
+     */
+    public StepMatcher matcher(String featurePackage) {
+        if (!hasPackageGlue) {
+            StepMatcher shared = globalMatcher;
+            if (shared == null) {
+                shared = compileMatcher(featurePackage);
+                globalMatcher = shared;
             }
-            for (ParameterTypeDefinition definition : parameterTypes) {
-                if (reaches(definition.featurePackage(), pkg)) {
-                    schemas.put(definition.schema().placeholder(), definition.schema());
-                }
+            return shared;
+        }
+        return matchers.computeIfAbsent(featurePackage, this::compileMatcher);
+    }
+
+    private StepMatcher compileMatcher(String featurePackage) {
+        Map<String, ParameterTypeSchema> schemas = new LinkedHashMap<>();
+        for (ParameterTypeSchema builtIn : ParameterTypeSchema.defaults()) {
+            schemas.put(builtIn.placeholder(), builtIn);
+        }
+        for (ParameterTypeDefinition definition : parameterTypes) {
+            if (reaches(definition.featurePackage(), featurePackage)) {
+                schemas.put(definition.schema().placeholder(), definition.schema());
             }
-            List<StepType> types = steps.stream()
-                    .filter(step -> reaches(step.featurePackage(), pkg))
-                    .map(StepDefinition::type)
-                    .toList();
-            return StepMatcher.of(types, List.copyOf(schemas.values()));
-        });
+        }
+        List<StepType> types = steps.stream()
+                .filter(step -> reaches(step.featurePackage(), featurePackage))
+                .map(StepDefinition::type)
+                .toList();
+        return StepMatcher.of(types, List.copyOf(schemas.values()));
     }
 
     private static boolean reaches(@Nullable String gluePackage, String featurePackage) {

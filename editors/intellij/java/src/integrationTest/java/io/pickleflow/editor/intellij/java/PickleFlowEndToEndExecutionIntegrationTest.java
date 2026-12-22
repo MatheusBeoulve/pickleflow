@@ -47,6 +47,8 @@ import org.jetbrains.jps.model.java.JavaSourceRootType;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -102,7 +104,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
 
             import io.pickleflow.gherkin.model.tag.Meta;
             import io.pickleflow.gherkin.model.tag.MetaTarget;
-            import io.pickleflow.processor.api.PolicyBy;
+            import io.pickleflow.indexer.api.PolicyBy;
 
             import java.lang.annotation.Retention;
             import java.lang.annotation.RetentionPolicy;
@@ -527,16 +529,14 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
         Path javac = Path.of(jdkHome, "bin", isWindows() ? "javac.exe" : "javac");
         assertTrue("Expected javac at " + javac, Files.isExecutable(javac));
 
-        List<Path> processorJars = splitPaths("pickleflow.processor.jars");
+        List<Path> indexerJars = splitPaths("pickleflow.processor.jars");
         String classpath = joinPaths(runnerJars);
-        String processorPath = joinPaths(mergePaths(runnerJars, processorJars));
         ProcessBuilder pb = new ProcessBuilder(
                 javac.toString(),
+                "-proc:none",
+                "-parameters",
                 "-classpath", classpath,
-                "-processorpath", processorPath,
-                "-processor", "io.pickleflow.processor.PickleFlowProcessor",
                 "-d", classesDir.toString(),
-                "-Apickleflow.features=" + resourcesDir,
                 skipMeFile.toString(),
                 skipPolicyFile.toString(),
                 javaFile.toString(),
@@ -553,6 +553,28 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted compiling sample fixture", e);
+        }
+
+        // Run PickleFlow Jandex+ASM indexer via URLClassLoader (zero annotation processing)
+        List<URL> urls = new ArrayList<>();
+        for (Path jar : mergePaths(runnerJars, indexerJars)) {
+            urls.add(jar.toUri().toURL());
+        }
+        try (URLClassLoader loader = new URLClassLoader(urls.toArray(URL[]::new),
+                ClassLoader.getPlatformClassLoader())) {
+            Class<?> indexerClass = loader.loadClass("io.pickleflow.indexer.PickleFlowIndexer");
+            Class<?> optionsClass = loader.loadClass("io.pickleflow.indexer.PickleFlowIndexer$Options");
+            Object options = optionsClass.getMethod("of", String.class, List.class, Path.class, List.class, List.class)
+                    .invoke(null, "intellij-e2e-sample", List.of(classesDir), classesDir,
+                            runnerJars, List.of(resourcesDir.resolve("features")));
+            Object result = indexerClass.getMethod("run", optionsClass).invoke(null, options);
+            boolean success = (Boolean) result.getClass().getMethod("success").invoke(result);
+            if (!success) {
+                Object errors = result.getClass().getMethod("errors").invoke(result);
+                fail("Failed indexing sample PickleFlow fixture: " + errors);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IOException("Failed invoking PickleFlowIndexer", e);
         }
         return classesDir;
     }

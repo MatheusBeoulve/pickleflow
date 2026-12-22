@@ -1,7 +1,7 @@
 package demo;
 
 import io.pickleflow.gherkin.model.tag.Meta;
-import io.pickleflow.processor.api.Group;
+import io.pickleflow.indexer.api.Group;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;

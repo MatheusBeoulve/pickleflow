@@ -3,7 +3,7 @@
 PickleFlow's tools (the CLI and its MCP server) work for specifications whose glue is written in any language. They
 understand Gherkin and the formats on this page, and nothing else: whatever needs the glue's language (where a step is
 declared, what is wrong in the glue) reaches them as data a **producer** writes. A producer is any program that reads
-glue and writes these files, such as `pickleflow-processor` for Java; one for another language writes the same files
+glue and writes these files, such as `pickleflow-indexer` for JVM bytecode (Java, Kotlin, Groovy, Scala); one for another language writes the same files
 and the tools work unchanged.
 
 | Format      | Version | Schema                                                                                                                                   | Written by |
@@ -91,7 +91,7 @@ A file of diagnostics names its `producer` and, when known, the `fingerprint` of
 so a tool can tell when they are stale:
 
 ```json
-{ "format": 1, "producer": "pickleflow-processor", "fingerprint": "…", "diagnostics": [ … ] }
+{ "format": 1, "producer": "pickleflow-indexer", "fingerprint": "…", "diagnostics": [ … ] }
 ```
 
 The CLI's `validate --format json` and the MCP server's `pickleflow_validate_feature` give their diagnostics in this
@@ -101,8 +101,8 @@ shape.
 
 A producer writes what it found wrong as such a file, `diagnostics.json`, beside its vocabulary, every time it runs,
 so that a clean run replaces the problems of the one before. Its places are relative to the report, as its vocabulary's
-are to the vocabulary. The PickleFlow annotation processor writes `META-INF/pickleflow/diagnostics.json` in the class
-output: `jvm/...` codes for the glue (at the Java source that declares it) and for binding features to it, and
+are to the vocabulary. The PickleFlow Jandex+ASM indexer writes `META-INF/pickleflow/diagnostics.json` in the class
+output: `jvm/...` codes for the glue (at the source file and line from bytecode debug info) and for binding features to it, and
 `gherkin/...` codes for what Gherkin defines, wherever it is found.
 
 The CLI reads the reports `pickleflow.json` lists under `diagnostics` (paths or globs), or else every
@@ -142,7 +142,7 @@ A catalog holds one owner's codes; its schema's `$id` is `urn:pickleflow:schema:
   carries no argument its code does not declare.
 
 A producer ships the catalogs of the codes it reports as `catalogs/<owner>.json` beside its report; the PickleFlow
-annotation processor writes `META-INF/pickleflow/catalogs/jvm.json` and `gherkin.json`, and one for each glue source that
+indexer writes `META-INF/pickleflow/catalogs/jvm.json` and `gherkin.json`, and one for each bytecode glue source that
 reports under codes of its own, such as `cucumber.json`. The CLI knows Gherkin's catalog
 itself and reads the others `pickleflow.json` lists under `catalogs`, or else every JSON file in `.pickleflow/catalogs`
 and `META-INF/pickleflow/catalogs`; the MCP tool `pickleflow_problem_codes` explains a code, or lists an owner's.
@@ -188,7 +188,7 @@ its schema's `$id` is `urn:pickleflow:schema:bindings:1`.
 * **`fingerprint`** is the vocabulary's written with it, so a reader tells whether both are of one build.
 * A reader ignores fields it does not know, and leaves out a binding of a kind it does not know, saying so.
 
-The PickleFlow annotation processor writes `META-INF/pickleflow/bindings.json`. The CLI reads those `pickleflow.json`
+The PickleFlow indexer writes `META-INF/pickleflow/bindings.json`. The CLI reads those `pickleflow.json`
 lists under `bindings`, or else each `bindings.json` found where vocabularies are, and
 `pickleflow_explain_scenario` gives the bindings that apply to a scenario: those whose tag it carries, whose `where`
 selects it, and one of whose feature directories ends its file's directory, as the CLI knows no features root. A

@@ -50,8 +50,8 @@ import java.util.Set;
  */
 final class JavaPsiConfigurerReader {
 
-    /** {@code io.pickleflow.processor.api.ConfiguredBy}, named as the plugin does not depend on its module. */
-    static final String CONFIGURED_BY = "io.pickleflow.processor.api.ConfiguredBy";
+    /** {@code io.pickleflow.indexer.api.ConfiguredBy}, named as the plugin does not depend on its module. */
+    static final String CONFIGURED_BY = "io.pickleflow.indexer.api.ConfiguredBy";
     private static final String CONFIGURED_BY_LIST = CONFIGURED_BY + ".List";
     /** {@code io.pickleflow.platform.api.Configurer}, named as the plugin does not depend on its module. */
     private static final String CONFIGURER = "io.pickleflow.platform.api.Configurer";

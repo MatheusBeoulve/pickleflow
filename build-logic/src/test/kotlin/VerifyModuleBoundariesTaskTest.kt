@@ -14,13 +14,13 @@ class VerifyModuleBoundariesTaskTest {
     fun `classifies module directories into expected architectural layers`() {
         assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("config/api"))
         assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("core/platform-api"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("processor/api"))
+        assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("core/indexer-api"))
         assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("gherkin/model"))
         assertEquals(VerifyModuleBoundariesTask.Layer.DOMAIN_IMPL, VerifyModuleBoundariesTask.classify("injection/guice"))
         assertEquals(VerifyModuleBoundariesTask.Layer.DOMAIN_IMPL, VerifyModuleBoundariesTask.classify("reporting/console"))
         assertEquals(VerifyModuleBoundariesTask.Layer.CORE_IMPL, VerifyModuleBoundariesTask.classify("core/runtime"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.PROCESSOR, VerifyModuleBoundariesTask.classify("processor/core"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.PROCESSOR, VerifyModuleBoundariesTask.classify("processor/cucumber"))
+        assertEquals(VerifyModuleBoundariesTask.Layer.PROCESSOR, VerifyModuleBoundariesTask.classify("indexer"))
+        assertEquals(VerifyModuleBoundariesTask.Layer.PROCESSOR, VerifyModuleBoundariesTask.classify("cucumber"))
         assertEquals(VerifyModuleBoundariesTask.Layer.RUNNER, VerifyModuleBoundariesTask.classify("runners/core"))
         assertEquals(VerifyModuleBoundariesTask.Layer.STARTER, VerifyModuleBoundariesTask.classify("starters/standalone"))
         assertEquals(VerifyModuleBoundariesTask.Layer.OTHER, VerifyModuleBoundariesTask.classify("gherkin/wasm-integration-test"))
@@ -115,32 +115,32 @@ class VerifyModuleBoundariesTaskTest {
             tempDir,
             ":pickleflow-runtime",
             "core/runtime",
-            mainProjectDeps = mapOf("implementation" to listOf("injection/guice", "processor/core", "runners/core"))
+            mainProjectDeps = mapOf("implementation" to listOf("injection/guice", "indexer", "runners/core"))
         )
         val coreEx = assertThrows(GradleException::class.java) { badCore.verify() }
         assertTrue(coreEx.message!!.contains("injection/guice"))
-        assertTrue(coreEx.message!!.contains("processor/core"))
+        assertTrue(coreEx.message!!.contains("indexer"))
         assertTrue(coreEx.message!!.contains("runners/core"))
 
-        // Valid processors
+        // Valid indexers / bytecode glue sources
         createTask(
             tempDir,
-            ":pickleflow-processor",
-            "processor/core",
-            mainProjectDeps = mapOf("implementation" to listOf("processor/api", "core/runtime", "gherkin/core"))
+            ":pickleflow-indexer",
+            "indexer",
+            mainProjectDeps = mapOf("implementation" to listOf("core/indexer-api", "core/runtime", "gherkin/core"))
         ).verify()
         createTask(
             tempDir,
-            ":pickleflow-processor-cucumber",
-            "processor/cucumber",
-            mainProjectDeps = mapOf("implementation" to listOf("processor/api", "processor/core"))
+            ":pickleflow-cucumber",
+            "cucumber",
+            mainProjectDeps = mapOf("implementation" to listOf("core/indexer-api", "indexer"))
         ).verify()
 
-        // Processor cannot depend on unrelated domain impls, runners, or starters
+        // Indexer cannot depend on unrelated domain impls, runners, or starters
         val badProcessor = createTask(
             tempDir,
-            ":pickleflow-processor",
-            "processor/core",
+            ":pickleflow-indexer",
+            "indexer",
             mainProjectDeps = mapOf("implementation" to listOf("reporting/console", "runners/core")),
             testProjectDeps = mapOf("testImplementation" to listOf("starters/standalone"))
         )

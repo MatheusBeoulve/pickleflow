@@ -132,7 +132,11 @@ test("project.mjs moduleGroups cover all published library modules in settings.g
     "pickleflow-standalone-it",
     "pickleflow-spring-boot-it",
     "pickleflow-micronaut-it",
-    "pickleflow-consumer-it"
+    "pickleflow-consumer-it",
+    "pickleflow-polyglot-java-it",
+    "pickleflow-polyglot-kotlin-it",
+    "pickleflow-polyglot-groovy-it",
+    "pickleflow-polyglot-mixed-it"
   ]);
   const listed = new Set(
     createProjectData().moduleGroups.flatMap((group) => group.modules.map((mod) => mod.artifact))

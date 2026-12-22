@@ -10,7 +10,7 @@ pickleflow {
 
 dependencies {
     api(project(":pickleflow-glue-annotation-api"))
-    api(project(":pickleflow-processor-api"))
+    api(project(":pickleflow-indexer-api"))
     api(project(":pickleflow-runtime"))
     api(project(":pickleflow-runner-core"))
     api(project(":pickleflow-injection-spring"))

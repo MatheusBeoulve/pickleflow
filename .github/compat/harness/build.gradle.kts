@@ -7,6 +7,7 @@ import org.gradle.language.jvm.tasks.ProcessResources
 
 plugins {
     java
+    id("io.github.matheusbeoulve.pickleflow")
 }
 
 java {
@@ -82,12 +83,11 @@ dependencies {
 
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:$pickleflowVersion"))
     testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone")
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-processor")
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-processor-cucumber")
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-cucumber")
 
-    testAnnotationProcessor(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:$pickleflowVersion"))
-    testAnnotationProcessor("io.github.matheusbeoulve.pickleflow:pickleflow-processor")
-    testAnnotationProcessor("io.github.matheusbeoulve.pickleflow:pickleflow-processor-cucumber")
+    pickleflowIndexer(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:$pickleflowVersion"))
+    pickleflowIndexer("io.github.matheusbeoulve.pickleflow:pickleflow-indexer:$pickleflowVersion")
+    pickleflowIndexer("io.github.matheusbeoulve.pickleflow:pickleflow-cucumber:$pickleflowVersion")
 
     testImplementation("io.cucumber:cucumber-java:7.20.1")
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
@@ -98,16 +98,15 @@ dependencies {
     }
 }
 
+pickleflow {
+    if (testResources.isDirectory) {
+        featureDir.set(testResources)
+    }
+}
+
 tasks.named<JavaCompile>("compileTestJava") {
     options.encoding = "UTF-8"
-    if (testResources.isDirectory) {
-        options.compilerArgs.addAll(
-            listOf(
-                "-proc:full",
-                "-Apickleflow.features=${testResources.absolutePath}"
-            )
-        )
-    }
+    options.compilerArgs.addAll(listOf("-proc:none", "-parameters"))
 }
 
 tasks.withType<Test>().configureEach {

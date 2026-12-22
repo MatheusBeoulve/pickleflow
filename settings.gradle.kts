@@ -26,10 +26,14 @@ includeAt("pickleflow-platform-api", "core/platform-api")
 includeAt("pickleflow-glue-annotation-api", "core/glue-annotation-api")
 includeAt("pickleflow-runtime", "core/runtime")
 
-// Processor
-includeAt("pickleflow-processor-api", "processor/api")
-includeAt("pickleflow-processor", "processor/core")
-includeAt("pickleflow-processor-cucumber", "processor/cucumber")
+// Indexer & Cucumber SPI
+includeAt("pickleflow-indexer-api", "core/indexer-api")
+includeAt("pickleflow-indexer", "indexer")
+includeAt("pickleflow-cucumber", "cucumber")
+
+// Build tool plugins
+includeAt("pickleflow-gradle-plugin", "plugins/gradle")
+includeAt("pickleflow-maven-plugin", "plugins/maven")
 
 // Gherkin toolkit & dialects
 includeAt("pickleflow-gherkin-model", "gherkin/model")
@@ -95,6 +99,10 @@ includeAt("pickleflow-standalone-it", "integration-tests/standalone")
 includeAt("pickleflow-spring-boot-it", "integration-tests/spring-boot")
 includeAt("pickleflow-micronaut-it", "integration-tests/micronaut")
 includeAt("pickleflow-consumer-it", "integration-tests/consumer")
+includeAt("pickleflow-polyglot-java-it", "integration-tests/polyglot-java")
+includeAt("pickleflow-polyglot-kotlin-it", "integration-tests/polyglot-kotlin")
+includeAt("pickleflow-polyglot-groovy-it", "integration-tests/polyglot-groovy")
+includeAt("pickleflow-polyglot-mixed-it", "integration-tests/polyglot-mixed")
 
 // Website & documentation generator
 includeAt("pickleflow-website", "website")

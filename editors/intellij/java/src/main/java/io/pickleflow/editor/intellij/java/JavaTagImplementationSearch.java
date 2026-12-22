@@ -20,8 +20,8 @@ import org.jetbrains.annotations.NotNull;
 public final class JavaTagImplementationSearch
         extends QueryExecutorBase<PsiElement, DefinitionsScopedSearch.SearchParameters> {
 
-    /** {@code io.pickleflow.processor.api.PolicyBy}, named as the plugin does not depend on its module. */
-    static final String POLICY_BY = "io.pickleflow.processor.api.PolicyBy";
+    /** {@code io.pickleflow.indexer.api.PolicyBy}, named as the plugin does not depend on its module. */
+    static final String POLICY_BY = "io.pickleflow.indexer.api.PolicyBy";
 
     public JavaTagImplementationSearch() {
         super(true);

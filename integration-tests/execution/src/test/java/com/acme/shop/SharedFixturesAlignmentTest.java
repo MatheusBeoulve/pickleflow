@@ -11,7 +11,7 @@ import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
-import io.pickleflow.processor.PickleFlowProcessor;
+import io.pickleflow.indexer.PickleFlowIndexer;
 import io.pickleflow.runtime.DefaultEngine;
 import io.pickleflow.runtime.Launcher;
 import org.assertj.core.api.Assertions;
@@ -513,11 +513,17 @@ class SharedFixturesAlignmentTest {
             classpathEntries.add(extra.toString());
         }
         Path testClassesRoot = testClassesRoot();
+        Path ownGeneratedIndex = testClassesRoot == null ? null
+                : testClassesRoot.resolve("../../../generated/pickleflow/test").normalize();
         for (String entry : System.getProperty("java.class.path", "").split(Pattern.quote(File.pathSeparator))) {
             if (entry.isBlank()) {
                 continue;
             }
-            if (testClassesRoot != null && Path.of(entry).toAbsolutePath().normalize().equals(testClassesRoot)) {
+            Path normalized = Path.of(entry).toAbsolutePath().normalize();
+            if (testClassesRoot != null && normalized.equals(testClassesRoot)) {
+                continue;
+            }
+            if (ownGeneratedIndex != null && normalized.equals(ownGeneratedIndex)) {
                 continue;
             }
             classpathEntries.add(entry);
@@ -534,12 +540,10 @@ class SharedFixturesAlignmentTest {
                     "-d", classesDir.toString(),
                     "-s", generatedDir.toString(),
                     "-cp", String.join(File.pathSeparator, classpathEntries),
-                    "-proc:full",
-                    "-Apickleflow.project=" + projectName,
-                    "-Apickleflow.features=" + classesDir
+                    "-proc:none",
+                    "-parameters"
             );
             JavaCompiler.CompilationTask task = compiler.getTask(null, fileManager, diagnostics, options, null, units);
-            task.setProcessors(List.of(new PickleFlowProcessor()));
             ok = Boolean.TRUE.equals(task.call());
         }
 
@@ -559,15 +563,53 @@ class SharedFixturesAlignmentTest {
                 }
             }
             Matcher matcher = CODE_SUFFIX.matcher(message);
-            if (!matcher.find()) {
-                continue;
+            if (matcher.find()) {
+                String code = matcher.group(1);
+                if (diagnostic.getKind() == javax.tools.Diagnostic.Kind.ERROR) {
+                    errorCodes.add(code);
+                } else if (diagnostic.getKind() == javax.tools.Diagnostic.Kind.WARNING
+                        || diagnostic.getKind() == javax.tools.Diagnostic.Kind.MANDATORY_WARNING) {
+                    warningCodes.add(code);
+                }
             }
-            String code = matcher.group(1);
-            if (diagnostic.getKind() == javax.tools.Diagnostic.Kind.ERROR) {
-                errorCodes.add(code);
-            } else if (diagnostic.getKind() == javax.tools.Diagnostic.Kind.WARNING
-                    || diagnostic.getKind() == javax.tools.Diagnostic.Kind.MANDATORY_WARNING) {
-                warningCodes.add(code);
+        }
+        if (ok) {
+            PickleFlowIndexer.Result indexed = PickleFlowIndexer.run(PickleFlowIndexer.Options.of(
+                    projectName,
+                    List.of(classesDir),
+                    classesDir,
+                    classpathEntries.stream().map(Path::of).toList(),
+                    List.of(classesDir)));
+            ok = indexed.success();
+            for (String error : indexed.errors()) {
+                allMessages.add("ERROR: " + error);
+                Matcher matcher = CODE_SUFFIX.matcher(error);
+                if (matcher.find()) {
+                    errorCodes.add(matcher.group(1));
+                }
+                int colon = error.indexOf(':');
+                if (colon > 0) {
+                    String owner = error.substring(0, colon);
+                    int hash = owner.indexOf('#');
+                    if (hash > 0) {
+                        owner = owner.substring(0, hash);
+                    }
+                    int dollar = owner.indexOf('$');
+                    if (dollar > 0) {
+                        owner = owner.substring(0, dollar);
+                    }
+                    String rel = owner.replace('.', '/') + ".java";
+                    if (Files.isRegularFile(javaDir.resolve(rel))) {
+                        sourceErrors.add(new SourceError(rel, error));
+                    }
+                }
+            }
+            for (String warning : indexed.warnings()) {
+                allMessages.add("WARNING: " + warning);
+                Matcher matcher = CODE_SUFFIX.matcher(warning);
+                if (matcher.find()) {
+                    warningCodes.add(matcher.group(1));
+                }
             }
         }
         return new CompilationResult(ok, classesDir, List.copyOf(errorCodes), List.copyOf(warningCodes),

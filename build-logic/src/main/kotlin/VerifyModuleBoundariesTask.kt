@@ -253,7 +253,9 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
             if (normalized.endsWith("/api") || normalized.endsWith("-api") || normalized.endsWith("/model")) {
                 return Layer.API
             }
-            if (normalized.startsWith("processor/")) {
+            if (normalized == "indexer" || normalized.startsWith("indexer/") ||
+                normalized == "cucumber" || normalized.startsWith("cucumber/")
+            ) {
                 return Layer.PROCESSOR
             }
             if (normalized.startsWith("runners/")) {

@@ -101,9 +101,34 @@ const JAVA_RULES = [
   [/[A-Za-z_]\w*/y, null]
 ];
 
+const KOTLIN_RULES = [
+  [/\/\*[\s\S]*?\*\//y, "COMMENT"],
+  [/\/\/[^\n]*/y, "COMMENT"],
+  [/"(?:[^"\\\n]|\\.)*"/y, "STRING"],
+  [/@[A-Za-z_][\w.]*/y, "TAG"],
+  [/\b(?:package|import|class|data|object|annotation|enum|fun|val|var|override|private|public|internal|return|if|else|when|true|false|null|Int|String|Boolean|List|Map)\b/y, "KEYWORD"],
+  [/\b[A-Z][A-Za-z0-9_]*\b/y, "TYPE"],
+  [/\b\d+\b/y, "NUMBER"],
+  [/[A-Za-z_]\w*/y, null]
+];
+
+const GROOVY_RULES = [
+  [/\/\*[\s\S]*?\*\//y, "COMMENT"],
+  [/\/\/[^\n]*/y, "COMMENT"],
+  [/"(?:[^"\\\n]|\\.)*"/y, "STRING"],
+  [/'(?:[^'\\\n]|\\.)*'/y, "STRING"],
+  [/@[A-Za-z_][\w.]*/y, "TAG"],
+  [/\b(?:package|import|class|interface|enum|def|void|int|long|boolean|return|new|static|final|assert|true|false|null|implements|extends)\b/y, "KEYWORD"],
+  [/\b[A-Z][A-Za-z0-9_]*\b/y, "TYPE"],
+  [/\b\d+\b/y, "NUMBER"],
+  [/[A-Za-z_]\w*/y, null]
+];
+
 export function highlightCode(code, language) {
   if (language === "gherkin") return highlightGherkin(code);
   if (language === "java") return tokenize(code, JAVA_RULES);
+  if (language === "kotlin") return tokenize(code, KOTLIN_RULES);
+  if (language === "groovy") return tokenize(code, GROOVY_RULES);
   return escapeHtml(code);
 }
 
@@ -234,6 +259,194 @@ Feature: Checkout by card
     Examples:
       | method |
       | card |`;
+
+const PLAYGROUND_SOURCES = [
+  {
+    id: "pg-src-java",
+    label: "Java",
+    file: "CheckoutSteps.java",
+    language: "java",
+    sourceLocation: "checkout/CheckoutSteps.java:18:1",
+    context: "Package-private methods and @Meta tag annotations work with zero reflection. Jandex reads compiled .class files directly and ASM emits CheckoutSteps__PickleFlow.class.",
+    code: `package checkout;
+
+import io.pickleflow.gherkin.model.DataTable;
+import io.pickleflow.gherkin.model.tag.Meta;
+import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.glue.annotation.api.*;
+import io.pickleflow.indexer.api.PolicyBy;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+
+@Meta(targets = {MetaTarget.SCENARIO})
+@PolicyBy(RetryPolicy.class)
+@Retention(RetentionPolicy.RUNTIME)
+@interface Retry {
+    int maxAttempts() default 2;
+}
+
+class CheckoutSteps {
+    @Given("a cart for {string} using {word}")
+    void cart(String customer, String method, DataTable items) {
+        // items is aligned and validated alongside the feature file
+    }
+
+    @When("the order is submitted")
+    void submit() { /* ... */ }
+
+    @Then("the order succeeds")
+    void succeeds() { /* ... */ }
+}`
+  },
+  {
+    id: "pg-src-kotlin",
+    label: "Kotlin",
+    file: "CheckoutSteps.kt",
+    language: "kotlin",
+    sourceLocation: "checkout/CheckoutSteps.kt:13:1",
+    context: "No kapt required. PickleFlow indexes Kotlin bytecode directly via Jandex, ignores synthetic $default methods automatically, and emits exact .kt file/line locations via ASM.",
+    code: `package checkout
+
+import io.pickleflow.gherkin.model.DataTable
+import io.pickleflow.gherkin.model.tag.Meta
+import io.pickleflow.gherkin.model.tag.MetaTarget
+import io.pickleflow.glue.annotation.api.*
+
+enum class SeverityLevel { LOW, MEDIUM, HIGH, CRITICAL }
+
+@Meta(targets = [MetaTarget.FEATURE, MetaTarget.RULE, MetaTarget.SCENARIO])
+annotation class Severity(val value: SeverityLevel = SeverityLevel.MEDIUM)
+
+class CheckoutSteps {
+    @Given("a cart for {string} using {word}")
+    fun cart(customer: String, method: String, items: DataTable) {
+        val rows = items.asMaps()
+    }
+
+    @When("the order is submitted")
+    fun submit() = Unit
+
+    @Then("the order succeeds")
+    fun succeeds() = Unit
+}`
+  },
+  {
+    id: "pg-src-groovy",
+    label: "Groovy",
+    file: "CheckoutSteps.groovy",
+    language: "groovy",
+    sourceLocation: "checkout/CheckoutSteps.groovy:11:1",
+    context: "Works out of the box on Groovy 4 bytecode. GroovyObject and metaclass synthetic methods are filtered automatically while typed or def steps and closures run cleanly.",
+    code: `package checkout
+
+import io.pickleflow.gherkin.model.DataTable
+import io.pickleflow.glue.annotation.api.*
+
+class CheckoutSteps {
+    @DataTableType
+    List<Map<String, String>> toItems(DataTable table) {
+        table.asMaps().collect { row -> [sku: row['sku'], qty: row['qty']] }
+    }
+
+    @Given('a cart for {string} using {word}')
+    void cart(String customer, String method, List<Map<String, String>> items) {
+        assert customer && method && items.size() > 0
+    }
+
+    @When('the order is submitted')
+    void submit() { /* ... */ }
+
+    @Then('the order succeeds')
+    void succeeds() { /* ... */ }
+}`
+  },
+  {
+    id: "pg-src-cucumber",
+    label: "Cucumber SPI",
+    file: "CucumberCheckoutSteps.java",
+    language: "java",
+    sourceLocation: "checkout/CucumberCheckoutSteps.java:10:1",
+    context: "Existing io.cucumber.java annotations are discovered via the BytecodeGlueSource ServiceLoader SPI across Java, Kotlin, and Groovy—reusing CucumberAdapters with zero APT.",
+    code: `package checkout;
+
+import io.cucumber.datatable.DataTable;
+import io.cucumber.java.Before;
+import io.cucumber.java.Scenario;
+import io.cucumber.java.en.*;
+
+public class CucumberCheckoutSteps {
+    @Before("@smoke")
+    public void setup(Scenario scenario) { /* ... */ }
+
+    @Given("a cart for {string} using {word}")
+    public void cart(String customer, String method, DataTable items) {
+        // Adapted automatically via CucumberAdapters
+    }
+
+    @When("the order is submitted")
+    public void submit() { /* ... */ }
+
+    @Then("the order succeeds")
+    public void succeeds() { /* ... */ }
+}`
+  },
+  {
+    id: "pg-src-gradle",
+    label: "build.gradle.kts",
+    file: "build.gradle.kts",
+    language: "kotlin",
+    sourceLocation: "META-INF/jandex.idx + META-INF/pickleflow/*.json",
+    context: "Same single Gradle setup for Java, Kotlin, Groovy, or mixed modules: zero annotationProcessor, zero kapt, cacheable indexing, and 4x–7x lower overhead than javac APT.",
+    code: `plugins {
+    kotlin("jvm") version "2.4.0"
+    groovy
+    id("pickleflow.index")
+}
+
+dependencies {
+    testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:${"$"}{version}"))
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone")
+    testImplementation("org.apache.groovy:groovy:4.0.32")
+}
+
+// Emits META-INF/jandex.idx, vocabulary.json, bindings.json,
+// diagnostics.json, and ASM bridge/specification classes.
+pickleflowIndex {
+    verifyJunitXmlReport.set(true)
+}`
+  }
+];
+
+function renderPlaygroundSources() {
+  const buttons = PLAYGROUND_SOURCES.map(
+    (src, index) =>
+      `<button class="tab-btn${index === 0 ? " is-active" : ""}" type="button" role="tab" id="tab-${src.id}" aria-controls="panel-${src.id}" aria-selected="${index === 0}" tabindex="${index === 0 ? 0 : -1}" data-tab="${src.id}">${escapeHtml(src.label)}</button>`
+  ).join("\n              ");
+  const panels = PLAYGROUND_SOURCES.map(
+    (src, index) =>
+      `<div class="tab-panel${index === 0 ? " is-active" : ""}" role="tabpanel" id="panel-${src.id}" aria-labelledby="tab-${src.id}" data-panel="${src.id}"${index === 0 ? "" : " hidden"}>
+              <div class="pg-source-meta">
+                <span class="pg-source-file">${escapeHtml(src.file)}</span>
+                <code class="pg-source-loc">${escapeHtml(src.sourceLocation)}</code>
+              </div>
+              <p class="pg-source-context">${escapeHtml(src.context)}</p>
+              ${codeBlock(src.code, src.language)}
+            </div>`
+  ).join("\n            ");
+  return `<div class="pg-sources" data-tabs>
+          <div class="pg-sources-head">
+            <div>
+              <h3>Matching glue &amp; tag sources</h3>
+              <p>See how this same <code>checkout.feature</code> binds to compiled bytecode in Java, Kotlin, Groovy, or Cucumber—with no APT or <code>kapt</code>.</p>
+            </div>
+            <span class="pg-badge">Jandex + ASM</span>
+          </div>
+          <div class="tab-bar pg-source-tabs" role="tablist" aria-label="Glue source language">
+            ${buttons}
+          </div>
+          ${panels}
+        </div>`;
+}
 
 // ------------------------------------------------------------------------------------------------
 // Pages
@@ -383,6 +596,7 @@ export function renderHomePage(project) {
               </div>
             </div>
           </div>
+          ${renderPlaygroundSources()}
         </div>
       </div>
     </section>

@@ -2,13 +2,12 @@ package io.pickleflow.it.springboot;
 
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
-import io.pickleflow.processor.PickleFlowProcessor;
+import io.pickleflow.indexer.PickleFlowIndexer;
 import io.pickleflow.reporting.junitxml.JUnitXmlReporter;
 import io.pickleflow.runner.core.PickleFlowRuntime;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
@@ -184,22 +183,24 @@ class SpringBootSharedFixturesTest {
                     "-d", classesDir.toString(),
                     "-s", generatedDir.toString(),
                     "-cp", String.join(File.pathSeparator, classpath),
-                    "-proc:full",
-                    "-Apickleflow.project=spring-boot-shared-fixtures",
-                    "-Apickleflow.features=" + classesDir
+                    "-proc:none",
+                    "-parameters"
             );
             JavaCompiler.CompilationTask task = compiler.getTask(null, fileManager, diagnostics, options, null, units);
-            task.setProcessors(List.of(new PickleFlowProcessor()));
             ok = Boolean.TRUE.equals(task.call());
         }
         List<String> messages = diagnostics.getDiagnostics().stream()
                 .map(d -> d.getKind() + ": " + d.getMessage(Locale.ROOT))
                 .toList();
         assertThat(ok).as("Compilation failed: %s", messages).isTrue();
-        assertThat(diagnostics.getDiagnostics().stream()
-                .filter(d -> d.getKind() == Diagnostic.Kind.WARNING
-                        || d.getKind() == Diagnostic.Kind.MANDATORY_WARNING))
-                .isEmpty();
+        PickleFlowIndexer.Result indexed = PickleFlowIndexer.run(PickleFlowIndexer.Options.of(
+                "spring-boot-shared-fixtures",
+                List.of(classesDir),
+                classesDir,
+                classpath.stream().map(Path::of).toList(),
+                List.of(classesDir)));
+        assertThat(indexed.errors()).as("Indexing failed: %s", indexed.errors()).isEmpty();
+        assertThat(indexed.warnings()).as("Indexing warnings: %s", indexed.warnings()).isEmpty();
         return classesDir;
     }
 

@@ -14,7 +14,7 @@
       "required": ["producer", "exportedAt", "fingerprint"],
       "additionalProperties": false,
       "properties": {
-        "producer": { "type": "string", "description": "The producer's name, such as pickleflow-processor." },
+        "producer": { "type": "string", "description": "The producer's name, such as pickleflow-indexer." },
         "exportedAt": { "type": "string", "description": "When it was written, as an ISO-8601 instant." },
         "fingerprint": { "type": "string", "description": "A hash of the content, the same for the same vocabulary." }
       }

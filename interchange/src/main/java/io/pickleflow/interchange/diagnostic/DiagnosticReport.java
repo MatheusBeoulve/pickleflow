@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 /**
  * What a producer found wrong, as one document: the diagnostics, and what produced them from which inputs.
  *
- * @param producer    the producer's name, such as {@code pickleflow-processor}; never blank
+ * @param producer    the producer's name, such as {@code pickleflow-indexer}; never blank
  * @param fingerprint the fingerprint of the vocabulary the diagnostics were found with, so a tool can tell they are
  *                    stale; empty when not known
  * @param diagnostics the diagnostics, in the order found

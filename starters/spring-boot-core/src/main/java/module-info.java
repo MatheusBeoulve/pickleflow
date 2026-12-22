@@ -10,7 +10,7 @@ import io.pickleflow.starter.springboot.SpringBootObjectContainerProvider;
  */
 module io.pickleflow.starter.springboot.core {
     requires transitive io.pickleflow.glue.annotation.api;
-    requires transitive io.pickleflow.processor.api;
+    requires transitive io.pickleflow.indexer.api;
     requires transitive io.pickleflow.runtime;
     requires transitive io.pickleflow.runner.core;
     requires transitive io.pickleflow.injection.spring;

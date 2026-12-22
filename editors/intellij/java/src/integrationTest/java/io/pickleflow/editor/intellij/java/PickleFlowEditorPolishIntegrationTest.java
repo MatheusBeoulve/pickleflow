@@ -225,7 +225,7 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
         myFixture.addClass("""
                 package demo;
                 import io.pickleflow.gherkin.model.tag.Meta;
-                import io.pickleflow.processor.api.ConfiguredBy;
+                import io.pickleflow.indexer.api.ConfiguredBy;
                 @Meta
                 @ConfiguredBy(WebConfigurer.class)
                 public @interface Web {}
@@ -233,7 +233,7 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
         myFixture.addClass("""
                 package demo;
                 import io.pickleflow.gherkin.model.tag.Meta;
-                import io.pickleflow.processor.api.ConfiguredBy;
+                import io.pickleflow.indexer.api.ConfiguredBy;
                 @Meta
                 @ConfiguredBy(value = DbConfigurer.class, order = 1)
                 @ConfiguredBy(Hidden.class)
@@ -243,7 +243,7 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
                 package demo;
                 import io.pickleflow.gherkin.model.tag.Meta;
                 import io.pickleflow.glue.annotation.api.Where;
-                import io.pickleflow.processor.api.ConfiguredBy;
+                import io.pickleflow.indexer.api.ConfiguredBy;
                 @Meta
                 @Where("@Db")
                 @ConfiguredBy(SeedConfigurer.class)
@@ -251,14 +251,14 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
                 """);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.processor.api.ConfiguredBy;
+                import io.pickleflow.indexer.api.ConfiguredBy;
                 @ConfiguredBy(value = AuditConfigurer.class, order = 2)
                 public @interface Audited {}
                 """);
         myFixture.addClass("""
                 package demo;
                 import io.pickleflow.glue.annotation.api.Where;
-                import io.pickleflow.processor.api.ConfiguredBy;
+                import io.pickleflow.indexer.api.ConfiguredBy;
                 @Where("@Db")
                 @ConfiguredBy(QueryConfigurer.class)
                 public class StoredScenarios {

@@ -81,7 +81,9 @@ public final class GherkinLanguage {
         this.tagTypes = List.copyOf(builder.tagTypes);
         this.stepTypes = List.copyOf(builder.stepTypes);
         this.parameterTypes = List.copyOf(builder.parameterTypes);
-        this.stepMatcher = StepMatcher.of(this.stepTypes, this.parameterTypes);
+        this.stepMatcher = builder.stepMatcher != null
+                ? builder.stepMatcher
+                : StepMatcher.of(this.stepTypes, this.parameterTypes);
         MetaTagValidator validator = MetaTagValidator.of(tagTypes);
         this.metaTags = builder.strictTags ? validator.strict(builder.allowFlags, builder.strictTagsSeverity) : validator;
         this.strictTags = builder.strictTags;
@@ -686,6 +688,7 @@ public final class GherkinLanguage {
         private List<TagType> tagTypes = List.of();
         private List<StepType> stepTypes = List.of();
         private List<ParameterTypeSchema> parameterTypes = ParameterTypeSchema.defaults();
+        private @Nullable StepMatcher stepMatcher;
         private boolean strictTags;
         private boolean allowFlags;
         private Diagnostic.Severity strictTagsSeverity = Diagnostic.Severity.ERROR;
@@ -736,6 +739,7 @@ public final class GherkinLanguage {
          */
         public Builder stepTypes(Collection<StepType> stepTypes) {
             this.stepTypes = List.copyOf(Objects.requireNonNull(stepTypes, "stepTypes"));
+            this.stepMatcher = null;
             return this;
         }
 
@@ -748,6 +752,7 @@ public final class GherkinLanguage {
          */
         public Builder replaceParameterTypes(Collection<ParameterTypeSchema> parameterTypes) {
             this.parameterTypes = List.copyOf(Objects.requireNonNull(parameterTypes, "parameterTypes"));
+            this.stepMatcher = null;
             return this;
         }
 
@@ -763,6 +768,21 @@ public final class GherkinLanguage {
             types.removeIf(type -> type.placeholder().equals(parameterType.placeholder()));
             types.add(parameterType);
             this.parameterTypes = List.copyOf(types);
+            this.stepMatcher = null;
+            return this;
+        }
+
+        /**
+         * Reuses an already compiled {@link StepMatcher} for this language's step definitions and parameter types
+         * instead of compiling a new one on {@link #build()}. Changing {@link #stepTypes(Collection)} or the parameter
+         * types afterwards clears the supplied matcher.
+         *
+         * @param stepMatcher precompiled matcher matching the configured step definitions and parameter types
+         * @return this builder
+         * @since 0.1.0
+         */
+        public Builder stepMatcher(StepMatcher stepMatcher) {
+            this.stepMatcher = Objects.requireNonNull(stepMatcher, "stepMatcher");
             return this;
         }
 

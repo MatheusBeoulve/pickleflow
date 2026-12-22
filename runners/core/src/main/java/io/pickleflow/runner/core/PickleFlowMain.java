@@ -114,7 +114,7 @@ public final class PickleFlowMain {
         }
         if (specs.isEmpty()) {
             err.println("No ExecutableSpecification found on classpath. "
-                    + "Ensure pickleflow-processor annotation processing is enabled and the project is compiled "
+                    + "Ensure the PickleFlow indexer (pickleflow-gradle-plugin or pickleflow-maven-plugin) ran "
                     + "(or pass --spec <class>).");
             return 1;
         }

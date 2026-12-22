@@ -4,9 +4,9 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
 
   return {
     name: "PickleFlow",
-    tagline: "Typed Extended Gherkin, compile-time glue indexing, and modular BDD execution for Java.",
+    tagline: "Typed Extended Gherkin, polyglot Jandex+ASM bytecode indexing, and modular BDD execution for the JVM.",
     description:
-      "PickleFlow is a modular BDD specification and execution platform for Java 21+. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, compile-time annotation processing, scoped DI & framework integrations (Guice, Spring Boot, Spring Boot Test, Micronaut), JUnit Platform and TestNG execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.",
+      "PickleFlow is a modular BDD specification and execution platform for Java 21+, Kotlin, and Groovy. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, polyglot Jandex+ASM bytecode indexing (no annotation processing or kapt), scoped DI & framework integrations (Guice, Spring Boot, Spring Boot Test, Micronaut), JUnit Platform and TestNG execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.",
     version,
     group,
     javaVersion,
@@ -77,10 +77,10 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
       },
       {
         id: "processor",
-        badge: "Compile-Time",
-        title: "Annotation Processor Glue Indexing",
+        badge: "Polyglot",
+        title: "Jandex + ASM Bytecode Indexing",
         summary:
-          "Compile-time glue discovery indexes @Given, @When, @Then step definitions, hooks, converters, parameter types, and @Meta tag schemas—with a Cucumber compatibility processor for existing Cucumber-Java suites."
+          "Indexes compiled .class files from Java, Kotlin, Groovy, and Scala directly with Jandex and ASM—no javac annotation processing, no kapt, and no second compile pass. Includes a Cucumber compatibility BytecodeGlueSource SPI."
       },
       {
         id: "scoped-frameworks",
@@ -122,16 +122,18 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
         ]
       },
       {
-        name: "Core & Annotation Processing",
-        description: "Public glue APIs, runtime engine, and compile-time processors.",
+        name: "Core, Indexer & Build Plugins",
+        description: "Public glue APIs, runtime engine, polyglot Jandex+ASM indexer, build plugins, and Cucumber SPI.",
         modules: [
           { artifact: "pickleflow-annotation-api", path: "core/annotation-api", role: "Core shared annotations" },
           { artifact: "pickleflow-platform-api", path: "core/platform-api", role: "SPI contracts for runners, containers, descriptors, and execution" },
           { artifact: "pickleflow-glue-annotation-api", path: "core/glue-annotation-api", role: "User-facing @Given, @When, @Then, hook, and parameter annotations" },
           { artifact: "pickleflow-runtime", path: "core/runtime", role: "Core execution engine, lifecycle hooks, policies, and scenario scopes" },
-          { artifact: "pickleflow-processor-api", path: "processor/api", role: "Processor SPI, policies (@PolicyBy), and metadata model" },
-          { artifact: "pickleflow-processor", path: "processor/core", role: "javac annotation processor indexing PickleFlow glue at compile time" },
-          { artifact: "pickleflow-processor-cucumber", path: "processor/cucumber", role: "Compatibility processor for io.cucumber.java glue annotations" }
+          { artifact: "pickleflow-indexer-api", path: "core/indexer-api", role: "Tag behavior annotations (@PolicyBy, @ConfiguredBy, @Group, @SharedResource) and FeatureSource SPI" },
+          { artifact: "pickleflow-indexer", path: "indexer", role: "Polyglot Jandex+ASM bytecode indexer for Java, Kotlin, Groovy, and Scala (no APT/kapt)" },
+          { artifact: "pickleflow-gradle-plugin", path: "plugins/gradle", role: "Gradle plugin running PickleFlow's polyglot Jandex+ASM indexer with WorkerExecutor isolation" },
+          { artifact: "pickleflow-maven-plugin", path: "plugins/maven", role: "Maven plugin running PickleFlow's polyglot Jandex+ASM indexer (index & index-main goals)" },
+          { artifact: "pickleflow-cucumber", path: "cucumber", role: "Cucumber compatibility BytecodeGlueSource SPI and runtime adapters for io.cucumber.java" }
         ]
       },
       {
@@ -184,10 +186,14 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
       }
     ],
     quickStart: {
-      gradleStandalone: `dependencies {
+      gradleStandalone: `plugins {
+    java
+    id("io.github.matheusbeoulve.pickleflow") version "${version}"
+}
+
+dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
     testImplementation("${group}:pickleflow-starter-standalone")
-    testAnnotationProcessor("${group}:pickleflow-processor")
 }`,
       mavenStandalone: `<dependencyManagement>
     <dependencies>
@@ -212,18 +218,16 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
 <build>
     <plugins>
         <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-compiler-plugin</artifactId>
-            <version>3.13.0</version>
-            <configuration>
-                <annotationProcessorPaths>
-                    <path>
-                        <groupId>${group}</groupId>
-                        <artifactId>pickleflow-processor</artifactId>
-                        <version>${version}</version>
-                    </path>
-                </annotationProcessorPaths>
-            </configuration>
+            <groupId>${group}</groupId>
+            <artifactId>pickleflow-maven-plugin</artifactId>
+            <version>${version}</version>
+            <executions>
+                <execution>
+                    <goals>
+                        <goal>index</goal>
+                    </goals>
+                </execution>
+            </executions>
         </plugin>
         <plugin>
             <groupId>org.apache.maven.plugins</groupId>
@@ -232,21 +236,33 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
         </plugin>
     </plugins>
 </build>`,
-      gradleSpringBoot: `dependencies {
+      gradleSpringBoot: `plugins {
+    java
+    id("io.github.matheusbeoulve.pickleflow") version "${version}"
+}
+
+dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
     testImplementation("${group}:pickleflow-starter-spring-boot")
-    testAnnotationProcessor("${group}:pickleflow-processor")
 }`,
-      gradleSpringBootTest: `dependencies {
+      gradleSpringBootTest: `plugins {
+    java
+    id("io.github.matheusbeoulve.pickleflow") version "${version}"
+}
+
+dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
     testImplementation("${group}:pickleflow-starter-spring-boot")
     testImplementation("${group}:pickleflow-starter-spring-boot-test")
-    testAnnotationProcessor("${group}:pickleflow-processor")
 }`,
-      gradleMicronaut: `dependencies {
+      gradleMicronaut: `plugins {
+    java
+    id("io.github.matheusbeoulve.pickleflow") version "${version}"
+}
+
+dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
     testImplementation("${group}:pickleflow-starter-micronaut")
-    testAnnotationProcessor("${group}:pickleflow-processor")
     testAnnotationProcessor("io.micronaut:micronaut-inject-java")
 }`,
       springTestConfiguredByExample: `@SpringBootTest(classes = ShopConfig.class, properties = "shop.greeting=hello")
@@ -381,10 +397,10 @@ public class CheckoutSteps {
     ],
     // What the website shows; the README keeps the fuller reference above.
     site: {
-      headline: "Gherkin for Java, checked as you compile.",
+      headline: "Gherkin for the JVM, indexed straight from bytecode.",
       lead:
-        "PickleFlow runs your .feature files on the JUnit Platform. An annotation processor reads them against your step definitions while javac runs, so a mistyped tag or an ambiguous step fails the build instead of the test run.",
-      facts: ["Java 21+", "JUnit Platform", "Apache-2.0"],
+        "PickleFlow runs your .feature files on the JUnit Platform across Java, Kotlin, Groovy, and Scala. A Jandex + ASM indexer checks them against compiled bytecode with no annotation processing or kapt, so mistyped tags and ambiguous steps fail the build instead of the test run.",
+      facts: ["Java 21+ · Kotlin · Groovy", "JUnit Platform", "Apache-2.0"],
       highlights: [
         {
           title: "Your features, unchanged",
@@ -395,8 +411,8 @@ public class CheckoutSteps {
           text: "Declare a tag as a Java annotation with `@Meta`. Its attributes are typed, completed in the editor, and validated by the build."
         },
         {
-          title: "Checked at compile time",
-          text: "Step definitions, hooks and tags are indexed by javac. Wrong tags and ambiguous steps are compile errors; unmatched steps are warnings."
+          title: "Polyglot bytecode indexing",
+          text: "Jandex + ASM indexes Java, Kotlin, Groovy, and Scala `.class` files directly—4×–7× faster than `javac` APT, with zero `kapt` and direct bytecode bridges."
         },
         {
           title: "Scoped DI & test frameworks",
@@ -466,7 +482,7 @@ public @interface Retry {
         title: "Migrating from Cucumber-JVM",
         repoPath: "docs/cucumber-migration.md",
         siteHref: "cucumber-migration.html",
-        description: "5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-processor-cucumber."
+        description: "5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-cucumber."
       },
       {
         title: "Interchange Formats",

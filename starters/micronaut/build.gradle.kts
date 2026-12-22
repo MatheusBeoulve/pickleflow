@@ -2,6 +2,7 @@ import net.ltgt.gradle.errorprone.errorprone
 
 plugins {
     id("pickleflow.library-conventions")
+    id("pickleflow.index")
 }
 
 description = "Micronaut starter wiring Micronaut Environment, ApplicationContext scopes, JUnit 5 runner, and reporters."
@@ -14,8 +15,6 @@ dependencies {
     api(project(":pickleflow-starter-micronaut-core"))
     api(project(":pickleflow-runner-junit5"))
 
-    testImplementation(project(":pickleflow-processor"))
-    testAnnotationProcessor(project(":pickleflow-processor"))
     testAnnotationProcessor(libs.micronaut.inject.java)
 }
 

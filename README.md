@@ -3,7 +3,7 @@
 <div align="center">
   <img src="docs/assets/logo-horizontal.svg" alt="PickleFlow for Java" width="460" />
 
-  <p><strong>Typed Extended Gherkin, compile-time glue indexing, and modular BDD execution for Java.</strong></p>
+  <p><strong>Typed Extended Gherkin, polyglot Jandex+ASM bytecode indexing, and modular BDD execution for the JVM.</strong></p>
 
   <p><a href="https://github.com/MatheusBeoulve/pickleflow/actions/workflows/ci.yml"><img src="https://github.com/MatheusBeoulve/pickleflow/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
     <a href="#requirements"><img src="https://img.shields.io/badge/Java-21-6600CC?style=flat-square" alt="Java 21" /></a>
@@ -16,13 +16,13 @@
 
 ## Overview
 
-PickleFlow is a modular BDD specification and execution platform for Java 21+. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, compile-time annotation processing, scoped DI & framework integrations (Guice, Spring Boot, Spring Boot Test, Micronaut), JUnit Platform and TestNG execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.
+PickleFlow is a modular BDD specification and execution platform for Java 21+, Kotlin, and Groovy. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, polyglot Jandex+ASM bytecode indexing (no annotation processing or kapt), scoped DI & framework integrations (Guice, Spring Boot, Spring Boot Test, Micronaut), JUnit Platform and TestNG execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.
 
 ### Key Features
 
 - **Extended Gherkin & Standard Compatibility** — Opt into # extended: true per feature or keep plain standard Gherkin (# extended: false). Supports multi-feature files, DocString language injections (json, xml, sql), and pluggable localized dialects (en, es, pt).
 - **Typed @Meta Tag Schemas & Queries** — Model tags as Java @Meta annotations with typed attributes, defaults, @AliasFor aliases, nested { ... } objects, repeatable/required constraints, strict-tag validation, and boolean tag queries (@Smoke AND @Retry(maxAttempts >= 2)).
-- **Annotation Processor Glue Indexing** — Compile-time glue discovery indexes @Given, @When, @Then step definitions, hooks, converters, parameter types, and @Meta tag schemas—with a Cucumber compatibility processor for existing Cucumber-Java suites.
+- **Jandex + ASM Bytecode Indexing** — Indexes compiled .class files from Java, Kotlin, Groovy, and Scala directly with Jandex and ASM—no javac annotation processing, no kapt, and no second compile pass. Includes a Cucumber compatibility BytecodeGlueSource SPI.
 - **Scoped Framework & DI Integrations** — Use @ConfiguredBy tags to replace the active execution Lifetime (ConfigurationScope.replaceLifetime / Execution.proceed(Lifetime)) and delegate directly to Spring Boot Test (@SpringBootTest, @WebMvcTest, @DataJpaTest, @DirtiesContext) via SpringTestConfigurer or Micronaut via MicronautContextConfigurer—backed by reference-counted leases safe for parallel scenarios. Includes Guice standalone, programmatic Spring Boot bootstrapping (SpringApplicationCustomizer), and TestNG starters.
 - **IntelliJ IDEA Gherkin & Java Plugins** — Dedicated IntelliJ plugins provide syntax highlighting, completions, inspections, quick fixes, DocString language injection, Java glue navigation, and gutter runs showing passing and skipped scenarios in the test tree—verified against IntelliJ 2024.3 and 2025.2.
 - **TeaVM WebAssembly GC Gherkin Engine** — The portable Gherkin core compiles to a compact WebAssembly GC ES module with TypeScript definitions for browser editors, Node.js tooling, live diagnostics, formatting, and AST querying.
@@ -43,10 +43,14 @@ PickleFlow is a modular BDD specification and execution platform for Java 21+. I
 **Gradle (Kotlin DSL)**
 
 ```kotlin
+plugins {
+    java
+    id("io.github.matheusbeoulve.pickleflow") version "0.1.0-SNAPSHOT"
+}
+
 dependencies {
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
     testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone")
-    testAnnotationProcessor("io.github.matheusbeoulve.pickleflow:pickleflow-processor")
 }
 ```
 
@@ -76,18 +80,16 @@ dependencies {
 <build>
     <plugins>
         <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-compiler-plugin</artifactId>
-            <version>3.13.0</version>
-            <configuration>
-                <annotationProcessorPaths>
-                    <path>
-                        <groupId>io.github.matheusbeoulve.pickleflow</groupId>
-                        <artifactId>pickleflow-processor</artifactId>
-                        <version>0.1.0-SNAPSHOT</version>
-                    </path>
-                </annotationProcessorPaths>
-            </configuration>
+            <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+            <artifactId>pickleflow-maven-plugin</artifactId>
+            <version>0.1.0-SNAPSHOT</version>
+            <executions>
+                <execution>
+                    <goals>
+                        <goal>index</goal>
+                    </goals>
+                </execution>
+            </executions>
         </plugin>
         <plugin>
             <groupId>org.apache.maven.plugins</groupId>
@@ -101,31 +103,43 @@ dependencies {
 Using Spring Boot? Replace `pickleflow-starter-standalone` with `io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot` (and configure sources programmatically via `SpringApplicationCustomizer` or `SpringBootConfiguration.bootstrap(...)`):
 
 ```kotlin
+plugins {
+    java
+    id("io.github.matheusbeoulve.pickleflow") version "0.1.0-SNAPSHOT"
+}
+
 dependencies {
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
     testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot")
-    testAnnotationProcessor("io.github.matheusbeoulve.pickleflow:pickleflow-processor")
 }
 ```
 
 Using Spring Boot Test annotations (`@SpringBootTest`, `@WebMvcTest`, `@DataJpaTest`, `@DirtiesContext`)? Add `pickleflow-starter-spring-boot-test`:
 
 ```kotlin
+plugins {
+    java
+    id("io.github.matheusbeoulve.pickleflow") version "0.1.0-SNAPSHOT"
+}
+
 dependencies {
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
     testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot")
     testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot-test")
-    testAnnotationProcessor("io.github.matheusbeoulve.pickleflow:pickleflow-processor")
 }
 ```
 
 Using Micronaut? Use `pickleflow-starter-micronaut` with Micronaut's compile-time annotation processor:
 
 ```kotlin
+plugins {
+    java
+    id("io.github.matheusbeoulve.pickleflow") version "0.1.0-SNAPSHOT"
+}
+
 dependencies {
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
     testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-micronaut")
-    testAnnotationProcessor("io.github.matheusbeoulve.pickleflow:pickleflow-processor")
     testAnnotationProcessor("io.micronaut:micronaut-inject-java")
 }
 ```
@@ -244,9 +258,9 @@ Drop-in dependencies and bill of materials for quick adoption.
 | `pickleflow-starter-micronaut-core` | [`starters/micronaut-core/`](starters/micronaut-core) | Shared Micronaut starter wiring ApplicationContext and PropertyResolver |
 | `pickleflow-starter-micronaut` | [`starters/micronaut/`](starters/micronaut) | Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform |
 
-### Core & Annotation Processing
+### Core, Indexer & Build Plugins
 
-Public glue APIs, runtime engine, and compile-time processors.
+Public glue APIs, runtime engine, polyglot Jandex+ASM indexer, build plugins, and Cucumber SPI.
 
 | Artifact | Path | Responsibility |
 |---|---|---|
@@ -254,9 +268,11 @@ Public glue APIs, runtime engine, and compile-time processors.
 | `pickleflow-platform-api` | [`core/platform-api/`](core/platform-api) | SPI contracts for runners, containers, descriptors, and execution |
 | `pickleflow-glue-annotation-api` | [`core/glue-annotation-api/`](core/glue-annotation-api) | User-facing @Given, @When, @Then, hook, and parameter annotations |
 | `pickleflow-runtime` | [`core/runtime/`](core/runtime) | Core execution engine, lifecycle hooks, policies, and scenario scopes |
-| `pickleflow-processor-api` | [`processor/api/`](processor/api) | Processor SPI, policies (@PolicyBy), and metadata model |
-| `pickleflow-processor` | [`processor/core/`](processor/core) | javac annotation processor indexing PickleFlow glue at compile time |
-| `pickleflow-processor-cucumber` | [`processor/cucumber/`](processor/cucumber) | Compatibility processor for io.cucumber.java glue annotations |
+| `pickleflow-indexer-api` | [`core/indexer-api/`](core/indexer-api) | Tag behavior annotations (@PolicyBy, @ConfiguredBy, @Group, @SharedResource) and FeatureSource SPI |
+| `pickleflow-indexer` | [`indexer/`](indexer) | Polyglot Jandex+ASM bytecode indexer for Java, Kotlin, Groovy, and Scala (no APT/kapt) |
+| `pickleflow-gradle-plugin` | [`plugins/gradle/`](plugins/gradle) | Gradle plugin running PickleFlow's polyglot Jandex+ASM indexer with WorkerExecutor isolation |
+| `pickleflow-maven-plugin` | [`plugins/maven/`](plugins/maven) | Maven plugin running PickleFlow's polyglot Jandex+ASM indexer (index & index-main goals) |
+| `pickleflow-cucumber` | [`cucumber/`](cucumber) | Cucumber compatibility BytecodeGlueSource SPI and runtime adapters for io.cucumber.java |
 
 ### Gherkin Toolkit, Dialects & WebAssembly
 
@@ -370,7 +386,7 @@ The [`website/`](website) module (`:pickleflow-website`) builds a static website
 ## Documentation
 
 - [Extended Gherkin Specification](docs/extended-gherkin.md) — Complete syntax, @Meta tag schemas, strict/required tags, DocStrings, dialects, parameter types, and queries.
-- [Migrating from Cucumber-JVM](docs/cucumber-migration.md) — 5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-processor-cucumber.
+- [Migrating from Cucumber-JVM](docs/cucumber-migration.md) — 5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-cucumber.
 - [Interchange Formats](docs/interchange-formats.md) — The language-neutral vocabulary and diagnostics formats producers write and the CLI and MCP server read: schemas, locations, codes, and versioning.
 - [Agent & Contributor Engineering Rules](docs/agent-instructions.md) — Module boundary rules, centralized version catalog, JPMS, NullAway, ErrorProne, Checkstyle, and Javadoc conventions.
 

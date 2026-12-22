@@ -101,7 +101,7 @@ dependencies {
     apiJars(project(":pickleflow-annotation-api"))
     apiJars(project(":pickleflow-glue-annotation-api"))
     apiJars(project(":pickleflow-platform-api"))
-    apiJars(project(":pickleflow-processor-api"))
+    apiJars(project(":pickleflow-indexer-api"))
     apiJars(project(":pickleflow-injection-api"))
     apiJars(project(":pickleflow-gherkin-dialect-es"))
     apiJars(project(":pickleflow-gherkin-dialect-pt"))
@@ -109,7 +109,7 @@ dependencies {
     teamcityReporterJar(project(":pickleflow-reporting-teamcity"))
 
     integrationRunnerClasspath(project(":pickleflow-starter-standalone"))
-    integrationProcessorClasspath(project(":pickleflow-processor"))
+    integrationProcessorClasspath(project(":pickleflow-indexer"))
 }
 
 configurations.named("runtimeClasspath") {

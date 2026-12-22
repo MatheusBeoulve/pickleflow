@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -256,19 +257,104 @@ public final class StepMatcher {
      * {@code prefix} and {@code suffix} are the literal text a step expression starts and ends with, which every text
      * its patterns match starts and ends with: checked before them, they rule out most definitions without running a
      * pattern. Both are empty for a regular expression.
+     *
+     * <p>{@code outline} and {@code loose} are compiled lazily on first use so compilations and runs that never touch
+     * outline templates or near misses skip those {@link Pattern#compile(String)} calls.</p>
      */
-    private record CompiledStep(StepType stepType, @Nullable Pattern outline, @Nullable Pattern plain,
-                                @Nullable Pattern loose, List<Capture> captures, @Nullable String problem,
-                                String prefix, String suffix) {
+    private static final class CompiledStep {
+
+        private final StepType stepType;
+        private final @Nullable Pattern plain;
+        private final @Nullable String outlineSource;
+        private final @Nullable String looseSource;
+        private final List<Capture> captures;
+        private final @Nullable String problem;
+        private final String prefix;
+        private final String suffix;
+        private volatile @Nullable Pattern outline;
+        private volatile boolean outlineCompiled;
+        private volatile @Nullable Pattern loose;
+        private volatile boolean looseCompiled;
+
+        CompiledStep(StepType stepType, @Nullable Pattern plain, @Nullable String outlineSource,
+                     @Nullable String looseSource, List<Capture> captures, @Nullable String problem,
+                     String prefix, String suffix) {
+            this.stepType = stepType;
+            this.plain = plain;
+            this.outlineSource = outlineSource;
+            this.looseSource = looseSource;
+            this.captures = captures;
+            this.problem = problem;
+            this.prefix = prefix;
+            this.suffix = suffix;
+        }
+
+        static CompiledStep regex(StepType stepType, Pattern pattern, List<Capture> captures) {
+            CompiledStep step = new CompiledStep(stepType, pattern, null, null, captures, null, "", "");
+            step.outline = pattern;
+            step.outlineCompiled = true;
+            step.looseCompiled = true;
+            return step;
+        }
 
         static CompiledStep invalid(StepType stepType, String problem) {
-            return new CompiledStep(stepType, null, null, null, List.of(), problem, "", "");
+            CompiledStep step = new CompiledStep(stepType, null, null, null, List.of(), problem, "", "");
+            step.outlineCompiled = true;
+            step.looseCompiled = true;
+            return step;
+        }
+
+        StepType stepType() {
+            return stepType;
+        }
+
+        @Nullable Pattern plain() {
+            return plain;
+        }
+
+        @Nullable Pattern outline() {
+            if (!outlineCompiled) {
+                outline = compileLazy(outlineSource);
+                outlineCompiled = true;
+            }
+            return outline;
+        }
+
+        @Nullable Pattern loose() {
+            if (!looseCompiled) {
+                loose = compileLazy(looseSource);
+                looseCompiled = true;
+            }
+            return loose;
+        }
+
+        List<Capture> captures() {
+            return captures;
+        }
+
+        @Nullable String problem() {
+            return problem;
+        }
+
+        String prefix() {
+            return prefix;
         }
 
         /** Whether {@code text} has the literal text this step's patterns start and end with: they cannot match else. */
         boolean mayMatch(String text) {
             return text.length() >= prefix.length() + suffix.length()
                     && text.startsWith(prefix) && text.endsWith(suffix);
+        }
+
+        private static @Nullable Pattern compileLazy(@Nullable String source) {
+            if (source == null) {
+                return null;
+            }
+            try {
+                return Pattern.compile(source);
+            } catch (PatternSyntaxException e) {
+                return null;
+            }
         }
     }
 
@@ -322,10 +408,131 @@ public final class StepMatcher {
     }
 
     /**
-     * How a set of parameter types writes placeholders: the types, longest placeholder first, and the marks around the
-     * names in their placeholders (braces, or a dollar sign and nothing) that tell a mistyped placeholder from text.
+     * Pre-indexed parameter types and placeholder frames for compiling multiple step definitions against the same set
+     * of parameter types without re-sorting or linearly scanning every placeholder at every character.
+     *
+     * <p>Immutable and safe to share across threads.</p>
+     *
+     * @since 0.1.0
      */
-    private record Notation(List<ParameterTypeSchema> types, List<Frame> frames) {
+    public static final class Notation {
+
+        private static final ParameterTypeSchema[] NO_TYPES = new ParameterTypeSchema[0];
+        private static final Frame[] NO_FRAMES = new Frame[0];
+        private static final int ASCII = 128;
+
+        private final List<ParameterTypeSchema> types;
+        private final ParameterTypeSchema[] @Nullable [] asciiTypes;
+        private final Map<Character, ParameterTypeSchema[]> nonAsciiTypes;
+        private final Frame[] @Nullable [] asciiOpenFrames;
+        private final Map<Character, Frame[]> nonAsciiOpenFrames;
+        private final Frame[] @Nullable [] asciiClosedFrames;
+        private final Map<Character, Frame[]> nonAsciiClosedFrames;
+        private final Map<ParameterTypeSchema, Optional<Pattern>> acceptsCache = new ConcurrentHashMap<>();
+
+        private Notation(List<ParameterTypeSchema> types, List<Frame> frames) {
+            this.types = types;
+            Map<Character, List<ParameterTypeSchema>> typeBuckets = new HashMap<>();
+            for (ParameterTypeSchema parameterType : types) {
+                String placeholder = parameterType.placeholder();
+                if (!placeholder.isEmpty()) {
+                    typeBuckets.computeIfAbsent(placeholder.charAt(0), c -> new ArrayList<>()).add(parameterType);
+                }
+            }
+            this.asciiTypes = new ParameterTypeSchema[ASCII][];
+            this.nonAsciiTypes = new HashMap<>();
+            typeBuckets.forEach((first, bucket) -> {
+                ParameterTypeSchema[] array = bucket.toArray(NO_TYPES);
+                if (first < ASCII) {
+                    asciiTypes[first] = array;
+                } else {
+                    nonAsciiTypes.put(first, array);
+                }
+            });
+
+            Map<Character, List<Frame>> openBuckets = new HashMap<>();
+            Map<Character, List<Frame>> closedBuckets = new HashMap<>();
+            for (Frame frame : frames) {
+                char first = frame.prefix().charAt(0);
+                Map<Character, List<Frame>> target = frame.suffix().isEmpty() ? openBuckets : closedBuckets;
+                target.computeIfAbsent(first, c -> new ArrayList<>()).add(frame);
+            }
+            this.asciiOpenFrames = new Frame[ASCII][];
+            this.nonAsciiOpenFrames = new HashMap<>();
+            openBuckets.forEach((first, bucket) -> {
+                Frame[] array = bucket.toArray(NO_FRAMES);
+                if (first < ASCII) {
+                    asciiOpenFrames[first] = array;
+                } else {
+                    nonAsciiOpenFrames.put(first, array);
+                }
+            });
+            this.asciiClosedFrames = new Frame[ASCII][];
+            this.nonAsciiClosedFrames = new HashMap<>();
+            closedBuckets.forEach((first, bucket) -> {
+                Frame[] array = bucket.toArray(NO_FRAMES);
+                if (first < ASCII) {
+                    asciiClosedFrames[first] = array;
+                } else {
+                    nonAsciiClosedFrames.put(first, array);
+                }
+            });
+        }
+
+        /**
+         * Returns the parameter type each capture of {@code stepType}'s pattern takes, in order, reusing this
+         * notation's index and skipping compilation of unused matching patterns.
+         *
+         * @param stepType step definition to inspect
+         * @return the placeholder, or {@code ""}, of each capture, in order
+         * @throws IllegalArgumentException with the reason when the pattern cannot be compiled
+         */
+        public List<String> captures(StepType stepType) {
+            Objects.requireNonNull(stepType, "stepType");
+            CompiledStep step = compile(stepType, this, true);
+            if (step.problem() != null) {
+                throw new IllegalArgumentException(step.problem());
+            }
+            return step.captures().stream().map(Capture::parameterType).toList();
+        }
+
+        List<ParameterTypeSchema> types() {
+            return types;
+        }
+
+        ParameterTypeSchema @Nullable [] typesStartingWith(char first) {
+            return first < ASCII ? asciiTypes[first] : nonAsciiTypes.get(first);
+        }
+
+        private Frame @Nullable [] openFramesStartingWith(char first) {
+            return first < ASCII ? asciiOpenFrames[first] : nonAsciiOpenFrames.get(first);
+        }
+
+        private Frame @Nullable [] closedFramesStartingWith(char first) {
+            return first < ASCII ? asciiClosedFrames[first] : nonAsciiClosedFrames.get(first);
+        }
+
+        @Nullable Pattern accepts(ParameterTypeSchema parameter) {
+            Optional<Pattern> cached = acceptsCache.get(parameter);
+            if (cached != null) {
+                return cached.orElse(null);
+            }
+            StringBuilder accepts = new StringBuilder("(?:<[^>\r\n]+>");
+            for (String alternative : parameter.regexps()) {
+                StringBuilder converted = new StringBuilder(alternative.length() + 8);
+                Regexps.appendKeepingOneGroup(converted, alternative, parameter.valueGroup());
+                accepts.append("|(?:").append(converted).append(')');
+            }
+            accepts.append(')');
+            Pattern compiled;
+            try {
+                compiled = Pattern.compile(accepts.toString());
+            } catch (PatternSyntaxException e) {
+                compiled = null;
+            }
+            acceptsCache.put(parameter, Optional.ofNullable(compiled));
+            return compiled;
+        }
     }
 
     /** What a placeholder writes before and after the name in it. */
@@ -364,15 +571,22 @@ public final class StepMatcher {
 
         static Prefixes of(List<CompiledStep> compiled) {
             Prefixes root = new Prefixes();
+            Map<Prefixes, List<Integer>> endings = new HashMap<>();
             for (int index = 0; index < compiled.size(); index++) {
                 String prefix = compiled.get(index).prefix();
                 Prefixes node = root;
                 for (int i = 0; i < prefix.length(); i++) {
                     node = node.next.computeIfAbsent(prefix.charAt(i), c -> new Prefixes());
                 }
-                node.ending = Arrays.copyOf(node.ending, node.ending.length + 1);
-                node.ending[node.ending.length - 1] = index;
+                endings.computeIfAbsent(node, n -> new ArrayList<>()).add(index);
             }
+            endings.forEach((node, indices) -> {
+                int[] array = new int[indices.size()];
+                for (int i = 0; i < array.length; i++) {
+                    array[i] = indices.get(i);
+                }
+                node.ending = array;
+            });
             return root;
         }
 
@@ -462,7 +676,7 @@ public final class StepMatcher {
         }
         List<CompiledStep> compiled = new ArrayList<>(stepTypes.size());
         for (StepType stepType : stepTypes) {
-            compiled.add(compile(Objects.requireNonNull(stepType, "stepType"), notation));
+            compiled.add(compile(Objects.requireNonNull(stepType, "stepType"), notation, false));
         }
         return new StepMatcher(List.copyOf(compiled));
     }
@@ -480,12 +694,7 @@ public final class StepMatcher {
      *                                  share a placeholder
      */
     public static List<String> captures(StepType stepType, List<ParameterTypeSchema> parameterTypes) {
-        Objects.requireNonNull(stepType, "stepType");
-        CompiledStep step = compile(stepType, notation(Objects.requireNonNull(parameterTypes, "parameterTypes")));
-        if (step.problem() != null) {
-            throw new IllegalArgumentException(step.problem());
-        }
-        return step.captures().stream().map(Capture::parameterType).toList();
+        return notation(Objects.requireNonNull(parameterTypes, "parameterTypes")).captures(stepType);
     }
 
     /**
@@ -730,10 +939,15 @@ public final class StepMatcher {
     }
 
     /**
-     * The parameter types, longest placeholder first, keeping their order otherwise, and the frames of their
-     * placeholders.
+     * Compiles and indexes {@code parameterTypes} for reuse across multiple {@link Notation#captures(StepType)} calls.
+     *
+     * @param parameterTypes every parameter type step expressions may use; none are built in
+     * @return an immutable, pre-indexed notation
+     * @throws IllegalArgumentException if two parameter types share a placeholder
+     * @since 0.1.0
      */
-    private static Notation notation(List<ParameterTypeSchema> parameterTypes) {
+    public static Notation notation(List<ParameterTypeSchema> parameterTypes) {
+        Objects.requireNonNull(parameterTypes, "parameterTypes");
         List<ParameterTypeSchema> sorted = new ArrayList<>(parameterTypes.size());
         Set<String> placeholders = new HashSet<>();
         Set<Frame> frames = new LinkedHashSet<>();
@@ -774,20 +988,20 @@ public final class StepMatcher {
         return Character.isLetterOrDigit(c) || c == '_';
     }
 
-    private static CompiledStep compile(StepType stepType, Notation notation) {
+    private static CompiledStep compile(StepType stepType, Notation notation, boolean capturesOnly) {
         if (stepType.patternKind() == StepType.PatternKind.REGEX) {
             try {
                 Pattern pattern = Pattern.compile(stepType.pattern());
                 List<Integer> groups = Regexps.outermostGroups(stepType.pattern(), pattern.matcher("").groupCount());
                 List<Capture> captures = regexCaptures(groups, stepType.parameters(), stepType.pattern(),
                         notation.types());
-                return new CompiledStep(stepType, pattern, pattern, null, captures, null, "", "");
+                return CompiledStep.regex(stepType, pattern, captures);
             } catch (PatternSyntaxException e) {
                 return CompiledStep.invalid(stepType, "Invalid regular expression '" + stepType.pattern() + "': "
                         + e.getDescription());
             }
         }
-        return compileExpression(stepType, notation);
+        return compileExpression(stepType, notation, capturesOnly);
     }
 
     private static List<Capture> regexCaptures(List<Integer> groups, List<StepType.Parameter> declared,
@@ -822,11 +1036,11 @@ public final class StepMatcher {
         return null;
     }
 
-    private static CompiledStep compileExpression(StepType stepType, Notation notation) {
+    private static CompiledStep compileExpression(StepType stepType, Notation notation, boolean capturesOnly) {
         String expr = stepType.pattern();
-        StringBuilder regex = new StringBuilder(expr.length() * 2);
+        StringBuilder regex = capturesOnly ? null : new StringBuilder(expr.length() * 2);
         StringBuilder plain = new StringBuilder(expr.length() * 2);
-        StringBuilder loose = new StringBuilder(expr.length() * 2);
+        StringBuilder loose = capturesOnly ? null : new StringBuilder(expr.length() * 2);
         int literal = 0;
         // the literal text before the first placeholder, and since the last one
         StringBuilder prefix = new StringBuilder();
@@ -835,35 +1049,43 @@ public final class StepMatcher {
         int groups = 0;
         int i = 0;
         while (i < expr.length()) {
-            ParameterTypeSchema parameter = placeholderAt(expr, i, notation.types());
-            String openName = openNameAt(expr, i, notation.frames());
+            char first = expr.charAt(i);
+            ParameterTypeSchema parameter = placeholderAt(expr, i, notation.typesStartingWith(first));
+            String openName = openNameAt(expr, i, notation.openFramesStartingWith(first));
             if (openName != null && (parameter == null || openName.length() > parameter.placeholder().length())) {
                 return CompiledStep.invalid(stepType,
                         "Unknown parameter type '" + openName + "' in step expression '" + expr + "'");
             }
             if (parameter == null) {
-                String unknown = closedNameAt(expr, i, notation.frames());
+                String unknown = closedNameAt(expr, i, notation.closedFramesStartingWith(first));
                 if (unknown != null) {
                     return CompiledStep.invalid(stepType,
                             "Unknown parameter type '" + unknown + "' in step expression '" + expr + "'");
                 }
-                appendRegexEscaped(regex, expr.charAt(i));
-                appendRegexEscaped(plain, expr.charAt(i));
-                appendRegexEscaped(loose, expr.charAt(i));
-                if (Character.isLetterOrDigit(expr.charAt(i))) {
+                if (regex != null) {
+                    appendRegexEscaped(regex, first);
+                }
+                appendRegexEscaped(plain, first);
+                if (loose != null) {
+                    appendRegexEscaped(loose, first);
+                }
+                if (Character.isLetterOrDigit(first)) {
                     literal++;
                 }
-                (captures.isEmpty() ? prefix : suffix).append(expr.charAt(i));
+                (captures.isEmpty() ? prefix : suffix).append(first);
                 i++;
                 continue;
             }
             suffix.setLength(0);
             int group = ++groups;
             List<Integer> valueGroups = new ArrayList<>();
-            StringBuilder accepts = new StringBuilder("(?:<[^>\r\n]+>");
-            regex.append("((?:<[^>\r\n]+>");
+            if (regex != null) {
+                regex.append("((?:<[^>\r\n]+>");
+            }
             plain.append("((?:");
-            loose.append("(.+?)");
+            if (loose != null) {
+                loose.append("(.+?)");
+            }
             for (int a = 0; a < parameter.regexps().size(); a++) {
                 String alternative = parameter.regexps().get(a);
                 StringBuilder converted = new StringBuilder(alternative.length() + 8);
@@ -871,39 +1093,42 @@ public final class StepMatcher {
                 if (parameter.valueGroup() > 0) {
                     valueGroups.add(++groups);
                 }
-                regex.append("|(?:").append(converted).append(')');
+                if (regex != null) {
+                    regex.append("|(?:").append(converted).append(')');
+                }
                 plain.append(a == 0 ? "(?:" : "|(?:").append(converted).append(')');
-                accepts.append("|(?:").append(converted).append(')');
             }
-            regex.append("))");
+            if (regex != null) {
+                regex.append("))");
+            }
             plain.append("))");
-            accepts.append(')');
             int index = captures.size();
-            Pattern accepted;
-            try {
-                accepted = Pattern.compile(accepts.toString());
-            } catch (PatternSyntaxException e) {
-                accepted = null;
-            }
+            Pattern accepted = capturesOnly ? null : notation.accepts(parameter);
             captures.add(new Capture(resolveParamName(stepType, index, parameter.placeholder()),
                     resolveParamType(stepType, index, parameter.type()), parameter.placeholder(), parameter.escape(),
                     group, List.copyOf(valueGroups), parameter, accepted));
             i += parameter.placeholder().length();
         }
         try {
-            Pattern loosePattern = captures.isEmpty() || literal < NEAR_MISS_LITERAL ? null
-                    : Pattern.compile(loose.toString());
+            Pattern plainPattern = Pattern.compile(plain.toString());
+            String outlineSource = regex == null ? null : regex.toString();
+            String looseSource = loose == null || captures.isEmpty() || literal < NEAR_MISS_LITERAL
+                    ? null : loose.toString();
             // with no placeholder, the whole text is the prefix: the suffix would repeat it
-            return new CompiledStep(stepType, Pattern.compile(regex.toString()), Pattern.compile(plain.toString()),
-                    loosePattern, List.copyOf(captures), null, prefix.toString(), suffix.toString());
+            return new CompiledStep(stepType, plainPattern, outlineSource, looseSource, List.copyOf(captures), null,
+                    prefix.toString(), suffix.toString());
         } catch (PatternSyntaxException e) {
             return CompiledStep.invalid(stepType, "Invalid step expression '" + expr + "': " + e.getDescription());
         }
     }
 
     /** The parameter type whose placeholder starts at {@code at}, the longest if several do, or {@code null}. */
-    private static @Nullable ParameterTypeSchema placeholderAt(String expr, int at, List<ParameterTypeSchema> types) {
-        for (ParameterTypeSchema parameter : types) {
+    private static @Nullable ParameterTypeSchema placeholderAt(String expr, int at,
+                                                               ParameterTypeSchema @Nullable [] candidates) {
+        if (candidates == null) {
+            return null;
+        }
+        for (ParameterTypeSchema parameter : candidates) {
             if (expr.startsWith(parameter.placeholder(), at)) {
                 return parameter;
             }
@@ -915,11 +1140,14 @@ public final class StepMatcher {
      * The longest name at {@code at} written after the prefix of a frame that closes with nothing, {@code $name} say: a
      * letter followed by letters, digits and {@code _}. It is {@code null} when there is none.
      */
-    private static @Nullable String openNameAt(String expr, int at, List<Frame> frames) {
+    private static @Nullable String openNameAt(String expr, int at, Frame @Nullable [] frames) {
+        if (frames == null) {
+            return null;
+        }
         String longest = null;
         for (Frame frame : frames) {
             int start = at + frame.prefix().length();
-            if (!frame.suffix().isEmpty() || !expr.startsWith(frame.prefix(), at) || start >= expr.length()
+            if (!expr.startsWith(frame.prefix(), at) || start >= expr.length()
                     || !Character.isLetter(expr.charAt(start))) {
                 continue;
             }
@@ -938,9 +1166,12 @@ public final class StepMatcher {
      * The text at {@code at} written as a placeholder of a frame that closes, {@code {name}} say, or {@code null}: a
      * name of letters, digits, {@code _}, {@code -} and {@code .} between its prefix and suffix.
      */
-    private static @Nullable String closedNameAt(String expr, int at, List<Frame> frames) {
+    private static @Nullable String closedNameAt(String expr, int at, Frame @Nullable [] frames) {
+        if (frames == null) {
+            return null;
+        }
         for (Frame frame : frames) {
-            if (frame.suffix().isEmpty() || !expr.startsWith(frame.prefix(), at)) {
+            if (!expr.startsWith(frame.prefix(), at)) {
                 continue;
             }
             int start = at + frame.prefix().length();
