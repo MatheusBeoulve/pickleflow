@@ -3,7 +3,6 @@ package io.pickleflow.editor.intellij.gherkin;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinConfigurer;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueSnapshot;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
-import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.QuerySelections;
@@ -21,7 +20,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -195,10 +193,7 @@ public final class ExtendedGherkinHooks {
     private List<GherkinConfigurer> bound(List<SyntaxToken> tags, Map<String, List<GherkinConfigurer>> byTagType) {
         List<GherkinConfigurer> found = new ArrayList<>();
         for (SyntaxToken tag : tags) {
-            Optional<TagType> type = language.tagType(tag.text());
-            if (type.isPresent()) {
-                found.addAll(byTagType.getOrDefault(type.get().id(), List.of()));
-            }
+            language.tagType(tag.text()).ifPresent(type -> found.addAll(byTagType.getOrDefault(type.id(), List.of())));
         }
         return found;
     }

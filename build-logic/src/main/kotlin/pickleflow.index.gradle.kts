@@ -72,7 +72,7 @@ val indexTestPickleFlow = tasks.register<PickleFlowIndexTask>("indexTestPickleFl
 tasks.named<Test>("test") {
     dependsOn(indexTestPickleFlow)
     modularity.inferModulePath.set(false)
-    testClassesDirs = testClassesDirs + files(indexTestPickleFlow.flatMap { it.outputDir })
+    testClassesDirs += files(indexTestPickleFlow.flatMap { it.outputDir })
     classpath = files(
         indexTestPickleFlow.flatMap { it.outputDir },
         indexMainPickleFlow.flatMap { it.outputDir }

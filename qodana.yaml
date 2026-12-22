@@ -40,3 +40,8 @@ exclude:
   - name: QodanaKotlinSanity
     paths:
       - build-logic/
+  # Qodana misresolves the version-catalog `kotlin.jvm` plugin alias as Gradle's incubating ToolchainManagement.getJvm.
+  - name: UnstableApiUsage
+    paths:
+      - integration-tests/polyglot-kotlin/build.gradle.kts
+      - integration-tests/polyglot-mixed/build.gradle.kts

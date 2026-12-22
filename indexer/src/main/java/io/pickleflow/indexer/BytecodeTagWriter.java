@@ -285,13 +285,15 @@ final class BytecodeTagWriter {
                 mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append",
                         "(Ljava/lang/String;)Ljava/lang/StringBuilder;", false);
             } else {
-                String appendDesc = switch (type.kind()) {
-                    case PRIMITIVE -> switch (type.asPrimitiveType().primitive()) {
+                String appendDesc;
+                if (type.kind() == Type.Kind.PRIMITIVE) {
+                    appendDesc = switch (type.asPrimitiveType().primitive()) {
                         case BYTE, SHORT -> "(I)Ljava/lang/StringBuilder;";
                         default -> "(" + fieldDesc + ")Ljava/lang/StringBuilder;";
                     };
-                    default -> "(Ljava/lang/Object;)Ljava/lang/StringBuilder;";
-                };
+                } else {
+                    appendDesc = "(Ljava/lang/Object;)Ljava/lang/StringBuilder;";
+                }
                 mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/StringBuilder", "append", appendDesc, false);
             }
         }

@@ -872,7 +872,7 @@ final class BytecodeBridgeWriter {
                 Converter conv = table != null ? table.converter() : null;
                 Converter def = table != null ? table.defaultConverter() : null;
                 if (conv != null) {
-                    int tmp = nextTemp++;
+                    int tmp = nextTemp;
                     mv.visitVarInsn(Opcodes.ASTORE, tmp);
                     String convBridge = AsmTypes.internalName(AsmTypes.bridgeBinaryName(conv.owner().name().toString()));
                     mv.visitVarInsn(Opcodes.ALOAD, 0);

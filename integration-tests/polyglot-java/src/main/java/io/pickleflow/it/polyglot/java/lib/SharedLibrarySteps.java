@@ -49,7 +49,7 @@ public class SharedLibrarySteps {
     /** Verifies a shared library SKU reservation. */
     @Then("library records SKU {sku}")
     public void libraryRecords(Sku sku) {
-        if (!LOG.stream().anyMatch(entry -> entry.contains(sku.code()))) {
+        if (LOG.stream().noneMatch(entry -> entry.contains(sku.code()))) {
             throw new AssertionError("Expected library log to contain SKU " + sku.code() + " but was " + LOG);
         }
         record("lib:verified=" + sku.code());

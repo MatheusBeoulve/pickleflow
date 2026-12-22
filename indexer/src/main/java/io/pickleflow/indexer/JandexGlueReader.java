@@ -404,10 +404,7 @@ final class JandexGlueReader {
     }
 
     Glue read(Set<DotName> localClasses) {
-        Set<ClassInfo> all = new LinkedHashSet<>();
-        for (ClassInfo info : index.getKnownClasses()) {
-            all.add(info);
-        }
+        Set<ClassInfo> all = new LinkedHashSet<>(index.getKnownClasses());
         List<ClassInfo> glueTypes = new ArrayList<>(all);
         glueTypes.sort(Comparator.comparing(info -> info.name().toString()));
 
