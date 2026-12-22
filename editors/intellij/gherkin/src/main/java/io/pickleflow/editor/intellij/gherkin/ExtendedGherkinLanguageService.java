@@ -261,7 +261,7 @@ public final class ExtendedGherkinLanguageService implements Disposable {
         GherkinGlueSnapshot glue = MergedGlue.of(vocabulary, snapshots);
         UnavailableGlue unavailable = UnavailableGlue.of(language, glue.unavailableSteps(),
                 glue.unavailableDocStringTypes());
-        return new ResolvedAnalysis(language, tree, glue, unavailable, new ExtendedGherkinHooks(tree, glue));
+        return new ResolvedAnalysis(language, tree, glue, unavailable, new ExtendedGherkinHooks(language, tree, glue));
     }
 
     @Override

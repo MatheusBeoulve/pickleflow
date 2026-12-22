@@ -12,17 +12,18 @@ import com.intellij.util.Processor;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Adds, to the implementations of a {@code @Meta} tag type, the policy its {@code @PolicyBy} names: what wraps the
- * scenarios carrying the tag. Go to Implementation on the type, or on a tag in a feature, which refers to it, leads
- * there.
+ * Adds, to the implementations of a {@code @Meta} tag type, what a run does with the tag: the policy its
+ * {@code @PolicyBy} names, which wraps the scenarios carrying the tag, then the configurers its {@code @ConfiguredBy}
+ * bindings name, which configure the nodes carrying it. Go to Implementation on the type, or on a tag in a feature,
+ * which refers to it, leads there.
  */
-public final class JavaTagPolicySearch
+public final class JavaTagImplementationSearch
         extends QueryExecutorBase<PsiElement, DefinitionsScopedSearch.SearchParameters> {
 
     /** {@code io.pickleflow.processor.api.PolicyBy}, named as the plugin does not depend on its module. */
     static final String POLICY_BY = "io.pickleflow.processor.api.PolicyBy";
 
-    public JavaTagPolicySearch() {
+    public JavaTagImplementationSearch() {
         super(true);
     }
 
@@ -37,8 +38,13 @@ public final class JavaTagPolicySearch
         if (value instanceof PsiClassObjectAccessExpression classLiteral
                 && classLiteral.getOperand().getType() instanceof PsiClassType policyType) {
             PsiClass policy = policyType.resolve();
-            if (policy != null) {
-                consumer.process(policy);
+            if (policy != null && !consumer.process(policy)) {
+                return;
+            }
+        }
+        for (PsiClass configurer : JavaPsiConfigurerReader.configurerClasses(tagType)) {
+            if (!consumer.process(configurer)) {
+                return;
             }
         }
     }

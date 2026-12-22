@@ -16,7 +16,7 @@ final class MergedGlue {
 
     /**
      * @param vocabulary the contributors' vocabularies, merged
-     * @return {@code snapshots} as one: their unavailable glue and hooks together, and each resolver asking them in
+     * @return {@code snapshots} as one: their unavailable glue, hooks and configurers together, and each resolver asking them in
      *         turn until one finds a target
      */
     static @NotNull GherkinGlueSnapshot of(@NotNull GherkinVocabulary vocabulary,
@@ -25,6 +25,7 @@ final class MergedGlue {
                 .unavailableSteps(snapshots.stream().flatMap(s -> s.unavailableSteps().stream()).toList())
                 .unavailableDocStringTypes(snapshots.stream().flatMap(s -> s.unavailableDocStringTypes().stream()).toList())
                 .hooks(snapshots.stream().flatMap(s -> s.hooks().stream()).toList())
+                .configurers(snapshots.stream().flatMap(s -> s.configurers().stream()).toList())
                 .stepResolver(id -> first(snapshots, s -> s.stepResolver().apply(id)))
                 .tagResolver(id -> first(snapshots, s -> s.tagResolver().apply(id)))
                 .attributeResolver((tag, name) -> first(snapshots, s -> s.attributeResolver().apply(tag, name)))
@@ -36,6 +37,7 @@ final class MergedGlue {
                         first(snapshots, s -> s.docStringTypeResolver().apply(step, contentType)))
                 .dataTableTypeResolver(step -> first(snapshots, s -> s.dataTableTypeResolver().apply(step)))
                 .hookResolver(id -> first(snapshots, s -> s.hookResolver().apply(id)))
+                .configurerResolver(id -> first(snapshots, s -> s.configurerResolver().apply(id)))
                 .build();
     }
 

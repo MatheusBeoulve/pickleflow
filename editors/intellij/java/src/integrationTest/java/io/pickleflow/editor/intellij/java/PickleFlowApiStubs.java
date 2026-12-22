@@ -195,4 +195,26 @@ final class PickleFlowApiStubs {
                 }
                 """);
     }
+
+    /** Adds {@code Configurer} and {@code @ConfiguredBy}, which configure the lifetimes of the nodes they bind to. */
+    static void addConfigurers(JavaCodeInsightTestFixture fixture) {
+        fixture.addClass("""
+                package io.pickleflow.platform.api;
+                public interface Configurer {}
+                """);
+        fixture.addClass("""
+                package io.pickleflow.processor.api;
+                import java.lang.annotation.*;
+                @Retention(RetentionPolicy.CLASS)
+                @Target({ElementType.ANNOTATION_TYPE, ElementType.TYPE, ElementType.METHOD})
+                @Repeatable(ConfiguredBy.List.class)
+                public @interface ConfiguredBy {
+                    Class<? extends io.pickleflow.platform.api.Configurer> value();
+                    int order() default 0;
+                    @Retention(RetentionPolicy.CLASS)
+                    @Target({ElementType.ANNOTATION_TYPE, ElementType.TYPE, ElementType.METHOD})
+                    @interface List { ConfiguredBy[] value(); }
+                }
+                """);
+    }
 }

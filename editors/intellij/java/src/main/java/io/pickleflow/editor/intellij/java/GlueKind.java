@@ -26,7 +26,10 @@ enum GlueKind {
     /** {@code @Meta} tag types, used by the tags naming them, and policies, by the tags of the types given them. */
     TAGS("pickleflow.glue.tags", "glue.uses.tags.name", "glue.uses.tags.description", "glue.uses.tags.title"),
     /** Hooks, which wrap features, rules and scenarios. */
-    HOOKS("pickleflow.glue.hooks", "glue.uses.hooks.name", "glue.uses.hooks.description", "glue.uses.hooks.title");
+    HOOKS("pickleflow.glue.hooks", "glue.uses.hooks.name", "glue.uses.hooks.description", "glue.uses.hooks.title"),
+    /** Configurers, which configure the features, rules and scenarios their tags or queries bind them to. */
+    CONFIGURERS("pickleflow.glue.configurers", "glue.uses.configurers.name", "glue.uses.configurers.description",
+            "glue.uses.configurers.title");
 
     private static final Key<CachedValue<GlueKind>> KEY = Key.create("pickleflow.glue.kind");
 
@@ -73,7 +76,10 @@ enum GlueKind {
             return JavaGlueDeclarations.isHook(method) ? HOOKS : null;
         }
         PsiClass psiClass = (PsiClass) declaration;
-        return JavaGlueDeclarations.isMetaAnnotation(psiClass) || JavaGlueUsages.isMiddleware(psiClass) ? TAGS : null;
+        if (JavaGlueDeclarations.isMetaAnnotation(psiClass) || JavaGlueUsages.isMiddleware(psiClass)) {
+            return TAGS;
+        }
+        return JavaPsiConfigurerReader.isConfigurer(psiClass) ? CONFIGURERS : null;
     }
 
     /** @return the Code Vision group of this kind, whose setting turns its hints on or off */

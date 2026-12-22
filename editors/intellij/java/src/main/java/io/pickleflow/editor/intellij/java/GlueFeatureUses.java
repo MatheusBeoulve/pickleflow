@@ -217,6 +217,9 @@ final class GlueFeatureUses {
         if (kind == GlueKind.HOOKS) {
             JavaGlueUsages.processWrapped((PsiMethod) declaration, scope,
                     node -> tally.add(node.node(), Counted.of(node.kind())));
+        } else if (kind == GlueKind.CONFIGURERS) {
+            JavaGlueUsages.processConfigured((PsiClass) declaration, scope,
+                    node -> tally.add(node.node(), Counted.of(node.kind())));
         } else {
             for (PsiElement target : referredToAs(declaration)) {
                 JavaGlueUsages.processUses(target, scope, use -> tally.add(use.element(), Counted.of(use.part())));
@@ -226,7 +229,11 @@ final class GlueFeatureUses {
             return null;
         }
         String counts = tally.text();
-        String label = kind == GlueKind.HOOKS ? PickleFlowJavaBundle.message("glue.uses.wraps", counts) : counts;
+        String label = switch (kind) {
+            case HOOKS -> PickleFlowJavaBundle.message("glue.uses.wraps", counts);
+            case CONFIGURERS -> PickleFlowJavaBundle.message("glue.uses.configures", counts);
+            default -> counts;
+        };
         String name = Objects.toString(((PsiNamedElement) declaration).getName(), "");
         return new GlueFeatureUses(label, kind.popupTitle(name), tally.anchors());
     }

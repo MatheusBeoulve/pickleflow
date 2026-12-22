@@ -32,6 +32,10 @@ import com.intellij.psi.PsiReference;
 import com.intellij.testFramework.fixtures.CodeInsightTestUtil;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import com.intellij.usageView.UsageInfo;
+import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
+import io.pickleflow.gherkin.syntax.NodeKind;
+import io.pickleflow.gherkin.syntax.SyntaxNode;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -564,9 +568,83 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 quickDefinition(feature, text.indexOf("Retry") + 1));
     }
 
+    public void testGoToImplementationOnATagLeadsToItsPolicyThenItsConfigurers() {
+        PickleFlowApiStubs.addConfigurers(myFixture);
+        myFixture.addClass("""
+                package io.pickleflow.platform.api;
+                public interface Middleware {}
+                """);
+        myFixture.addClass("""
+                package io.pickleflow.processor.api;
+                import java.lang.annotation.*;
+                @Retention(RetentionPolicy.CLASS)
+                @Target(ElementType.ANNOTATION_TYPE)
+                public @interface PolicyBy {
+                    Class<? extends io.pickleflow.platform.api.Middleware> value();
+                }
+                """);
+        for (String name : List.of("ContextConfigurer", "DataConfigurer", "SeedConfigurer")) {
+            myFixture.addClass("""
+                    package demo;
+                    public class %s implements io.pickleflow.platform.api.Configurer {}
+                    """.formatted(name));
+        }
+        myFixture.addClass("""
+                package demo;
+                public final class RetryPolicy implements io.pickleflow.platform.api.Middleware {}
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.processor.api.ConfiguredBy;
+                @ConfiguredBy(SeedConfigurer.class)
+                public @interface WithSeed {}
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.processor.api.*;
+                @Meta
+                @PolicyBy(RetryPolicy.class)
+                @ConfiguredBy(ContextConfigurer.class)
+                @ConfiguredBy(DataConfigurer.class)
+                @WithSeed
+                public @interface Stored {}
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.processor.api.ConfiguredBy;
+                @Meta
+                @ConfiguredBy(ContextConfigurer.class)
+                public @interface Spring {}
+                """);
+        PsiFile feature = myFixture.configureByText("stored.feature", """
+                # extended: true
+                @Stored @Spring
+                Feature: Stored
+                  Scenario: Kept
+                    Given ok
+                """);
+        String text = feature.getText();
+
+        assertEquals("its policy, then its configurers, a composed one's too",
+                List.of("ContextConfigurer.java:ContextConfigurer", "DataConfigurer.java:DataConfigurer",
+                        "RetryPolicy.java:RetryPolicy", "SeedConfigurer.java:SeedConfigurer"),
+                sorted(implementations(feature, text.indexOf("Stored") + 1)));
+        assertEquals("a tag with only a configurer leads to it",
+                List.of("ContextConfigurer.java:ContextConfigurer"),
+                implementations(feature, text.indexOf("Spring") + 1));
+    }
+
+    private static List<String> sorted(List<String> list) {
+        List<String> copy = new ArrayList<>(list);
+        copy.sort(null);
+        return copy;
+    }
+
     // ---- hooks ----
 
-    public void testANodeIsMarkedWithTheHooksWrappingItInTheirOrder() {
+    public void testANodeIsWrappedByTheHooksSelectingItInTheirOrder() {
         myFixture.addClass("""
                 package demo;
                 import io.pickleflow.glue.annotation.api.*;
@@ -678,6 +756,60 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 "Scenario: Plain", List.of("Hooks.java:composed", "Hooks.java:twice")), hookMarkers());
     }
 
+    public void testAConfigurerThatConfiguresNothingIsReported() {
+        myFixture.enableInspections(new UnusedConfigurerInspection());
+        PickleFlowApiStubs.addConfigurers(myFixture);
+        List<PsiClass> configurers = new ArrayList<>();
+        for (String name : List.of("Used", "UntaggedOnly", "QueryNone", "Unbound")) {
+            configurers.add(myFixture.addClass("""
+                    package demo;
+                    public class %sConfigurer implements io.pickleflow.platform.api.Configurer {}
+                    """.formatted(name)));
+        }
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.processor.api.ConfiguredBy;
+                @Meta
+                @ConfiguredBy(UsedConfigurer.class)
+                public @interface Db {}
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.processor.api.ConfiguredBy;
+                @Meta
+                @ConfiguredBy(UntaggedOnlyConfigurer.class)
+                public @interface Unwritten {}
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.Where;
+                import io.pickleflow.processor.api.ConfiguredBy;
+                @Where("@Unwritten")
+                @ConfiguredBy(QueryNoneConfigurer.class)
+                public class NoScenarios {}
+                """);
+        myFixture.addFileToProject("store.feature", """
+                # extended: true
+                Feature: Store
+                  @Db
+                  Scenario: Kept
+                    Given ok
+                """);
+        String description = PickleFlowJavaBundle.message("inspection.unused.configurer.problem");
+
+        List<String> reported = new ArrayList<>();
+        for (PsiClass configurer : configurers) {
+            myFixture.configureFromExistingVirtualFile(configurer.getContainingFile().getVirtualFile());
+            reported.addAll(problems(description));
+        }
+
+        assertEquals("one whose tag no feature carries, and one whose query selects nothing; one bound nowhere is left "
+                        + "to the unused-declaration inspection",
+                List.of("UntaggedOnlyConfigurer", "QueryNoneConfigurer"), reported);
+    }
+
     public void testAHookLeadsToWhatItWrapsAndIsToldWhenThatIsNothing() {
         myFixture.enableInspections(new UnusedHookInspection());
         myFixture.addFileToProject("shop.feature", """
@@ -777,6 +909,71 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 ((PsiJavaFile) myFixture.getFile()).getClasses()[0], myFixture.getFile()));
     }
 
+    public void testAConfigurerLeadsToWhatItConfigures() {
+        PickleFlowApiStubs.addConfigurers(myFixture);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.processor.api.ConfiguredBy;
+                @Meta
+                @ConfiguredBy(StoreConfigurer.class)
+                public @interface Db {}
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.Where;
+                import io.pickleflow.processor.api.ConfiguredBy;
+                @Where("@Slow")
+                @ConfiguredBy(StoreConfigurer.class)
+                public class SlowScenarios {}
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                @Meta
+                public @interface Slow {}
+                """);
+        myFixture.addFileToProject("store.feature", """
+                # extended: true
+                @Db
+                Feature: Store
+
+                  @Db @Slow
+                  Scenario: Both bind it
+                    Given ok
+
+                  @Slow
+                  Scenario: Its query binds it
+                    Given ok
+
+                  Scenario: Nothing binds it
+                    Given ok
+
+                  Rule: Returns
+                    @Db
+                    Scenario: Its tag binds it
+                      Given ok
+                """);
+        myFixture.configureByText("StoreConfigurer.java", """
+                package demo;
+                public class <caret>StoreConfigurer implements io.pickleflow.platform.api.Configurer {}
+                """);
+
+        List<String> configured = new ArrayList<>();
+        for (GutterMark gutter : myFixture.findGuttersAtCaret()) {
+            for (PsiElement target : targetsOf(gutter)) {
+                // a node's text starts with its tags: its header is its first line that is none
+                configured.add(target.getText().lines().map(String::strip)
+                        .filter(line -> !line.startsWith("@")).findFirst().orElse(""));
+            }
+        }
+        assertEquals("each node once, in file order, however many of its bindings select it",
+                List.of("Feature: Store", "Scenario: Both bind it", "Scenario: Its query binds it",
+                        "Scenario: Its tag binds it"), configured);
+        assertEquals("configures 1 feature, 3 scenarios", new JavaGlueCodeVisionProvider.Configurers().getHint(
+                ((PsiJavaFile) myFixture.getFile()).getClasses()[0], myFixture.getFile()));
+    }
+
     // ---- helpers ----
 
     /**
@@ -865,20 +1062,42 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         return targets;
     }
 
-    /** The hooks each node of the open feature is marked with, by its header, in the order they are listed. */
+    /** The hooks wrapping each feature, rule and scenario of the open feature, by its header, outermost first. */
     private Map<String, List<String>> hookMarkers() {
         Document document = myFixture.getEditor().getDocument();
+        var analysis = ExtendedGherkinLanguageService.getInstance(getProject()).analyze(myFixture.getFile());
         Map<String, List<String>> markers = new TreeMap<>();
-        for (GutterMark gutter : myFixture.findAllGutters()) {
-            String tooltip = gutter.getTooltipText();
-            if (tooltip == null || !tooltip.startsWith("Wrapped by")) {
-                continue;
-            }
-            LineMarkerInfo<?> info = ((LineMarkerInfo.LineMarkerGutterIconRenderer<?>) gutter).getLineMarkerInfo();
-            int line = document.getLineNumber(info.startOffset);
+        for (int line = 0; line < document.getLineCount(); line++) {
             String header = document.getText(new TextRange(
                     document.getLineStartOffset(line), document.getLineEndOffset(line))).strip();
-            markers.put(header, targetsOf(gutter).stream().map(this::describe).toList());
+            NodeKind kind = header.startsWith("Feature:") ? NodeKind.FEATURE
+                    : header.startsWith("Rule:") ? NodeKind.RULE
+                    : header.startsWith("Scenario") ? NodeKind.SCENARIO
+                    : null;
+            if (kind == null) {
+                continue;
+            }
+            int keyword = document.getLineStartOffset(line) + document.getText(new TextRange(
+                    document.getLineStartOffset(line), document.getLineEndOffset(line))).indexOf(header);
+            SyntaxNode node = null;
+            for (SyntaxNode enclosing : analysis.tree().nodesAt(keyword)) {
+                if (enclosing.kind() == kind) {
+                    node = enclosing;
+                }
+            }
+            if (node == null) {
+                continue;
+            }
+            List<String> hooks = new ArrayList<>();
+            for (GherkinHook hook : analysis.hooks().wrapping(node)) {
+                PsiElement target = analysis.glue().hookResolver().apply(hook.id());
+                if (target != null) {
+                    hooks.add(describe(target));
+                }
+            }
+            if (!hooks.isEmpty()) {
+                markers.put(header, hooks);
+            }
         }
         return markers;
     }

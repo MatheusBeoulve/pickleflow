@@ -6,7 +6,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Objects;
 
 /**
- * A feature, rule or scenario of a feature file that a hook wraps.
+ * A feature, rule or scenario of a feature file that a hook wraps, or that a configurer configures.
  *
  * @param node its PSI element, which navigates to its header
  * @param kind which kind of node it is

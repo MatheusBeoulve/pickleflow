@@ -17,7 +17,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -95,7 +94,8 @@ final class JavaPsiHookReader {
 
     /**
      * Reads the hooks {@code scope} holds, whichever feature they reach: one for each scope a method wraps, selecting
-     * what its {@code @Where} filters and {@code @Meta} tag annotations select, its class's and package's with its own.
+     * what its {@code @Where} filters and {@code @Meta} tag annotations select, its class's and package's with its own;
+     * listed as a run reads them, by {@link JavaGlueMethods#RUN_ORDER}.
      */
     static @NotNull List<ModuleHook> readModule(@NotNull Project project,
                                                 @NotNull GlobalSearchScope scope,
@@ -121,7 +121,8 @@ final class JavaPsiHookReader {
             candidates.addAll(AnnotatedElementsSearch.searchPsiMethods(aroundList, scope).findAll());
         }
         List<PsiMethod> methods = new ArrayList<>(candidates);
-        methods.sort(Comparator.comparing(JavaGlueMethods::methodKey));
+        // as a run reads them: equal orders wrap in this order
+        methods.sort(JavaGlueMethods.RUN_ORDER);
 
         List<ModuleHook> hooks = new ArrayList<>();
         Set<String> seenIds = new HashSet<>();

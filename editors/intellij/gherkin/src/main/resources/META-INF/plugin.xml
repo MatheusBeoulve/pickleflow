@@ -89,9 +89,6 @@
         <psi.referenceContributor
                 language="ExtendedGherkin"
                 implementation="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinReferenceContributor"/>
-        <codeInsight.lineMarkerProvider
-                language="ExtendedGherkin"
-                implementationClass="io.pickleflow.editor.intellij.gherkin.ExtendedGherkinHookLineMarkerProvider"/>
         <notificationGroup id="Extended Gherkin" displayType="BALLOON" key="notification.group.name"/>
         <projectConfigurable
                 parentId="language"

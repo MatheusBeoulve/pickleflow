@@ -27,6 +27,7 @@ import com.intellij.psi.SmartPsiElementPointer;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.util.CachedValueProvider;
 import com.intellij.psi.util.CachedValuesManager;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinConfigurer;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueContributor;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueSnapshot;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
@@ -140,7 +141,7 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
 
     /**
      * The glue of one search scope: a build module's (its dependencies' and libraries' with it), or the project's. Its
-     * tags, steps, converters and hooks are read once, when it is made; each feature package's snapshot is then only
+     * tags, steps, converters, hooks and configurers are read once, when it is made; each feature package's snapshot is then only
      * that glue filtered by what reaches the package, made the first time a feature there asks.
      */
     private static final class ScopeCache {
@@ -150,6 +151,8 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
         private final JavaPsiMetaTagReader.Result tags;
         private final JavaPsiStepReader.ModuleGlue steps;
         private final List<JavaPsiHookReader.ModuleHook> hooks;
+        private final List<GherkinConfigurer> configurers;
+        private final Map<String, SmartPsiElementPointer<PsiClass>> configurerPointers;
         private final SmartPointerManager pointers;
         private final Map<String, SmartPsiElementPointer<PsiClass>> tagPointers;
         /** One pointer for each method, however many packages' snapshots lead to it. */
@@ -165,6 +168,13 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
             this.pointers = SmartPointerManager.getInstance(project);
             this.tagPointers = new HashMap<>(tags.targets().size());
             tags.targets().forEach((id, cls) -> tagPointers.put(id, pointers.createSmartPsiElementPointer(cls)));
+            // a run applies every configurer wherever it binds: none is narrowed to what reaches a feature
+            List<JavaPsiConfigurerReader.ModuleConfigurer> read =
+                    JavaPsiConfigurerReader.readModule(project, scope, tags.tagTypes(), tags.targets());
+            this.configurers = read.stream().map(JavaPsiConfigurerReader.ModuleConfigurer::configurer).toList();
+            this.configurerPointers = new HashMap<>(read.size());
+            read.forEach(configurer -> configurerPointers.put(configurer.configurer().id(),
+                    pointers.createSmartPsiElementPointer(configurer.implementation())));
         }
 
         GherkinGlueSnapshot forPackage(@Nullable String featurePackage) {
@@ -217,6 +227,7 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
                     .unavailableSteps(reaching.unavailableSteps())
                     .unavailableDocStringTypes(reaching.unavailableDocStringTypes())
                     .hooks(hooksReaching.hooks())
+                    .configurers(configurers)
                     .stepResolver(id -> resolvePointer(stepPointers.get(id)))
                     .tagResolver(id -> resolvePointer(tagPointers.get(id)))
                     .attributeResolver((id, name) -> attribute(resolvePointer(tagPointers.get(id)), name))
@@ -233,6 +244,7 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
                         return converters != null ? resolvePointer(converters.table()) : null;
                     })
                     .hookResolver(id -> resolvePointer(hookPointers.get(id)))
+                    .configurerResolver(id -> resolvePointer(configurerPointers.get(id)))
                     .build();
         }
     }

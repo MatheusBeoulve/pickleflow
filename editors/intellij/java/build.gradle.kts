@@ -182,7 +182,7 @@ intellijPlatform {
             <p><b>Navigation, Code Vision &amp; Refactoring</b></p>
             <ul>
               <li>Go to Definition and Find Usages across feature files and Java glue, including tag policy searches</li>
-              <li>Gutter icons and Code Vision hints on step definitions, converters, <code>@Meta</code> tags/policies, and hooks showing matched steps, values, tags, and wrapped scenarios</li>
+              <li>Gutter icons and Code Vision hints on step definitions, converters, <code>@Meta</code> tags/policies, hooks, and configurers showing matched steps, values, tags, and wrapped or configured scenarios</li>
               <li>Create missing step definitions straight from <code>.feature</code> files into existing or new glue classes</li>
               <li>Quick fixes to broaden step keyword matching (<code>@Step</code>) and adjust <code>@Glue(visibility = ...)</code></li>
             </ul>

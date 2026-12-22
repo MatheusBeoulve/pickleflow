@@ -1,0 +1,11 @@
+<html>
+<body>
+Reports a configurer that a <code>@ConfiguredBy</code> binds but that configures no feature, rule or scenario of the
+project's feature files.
+<!-- tooltip end -->
+<p>Such a configurer never runs: no feature, rule or scenario carries the tag binding it, or the <code>@Where</code>
+filter of its tag type or of the glue binding it by query selects nothing. Configurers are made by the runtime, not by
+Java code, so the unused declaration inspection does not see that they never run.</p>
+<p>A configurer no <code>@ConfiguredBy</code> names, and a project without feature files, are not checked.</p>
+</body>
+</html>

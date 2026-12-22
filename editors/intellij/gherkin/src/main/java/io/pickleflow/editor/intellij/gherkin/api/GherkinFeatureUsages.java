@@ -84,4 +84,18 @@ public interface GherkinFeatureUsages {
     boolean processWrapped(@NotNull PsiElement hook,
                            @NotNull GlobalSearchScope scope,
                            @NotNull Processor<? super GherkinWrapped> processor);
+
+    /**
+     * Passes each feature, rule and scenario of the feature files of {@code scope} that {@code configurer} configures
+     * when it runs, as the features' glue reads the configurer, to {@code processor}, in file order, each once however
+     * many of the configurer's bindings select it, one file per read action. Requires smart mode.
+     *
+     * @param configurer a configurer's declaration, which {@link GherkinGlueSnapshot#configurerResolver()} leads to
+     * @param scope      the feature files to look in; library files are not looked in
+     * @param processor  what to pass the nodes to; returning {@code false} stops
+     * @return {@code false} if {@code processor} stopped, {@code true} otherwise
+     */
+    boolean processConfigured(@NotNull PsiElement configurer,
+                              @NotNull GlobalSearchScope scope,
+                              @NotNull Processor<? super GherkinWrapped> processor);
 }

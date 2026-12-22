@@ -20,12 +20,13 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
 /**
- * The links of a feature file's documentation, and where they lead. There are five kinds:
+ * The links of a feature file's documentation, and where they lead. There are six kinds:
  *
  * <ul>
  *   <li>{@link #reference}: what the reference at an offset resolves to, so a link leads where Ctrl+click there does;</li>
  *   <li>{@link #element}: the feature element documented at an offset, such as a scenario's Feature;</li>
  *   <li>{@link #hook}: a hook, by its id in the feature's glue;</li>
+ *   <li>{@link #configurer}: a configurer, by its id in the feature's glue;</li>
  *   <li>{@link #step}: a step definition, by its id in the feature's glue;</li>
  *   <li>{@link #parameterType}: a step's parameter type, by its step id and placeholder in the feature's glue.</li>
  * </ul>
@@ -39,6 +40,7 @@ public final class FeatureDocLinks implements DocumentationLinkHandler {
     private static final String REFERENCE = SCHEME + "ref:";
     private static final String ELEMENT = SCHEME + "at:";
     private static final String HOOK = SCHEME + "hook:";
+    private static final String CONFIGURER = SCHEME + "configurer:";
     private static final String STEP = SCHEME + "step:";
     private static final String PARAMETER_TYPE = SCHEME + "param:";
 
@@ -55,6 +57,11 @@ public final class FeatureDocLinks implements DocumentationLinkHandler {
     /** @return a link to the hook with id {@code id} in the documented file's glue */
     static @NotNull String hook(@NotNull String id) {
         return HOOK + URLEncoder.encode(id, StandardCharsets.UTF_8);
+    }
+
+    /** @return a link to the configurer with id {@code id} in the documented file's glue */
+    static @NotNull String configurer(@NotNull String id) {
+        return CONFIGURER + URLEncoder.encode(id, StandardCharsets.UTF_8);
     }
 
     /** @return a link to the step definition with id {@code id} in the documented file's glue */
@@ -91,6 +98,11 @@ public final class FeatureDocLinks implements DocumentationLinkHandler {
             String id = decode(url.substring(HOOK.length()));
             if (id != null) {
                 to = targetOf(FeatureDocContext.of(file).analysis().glue().hookResolver().apply(id));
+            }
+        } else if (url.startsWith(CONFIGURER)) {
+            String id = decode(url.substring(CONFIGURER.length()));
+            if (id != null) {
+                to = targetOf(FeatureDocContext.of(file).analysis().glue().configurerResolver().apply(id));
             }
         } else if (url.startsWith(STEP)) {
             String id = decode(url.substring(STEP.length()));

@@ -208,9 +208,10 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
             }
         }
 
-        assertEquals("a gutter switch per kind", 4, gutters.size());
+        assertEquals("a gutter switch per kind", GlueKind.values().length, gutters.size());
         assertEquals("a Code Vision hint per kind, named as its gutter icon", gutters, hints);
-        assertEquals("each its own group, not Java's usages", 4, groups.stream().distinct().count());
+        assertEquals("each its own group, not Java's usages", GlueKind.values().length,
+                groups.stream().distinct().count());
         assertEquals("each group named in Settings as its gutter icon", gutters, settings);
     }
 

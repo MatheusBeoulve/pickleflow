@@ -80,6 +80,18 @@ final class JavaGlueUsages {
         return hook.getProject().getService(GherkinFeatureUsages.class).processWrapped(hook, scope, processor);
     }
 
+    /**
+     * Passes each feature, rule and scenario of the project's feature files that {@code configurer} configures to
+     * {@code processor}.
+     *
+     * @return {@code false} if {@code processor} stopped, {@code true} otherwise
+     */
+    static boolean processConfigured(@NotNull PsiClass configurer, @NotNull GlobalSearchScope scope,
+                                     @NotNull Processor<? super GherkinWrapped> processor) {
+        return configurer.getProject().getService(GherkinFeatureUsages.class)
+                .processConfigured(configurer, scope, processor);
+    }
+
     /** {@code io.pickleflow.platform.api.Middleware}, what a policy is, named as the plugin does not depend on it. */
     private static final String MIDDLEWARE = "io.pickleflow.platform.api.Middleware";
 
@@ -100,7 +112,7 @@ final class JavaGlueUsages {
         for (PsiReference reference : ReferencesSearch.search(policy,
                 GlobalSearchScope.projectScope(policy.getProject())).findAll()) {
             PsiAnnotation annotation = PsiTreeUtil.getParentOfType(reference.getElement(), PsiAnnotation.class);
-            PsiClass tagType = annotation != null && JavaTagPolicySearch.POLICY_BY.equals(annotation.getQualifiedName())
+            PsiClass tagType = annotation != null && JavaTagImplementationSearch.POLICY_BY.equals(annotation.getQualifiedName())
                     ? PsiTreeUtil.getParentOfType(annotation, PsiClass.class)
                     : null;
             if (tagType != null && JavaGlueDeclarations.isMetaAnnotation(tagType)) {

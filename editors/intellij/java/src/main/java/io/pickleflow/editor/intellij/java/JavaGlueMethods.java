@@ -25,6 +25,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -100,14 +101,20 @@ final class JavaGlueMethods {
         return key.append(')').toString();
     }
 
-    static String whereOf(PsiMethod method,
+    /**
+     * @return the {@code @Where} filter narrowing glue, its class's (and enclosing classes') and package's with its
+     *         own: {@code method}'s, or with {@code method} {@code null} the class {@code owner}'s alone
+     */
+    static String whereOf(@Nullable PsiMethod method,
                                     @Nullable PsiClass owner,
                                     JavaPsiFacade facade,
                                     JavaPsiAnnotationModel model,
                                     PsiConstantEvaluationHelper eval,
                                     Map<String, TagType> tagTypesById) {
         List<String> parts = new ArrayList<>();
-        collectFilterConditions(method.getAnnotations(), model, eval, tagTypesById, parts);
+        if (method != null) {
+            collectFilterConditions(method.getAnnotations(), model, eval, tagTypesById, parts);
+        }
         for (PsiClass current = owner; current != null; current = current.getContainingClass()) {
             collectFilterConditions(current.getAnnotations(), model, eval, tagTypesById, parts);
         }
@@ -118,6 +125,44 @@ final class JavaGlueMethods {
             }
         }
         return QueryText.andAll(parts);
+    }
+
+    /**
+     * @return the filter a {@code @Meta} tag type's own {@code @Where} and tag annotations give what it binds, such as
+     *         its policy and configurers, as the processor reads it
+     */
+    static String whereOfTagType(PsiClass tagType,
+                                 JavaPsiAnnotationModel model,
+                                 PsiConstantEvaluationHelper eval,
+                                 Map<String, TagType> tagTypesById) {
+        List<String> parts = new ArrayList<>();
+        collectFilterConditions(tagType.getAnnotations(), model, eval, tagTypesById, parts);
+        return QueryText.andAll(parts);
+    }
+
+    /**
+     * Orders glue as a run reads it: by its class's qualified name, then as declared in it. Where several glue methods
+     * of one scope share an {@code order}, this is the order they wrap in.
+     */
+    static final Comparator<PsiMethod> RUN_ORDER = Comparator
+            .comparing((PsiMethod method) -> qualifiedName(method.getContainingClass()))
+            .thenComparingInt(JavaGlueMethods::declarationIndex);
+
+    /** @return {@code type}'s qualified name, as the processor sorts glue classes by, or {@code ""} */
+    static String qualifiedName(@Nullable PsiClass type) {
+        String name = type != null ? type.getQualifiedName() : null;
+        return name != null ? name : "";
+    }
+
+    private static int declarationIndex(PsiMethod method) {
+        PsiClass owner = method.getContainingClass();
+        PsiMethod[] declared = owner != null ? owner.getMethods() : PsiMethod.EMPTY_ARRAY;
+        for (int i = 0; i < declared.length; i++) {
+            if (declared[i].equals(method)) {
+                return i;
+            }
+        }
+        return declared.length;
     }
 
     private static @Nullable PsiModifierList packageAnnotations(@NotNull PsiClass owner,

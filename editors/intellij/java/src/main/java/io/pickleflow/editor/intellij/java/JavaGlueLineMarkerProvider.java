@@ -101,4 +101,11 @@ public abstract class JavaGlueLineMarkerProvider extends RelatedItemLineMarkerPr
             super(GlueKind.HOOKS);
         }
     }
+
+    /** Marks a configurer with the features, rules and scenarios it configures. */
+    public static final class Configurers extends JavaGlueLineMarkerProvider {
+        public Configurers() {
+            super(GlueKind.CONFIGURERS);
+        }
+    }
 }

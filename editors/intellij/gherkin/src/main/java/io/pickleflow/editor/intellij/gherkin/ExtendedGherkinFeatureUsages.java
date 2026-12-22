@@ -20,6 +20,7 @@ import com.intellij.psi.util.CachedValuesManager;
 import com.intellij.psi.util.PsiModificationTracker;
 import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.util.Processor;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinConfigurer;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinFeatureUsages;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinUse;
@@ -36,9 +37,11 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -138,6 +141,37 @@ public final class ExtendedGherkinFeatureUsages implements GherkinFeatureUsages 
                     if (element != null && !processor.process(new GherkinWrapped(element, declared.wraps()))) {
                         return false;
                     }
+                }
+            }
+            return true;
+        });
+    }
+
+    @Override
+    public boolean processConfigured(@NotNull PsiElement configurer,
+                                     @NotNull GlobalSearchScope scope,
+                                     @NotNull Processor<? super GherkinWrapped> processor) {
+        PsiManager psiManager = PsiManager.getInstance(project);
+        ExtendedGherkinLanguageService service = ExtendedGherkinLanguageService.getInstance(project);
+        return eachFeature(configurer, () -> featureFiles(scope), feature -> {
+            ExtendedGherkinLanguageService.ResolvedAnalysis analysis = service.analyze(feature);
+            // a class bound by several tags, or several times, configures a node it selects once
+            Set<SyntaxNode> nodes = new TreeSet<>(Comparator.comparingInt(SyntaxNode::offset));
+            for (GherkinConfigurer declared : analysis.glue().configurers()) {
+                if (psiManager.areElementsEquivalent(
+                        analysis.glue().configurerResolver().apply(declared.id()), configurer)) {
+                    nodes.addAll(analysis.hooks().configured(declared));
+                }
+            }
+            for (SyntaxNode node : nodes) {
+                PsiElement element = ExtendedGherkinPsi.element(feature, node.kind(), node.offset());
+                GherkinHook.Wraps kind = switch (node.kind()) {
+                    case FEATURE -> GherkinHook.Wraps.FEATURE;
+                    case RULE -> GherkinHook.Wraps.RULE;
+                    default -> GherkinHook.Wraps.SCENARIO;
+                };
+                if (element != null && !processor.process(new GherkinWrapped(element, kind))) {
+                    return false;
                 }
             }
             return true;

@@ -4,6 +4,7 @@ import com.intellij.openapi.util.TextRange;
 import com.intellij.openapi.util.text.HtmlChunk;
 import com.intellij.pom.Navigatable;
 import com.intellij.psi.PsiElement;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinConfigurer;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.syntax.NodeKind;
@@ -93,7 +94,7 @@ final class HeaderDoc implements FeatureDocSubject {
                     .section(ExtendedGherkinBundle.message("doc.section.scenarios"), scenarios())
                     .section(ExtendedGherkinBundle.message("doc.section.background"), background(context))
                     .section(ExtendedGherkinBundle.message("doc.section.tags"), ownTags(context))
-                    .section(ExtendedGherkinBundle.message("doc.section.wrapped.by"), hooks(context));
+                    .section(ExtendedGherkinBundle.message("doc.section.wrapped.by"), wrappers(context));
             case BACKGROUND -> doc
                     .section(ExtendedGherkinBundle.message("doc.section.steps"), steps(context, node, Integer.MAX_VALUE))
                     .section(ExtendedGherkinBundle.message("doc.section.runs.before"), runsBefore(context));
@@ -107,7 +108,7 @@ final class HeaderDoc implements FeatureDocSubject {
                     .section(ExtendedGherkinBundle.message("doc.section.examples"), examples())
                     .section(ExtendedGherkinBundle.message("doc.section.tags"), ownTags(context))
                     .section(ExtendedGherkinBundle.message("doc.section.inherited"), inherited(context))
-                    .section(ExtendedGherkinBundle.message("doc.section.wrapped.by"), hooks(context));
+                    .section(ExtendedGherkinBundle.message("doc.section.wrapped.by"), wrappers(context));
         }
         return doc.location(context.location(range.getStartOffset(), node)).html();
     }
@@ -263,9 +264,19 @@ final class HeaderDoc implements FeatureDocSubject {
         }
     }
 
-    /** @return the hooks wrapping each run of it, outermost first, each leading to its documentation */
-    private HtmlChunk hooks(FeatureDocContext context) {
+    /**
+     * @return what wraps each run of it, outermost first, each leading to its documentation: its configurers, which
+     *         a run applies before its hooks, then its hooks
+     */
+    private HtmlChunk wrappers(FeatureDocContext context) {
         List<HtmlChunk> lines = new ArrayList<>();
+        for (GherkinConfigurer configurer : context.analysis().hooks().configuring(node)) {
+            HtmlChunk label = monospace(configurer.label());
+            PsiElement target = context.analysis().glue().configurerResolver().apply(configurer.id());
+            lines.add(target != null && target.isValid()
+                    ? link(FeatureDocLinks.configurer(configurer.id()), label)
+                    : label);
+        }
         for (GherkinHook hook : context.analysis().hooks().wrapping(node)) {
             HtmlChunk label = monospace(hook.label());
             PsiElement target = context.analysis().glue().hookResolver().apply(hook.id());

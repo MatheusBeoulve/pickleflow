@@ -4,7 +4,6 @@ import com.intellij.codeInsight.daemon.GutterMark;
 import com.intellij.codeInsight.daemon.LineMarkerInfo;
 import com.intellij.codeInsight.daemon.LineMarkerProviders;
 import com.intellij.codeInsight.daemon.impl.HighlightInfo;
-import com.intellij.icons.AllIcons;
 import com.intellij.lang.java.JavaLanguage;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiFile;
@@ -97,7 +96,8 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
                 "Feature steps of a step definition",
                 "Feature values of a parameter type or converter",
                 "Feature tags of a tag type or policy",
-                "Features, rules and scenarios a hook wraps"), names);
+                "Features, rules and scenarios a hook wraps",
+                "Features, rules and scenarios a configurer configures"), names);
     }
 
     public void testAGlueGutterLeadsIntoFeaturesWithAnIconTitleAndCount() {
@@ -132,27 +132,6 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
         assertEquals("2 feature steps", converter.getLineMarkerTooltip());
         assertEquals("Feature Values Converted by sku",
                 TargetPopups.ofGutter(converterGutter, myFixture.getEditor()).title());
-    }
-
-    public void testAHookGutterInAFeatureLooksLikeAHook() {
-        myFixture.addClass("""
-                package demo;
-                import io.pickleflow.glue.annotation.api.*;
-                public class Hooks {
-                    @Around(scope = "scenario")
-                    public void timed() {}
-                }
-                """);
-        myFixture.configureByText("shop.feature", """
-                Feature: Shop
-                  Scen<caret>ario: Pay
-                    Given ok
-                """);
-
-        List<GutterMark> gutters = myFixture.findGuttersAtCaret();
-        assertEquals(1, gutters.size());
-        assertSame("around advice, as a hook is", AllIcons.Nodes.Aspect, gutters.get(0).getIcon());
-        assertEquals("Wrapped by Hooks.timed", gutters.get(0).getTooltipText());
     }
 
     // ---- hovers ----
@@ -197,6 +176,142 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
         assertTrue(hover.text(), hover.text().contains("Wrapped by:\nHooks.timed\nHooks.inTransaction\n"));
         assertEquals("a hook leads to its method's documentation", "timed()",
                 hover.follow("Hooks.timed").title());
+    }
+
+    public void testHooksOfOneOrderAreListedAsARunWrapsWithThem() {
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class Hooks {
+                    @Around(scope = "scenario")
+                    public void timed() {}
+                    @Around(scope = "scenario")
+                    public void audit() {}
+                    @Around(scope = "scenario", order = -1)
+                    public void outermost() {}
+                }
+                """);
+        myFixture.addClass("""
+                package app;
+                import io.pickleflow.glue.annotation.api.*;
+                public class Early {
+                    @Around(scope = "scenario")
+                    public void zeta() {}
+                }
+                """);
+        myFixture.configureByText("shop.feature", """
+                Feature: Shop
+                  Scen<caret>ario: Pay
+                    Given ok
+                """);
+
+        String hover = HoverDocs.at(myFixture, myFixture.getCaretOffset()).text();
+
+        assertTrue("by order, then by class name, then as declared, as a run wraps: " + hover,
+                hover.contains("Wrapped by:\nHooks.outermost\nEarly.zeta\nHooks.timed\nHooks.audit\n"));
+    }
+
+    public void testAHoverListsTheConfigurersOfANodeBeforeItsHooks() {
+        PickleFlowApiStubs.addConfigurers(myFixture);
+        for (String name : List.of("WebConfigurer", "DbConfigurer", "SeedConfigurer", "QueryConfigurer",
+                "AuditConfigurer", "Hidden")) {
+            myFixture.addClass("""
+                    package demo;
+                    public class %s implements io.pickleflow.platform.api.Configurer {
+                        %s
+                    }
+                    """.formatted(name, name.equals("Hidden") ? "private Hidden() {}" : ""));
+        }
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.processor.api.ConfiguredBy;
+                @Meta
+                @ConfiguredBy(WebConfigurer.class)
+                public @interface Web {}
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.processor.api.ConfiguredBy;
+                @Meta
+                @ConfiguredBy(value = DbConfigurer.class, order = 1)
+                @ConfiguredBy(Hidden.class)
+                public @interface Db {}
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.glue.annotation.api.Where;
+                import io.pickleflow.processor.api.ConfiguredBy;
+                @Meta
+                @Where("@Db")
+                @ConfiguredBy(SeedConfigurer.class)
+                public @interface Seeded {}
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.processor.api.ConfiguredBy;
+                @ConfiguredBy(value = AuditConfigurer.class, order = 2)
+                public @interface Audited {}
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.Where;
+                import io.pickleflow.processor.api.ConfiguredBy;
+                @Where("@Db")
+                @ConfiguredBy(QueryConfigurer.class)
+                public class StoredScenarios {
+                    @Audited
+                    public void audited() {}
+                }
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class Hooks {
+                    @Around(scope = "scenario")
+                    public void timed() {}
+                }
+                """);
+        PsiFile feature = myFixture.configureByText("shop.feature", """
+                @Web
+                Feature: Shop
+
+                  @Db @Seeded
+                  Scenario: Pay
+                    Given ok
+
+                  @Seeded
+                  Scenario: Browse
+                    Given ok
+
+                  Scenario Outline: Refund <x>
+                    Given ok
+
+                    @Db
+                    Examples:
+                      | x |
+                      | 1 |
+                """);
+        String text = feature.getText();
+
+        assertTrue("a feature's own tag configures it, and no hook wraps it",
+                hover(text.indexOf("Feature:")).contains("Wrapped by:\nWebConfigurer\n"));
+        assertTrue("configurers by order, a tag's before a query's at one order, then hooks",
+                hover(text.indexOf("Scenario: Pay")).contains(
+                        "Wrapped by:\nSeedConfigurer\nQueryConfigurer\nDbConfigurer\nAuditConfigurer\nHooks.timed\n"));
+        assertTrue("a tag's filter, and a query's, leave out what they do not select; an inherited tag configures none",
+                hover(text.indexOf("Scenario: Browse")).contains("Wrapped by:\nHooks.timed\n"));
+        assertTrue("an Examples' tags are its rows' own",
+                hover(text.indexOf("Scenario Outline")).contains(
+                        "Wrapped by:\nQueryConfigurer\nDbConfigurer\nAuditConfigurer\nHooks.timed\n"));
+        assertEquals("a configurer leads to its class's documentation", "DbConfigurer",
+                HoverDocs.at(myFixture, text.indexOf("Scenario: Pay")).follow("DbConfigurer").title());
+    }
+
+    private String hover(int offset) {
+        return HoverDocs.at(myFixture, offset).text();
     }
 
     // ---- what hooks wrap, worked out once ----

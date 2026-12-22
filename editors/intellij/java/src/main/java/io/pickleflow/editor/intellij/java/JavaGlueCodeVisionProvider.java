@@ -112,6 +112,13 @@ public abstract class JavaGlueCodeVisionProvider extends CodeVisionProviderBase 
         }
     }
 
+    /** Shows at a configurer which features, rules and scenarios it configures. */
+    public static final class Configurers extends JavaGlueCodeVisionProvider {
+        public Configurers() {
+            super(GlueKind.CONFIGURERS);
+        }
+    }
+
     /** The Settings entry of one kind's Code Vision group: its name and what it shows. */
     public abstract static class Group implements CodeVisionGroupSettingProvider {
 
@@ -157,6 +164,12 @@ public abstract class JavaGlueCodeVisionProvider extends CodeVisionProviderBase 
         public static final class Hooks extends Group {
             public Hooks() {
                 super(GlueKind.HOOKS);
+            }
+        }
+
+        public static final class Configurers extends Group {
+            public Configurers() {
+                super(GlueKind.CONFIGURERS);
             }
         }
     }
