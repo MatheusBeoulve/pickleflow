@@ -14,7 +14,6 @@ import io.pickleflow.glue.annotation.api.Glue;
 import io.pickleflow.glue.annotation.api.Observer;
 import io.pickleflow.glue.annotation.api.ParameterType;
 import io.pickleflow.glue.annotation.api.Step;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -54,7 +53,7 @@ final class JavaGlueDeclarations {
      * @return whether it defines steps: an annotation of it is {@code @Step}, {@code @Step.List}, or composed with
      *         {@code @Step}
      */
-    static boolean isStepDefinition(@NotNull PsiMethod method) {
+    static boolean isStepDefinition(PsiMethod method) {
         for (PsiAnnotation annotation : method.getAnnotations()) {
             if (STEP_LIST.equals(annotation.getQualifiedName())) {
                 return true;
@@ -72,7 +71,7 @@ final class JavaGlueDeclarations {
      * @return whether it converts steps' tables or DocStrings of a type: it is annotated with {@code @DataTableType} or
      *         {@code @DocStringType}; the default converter, which also converts values, is not
      */
-    static boolean isTableOrDocStringConverter(@NotNull PsiMethod method) {
+    static boolean isTableOrDocStringConverter(PsiMethod method) {
         return method.hasAnnotation(DataTableType.class.getName()) || method.hasAnnotation(DocStringType.class.getName());
     }
 
@@ -81,7 +80,7 @@ final class JavaGlueDeclarations {
      * @return whether it is a hook: an annotation of it is {@code @Around}, {@code @Around.List}, or composed with
      *         {@code @Around}
      */
-    static boolean isHook(@NotNull PsiMethod method) {
+    static boolean isHook(PsiMethod method) {
         for (PsiAnnotation annotation : method.getAnnotations()) {
             if (AROUND_LIST.equals(annotation.getQualifiedName())) {
                 return true;
@@ -98,7 +97,7 @@ final class JavaGlueDeclarations {
      * @param method a method
      * @return whether it declares a parameter type: it is annotated with {@code @ParameterType}
      */
-    static boolean isParameterType(@NotNull PsiMethod method) {
+    static boolean isParameterType(PsiMethod method) {
         return method.hasAnnotation(PARAMETER_TYPE);
     }
 
@@ -107,7 +106,7 @@ final class JavaGlueDeclarations {
      * @return whether it converts steps' tables or DocStrings: it is annotated with {@code @DataTableType},
      *         {@code @DocStringType} or {@code @DefaultConverter}
      */
-    static boolean isArgumentConverter(@NotNull PsiMethod method) {
+    static boolean isArgumentConverter(PsiMethod method) {
         for (PsiAnnotation annotation : method.getAnnotations()) {
             if (ARGUMENT_CONVERTERS.contains(annotation.getQualifiedName())) {
                 return true;
@@ -121,7 +120,7 @@ final class JavaGlueDeclarations {
      * @return whether feature files may refer to it: a step definition, a parameter type, a table or DocString
      *         converter, a {@code @Meta} type or one of its attributes, or an enum constant, which a tag may give
      */
-    static boolean isReferencedByFeatures(@NotNull PsiElement element) {
+    static boolean isReferencedByFeatures(PsiElement element) {
         if (element instanceof PsiMethod method) {
             return isStepDefinition(method) || isParameterType(method) || isArgumentConverter(method)
                     || isMetaAttribute(method);
@@ -135,7 +134,7 @@ final class JavaGlueDeclarations {
      * @param method a method
      * @return whether it is glue the runtime calls: a step definition, a hook, or a converter
      */
-    static boolean isGlueMethod(@NotNull PsiMethod method) {
+    static boolean isGlueMethod(PsiMethod method) {
         for (PsiAnnotation annotation : method.getAnnotations()) {
             if (GLUE_METHOD_ANNOTATIONS.contains(annotation.getQualifiedName())) {
                 return true;
@@ -148,7 +147,7 @@ final class JavaGlueDeclarations {
      * @param psiClass a class
      * @return whether it is glue: annotated with {@code @Glue}, a {@code @Meta} tag type, or declaring glue methods
      */
-    static boolean isGlueClass(@NotNull PsiClass psiClass) {
+    static boolean isGlueClass(PsiClass psiClass) {
         if (isMetaAnnotation(psiClass) || psiClass.getAnnotation(GLUE) != null) {
             return true;
         }
@@ -164,7 +163,7 @@ final class JavaGlueDeclarations {
      * @param annotationClass an annotation type
      * @return whether it binds steps: it is {@code @Step}, or composed with it
      */
-    static boolean isStepAnnotation(@NotNull PsiClass annotationClass) {
+    static boolean isStepAnnotation(PsiClass annotationClass) {
         return isOrComposes(annotationClass, STEP, new HashSet<>());
     }
 
@@ -172,7 +171,7 @@ final class JavaGlueDeclarations {
      * @param psiClass a class
      * @return whether it is a {@code @Meta} tag type: an annotation type that is {@code @Meta}, or composed with it
      */
-    static boolean isMetaAnnotation(@NotNull PsiClass psiClass) {
+    static boolean isMetaAnnotation(PsiClass psiClass) {
         return psiClass.isAnnotationType() && isOrComposes(psiClass, META, new HashSet<>());
     }
 
@@ -180,7 +179,7 @@ final class JavaGlueDeclarations {
      * @param method a method
      * @return whether it is an attribute of a {@code @Meta} tag type
      */
-    static boolean isMetaAttribute(@NotNull PsiMethod method) {
+    static boolean isMetaAttribute(PsiMethod method) {
         PsiClass owner = method.getContainingClass();
         return owner != null && isMetaAnnotation(owner);
     }

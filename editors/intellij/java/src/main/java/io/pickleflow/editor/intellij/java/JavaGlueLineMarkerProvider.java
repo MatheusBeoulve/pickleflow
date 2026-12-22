@@ -12,7 +12,6 @@ import com.intellij.psi.PsiNameIdentifierOwner;
 import com.intellij.psi.SmartPointerManager;
 import com.intellij.psi.SmartPsiElementPointer;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinIcons;
-import org.jetbrains.annotations.NotNull;
 
 import javax.swing.Icon;
 import java.util.Collection;
@@ -36,18 +35,18 @@ public abstract class JavaGlueLineMarkerProvider extends RelatedItemLineMarkerPr
     }
 
     @Override
-    public final @NotNull String getName() {
+    public final String getName() {
         return kind.settingName();
     }
 
     @Override
-    public final @NotNull Icon getIcon() {
+    public final Icon getIcon() {
         return GherkinIcons.FEATURE;
     }
 
     @Override
-    protected final void collectNavigationMarkers(@NotNull PsiElement element,
-                                                  @NotNull Collection<? super RelatedItemLineMarkerInfo<?>> result) {
+    protected final void collectNavigationMarkers(PsiElement element,
+                                                  Collection<? super RelatedItemLineMarkerInfo<?>> result) {
         // a mark goes on the name of a declaration of this kind, in a Java file as the hint
         if (!(element instanceof PsiIdentifier identifier)
                 || !(identifier.getContainingFile() instanceof PsiJavaFile)

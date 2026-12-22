@@ -12,8 +12,7 @@ import io.pickleflow.gherkin.syntax.ScenarioOutlines;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxToken;
 import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.Icon;
 import java.util.ArrayList;
@@ -50,34 +49,34 @@ final class HeaderDoc implements FeatureDocSubject {
     private final SyntaxNode node;
     private final TextRange range;
 
-    HeaderDoc(@NotNull FeatureDocContext context, @NotNull SyntaxNode node) {
+    HeaderDoc(FeatureDocContext context, SyntaxNode node) {
         this.node = node;
         this.range = new TextRange(FeatureDocContext.headerOffset(node), context.headerEnd(node));
     }
 
     @Override
-    public @NotNull TextRange range() {
+    public TextRange range() {
         return range;
     }
 
     @Override
-    public @NotNull String title() {
+    public String title() {
         return FeatureDocContext.header(node);
     }
 
     @Override
-    public @NotNull Icon icon() {
+    public Icon icon() {
         return ExtendedGherkinIcons.of(node.kind());
     }
 
     /** The header itself: a Feature, Rule, Background, Scenario or Examples is declared where it is written. */
     @Override
-    public @Nullable Navigatable source(@NotNull FeatureDocContext context) {
+    public @Nullable Navigatable source(FeatureDocContext context) {
         return context.sourceAt(range.getStartOffset());
     }
 
     @Override
-    public @NotNull @Nls String hint(@NotNull FeatureDocContext context) {
+    public @Nls String hint(FeatureDocContext context) {
         Optional<ScenarioTags> tags = node.kind() == NodeKind.SCENARIO
                 ? ScenarioTags.at(context.tree(), range.getStartOffset()) : Optional.empty();
         return tags.filter(found -> !found.inherited().isEmpty())
@@ -86,7 +85,7 @@ final class HeaderDoc implements FeatureDocSubject {
     }
 
     @Override
-    public @NotNull @Nls String html(@NotNull FeatureDocContext context) {
+    public @Nls String html(FeatureDocContext context) {
         FeatureDocBuilder doc = FeatureDocBuilder.definition(FeatureDocContext.headerCode(node))
                 .description(FeatureDocContext.description(node));
         switch (node.kind()) {

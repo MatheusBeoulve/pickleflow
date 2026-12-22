@@ -20,8 +20,7 @@ import com.intellij.psi.util.InheritanceUtil;
 import com.intellij.psi.util.PsiTreeUtil;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinConfigurer;
 import io.pickleflow.gherkin.model.tag.TagType;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -62,7 +61,7 @@ final class JavaPsiConfigurerReader {
      * @param configurer     what the feature's analysis reads
      * @param implementation the configurer class
      */
-    record ModuleConfigurer(@NotNull GherkinConfigurer configurer, @NotNull PsiClass implementation) {}
+    record ModuleConfigurer(GherkinConfigurer configurer, PsiClass implementation) {}
 
     private JavaPsiConfigurerReader() {}
 
@@ -74,10 +73,10 @@ final class JavaPsiConfigurerReader {
      * @param tagTypes   the tag types of the scope
      * @param tagClasses the {@code @Meta} type of each, by {@link TagType#id()}
      */
-    static @NotNull List<ModuleConfigurer> readModule(@NotNull Project project,
-                                                      @NotNull GlobalSearchScope scope,
-                                                      @NotNull List<TagType> tagTypes,
-                                                      @NotNull Map<String, PsiClass> tagClasses) {
+    static List<ModuleConfigurer> readModule(Project project,
+                                                      GlobalSearchScope scope,
+                                                      List<TagType> tagTypes,
+                                                      Map<String, PsiClass> tagClasses) {
         JavaPsiFacade facade = JavaPsiFacade.getInstance(project);
         PsiClass configuredBy = facade.findClass(CONFIGURED_BY, scope);
         if (configuredBy == null) {
@@ -126,7 +125,7 @@ final class JavaPsiConfigurerReader {
      * @param psiClass a class
      * @return whether it is a concrete {@code Configurer}, which a {@code @ConfiguredBy} may name
      */
-    static boolean isConfigurer(@NotNull PsiClass psiClass) {
+    static boolean isConfigurer(PsiClass psiClass) {
         return !psiClass.isInterface() && !psiClass.hasModifierProperty(PsiModifier.ABSTRACT)
                 && InheritanceUtil.isInheritor(psiClass, CONFIGURER);
     }
@@ -136,7 +135,7 @@ final class JavaPsiConfigurerReader {
      * @param scope      where to look for bindings
      * @return whether a {@code @ConfiguredBy} of {@code scope} names it, directly or repeated
      */
-    static boolean isBound(@NotNull PsiClass configurer, @NotNull GlobalSearchScope scope) {
+    static boolean isBound(PsiClass configurer, GlobalSearchScope scope) {
         return !ReferencesSearch.search(configurer, scope).forEach(reference -> {
             PsiAnnotation annotation = PsiTreeUtil.getParentOfType(reference.getElement(), PsiAnnotation.class);
             // stops at the first binding
@@ -148,7 +147,7 @@ final class JavaPsiConfigurerReader {
      * @param tagType a {@code @Meta} tag type
      * @return the classes its {@code @ConfiguredBy} bindings name, as bound, whether or not a run could make them
      */
-    static @NotNull List<PsiClass> configurerClasses(@NotNull PsiClass tagType) {
+    static List<PsiClass> configurerClasses(PsiClass tagType) {
         List<PsiClass> classes = new ArrayList<>();
         for (PsiAnnotation binding : bindings(tagType)) {
             PsiClass implementation = implementation(binding);
@@ -219,7 +218,7 @@ final class JavaPsiConfigurerReader {
      * The {@code @ConfiguredBy} bindings on {@code element}, written directly, repeated, or through an annotation
      * carrying them; an annotation that is a tag is not followed.
      */
-    static @NotNull List<PsiAnnotation> bindings(@NotNull PsiModifierListOwner element) {
+    static List<PsiAnnotation> bindings(PsiModifierListOwner element) {
         List<PsiAnnotation> bindings = new ArrayList<>();
         collect(element, bindings, new HashSet<>());
         return bindings;

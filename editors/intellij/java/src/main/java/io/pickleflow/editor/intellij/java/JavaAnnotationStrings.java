@@ -21,8 +21,7 @@ import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.glue.annotation.api.Where;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,15 +46,15 @@ final class JavaAnnotationStrings {
      *                             serve the step
      */
     record StepPatternTarget(
-            @NotNull String pattern,
-            @NotNull StepType.PatternKind patternKind,
+            String pattern,
+            StepType.PatternKind patternKind,
             int methodParameterCount,
-            @NotNull List<ParameterTypeSchema> parameterTypes,
-            @NotNull Map<String, PsiMethod> parameterTypeMethods,
-            @NotNull List<OutOfReachParameter> outOfReach) implements Target {
+            List<ParameterTypeSchema> parameterTypes,
+            Map<String, PsiMethod> parameterTypeMethods,
+            List<OutOfReachParameter> outOfReach) implements Target {
 
         /** @return every parameter type the pattern reads, serving first and out-of-reach appended */
-        @NotNull List<ParameterTypeSchema> readWith() {
+        List<ParameterTypeSchema> readWith() {
             if (outOfReach.isEmpty()) {
                 return parameterTypes;
             }
@@ -68,7 +67,7 @@ final class JavaAnnotationStrings {
         }
 
         /** @return the parameter type schema for {@code placeholder}, serving or out-of-reach, else {@code null} */
-        @Nullable ParameterTypeSchema findSchema(@NotNull String placeholder) {
+        @Nullable ParameterTypeSchema findSchema(String placeholder) {
             for (ParameterTypeSchema schema : parameterTypes) {
                 if (schema.placeholder().equals(placeholder)) {
                     return schema;
@@ -83,7 +82,7 @@ final class JavaAnnotationStrings {
         }
 
         /** @return the declaring method of {@code placeholder}, serving or out-of-reach, else {@code null} */
-        @Nullable PsiMethod findMethod(@NotNull String placeholder) {
+        @Nullable PsiMethod findMethod(String placeholder) {
             PsiMethod method = parameterTypeMethods.get(placeholder);
             if (method != null) {
                 return method;
@@ -97,7 +96,7 @@ final class JavaAnnotationStrings {
         }
 
         /** @return the out-of-reach metadata for {@code placeholder}, or {@code null} if serving or unknown */
-        @Nullable OutOfReachParameter findOutOfReach(@NotNull String placeholder) {
+        @Nullable OutOfReachParameter findOutOfReach(String placeholder) {
             for (OutOfReachParameter missing : outOfReach) {
                 if (missing.schema().placeholder().equals(placeholder)) {
                     return missing;
@@ -115,18 +114,18 @@ final class JavaAnnotationStrings {
      * @param reason why the converter cannot serve the step, for a person to read
      * @param fix    the edit making it serve the step, or {@code null} if it is not in the project's sources
      */
-    record OutOfReachParameter(@NotNull ParameterTypeSchema schema,
-                               @NotNull PsiMethod method,
-                               @NotNull String reason,
+    record OutOfReachParameter(ParameterTypeSchema schema,
+                               PsiMethod method,
+                               String reason,
                                @Nullable IntentionAction fix) {}
 
     record WhereQueryTarget(
-            @NotNull String query,
-            @NotNull List<TagType> tagTypes) implements Target {}
+            String query,
+            List<TagType> tagTypes) implements Target {}
 
     private JavaAnnotationStrings() {}
 
-    static @Nullable Target resolve(@NotNull PsiLiteralExpression literal) {
+    static @Nullable Target resolve(PsiLiteralExpression literal) {
         AnnotationLiteral context = annotationLiteral(literal);
         if (context == null) {
             return null;
@@ -142,18 +141,18 @@ final class JavaAnnotationStrings {
      * Resolves {@code literal} only when it is a step pattern annotation's {@code value}, skipping {@code @Where} tag
      * scanning.
      */
-    static @Nullable StepPatternTarget resolveStepPattern(@NotNull PsiLiteralExpression literal) {
+    static @Nullable StepPatternTarget resolveStepPattern(PsiLiteralExpression literal) {
         AnnotationLiteral context = annotationLiteral(literal);
         return context == null ? null : stepPatternIfAnnotated(context);
     }
 
-    private record AnnotationLiteral(@NotNull String text,
-                                     @NotNull PsiAnnotation annotation,
-                                     @NotNull PsiClass annClass,
-                                     @NotNull Project project,
-                                     @NotNull GlobalSearchScope scope) {}
+    private record AnnotationLiteral(String text,
+                                     PsiAnnotation annotation,
+                                     PsiClass annClass,
+                                     Project project,
+                                     GlobalSearchScope scope) {}
 
-    private static @Nullable AnnotationLiteral annotationLiteral(@NotNull PsiLiteralExpression literal) {
+    private static @Nullable AnnotationLiteral annotationLiteral(PsiLiteralExpression literal) {
         if (literal.isTextBlock() || !(literal.getValue() instanceof String text)) {
             return null;
         }
@@ -188,7 +187,7 @@ final class JavaAnnotationStrings {
      * Maps {@code [relStart, relEnd)} in the unescaped string value to a range relative to {@code literalText};
      * {@code null} if empty.
      */
-    static @Nullable TextRange mapRangeInLiteral(@NotNull String literalText, int relStart, int relEnd) {
+    static @Nullable TextRange mapRangeInLiteral(String literalText, int relStart, int relEnd) {
         int start = sourceOffsetInLiteral(literalText, relStart);
         int end = sourceOffsetInLiteral(literalText, relEnd);
         return end > start ? TextRange.create(start, end) : null;
@@ -198,7 +197,7 @@ final class JavaAnnotationStrings {
      * Maps a 0-based UTF-16 offset in the unescaped string value back to the UTF-16 offset inside the Java string
      * literal source text {@code "..."}.
      */
-    static int sourceOffsetInLiteral(@NotNull String literalText, int valueOffset) {
+    static int sourceOffsetInLiteral(String literalText, int valueOffset) {
         if (!literalText.startsWith("\"")) {
             return Math.min(valueOffset, literalText.length());
         }
@@ -230,7 +229,7 @@ final class JavaAnnotationStrings {
      * Maps a UTF-16 offset in the Java string literal source text (including its opening quote) back to an offset in
      * its unescaped value, so completion honours {@code \\n}, {@code \\uXXXX} and other escapes before the caret.
      */
-    static int valueOffsetInLiteral(@NotNull String literalText, int sourceOffset) {
+    static int valueOffsetInLiteral(String literalText, int sourceOffset) {
         if (!literalText.startsWith("\"")) {
             return Math.max(0, Math.min(sourceOffset, literalText.length()));
         }
@@ -258,7 +257,7 @@ final class JavaAnnotationStrings {
         return val;
     }
 
-    static @NotNull GlobalSearchScope searchScope(@NotNull PsiLiteralExpression literal) {
+    static GlobalSearchScope searchScope(PsiLiteralExpression literal) {
         Module module = ModuleUtilCore.findModuleForPsiElement(literal);
         return module != null
                 ? GlobalSearchScope.moduleWithDependenciesAndLibrariesScope(module, true)

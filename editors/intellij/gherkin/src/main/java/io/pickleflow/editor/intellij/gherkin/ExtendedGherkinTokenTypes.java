@@ -10,9 +10,9 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinColumnElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinReferenceLeaf;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.EnumMap;
+import java.util.Objects;
 import java.util.function.BiFunction;
 
 /**
@@ -58,16 +58,16 @@ public final class ExtendedGherkinTokenTypes {
         }
 
         @Override
-        public @NotNull ASTNode createLeafNode(@NotNull CharSequence leafText) {
+        public ASTNode createLeafNode(CharSequence leafText) {
             return factory.apply(this, leafText);
         }
     }
 
-    public static @NotNull IElementType tokenType(@NotNull TokenKind kind) {
-        return TOKENS.get(kind);
+    public static IElementType tokenType(TokenKind kind) {
+        return Objects.requireNonNull(TOKENS.get(kind), "every token kind has a type");
     }
 
-    public static @NotNull IElementType nodeType(@NotNull NodeKind kind) {
-        return NODES.get(kind);
+    public static IElementType nodeType(NodeKind kind) {
+        return Objects.requireNonNull(NODES.get(kind), "every node kind has a type");
     }
 }

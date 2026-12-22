@@ -11,7 +11,6 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.syntax.GherkinFormatter;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Set;
 
@@ -22,7 +21,7 @@ import java.util.Set;
 public final class ExtendedGherkinFormattingService extends AsyncDocumentFormattingService {
 
     @Override
-    protected @NotNull FormattingTask createFormattingTask(@NotNull AsyncFormattingRequest request) {
+    protected FormattingTask createFormattingTask(AsyncFormattingRequest request) {
         PsiFile file = request.getContext().getContainingFile();
         String text = request.getDocumentText();
         CodeStyleSettings codeStyle = request.getContext().getCodeStyleSettings();
@@ -61,22 +60,22 @@ public final class ExtendedGherkinFormattingService extends AsyncDocumentFormatt
     }
 
     @Override
-    protected @NotNull String getNotificationGroupId() {
+    protected String getNotificationGroupId() {
         return "Extended Gherkin";
     }
 
     @Override
-    protected @NotNull String getName() {
+    protected String getName() {
         return ExtendedGherkinLanguage.INSTANCE.getDisplayName();
     }
 
     @Override
-    public @NotNull Set<FormattingService.Feature> getFeatures() {
+    public Set<FormattingService.Feature> getFeatures() {
         return Set.of();
     }
 
     @Override
-    public boolean canFormat(@NotNull PsiFile file) {
+    public boolean canFormat(PsiFile file) {
         return file instanceof ExtendedGherkinFile;
     }
 }

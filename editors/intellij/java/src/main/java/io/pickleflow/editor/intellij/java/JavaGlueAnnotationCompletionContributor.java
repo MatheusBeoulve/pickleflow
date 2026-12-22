@@ -10,7 +10,6 @@ import com.intellij.psi.PsiLiteralExpression;
 import com.intellij.psi.util.PsiTreeUtil;
 import io.pickleflow.gherkin.syntax.QueryAnalysis;
 import io.pickleflow.gherkin.syntax.StepExpressionAnalysis;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Provides code completion inside Java step pattern strings ({@code {int}}, custom {@code @ParameterType}s) and
@@ -19,8 +18,8 @@ import org.jetbrains.annotations.NotNull;
 public final class JavaGlueAnnotationCompletionContributor extends CompletionContributor {
 
     @Override
-    public void fillCompletionVariants(@NotNull CompletionParameters parameters,
-                                       @NotNull CompletionResultSet result) {
+    public void fillCompletionVariants(CompletionParameters parameters,
+                                       CompletionResultSet result) {
         PsiLiteralExpression literal = PsiTreeUtil.getParentOfType(parameters.getPosition(),
                 PsiLiteralExpression.class, false);
         if (literal == null) {

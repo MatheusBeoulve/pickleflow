@@ -6,8 +6,7 @@ import com.intellij.openapi.util.text.HtmlChunk;
 import com.intellij.pom.Navigatable;
 import io.pickleflow.gherkin.syntax.Hovers;
 import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.Icon;
 
@@ -19,36 +18,36 @@ import static io.pickleflow.editor.intellij.gherkin.FeatureDocBuilder.code;
  *
  * @param hover the syntax module's hover of it, an {@link Hovers.Kind#ATTRIBUTE}
  */
-record SymbolDoc(@NotNull Hovers.Hover hover) implements FeatureDocSubject {
+record SymbolDoc(Hovers.Hover hover) implements FeatureDocSubject {
 
     @Override
-    public @NotNull TextRange range() {
+    public TextRange range() {
         return new TextRange(hover.offset(), hover.end());
     }
 
     @Override
-    public @NotNull String title() {
+    public String title() {
         return hover.title();
     }
 
     @Override
-    public @NotNull Icon icon() {
+    public Icon icon() {
         return AllIcons.Nodes.Property;
     }
 
     /** The attribute's declaration. */
     @Override
-    public @Nullable Navigatable source(@NotNull FeatureDocContext context) {
+    public @Nullable Navigatable source(FeatureDocContext context) {
         return context.sourceOfReference(hover.offset());
     }
 
     @Override
-    public @NotNull @Nls String hint(@NotNull FeatureDocContext context) {
+    public @Nls String hint(FeatureDocContext context) {
         return hover.signature().isEmpty() ? title() : title() + " — " + signature();
     }
 
     @Override
-    public @NotNull @Nls String html(@NotNull FeatureDocContext context) {
+    public @Nls String html(FeatureDocContext context) {
         return FeatureDocBuilder.definition(code(ExtendedGherkinSyntaxHighlighter.TAG_ATTRIBUTE, title()))
                 .proseDescription(hover.description())
                 .section(ExtendedGherkinBundle.message("doc.section.type"),

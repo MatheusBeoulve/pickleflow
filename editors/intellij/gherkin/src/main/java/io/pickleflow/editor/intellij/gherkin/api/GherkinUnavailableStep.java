@@ -2,7 +2,6 @@ package io.pickleflow.editor.intellij.gherkin.api;
 
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.Objects;
@@ -16,9 +15,9 @@ import java.util.Objects;
  *                       that cannot serve it
  * @param unavailability why it cannot be used, and the fixes
  */
-public record GherkinUnavailableStep(@NotNull StepType stepType,
-                                     @NotNull List<ParameterTypeSchema> parameterTypes,
-                                     @NotNull GherkinGlueUnavailability unavailability) {
+public record GherkinUnavailableStep(StepType stepType,
+                                     List<ParameterTypeSchema> parameterTypes,
+                                     GherkinGlueUnavailability unavailability) {
 
     public GherkinUnavailableStep {
         Objects.requireNonNull(stepType, "stepType");

@@ -14,8 +14,7 @@ import com.intellij.util.ui.UIUtil;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinBundle;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinInlayHintsProvider;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguage;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
 
 import javax.swing.JComponent;
@@ -38,7 +37,7 @@ public final class ExtendedGherkinConfigurable implements Configurable {
     private final JBCheckBox highlightArguments = new JBCheckBox(ExtendedGherkinBundle.message("settings.highlight.arguments"));
     private @Nullable JPanel panel;
 
-    public ExtendedGherkinConfigurable(@NotNull Project project) {
+    public ExtendedGherkinConfigurable(Project project) {
         this.project = project;
     }
 
@@ -48,7 +47,7 @@ public final class ExtendedGherkinConfigurable implements Configurable {
     }
 
     @Override
-    public @NotNull JComponent createComponent() {
+    public JComponent createComponent() {
         strictTags.setRenderer(SimpleListCellRenderer.create("", strictness -> switch (strictness) {
             case OFF -> ExtendedGherkinBundle.message("settings.strict.off");
             case WARNING -> ExtendedGherkinBundle.message("settings.strict.warning");
@@ -120,32 +119,32 @@ public final class ExtendedGherkinConfigurable implements Configurable {
     }
 
     @TestOnly
-    public @NotNull ComboBox<TagPolicy.Strictness> strictTags() {
+    public ComboBox<TagPolicy.Strictness> strictTags() {
         return strictTags;
     }
 
     @TestOnly
-    public @NotNull JBCheckBox allowFlags() {
+    public JBCheckBox allowFlags() {
         return allowFlags;
     }
 
     @TestOnly
-    public @NotNull JBCheckBox usePropertiesFile() {
+    public JBCheckBox usePropertiesFile() {
         return usePropertiesFile;
     }
 
     @TestOnly
-    public @NotNull TextFieldWithBrowseButton propertiesFile() {
+    public TextFieldWithBrowseButton propertiesFile() {
         return propertiesFile;
     }
 
     @TestOnly
-    public @NotNull JBCheckBox showParameterNames() {
+    public JBCheckBox showParameterNames() {
         return showParameterNames;
     }
 
     @TestOnly
-    public @NotNull JBCheckBox highlightArguments() {
+    public JBCheckBox highlightArguments() {
         return highlightArguments;
     }
 

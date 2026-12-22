@@ -17,8 +17,7 @@ import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.util.ProcessingContext;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.syntax.StepExpressionAnalysis;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,7 +30,7 @@ import java.util.List;
 public final class JavaStepPatternReferenceContributor extends PsiReferenceContributor {
 
     @Override
-    public void registerReferenceProviders(@NotNull PsiReferenceRegistrar registrar) {
+    public void registerReferenceProviders(PsiReferenceRegistrar registrar) {
         registrar.registerReferenceProvider(
                 PlatformPatterns.psiElement(PsiLiteralExpression.class),
                 new StepPatternReferenceProvider());
@@ -40,8 +39,8 @@ public final class JavaStepPatternReferenceContributor extends PsiReferenceContr
     private static final class StepPatternReferenceProvider extends PsiReferenceProvider {
 
         @Override
-        public PsiReference @NotNull [] getReferencesByElement(@NotNull PsiElement element,
-                                                               @NotNull ProcessingContext context) {
+        public PsiReference[] getReferencesByElement(PsiElement element,
+                                                               ProcessingContext context) {
             if (!(element instanceof PsiLiteralExpression literal) || literal.isTextBlock()
                     || !(literal.getValue() instanceof String)) {
                 return PsiReference.EMPTY_ARRAY;
@@ -79,9 +78,9 @@ public final class JavaStepPatternReferenceContributor extends PsiReferenceContr
 
         private final String placeholder;
 
-        private ParameterTypeReference(@NotNull PsiLiteralExpression element,
-                                       @NotNull TextRange rangeInElement,
-                                       @NotNull String placeholder) {
+        private ParameterTypeReference(PsiLiteralExpression element,
+                                       TextRange rangeInElement,
+                                       String placeholder) {
             super(element, rangeInElement, true);
             this.placeholder = placeholder;
         }
@@ -94,12 +93,12 @@ public final class JavaStepPatternReferenceContributor extends PsiReferenceContr
         }
 
         @Override
-        public PsiElement handleElementRename(@NotNull String newElementName) {
+        public PsiElement handleElementRename(String newElementName) {
             return myElement;
         }
 
         @Override
-        public PsiElement bindToElement(@NotNull PsiElement element) {
+        public PsiElement bindToElement(PsiElement element) {
             return myElement;
         }
     }

@@ -20,8 +20,7 @@ import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiNameHelper;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.search.searches.AnnotatedElementsSearch;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.jetbrains.jps.model.java.JavaSourceRootProperties;
 import org.jetbrains.jps.model.java.JavaSourceRootType;
 
@@ -52,7 +51,7 @@ final class JavaStepTargets {
      * @return where a step definition for it can go, best first; empty when it is in no module, or the module has no
      *         Java source root
      */
-    static @NotNull List<JavaStepTarget> of(@NotNull PsiFile featureFile) {
+    static List<JavaStepTarget> of(PsiFile featureFile) {
         PsiFile original = featureFile.getOriginalFile();
         Module module = ModuleUtilCore.findModuleForFile(original);
         if (module == null) {
@@ -80,7 +79,7 @@ final class JavaStepTargets {
      * Whether a step definition for {@code featureFile} can go anywhere, without searching for glue: the feature is in
      * a module with a Java source root, and PickleFlow's {@code @Step} is on the module's class path.
      */
-    static boolean anyFor(@NotNull PsiFile featureFile) {
+    static boolean anyFor(PsiFile featureFile) {
         PsiFile original = featureFile.getOriginalFile();
         Module module = ModuleUtilCore.findModuleForFile(original);
         return module != null
@@ -171,7 +170,7 @@ final class JavaStepTargets {
     }
 
     /** {@code CartSteps} for {@code cart.feature}, {@code CheckoutFlowSteps} for {@code checkout-flow.feature}. */
-    static @NotNull String className(@NotNull String featureFileName) {
+    static String className(String featureFileName) {
         int dot = featureFileName.indexOf('.');
         String stem = dot > 0 ? featureFileName.substring(0, dot) : featureFileName;
         StringBuilder name = new StringBuilder();

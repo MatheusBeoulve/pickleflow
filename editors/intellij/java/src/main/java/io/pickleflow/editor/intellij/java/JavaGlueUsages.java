@@ -18,8 +18,7 @@ import io.pickleflow.editor.intellij.gherkin.api.GherkinFeatureUsages;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinUse;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinWrapped;
 import io.pickleflow.gherkin.model.step.StepType;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -49,8 +48,8 @@ final class JavaGlueUsages {
      *
      * @return {@code false} if {@code processor} stopped, {@code true} otherwise
      */
-    static boolean process(@NotNull PsiElement target, @NotNull GlobalSearchScope scope,
-                           @NotNull Processor<? super PsiReference> processor) {
+    static boolean process(PsiElement target, GlobalSearchScope scope,
+                           Processor<? super PsiReference> processor) {
         Collection<String> words = ReadAction.compute(() -> target.isValid() ? words(target) : List.of());
         return target.getProject().getService(GherkinFeatureUsages.class)
                 .processReferences(target, scope, words, processor);
@@ -62,8 +61,8 @@ final class JavaGlueUsages {
      *
      * @return {@code false} if {@code processor} stopped, {@code true} otherwise
      */
-    static boolean processUses(@NotNull PsiElement target, @NotNull GlobalSearchScope scope,
-                               @NotNull Processor<? super GherkinUse> processor) {
+    static boolean processUses(PsiElement target, GlobalSearchScope scope,
+                               Processor<? super GherkinUse> processor) {
         Collection<String> words = ReadAction.compute(() -> target.isValid() ? words(target) : List.of());
         return target.getProject().getService(GherkinFeatureUsages.class)
                 .processUses(target, scope, words, processor);
@@ -75,8 +74,8 @@ final class JavaGlueUsages {
      *
      * @return {@code false} if {@code processor} stopped, {@code true} otherwise
      */
-    static boolean processWrapped(@NotNull PsiMethod hook, @NotNull GlobalSearchScope scope,
-                                  @NotNull Processor<? super GherkinWrapped> processor) {
+    static boolean processWrapped(PsiMethod hook, GlobalSearchScope scope,
+                                  Processor<? super GherkinWrapped> processor) {
         return hook.getProject().getService(GherkinFeatureUsages.class).processWrapped(hook, scope, processor);
     }
 
@@ -86,8 +85,8 @@ final class JavaGlueUsages {
      *
      * @return {@code false} if {@code processor} stopped, {@code true} otherwise
      */
-    static boolean processConfigured(@NotNull PsiClass configurer, @NotNull GlobalSearchScope scope,
-                                     @NotNull Processor<? super GherkinWrapped> processor) {
+    static boolean processConfigured(PsiClass configurer, GlobalSearchScope scope,
+                                     Processor<? super GherkinWrapped> processor) {
         return configurer.getProject().getService(GherkinFeatureUsages.class)
                 .processConfigured(configurer, scope, processor);
     }
@@ -96,7 +95,7 @@ final class JavaGlueUsages {
     private static final String MIDDLEWARE = "io.pickleflow.platform.api.Middleware";
 
     /** @return whether {@code psiClass} is a middleware, which a {@code @PolicyBy} may name as a tag's policy */
-    static boolean isMiddleware(@NotNull PsiClass psiClass) {
+    static boolean isMiddleware(PsiClass psiClass) {
         return InheritanceUtil.isInheritor(psiClass, MIDDLEWARE);
     }
 
@@ -104,7 +103,7 @@ final class JavaGlueUsages {
      * @param policy a class
      * @return the {@code @Meta} tag types whose {@code @PolicyBy} names it: none when it is no middleware
      */
-    static @NotNull List<PsiClass> tagTypesOfPolicy(@NotNull PsiClass policy) {
+    static List<PsiClass> tagTypesOfPolicy(PsiClass policy) {
         if (!isMiddleware(policy)) {
             return List.of();
         }
@@ -123,7 +122,7 @@ final class JavaGlueUsages {
     }
 
     /** @return words one of which every feature referring to {@code target} holds; none when not known */
-    static @NotNull Collection<String> words(@NotNull PsiElement target) {
+    static Collection<String> words(PsiElement target) {
         if (target instanceof PsiEnumConstant constant) {
             return List.of(constant.getName());
         }
@@ -165,7 +164,7 @@ final class JavaGlueUsages {
      *         which has no words scanner of its own: from a Java identifier start through Java identifier parts, so a
      *         word such as {@code concluída} is whole
      */
-    static @Nullable String literalWord(@NotNull String expression) {
+    static @Nullable String literalWord(String expression) {
         boolean[] placeholder = new boolean[expression.length()];
         Matcher matcher = PLACEHOLDER.matcher(expression);
         while (matcher.find()) {

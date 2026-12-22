@@ -7,8 +7,7 @@ import com.intellij.execution.testframework.AbstractTestProxy;
 import com.intellij.execution.testframework.actions.AbstractRerunFailedTestsAction;
 import com.intellij.execution.testframework.sm.runner.SMTestProxy;
 import com.intellij.openapi.ui.ComponentContainer;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -24,14 +23,14 @@ public final class PickleFlowRerunFailedTestsAction extends AbstractRerunFailedT
     private static final String SCENARIO_METAINFO = "scenario";
 
     /** Creates the action bound to {@code componentContainer} and {@code consoleProperties}. */
-    public PickleFlowRerunFailedTestsAction(@NotNull ComponentContainer componentContainer,
-                                            @NotNull PickleFlowConsoleProperties consoleProperties) {
+    public PickleFlowRerunFailedTestsAction(ComponentContainer componentContainer,
+                                            PickleFlowConsoleProperties consoleProperties) {
         super(componentContainer);
         init(consoleProperties);
     }
 
     @Override
-    protected @Nullable MyRunProfile getRunProfile(@NotNull ExecutionEnvironment environment) {
+    protected @Nullable MyRunProfile getRunProfile(ExecutionEnvironment environment) {
         PickleFlowRunConfiguration config = (PickleFlowRunConfiguration) myConsoleProperties.getConfiguration();
         List<String> failedTargets = collectFailedTargets(getFailedTests(config.getProject()));
         if (failedTargets.isEmpty()) {
@@ -39,8 +38,8 @@ public final class PickleFlowRerunFailedTestsAction extends AbstractRerunFailedT
         }
         return new MyRunProfile(config) {
             @Override
-            public @NotNull RunProfileState getState(@NotNull Executor executor,
-                                                     @NotNull ExecutionEnvironment env) {
+            public RunProfileState getState(Executor executor,
+                                                     ExecutionEnvironment env) {
                 return new PickleFlowRunProfileState(env, config, failedTargets);
             }
         };

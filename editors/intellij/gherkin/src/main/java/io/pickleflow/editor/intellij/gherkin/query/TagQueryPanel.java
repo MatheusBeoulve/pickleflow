@@ -23,8 +23,7 @@ import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFileType;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguage;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.QueryAnalysis;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
 import org.jetbrains.concurrency.CancellablePromise;
 import org.jetbrains.concurrency.Promises;
@@ -55,7 +54,7 @@ final class TagQueryPanel extends JPanel implements Disposable {
     /** The latest run, which replaced any older one. */
     private CancellablePromise<Searched> searching = Promises.resolvedCancellablePromise(null);
 
-    TagQueryPanel(@NotNull Project project) {
+    TagQueryPanel(Project project) {
         super(new BorderLayout());
         this.project = project;
         this.features = PsiModificationTracker.getInstance(project);
@@ -63,7 +62,7 @@ final class TagQueryPanel extends JPanel implements Disposable {
         query.getEmptyText().setText(ExtendedGherkinBundle.message("query.placeholder"));
         query.getDocument().addDocumentListener(new DocumentAdapter() {
             @Override
-            protected void textChanged(@NotNull DocumentEvent e) {
+            protected void textChanged(DocumentEvent e) {
                 search();
             }
         });
@@ -126,22 +125,22 @@ final class TagQueryPanel extends JPanel implements Disposable {
     }
 
     /** The field, to type a query into. */
-    @NotNull JBTextField queryField() {
+    JBTextField queryField() {
         return query;
     }
 
     @TestOnly
-    @NotNull CancellablePromise<?> searching() {
+    CancellablePromise<?> searching() {
         return searching;
     }
 
     @TestOnly
-    @NotNull String statusText() {
+    String statusText() {
         return status.getText();
     }
 
     @TestOnly
-    @Nullable TagQuery.Hit hitAt(int index) {
+    TagQuery.@Nullable Hit hitAt(int index) {
         return index < hits.size() ? hits.get(index) : null;
     }
 
@@ -154,7 +153,7 @@ final class TagQueryPanel extends JPanel implements Disposable {
     private static final class HitRenderer extends ColoredListCellRenderer<TagQuery.Hit> {
 
         @Override
-        protected void customizeCellRenderer(@NotNull JList<? extends TagQuery.Hit> list, TagQuery.Hit hit, int index,
+        protected void customizeCellRenderer(JList<? extends TagQuery.Hit> list, TagQuery.Hit hit, int index,
                                              boolean selected, boolean hasFocus) {
             setIcon(ExtendedGherkinFileType.INSTANCE.getIcon());
             append(hit.target().name().isEmpty()

@@ -1,7 +1,6 @@
 package io.pickleflow.editor.intellij.gherkin.api;
 
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
 
@@ -21,11 +20,11 @@ import java.util.Objects;
  * @param where     the query expression selecting the nodes it configures, {@code ""} for every node it binds to
  * @param label     what names it to a person, such as {@code SpringTestConfigurer}
  */
-public record GherkinConfigurer(@NotNull String id,
+public record GherkinConfigurer(String id,
                                 @Nullable String tagTypeId,
                                 int order,
-                                @NotNull String where,
-                                @NotNull String label) {
+                                String where,
+                                String label) {
 
     public GherkinConfigurer {
         Objects.requireNonNull(id, "id");

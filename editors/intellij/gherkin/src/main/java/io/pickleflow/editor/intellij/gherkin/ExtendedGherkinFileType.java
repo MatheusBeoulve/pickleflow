@@ -1,8 +1,7 @@
 package io.pickleflow.editor.intellij.gherkin;
 
 import com.intellij.openapi.fileTypes.LanguageFileType;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.Icon;
 
@@ -18,17 +17,17 @@ public final class ExtendedGherkinFileType extends LanguageFileType {
     }
 
     @Override
-    public @NotNull String getName() {
+    public String getName() {
         return "Extended Gherkin";
     }
 
     @Override
-    public @NotNull String getDescription() {
+    public String getDescription() {
         return ExtendedGherkinBundle.message("filetype.description");
     }
 
     @Override
-    public @NotNull String getDefaultExtension() {
+    public String getDefaultExtension() {
         return "feature";
     }
 

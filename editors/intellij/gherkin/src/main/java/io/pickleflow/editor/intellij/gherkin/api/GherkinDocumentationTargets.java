@@ -19,8 +19,7 @@ import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiNamedElement;
 import com.intellij.psi.SmartPointerManager;
 import com.intellij.psi.SmartPsiElementPointer;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.Icon;
 import java.util.LinkedHashSet;
@@ -42,7 +41,7 @@ public final class GherkinDocumentationTargets {
      * @param element the target PSI element
      * @return a public-API documentation target for {@code element}
      */
-    public static @NotNull DocumentationTarget forElement(@NotNull PsiElement element) {
+    public static DocumentationTarget forElement(PsiElement element) {
         return new PsiElementDocTarget(element);
     }
 
@@ -53,7 +52,7 @@ public final class GherkinDocumentationTargets {
      * @param url    the clicked link URL
      * @return the resolved PSI element, or {@code null} when {@code target} is not ours or the link does not resolve
      */
-    public static @Nullable PsiElement resolvePsiLink(@NotNull DocumentationTarget target, @NotNull String url) {
+    public static @Nullable PsiElement resolvePsiLink(DocumentationTarget target, String url) {
         if (!(target instanceof PsiElementDocTarget psiTarget)
                 || !url.startsWith(DocumentationManagerProtocol.PSI_ELEMENT_PROTOCOL)) {
             return null;
@@ -66,7 +65,7 @@ public final class GherkinDocumentationTargets {
         return providerFor(element).getDocumentationElementForLink(element.getManager(), link, element);
     }
 
-    private static @NotNull DocumentationProvider providerFor(@NotNull PsiElement element) {
+    private static DocumentationProvider providerFor(PsiElement element) {
         Set<DocumentationProvider> providers = new LinkedHashSet<>();
         Language elementLanguage = element.getLanguage();
         addIfNotNull(providers, LanguageDocumentation.INSTANCE.forLanguage(elementLanguage));
@@ -94,12 +93,12 @@ public final class GherkinDocumentationTargets {
 
         private final PsiElement element;
 
-        private PsiElementDocTarget(@NotNull PsiElement element) {
+        private PsiElementDocTarget(PsiElement element) {
             this.element = element;
         }
 
         @Override
-        public @NotNull Pointer<? extends DocumentationTarget> createPointer() {
+        public Pointer<? extends DocumentationTarget> createPointer() {
             SmartPsiElementPointer<PsiElement> pointer = SmartPointerManager.getInstance(element.getProject())
                     .createSmartPsiElementPointer(element);
             return () -> {
@@ -109,7 +108,7 @@ public final class GherkinDocumentationTargets {
         }
 
         @Override
-        public @NotNull TargetPresentation computePresentation() {
+        public TargetPresentation computePresentation() {
             ItemPresentation presentation = element instanceof NavigationItem nav ? nav.getPresentation() : null;
             String text = presentation != null ? presentation.getPresentableText() : null;
             if (text == null && element instanceof PsiNamedElement named) {

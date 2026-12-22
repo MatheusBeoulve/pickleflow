@@ -18,8 +18,7 @@ import io.pickleflow.gherkin.syntax.OutlineParameter;
 import io.pickleflow.gherkin.syntax.ScenarioOutlines;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -43,8 +42,8 @@ final class OutlineReferences {
     static final class LeafReferenceProvider extends PsiReferenceProvider {
 
         @Override
-        public PsiReference @NotNull [] getReferencesByElement(@NotNull PsiElement element,
-                                                               @NotNull ProcessingContext context) {
+        public PsiReference[] getReferencesByElement(PsiElement element,
+                                                               ProcessingContext context) {
             if (!(element instanceof ExtendedGherkinReferenceLeaf leaf)
                     || !(leaf.getContainingFile() instanceof ExtendedGherkinFile)) {
                 return PsiReference.EMPTY_ARRAY;
@@ -84,7 +83,7 @@ final class OutlineReferences {
         }
 
         @Override
-        public ResolveResult @NotNull [] multiResolve(boolean incompleteCode) {
+        public ResolveResult[] multiResolve(boolean incompleteCode) {
             ExtendedGherkinLanguageService.ResolvedAnalysis analysis = GherkinReferences.analysis(myElement);
             SyntaxTree tree = analysis.tree();
             SyntaxNode outline = null;
@@ -118,12 +117,12 @@ final class OutlineReferences {
 
         /** The value is no name of its parameter type. */
         @Override
-        public PsiElement handleElementRename(@NotNull String newElementName) {
+        public PsiElement handleElementRename(String newElementName) {
             return myElement;
         }
 
         @Override
-        public PsiElement bindToElement(@NotNull PsiElement element) {
+        public PsiElement bindToElement(PsiElement element) {
             return myElement;
         }
     }
@@ -153,12 +152,12 @@ final class OutlineReferences {
         }
 
         @Override
-        public PsiElement handleElementRename(@NotNull String newElementName) {
+        public PsiElement handleElementRename(String newElementName) {
             return super.handleElementRename("<" + newElementName + ">");
         }
 
         @Override
-        public boolean isReferenceTo(@NotNull PsiElement element) {
+        public boolean isReferenceTo(PsiElement element) {
             // a column is declared by each of its outline's Examples headers naming it, as a rename from any shows
             return element instanceof ExtendedGherkinColumnElement column && columnName.equals(column.getName())
                     && element.getManager().areElementsEquivalent(element.getContainingFile(),

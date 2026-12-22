@@ -143,11 +143,6 @@ tasks.named("check") {
     dependsOn(verifyNoJarSharedWithGherkinPlugin)
 }
 
-tasks.withType<JavaCompile>().configureEach {
-    // IntelliJ Platform APIs use JetBrains @NotNull/@Nullable rather than JSpecify @NullMarked.
-    options.errorprone.disable("RequireExplicitNullMarking")
-}
-
 tasks.named<JavaCompile>("compileIntegrationTestJava").configure {
     options.compilerArgs.add("-Xlint:${pickleflow.testJavacLint.get()}")
     options.errorprone {
@@ -162,6 +157,8 @@ tasks.named("jacocoTestReport").configure {
 
 intellijPlatform {
     buildSearchableOptions = false
+    // Nullness is JSpecify's, checked by NullAway as the code compiles: no run-time @NotNull assertions.
+    instrumentCode = false
     pluginConfiguration {
         id = "io.pickleflow.java"
         name = "PickleFlow: Java"

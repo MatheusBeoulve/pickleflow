@@ -22,8 +22,7 @@ import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
 
 import java.io.ByteArrayInputStream;
@@ -49,11 +48,11 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      * @param hooks which hooks wrap which of the file's nodes
      */
     public record ResolvedAnalysis(
-            @NotNull GherkinLanguage language,
-            @NotNull SyntaxTree tree,
-            @NotNull GherkinGlueSnapshot glue,
-            @NotNull UnavailableGlue unavailable,
-            @NotNull ExtendedGherkinHooks hooks) {}
+            GherkinLanguage language,
+            SyntaxTree tree,
+            GherkinGlueSnapshot glue,
+            UnavailableGlue unavailable,
+            ExtendedGherkinHooks hooks) {}
 
     private static final Logger LOG = Logger.getInstance(ExtendedGherkinLanguageService.class);
 
@@ -67,12 +66,12 @@ public final class ExtendedGherkinLanguageService implements Disposable {
     /** A policy read while {@link #inputs} was at {@code stamp}; a later change makes it stale. */
     private record StampedPolicy(long stamp, TagPolicy policy) {}
 
-    public ExtendedGherkinLanguageService(@NotNull Project project) {
+    public ExtendedGherkinLanguageService(Project project) {
         this.project = project;
         GherkinGlueContributor.EP_NAME.addChangeListener(inputs::incModificationCount, this);
     }
 
-    public static @NotNull ExtendedGherkinLanguageService getInstance(@NotNull Project project) {
+    public static ExtendedGherkinLanguageService getInstance(Project project) {
         return project.getService(ExtendedGherkinLanguageService.class);
     }
 
@@ -82,7 +81,7 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      *
      * @param project the project the text is of, or {@code null} for English only
      */
-    public static @NotNull SyntaxTree parseSyntaxOnly(@NotNull CharSequence text, @Nullable Project project) {
+    public static SyntaxTree parseSyntaxOnly(CharSequence text, @Nullable Project project) {
         return ExtendedGherkinParses.parse(ExtendedGherkinDialects.of(project), text);
     }
 
@@ -90,11 +89,11 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      * @return the tree of {@code file}, in the project's dialects: the one its PSI was built from, kept until the file
      *         or the project's roots change, which syntax-only features and the file's analysis share
      */
-    public static @NotNull SyntaxTree parseSyntaxOnly(@NotNull PsiFile file) {
+    public static SyntaxTree parseSyntaxOnly(PsiFile file) {
         return ExtendedGherkinParses.syntaxOf(file).tree();
     }
 
-    public @NotNull DocStringLanguages docStringLanguages() {
+    public DocStringLanguages docStringLanguages() {
         return docStringLanguages;
     }
 
@@ -104,7 +103,7 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      *
      * @return the policy in effect
      */
-    public @NotNull TagPolicy tagPolicy() {
+    public TagPolicy tagPolicy() {
         // stamp first: a change while reading leaves a stale stamp behind, so the next call reads again
         long stamp = inputs.getModificationCount();
         StampedPolicy current = tagPolicy;
@@ -129,7 +128,7 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      * @param path a changed file's path
      * @return whether it may be the properties file the policy is read from: its name is the configured one
      */
-    public boolean mayBeTagPolicyFile(@NotNull String path) {
+    public boolean mayBeTagPolicyFile(String path) {
         ExtendedGherkinSettings settings = ExtendedGherkinSettings.getInstance(project);
         if (!settings.usePropertiesFile()) {
             return false;
@@ -184,7 +183,7 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      * {@linkplain GherkinGlueContributor#modificationTracker tracker}, or the {@linkplain #tagPolicy() tag policy}
      * changes.
      */
-    public @NotNull ResolvedAnalysis analyze(@NotNull PsiFile file) {
+    public ResolvedAnalysis analyze(PsiFile file) {
         return CachedValuesManager.getCachedValue(file, () -> {
             ANALYSES.incrementAndGet();
             return CachedValueProvider.Result.create(analyze(file, ExtendedGherkinParses.syntaxOf(file)),
@@ -204,7 +203,7 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      * @return what {@code file}'s {@linkplain #analyze analysis} depends on, for values computed from it to be kept as
      *         long as it is
      */
-    Object @NotNull [] analysisDependencies(@NotNull PsiFile file) {
+    Object[] analysisDependencies(PsiFile file) {
         List<Object> dependencies = new ArrayList<>();
         dependencies.add(file);
         dependencies.addAll(analysisInputs());
@@ -215,7 +214,7 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      * @return what every feature file's analysis depends on besides the file itself: the inputs this service owns
      *         (contributors, tag policy) and each contributor's glue
      */
-    @NotNull List<ModificationTracker> analysisInputs() {
+    List<ModificationTracker> analysisInputs() {
         List<ModificationTracker> trackers = new ArrayList<>();
         trackers.add(inputs);
         trackers.add(project.getService(ExtendedGherkinDialects.class).dialectChanges());
@@ -229,7 +228,7 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      * Analyzes {@code text} as if it were the content of {@code contextFile}, without caching, such as the text being
      * completed.
      */
-    public @NotNull ResolvedAnalysis analyzeText(@NotNull PsiFile contextFile, @NotNull String text) {
+    public ResolvedAnalysis analyzeText(PsiFile contextFile, String text) {
         return analyze(contextFile, text, null);
     }
 
@@ -243,7 +242,7 @@ public final class ExtendedGherkinLanguageService implements Disposable {
      *               {@code null}, {@code text} is parsed
      */
     @SuppressWarnings("ReferenceEquality") // dialects are one cached instance until they change
-    private ResolvedAnalysis analyze(PsiFile contextFile, String text, @Nullable ExtendedGherkinParses.Parsed syntax) {
+    private ResolvedAnalysis analyze(PsiFile contextFile, String text, ExtendedGherkinParses.@Nullable Parsed syntax) {
         List<GherkinGlueSnapshot> snapshots = collectSnapshots(contextFile);
         GherkinVocabulary vocabulary = GherkinVocabulary.merge(
                         snapshots.stream().map(GherkinGlueSnapshot::vocabulary).toList())

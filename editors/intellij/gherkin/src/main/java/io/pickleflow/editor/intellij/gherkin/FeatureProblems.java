@@ -23,8 +23,7 @@ import io.pickleflow.gherkin.syntax.SyntaxToken;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TokenKind;
 import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -52,7 +51,7 @@ public final class FeatureProblems {
      * @param file a feature file
      * @return its problems, in the order its language finds them
      */
-    public static @NotNull List<FeatureProblem> of(@NotNull PsiFile file) {
+    public static List<FeatureProblem> of(PsiFile file) {
         ExtendedGherkinLanguageService service = ExtendedGherkinLanguageService.getInstance(file.getProject());
         return CachedValuesManager.getCachedValue(file, () -> CachedValueProvider.Result.create(
                 compute(file, service.analyze(file)), service.analysisDependencies(file)));
@@ -117,9 +116,10 @@ public final class FeatureProblems {
         List<FeatureProblem> problems = new ArrayList<>();
         for (SyntaxNode step : steps(analysis.tree().root(), new ArrayList<>())) {
             SyntaxToken text = step.token(TokenKind.STEP_TEXT);
-            Optional<UnavailableGlue.StepMatch> match = text == null
-                    ? Optional.empty()
-                    : analysis.unavailable().stepAt(analysis.tree(), step.offset());
+            if (text == null) {
+                continue;
+            }
+            Optional<UnavailableGlue.StepMatch> match = analysis.unavailable().stepAt(analysis.tree(), step.offset());
             if (match.isEmpty()) {
                 continue;
             }
@@ -195,7 +195,7 @@ public final class FeatureProblems {
     }
 
     /** The diagnostic's message, or, when a definition exists but cannot be used, why. */
-    private static @Nls @NotNull String message(@NotNull Diagnostic diagnostic,
+    private static @Nls String message(Diagnostic diagnostic,
                                                 @Nullable GherkinGlueUnavailability unavailability) {
         if (unavailability == null) {
             return diagnostic.message();

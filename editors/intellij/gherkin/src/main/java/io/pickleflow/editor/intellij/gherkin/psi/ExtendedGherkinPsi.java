@@ -5,8 +5,7 @@ import com.intellij.psi.PsiFile;
 import com.intellij.psi.tree.IElementType;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinTokenTypes;
 import io.pickleflow.gherkin.syntax.NodeKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Finds the PSI of syntax nodes: every composite PSI element is one {@link io.pickleflow.gherkin.syntax.SyntaxNode},
@@ -39,7 +38,7 @@ public final class ExtendedGherkinPsi {
      * @param offset where the node starts
      * @return the PSI element of the node of {@code kind} starting at {@code offset}, or {@code null}
      */
-    public static @Nullable PsiElement element(@NotNull PsiFile file, @NotNull NodeKind kind, int offset) {
+    public static @Nullable PsiElement element(PsiFile file, NodeKind kind, int offset) {
         for (PsiElement current = file.findElementAt(offset); current != null && !(current instanceof PsiFile);
              current = current.getParent()) {
             if (current.getTextRange().getStartOffset() != offset) {

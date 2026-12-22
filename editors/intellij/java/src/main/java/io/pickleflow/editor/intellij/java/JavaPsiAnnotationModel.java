@@ -18,8 +18,7 @@ import io.pickleflow.gherkin.model.annotation.AnnotationModel;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagTypeReader;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -32,32 +31,32 @@ import java.util.function.Function;
  * library dependencies.
  */
 final class JavaPsiAnnotationModel
-        implements TagTypeReader.TagAnnotationModel<@NotNull PsiClass, @NotNull PsiAnnotation> {
+        implements TagTypeReader.TagAnnotationModel<PsiClass, PsiAnnotation> {
 
-    private final @NotNull PsiConstantEvaluationHelper eval;
+    private final PsiConstantEvaluationHelper eval;
 
-    JavaPsiAnnotationModel(@NotNull PsiConstantEvaluationHelper eval) {
+    JavaPsiAnnotationModel(PsiConstantEvaluationHelper eval) {
         this.eval = eval;
     }
 
     @Override
-    public @NotNull String binaryName(@NotNull PsiClass type) {
+    public String binaryName(PsiClass type) {
         return classId(type);
     }
 
     @Override
-    public @NotNull String simpleName(@NotNull PsiClass type) {
+    public String simpleName(PsiClass type) {
         String name = type.getName();
         return name != null ? name : "";
     }
 
     @Override
-    public @NotNull List<PsiAnnotation> directAnnotations(@NotNull PsiClass type) {
+    public List<PsiAnnotation> directAnnotations(PsiClass type) {
         return List.of(type.getAnnotations());
     }
 
     @Override
-    public @NotNull String annotationName(@NotNull PsiAnnotation usage) {
+    public String annotationName(PsiAnnotation usage) {
         PsiClass resolved = usage.resolveAnnotationType();
         if (resolved != null) {
             return binaryName(resolved);
@@ -67,17 +66,17 @@ final class JavaPsiAnnotationModel
     }
 
     @Override
-    public @Nullable PsiClass annotationType(@NotNull PsiAnnotation usage) {
+    public @Nullable PsiClass annotationType(PsiAnnotation usage) {
         return usage.resolveAnnotationType();
     }
 
     @Override
-    public @NotNull Map<String, Object> annotationValues(@NotNull PsiAnnotation usage) {
+    public Map<String, Object> annotationValues(PsiAnnotation usage) {
         return JavaPsiAnnotationHelper.readAnnotationAttributes(usage, eval);
     }
 
     @Override
-    public @NotNull List<AnnotationModel.Member> attributes(@NotNull PsiClass type) {
+    public List<AnnotationModel.Member> attributes(PsiClass type) {
         List<PsiMethod> methods = new ArrayList<>();
         for (PsiMethod method : type.getMethods()) {
             if (method instanceof PsiAnnotationMethod
@@ -124,16 +123,16 @@ final class JavaPsiAnnotationModel
     }
 
     @Override
-    public @Nullable Object plainDefaultValue(@NotNull PsiClass type,
-                                              AnnotationModel.@NotNull Member member,
-                                              @NotNull AttributeType attributeType) {
+    public @Nullable Object plainDefaultValue(PsiClass type,
+                                              AnnotationModel.Member member,
+                                              AttributeType attributeType) {
         PsiAnnotationMethod method = findAttributeMethod(type, member.name());
         PsiType psiType = method != null ? method.getReturnType() : null;
         return JavaPsiAnnotationHelper.plainValue(member.rawDefaultValue(), psiType, eval);
     }
 
     @Override
-    public @NotNull List<PsiAnnotation> repeatedAnnotations(@NotNull PsiAnnotation usage) {
+    public List<PsiAnnotation> repeatedAnnotations(PsiAnnotation usage) {
         Object value = JavaPsiAnnotationHelper.evaluate(usage.findAttributeValue("value"), eval);
         if (value instanceof List<?> nestedList) {
             List<PsiAnnotation> nested = new ArrayList<>(nestedList.size());
@@ -151,14 +150,14 @@ final class JavaPsiAnnotationModel
     }
 
     @Override
-    public @Nullable AttributeType attributeType(@NotNull PsiClass type,
-                                                 AnnotationModel.@NotNull Member member,
-                                                 @NotNull Function<@NotNull PsiClass, @Nullable TagType> nestedTagType) {
+    public @Nullable AttributeType attributeType(PsiClass type,
+                                                 AnnotationModel.Member member,
+                                                 Function<PsiClass, @Nullable TagType> nestedTagType) {
         PsiAnnotationMethod method = findAttributeMethod(type, member.name());
         return toAttributeType(method != null ? method.getReturnType() : null, nestedTagType);
     }
 
-    static @NotNull String classId(@NotNull PsiClass psiClass) {
+    static String classId(PsiClass psiClass) {
         String jvm = ClassUtil.getJVMClassName(psiClass);
         if (jvm != null) {
             return jvm;
@@ -171,7 +170,7 @@ final class JavaPsiAnnotationModel
         return name != null ? name : "";
     }
 
-    private static @Nullable PsiAnnotationMethod findAttributeMethod(@NotNull PsiClass type, @NotNull String name) {
+    private static @Nullable PsiAnnotationMethod findAttributeMethod(PsiClass type, String name) {
         for (PsiMethod method : type.getMethods()) {
             if (method instanceof PsiAnnotationMethod annMethod
                     && !method.hasModifierProperty(PsiModifier.STATIC)
@@ -184,7 +183,7 @@ final class JavaPsiAnnotationModel
     }
 
     private @Nullable AttributeType toAttributeType(@Nullable PsiType psiType,
-                                                    @NotNull Function<PsiClass, @Nullable TagType> nestedTagType) {
+                                                    Function<PsiClass, @Nullable TagType> nestedTagType) {
         if (psiType == null) {
             return null;
         }

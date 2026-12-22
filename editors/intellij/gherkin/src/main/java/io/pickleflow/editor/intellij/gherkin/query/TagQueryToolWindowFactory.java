@@ -6,7 +6,6 @@ import com.intellij.openapi.wm.ToolWindow;
 import com.intellij.openapi.wm.ToolWindowFactory;
 import com.intellij.ui.content.Content;
 import com.intellij.ui.content.ContentFactory;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * The Tag Query tool window, to try a tag query, such as {@code @smoke and not @wip}, on the project's scenarios and
@@ -15,7 +14,7 @@ import org.jetbrains.annotations.NotNull;
 public final class TagQueryToolWindowFactory implements ToolWindowFactory, DumbAware {
 
     @Override
-    public void createToolWindowContent(@NotNull Project project, @NotNull ToolWindow toolWindow) {
+    public void createToolWindowContent(Project project, ToolWindow toolWindow) {
         TagQueryPanel panel = new TagQueryPanel(project);
         Content content = ContentFactory.getInstance().createContent(panel, "", false);
         content.setDisposer(panel);

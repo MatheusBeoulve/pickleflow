@@ -31,8 +31,7 @@ import io.pickleflow.editor.intellij.gherkin.api.GherkinConfigurer;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueContributor;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueSnapshot;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -50,7 +49,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class JavaPsiGlueContributor implements GherkinGlueContributor {
 
     @Override
-    public @NotNull GherkinGlueSnapshot contribute(@NotNull Project project, @NotNull PsiFile file) {
+    public GherkinGlueSnapshot contribute(Project project, PsiFile file) {
         if (DumbService.isDumb(project)) {
             return GherkinGlueSnapshot.EMPTY;
         }
@@ -78,7 +77,7 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
      * entering or leaving indexing, during which no glue is contributed.
      */
     @Override
-    public @NotNull ModificationTracker modificationTracker(@NotNull Project project) {
+    public ModificationTracker modificationTracker(Project project) {
         return glueTracker(project);
     }
 
@@ -90,7 +89,7 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
         return () -> java.getModificationCount() + roots.getModificationCount() + indexing.getModificationCount();
     }
 
-    static @NotNull String resolveFeaturePackage(@NotNull Project project, @NotNull PsiFile original) {
+    static String resolveFeaturePackage(Project project, PsiFile original) {
         PsiDirectory dir = original.getContainingDirectory();
         if (dir != null) {
             PsiPackage pkg = JavaDirectoryService.getInstance().getPackage(dir);
@@ -254,7 +253,7 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
      * @param value     a constant, as a tag gives the attribute it
      * @return the enum constant named {@code value} of the attribute's enum type, or of its array's, or {@code null}
      */
-    private static @Nullable PsiEnumConstant constant(@Nullable PsiMethod attribute, @NotNull String value) {
+    private static @Nullable PsiEnumConstant constant(@Nullable PsiMethod attribute, String value) {
         PsiType type = attribute != null ? attribute.getReturnType() : null;
         if (type instanceof PsiArrayType array) {
             type = array.getComponentType();
@@ -271,7 +270,7 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
      * @return the annotation method declaring it: the type's own, or one of an annotation composing the type; for a
      *         path, the attribute of the annotation type (or array of it) the one before it returns
      */
-    private static @Nullable PsiMethod attribute(@Nullable PsiElement tagType, @NotNull String path) {
+    private static @Nullable PsiMethod attribute(@Nullable PsiElement tagType, String path) {
         PsiClass owner = tagType instanceof PsiClass psiClass ? psiClass : null;
         PsiMethod attribute = null;
         for (String name : path.split("\\.", -1)) {

@@ -17,8 +17,7 @@ import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueUnavailability;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinUnavailableDocStringType;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.glue.annotation.api.Glue;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -61,14 +60,14 @@ final class JavaPsiConverterReader {
      * @param fallback   what converts a table or DocString nothing above does, the default converter, or {@code null}
      */
     record ArgumentConverters<M>(@Nullable M dataTable,
-                                 @NotNull Map<String, M> docStrings,
+                                 Map<String, M> docStrings,
                                  @Nullable M fallback) {
 
         /**
          * @param contentType a DocString's content type, as written, {@code ""} for none
          * @return what converts a DocString of {@code contentType}, or {@code null}
          */
-        @Nullable M docString(@NotNull String contentType) {
+        @Nullable M docString(String contentType) {
             M converter = docStrings.get(contentType.strip().toLowerCase(Locale.ROOT));
             return converter != null ? converter : fallback;
         }
@@ -79,7 +78,7 @@ final class JavaPsiConverterReader {
         }
 
         /** @return the same converters, each as {@code mapping} gives it */
-        <R> @NotNull ArgumentConverters<R> map(@NotNull Function<? super M, ? extends R> mapping) {
+        <R> ArgumentConverters<R> map(Function<? super M, ? extends R> mapping) {
             Map<String, R> mapped = new HashMap<>(docStrings.size());
             docStrings.forEach((contentType, converter) -> mapped.put(contentType, mapping.apply(converter)));
             return new ArgumentConverters<>(dataTable != null ? mapping.apply(dataTable) : null, Map.copyOf(mapped),
@@ -97,15 +96,15 @@ final class JavaPsiConverterReader {
      * @param returnType    the canonical type it converts into, empty if none
      * @param contentTypes  the DocString content types a {@code @DocStringType} converts, as written
      */
-    record Converter(@NotNull ConverterKind kind,
-                     @NotNull PsiMethod method,
-                     @NotNull JavaGlueReach reach,
+    record Converter(ConverterKind kind,
+                     PsiMethod method,
+                     JavaGlueReach reach,
                      @Nullable ParameterTypeSchema parameterType,
-                     @NotNull String returnType,
-                     @NotNull List<String> contentTypes) {
+                     String returnType,
+                     List<String> contentTypes) {
 
         /** @return {@code Class.method}, for a person */
-        @NotNull String label() {
+        String label() {
             return JavaGlueMethods.label(method);
         }
     }
@@ -121,20 +120,20 @@ final class JavaPsiConverterReader {
      *                             content type in lower case ({@code ""} for none)
      * @param defaultMethod        the default converter, or {@code null}
      */
-    record Converters(@NotNull List<ParameterTypeSchema> parameterTypes,
-                      @NotNull Map<String, PsiMethod> parameterTypeMethods,
-                      @NotNull List<String> contentTypes,
-                      @NotNull Map<String, PsiMethod> dataTableMethods,
-                      @NotNull Map<String, Map<String, PsiMethod>> docStringMethods,
+    record Converters(List<ParameterTypeSchema> parameterTypes,
+                      Map<String, PsiMethod> parameterTypeMethods,
+                      List<String> contentTypes,
+                      Map<String, PsiMethod> dataTableMethods,
+                      Map<String, Map<String, PsiMethod>> docStringMethods,
                       @Nullable PsiMethod defaultMethod) {
 
         /** @return the types tables convert into */
-        @NotNull Set<String> dataTableTypes() {
+        Set<String> dataTableTypes() {
             return dataTableMethods.keySet();
         }
 
         /** @return the types DocStrings convert into */
-        @NotNull Set<String> docStringTypes() {
+        Set<String> docStringTypes() {
             return docStringMethods.keySet();
         }
 
@@ -147,7 +146,7 @@ final class JavaPsiConverterReader {
          * @param parameterType the canonical type of a step's trailing parameter
          * @return what converts a table or DocString into it for the steps these converters serve
          */
-        @NotNull ArgumentConverters<PsiMethod> argument(@NotNull String parameterType) {
+        ArgumentConverters<PsiMethod> argument(String parameterType) {
             boolean raw = DATA_TABLE.equals(parameterType) || DOC_STRING.equals(parameterType);
             return new ArgumentConverters<>(dataTableMethods.get(parameterType),
                     docStringMethods.getOrDefault(parameterType, Map.of()), raw ? null : defaultMethod);
@@ -158,7 +157,7 @@ final class JavaPsiConverterReader {
          * @param usable which of them apply
          * @return the applying ones: the built-in parameter types, replaced by the first declaration of a placeholder
          */
-        static @NotNull Converters of(@NotNull List<Converter> all, @NotNull Predicate<Converter> usable) {
+        static Converters of(List<Converter> all, Predicate<Converter> usable) {
             Map<String, ParameterTypeSchema> parameterTypes = new LinkedHashMap<>();
             for (ParameterTypeSchema builtIn : ParameterTypeSchema.defaults()) {
                 parameterTypes.put(builtIn.placeholder(), builtIn);
@@ -220,7 +219,7 @@ final class JavaPsiConverterReader {
      * The converters {@code module} sees (its own, its dependencies' and its libraries'), cached until Java code, the
      * project's roots, or indexing change.
      */
-    static @NotNull List<Converter> readConverters(@NotNull Module module) {
+    static List<Converter> readConverters(Module module) {
         Project project = module.getProject();
         return CachedValuesManager.getManager(project).getCachedValue(module, () -> {
             JavaPsiFacade facade = JavaPsiFacade.getInstance(project);
@@ -234,9 +233,9 @@ final class JavaPsiConverterReader {
     /**
      * Every converter method {@code scope} holds, each kind in a stable order.
      */
-    static @NotNull List<Converter> readConverters(@NotNull JavaPsiFacade facade,
-                                                   @NotNull GlobalSearchScope scope,
-                                                   @NotNull PsiConstantEvaluationHelper eval) {
+    static List<Converter> readConverters(JavaPsiFacade facade,
+                                                   GlobalSearchScope scope,
+                                                   PsiConstantEvaluationHelper eval) {
         List<Converter> converters = new ArrayList<>();
         Map<ConverterKind, String> annotations = new LinkedHashMap<>();
         annotations.put(ConverterKind.PARAMETER_TYPE, PARAMETER_TYPE);
@@ -305,7 +304,7 @@ final class JavaPsiConverterReader {
     }
 
     /** @return why {@code converter} cannot serve a step of {@code step}'s reach, as a predicate */
-    static @NotNull String cannotServe(@NotNull Converter converter, @NotNull JavaGlueReach step) {
+    static String cannotServe(Converter converter, JavaGlueReach step) {
         return "is " + converter.reach().describe() + " and cannot serve " + step.describe();
     }
 
@@ -362,10 +361,10 @@ final class JavaPsiConverterReader {
      * invalid. An example its regular expressions do not match is left out, so the type still serves its steps; the
      * annotator reports the example.
      */
-    static @Nullable ParameterTypeSchema parameterTypeSchema(@NotNull String placeholder,
-                                                             @NotNull List<String> regexps,
-                                                             @NotNull Map<String, Object> values,
-                                                             @NotNull String typeName) {
+    static @Nullable ParameterTypeSchema parameterTypeSchema(String placeholder,
+                                                             List<String> regexps,
+                                                             Map<String, Object> values,
+                                                             String typeName) {
         int valueGroup = JavaPsiAnnotationHelper.asInt(values.get("valueGroup"), 0);
         String escape = JavaPsiAnnotationHelper.stringOrEmpty(values.get("escape"));
         String description = JavaPsiAnnotationHelper.stringOrEmpty(values.get("description"));

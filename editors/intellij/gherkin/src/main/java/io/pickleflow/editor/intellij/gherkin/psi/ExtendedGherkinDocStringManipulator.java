@@ -7,7 +7,6 @@ import com.intellij.psi.PsiFileFactory;
 import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.util.IncorrectOperationException;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguage;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Replaces DocString body fragments by reparsing an updated DocString node cleanly via {@link PsiFileFactory}, refusing
@@ -16,9 +15,9 @@ import org.jetbrains.annotations.NotNull;
 public final class ExtendedGherkinDocStringManipulator extends AbstractElementManipulator<ExtendedGherkinDocStringElement> {
 
     @Override
-    public ExtendedGherkinDocStringElement handleContentChange(@NotNull ExtendedGherkinDocStringElement element,
-                                                              @NotNull TextRange range,
-                                                              @NotNull String newContent)
+    public ExtendedGherkinDocStringElement handleContentChange(ExtendedGherkinDocStringElement element,
+                                                              TextRange range,
+                                                              String newContent)
             throws IncorrectOperationException {
         String full = element.getText();
         String updatedDocString = full.substring(0, range.getStartOffset())
@@ -36,7 +35,7 @@ public final class ExtendedGherkinDocStringManipulator extends AbstractElementMa
     }
 
     @Override
-    public @NotNull TextRange getRangeInElement(@NotNull ExtendedGherkinDocStringElement element) {
+    public TextRange getRangeInElement(ExtendedGherkinDocStringElement element) {
         TextRange range = element.contentTextRange();
         return range != null ? range : TextRange.EMPTY_RANGE;
     }

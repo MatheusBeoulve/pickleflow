@@ -9,7 +9,6 @@ import com.intellij.ui.JBIntSpinner;
 import com.intellij.ui.components.JBTextField;
 import com.intellij.util.ui.FormBuilder;
 import io.pickleflow.editor.intellij.java.PickleFlowJavaBundle;
-import org.jetbrains.annotations.NotNull;
 
 import javax.swing.JComponent;
 import javax.swing.JPanel;
@@ -29,14 +28,14 @@ public final class PickleFlowSettingsEditor extends SettingsEditor<PickleFlowRun
     private final CommonJavaParametersPanel javaParameters = new CommonJavaParametersPanel();
 
     /** Creates the editor bound to {@code project}. */
-    public PickleFlowSettingsEditor(@NotNull Project project) {
+    public PickleFlowSettingsEditor(Project project) {
         moduleCombo.fillModules(project);
         targetKindCombo.addActionListener(e -> updateEnabledFields());
         updateEnabledFields();
     }
 
     @Override
-    protected void resetEditorFrom(@NotNull PickleFlowRunConfiguration config) {
+    protected void resetEditorFrom(PickleFlowRunConfiguration config) {
         targetKindCombo.setSelectedItem(config.getTargetKind());
         targetPathField.setText(config.getTargetPath());
         lineSpinner.setNumber(config.getLineNumber());
@@ -48,7 +47,7 @@ public final class PickleFlowSettingsEditor extends SettingsEditor<PickleFlowRun
     }
 
     @Override
-    protected void applyEditorTo(@NotNull PickleFlowRunConfiguration config) {
+    protected void applyEditorTo(PickleFlowRunConfiguration config) {
         PickleFlowRunTargetKind selected = (PickleFlowRunTargetKind) targetKindCombo.getSelectedItem();
         config.setTargetKind(selected != null ? selected : PickleFlowRunTargetKind.ALL);
         config.setTargetPath(targetPathField.getText().trim());
@@ -60,7 +59,7 @@ public final class PickleFlowSettingsEditor extends SettingsEditor<PickleFlowRun
     }
 
     @Override
-    protected @NotNull JComponent createEditor() {
+    protected JComponent createEditor() {
         return FormBuilder.createFormBuilder()
                 .addLabeledComponent(PickleFlowJavaBundle.message("run.config.target.kind"), targetKindCombo)
                 .addLabeledComponent(PickleFlowJavaBundle.message("run.config.target.path"), targetPathField)

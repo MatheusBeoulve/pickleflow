@@ -8,7 +8,6 @@ import com.intellij.openapi.components.State;
 import com.intellij.openapi.components.Storage;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.project.ProjectManager;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * How Extended Gherkin editors look to this user, in every project, stored in the IDE's {@code pickleflow-editor.xml}
@@ -35,17 +34,17 @@ public final class ExtendedGherkinEditorSettings
 
     private volatile Settings settings = new Settings();
 
-    public static @NotNull ExtendedGherkinEditorSettings getInstance() {
+    public static ExtendedGherkinEditorSettings getInstance() {
         return ApplicationManager.getApplication().getService(ExtendedGherkinEditorSettings.class);
     }
 
     @Override
-    public @NotNull Settings getState() {
+    public Settings getState() {
         return settings;
     }
 
     @Override
-    public void loadState(@NotNull Settings state) {
+    public void loadState(Settings state) {
         settings = state;
     }
 

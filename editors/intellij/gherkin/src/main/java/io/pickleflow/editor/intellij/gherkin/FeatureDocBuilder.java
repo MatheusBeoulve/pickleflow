@@ -7,7 +7,6 @@ import com.intellij.openapi.editor.richcopy.HtmlSyntaxInfoUtil;
 import com.intellij.openapi.util.text.HtmlChunk;
 import com.intellij.openapi.util.text.StringUtil;
 import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -44,12 +43,12 @@ final class FeatureDocBuilder {
     }
 
     /** @param definition what is documented, as code: built from {@link #code} and {@link #text} chunks */
-    static FeatureDocBuilder definition(@NotNull HtmlChunk definition) {
+    static FeatureDocBuilder definition(HtmlChunk definition) {
         return new FeatureDocBuilder(definition);
     }
 
     /** Adds a description, plain text whose blank lines separate paragraphs; nothing when it is blank. */
-    FeatureDocBuilder description(@NotNull String text) {
+    FeatureDocBuilder description(String text) {
         for (String paragraph : PARAGRAPHS.split(text.strip(), -1)) {
             if (!paragraph.isBlank()) {
                 content.add(HtmlChunk.p().addText(paragraph.strip().replaceAll("\\s*\\n\\s*", " ")));
@@ -59,7 +58,7 @@ final class FeatureDocBuilder {
     }
 
     /** Adds a description whose inline {@code `...`} spans render as {@code <code>}; nothing when blank. */
-    FeatureDocBuilder proseDescription(@NotNull String text) {
+    FeatureDocBuilder proseDescription(String text) {
         for (String paragraph : PARAGRAPHS.split(text.strip(), -1)) {
             if (!paragraph.isBlank()) {
                 content.add(HtmlChunk.p().child(prose(paragraph.strip().replaceAll("\\s*\\n\\s*", " "))));
@@ -69,13 +68,13 @@ final class FeatureDocBuilder {
     }
 
     /** Adds a paragraph that warns, such as why a step's definition cannot be used here. */
-    FeatureDocBuilder warning(@NotNull @Nls String text) {
+    FeatureDocBuilder warning(@Nls String text) {
         content.add(HtmlChunk.p().child(HtmlChunk.tag("b").addText(text)));
         return this;
     }
 
     /** Adds a row of the sections; nothing when {@code value} is empty. */
-    FeatureDocBuilder section(@NotNull @Nls String label, @NotNull HtmlChunk value) {
+    FeatureDocBuilder section(@Nls String label, HtmlChunk value) {
         if (!value.isEmpty()) {
             sections.add(HtmlChunk.tag("tr").children(
                     DocumentationMarkup.SECTION_HEADER_CELL.child(HtmlChunk.text(label + ":")),
@@ -85,19 +84,19 @@ final class FeatureDocBuilder {
     }
 
     /** Adds the Deprecated row, as every deprecated element's documentation has it; nothing when not deprecated. */
-    FeatureDocBuilder deprecated(@NotNull String reason) {
+    FeatureDocBuilder deprecated(String reason) {
         return reason.isEmpty() ? this
                 : section(ExtendedGherkinBundle.message("doc.deprecated"), HtmlChunk.text(reason));
     }
 
     /** Sets the location line, such as the Feature and Rule a step is in. */
-    FeatureDocBuilder location(@NotNull HtmlChunk location) {
+    FeatureDocBuilder location(HtmlChunk location) {
         this.location = location;
         return this;
     }
 
     /** @return the documentation, as HTML */
-    @NotNull @Nls String html() {
+    @Nls String html() {
         List<HtmlChunk> parts = new ArrayList<>();
         parts.add(DocumentationMarkup.DEFINITION_ELEMENT.child(DocumentationMarkup.PRE_ELEMENT.child(definition)));
         if (!content.isEmpty()) {
@@ -115,24 +114,24 @@ final class FeatureDocBuilder {
     // ---- chunks ----
 
     /** @return {@code text} colored as the editor colors {@code key}, such as a keyword or a tag */
-    static HtmlChunk code(@NotNull TextAttributesKey key, @NotNull String text) {
+    static HtmlChunk code(TextAttributesKey key, String text) {
         // the platform's styled span takes HTML, so the text is escaped first
         return HtmlChunk.raw(HtmlSyntaxInfoUtil.appendStyledSpan(new StringBuilder(), key,
                 StringUtil.escapeXmlEntities(text), DocumentationSettings.getHighlightingSaturation(false)).toString());
     }
 
     /** @return {@code text}, escaped */
-    static HtmlChunk text(@NotNull String text) {
+    static HtmlChunk text(String text) {
         return HtmlChunk.text(text);
     }
 
     /** @return {@code text} as code, in the editor's font but not colored */
-    static HtmlChunk monospace(@NotNull String text) {
+    static HtmlChunk monospace(String text) {
         return HtmlChunk.tag("code").addText(text);
     }
 
     /** @return {@code text} with paired {@code `...`} spans rendered as {@code <code>} */
-    static HtmlChunk prose(@NotNull String text) {
+    static HtmlChunk prose(String text) {
         Matcher code = INLINE_CODE.matcher(text);
         if (!code.find()) {
             return HtmlChunk.text(text);
@@ -153,22 +152,22 @@ final class FeatureDocBuilder {
     }
 
     /** @return {@code text} grayed, as the platform grays where an element is */
-    static HtmlChunk grayed(@NotNull String text) {
+    static HtmlChunk grayed(String text) {
         return DocumentationMarkup.GRAYED_ELEMENT.addText(text);
     }
 
     /** @return {@code label} leading to the documentation {@code href} names, made by {@link FeatureDocLinks} */
-    static HtmlChunk link(@NotNull String href, @NotNull HtmlChunk label) {
+    static HtmlChunk link(String href, HtmlChunk label) {
         return HtmlChunk.link(href, label);
     }
 
     /** @return {@code chunks} side by side */
-    static HtmlChunk row(@NotNull HtmlChunk... chunks) {
+    static HtmlChunk row(HtmlChunk... chunks) {
         return HtmlChunk.fragment(chunks);
     }
 
     /** @return {@code lines} one under another; empty when there is none */
-    static HtmlChunk lines(@NotNull List<HtmlChunk> lines) {
+    static HtmlChunk lines(List<HtmlChunk> lines) {
         List<HtmlChunk> parts = new ArrayList<>();
         for (HtmlChunk line : lines) {
             if (line.isEmpty()) {
@@ -183,7 +182,7 @@ final class FeatureDocBuilder {
     }
 
     /** @return {@code parts} joined by {@code separator} */
-    static HtmlChunk joined(@NotNull String separator, @NotNull List<HtmlChunk> parts) {
+    static HtmlChunk joined(String separator, List<HtmlChunk> parts) {
         List<HtmlChunk> joined = new ArrayList<>();
         for (HtmlChunk part : parts) {
             if (!joined.isEmpty()) {

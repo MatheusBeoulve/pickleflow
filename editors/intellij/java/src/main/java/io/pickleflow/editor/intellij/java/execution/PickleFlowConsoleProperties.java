@@ -6,7 +6,6 @@ import com.intellij.execution.testframework.actions.AbstractRerunFailedTestsActi
 import com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties;
 import com.intellij.execution.testframework.sm.runner.SMTestLocator;
 import com.intellij.execution.ui.ConsoleView;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * {@link SMTRunnerConsoleProperties} configuring the hierarchical PickleFlow test results tree, source navigation,
@@ -15,8 +14,8 @@ import org.jetbrains.annotations.NotNull;
 public final class PickleFlowConsoleProperties extends SMTRunnerConsoleProperties {
 
     /** Creates console properties for {@code configuration} and {@code executor}. */
-    public PickleFlowConsoleProperties(@NotNull PickleFlowRunConfiguration configuration,
-                                       @NotNull Executor executor) {
+    public PickleFlowConsoleProperties(PickleFlowRunConfiguration configuration,
+                                       Executor executor) {
         super(configuration, "PickleFlow", executor);
         setIdBasedTestTree(true);
         // IntelliJ defaults HIDE_PASSED_TESTS to true, which hides passing scenarios and their suites in the tree
@@ -31,12 +30,12 @@ public final class PickleFlowConsoleProperties extends SMTRunnerConsolePropertie
     }
 
     @Override
-    public @NotNull SMTestLocator getTestLocator() {
+    public SMTestLocator getTestLocator() {
         return PickleFlowTestLocator.INSTANCE;
     }
 
     @Override
-    public @NotNull AbstractRerunFailedTestsAction createRerunFailedTestsAction(@NotNull ConsoleView consoleView) {
+    public AbstractRerunFailedTestsAction createRerunFailedTestsAction(ConsoleView consoleView) {
         return new PickleFlowRerunFailedTestsAction(consoleView, this);
     }
 }

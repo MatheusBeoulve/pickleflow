@@ -17,8 +17,7 @@ import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxToken;
 import io.pickleflow.gherkin.syntax.TokenKind;
 import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.Icon;
 import java.util.ArrayList;
@@ -42,12 +41,12 @@ final class StepDoc implements FeatureDocSubject {
 
     private final SyntaxNode step;
     private final @Nullable StepType definition;
-    private final @Nullable StepMatcher.Match match;
+    private final StepMatcher.@Nullable Match match;
     private final @Nullable GherkinGlueUnavailability unavailability;
     private final TextRange range;
     private final String title;
 
-    private StepDoc(SyntaxNode step, @Nullable StepType definition, @Nullable StepMatcher.Match match,
+    private StepDoc(SyntaxNode step, @Nullable StepType definition, StepMatcher.@Nullable Match match,
                     @Nullable GherkinGlueUnavailability unavailability, TextRange range, String source) {
         this.step = step;
         this.definition = definition;
@@ -58,7 +57,7 @@ final class StepDoc implements FeatureDocSubject {
     }
 
     /** @return the step at {@code offset} and the definition it matches, if any; {@code null} when there is no step */
-    static @Nullable StepDoc at(@NotNull FeatureDocContext context, int offset) {
+    static @Nullable StepDoc at(FeatureDocContext context, int offset) {
         SyntaxNode step = null;
         for (SyntaxNode node : context.tree().nodesAt(offset)) {
             if (node.kind() == NodeKind.STEP) {
@@ -93,34 +92,34 @@ final class StepDoc implements FeatureDocSubject {
     }
 
     @Override
-    public @NotNull TextRange range() {
+    public TextRange range() {
         return range;
     }
 
     @Override
-    public @NotNull String title() {
+    public String title() {
         return title;
     }
 
     @Override
-    public @NotNull Icon icon() {
+    public Icon icon() {
         return AllIcons.Nodes.Function;
     }
 
     /** The definition the step matches, reachable or not; none for a step nothing matches. */
     @Override
-    public @Nullable Navigatable source(@NotNull FeatureDocContext context) {
+    public @Nullable Navigatable source(FeatureDocContext context) {
         return definition == null ? null
                 : FeatureDocContext.sourceOf(context.analysis().glue().stepResolver().apply(definition.id()));
     }
 
     @Override
-    public @NotNull @Nls String hint(@NotNull FeatureDocContext context) {
+    public @Nls String hint(FeatureDocContext context) {
         return title + " — " + context.locationText(range.getStartOffset(), null);
     }
 
     @Override
-    public @NotNull @Nls String html(@NotNull FeatureDocContext context) {
+    public @Nls String html(FeatureDocContext context) {
         FeatureDocBuilder doc = FeatureDocBuilder.definition(context.stepCode(step));
         if (definition == null) {
             return doc.warning(ExtendedGherkinBundle.message("doc.definition.none"))
@@ -227,7 +226,7 @@ final class StepDoc implements FeatureDocSubject {
                 PsiElement paramTarget = definition != null && placeholder != null
                         ? context.analysis().glue().parameterTypeResolver().apply(definition.id(), placeholder)
                         : null;
-                if (paramTarget != null) {
+                if (definition != null && placeholder != null && paramTarget != null) {
                     lines.add(row(code(ExtendedGherkinSyntaxHighlighter.STEP_ARGUMENT, value), text("  "),
                             context.glueLink(FeatureDocLinks.parameterType(definition.id(), placeholder), paramTarget)));
                 } else {

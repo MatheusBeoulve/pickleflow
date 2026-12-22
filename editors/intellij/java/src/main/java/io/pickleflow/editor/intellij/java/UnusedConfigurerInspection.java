@@ -10,7 +10,6 @@ import com.intellij.psi.PsiElementVisitor;
 import com.intellij.psi.PsiIdentifier;
 import com.intellij.psi.search.GlobalSearchScope;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinFeatureUsages;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Reports a configurer that a {@code @ConfiguredBy} binds but that configures no feature, rule or scenario of the
@@ -24,7 +23,7 @@ import org.jetbrains.annotations.NotNull;
 public final class UnusedConfigurerInspection extends LocalInspectionTool {
 
     @Override
-    public @NotNull PsiElementVisitor buildVisitor(@NotNull ProblemsHolder holder, boolean isOnTheFly) {
+    public PsiElementVisitor buildVisitor(ProblemsHolder holder, boolean isOnTheFly) {
         Project project = holder.getProject();
         GlobalSearchScope scope = GlobalSearchScope.projectScope(project);
         if (project.getService(GherkinFeatureUsages.class).featureFiles(scope).isEmpty()) {
@@ -32,7 +31,7 @@ public final class UnusedConfigurerInspection extends LocalInspectionTool {
         }
         return new JavaElementVisitor() {
             @Override
-            public void visitClass(@NotNull PsiClass psiClass) {
+            public void visitClass(PsiClass psiClass) {
                 PsiIdentifier name = psiClass.getNameIdentifier();
                 if (name == null || !JavaPsiConfigurerReader.isConfigurer(psiClass)
                         || !JavaPsiConfigurerReader.isBound(psiClass, scope)) {

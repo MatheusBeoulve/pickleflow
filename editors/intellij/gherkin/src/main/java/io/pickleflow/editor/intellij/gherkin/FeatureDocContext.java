@@ -18,8 +18,7 @@ import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxToken;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,13 +38,13 @@ import static io.pickleflow.editor.intellij.gherkin.FeatureDocBuilder.text;
  * @param file     the feature file
  * @param analysis its analysis
  */
-record FeatureDocContext(@NotNull PsiFile file, @NotNull ExtendedGherkinLanguageService.ResolvedAnalysis analysis) {
+record FeatureDocContext(PsiFile file, ExtendedGherkinLanguageService.ResolvedAnalysis analysis) {
 
     /** The nodes a documented element can be in, outermost first, and which have a header. */
     private static final Set<NodeKind> CONTAINERS = Set.of(
             NodeKind.FEATURE, NodeKind.RULE, NodeKind.BACKGROUND, NodeKind.SCENARIO, NodeKind.EXAMPLES);
 
-    static @NotNull FeatureDocContext of(@NotNull PsiFile file) {
+    static FeatureDocContext of(PsiFile file) {
         return new FeatureDocContext(file, ExtendedGherkinLanguageService.getInstance(file.getProject()).analyze(file));
     }
 
@@ -84,18 +83,18 @@ record FeatureDocContext(@NotNull PsiFile file, @NotNull ExtendedGherkinLanguage
     }
 
     /** @return where a container's header starts: its keyword */
-    static int headerOffset(@NotNull SyntaxNode node) {
+    static int headerOffset(SyntaxNode node) {
         SyntaxToken keyword = node.keyword();
         return keyword != null ? keyword.offset() : node.offset();
     }
 
     /** @return where the header of {@code node} ends: the end of its line */
-    int headerEnd(@NotNull SyntaxNode node) {
+    int headerEnd(SyntaxNode node) {
         return lineEnd(headerOffset(node));
     }
 
     /** @return the keyword a container is written with, such as {@code Scenario Outline} */
-    static @NotNull String keyword(@NotNull SyntaxNode node) {
+    static String keyword(SyntaxNode node) {
         SyntaxToken keyword = node.keyword();
         if (keyword != null) {
             return keyword.text().strip();
@@ -110,19 +109,19 @@ record FeatureDocContext(@NotNull PsiFile file, @NotNull ExtendedGherkinLanguage
     }
 
     /** @return a container's name, or an empty string */
-    static @NotNull String name(@NotNull SyntaxNode node) {
+    static String name(SyntaxNode node) {
         SyntaxToken name = node.token(TokenKind.NAME);
         return name == null ? "" : name.text().strip();
     }
 
     /** @return a container's header as written, such as {@code Scenario: Pay} */
-    static @NotNull String header(@NotNull SyntaxNode node) {
+    static String header(SyntaxNode node) {
         String name = name(node);
         return name.isEmpty() ? keyword(node) + ":" : keyword(node) + ": " + name;
     }
 
     /** @return a container's description, its lines joined, without their indentation or comments */
-    static @NotNull String description(@NotNull SyntaxNode node) {
+    static String description(SyntaxNode node) {
         SyntaxNode description = node.node(NodeKind.DESCRIPTION);
         List<String> lines = new ArrayList<>();
         if (description != null) {
@@ -136,14 +135,14 @@ record FeatureDocContext(@NotNull PsiFile file, @NotNull ExtendedGherkinLanguage
     }
 
     /** @return a container's header as code: its keyword colored as the editor colors it, then its name */
-    static HtmlChunk headerCode(@NotNull SyntaxNode node) {
+    static HtmlChunk headerCode(SyntaxNode node) {
         String name = name(node);
         return FeatureDocBuilder.row(code(ExtendedGherkinSyntaxHighlighter.KEYWORD, keyword(node) + ":"),
                 name.isEmpty() ? HtmlChunk.empty() : text(" " + name));
     }
 
     /** @return a container's header, leading to its documentation */
-    static HtmlChunk headerLink(@NotNull SyntaxNode node) {
+    static HtmlChunk headerLink(SyntaxNode node) {
         return link(FeatureDocLinks.element(headerOffset(node)), text(header(node)));
     }
 
@@ -161,7 +160,7 @@ record FeatureDocContext(@NotNull PsiFile file, @NotNull ExtendedGherkinLanguage
      * @return {@code target} named as the IDE names a symbol, leading to {@code href}; empty when {@code target} is
      *         absent, invalid, or in a feature file
      */
-    HtmlChunk glueLink(@NotNull String href, @Nullable PsiElement target) {
+    HtmlChunk glueLink(String href, @Nullable PsiElement target) {
         if (target == null || !target.isValid() || target.getContainingFile() instanceof ExtendedGherkinFile) {
             return HtmlChunk.empty();
         }
@@ -192,7 +191,7 @@ record FeatureDocContext(@NotNull PsiFile file, @NotNull ExtendedGherkinLanguage
     // ---- tags and steps ----
 
     /** @return the tag tokens written on {@code owner}, such as a Scenario's, in order */
-    static List<SyntaxToken> tags(@NotNull SyntaxNode owner) {
+    static List<SyntaxToken> tags(SyntaxNode owner) {
         List<SyntaxToken> tags = new ArrayList<>();
         for (SyntaxNode block : owner.nodes(NodeKind.TAGS)) {
             for (SyntaxNode tag : block.nodes(NodeKind.TAG)) {
@@ -206,7 +205,7 @@ record FeatureDocContext(@NotNull PsiFile file, @NotNull ExtendedGherkinLanguage
     }
 
     /** @return a tag as code, leading to its {@code @Meta} type or tag documentation when known */
-    HtmlChunk tagLink(@NotNull SyntaxToken tag) {
+    HtmlChunk tagLink(SyntaxToken tag) {
         return tagChunk(tag.text(), tag.offset());
     }
 
@@ -214,7 +213,7 @@ record FeatureDocContext(@NotNull PsiFile file, @NotNull ExtendedGherkinLanguage
      * @return {@code written} as code, leading to its {@code @Meta} declaration when resolved, else to the tag at
      *         {@code declarationOffset} when its {@code TagType} is known, else unlinked code
      */
-    HtmlChunk tagChunk(@NotNull String written, int declarationOffset) {
+    HtmlChunk tagChunk(String written, int declarationOffset) {
         HtmlChunk styled = code(ExtendedGherkinSyntaxHighlighter.TAG, written);
         if (declarationOffset < 0 || written.length() <= 1) {
             return styled;
@@ -232,7 +231,7 @@ record FeatureDocContext(@NotNull PsiFile file, @NotNull ExtendedGherkinLanguage
      * @return a step as code, colored as the editor colors it: its keyword, the values its definition reads, and its
      *         {@code <column>}s
      */
-    HtmlChunk stepCode(@NotNull SyntaxNode step) {
+    HtmlChunk stepCode(SyntaxNode step) {
         SyntaxToken keyword = step.keyword();
         SyntaxToken text = step.token(TokenKind.STEP_TEXT);
         List<HtmlChunk> parts = new ArrayList<>();

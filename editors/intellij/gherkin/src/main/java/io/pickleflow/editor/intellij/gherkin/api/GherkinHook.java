@@ -1,7 +1,5 @@
 package io.pickleflow.editor.intellij.gherkin.api;
 
-import org.jetbrains.annotations.NotNull;
-
 import java.util.Objects;
 
 /**
@@ -14,11 +12,11 @@ import java.util.Objects;
  * @param where the query expression selecting the nodes it wraps, {@code ""} for every node of its kind
  * @param label what names it to a person, such as {@code DatabaseHooks.inTransaction}
  */
-public record GherkinHook(@NotNull String id,
-                          @NotNull Wraps wraps,
+public record GherkinHook(String id,
+                          Wraps wraps,
                           int order,
-                          @NotNull String where,
-                          @NotNull String label) {
+                          String where,
+                          String label) {
 
     /** The kinds of node a hook can wrap: a feature's run, a rule's, or a scenario's (each row of an outline's). */
     public enum Wraps { FEATURE, RULE, SCENARIO }

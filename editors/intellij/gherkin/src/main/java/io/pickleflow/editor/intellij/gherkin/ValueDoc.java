@@ -11,8 +11,7 @@ import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
 import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.Icon;
 import java.util.ArrayList;
@@ -46,7 +45,7 @@ final class ValueDoc implements FeatureDocSubject {
     }
 
     /** @return the value at {@code offset}, with the parameter type that reads it; {@code null} when there is none */
-    static @Nullable ValueDoc at(@NotNull FeatureDocContext context, int offset) {
+    static @Nullable ValueDoc at(FeatureDocContext context, int offset) {
         SyntaxNode step = null;
         for (SyntaxNode node : context.tree().nodesAt(offset)) {
             if (node.kind() == NodeKind.STEP) {
@@ -81,34 +80,34 @@ final class ValueDoc implements FeatureDocSubject {
     }
 
     @Override
-    public @NotNull TextRange range() {
+    public TextRange range() {
         return range;
     }
 
     @Override
-    public @NotNull String title() {
+    public String title() {
         return value;
     }
 
     @Override
-    public @NotNull Icon icon() {
+    public Icon icon() {
         return AllIcons.Nodes.Parameter;
     }
 
     /** The parameter type reading the value. */
     @Override
-    public @Nullable Navigatable source(@NotNull FeatureDocContext context) {
+    public @Nullable Navigatable source(FeatureDocContext context) {
         return FeatureDocContext.sourceOf(
                 context.analysis().glue().parameterTypeResolver().apply(stepId, type.placeholder()));
     }
 
     @Override
-    public @NotNull @Nls String hint(@NotNull FeatureDocContext context) {
+    public @Nls String hint(FeatureDocContext context) {
         return value + " — " + type.placeholder();
     }
 
     @Override
-    public @NotNull @Nls String html(@NotNull FeatureDocContext context) {
+    public @Nls String html(FeatureDocContext context) {
         List<HtmlChunk> matches = new ArrayList<>();
         for (String regexp : type.regexps()) {
             matches.add(monospace(regexp));

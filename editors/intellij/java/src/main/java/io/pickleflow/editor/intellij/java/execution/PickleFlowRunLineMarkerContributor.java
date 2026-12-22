@@ -10,8 +10,7 @@ import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.editor.intellij.java.PickleFlowJavaBundle;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.Icon;
 
@@ -22,7 +21,7 @@ import javax.swing.Icon;
 public final class PickleFlowRunLineMarkerContributor extends RunLineMarkerContributor {
 
     @Override
-    public @Nullable Info getInfo(@NotNull PsiElement element) {
+    public @Nullable Info getInfo(PsiElement element) {
         if (!PickleFlowRunSupport.isRunnableKeywordToken(element)) {
             return null;
         }

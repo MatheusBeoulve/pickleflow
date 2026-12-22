@@ -5,7 +5,6 @@ import com.intellij.navigation.ItemPresentation;
 import com.intellij.psi.ContributedReferenceHost;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.impl.source.resolve.reference.ReferenceProvidersRegistry;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * PSI element wrapping a {@code TAG} node so {@code @Meta} tags resolve to their declaring annotation types.
@@ -13,17 +12,17 @@ import org.jetbrains.annotations.NotNull;
 @SuppressWarnings("serial") // ExtendedGherkinElement is Serializable without serialVersionUID
 public final class ExtendedGherkinTagElement extends ExtendedGherkinElement implements ContributedReferenceHost {
 
-    public ExtendedGherkinTagElement(@NotNull ASTNode node) {
+    public ExtendedGherkinTagElement(ASTNode node) {
         super(node);
     }
 
     @Override
-    public PsiReference @NotNull [] getReferences() {
+    public PsiReference[] getReferences() {
         return ReferenceProvidersRegistry.getReferencesFromProviders(this);
     }
 
     @Override
-    public @NotNull ItemPresentation getPresentation() {
+    public ItemPresentation getPresentation() {
         return new ExtendedGherkinPresentation(this);
     }
 }

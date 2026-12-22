@@ -6,7 +6,6 @@ import com.intellij.psi.PsiReferenceRegistrar;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinReferenceLeaf;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Registers soft references on Extended Gherkin steps (to host step definitions), a step's values (to the declared
@@ -26,7 +25,7 @@ import org.jetbrains.annotations.NotNull;
 public final class ExtendedGherkinReferenceContributor extends PsiReferenceContributor {
 
     @Override
-    public void registerReferenceProviders(@NotNull PsiReferenceRegistrar registrar) {
+    public void registerReferenceProviders(PsiReferenceRegistrar registrar) {
         registrar.registerReferenceProvider(
                 PlatformPatterns.psiElement(ExtendedGherkinStepElement.class),
                 new StepReferences.StepReferenceProvider());

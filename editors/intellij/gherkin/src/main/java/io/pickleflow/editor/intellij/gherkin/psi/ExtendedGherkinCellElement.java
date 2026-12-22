@@ -5,8 +5,7 @@ import com.intellij.psi.tree.IElementType;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinTokenTypes;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A table cell that is no column's declaration (see {@link ExtendedGherkinColumnElement}): a step table's, or a value
@@ -15,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("serial") // LeafPsiElement is Serializable without serialVersionUID
 public final class ExtendedGherkinCellElement extends ExtendedGherkinReferenceLeaf {
 
-    public ExtendedGherkinCellElement(@NotNull IElementType type, @NotNull CharSequence text) {
+    public ExtendedGherkinCellElement(IElementType type, CharSequence text) {
         super(type, text);
     }
 
@@ -55,8 +54,11 @@ public final class ExtendedGherkinCellElement extends ExtendedGherkinReferenceLe
     }
 
     private static boolean isExamplesRow(@Nullable PsiElement row) {
-        PsiElement table = row != null ? row.getParent() : null;
-        return ExtendedGherkinPsi.kind(row) == NodeKind.ROW
+        if (row == null || ExtendedGherkinPsi.kind(row) != NodeKind.ROW) {
+            return false;
+        }
+        PsiElement table = row.getParent();
+        return table != null
                 && ExtendedGherkinPsi.kind(table) == NodeKind.DATA_TABLE
                 && ExtendedGherkinPsi.kind(table.getParent()) == NodeKind.EXAMPLES;
     }

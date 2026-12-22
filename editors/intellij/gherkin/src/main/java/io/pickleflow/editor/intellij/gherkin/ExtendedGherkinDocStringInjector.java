@@ -13,8 +13,7 @@ import io.pickleflow.gherkin.syntax.OutlineParameter;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -59,7 +58,7 @@ public final class ExtendedGherkinDocStringInjector implements MultiHostInjector
             Map.entry("css", "CSS"));
 
     @Override
-    public void getLanguagesToInject(@NotNull MultiHostRegistrar registrar, @NotNull PsiElement context) {
+    public void getLanguagesToInject(MultiHostRegistrar registrar, PsiElement context) {
         if (!(context instanceof ExtendedGherkinDocStringElement host) || !host.isValidHost()) {
             return;
         }
@@ -232,11 +231,11 @@ public final class ExtendedGherkinDocStringInjector implements MultiHostInjector
     }
 
     @Override
-    public @NotNull List<? extends Class<? extends PsiElement>> elementsToInjectIn() {
+    public List<? extends Class<? extends PsiElement>> elementsToInjectIn() {
         return List.of(ExtendedGherkinDocStringElement.class);
     }
 
-    static @Nullable Language resolveLanguage(@NotNull String contentType) {
+    static @Nullable Language resolveLanguage(String contentType) {
         String raw = contentType.strip();
         int semi = raw.indexOf(';');
         if (semi >= 0) {

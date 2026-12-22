@@ -9,7 +9,6 @@ import com.intellij.psi.search.SearchScope;
 import com.intellij.psi.search.searches.MethodReferencesSearch;
 import com.intellij.psi.search.searches.ReferencesSearch;
 import com.intellij.util.Processor;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Adds the feature files' references to searches for references of glue (see
@@ -28,8 +27,8 @@ public final class JavaGlueReferencesSearch
     }
 
     @Override
-    public void processQuery(@NotNull ReferencesSearch.SearchParameters parameters,
-                             @NotNull Processor<? super PsiReference> consumer) {
+    public void processQuery(ReferencesSearch.SearchParameters parameters,
+                             Processor<? super PsiReference> consumer) {
         process(parameters.getElementToSearch(), parameters.getEffectiveSearchScope(), consumer);
     }
 
@@ -42,8 +41,8 @@ public final class JavaGlueReferencesSearch
         }
 
         @Override
-        public void processQuery(@NotNull MethodReferencesSearch.SearchParameters parameters,
-                                 @NotNull Processor<? super PsiReference> consumer) {
+        public void processQuery(MethodReferencesSearch.SearchParameters parameters,
+                                 Processor<? super PsiReference> consumer) {
             process(parameters.getMethod(), ReadAction.compute(parameters::getEffectiveSearchScope), consumer);
         }
     }

@@ -14,7 +14,6 @@ import io.pickleflow.gherkin.syntax.TableEdits;
 import io.pickleflow.gherkin.syntax.TextEdit;
 import io.pickleflow.gherkin.syntax.TokenKind;
 import io.pickleflow.gherkin.syntax.tag.TagContext;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Optional;
 
@@ -29,8 +28,8 @@ public final class ExtendedGherkinTypedHandler extends TypedHandlerDelegate {
     private static final String TAG_POPUP_CHARS = "@(=,[{";
 
     @Override
-    public @NotNull Result checkAutoPopup(char c, @NotNull Project project, @NotNull Editor editor,
-                                          @NotNull PsiFile file) {
+    public Result checkAutoPopup(char c, Project project, Editor editor,
+                                          PsiFile file) {
         if (!(file instanceof ExtendedGherkinFile) || !opensTagCompletion(editor, c)) {
             return Result.CONTINUE;
         }
@@ -56,7 +55,7 @@ public final class ExtendedGherkinTypedHandler extends TypedHandlerDelegate {
     }
 
     @Override
-    public @NotNull Result charTyped(char c, @NotNull Project project, @NotNull Editor editor, @NotNull PsiFile file) {
+    public Result charTyped(char c, Project project, Editor editor, PsiFile file) {
         if (!(file instanceof ExtendedGherkinFile)) {
             return Result.CONTINUE;
         }

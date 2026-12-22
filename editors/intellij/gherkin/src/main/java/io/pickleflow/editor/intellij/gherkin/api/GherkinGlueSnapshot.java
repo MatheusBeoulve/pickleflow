@@ -2,8 +2,7 @@ package io.pickleflow.editor.intellij.gherkin.api;
 
 import com.intellij.psi.PsiElement;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Objects;
@@ -49,20 +48,20 @@ import java.util.function.Function;
  *                                  {@code null}
  */
 public record GherkinGlueSnapshot(
-        @NotNull GherkinVocabulary vocabulary,
-        @NotNull List<GherkinUnavailableStep> unavailableSteps,
-        @NotNull List<GherkinUnavailableDocStringType> unavailableDocStringTypes,
-        @NotNull List<GherkinHook> hooks,
-        @NotNull List<GherkinConfigurer> configurers,
-        @NotNull Function<String, @Nullable PsiElement> stepResolver,
-        @NotNull Function<String, @Nullable PsiElement> tagResolver,
-        @NotNull BiFunction<String, String, @Nullable PsiElement> attributeResolver,
-        @NotNull GherkinAttributeValueResolver attributeValueResolver,
-        @NotNull BiFunction<String, String, @Nullable PsiElement> parameterTypeResolver,
-        @NotNull BiFunction<String, String, @Nullable PsiElement> docStringTypeResolver,
-        @NotNull Function<String, @Nullable PsiElement> dataTableTypeResolver,
-        @NotNull Function<String, @Nullable PsiElement> hookResolver,
-        @NotNull Function<String, @Nullable PsiElement> configurerResolver) {
+        GherkinVocabulary vocabulary,
+        List<GherkinUnavailableStep> unavailableSteps,
+        List<GherkinUnavailableDocStringType> unavailableDocStringTypes,
+        List<GherkinHook> hooks,
+        List<GherkinConfigurer> configurers,
+        Function<String, @Nullable PsiElement> stepResolver,
+        Function<String, @Nullable PsiElement> tagResolver,
+        BiFunction<String, String, @Nullable PsiElement> attributeResolver,
+        GherkinAttributeValueResolver attributeValueResolver,
+        BiFunction<String, String, @Nullable PsiElement> parameterTypeResolver,
+        BiFunction<String, String, @Nullable PsiElement> docStringTypeResolver,
+        Function<String, @Nullable PsiElement> dataTableTypeResolver,
+        Function<String, @Nullable PsiElement> hookResolver,
+        Function<String, @Nullable PsiElement> configurerResolver) {
 
     public static final GherkinGlueSnapshot EMPTY = builder(GherkinVocabulary.builder().build()).build();
 
@@ -87,7 +86,7 @@ public record GherkinGlueSnapshot(
      * @param vocabulary what the feature can use
      * @return a builder of a snapshot of {@code vocabulary}, all of its glue available, leading nowhere until told
      */
-    public static @NotNull Builder builder(@NotNull GherkinVocabulary vocabulary) {
+    public static Builder builder(GherkinVocabulary vocabulary) {
         return new Builder(vocabulary);
     }
 
@@ -113,78 +112,78 @@ public record GherkinGlueSnapshot(
             this.vocabulary = Objects.requireNonNull(vocabulary, "vocabulary");
         }
 
-        public @NotNull Builder unavailableSteps(@NotNull List<GherkinUnavailableStep> unavailableSteps) {
+        public Builder unavailableSteps(List<GherkinUnavailableStep> unavailableSteps) {
             this.unavailableSteps = unavailableSteps;
             return this;
         }
 
-        public @NotNull Builder unavailableDocStringTypes(
-                @NotNull List<GherkinUnavailableDocStringType> unavailableDocStringTypes) {
+        public Builder unavailableDocStringTypes(
+                List<GherkinUnavailableDocStringType> unavailableDocStringTypes) {
             this.unavailableDocStringTypes = unavailableDocStringTypes;
             return this;
         }
 
-        public @NotNull Builder hooks(@NotNull List<GherkinHook> hooks) {
+        public Builder hooks(List<GherkinHook> hooks) {
             this.hooks = hooks;
             return this;
         }
 
-        public @NotNull Builder configurers(@NotNull List<GherkinConfigurer> configurers) {
+        public Builder configurers(List<GherkinConfigurer> configurers) {
             this.configurers = configurers;
             return this;
         }
 
-        public @NotNull Builder stepResolver(@NotNull Function<String, @Nullable PsiElement> stepResolver) {
+        public Builder stepResolver(Function<String, @Nullable PsiElement> stepResolver) {
             this.stepResolver = stepResolver;
             return this;
         }
 
-        public @NotNull Builder tagResolver(@NotNull Function<String, @Nullable PsiElement> tagResolver) {
+        public Builder tagResolver(Function<String, @Nullable PsiElement> tagResolver) {
             this.tagResolver = tagResolver;
             return this;
         }
 
-        public @NotNull Builder attributeResolver(
-                @NotNull BiFunction<String, String, @Nullable PsiElement> attributeResolver) {
+        public Builder attributeResolver(
+                BiFunction<String, String, @Nullable PsiElement> attributeResolver) {
             this.attributeResolver = attributeResolver;
             return this;
         }
 
-        public @NotNull Builder attributeValueResolver(@NotNull GherkinAttributeValueResolver attributeValueResolver) {
+        public Builder attributeValueResolver(GherkinAttributeValueResolver attributeValueResolver) {
             this.attributeValueResolver = attributeValueResolver;
             return this;
         }
 
-        public @NotNull Builder parameterTypeResolver(
-                @NotNull BiFunction<String, String, @Nullable PsiElement> parameterTypeResolver) {
+        public Builder parameterTypeResolver(
+                BiFunction<String, String, @Nullable PsiElement> parameterTypeResolver) {
             this.parameterTypeResolver = parameterTypeResolver;
             return this;
         }
 
-        public @NotNull Builder docStringTypeResolver(
-                @NotNull BiFunction<String, String, @Nullable PsiElement> docStringTypeResolver) {
+        public Builder docStringTypeResolver(
+                BiFunction<String, String, @Nullable PsiElement> docStringTypeResolver) {
             this.docStringTypeResolver = docStringTypeResolver;
             return this;
         }
 
-        public @NotNull Builder dataTableTypeResolver(
-                @NotNull Function<String, @Nullable PsiElement> dataTableTypeResolver) {
+        public Builder dataTableTypeResolver(
+                Function<String, @Nullable PsiElement> dataTableTypeResolver) {
             this.dataTableTypeResolver = dataTableTypeResolver;
             return this;
         }
 
-        public @NotNull Builder hookResolver(@NotNull Function<String, @Nullable PsiElement> hookResolver) {
+        public Builder hookResolver(Function<String, @Nullable PsiElement> hookResolver) {
             this.hookResolver = hookResolver;
             return this;
         }
 
-        public @NotNull Builder configurerResolver(
-                @NotNull Function<String, @Nullable PsiElement> configurerResolver) {
+        public Builder configurerResolver(
+                Function<String, @Nullable PsiElement> configurerResolver) {
             this.configurerResolver = configurerResolver;
             return this;
         }
 
-        public @NotNull GherkinGlueSnapshot build() {
+        public GherkinGlueSnapshot build() {
             return new GherkinGlueSnapshot(vocabulary, unavailableSteps, unavailableDocStringTypes, hooks,
                     configurers, stepResolver, tagResolver, attributeResolver, attributeValueResolver, parameterTypeResolver,
                     docStringTypeResolver, dataTableTypeResolver, hookResolver, configurerResolver);

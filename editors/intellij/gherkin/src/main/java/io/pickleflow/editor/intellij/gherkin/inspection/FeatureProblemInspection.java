@@ -13,8 +13,7 @@ import io.pickleflow.editor.intellij.gherkin.FeatureProblems;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.Problem;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +29,7 @@ import java.util.Set;
 public abstract class FeatureProblemInspection extends LocalInspectionTool {
 
     /** @return the problems it reports, which no other inspection reports */
-    public abstract @NotNull Set<Problem> problems();
+    public abstract Set<Problem> problems();
 
     /**
      * @return whether it reports DocString content types that only glue the feature cannot use converts, which no
@@ -46,7 +45,7 @@ public abstract class FeatureProblemInspection extends LocalInspectionTool {
     }
 
     @Override
-    public ProblemDescriptor @Nullable [] checkFile(@NotNull PsiFile file, @NotNull InspectionManager manager,
+    public ProblemDescriptor @Nullable [] checkFile(PsiFile file, InspectionManager manager,
                                                     boolean isOnTheFly) {
         if (!(file instanceof ExtendedGherkinFile)) {
             return null;

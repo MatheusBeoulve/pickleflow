@@ -9,8 +9,7 @@ import io.pickleflow.gherkin.syntax.QuerySelections;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxToken;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -53,8 +52,8 @@ public final class ExtendedGherkinHooks {
     private record Configuring(Map<SyntaxNode, List<GherkinConfigurer>> byNode,
                                Map<GherkinConfigurer, List<SyntaxNode>> byConfigurer) {}
 
-    ExtendedGherkinHooks(@NotNull GherkinLanguage language, @NotNull SyntaxTree tree,
-                         @NotNull GherkinGlueSnapshot glue) {
+    ExtendedGherkinHooks(GherkinLanguage language, SyntaxTree tree,
+                         GherkinGlueSnapshot glue) {
         this.language = language;
         this.tree = tree;
         this.hooks = glue.hooks();
@@ -62,7 +61,7 @@ public final class ExtendedGherkinHooks {
     }
 
     /** @return the kind of node {@code wraps} names */
-    static @NotNull NodeKind kind(@NotNull GherkinHook.Wraps wraps) {
+    static NodeKind kind(GherkinHook.Wraps wraps) {
         return switch (wraps) {
             case FEATURE -> NodeKind.FEATURE;
             case RULE -> NodeKind.RULE;
@@ -71,17 +70,17 @@ public final class ExtendedGherkinHooks {
     }
 
     /** @return the hooks wrapping {@code node}, outermost first */
-    public @NotNull List<GherkinHook> wrapping(@NotNull SyntaxNode node) {
+    public List<GherkinHook> wrapping(SyntaxNode node) {
         return wrapping().byNode().getOrDefault(node, List.of());
     }
 
     /** @return the configurers configuring each run of {@code node}, outermost first */
-    public @NotNull List<GherkinConfigurer> configuring(@NotNull SyntaxNode node) {
+    public List<GherkinConfigurer> configuring(SyntaxNode node) {
         return configuringAll().byNode().getOrDefault(node, List.of());
     }
 
     /** @return the nodes {@code configurer} configures, in text order */
-    public @NotNull List<SyntaxNode> configured(@NotNull GherkinConfigurer configurer) {
+    public List<SyntaxNode> configured(GherkinConfigurer configurer) {
         return configuringAll().byConfigurer().getOrDefault(configurer, List.of());
     }
 
@@ -96,7 +95,7 @@ public final class ExtendedGherkinHooks {
     }
 
     /** @return the nodes {@code hook} wraps, in text order */
-    public @NotNull List<SyntaxNode> wrapped(@NotNull GherkinHook hook) {
+    public List<SyntaxNode> wrapped(GherkinHook hook) {
         return wrapping().byHook().getOrDefault(hook, List.of());
     }
 

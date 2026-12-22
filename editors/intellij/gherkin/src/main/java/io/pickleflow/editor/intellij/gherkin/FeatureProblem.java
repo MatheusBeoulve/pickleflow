@@ -5,8 +5,7 @@ import com.intellij.openapi.util.TextRange;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.Problem;
 import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Objects;
@@ -25,9 +24,9 @@ import java.util.Objects;
 public record FeatureProblem(@Nullable Problem problem,
                              int offset,
                              int end,
-                             @Nls @NotNull String message,
-                             @NotNull Diagnostic.Severity severity,
-                             @NotNull List<IntentionAction> fixes) {
+                             @Nls String message,
+                             Diagnostic.Severity severity,
+                             List<IntentionAction> fixes) {
 
     public FeatureProblem {
         Objects.requireNonNull(message, "message");
@@ -47,7 +46,7 @@ public record FeatureProblem(@Nullable Problem problem,
      * @param textLength the length of the file's text
      * @return the range to mark in it: a place is marked as the character after it, or before it at the end
      */
-    public @NotNull TextRange range(int textLength) {
+    public TextRange range(int textLength) {
         int start = Math.max(0, Math.min(offset, textLength));
         int stop = Math.max(start, Math.min(end, textLength));
         if (start < stop || textLength == 0) {

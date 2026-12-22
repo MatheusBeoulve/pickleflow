@@ -1,7 +1,6 @@
 package io.pickleflow.editor.intellij.gherkin.api;
 
 import com.intellij.psi.PsiElement;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Objects;
 
@@ -11,7 +10,7 @@ import java.util.Objects;
  * @param node its PSI element, which navigates to its header
  * @param kind which kind of node it is
  */
-public record GherkinWrapped(@NotNull PsiElement node, @NotNull GherkinHook.Wraps kind) {
+public record GherkinWrapped(PsiElement node, GherkinHook.Wraps kind) {
 
     public GherkinWrapped {
         Objects.requireNonNull(node, "node");

@@ -5,7 +5,6 @@ import com.intellij.openapi.fileTypes.FileType;
 import com.intellij.psi.FileViewProvider;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFileType;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguage;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * PSI file backing {@code .feature} documents.
@@ -13,12 +12,12 @@ import org.jetbrains.annotations.NotNull;
 @SuppressWarnings("serial") // IntelliJ PsiFileBase is Serializable without serialVersionUID
 public final class ExtendedGherkinFile extends PsiFileBase {
 
-    public ExtendedGherkinFile(@NotNull FileViewProvider viewProvider) {
+    public ExtendedGherkinFile(FileViewProvider viewProvider) {
         super(viewProvider, ExtendedGherkinLanguage.INSTANCE);
     }
 
     @Override
-    public @NotNull FileType getFileType() {
+    public FileType getFileType() {
         return ExtendedGherkinFileType.INSTANCE;
     }
 }

@@ -6,7 +6,6 @@ import com.intellij.openapi.components.State;
 import com.intellij.openapi.components.Storage;
 import com.intellij.openapi.project.Project;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Objects;
 
@@ -36,21 +35,21 @@ public final class ExtendedGherkinSettings implements PersistentStateComponent<E
     private final Project project;
     private volatile Settings settings = new Settings();
 
-    public ExtendedGherkinSettings(@NotNull Project project) {
+    public ExtendedGherkinSettings(Project project) {
         this.project = project;
     }
 
-    public static @NotNull ExtendedGherkinSettings getInstance(@NotNull Project project) {
+    public static ExtendedGherkinSettings getInstance(Project project) {
         return project.getService(ExtendedGherkinSettings.class);
     }
 
     @Override
-    public @NotNull Settings getState() {
+    public Settings getState() {
         return settings;
     }
 
     @Override
-    public void loadState(@NotNull Settings state) {
+    public void loadState(Settings state) {
         settings = state;
         changed();
     }
@@ -58,7 +57,7 @@ public final class ExtendedGherkinSettings implements PersistentStateComponent<E
     /**
      * @return the policy as the settings give it, before any properties file
      */
-    public @NotNull TagPolicy tagPolicy() {
+    public TagPolicy tagPolicy() {
         Settings current = settings;
         return new TagPolicy(current.strictTags, current.allowFlags);
     }
@@ -73,7 +72,7 @@ public final class ExtendedGherkinSettings implements PersistentStateComponent<E
     /**
      * @return the properties file: absolute, or relative to the project directory
      */
-    public @NotNull String propertiesFile() {
+    public String propertiesFile() {
         return Objects.requireNonNullElse(settings.propertiesFile, "");
     }
 
@@ -84,7 +83,7 @@ public final class ExtendedGherkinSettings implements PersistentStateComponent<E
      * @param usePropertiesFile whether {@code propertiesFile} overrides it
      * @param propertiesFile    the properties file: absolute, or relative to the project directory
      */
-    public void update(@NotNull TagPolicy tagPolicy, boolean usePropertiesFile, @NotNull String propertiesFile) {
+    public void update(TagPolicy tagPolicy, boolean usePropertiesFile, String propertiesFile) {
         Settings updated = new Settings();
         updated.strictTags = tagPolicy.strictness();
         updated.allowFlags = tagPolicy.allowFlags();

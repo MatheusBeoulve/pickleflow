@@ -4,7 +4,6 @@ import com.intellij.codeInsight.intention.IntentionAction;
 import com.intellij.openapi.extensions.ExtensionPointName;
 import com.intellij.psi.PsiElement;
 import io.pickleflow.gherkin.model.step.StepType;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 
@@ -25,5 +24,5 @@ public interface GherkinStepKindFixer {
      * @param stepType   the definition, for one keyword
      * @return edits to the host's sources that make the definition match steps under any keyword, possibly none
      */
-    @NotNull List<IntentionAction> anyKeyword(@NotNull PsiElement definition, @NotNull StepType stepType);
+    List<IntentionAction> anyKeyword(PsiElement definition, StepType stepType);
 }

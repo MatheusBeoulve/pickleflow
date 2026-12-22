@@ -1,7 +1,6 @@
 package io.pickleflow.editor.intellij.gherkin.inspection;
 
 import io.pickleflow.gherkin.syntax.Problem;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Set;
 
@@ -11,7 +10,7 @@ import java.util.Set;
 public final class StepDefinitionMismatchInspection extends FeatureProblemInspection {
 
     @Override
-    public @NotNull Set<Problem> problems() {
+    public Set<Problem> problems() {
         return Set.of(Problem.STEP_AMBIGUOUS, Problem.STEP_ARGUMENT_MISMATCH, Problem.STEP_FILTERED_OUT);
     }
 }

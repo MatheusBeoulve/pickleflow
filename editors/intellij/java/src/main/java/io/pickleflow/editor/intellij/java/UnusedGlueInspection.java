@@ -12,7 +12,6 @@ import com.intellij.psi.PsiMethod;
 import com.intellij.psi.search.GlobalSearchScope;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinFeatureUsages;
 import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Reports a glue method of one kind that no feature file uses (see {@link #used}), which the unused-declaration
@@ -25,21 +24,21 @@ import org.jetbrains.annotations.NotNull;
 abstract class UnusedGlueInspection extends LocalInspectionTool {
 
     /** @return whether {@code method} is of the kind this inspection checks */
-    protected abstract boolean checks(@NotNull PsiMethod method);
+    protected abstract boolean checks(PsiMethod method);
 
     /**
      * @return whether a feature of {@code scope} uses {@code method}: by default, whether one refers to it
      */
-    protected boolean used(@NotNull PsiMethod method, @NotNull GlobalSearchScope scope) {
+    protected boolean used(PsiMethod method, GlobalSearchScope scope) {
         // the processor stops at the first reference, so false means there is one
         return !JavaGlueUsages.process(method, scope, reference -> false);
     }
 
     /** @return the problem reported on an unused method */
-    protected abstract @Nls @NotNull String problem();
+    protected abstract @Nls String problem();
 
     @Override
-    public final @NotNull PsiElementVisitor buildVisitor(@NotNull ProblemsHolder holder, boolean isOnTheFly) {
+    public final PsiElementVisitor buildVisitor(ProblemsHolder holder, boolean isOnTheFly) {
         Project project = holder.getProject();
         GherkinFeatureUsages usages = project.getService(GherkinFeatureUsages.class);
         GlobalSearchScope scope = GlobalSearchScope.projectScope(project);
@@ -48,7 +47,7 @@ abstract class UnusedGlueInspection extends LocalInspectionTool {
         }
         return new JavaElementVisitor() {
             @Override
-            public void visitMethod(@NotNull PsiMethod method) {
+            public void visitMethod(PsiMethod method) {
                 PsiIdentifier name = method.getNameIdentifier();
                 if (name == null || !checks(method)) {
                     return;

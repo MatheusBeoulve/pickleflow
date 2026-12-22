@@ -11,8 +11,7 @@ import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TableCells;
 import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.Icon;
 import java.util.ArrayList;
@@ -45,7 +44,7 @@ final class ColumnDoc implements FeatureDocSubject {
     }
 
     /** @return the {@code <column>} or Examples header cell at {@code offset}; {@code null} when there is none */
-    static @Nullable ColumnDoc at(@NotNull FeatureDocContext context, int offset) {
+    static @Nullable ColumnDoc at(FeatureDocContext context, int offset) {
         SyntaxTree tree = context.tree();
         Optional<SyntaxNode> outline = ScenarioOutlines.at(tree, offset);
         if (outline.isEmpty()) {
@@ -66,34 +65,34 @@ final class ColumnDoc implements FeatureDocSubject {
     }
 
     @Override
-    public @NotNull TextRange range() {
+    public TextRange range() {
         return range;
     }
 
     @Override
-    public @NotNull String title() {
+    public String title() {
         return "<" + name + ">";
     }
 
     @Override
-    public @NotNull Icon icon() {
+    public Icon icon() {
         return AllIcons.Nodes.DataColumn;
     }
 
     /** The column's header cell: from a {@code <column>}, where Ctrl+click goes; from the header cell, itself. */
     @Override
-    public @Nullable Navigatable source(@NotNull FeatureDocContext context) {
+    public @Nullable Navigatable source(FeatureDocContext context) {
         return parameter ? context.sourceOfReference(range.getStartOffset() + 1)
                 : context.sourceAt(range.getStartOffset());
     }
 
     @Override
-    public @NotNull @Nls String hint(@NotNull FeatureDocContext context) {
+    public @Nls String hint(FeatureDocContext context) {
         return ExtendedGherkinBundle.message("doc.column.hint", name, FeatureDocContext.header(outline));
     }
 
     @Override
-    public @NotNull @Nls String html(@NotNull FeatureDocContext context) {
+    public @Nls String html(FeatureDocContext context) {
         HtmlChunk declaration = parameter && FeatureDocLinks.resolve(context.file(), range.getStartOffset() + 1) != null
                 ? link(FeatureDocLinks.reference(range.getStartOffset() + 1), monospace(name))
                 : HtmlChunk.empty();

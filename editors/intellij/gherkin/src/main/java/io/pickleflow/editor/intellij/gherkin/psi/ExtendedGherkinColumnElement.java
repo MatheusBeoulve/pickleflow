@@ -7,7 +7,6 @@ import com.intellij.psi.search.SearchScope;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.util.IncorrectOperationException;
 import io.pickleflow.gherkin.syntax.ScenarioOutlines;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * A cell of an Examples table's header, which declares a column: the {@code <column>} outline parameters of its
@@ -16,17 +15,17 @@ import org.jetbrains.annotations.NotNull;
 @SuppressWarnings("serial") // LeafPsiElement is Serializable without serialVersionUID
 public final class ExtendedGherkinColumnElement extends ExtendedGherkinReferenceLeaf implements PsiNamedElement {
 
-    public ExtendedGherkinColumnElement(@NotNull IElementType type, @NotNull CharSequence text) {
+    public ExtendedGherkinColumnElement(IElementType type, CharSequence text) {
         super(type, text);
     }
 
     @Override
-    public @NotNull String getName() {
+    public String getName() {
         return getText().strip();
     }
 
     @Override
-    public PsiElement setName(@NotNull String name) throws IncorrectOperationException {
+    public PsiElement setName(String name) throws IncorrectOperationException {
         if (!ScenarioOutlines.isColumnName(name)) {
             throw new IncorrectOperationException("Not a column name: " + name);
         }
@@ -35,7 +34,7 @@ public final class ExtendedGherkinColumnElement extends ExtendedGherkinReference
 
     /** A column is used only by its own scenario outline, in its own file. */
     @Override
-    public @NotNull SearchScope getUseScope() {
+    public SearchScope getUseScope() {
         return new LocalSearchScope(getContainingFile());
     }
 }

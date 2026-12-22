@@ -21,8 +21,7 @@ import com.intellij.psi.codeStyle.JavaCodeStyleManager;
 import com.intellij.psi.util.PsiTreeUtil;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.glue.annotation.api.Step;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Makes the annotation binding a step definition for one keyword bind it for any keyword: replaces {@code @Given},
@@ -44,7 +43,7 @@ final class JavaStepAnyKeywordFix implements IntentionAction, PriorityAction {
     }
 
     /** @return the fix replacing {@code annotation}, a {@code @Given}, {@code @When} or {@code @Then}, with {@code @Step} */
-    static @NotNull JavaStepAnyKeywordFix replaceWithStep(@NotNull PsiAnnotation annotation) {
+    static JavaStepAnyKeywordFix replaceWithStep(PsiAnnotation annotation) {
         String name = annotation.getNameReferenceElement() != null
                 ? annotation.getNameReferenceElement().getReferenceName() : null;
         return new JavaStepAnyKeywordFix(SmartPointerManager.createPointer(annotation),
@@ -52,39 +51,39 @@ final class JavaStepAnyKeywordFix implements IntentionAction, PriorityAction {
     }
 
     /** @return the fix removing {@code kind} from {@code step}, a {@code @Step} */
-    static @NotNull JavaStepAnyKeywordFix removeKind(@NotNull PsiAnnotation step, @NotNull StepType.Kind kind) {
+    static JavaStepAnyKeywordFix removeKind(PsiAnnotation step, StepType.Kind kind) {
         return new JavaStepAnyKeywordFix(SmartPointerManager.createPointer(step),
                 PickleFlowJavaBundle.message("fix.any.keyword.remove.kind", kind), false);
     }
 
     @Override
-    public @NotNull String getText() {
+    public String getText() {
         return text;
     }
 
     @Override
-    public @NotNull String getFamilyName() {
+    public String getFamilyName() {
         return PickleFlowJavaBundle.message("fix.any.keyword.family");
     }
 
     @Override
-    public @NotNull Priority getPriority() {
+    public Priority getPriority() {
         return Priority.HIGH;
     }
 
     @Override
-    public boolean isAvailable(@NotNull Project project, @Nullable Editor editor, @Nullable PsiFile file) {
+    public boolean isAvailable(Project project, @Nullable Editor editor, @Nullable PsiFile file) {
         PsiAnnotation annotation = target.getElement();
         return annotation != null && annotation.isValid() && annotation.isWritable();
     }
 
     @Override
-    public @Nullable PsiElement getElementToMakeWritable(@NotNull PsiFile currentFile) {
+    public @Nullable PsiElement getElementToMakeWritable(PsiFile currentFile) {
         return target.getElement();
     }
 
     @Override
-    public void invoke(@NotNull Project project, @Nullable Editor editor, @Nullable PsiFile file) {
+    public void invoke(Project project, @Nullable Editor editor, @Nullable PsiFile file) {
         PsiAnnotation annotation = target.getElement();
         if (annotation == null || !FileModificationService.getInstance().preparePsiElementForWrite(annotation)) {
             return;
@@ -95,7 +94,7 @@ final class JavaStepAnyKeywordFix implements IntentionAction, PriorityAction {
     }
 
     /** Changes {@code annotation}; runs in a write action. */
-    void apply(@NotNull PsiAnnotation annotation) {
+    void apply(PsiAnnotation annotation) {
         if (!replace) {
             annotation.setDeclaredAttributeValue("kind", null);
             return;

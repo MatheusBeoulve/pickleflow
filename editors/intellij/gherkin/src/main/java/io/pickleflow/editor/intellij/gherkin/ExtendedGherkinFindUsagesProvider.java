@@ -4,34 +4,33 @@ import com.intellij.lang.findUsages.FindUsagesProvider;
 import com.intellij.psi.PsiElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinColumnElement;
 import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** Finds the uses of what a feature declares: an Examples column, used by its outline's {@code <column>}s. */
 public final class ExtendedGherkinFindUsagesProvider implements FindUsagesProvider {
 
     @Override
-    public boolean canFindUsagesFor(@NotNull PsiElement element) {
+    public boolean canFindUsagesFor(PsiElement element) {
         return element instanceof ExtendedGherkinColumnElement;
     }
 
     @Override
-    public @Nullable String getHelpId(@NotNull PsiElement element) {
+    public @Nullable String getHelpId(PsiElement element) {
         return null;
     }
 
     @Override
-    public @Nls @NotNull String getType(@NotNull PsiElement element) {
+    public @Nls String getType(PsiElement element) {
         return ExtendedGherkinBundle.message("find.usages.column");
     }
 
     @Override
-    public @Nls @NotNull String getDescriptiveName(@NotNull PsiElement element) {
+    public @Nls String getDescriptiveName(PsiElement element) {
         return element instanceof ExtendedGherkinColumnElement column ? column.getName() : "";
     }
 
     @Override
-    public @Nls @NotNull String getNodeText(@NotNull PsiElement element, boolean useFullName) {
+    public @Nls String getNodeText(PsiElement element, boolean useFullName) {
         return getDescriptiveName(element);
     }
 }

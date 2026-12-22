@@ -18,8 +18,7 @@ import com.intellij.psi.SmartPointerManager;
 import com.intellij.psi.SmartPsiElementPointer;
 import com.intellij.psi.codeStyle.JavaCodeStyleManager;
 import io.pickleflow.glue.annotation.api.Glue;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Sets {@code @Glue(visibility = ...)} on a glue class, adding the annotation if the class has none, so its glue
@@ -46,40 +45,40 @@ final class JavaGlueVisibilityFix implements IntentionAction, PriorityAction {
      * @param visibility the visibility to give it
      * @return the fix
      */
-    static @NotNull JavaGlueVisibilityFix of(@NotNull PsiClass owner, @NotNull Glue.Visibility visibility) {
+    static JavaGlueVisibilityFix of(PsiClass owner, Glue.Visibility visibility) {
         String name = owner.getName() != null ? owner.getName() : "the class";
         return new JavaGlueVisibilityFix(SmartPointerManager.createPointer(owner), name, visibility);
     }
 
     @Override
-    public @NotNull String getText() {
+    public String getText() {
         return PickleFlowJavaBundle.message("fix.glue.visibility", visibility, className);
     }
 
     @Override
-    public @NotNull String getFamilyName() {
+    public String getFamilyName() {
         return PickleFlowJavaBundle.message("fix.glue.visibility.family");
     }
 
     @Override
-    public @NotNull Priority getPriority() {
+    public Priority getPriority() {
         return Priority.HIGH;
     }
 
     @Override
-    public boolean isAvailable(@NotNull Project project, @Nullable Editor editor, @Nullable PsiFile file) {
+    public boolean isAvailable(Project project, @Nullable Editor editor, @Nullable PsiFile file) {
         PsiClass owner = target.getElement();
         return owner != null && owner.isValid() && owner.isWritable();
     }
 
     @Override
-    public @Nullable PsiElement getElementToMakeWritable(@NotNull PsiFile currentFile) {
+    public @Nullable PsiElement getElementToMakeWritable(PsiFile currentFile) {
         return target.getElement();
     }
 
     @Override
     @SuppressWarnings("DialogTitleCapitalization") // "@Glue(visibility = ...)" is literal Java annotation syntax
-    public void invoke(@NotNull Project project, @Nullable Editor editor, @Nullable PsiFile file) {
+    public void invoke(Project project, @Nullable Editor editor, @Nullable PsiFile file) {
         PsiClass owner = target.getElement();
         if (owner == null || !FileModificationService.getInstance().preparePsiElementForWrite(owner)) {
             return;
@@ -90,7 +89,7 @@ final class JavaGlueVisibilityFix implements IntentionAction, PriorityAction {
     }
 
     /** Sets the visibility on {@code owner}; runs in a write action. */
-    void apply(@NotNull PsiClass owner) {
+    void apply(PsiClass owner) {
         PsiElementFactory factory = JavaPsiFacade.getElementFactory(owner.getProject());
         String value = GLUE + ".Visibility." + visibility;
         PsiAnnotation glue = owner.getAnnotation(GLUE);

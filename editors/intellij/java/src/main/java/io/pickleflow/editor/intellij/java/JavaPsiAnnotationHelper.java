@@ -19,8 +19,7 @@ import com.intellij.psi.PsiTypes;
 import com.intellij.psi.util.ClassUtil;
 import com.intellij.psi.util.PsiUtil;
 import io.pickleflow.annotation.api.AliasFor;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -71,7 +70,7 @@ final class JavaPsiAnnotationHelper {
     }
 
     static @Nullable Object evaluate(@Nullable PsiAnnotationMemberValue raw,
-                                     @NotNull PsiConstantEvaluationHelper eval) {
+                                     PsiConstantEvaluationHelper eval) {
         if (raw == null) {
             return null;
         }
@@ -125,8 +124,8 @@ final class JavaPsiAnnotationHelper {
      * Reads all declared or explicitly written attribute values of {@code usage}, merging explicit attributes from
      * {@code usage} over any defaults on its annotation type.
      */
-    static Map<String, Object> readAnnotationAttributes(@NotNull PsiAnnotation usage,
-                                                        @NotNull PsiConstantEvaluationHelper eval) {
+    static Map<String, Object> readAnnotationAttributes(PsiAnnotation usage,
+                                                        PsiConstantEvaluationHelper eval) {
         Map<String, Object> values = defaultValues(usage.resolveAnnotationType(), eval);
         values.putAll(explicitValues(usage, eval));
         return values;
@@ -136,7 +135,7 @@ final class JavaPsiAnnotationHelper {
      * Evaluates the default values declared on {@code annClass}'s attributes, by attribute name.
      */
     private static Map<String, Object> defaultValues(@Nullable PsiClass annClass,
-                                                     @NotNull PsiConstantEvaluationHelper eval) {
+                                                     PsiConstantEvaluationHelper eval) {
         Map<String, Object> defaults = new LinkedHashMap<>();
         if (annClass == null) {
             return defaults;
@@ -155,8 +154,8 @@ final class JavaPsiAnnotationHelper {
     /**
      * Evaluates the attributes written on {@code usage}, by attribute name ({@code value} for the shorthand).
      */
-    static Map<String, Object> explicitValues(@NotNull PsiAnnotation usage,
-                                              @NotNull PsiConstantEvaluationHelper eval) {
+    static Map<String, Object> explicitValues(PsiAnnotation usage,
+                                              PsiConstantEvaluationHelper eval) {
         Map<String, Object> explicit = new LinkedHashMap<>();
         for (var attr : usage.getParameterList().getAttributes()) {
             String name = attr.getName() != null ? attr.getName() : "value";
@@ -168,8 +167,8 @@ final class JavaPsiAnnotationHelper {
         return explicit;
     }
 
-    static @NotNull Map<String, Object> plainAnnotationMap(@NotNull PsiAnnotation nested,
-                                                             @NotNull PsiConstantEvaluationHelper eval) {
+    static Map<String, Object> plainAnnotationMap(PsiAnnotation nested,
+                                                             PsiConstantEvaluationHelper eval) {
         Map<String, Object> attrs = readAnnotationAttributes(nested, eval);
         Map<String, PsiType> types = annotationAttributeTypes(nested.resolveAnnotationType());
         List<Map.Entry<String, Object>> entries = new ArrayList<>(attrs.entrySet());
@@ -186,7 +185,7 @@ final class JavaPsiAnnotationHelper {
 
     static @Nullable Object plainValue(@Nullable Object evaluated,
                                        @Nullable PsiType expectedType,
-                                       @NotNull PsiConstantEvaluationHelper eval) {
+                                       PsiConstantEvaluationHelper eval) {
         if (evaluated == null) {
             return null;
         }

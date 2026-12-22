@@ -5,7 +5,6 @@ import com.intellij.psi.AbstractElementManipulator;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.impl.source.tree.LeafElement;
 import com.intellij.util.IncorrectOperationException;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Replaces a part of a step or of a token that refers to something, such as a {@code <column>} outline parameter, by
@@ -15,8 +14,8 @@ import org.jetbrains.annotations.NotNull;
 public final class ExtendedGherkinTextManipulator extends AbstractElementManipulator<PsiElement> {
 
     @Override
-    public PsiElement handleContentChange(@NotNull PsiElement element, @NotNull TextRange range,
-                                          @NotNull String newContent) throws IncorrectOperationException {
+    public PsiElement handleContentChange(PsiElement element, TextRange range,
+                                          String newContent) throws IncorrectOperationException {
         PsiElement leaf = element.getFirstChild() == null ? element : element.findElementAt(range.getStartOffset());
         if (!(leaf instanceof LeafElement token)) {
             throw new IncorrectOperationException("No token at " + range + " of " + element);

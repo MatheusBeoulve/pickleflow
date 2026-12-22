@@ -29,8 +29,7 @@ import io.pickleflow.editor.intellij.gherkin.api.GherkinFeatureUsages;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinUse;
 import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.PropertyKey;
 import org.jetbrains.annotations.TestOnly;
 
@@ -80,7 +79,7 @@ final class GlueFeatureUses {
      * @return what of the feature files it leads to; {@code null} when it is no glue, nothing in a feature uses it, or
      *         the IDE is indexing
      */
-    static @Nullable GlueFeatureUses of(@NotNull PsiElement declaration) {
+    static @Nullable GlueFeatureUses of(PsiElement declaration) {
         Project project = declaration.getProject();
         if (DumbService.isDumb(project) || !declaration.isValid()) {
             return null;
@@ -95,7 +94,7 @@ final class GlueFeatureUses {
      *
      * @return the declaration's current feature uses, or empty when it is gone or nothing uses it any more
      */
-    static @NotNull List<PsiElement> currentTargets(@NotNull SmartPsiElementPointer<PsiElement> pointer) {
+    static List<PsiElement> currentTargets(SmartPsiElementPointer<PsiElement> pointer) {
         PsiElement declaration = pointer.getElement();
         if (declaration == null || !declaration.isValid()) {
             return List.of();
@@ -108,7 +107,7 @@ final class GlueFeatureUses {
      * Leads where a click on {@code declaration}'s gutter icon or Code Vision hint does: its uses are read in the
      * background, once indexing has ended, then opened with {@link PsiTargetNavigator} or an empty-targets balloon.
      */
-    static void navigate(@NotNull PsiElement declaration, @NotNull GlueKind kind,
+    static void navigate(PsiElement declaration, GlueKind kind,
                          @Nullable Editor editor, @Nullable MouseEvent event) {
         record NavigateContext(SmartPsiElementPointer<PsiElement> pointer, Project project, String popupTitle) {}
 
@@ -132,8 +131,8 @@ final class GlueFeatureUses {
      * thread.
      */
     @SuppressWarnings("FutureReturnValueIgnored") // the platform logs a failed read; nothing waits for a click
-    static void navigate(@NotNull SmartPsiElementPointer<PsiElement> pointer, @NotNull Project project,
-                         @NotNull @Nls String popupTitle, @Nullable Editor editor, @Nullable MouseEvent event) {
+    static void navigate(SmartPsiElementPointer<PsiElement> pointer, Project project,
+                         @Nls String popupTitle, @Nullable Editor editor, @Nullable MouseEvent event) {
         if (project.isDisposed()) {
             return;
         }
@@ -175,17 +174,17 @@ final class GlueFeatureUses {
     }
 
     /** @return what a click says when nothing uses the declaration any more, the same from the icon and the hint */
-    static @NotNull @Nls String noTargetsText() {
+    static @Nls String noTargetsText() {
         return PickleFlowJavaBundle.message("glue.uses.none");
     }
 
     /** @return what the uses are, by kind and count, such as {@code 3 feature steps, 1 Examples value} */
-    @NotNull @Nls String label() {
+    @Nls String label() {
         return label;
     }
 
     /** @return the title of the popup listing the uses */
-    @NotNull @Nls String popupTitle() {
+    @Nls String popupTitle() {
         return popupTitle;
     }
 
@@ -195,7 +194,7 @@ final class GlueFeatureUses {
         return COMPUTATIONS.get();
     }
 
-    private @NotNull List<PsiElement> elements() {
+    private List<PsiElement> elements() {
         List<PsiElement> elements = new ArrayList<>(uses.size());
         for (PsiAnchor anchor : uses) {
             PsiElement element = anchor.retrieve();

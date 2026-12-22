@@ -4,7 +4,6 @@ import com.intellij.codeInsight.daemon.ImplicitUsageProvider;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiMethod;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Suppresses unused-symbol warnings for PickleFlow glue classes, step/hook/converter methods, and {@code @Meta}
@@ -13,7 +12,7 @@ import org.jetbrains.annotations.NotNull;
 public final class JavaGlueImplicitUsageProvider implements ImplicitUsageProvider {
 
     @Override
-    public boolean isImplicitUsage(@NotNull PsiElement element) {
+    public boolean isImplicitUsage(PsiElement element) {
         if (element instanceof PsiMethod method) {
             return JavaGlueDeclarations.isGlueMethod(method) || JavaGlueDeclarations.isMetaAttribute(method);
         }
@@ -21,12 +20,12 @@ public final class JavaGlueImplicitUsageProvider implements ImplicitUsageProvide
     }
 
     @Override
-    public boolean isImplicitRead(@NotNull PsiElement element) {
+    public boolean isImplicitRead(PsiElement element) {
         return false;
     }
 
     @Override
-    public boolean isImplicitWrite(@NotNull PsiElement element) {
+    public boolean isImplicitWrite(PsiElement element) {
         return false;
     }
 }

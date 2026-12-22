@@ -11,7 +11,6 @@ import com.intellij.spellchecker.tokenizer.Tokenizer;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.ProseRanges;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 
@@ -23,7 +22,7 @@ public final class ExtendedGherkinSpellcheckingStrategy extends SpellcheckingStr
 
     private static final Tokenizer<PsiElement> PROSE_TOKENIZER = new Tokenizer<>() {
         @Override
-        public void tokenize(@NotNull PsiElement element, @NotNull TokenConsumer consumer) {
+        public void tokenize(PsiElement element, TokenConsumer consumer) {
             PsiFile file = element.getContainingFile();
             if (!(file instanceof ExtendedGherkinFile)) {
                 return;
@@ -51,7 +50,7 @@ public final class ExtendedGherkinSpellcheckingStrategy extends SpellcheckingStr
     };
 
     @Override
-    public @NotNull Tokenizer<?> getTokenizer(PsiElement element) {
+    public Tokenizer<?> getTokenizer(PsiElement element) {
         if (element == null || element.getFirstChild() != null) {
             return EMPTY_TOKENIZER;
         }

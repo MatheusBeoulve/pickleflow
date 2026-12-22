@@ -8,8 +8,7 @@ import com.intellij.psi.util.CachedValue;
 import com.intellij.psi.util.CachedValueProvider;
 import com.intellij.psi.util.CachedValuesManager;
 import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.PropertyKey;
 
 /**
@@ -54,7 +53,7 @@ enum GlueKind {
      *
      * @return the kind of glue {@code declaration} is, or {@code null} when it is none
      */
-    static @Nullable GlueKind of(@NotNull PsiElement declaration) {
+    static @Nullable GlueKind of(PsiElement declaration) {
         boolean candidate = declaration instanceof PsiMethod method
                 ? method.getModifierList().getAnnotations().length > 0
                 : declaration instanceof PsiClass;
@@ -83,22 +82,22 @@ enum GlueKind {
     }
 
     /** @return the Code Vision group of this kind, whose setting turns its hints on or off */
-    @NotNull String codeVisionGroup() {
+    String codeVisionGroup() {
         return codeVisionGroup;
     }
 
     /** @return the name of this kind's gutter icon and Code Vision group in Settings */
-    @NotNull @Nls String settingName() {
+    @Nls String settingName() {
         return PickleFlowJavaBundle.message(nameKey);
     }
 
     /** @return what this kind's gutter icon and Code Vision hint show, for its Code Vision group in Settings */
-    @NotNull @Nls String settingDescription() {
+    @Nls String settingDescription() {
         return PickleFlowJavaBundle.message(descriptionKey);
     }
 
     /** @return the title of the popup listing the uses of the declaration named {@code name} */
-    @NotNull @Nls String popupTitle(@NotNull String name) {
+    @Nls String popupTitle(String name) {
         return PickleFlowJavaBundle.message(titleKey, name);
     }
 }

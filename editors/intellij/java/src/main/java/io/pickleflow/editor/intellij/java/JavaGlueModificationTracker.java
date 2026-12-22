@@ -16,8 +16,7 @@ import com.intellij.psi.PsiTreeChangeAdapter;
 import com.intellij.psi.PsiTreeChangeEvent;
 import com.intellij.psi.impl.PsiTreeChangeEventImpl;
 import com.intellij.psi.util.PsiTreeUtil;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -52,41 +51,41 @@ public final class JavaGlueModificationTracker implements ModificationTracker, D
      */
     private final Set<PsiFile> judged = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
-    public JavaGlueModificationTracker(@NotNull Project project) {
+    public JavaGlueModificationTracker(Project project) {
         ApplicationManager.getApplication().addApplicationListener(new ApplicationListener() {
             @Override
-            public void afterWriteActionFinished(@NotNull Object action) {
+            public void afterWriteActionFinished(Object action) {
                 judged.clear();
             }
         }, this);
         PsiManager.getInstance(project).addPsiTreeChangeListener(new PsiTreeChangeAdapter() {
             @Override
-            public void childAdded(@NotNull PsiTreeChangeEvent event) {
+            public void childAdded(PsiTreeChangeEvent event) {
                 changed(event);
             }
 
             @Override
-            public void childRemoved(@NotNull PsiTreeChangeEvent event) {
+            public void childRemoved(PsiTreeChangeEvent event) {
                 changed(event);
             }
 
             @Override
-            public void childReplaced(@NotNull PsiTreeChangeEvent event) {
+            public void childReplaced(PsiTreeChangeEvent event) {
                 changed(event);
             }
 
             @Override
-            public void childrenChanged(@NotNull PsiTreeChangeEvent event) {
+            public void childrenChanged(PsiTreeChangeEvent event) {
                 changed(event);
             }
 
             @Override
-            public void childMoved(@NotNull PsiTreeChangeEvent event) {
+            public void childMoved(PsiTreeChangeEvent event) {
                 changed(event);
             }
 
             @Override
-            public void propertyChanged(@NotNull PsiTreeChangeEvent event) {
+            public void propertyChanged(PsiTreeChangeEvent event) {
                 if (NAMING_PROPERTIES.contains(event.getPropertyName())
                         || PsiTreeChangeEvent.PROP_UNLOADED_PSI.equals(event.getPropertyName())) {
                     changes.incModificationCount();
@@ -95,7 +94,7 @@ public final class JavaGlueModificationTracker implements ModificationTracker, D
         }, this);
     }
 
-    public static @NotNull JavaGlueModificationTracker getInstance(@NotNull Project project) {
+    public static JavaGlueModificationTracker getInstance(Project project) {
         return project.getService(JavaGlueModificationTracker.class);
     }
 

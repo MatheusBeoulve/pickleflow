@@ -6,7 +6,6 @@ import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.util.Processor;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Collection;
 
@@ -27,7 +26,7 @@ public interface GherkinFeatureUsages {
      * @param scope where to look
      * @return the feature files in {@code scope}
      */
-    @NotNull Collection<VirtualFile> featureFiles(@NotNull GlobalSearchScope scope);
+    Collection<VirtualFile> featureFiles(GlobalSearchScope scope);
 
     /**
      * Passes each reference in the feature files of {@code scope} that resolves to {@code target} to
@@ -42,10 +41,10 @@ public interface GherkinFeatureUsages {
      * @param processor what to pass the references to; returning {@code false} stops
      * @return {@code false} if {@code processor} stopped, {@code true} otherwise
      */
-    boolean processReferences(@NotNull PsiElement target,
-                              @NotNull GlobalSearchScope scope,
-                              @NotNull Collection<String> words,
-                              @NotNull Processor<? super PsiReference> processor);
+    boolean processReferences(PsiElement target,
+                              GlobalSearchScope scope,
+                              Collection<String> words,
+                              Processor<? super PsiReference> processor);
 
     /**
      * Passes each element of the feature files in {@code scope} that refers to {@code target} to {@code processor},
@@ -59,17 +58,17 @@ public interface GherkinFeatureUsages {
      * @param processor what to pass the uses to; returning {@code false} stops
      * @return {@code false} if {@code processor} stopped, {@code true} otherwise
      */
-    boolean processUses(@NotNull PsiElement target,
-                        @NotNull GlobalSearchScope scope,
-                        @NotNull Collection<String> words,
-                        @NotNull Processor<? super GherkinUse> processor);
+    boolean processUses(PsiElement target,
+                        GlobalSearchScope scope,
+                        Collection<String> words,
+                        Processor<? super GherkinUse> processor);
 
     /**
      * @return a tracker that changes whenever what this service passes may change: a feature file is edited, added or
      *         removed, the glue changes, or a setting the features are analyzed with does; a value worked out from the
      *         feature files' uses of glue can be kept until it changes
      */
-    @NotNull ModificationTracker modificationTracker();
+    ModificationTracker modificationTracker();
 
     /**
      * Passes each feature, rule and scenario of the feature files of {@code scope} that {@code hook} wraps when it
@@ -81,9 +80,9 @@ public interface GherkinFeatureUsages {
      * @param processor what to pass the nodes to; returning {@code false} stops
      * @return {@code false} if {@code processor} stopped, {@code true} otherwise
      */
-    boolean processWrapped(@NotNull PsiElement hook,
-                           @NotNull GlobalSearchScope scope,
-                           @NotNull Processor<? super GherkinWrapped> processor);
+    boolean processWrapped(PsiElement hook,
+                           GlobalSearchScope scope,
+                           Processor<? super GherkinWrapped> processor);
 
     /**
      * Passes each feature, rule and scenario of the feature files of {@code scope} that {@code configurer} configures
@@ -95,7 +94,7 @@ public interface GherkinFeatureUsages {
      * @param processor  what to pass the nodes to; returning {@code false} stops
      * @return {@code false} if {@code processor} stopped, {@code true} otherwise
      */
-    boolean processConfigured(@NotNull PsiElement configurer,
-                              @NotNull GlobalSearchScope scope,
-                              @NotNull Processor<? super GherkinWrapped> processor);
+    boolean processConfigured(PsiElement configurer,
+                              GlobalSearchScope scope,
+                              Processor<? super GherkinWrapped> processor);
 }

@@ -13,7 +13,6 @@ import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.DocumentOutline;
 import io.pickleflow.gherkin.syntax.QueryAnalysis;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -36,7 +35,7 @@ public final class TagQuery {
      * @param file   its feature file
      * @param target the scenario
      */
-    public record Hit(@NotNull VirtualFile file, @NotNull DocumentOutline.RunTarget target) {
+    public record Hit(VirtualFile file, DocumentOutline.RunTarget target) {
 
         public Hit {
             Objects.requireNonNull(file, "file");
@@ -51,7 +50,7 @@ public final class TagQuery {
      * @param hits   the scenarios it selects, by file path and then in file order; none when it is invalid
      * @param issues what is wrong with it, errors first; a query with an error selects nothing
      */
-    public record Result(@NotNull String query, @NotNull List<Hit> hits, @NotNull List<QueryAnalysis.Issue> issues) {
+    public record Result(String query, List<Hit> hits, List<QueryAnalysis.Issue> issues) {
 
         public Result {
             Objects.requireNonNull(query, "query");
@@ -69,7 +68,7 @@ public final class TagQuery {
      * @param query   the query; a blank one selects every scenario
      * @return what it found
      */
-    public static @NotNull Result run(@NotNull Project project, @NotNull String query) {
+    public static Result run(Project project, String query) {
         List<VirtualFile> files = new ArrayList<>(project.getService(GherkinFeatureUsages.class)
                 .featureFiles(GlobalSearchScope.projectScope(project)));
         files.sort(Comparator.comparing(VirtualFile::getPath));

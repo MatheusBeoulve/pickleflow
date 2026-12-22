@@ -5,8 +5,7 @@ import com.intellij.lang.ASTNode;
 import com.intellij.navigation.ItemPresentation;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinTokenTypes;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Base PSI element for composite Extended Gherkin syntax nodes. A feature, rule, background, scenario or Examples is
@@ -15,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
 @SuppressWarnings("serial") // IntelliJ ASTWrapperPsiElement is Serializable without serialVersionUID
 public class ExtendedGherkinElement extends ASTWrapperPsiElement {
 
-    public ExtendedGherkinElement(@NotNull ASTNode node) {
+    public ExtendedGherkinElement(ASTNode node) {
         super(node);
     }
 

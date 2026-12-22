@@ -14,8 +14,7 @@ import com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties
 import com.intellij.execution.testframework.ui.BaseTestsOutputConsoleView;
 import com.intellij.execution.util.JavaParametersUtil;
 import com.intellij.openapi.module.Module;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -30,14 +29,14 @@ public final class PickleFlowRunProfileState extends JavaCommandLineState {
     private final @Nullable List<String> explicitTargets;
 
     /** Creates a run state executing {@code configuration}. */
-    public PickleFlowRunProfileState(@NotNull ExecutionEnvironment environment,
-                                     @NotNull PickleFlowRunConfiguration configuration) {
+    public PickleFlowRunProfileState(ExecutionEnvironment environment,
+                                     PickleFlowRunConfiguration configuration) {
         this(environment, configuration, null);
     }
 
     /** Creates a run state executing only {@code explicitTargets} (for rerunning failed scenarios). */
-    public PickleFlowRunProfileState(@NotNull ExecutionEnvironment environment,
-                                     @NotNull PickleFlowRunConfiguration configuration,
+    public PickleFlowRunProfileState(ExecutionEnvironment environment,
+                                     PickleFlowRunConfiguration configuration,
                                      @Nullable List<String> explicitTargets) {
         super(environment);
         this.configuration = configuration;
@@ -93,8 +92,8 @@ public final class PickleFlowRunProfileState extends JavaCommandLineState {
     }
 
     @Override
-    public @NotNull ExecutionResult execute(@NotNull Executor executor,
-                                            @NotNull ProgramRunner<?> runner) throws ExecutionException {
+    public ExecutionResult execute(Executor executor,
+                                            ProgramRunner<?> runner) throws ExecutionException {
         OSProcessHandler processHandler = startProcess();
         SMTRunnerConsoleProperties properties = new PickleFlowConsoleProperties(configuration, executor);
         BaseTestsOutputConsoleView console =

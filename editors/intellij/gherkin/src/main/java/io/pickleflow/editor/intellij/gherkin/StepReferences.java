@@ -13,8 +13,7 @@ import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.OutlineParameter;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,8 +33,8 @@ final class StepReferences {
     static final class StepReferenceProvider extends PsiReferenceProvider {
 
         @Override
-        public PsiReference @NotNull [] getReferencesByElement(@NotNull PsiElement element,
-                                                               @NotNull ProcessingContext context) {
+        public PsiReference[] getReferencesByElement(PsiElement element,
+                                                               ProcessingContext context) {
             if (!(element instanceof ExtendedGherkinStepElement stepElement)
                     || !(stepElement.getContainingFile() instanceof ExtendedGherkinFile)) {
                 return PsiReference.EMPTY_ARRAY;
@@ -92,10 +91,10 @@ final class StepReferences {
                 // a DocString refers by its content type, or by its opening fence when it has none
                 ASTNode contentType = docString.findChildByType(
                         ExtendedGherkinTokenTypes.tokenType(TokenKind.DOCSTRING_CONTENT_TYPE));
-                boolean typed = contentType != null && !contentType.getText().isBlank();
+                String written = contentType == null ? "" : contentType.getText().strip();
+                boolean typed = !written.isEmpty();
                 ASTNode named = typed ? contentType
                         : docString.findChildByType(ExtendedGherkinTokenTypes.tokenType(TokenKind.DOCSTRING_FENCE));
-                String written = typed ? contentType.getText().strip() : "";
                 if (named != null) {
                     GherkinReferences.addIfResolved(refs, new StepPartReference(stepElement,
                             named.getTextRange().shiftLeft(stepStart),
@@ -140,12 +139,12 @@ final class StepReferences {
         }
 
         @Override
-        public PsiElement handleElementRename(@NotNull String newElementName) {
+        public PsiElement handleElementRename(String newElementName) {
             return myElement;
         }
 
         @Override
-        public PsiElement bindToElement(@NotNull PsiElement element) {
+        public PsiElement bindToElement(PsiElement element) {
             return myElement;
         }
     }

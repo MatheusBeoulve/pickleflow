@@ -8,8 +8,7 @@ import com.intellij.openapi.editor.Editor;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiJavaFile;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.awt.event.MouseEvent;
 import java.util.List;
@@ -35,17 +34,17 @@ public abstract class JavaGlueCodeVisionProvider extends CodeVisionProviderBase 
     }
 
     @Override
-    public final boolean acceptsFile(@NotNull PsiFile file) {
+    public final boolean acceptsFile(PsiFile file) {
         return file instanceof PsiJavaFile;
     }
 
     @Override
-    public final boolean acceptsElement(@NotNull PsiElement element) {
+    public final boolean acceptsElement(PsiElement element) {
         return GlueKind.of(element) == kind;
     }
 
     @Override
-    public final @Nullable String getHint(@NotNull PsiElement element, @NotNull PsiFile file) {
+    public final @Nullable String getHint(PsiElement element, PsiFile file) {
         GlueFeatureUses uses = GlueFeatureUses.of(element);
         return uses != null ? uses.label() : null;
     }
@@ -55,32 +54,32 @@ public abstract class JavaGlueCodeVisionProvider extends CodeVisionProviderBase 
      * ended, then shown as the gutter shows them.
      */
     @Override
-    public final void handleClick(@NotNull Editor editor, @NotNull PsiElement element, @Nullable MouseEvent event) {
+    public final void handleClick(Editor editor, PsiElement element, @Nullable MouseEvent event) {
         GlueFeatureUses.navigate(element, kind, editor, event);
     }
 
     @Override
-    public final @NotNull String getId() {
+    public final String getId() {
         return kind.codeVisionGroup();
     }
 
     @Override
-    public final @NotNull String getGroupId() {
+    public final String getGroupId() {
         return kind.codeVisionGroup();
     }
 
     @Override
-    public final @NotNull String getName() {
+    public final String getName() {
         return kind.settingName();
     }
 
     @Override
-    public final @NotNull CodeVisionAnchorKind getDefaultAnchor() {
+    public final CodeVisionAnchorKind getDefaultAnchor() {
         return CodeVisionAnchorKind.Default;
     }
 
     @Override
-    public final @NotNull List<CodeVisionRelativeOrdering> getRelativeOrderings() {
+    public final List<CodeVisionRelativeOrdering> getRelativeOrderings() {
         return List.of(new CodeVisionRelativeOrdering.CodeVisionRelativeOrderingAfter(JAVA_REFERENCES));
     }
 
@@ -129,17 +128,17 @@ public abstract class JavaGlueCodeVisionProvider extends CodeVisionProviderBase 
         }
 
         @Override
-        public final @NotNull String getGroupId() {
+        public final String getGroupId() {
             return kind.codeVisionGroup();
         }
 
         @Override
-        public final @NotNull String getGroupName() {
+        public final String getGroupName() {
             return kind.settingName();
         }
 
         @Override
-        public final @NotNull String getDescription() {
+        public final String getDescription() {
             return kind.settingDescription();
         }
 

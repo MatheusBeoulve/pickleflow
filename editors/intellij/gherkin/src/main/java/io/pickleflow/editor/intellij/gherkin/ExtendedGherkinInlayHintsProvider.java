@@ -17,8 +17,7 @@ import com.intellij.psi.PsiFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.InlayHints;
 import kotlin.Unit;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Shows the glue parameter's name before each argument of a matched step, such as {@code count:}, from
@@ -60,7 +59,7 @@ public final class ExtendedGherkinInlayHintsProvider implements InlayHintsProvid
     }
 
     @Override
-    public @Nullable InlayHintsCollector createCollector(@NotNull PsiFile file, @NotNull Editor editor) {
+    public @Nullable InlayHintsCollector createCollector(PsiFile file, Editor editor) {
         return file instanceof ExtendedGherkinFile ? new Collector() : null;
     }
 
@@ -68,7 +67,7 @@ public final class ExtendedGherkinInlayHintsProvider implements InlayHintsProvid
     private static final class Collector implements SharedBypassCollector {
 
         @Override
-        public void collectFromElement(@NotNull PsiElement element, @NotNull InlayTreeSink sink) {
+        public void collectFromElement(PsiElement element, InlayTreeSink sink) {
             if (!(element instanceof ExtendedGherkinFile file)) {
                 return;
             }

@@ -6,8 +6,6 @@ import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxToken;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,8 +20,8 @@ import java.util.Optional;
  * @param own       its own tags, in order
  * @param inherited the tags it inherits, in order
  */
-record ScenarioTags(@NotNull SyntaxNode scenario, @NotNull String name, @NotNull List<String> own,
-                    @NotNull List<Inherited> inherited) {
+record ScenarioTags(SyntaxNode scenario, String name, List<String> own,
+                    List<Inherited> inherited) {
 
     /**
      * A tag a scenario inherits.
@@ -32,14 +30,14 @@ record ScenarioTags(@NotNull SyntaxNode scenario, @NotNull String name, @NotNull
      * @param from        where it comes from: {@code Feature 'Store'} or {@code Rule 'Cart'}
      * @param declaration where that Feature or Rule declares it, or -1
      */
-    record Inherited(@NotNull String tag, @NotNull String from, int declaration) {}
+    record Inherited(String tag, String from, int declaration) {}
 
     /**
      * @param tree   a syntax tree
      * @param offset an offset on a scenario's header line, from its keyword to the end of its name
      * @return that scenario's tags, if the offset is on such a header
      */
-    static Optional<ScenarioTags> at(@NotNull SyntaxTree tree, int offset) {
+    static Optional<ScenarioTags> at(SyntaxTree tree, int offset) {
         List<SyntaxNode> path = new ArrayList<>();
         SyntaxNode scenario = null;
         for (SyntaxNode node : tree.nodesAt(offset)) {
@@ -87,7 +85,7 @@ record ScenarioTags(@NotNull SyntaxNode scenario, @NotNull String name, @NotNull
     /**
      * @return the inherited tags, such as {@code @smoke @cart}, or an empty string
      */
-    @NotNull String inheritedText() {
+    String inheritedText() {
         List<String> tags = new ArrayList<>(inherited.size());
         for (Inherited tag : inherited) {
             tags.add(tag.tag());
@@ -141,7 +139,7 @@ record ScenarioTags(@NotNull SyntaxNode scenario, @NotNull String name, @NotNull
 
     /** Where the scenario's header ends, as {@link InlayHints} anchors its inherited tags. */
     private static int headerEnd(SyntaxNode scenario) {
-        @Nullable SyntaxToken name = scenario.token(TokenKind.NAME);
+        SyntaxToken name = scenario.token(TokenKind.NAME);
         if (name != null) {
             return name.end();
         }

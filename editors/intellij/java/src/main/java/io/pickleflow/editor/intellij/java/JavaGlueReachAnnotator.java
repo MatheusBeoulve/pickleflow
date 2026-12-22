@@ -31,8 +31,7 @@ import io.pickleflow.editor.intellij.gherkin.api.GherkinFeatureUsages;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.glue.annotation.api.Glue;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -56,7 +55,7 @@ public final class JavaGlueReachAnnotator implements Annotator {
     private static final String GLUE = Glue.class.getName();
 
     @Override
-    public void annotate(@NotNull PsiElement element, @NotNull AnnotationHolder holder) {
+    public void annotate(PsiElement element, AnnotationHolder holder) {
         if (element instanceof PsiMethod method) {
             annotateMethod(method, holder);
         } else if (element instanceof PsiAnnotation annotation && GLUE.equals(annotation.getQualifiedName())) {

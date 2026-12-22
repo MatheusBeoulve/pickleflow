@@ -1,7 +1,6 @@
 package io.pickleflow.editor.intellij.gherkin.inspection;
 
 import io.pickleflow.gherkin.syntax.Problem;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Set;
 
@@ -12,7 +11,7 @@ import java.util.Set;
 public final class InvalidTagInspection extends FeatureProblemInspection {
 
     @Override
-    public @NotNull Set<Problem> problems() {
+    public Set<Problem> problems() {
         return Set.of(Problem.META_TAG_AMBIGUOUS, Problem.META_TAG_UNKNOWN_ATTRIBUTE, Problem.META_TAG_NOT_ALLOWED_HERE,
                 Problem.META_TAG_REPEATED, Problem.META_TAG_INVALID, Problem.META_TAG_ATTRIBUTE_MISSING,
                 Problem.META_TAG_ATTRIBUTE_INVALID, Problem.META_TAG_MISSING);

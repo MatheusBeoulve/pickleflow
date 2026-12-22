@@ -13,8 +13,7 @@ import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import io.pickleflow.gherkin.syntax.QuickFixes;
 import io.pickleflow.gherkin.syntax.TextEdit;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -37,22 +36,22 @@ public final class ExtendedGherkinQuickFix extends LocalQuickFixAndIntentionActi
      * @param fix          the fix
      * @param analyzedText the text the fix's edits were computed against
      */
-    public ExtendedGherkinQuickFix(@NotNull PsiFile file, @NotNull QuickFixes.Fix fix,
-                                   @NotNull CharSequence analyzedText) {
+    public ExtendedGherkinQuickFix(PsiFile file, QuickFixes.Fix fix,
+                                   CharSequence analyzedText) {
         super(file);
         this.fix = fix;
         this.analyzedText = analyzedText;
     }
 
     @Override
-    public @IntentionName @NotNull String getText() {
+    public @IntentionName String getText() {
         return fix.title();
     }
 
     /** One family per kind of fix, such as all that add a missing attribute. */
     @SuppressWarnings("DialogTitleCapitalization") // Extended Gherkin is a proper noun
     @Override
-    public @IntentionFamilyName @NotNull String getFamilyName() {
+    public @IntentionFamilyName String getFamilyName() {
         return switch (fix.kind()) {
             case ADD_EXTENDED_HEADER -> ExtendedGherkinBundle.message("fix.family.add.extended.header");
             case SEPARATE_TAGS -> ExtendedGherkinBundle.message("fix.family.separate.tags");
@@ -69,15 +68,15 @@ public final class ExtendedGherkinQuickFix extends LocalQuickFixAndIntentionActi
     }
 
     @Override
-    public boolean isAvailable(@NotNull Project project, @NotNull PsiFile file, @NotNull PsiElement startElement,
-                               @NotNull PsiElement endElement) {
+    public boolean isAvailable(Project project, PsiFile file, PsiElement startElement,
+                               PsiElement endElement) {
         Document document = file.getViewProvider().getDocument();
         return document != null && StringUtil.equals(document.getImmutableCharSequence(), analyzedText);
     }
 
     @Override
-    public void invoke(@NotNull Project project, @NotNull PsiFile file, @Nullable Editor editor,
-                       @NotNull PsiElement startElement, @NotNull PsiElement endElement) {
+    public void invoke(Project project, PsiFile file, @Nullable Editor editor,
+                       PsiElement startElement, PsiElement endElement) {
         Document document = file.getViewProvider().getDocument();
         if (document == null || !StringUtil.equals(document.getImmutableCharSequence(), analyzedText)) {
             return;

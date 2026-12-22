@@ -10,8 +10,7 @@ import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -27,7 +26,7 @@ import java.util.List;
 public final class ExtendedGherkinParser implements PsiParser {
 
     @Override
-    public @NotNull ASTNode parse(@NotNull IElementType root, @NotNull PsiBuilder builder) {
+    public ASTNode parse(IElementType root, PsiBuilder builder) {
         GherkinDialects dialects = ExtendedGherkinDialects.of(builder.getProject());
         SyntaxTree tree = ExtendedGherkinParses.parse(dialects, builder.getOriginalText());
         if (builder.getProject() != null && !builder.getProject().isDefault()) {

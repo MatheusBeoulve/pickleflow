@@ -12,8 +12,7 @@ import com.intellij.psi.ResolveResult;
 import com.intellij.psi.impl.source.resolve.reference.impl.PsiMultiReference;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinDocumentationTargets;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.net.URLDecoder;
 import java.net.URLEncoder;
@@ -45,38 +44,38 @@ public final class FeatureDocLinks implements DocumentationLinkHandler {
     private static final String PARAMETER_TYPE = SCHEME + "param:";
 
     /** @return a link to what the reference at {@code offset} of the documented file resolves to */
-    static @NotNull String reference(int offset) {
+    static String reference(int offset) {
         return REFERENCE + offset;
     }
 
     /** @return a link to the documentation of the feature element at {@code offset} of the documented file */
-    static @NotNull String element(int offset) {
+    static String element(int offset) {
         return ELEMENT + offset;
     }
 
     /** @return a link to the hook with id {@code id} in the documented file's glue */
-    static @NotNull String hook(@NotNull String id) {
+    static String hook(String id) {
         return HOOK + URLEncoder.encode(id, StandardCharsets.UTF_8);
     }
 
     /** @return a link to the configurer with id {@code id} in the documented file's glue */
-    static @NotNull String configurer(@NotNull String id) {
+    static String configurer(String id) {
         return CONFIGURER + URLEncoder.encode(id, StandardCharsets.UTF_8);
     }
 
     /** @return a link to the step definition with id {@code id} in the documented file's glue */
-    static @NotNull String step(@NotNull String id) {
+    static String step(String id) {
         return STEP + URLEncoder.encode(id, StandardCharsets.UTF_8);
     }
 
     /** @return a link to the parameter type for {@code placeholder} of {@code stepId} in the documented file's glue */
-    static @NotNull String parameterType(@NotNull String stepId, @NotNull String placeholder) {
+    static String parameterType(String stepId, String placeholder) {
         return PARAMETER_TYPE + URLEncoder.encode(stepId, StandardCharsets.UTF_8) + ":"
                 + URLEncoder.encode(placeholder, StandardCharsets.UTF_8);
     }
 
     @Override
-    public @Nullable LinkResolveResult resolveLink(@NotNull DocumentationTarget target, @NotNull String url) {
+    public @Nullable LinkResolveResult resolveLink(DocumentationTarget target, String url) {
         if (!(target instanceof FeatureDocTarget from)) {
             PsiElement linked = GherkinDocumentationTargets.resolvePsiLink(target, url);
             DocumentationTarget resolved = targetOf(linked);
@@ -124,7 +123,7 @@ public final class FeatureDocLinks implements DocumentationLinkHandler {
         return to == null ? null : LinkResolveResult.resolvedTarget(to);
     }
 
-    private static @Nullable String decode(@NotNull String encoded) {
+    private static @Nullable String decode(String encoded) {
         try {
             return URLDecoder.decode(encoded, StandardCharsets.UTF_8);
         } catch (IllegalArgumentException e) {

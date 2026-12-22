@@ -21,8 +21,7 @@ import com.intellij.openapi.util.WriteExternalException;
 import io.pickleflow.editor.intellij.java.PickleFlowJavaBundle;
 import io.pickleflow.gherkin.model.query.Queries;
 import org.jdom.Element;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.io.Serial;
 import java.util.Arrays;
@@ -66,19 +65,19 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
     private @Nullable ShortenCommandLine shortenCommandLine;
 
     /** Creates a new PickleFlow run configuration. */
-    public PickleFlowRunConfiguration(@NotNull Project project,
-                                      @NotNull ConfigurationFactory factory,
-                                      @NotNull String name) {
+    public PickleFlowRunConfiguration(Project project,
+                                      ConfigurationFactory factory,
+                                      String name) {
         super(name, new JavaRunConfigurationModule(project, true), factory);
     }
 
     @Override
-    public @NotNull SettingsEditor<? extends RunConfiguration> getConfigurationEditor() {
+    public SettingsEditor<? extends RunConfiguration> getConfigurationEditor() {
         return new PickleFlowSettingsEditor(getProject());
     }
 
     @Override
-    public @NotNull Collection<Module> getValidModules() {
+    public Collection<Module> getValidModules() {
         return Arrays.asList(ModuleManager.getInstance(getProject()).getModules());
     }
 
@@ -130,13 +129,13 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
     }
 
     @Override
-    public @NotNull RunProfileState getState(@NotNull Executor executor,
-                                             @NotNull ExecutionEnvironment environment) {
+    public RunProfileState getState(Executor executor,
+                                             ExecutionEnvironment environment) {
         return new PickleFlowRunProfileState(environment, this);
     }
 
     @Override
-    public @NotNull String suggestedName() {
+    public String suggestedName() {
         return switch (targetKind) {
             case ALL -> "All PickleFlow Features";
             case DIRECTORY -> targetPath.isBlank() ? "PickleFlow Directory" : targetPath;
@@ -147,7 +146,7 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
     }
 
     @Override
-    public void readExternal(@NotNull Element element) throws InvalidDataException {
+    public void readExternal(Element element) throws InvalidDataException {
         super.readExternal(element);
         getConfigurationModule().readExternal(element);
         String kindText = JDOMExternalizerUtil.readField(element, FIELD_TARGET_KIND);
@@ -183,7 +182,7 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
     }
 
     @Override
-    public void writeExternal(@NotNull Element element) throws WriteExternalException {
+    public void writeExternal(Element element) throws WriteExternalException {
         super.writeExternal(element);
         getConfigurationModule().writeExternal(element);
         JDOMExternalizerUtil.writeField(element, FIELD_TARGET_KIND, targetKind.name());
@@ -207,19 +206,19 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
         EnvironmentVariablesComponent.writeExternal(element, envs);
     }
 
-    public @NotNull PickleFlowRunTargetKind getTargetKind() {
+    public PickleFlowRunTargetKind getTargetKind() {
         return targetKind;
     }
 
-    public void setTargetKind(@NotNull PickleFlowRunTargetKind targetKind) {
+    public void setTargetKind(PickleFlowRunTargetKind targetKind) {
         this.targetKind = targetKind;
     }
 
-    public @NotNull String getTargetPath() {
+    public String getTargetPath() {
         return targetPath;
     }
 
-    public void setTargetPath(@NotNull String targetPath) {
+    public void setTargetPath(String targetPath) {
         this.targetPath = targetPath;
     }
 
@@ -231,11 +230,11 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
         this.lineNumber = lineNumber;
     }
 
-    public @NotNull String getQuery() {
+    public String getQuery() {
         return query;
     }
 
-    public void setQuery(@NotNull String query) {
+    public void setQuery(String query) {
         this.query = query;
     }
 
@@ -248,7 +247,7 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
     }
 
     @Override
-    public @NotNull String getRunClass() {
+    public String getRunClass() {
         return PickleFlowRunSupport.MAIN_CLASS;
     }
 
@@ -263,7 +262,7 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
     }
 
     @Override
-    public @NotNull String getVMParameters() {
+    public String getVMParameters() {
         return vmParameters;
     }
 
@@ -293,7 +292,7 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
     }
 
     @Override
-    public @NotNull String getProgramParameters() {
+    public String getProgramParameters() {
         return programParameters;
     }
 
@@ -308,12 +307,12 @@ public final class PickleFlowRunConfiguration extends JavaRunConfigurationBase {
     }
 
     @Override
-    public void setEnvs(@NotNull Map<String, String> envs) {
+    public void setEnvs(Map<String, String> envs) {
         this.envs = new LinkedHashMap<>(envs);
     }
 
     @Override
-    public @NotNull Map<String, String> getEnvs() {
+    public Map<String, String> getEnvs() {
         return envs;
     }
 

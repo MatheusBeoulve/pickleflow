@@ -4,7 +4,6 @@ import com.intellij.execution.configurations.ConfigurationFactory;
 import com.intellij.execution.configurations.ConfigurationType;
 import com.intellij.execution.configurations.RunConfiguration;
 import com.intellij.openapi.project.Project;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Factory creating {@link PickleFlowRunConfiguration} instances.
@@ -15,17 +14,17 @@ public final class PickleFlowConfigurationFactory extends ConfigurationFactory {
     public static final String ID = "PickleFlowConfigurationFactory";
 
     /** Creates a factory bound to {@code type}. */
-    public PickleFlowConfigurationFactory(@NotNull ConfigurationType type) {
+    public PickleFlowConfigurationFactory(ConfigurationType type) {
         super(type);
     }
 
     @Override
-    public @NotNull String getId() {
+    public String getId() {
         return ID;
     }
 
     @Override
-    public @NotNull RunConfiguration createTemplateConfiguration(@NotNull Project project) {
+    public RunConfiguration createTemplateConfiguration(Project project) {
         return new PickleFlowRunConfiguration(project, this, "PickleFlow");
     }
 }

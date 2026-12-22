@@ -32,8 +32,7 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinReferenceLeaf;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -57,21 +56,21 @@ public final class ExtendedGherkinFeatureUsages implements GherkinFeatureUsages 
 
     private final Project project;
 
-    public ExtendedGherkinFeatureUsages(@NotNull Project project) {
+    public ExtendedGherkinFeatureUsages(Project project) {
         this.project = project;
     }
 
     @Override
-    public @NotNull Collection<VirtualFile> featureFiles(@NotNull GlobalSearchScope scope) {
+    public Collection<VirtualFile> featureFiles(GlobalSearchScope scope) {
         return FileTypeIndex.getFiles(ExtendedGherkinFileType.INSTANCE,
                 scope.intersectWith(GlobalSearchScope.projectScope(project)));
     }
 
     @Override
-    public boolean processReferences(@NotNull PsiElement target,
-                                     @NotNull GlobalSearchScope scope,
-                                     @NotNull Collection<String> words,
-                                     @NotNull Processor<? super PsiReference> processor) {
+    public boolean processReferences(PsiElement target,
+                                     GlobalSearchScope scope,
+                                     Collection<String> words,
+                                     Processor<? super PsiReference> processor) {
         PsiManager psiManager = PsiManager.getInstance(project);
         return eachFeature(target, () -> candidates(scope, words), feature -> {
             for (Usage usage : usages(feature)) {
@@ -84,10 +83,10 @@ public final class ExtendedGherkinFeatureUsages implements GherkinFeatureUsages 
     }
 
     @Override
-    public boolean processUses(@NotNull PsiElement target,
-                               @NotNull GlobalSearchScope scope,
-                               @NotNull Collection<String> words,
-                               @NotNull Processor<? super GherkinUse> processor) {
+    public boolean processUses(PsiElement target,
+                               GlobalSearchScope scope,
+                               Collection<String> words,
+                               Processor<? super GherkinUse> processor) {
         // an element is one use, however many of its references lead to the target
         Set<PsiElement> used = new HashSet<>();
         return processReferences(target, scope, words, reference -> {
@@ -109,7 +108,7 @@ public final class ExtendedGherkinFeatureUsages implements GherkinFeatureUsages 
     }
 
     @Override
-    public @NotNull ModificationTracker modificationTracker() {
+    public ModificationTracker modificationTracker() {
         // a feature's own edits, its creation and deletion, and the changes of files whose tree is not loaded, which
         // count for every language; then what every analysis reads besides its file
         ModificationTracker features = PsiModificationTracker.getInstance(project)
@@ -125,9 +124,9 @@ public final class ExtendedGherkinFeatureUsages implements GherkinFeatureUsages 
     }
 
     @Override
-    public boolean processWrapped(@NotNull PsiElement hook,
-                                  @NotNull GlobalSearchScope scope,
-                                  @NotNull Processor<? super GherkinWrapped> processor) {
+    public boolean processWrapped(PsiElement hook,
+                                  GlobalSearchScope scope,
+                                  Processor<? super GherkinWrapped> processor) {
         PsiManager psiManager = PsiManager.getInstance(project);
         ExtendedGherkinLanguageService service = ExtendedGherkinLanguageService.getInstance(project);
         return eachFeature(hook, () -> featureFiles(scope), feature -> {
@@ -148,9 +147,9 @@ public final class ExtendedGherkinFeatureUsages implements GherkinFeatureUsages 
     }
 
     @Override
-    public boolean processConfigured(@NotNull PsiElement configurer,
-                                     @NotNull GlobalSearchScope scope,
-                                     @NotNull Processor<? super GherkinWrapped> processor) {
+    public boolean processConfigured(PsiElement configurer,
+                                     GlobalSearchScope scope,
+                                     Processor<? super GherkinWrapped> processor) {
         PsiManager psiManager = PsiManager.getInstance(project);
         ExtendedGherkinLanguageService service = ExtendedGherkinLanguageService.getInstance(project);
         return eachFeature(configurer, () -> featureFiles(scope), feature -> {

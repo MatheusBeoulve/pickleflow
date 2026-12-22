@@ -9,8 +9,7 @@ import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.syntax.Completions;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -38,7 +37,7 @@ public final class UnavailableGlue {
      * @param step           the unavailable definition
      * @param unavailability why the feature cannot use it
      */
-    public record StepMatch(@NotNull StepType step, @NotNull GherkinGlueUnavailability unavailability) {}
+    public record StepMatch(StepType step, GherkinGlueUnavailability unavailability) {}
 
     /** Unavailable definitions read with the same parameter types, as one language. */
     private record Group(GherkinLanguage language, Map<String, GherkinUnavailableStep> byId) {}
@@ -66,9 +65,9 @@ public final class UnavailableGlue {
      * @param docStringTypes the unavailable DocString content types
      * @return them, matched against {@code language}'s trees
      */
-    public static @NotNull UnavailableGlue of(@NotNull GherkinLanguage language,
-                                              @NotNull List<GherkinUnavailableStep> steps,
-                                              @NotNull List<GherkinUnavailableDocStringType> docStringTypes) {
+    public static UnavailableGlue of(GherkinLanguage language,
+                                              List<GherkinUnavailableStep> steps,
+                                              List<GherkinUnavailableDocStringType> docStringTypes) {
         Objects.requireNonNull(language, "language");
         return steps.isEmpty() && docStringTypes.isEmpty()
                 ? NONE
@@ -85,7 +84,7 @@ public final class UnavailableGlue {
      * @param offset an offset on a step
      * @return the unavailable definition the step there matches, if one alone does
      */
-    public @NotNull Optional<StepMatch> stepAt(@NotNull SyntaxTree tree, int offset) {
+    public Optional<StepMatch> stepAt(SyntaxTree tree, int offset) {
         for (Group group : groups()) {
             Optional<StepMatcher.Match> match = group.language().matchedStepAt(tree, offset);
             if (match.isPresent()) {
@@ -103,7 +102,7 @@ public final class UnavailableGlue {
      * @param offset where completion is asked
      * @return the step completions of unavailable definitions there, each with why the feature cannot use it
      */
-    public @NotNull List<StepCompletion> completeSteps(@NotNull SyntaxTree tree, int offset) {
+    public List<StepCompletion> completeSteps(SyntaxTree tree, int offset) {
         List<StepCompletion> completions = new ArrayList<>();
         for (Group group : groups()) {
             for (Completions.Item item : group.language().complete(tree, offset)) {
@@ -126,7 +125,7 @@ public final class UnavailableGlue {
      * @param offset where completion is asked
      * @return the DocString content type completions of unavailable content types there, each with why
      */
-    public @NotNull List<ContentTypeCompletion> completeDocStringTypes(@NotNull SyntaxTree tree, int offset) {
+    public List<ContentTypeCompletion> completeDocStringTypes(SyntaxTree tree, int offset) {
         if (docStringTypes.isEmpty()) {
             return List.of();
         }
@@ -154,8 +153,8 @@ public final class UnavailableGlue {
      * @param item           the completion, as the feature's language would offer it
      * @param unavailability why the feature cannot use the content type
      */
-    public record ContentTypeCompletion(@NotNull Completions.Item item,
-                                        @NotNull GherkinGlueUnavailability unavailability) {}
+    public record ContentTypeCompletion(Completions.Item item,
+                                        GherkinGlueUnavailability unavailability) {}
 
     /**
      * A step completion of an unavailable definition.
@@ -163,13 +162,13 @@ public final class UnavailableGlue {
      * @param item           the completion, as the feature's language would offer it
      * @param unavailability why the feature cannot use the definition
      */
-    public record StepCompletion(@NotNull Completions.Item item, @NotNull GherkinGlueUnavailability unavailability) {}
+    public record StepCompletion(Completions.Item item, GherkinGlueUnavailability unavailability) {}
 
     /**
      * @param contentType a DocString content type, as written
      * @return why the feature cannot use it, if glue converts it but not for the feature
      */
-    public @NotNull Optional<GherkinUnavailableDocStringType> docStringType(@Nullable String contentType) {
+    public Optional<GherkinUnavailableDocStringType> docStringType(@Nullable String contentType) {
         if (contentType == null || contentType.isBlank()) {
             return Optional.empty();
         }
@@ -177,7 +176,7 @@ public final class UnavailableGlue {
     }
 
     /** @return the unavailable DocString content types */
-    public @NotNull List<GherkinUnavailableDocStringType> docStringTypes() {
+    public List<GherkinUnavailableDocStringType> docStringTypes() {
         return List.copyOf(docStringTypes.values());
     }
 

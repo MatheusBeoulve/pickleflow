@@ -13,8 +13,6 @@ import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.glue.annotation.api.Given;
 import io.pickleflow.glue.annotation.api.Then;
 import io.pickleflow.glue.annotation.api.When;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,7 +31,7 @@ public final class JavaStepKindFixer implements GherkinStepKindFixer {
             Then.class.getName(), StepType.Kind.THEN);
 
     @Override
-    public @NotNull List<IntentionAction> anyKeyword(@NotNull PsiElement definition, @NotNull StepType stepType) {
+    public List<IntentionAction> anyKeyword(PsiElement definition, StepType stepType) {
         if (!(definition instanceof PsiMethod method) || stepType.kind() == StepType.Kind.ANY) {
             return List.of();
         }
@@ -75,7 +73,7 @@ public final class JavaStepKindFixer implements GherkinStepKindFixer {
 
     /** Whether {@code annotation} binds {@code stepType}'s pattern. */
     private static boolean binds(PsiAnnotation annotation, StepType stepType, PsiConstantEvaluationHelper eval) {
-        @Nullable Object pattern = JavaPsiAnnotationHelper.evaluate(annotation.findDeclaredAttributeValue("value"), eval);
+        Object pattern = JavaPsiAnnotationHelper.evaluate(annotation.findDeclaredAttributeValue("value"), eval);
         return pattern instanceof String text && text.strip().equals(stepType.pattern());
     }
 }

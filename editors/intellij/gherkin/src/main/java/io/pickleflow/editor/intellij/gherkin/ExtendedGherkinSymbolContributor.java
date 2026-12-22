@@ -17,8 +17,7 @@ import com.intellij.util.indexing.IdFilter;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.DocumentOutline;
 import io.pickleflow.gherkin.syntax.NodeKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.Icon;
 import java.util.ArrayList;
@@ -40,8 +39,8 @@ public final class ExtendedGherkinSymbolContributor implements ChooseByNameContr
             NodeKind.FEATURE, NodeKind.RULE, NodeKind.SCENARIO, NodeKind.EXAMPLES, NodeKind.TAG);
 
     @Override
-    public void processNames(@NotNull Processor<? super String> processor,
-                             @NotNull GlobalSearchScope scope,
+    public void processNames(Processor<? super String> processor,
+                             GlobalSearchScope scope,
                              @Nullable IdFilter filter) {
         Project project = scope.getProject();
         if (project == null) {
@@ -57,9 +56,9 @@ public final class ExtendedGherkinSymbolContributor implements ChooseByNameContr
     }
 
     @Override
-    public void processElementsWithName(@NotNull String name,
-                                        @NotNull Processor<? super NavigationItem> processor,
-                                        @NotNull FindSymbolParameters parameters) {
+    public void processElementsWithName(String name,
+                                        Processor<? super NavigationItem> processor,
+                                        FindSymbolParameters parameters) {
         Project project = parameters.getProject();
         for (VirtualFile file : FileTypeIndex.getFiles(ExtendedGherkinFileType.INSTANCE,
                 parameters.getSearchScope())) {
@@ -116,27 +115,27 @@ public final class ExtendedGherkinSymbolContributor implements ChooseByNameContr
                           List<String> path) implements NavigationItem, ItemPresentation {
 
         @Override
-        public @NotNull String getName() {
+        public String getName() {
             return name;
         }
 
         @Override
-        public @NotNull ItemPresentation getPresentation() {
+        public ItemPresentation getPresentation() {
             return this;
         }
 
         @Override
-        public @NotNull String getPresentableText() {
+        public String getPresentableText() {
             return name;
         }
 
         @Override
-        public @NotNull String getLocationString() {
+        public String getLocationString() {
             return path.isEmpty() ? file.getName() : String.join(" › ", path) + " · " + file.getName();
         }
 
         @Override
-        public @NotNull Icon getIcon(boolean unused) {
+        public Icon getIcon(boolean unused) {
             return ExtendedGherkinIcons.of(kind);
         }
 

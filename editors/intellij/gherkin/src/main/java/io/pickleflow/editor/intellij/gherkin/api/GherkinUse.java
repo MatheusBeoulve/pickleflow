@@ -1,7 +1,6 @@
 package io.pickleflow.editor.intellij.gherkin.api;
 
 import com.intellij.psi.PsiElement;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Objects;
 
@@ -13,7 +12,7 @@ import java.util.Objects;
  * @param element its PSI element, which navigates to it
  * @param part    which part of a feature it is
  */
-public record GherkinUse(@NotNull PsiElement element, @NotNull Part part) {
+public record GherkinUse(PsiElement element, Part part) {
 
     /** The parts of a feature that refer to glue. */
     public enum Part {

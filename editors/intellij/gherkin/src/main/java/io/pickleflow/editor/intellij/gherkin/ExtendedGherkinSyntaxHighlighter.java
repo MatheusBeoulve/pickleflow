@@ -8,8 +8,7 @@ import com.intellij.psi.tree.IElementType;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.syntax.Highlights;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -31,7 +30,7 @@ public final class ExtendedGherkinSyntaxHighlighter extends SyntaxHighlighterBas
     /**
      * @param dialects the dialects a {@code # language:} header may name, such as a project's
      */
-    public ExtendedGherkinSyntaxHighlighter(@NotNull GherkinDialects dialects) {
+    public ExtendedGherkinSyntaxHighlighter(GherkinDialects dialects) {
         this.dialects = dialects;
     }
 
@@ -84,16 +83,16 @@ public final class ExtendedGherkinSyntaxHighlighter extends SyntaxHighlighterBas
     }
 
     @Override
-    public @NotNull Lexer getHighlightingLexer() {
+    public Lexer getHighlightingLexer() {
         return new ExtendedGherkinLexerAdapter(dialects);
     }
 
     @Override
-    public TextAttributesKey @NotNull [] getTokenHighlights(IElementType tokenType) {
+    public TextAttributesKey[] getTokenHighlights(IElementType tokenType) {
         return LEXER_KEYS.getOrDefault(tokenType, TextAttributesKey.EMPTY_ARRAY);
     }
 
-    public static @Nullable TextAttributesKey overlayKeyFor(@NotNull Highlights.Kind kind) {
+    public static @Nullable TextAttributesKey overlayKeyFor(Highlights.Kind kind) {
         return switch (kind) {
             case OUTLINE_PARAMETER -> OUTLINE_PARAMETER;
             case STEP_ARGUMENT -> STEP_ARGUMENT;

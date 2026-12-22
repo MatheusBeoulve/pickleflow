@@ -6,8 +6,7 @@ import com.intellij.platform.backend.documentation.PsiDocumentationTargetProvide
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -19,13 +18,13 @@ import java.util.List;
 public final class FeatureDocTargetProvider implements DocumentationTargetProvider, PsiDocumentationTargetProvider {
 
     @Override
-    public @NotNull List<? extends DocumentationTarget> documentationTargets(@NotNull PsiFile file, int offset) {
+    public List<? extends DocumentationTarget> documentationTargets(PsiFile file, int offset) {
         FeatureDocTarget target = FeatureDocTarget.at(file, offset);
         return target == null ? List.of() : List.of(target);
     }
 
     @Override
-    public @Nullable DocumentationTarget documentationTarget(@NotNull PsiElement element,
+    public @Nullable DocumentationTarget documentationTarget(PsiElement element,
                                                              @Nullable PsiElement originalElement) {
         if (element instanceof PsiFile) {
             return null;

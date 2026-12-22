@@ -14,8 +14,7 @@ import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -26,7 +25,7 @@ import java.util.List;
 @SuppressWarnings("serial") // ExtendedGherkinElement is Serializable without serialVersionUID
 public final class ExtendedGherkinDocStringElement extends ExtendedGherkinElement implements PsiLanguageInjectionHost {
 
-    public ExtendedGherkinDocStringElement(@NotNull ASTNode node) {
+    public ExtendedGherkinDocStringElement(ASTNode node) {
         super(node);
     }
 
@@ -53,7 +52,7 @@ public final class ExtendedGherkinDocStringElement extends ExtendedGherkinElemen
     /**
      * Returns the trimmed DocString content type token text (e.g. {@code json} or {@code xml}), or empty if absent.
      */
-    public @NotNull String contentType() {
+    public String contentType() {
         DocStringInjection injection = docStringInjection();
         if (injection != null && injection.contentType() != null) {
             return injection.contentType().strip();
@@ -86,12 +85,12 @@ public final class ExtendedGherkinDocStringElement extends ExtendedGherkinElemen
     }
 
     @Override
-    public PsiLanguageInjectionHost updateText(@NotNull String text) {
+    public PsiLanguageInjectionHost updateText(String text) {
         return ElementManipulators.handleContentChange(this, text);
     }
 
     @Override
-    public @NotNull LiteralTextEscaper<? extends PsiLanguageInjectionHost> createLiteralTextEscaper() {
+    public LiteralTextEscaper<? extends PsiLanguageInjectionHost> createLiteralTextEscaper() {
         return LiteralTextEscaper.createSimple(this);
     }
 }

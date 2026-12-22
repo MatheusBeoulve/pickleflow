@@ -8,25 +8,24 @@ import com.intellij.refactoring.rename.RenameInputValidatorEx;
 import com.intellij.util.ProcessingContext;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinColumnElement;
 import io.pickleflow.gherkin.syntax.ScenarioOutlines;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /** Accepts as an Examples column's new name only one that keeps its header cell and {@code <column>}s whole. */
 public final class OutlineColumnRenameValidator implements RenameInputValidatorEx {
 
     @Override
-    public @NotNull ElementPattern<? extends PsiElement> getPattern() {
+    public ElementPattern<? extends PsiElement> getPattern() {
         return PlatformPatterns.psiElement(ExtendedGherkinColumnElement.class);
     }
 
     @Override
-    public boolean isInputValid(@NotNull String newName, @NotNull PsiElement element,
-                                @NotNull ProcessingContext context) {
+    public boolean isInputValid(String newName, PsiElement element,
+                                ProcessingContext context) {
         return ScenarioOutlines.isColumnName(newName);
     }
 
     @Override
-    public @Nullable String getErrorMessage(@NotNull String newName, @NotNull Project project) {
+    public @Nullable String getErrorMessage(String newName, Project project) {
         return ScenarioOutlines.isColumnName(newName) ? null
                 : ExtendedGherkinBundle.message("rename.outline.column.invalid", newName);
     }

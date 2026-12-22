@@ -29,8 +29,7 @@ import com.intellij.psi.util.PsiTreeUtil;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.syntax.StepExpressionAnalysis;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -53,9 +52,9 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
     private final @Nullable PsiMethod method;
     private final @Nullable String outOfReachReason;
 
-    private JavaStepPatternDocTarget(@NotNull PsiFile file,
-                                     @NotNull TextRange range,
-                                     @NotNull ParameterTypeSchema schema,
+    private JavaStepPatternDocTarget(PsiFile file,
+                                     TextRange range,
+                                     ParameterTypeSchema schema,
                                      @Nullable PsiMethod method,
                                      @Nullable String outOfReachReason) {
         this.file = file;
@@ -66,7 +65,7 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
     }
 
     /** @return documentation for the parameter placeholder at {@code offset} in {@code file}, or {@code null} */
-    static @Nullable JavaStepPatternDocTarget at(@NotNull PsiFile file, int offset) {
+    static @Nullable JavaStepPatternDocTarget at(PsiFile file, int offset) {
         if (!(file instanceof PsiJavaFile) || !file.isValid() || offset < 0 || offset > file.getTextLength()) {
             return null;
         }
@@ -98,7 +97,7 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
                 outOfReach != null ? outOfReach.reason() : null);
     }
 
-    private record Match(@NotNull TextRange range, @NotNull String placeholder) {}
+    private record Match(TextRange range, String placeholder) {}
 
     private static @Nullable Match matchAt(JavaAnnotationStrings.StepPatternTarget stepTarget,
                                            String literalText,
@@ -137,7 +136,7 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
                 : null;
     }
 
-    @NotNull PsiFile file() {
+    PsiFile file() {
         return file;
     }
 
@@ -146,7 +145,7 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
     }
 
     @Override
-    public @NotNull Pointer<JavaStepPatternDocTarget> createPointer() {
+    public Pointer<JavaStepPatternDocTarget> createPointer() {
         SmartPsiFileRange pointerRange = SmartPointerManager.getInstance(file.getProject())
                 .createSmartPsiFileRangePointer(file, range);
         return pointer(pointerRange);
@@ -164,7 +163,7 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
     }
 
     @Override
-    public @NotNull TargetPresentation computePresentation() {
+    public TargetPresentation computePresentation() {
         return TargetPresentation.builder(schema.placeholder())
                 .icon(AllIcons.Nodes.Parameter)
                 .locationText(file.getName(), file.isValid() ? file.getIcon(0) : null)
@@ -283,7 +282,7 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
     }
 
     @Override
-    public boolean equals(Object other) {
+    public boolean equals(@Nullable Object other) {
         return other instanceof JavaStepPatternDocTarget that
                 && file.equals(that.file)
                 && range.equals(that.range)

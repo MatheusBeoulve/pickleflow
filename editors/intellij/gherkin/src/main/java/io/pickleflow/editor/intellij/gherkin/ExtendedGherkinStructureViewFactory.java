@@ -19,8 +19,7 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinPsi;
 import io.pickleflow.gherkin.syntax.DocumentOutline;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.Icon;
 import java.util.ArrayList;
@@ -40,13 +39,13 @@ public final class ExtendedGherkinStructureViewFactory implements PsiStructureVi
             NodeKind.FEATURE, NodeKind.RULE, NodeKind.BACKGROUND, NodeKind.SCENARIO, NodeKind.EXAMPLES, NodeKind.TAG);
 
     @Override
-    public @Nullable StructureViewBuilder getStructureViewBuilder(@NotNull PsiFile psiFile) {
+    public @Nullable StructureViewBuilder getStructureViewBuilder(PsiFile psiFile) {
         if (!(psiFile instanceof ExtendedGherkinFile file)) {
             return null;
         }
         return new TreeBasedStructureViewBuilder() {
             @Override
-            public @NotNull StructureViewModel createStructureViewModel(@Nullable Editor editor) {
+            public StructureViewModel createStructureViewModel(@Nullable Editor editor) {
                 return new Model(file, editor);
             }
         };
@@ -84,7 +83,7 @@ public final class ExtendedGherkinStructureViewFactory implements PsiStructureVi
         }
 
         @Override
-        public @NotNull Collection<StructureViewTreeElement> getChildrenBase() {
+        public Collection<StructureViewTreeElement> getChildrenBase() {
             PsiFile file = getElement();
             return file == null ? List.of() : elements(file, DocumentOutline.symbols(syntax(file)));
         }
@@ -107,13 +106,13 @@ public final class ExtendedGherkinStructureViewFactory implements PsiStructureVi
         }
 
         @Override
-        public @NotNull Collection<StructureViewTreeElement> getChildrenBase() {
+        public Collection<StructureViewTreeElement> getChildrenBase() {
             PsiElement element = getElement();
             return element == null ? List.of() : elements(element.getContainingFile(), symbol.children());
         }
 
         @Override
-        public @NotNull String getPresentableText() {
+        public String getPresentableText() {
             if (symbol.kind() == NodeKind.TAG || symbol.name().isEmpty()) {
                 return symbol.keyword();
             }
@@ -142,7 +141,10 @@ public final class ExtendedGherkinStructureViewFactory implements PsiStructureVi
         public void navigate(boolean requestFocus) {
             // to the name, rather than to the tags the node starts with
             PsiElement element = getElement();
-            VirtualFile file = element != null ? element.getContainingFile().getVirtualFile() : null;
+            if (element == null) {
+                return;
+            }
+            VirtualFile file = element.getContainingFile().getVirtualFile();
             if (file != null) {
                 PsiNavigationSupport.getInstance()
                         .createNavigatable(element.getProject(), file, symbol.nameOffset())

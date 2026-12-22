@@ -12,8 +12,7 @@ import com.intellij.psi.codeStyle.CommonCodeStyleSettings;
 import com.intellij.psi.codeStyle.lineIndent.LineIndentProvider;
 import io.pickleflow.gherkin.syntax.Indentation;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Computes Extended Gherkin line indentation on Enter using {@link Indentation} and the active code-style indent unit:
@@ -23,8 +22,8 @@ import org.jetbrains.annotations.Nullable;
 public final class ExtendedGherkinLineIndentProvider implements LineIndentProvider {
 
     @Override
-    public @NotNull String getLineIndent(@NotNull Project project,
-                                          @NotNull Editor editor,
+    public String getLineIndent(Project project,
+                                          Editor editor,
                                           @Nullable Language language,
                                           int offset) {
         Document document = editor.getDocument();

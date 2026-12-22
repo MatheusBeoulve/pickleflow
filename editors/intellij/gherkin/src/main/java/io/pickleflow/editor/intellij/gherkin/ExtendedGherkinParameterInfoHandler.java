@@ -10,8 +10,7 @@ import com.intellij.psi.util.PsiTreeUtil;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.gherkin.model.step.StepMatcher;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -29,7 +28,7 @@ public final class ExtendedGherkinParameterInfoHandler
 
     @Override
     public @Nullable ExtendedGherkinStepElement findElementForParameterInfo(
-            @NotNull CreateParameterInfoContext context) {
+            CreateParameterInfoContext context) {
         StepMatcher.Match match = matchAt(context.getFile(), context.getOffset());
         if (match == null) {
             return null;
@@ -39,14 +38,14 @@ public final class ExtendedGherkinParameterInfoHandler
     }
 
     @Override
-    public void showParameterInfo(@NotNull ExtendedGherkinStepElement element,
-                                  @NotNull CreateParameterInfoContext context) {
+    public void showParameterInfo(ExtendedGherkinStepElement element,
+                                  CreateParameterInfoContext context) {
         context.showHint(element, element.getTextRange().getStartOffset(), this);
     }
 
     @Override
     public @Nullable ExtendedGherkinStepElement findElementForUpdatingParameterInfo(
-            @NotNull UpdateParameterInfoContext context) {
+            UpdateParameterInfoContext context) {
         StepMatcher.Match match = matchAt(context.getFile(), context.getOffset());
         if (match == null) {
             return null;
@@ -57,14 +56,14 @@ public final class ExtendedGherkinParameterInfoHandler
     }
 
     @Override
-    public void updateParameterInfo(@NotNull ExtendedGherkinStepElement step,
-                                    @NotNull UpdateParameterInfoContext context) {
+    public void updateParameterInfo(ExtendedGherkinStepElement step,
+                                    UpdateParameterInfoContext context) {
         StepMatcher.Match match = matchAt(context.getFile(), context.getOffset());
         context.setCurrentParameter(match == null ? -1 : argumentAt(match, context.getOffset()));
     }
 
     @Override
-    public void updateUI(@NotNull StepMatcher.Match match, @NotNull ParameterInfoUIContext context) {
+    public void updateUI(StepMatcher.Match match, ParameterInfoUIContext context) {
         List<StepMatcher.Argument> arguments = match.arguments();
         if (arguments.isEmpty()) {
             context.setupUIComponentPresentation(CodeInsightBundle.message("parameter.info.no.parameters"),
@@ -96,7 +95,7 @@ public final class ExtendedGherkinParameterInfoHandler
     }
 
     /** The match of the step whose text holds {@code offset}, its end included, or {@code null}. */
-    private static @Nullable StepMatcher.Match matchAt(PsiFile file, int offset) {
+    private static StepMatcher.@Nullable Match matchAt(PsiFile file, int offset) {
         if (!(file instanceof ExtendedGherkinFile)) {
             return null;
         }

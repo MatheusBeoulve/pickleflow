@@ -3,8 +3,7 @@ package io.pickleflow.editor.intellij.gherkin;
 import com.intellij.psi.PsiElement;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueSnapshot;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.function.Function;
@@ -19,8 +18,8 @@ final class MergedGlue {
      * @return {@code snapshots} as one: their unavailable glue, hooks and configurers together, and each resolver asking them in
      *         turn until one finds a target
      */
-    static @NotNull GherkinGlueSnapshot of(@NotNull GherkinVocabulary vocabulary,
-                                           @NotNull List<GherkinGlueSnapshot> snapshots) {
+    static GherkinGlueSnapshot of(GherkinVocabulary vocabulary,
+                                           List<GherkinGlueSnapshot> snapshots) {
         return GherkinGlueSnapshot.builder(vocabulary)
                 .unavailableSteps(snapshots.stream().flatMap(s -> s.unavailableSteps().stream()).toList())
                 .unavailableDocStringTypes(snapshots.stream().flatMap(s -> s.unavailableDocStringTypes().stream()).toList())

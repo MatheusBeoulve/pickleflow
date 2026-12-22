@@ -18,8 +18,7 @@ import com.intellij.psi.util.CachedValueProvider;
 import com.intellij.psi.util.CachedValuesManager;
 import io.pickleflow.gherkin.jvm.ClasspathDialects;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.List;
@@ -38,11 +37,11 @@ public final class ExtendedGherkinDialects {
     private final Project project;
     private final SimpleModificationTracker changes = new SimpleModificationTracker();
 
-    public ExtendedGherkinDialects(@NotNull Project project) {
+    public ExtendedGherkinDialects(Project project) {
         this.project = project;
         project.getMessageBus().connect(project).subscribe(VirtualFileManager.VFS_CHANGES, new BulkFileListener() {
             @Override
-            public void after(@NotNull List<? extends VFileEvent> events) {
+            public void after(List<? extends VFileEvent> events) {
                 for (VFileEvent event : events) {
                     VirtualFile file = event.getFile();
                     if (file != null ? path(file) != null : isDialectPath(event.getPath())) {
@@ -57,7 +56,7 @@ public final class ExtendedGherkinDialects {
     /**
      * @return a tracker that changes when a dialect file's content or existence changes in the project's VFS
      */
-    public @NotNull ModificationTracker dialectChanges() {
+    public ModificationTracker dialectChanges() {
         return changes;
     }
 
@@ -74,7 +73,7 @@ public final class ExtendedGherkinDialects {
      * @param project a project, or {@code null} outside one
      * @return its dialects; English only outside a project
      */
-    public static @NotNull GherkinDialects of(@Nullable Project project) {
+    public static GherkinDialects of(@Nullable Project project) {
         if (project == null || project.isDisposed() || project.isDefault()) {
             return GherkinDialects.standard();
         }
@@ -84,7 +83,7 @@ public final class ExtendedGherkinDialects {
     /**
      * @return English and the dialects of the project's dialect files
      */
-    public @NotNull GherkinDialects dialects() {
+    public GherkinDialects dialects() {
         return CachedValuesManager.getManager(project).getCachedValue(project, () -> CachedValueProvider.Result.create(
                 read(), ProjectRootModificationTracker.getInstance(project),
                 VirtualFileManager.VFS_STRUCTURE_MODIFICATIONS, DumbService.getInstance(project).getModificationTracker(),
@@ -121,7 +120,8 @@ public final class ExtendedGherkinDialects {
         VirtualFile code = file.getParent();
         VirtualFile dialects = code == null ? null : code.getParent();
         VirtualFile pickleflow = dialects == null ? null : dialects.getParent();
-        if (pickleflow == null || !dialects.getName().equals("dialects") || !pickleflow.getName().equals("pickleflow")) {
+        if (dialects == null || pickleflow == null
+                || !dialects.getName().equals("dialects") || !pickleflow.getName().equals("pickleflow")) {
             return null;
         }
         return ClasspathDialects.DIRECTORY + code.getName() + "/" + ClasspathDialects.FILE;

@@ -4,8 +4,7 @@ import com.intellij.execution.Location;
 import com.intellij.execution.testframework.sm.runner.SMTestLocator;
 import com.intellij.openapi.project.Project;
 import com.intellij.psi.search.GlobalSearchScope;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -22,20 +21,20 @@ public final class PickleFlowTestLocator implements SMTestLocator {
 
     @Override
     @SuppressWarnings("rawtypes")
-    public @NotNull List<Location> getLocation(@NotNull String protocol,
-                                               @NotNull String path,
-                                               @NotNull Project project,
-                                               @NotNull GlobalSearchScope scope) {
+    public List<Location> getLocation(String protocol,
+                                               String path,
+                                               Project project,
+                                               GlobalSearchScope scope) {
         return getLocation(protocol, path, null, project, scope);
     }
 
     @Override
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public @NotNull List<Location> getLocation(@NotNull String protocol,
-                                               @NotNull String path,
+    public List<Location> getLocation(String protocol,
+                                               String path,
                                                @Nullable String metaInfo,
-                                               @NotNull Project project,
-                                               @NotNull GlobalSearchScope scope) {
+                                               Project project,
+                                               GlobalSearchScope scope) {
         if (!PickleFlowRunSupport.LOCATION_PROTOCOL.equals(protocol)) {
             return List.of();
         }

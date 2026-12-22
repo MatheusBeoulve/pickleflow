@@ -19,7 +19,7 @@ import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.QueryAnalysis;
 import io.pickleflow.gherkin.syntax.StepExpressionAnalysis;
 import io.pickleflow.glue.annotation.api.ParameterType;
-import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Map;
@@ -34,7 +34,7 @@ public final class JavaGlueAnnotationAnnotator implements Annotator {
     private static final String PARAMETER_TYPE = ParameterType.class.getName();
 
     @Override
-    public void annotate(@NotNull PsiElement element, @NotNull AnnotationHolder holder) {
+    public void annotate(PsiElement element, AnnotationHolder holder) {
         if (!(element instanceof PsiLiteralExpression literal)) {
             return;
         }
@@ -146,7 +146,7 @@ public final class JavaGlueAnnotationAnnotator implements Annotator {
         };
     }
 
-    private static TextRange mapRange(int literalStart, String literalText, int relStart, int relEnd) {
+    private static @Nullable TextRange mapRange(int literalStart, String literalText, int relStart, int relEnd) {
         int start = JavaAnnotationStrings.sourceOffsetInLiteral(literalText, relStart);
         int end = JavaAnnotationStrings.sourceOffsetInLiteral(literalText, relEnd);
         return end > start ? TextRange.create(literalStart + start, literalStart + end) : null;

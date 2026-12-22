@@ -7,7 +7,6 @@ import com.intellij.ui.breadcrumbs.BreadcrumbsProvider;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinPsi;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Displays Feature &gt; Rule &gt; Scenario / Background / Examples breadcrumbs in the editor header.
@@ -17,19 +16,19 @@ public final class ExtendedGherkinBreadcrumbsProvider implements BreadcrumbsProv
     private static final Language[] LANGUAGES = {ExtendedGherkinLanguage.INSTANCE};
 
     @Override
-    public Language @NotNull [] getLanguages() {
+    public Language[] getLanguages() {
         return LANGUAGES;
     }
 
     @Override
-    public boolean acceptElement(@NotNull PsiElement element) {
+    public boolean acceptElement(PsiElement element) {
         NodeKind kind = ExtendedGherkinPsi.kind(element);
         return kind == NodeKind.FEATURE || kind == NodeKind.RULE || kind == NodeKind.BACKGROUND
                 || kind == NodeKind.SCENARIO || kind == NodeKind.EXAMPLES;
     }
 
     @Override
-    public @NotNull String getElementInfo(@NotNull PsiElement element) {
+    public String getElementInfo(PsiElement element) {
         ASTNode node = element.getNode();
         String kw = findHeaderKeyword(node);
         ASTNode nameNode = node.findChildByType(ExtendedGherkinTokenTypes.tokenType(TokenKind.NAME));
@@ -44,7 +43,7 @@ public final class ExtendedGherkinBreadcrumbsProvider implements BreadcrumbsProv
     }
 
     @Override
-    public @NotNull String getElementTooltip(@NotNull PsiElement element) {
+    public String getElementTooltip(PsiElement element) {
         return getElementInfo(element);
     }
 

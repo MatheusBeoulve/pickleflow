@@ -1,7 +1,6 @@
 package io.pickleflow.editor.intellij.gherkin.inspection;
 
 import io.pickleflow.gherkin.syntax.Problem;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Set;
 
@@ -12,7 +11,7 @@ import java.util.Set;
 public final class ProbableMistakeInspection extends FeatureProblemInspection {
 
     @Override
-    public @NotNull Set<Problem> problems() {
+    public Set<Problem> problems() {
         return Set.of(Problem.EXTENDED_SYNTAX_WITHOUT_HEADER, Problem.NO_FEATURE, Problem.NAME_MISSING,
                 Problem.FEATURE_NAME_REPEATED, Problem.SCENARIO_WITHOUT_STEPS, Problem.OUTLINE_WITHOUT_EXAMPLES);
     }

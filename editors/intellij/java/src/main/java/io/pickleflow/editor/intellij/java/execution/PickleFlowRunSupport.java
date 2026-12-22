@@ -25,8 +25,7 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinPsi;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -58,16 +57,16 @@ public final class PickleFlowRunSupport {
      * @param displayName  short human-readable label for configuration naming
      */
     public record ResolvedTarget(
-            @NotNull PickleFlowRunTargetKind kind,
-            @NotNull String resourcePath,
+            PickleFlowRunTargetKind kind,
+            String resourcePath,
             int line,
-            @NotNull String displayName) {}
+            String displayName) {}
 
     /**
      * Checks whether {@value #MAIN_CLASS} is available on {@code module}'s test classpath. Returns {@code true} while
      * indexing (dumb mode) so callers do not fail spuriously before indexes are ready.
      */
-    public static boolean hasMainClass(@NotNull Module module) {
+    public static boolean hasMainClass(Module module) {
         Project project = module.getProject();
         if (DumbService.isDumb(project)) {
             return true;
@@ -80,7 +79,7 @@ public final class PickleFlowRunSupport {
      * Computes the classpath-relative forward-slash path of {@code file} under its owning source or resource root,
      * falling back to the project base path when outside a root.
      */
-    public static @NotNull String resourcePath(@NotNull Project project, @NotNull VirtualFile file) {
+    public static String resourcePath(Project project, VirtualFile file) {
         VirtualFile root = ProjectFileIndex.getInstance(project).getSourceRootForFile(file);
         if (root != null) {
             String relative = VfsUtilCore.getRelativePath(file, root, '/');
@@ -105,7 +104,7 @@ public final class PickleFlowRunSupport {
      * Resolves the enclosing runnable target (feature, rule, scenario/outline, examples, or examples data row) for a
      * PSI element inside an {@link ExtendedGherkinFile}.
      */
-    public static @Nullable ResolvedTarget resolveTarget(@NotNull PsiElement element) {
+    public static @Nullable ResolvedTarget resolveTarget(PsiElement element) {
         PsiFile file = element.getContainingFile();
         if (!(file instanceof ExtendedGherkinFile)) {
             return null;
@@ -149,7 +148,7 @@ public final class PickleFlowRunSupport {
     /**
      * Checks whether {@code element} is a keyword leaf token that should carry a gutter Run icon.
      */
-    public static boolean isRunnableKeywordToken(@NotNull PsiElement element) {
+    public static boolean isRunnableKeywordToken(PsiElement element) {
         if (element.getFirstChild() != null) {
             return false;
         }
@@ -201,9 +200,9 @@ public final class PickleFlowRunSupport {
      * Resolves a {@code pickleflow://<resourcePath>[:<line>]} hint back to an editable source-root {@code .feature}
      * file location for IntelliJ test-tree navigation.
      */
-    public static @NotNull List<Location<?>> resolveSourceLocation(
-            @NotNull Project project,
-            @NotNull String pathHint) {
+    public static List<Location<?>> resolveSourceLocation(
+            Project project,
+            String pathHint) {
         String resourcePath = pathHint.trim();
         int line = 0;
         int colon = resourcePath.lastIndexOf(':');
@@ -247,7 +246,7 @@ public final class PickleFlowRunSupport {
     /**
      * Returns the TestStateStorage URL for a runnable target.
      */
-    public static @NotNull String testStateUrl(@NotNull String resourcePath, int line) {
+    public static String testStateUrl(String resourcePath, int line) {
         return line > 0
                 ? LOCATION_PROTOCOL + "://" + resourcePath + ":" + line
                 : LOCATION_PROTOCOL + "://" + resourcePath;
@@ -256,7 +255,7 @@ public final class PickleFlowRunSupport {
     /**
      * Checks whether {@code dir} contains at least one {@code .feature} file directly or inside a subdirectory.
      */
-    public static boolean containsFeatureFile(@NotNull VirtualFile dir) {
+    public static boolean containsFeatureFile(VirtualFile dir) {
         if (!dir.isDirectory()) {
             return false;
         }

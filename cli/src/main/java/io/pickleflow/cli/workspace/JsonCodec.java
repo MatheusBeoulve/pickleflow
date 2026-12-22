@@ -126,7 +126,7 @@ public final class JsonCodec {
             case Double number -> generator.write(key, number.doubleValue());
             case Float number -> generator.write(key, number.doubleValue());
             case Number number -> generator.write(key, number.longValue());
-            default -> generator.write(key, value.toString());
+            default -> generator.write(key, text(value));
         }
     }
 
@@ -156,7 +156,7 @@ public final class JsonCodec {
                 case Double number -> generator.write(number.doubleValue());
                 case Float number -> generator.write(number.doubleValue());
                 case Number number -> generator.write(number.longValue());
-                default -> generator.write(item.toString());
+                default -> generator.write(text(item));
             }
         }
     }
@@ -184,5 +184,10 @@ public final class JsonCodec {
             case FALSE -> false;
             case NULL -> null;
         };
+    }
+
+    /** A value with no JSON form of its own, written as its text: {@link JsonGenerator} takes no plain object. */
+    private static String text(Object value) {
+        return value.toString();
     }
 }

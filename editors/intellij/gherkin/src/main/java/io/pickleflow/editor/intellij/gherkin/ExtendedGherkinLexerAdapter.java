@@ -5,8 +5,7 @@ import com.intellij.psi.tree.IElementType;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.syntax.GherkinLexer;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Wraps {@link GherkinLexer} as an incremental IntelliJ {@link com.intellij.lexer.Lexer}, in the dialects of a project.
@@ -25,12 +24,12 @@ public final class ExtendedGherkinLexerAdapter extends LexerBase {
     /**
      * @param dialects the dialects a {@code # language:} header may name, such as a project's
      */
-    public ExtendedGherkinLexerAdapter(@NotNull GherkinDialects dialects) {
+    public ExtendedGherkinLexerAdapter(GherkinDialects dialects) {
         this.delegate = new GherkinLexer(dialects);
     }
 
     @Override
-    public void start(@NotNull CharSequence buffer, int startOffset, int endOffset, int initialState) {
+    public void start(CharSequence buffer, int startOffset, int endOffset, int initialState) {
         this.buffer = buffer;
         this.endOffset = endOffset;
         delegate.start(buffer, startOffset, endOffset, initialState);
@@ -63,7 +62,7 @@ public final class ExtendedGherkinLexerAdapter extends LexerBase {
     }
 
     @Override
-    public @NotNull CharSequence getBufferSequence() {
+    public CharSequence getBufferSequence() {
         return buffer;
     }
 

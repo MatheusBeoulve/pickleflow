@@ -5,7 +5,6 @@ import com.intellij.execution.configurations.ConfigurationTypeUtil;
 import com.intellij.openapi.util.NotNullLazyValue;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinIcons;
 import io.pickleflow.editor.intellij.java.PickleFlowJavaBundle;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * IntelliJ run configuration type for executing PickleFlow Extended Gherkin features and scenarios.
@@ -26,7 +25,7 @@ public final class PickleFlowRunConfigurationType extends ConfigurationTypeBase 
     }
 
     /** Returns the registered {@link PickleFlowRunConfigurationType} instance. */
-    public static @NotNull PickleFlowRunConfigurationType getInstance() {
+    public static PickleFlowRunConfigurationType getInstance() {
         return ConfigurationTypeUtil.findConfigurationType(PickleFlowRunConfigurationType.class);
     }
 }

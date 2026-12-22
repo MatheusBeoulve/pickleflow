@@ -12,8 +12,7 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinPsi;
 import io.pickleflow.gherkin.syntax.DocumentOutline;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,8 +27,8 @@ public final class ExtendedGherkinFoldingBuilder extends FoldingBuilderEx implem
     private static final String PLACEHOLDER = "...";
 
     @Override
-    public FoldingDescriptor @NotNull [] buildFoldRegions(@NotNull PsiElement root,
-                                                          @NotNull Document document,
+    public FoldingDescriptor[] buildFoldRegions(PsiElement root,
+                                                          Document document,
                                                           boolean quick) {
         PsiFile file = root.getContainingFile();
         if (!(file instanceof ExtendedGherkinFile)) {
@@ -60,9 +59,9 @@ public final class ExtendedGherkinFoldingBuilder extends FoldingBuilderEx implem
         return start < end ? TextRange.create(start, end) : null;
     }
 
-    private static @NotNull ASTNode foldNode(@NotNull PsiFile file,
-                                             @NotNull PsiElement root,
-                                             @NotNull DocumentOutline.Fold fold) {
+    private static ASTNode foldNode(PsiFile file,
+                                             PsiElement root,
+                                             DocumentOutline.Fold fold) {
         for (PsiElement current = file.findElementAt(fold.offset());
              current != null && !(current instanceof PsiFile);
              current = current.getParent()) {
@@ -82,12 +81,12 @@ public final class ExtendedGherkinFoldingBuilder extends FoldingBuilderEx implem
     }
 
     @Override
-    public @NotNull String getPlaceholderText(@NotNull ASTNode node) {
+    public String getPlaceholderText(ASTNode node) {
         return PLACEHOLDER;
     }
 
     @Override
-    public boolean isCollapsedByDefault(@NotNull ASTNode node) {
+    public boolean isCollapsedByDefault(ASTNode node) {
         return false;
     }
 }

@@ -14,8 +14,7 @@ import io.pickleflow.editor.intellij.gherkin.settings.ExtendedGherkinEditorSetti
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.Highlights;
 import io.pickleflow.gherkin.syntax.Problem;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 
@@ -34,13 +33,13 @@ public final class ExtendedGherkinExternalAnnotator
      * @param highlights the semantic colors
      * @param syntax     the syntax problems
      */
-    public record Result(@NotNull CharSequence text,
-                         @NotNull List<Highlights.Highlight> highlights,
-                         @NotNull List<FeatureProblem> syntax) {}
+    public record Result(CharSequence text,
+                         List<Highlights.Highlight> highlights,
+                         List<FeatureProblem> syntax) {}
 
     /** Reads the analysis, in the read action this runs in; everything it computes is kept with the file. */
     @Override
-    public @Nullable Result collectInformation(@NotNull PsiFile file) {
+    public @Nullable Result collectInformation(PsiFile file) {
         if (!(file instanceof ExtendedGherkinFile)) {
             return null;
         }
@@ -53,7 +52,7 @@ public final class ExtendedGherkinExternalAnnotator
     }
 
     @Override
-    public @Nullable Result collectInformation(@NotNull PsiFile file, @NotNull Editor editor, boolean hasErrors) {
+    public @Nullable Result collectInformation(PsiFile file, Editor editor, boolean hasErrors) {
         return collectInformation(file);
     }
 
@@ -63,7 +62,7 @@ public final class ExtendedGherkinExternalAnnotator
     }
 
     @Override
-    public void apply(@NotNull PsiFile file, Result result, @NotNull AnnotationHolder holder) {
+    public void apply(PsiFile file, Result result, AnnotationHolder holder) {
         int length = Math.min(result.text().length(), file.getTextLength());
         boolean highlightStepArguments = ExtendedGherkinEditorSettings.getInstance().highlightStepArguments();
         for (Highlights.Highlight highlight : result.highlights()) {

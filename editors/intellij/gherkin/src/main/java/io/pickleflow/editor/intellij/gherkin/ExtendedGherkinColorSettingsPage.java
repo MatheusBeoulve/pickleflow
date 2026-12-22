@@ -5,8 +5,7 @@ import com.intellij.openapi.fileTypes.SyntaxHighlighter;
 import com.intellij.openapi.options.colors.AttributesDescriptor;
 import com.intellij.openapi.options.colors.ColorDescriptor;
 import com.intellij.openapi.options.colors.ColorSettingsPage;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.PropertyKey;
 
 import javax.swing.Icon;
@@ -28,12 +27,12 @@ public final class ExtendedGherkinColorSettingsPage implements ColorSettingsPage
     }
 
     @Override
-    public @NotNull SyntaxHighlighter getHighlighter() {
+    public SyntaxHighlighter getHighlighter() {
         return new ExtendedGherkinSyntaxHighlighter();
     }
 
     @Override
-    public @NotNull String getDemoText() {
+    public String getDemoText() {
         return """
                 # extended: true
                 # comment
@@ -58,12 +57,12 @@ public final class ExtendedGherkinColorSettingsPage implements ColorSettingsPage
     }
 
     @Override
-    public @NotNull Map<String, TextAttributesKey> getAdditionalHighlightingTagToDescriptorMap() {
+    public Map<String, TextAttributesKey> getAdditionalHighlightingTagToDescriptorMap() {
         return ADDITIONAL_HIGHLIGHTING;
     }
 
     @Override
-    public AttributesDescriptor @NotNull [] getAttributeDescriptors() {
+    public AttributesDescriptor[] getAttributeDescriptors() {
         return new AttributesDescriptor[]{
                 descriptor("color.keyword", ExtendedGherkinSyntaxHighlighter.KEYWORD),
                 descriptor("color.name", ExtendedGherkinSyntaxHighlighter.NAME),
@@ -91,12 +90,12 @@ public final class ExtendedGherkinColorSettingsPage implements ColorSettingsPage
     }
 
     @Override
-    public ColorDescriptor @NotNull [] getColorDescriptors() {
+    public ColorDescriptor[] getColorDescriptors() {
         return ColorDescriptor.EMPTY_ARRAY;
     }
 
     @Override
-    public @NotNull String getDisplayName() {
+    public String getDisplayName() {
         return ExtendedGherkinLanguage.INSTANCE.getDisplayName();
     }
 }

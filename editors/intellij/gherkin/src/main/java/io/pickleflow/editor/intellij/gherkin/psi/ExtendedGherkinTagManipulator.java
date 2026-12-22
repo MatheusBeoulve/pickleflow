@@ -7,7 +7,6 @@ import com.intellij.psi.PsiFileFactory;
 import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.util.IncorrectOperationException;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguage;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Changes part of a tag, such as its name or an attribute's name, through the PSI, so that renaming a tag's
@@ -19,9 +18,9 @@ import org.jetbrains.annotations.NotNull;
 public final class ExtendedGherkinTagManipulator extends AbstractElementManipulator<ExtendedGherkinTagElement> {
 
     @Override
-    public ExtendedGherkinTagElement handleContentChange(@NotNull ExtendedGherkinTagElement element,
-                                                        @NotNull TextRange range,
-                                                        @NotNull String newContent)
+    public ExtendedGherkinTagElement handleContentChange(ExtendedGherkinTagElement element,
+                                                        TextRange range,
+                                                        String newContent)
             throws IncorrectOperationException {
         PsiFile file = element.getContainingFile();
         int start = element.getTextRange().getStartOffset();

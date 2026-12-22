@@ -1,7 +1,5 @@
 package io.pickleflow.editor.intellij.gherkin.api;
 
-import org.jetbrains.annotations.NotNull;
-
 import java.util.Objects;
 
 /**
@@ -10,8 +8,8 @@ import java.util.Objects;
  * @param contentType    the content type, as written after a DocString's opening fence
  * @param unavailability why it cannot be used, and the fixes
  */
-public record GherkinUnavailableDocStringType(@NotNull String contentType,
-                                              @NotNull GherkinGlueUnavailability unavailability) {
+public record GherkinUnavailableDocStringType(String contentType,
+                                              GherkinGlueUnavailability unavailability) {
 
     public GherkinUnavailableDocStringType {
         Objects.requireNonNull(contentType, "contentType");

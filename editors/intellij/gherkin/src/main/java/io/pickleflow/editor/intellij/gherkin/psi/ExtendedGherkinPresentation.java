@@ -8,8 +8,7 @@ import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinFileType;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinTokenTypes;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.Icon;
 import java.util.ArrayList;
@@ -28,12 +27,12 @@ final class ExtendedGherkinPresentation implements ItemPresentation {
 
     private final PsiElement element;
 
-    ExtendedGherkinPresentation(@NotNull PsiElement element) {
+    ExtendedGherkinPresentation(PsiElement element) {
         this.element = element;
     }
 
     @Override
-    public @NotNull String getPresentableText() {
+    public String getPresentableText() {
         if (element instanceof ExtendedGherkinElement container && container.headerKeyword() != null) {
             // a header: from its keyword, past the tags above it
             String text = element.getText().substring(container.getTextOffset() - element.getTextRange().getStartOffset());

@@ -9,7 +9,6 @@ import com.intellij.psi.util.CachedValuesManager;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.TestOnly;
 
 import java.util.Collections;
@@ -25,7 +24,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class ExtendedGherkinParses {
 
     /** A tree, with the dialects it was parsed in. */
-    record Parsed(@NotNull GherkinDialects dialects, @NotNull SyntaxTree tree) {}
+    record Parsed(GherkinDialects dialects, SyntaxTree tree) {}
 
     /** How many of the latest parses are kept for files to take: enough for the files being edited at once. */
     private static final int RECENT = 16;
@@ -41,7 +40,7 @@ public final class ExtendedGherkinParses {
                 }
             });
 
-    static @NotNull ExtendedGherkinParses getInstance(@NotNull Project project) {
+    static ExtendedGherkinParses getInstance(Project project) {
         return project.getService(ExtendedGherkinParses.class);
     }
 
@@ -52,13 +51,13 @@ public final class ExtendedGherkinParses {
     }
 
     /** Parses {@code text}, counting it. */
-    static @NotNull SyntaxTree parse(@NotNull GherkinDialects dialects, @NotNull CharSequence text) {
+    static SyntaxTree parse(GherkinDialects dialects, CharSequence text) {
         PARSES.incrementAndGet();
         return new GherkinSyntaxParser(dialects).parse(text);
     }
 
     /** Keeps a tree a file's PSI was built from, so that the file's syntax-only tree is not parsed again. */
-    void parsed(@NotNull GherkinDialects dialects, @NotNull SyntaxTree tree) {
+    void parsed(GherkinDialects dialects, SyntaxTree tree) {
         recent.put(tree.text(), new Parsed(dialects, tree));
     }
 
@@ -67,7 +66,7 @@ public final class ExtendedGherkinParses {
      *         dialects are the same, kept until the file or the project's roots change
      */
     @SuppressWarnings("ReferenceEquality") // dialects are one cached instance until they change
-    static @NotNull Parsed syntaxOf(@NotNull PsiFile file) {
+    static Parsed syntaxOf(PsiFile file) {
         return CachedValuesManager.getCachedValue(file, () -> {
             Project project = file.getProject();
             GherkinDialects dialects = ExtendedGherkinDialects.of(project);

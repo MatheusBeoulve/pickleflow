@@ -11,7 +11,6 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.ScenarioRefactorings;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TextEdit;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -37,22 +36,22 @@ abstract class ScenarioRefactoringIntention implements IntentionAction {
     abstract List<TextEdit> edits(SyntaxTree tree, int offset);
 
     @Override
-    public @IntentionName @NotNull String getText() {
+    public @IntentionName String getText() {
         return ExtendedGherkinBundle.message(textKey);
     }
 
     @Override
-    public @NotNull @IntentionFamilyName String getFamilyName() {
+    public @IntentionFamilyName String getFamilyName() {
         return getText();
     }
 
     @Override
-    public boolean isAvailable(@NotNull Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
         return editor != null && file instanceof ExtendedGherkinFile && !edits(project, editor).isEmpty();
     }
 
     @Override
-    public void invoke(@NotNull Project project, Editor editor, PsiFile file) {
+    public void invoke(Project project, Editor editor, PsiFile file) {
         List<TextEdit> edits = new ArrayList<>(edits(project, editor));
         // from the end, so each edit's offsets still hold
         edits.sort(Comparator.comparingInt(TextEdit::offset).reversed());

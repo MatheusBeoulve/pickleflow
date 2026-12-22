@@ -12,7 +12,6 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TableEdits;
 import io.pickleflow.gherkin.syntax.TextEdit;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Optional;
 
@@ -22,17 +21,17 @@ import java.util.Optional;
 public final class InsertTableRowIntention implements IntentionAction {
 
     @Override
-    public @IntentionName @NotNull String getText() {
+    public @IntentionName String getText() {
         return ExtendedGherkinBundle.message("intention.insert.table.row");
     }
 
     @Override
-    public @NotNull @IntentionFamilyName String getFamilyName() {
+    public @IntentionFamilyName String getFamilyName() {
         return getText();
     }
 
     @Override
-    public boolean isAvailable(@NotNull Project project, Editor editor, PsiFile file) {
+    public boolean isAvailable(Project project, Editor editor, PsiFile file) {
         if (editor == null || !(file instanceof ExtendedGherkinFile)) {
             return false;
         }
@@ -42,7 +41,7 @@ public final class InsertTableRowIntention implements IntentionAction {
     }
 
     @Override
-    public void invoke(@NotNull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
+    public void invoke(Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
         SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(
                 editor.getDocument().getCharsSequence(), project);
         Optional<TextEdit> edit = TableEdits.insertRowAfter(tree, editor.getCaretModel().getOffset());

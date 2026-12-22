@@ -27,7 +27,6 @@ import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueUnavailability;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.pickleflow.gherkin.syntax.Completions;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.Locale;
@@ -49,7 +48,7 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
     /** Step completion pops up on its own after a step keyword and the space after it. */
     @SuppressWarnings("deprecation") // IntelliJ 2024.3 still dispatches CompletionContributor.invokeAutoPopup
     @Override
-    public boolean invokeAutoPopup(@NotNull PsiElement position, char typeChar) {
+    public boolean invokeAutoPopup(PsiElement position, char typeChar) {
         if (typeChar != ' ' || !(position.getContainingFile() instanceof ExtendedGherkinFile)) {
             return false;
         }
@@ -63,7 +62,7 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
     }
 
     @Override
-    public void fillCompletionVariants(@NotNull CompletionParameters parameters, @NotNull CompletionResultSet result) {
+    public void fillCompletionVariants(CompletionParameters parameters, CompletionResultSet result) {
         PsiFile originalFile = parameters.getOriginalFile();
         if (!(originalFile instanceof ExtendedGherkinFile)) {
             return;
@@ -248,7 +247,7 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
         }
 
         @Override
-        public boolean prefixMatches(@NotNull String name) {
+        public boolean prefixMatches(String name) {
             String candidate = bare(name);
             return camelHumps.prefixMatches(candidate) || (bare.length() >= 2
                     && candidate.toLowerCase(Locale.ROOT).contains(bare.toLowerCase(Locale.ROOT)));
@@ -265,7 +264,7 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
         }
 
         @Override
-        public @NotNull PrefixMatcher cloneWithPrefix(@NotNull String prefix) {
+        public PrefixMatcher cloneWithPrefix(String prefix) {
             return new TagPartMatcher(prefix);
         }
 
@@ -283,17 +282,17 @@ public final class ExtendedGherkinCompletionContributor extends CompletionContri
         }
 
         @Override
-        public boolean prefixMatches(@NotNull String name) {
+        public boolean prefixMatches(String name) {
             return true;
         }
 
         @Override
-        public boolean isStartMatch(@NotNull String name) {
+        public boolean isStartMatch(String name) {
             return true;
         }
 
         @Override
-        public @NotNull PrefixMatcher cloneWithPrefix(@NotNull String prefix) {
+        public PrefixMatcher cloneWithPrefix(String prefix) {
             return new AnyPrefixMatcher(prefix);
         }
     }

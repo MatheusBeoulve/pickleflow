@@ -10,8 +10,7 @@ import com.intellij.psi.search.searches.AnnotatedElementsSearch;
 import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagTypeReader;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -32,11 +31,11 @@ final class JavaPsiMetaTagReader {
 
     static final String META = Meta.class.getName();
 
-    record Result(@NotNull List<TagType> tagTypes, @NotNull Map<String, PsiClass> targets) {}
+    record Result(List<TagType> tagTypes, Map<String, PsiClass> targets) {}
 
     private JavaPsiMetaTagReader() {}
 
-    static @NotNull Result scan(@NotNull Project project, @NotNull GlobalSearchScope scope) {
+    static Result scan(Project project, GlobalSearchScope scope) {
         JavaPsiFacade facade = JavaPsiFacade.getInstance(project);
         PsiClass metaClass = facade.findClass(META, scope);
         if (metaClass == null) {
@@ -87,10 +86,10 @@ final class JavaPsiMetaTagReader {
         return new Result(List.copyOf(tagTypes), Map.copyOf(targets));
     }
 
-    private static @Nullable TagType buildTagType(@NotNull PsiClass type,
-                                                  @NotNull JavaPsiAnnotationModel model,
-                                                  @NotNull Map<String, TagType> cache,
-                                                  @NotNull Set<PsiClass> visiting) {
+    private static @Nullable TagType buildTagType(PsiClass type,
+                                                  JavaPsiAnnotationModel model,
+                                                  Map<String, TagType> cache,
+                                                  Set<PsiClass> visiting) {
         String id = model.binaryName(type);
         TagType cached = cache.get(id);
         if (cached != null) {

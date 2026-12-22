@@ -3,7 +3,6 @@ package io.pickleflow.editor.intellij.java;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiClassOwner;
 import com.intellij.psi.PsiDirectory;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.Objects;
 
@@ -14,29 +13,29 @@ import java.util.Objects;
 sealed interface JavaStepTarget {
 
     /** @return the class's simple name */
-    @NotNull String className();
+    String className();
 
     /** @return the class's package, empty for the default package */
-    @NotNull String packageName();
+    String packageName();
 
     /**
      * A glue class of the feature's module that reaches the feature.
      *
      * @param psiClass the class
      */
-    record ExistingClass(@NotNull PsiClass psiClass) implements JavaStepTarget {
+    record ExistingClass(PsiClass psiClass) implements JavaStepTarget {
 
         public ExistingClass {
             Objects.requireNonNull(psiClass, "psiClass");
         }
 
         @Override
-        public @NotNull String className() {
+        public String className() {
             return Objects.requireNonNullElse(psiClass.getName(), "");
         }
 
         @Override
-        public @NotNull String packageName() {
+        public String packageName() {
             return psiClass.getContainingFile() instanceof PsiClassOwner file ? file.getPackageName() : "";
         }
     }
@@ -48,7 +47,7 @@ sealed interface JavaStepTarget {
      * @param packageName its package, whose directories are created as needed
      * @param className   its simple name
      */
-    record NewClass(@NotNull PsiDirectory sourceRoot, @NotNull String packageName, @NotNull String className)
+    record NewClass(PsiDirectory sourceRoot, String packageName, String className)
             implements JavaStepTarget {
 
         public NewClass {

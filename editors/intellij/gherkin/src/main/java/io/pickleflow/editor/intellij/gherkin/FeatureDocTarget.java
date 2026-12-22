@@ -11,8 +11,7 @@ import com.intellij.psi.PsiFile;
 import com.intellij.psi.SmartPointerManager;
 import com.intellij.psi.SmartPsiFileRange;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinFile;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
 
@@ -34,7 +33,7 @@ final class FeatureDocTarget implements DocumentationTarget {
     }
 
     /** @return the documentation at {@code offset} of {@code file}, or {@code null} when nothing is documented there */
-    static @Nullable FeatureDocTarget at(@NotNull PsiFile file, int offset) {
+    static @Nullable FeatureDocTarget at(PsiFile file, int offset) {
         if (!(file instanceof ExtendedGherkinFile) || !file.isValid() || offset < 0 || offset > file.getTextLength()) {
             return null;
         }
@@ -49,7 +48,7 @@ final class FeatureDocTarget implements DocumentationTarget {
     }
 
     @Override
-    public @NotNull Pointer<FeatureDocTarget> createPointer() {
+    public Pointer<FeatureDocTarget> createPointer() {
         PsiFile file = context.file();
         SmartPsiFileRange range = SmartPointerManager.getInstance(file.getProject())
                 .createSmartPsiFileRangePointer(file, subject.range());
@@ -70,7 +69,7 @@ final class FeatureDocTarget implements DocumentationTarget {
     }
 
     @Override
-    public @NotNull TargetPresentation computePresentation() {
+    public TargetPresentation computePresentation() {
         PsiFile file = context.file();
         return TargetPresentation.builder(subject.title())
                 .icon(subject.icon())
@@ -95,7 +94,7 @@ final class FeatureDocTarget implements DocumentationTarget {
     }
 
     @Override
-    public boolean equals(Object other) {
+    public boolean equals(@Nullable Object other) {
         return other instanceof FeatureDocTarget that
                 && context.file().equals(that.context.file())
                 && subject.getClass().equals(that.subject.getClass())

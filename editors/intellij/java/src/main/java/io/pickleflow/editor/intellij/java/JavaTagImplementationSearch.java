@@ -9,7 +9,6 @@ import com.intellij.psi.PsiClassType;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.search.searches.DefinitionsScopedSearch;
 import com.intellij.util.Processor;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Adds, to the implementations of a {@code @Meta} tag type, what a run does with the tag: the policy its
@@ -28,8 +27,8 @@ public final class JavaTagImplementationSearch
     }
 
     @Override
-    public void processQuery(@NotNull DefinitionsScopedSearch.SearchParameters parameters,
-                             @NotNull Processor<? super PsiElement> consumer) {
+    public void processQuery(DefinitionsScopedSearch.SearchParameters parameters,
+                             Processor<? super PsiElement> consumer) {
         if (!(parameters.getElement() instanceof PsiClass tagType) || !JavaGlueDeclarations.isMetaAnnotation(tagType)) {
             return;
         }

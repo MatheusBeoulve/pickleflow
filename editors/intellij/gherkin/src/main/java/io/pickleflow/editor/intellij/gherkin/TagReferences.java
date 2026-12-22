@@ -17,8 +17,7 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,8 +35,8 @@ final class TagReferences {
     static final class TagReferenceProvider extends PsiReferenceProvider {
 
         @Override
-        public PsiReference @NotNull [] getReferencesByElement(@NotNull PsiElement element,
-                                                               @NotNull ProcessingContext context) {
+        public PsiReference[] getReferencesByElement(PsiElement element,
+                                                               ProcessingContext context) {
             if (!(element instanceof ExtendedGherkinTagElement tagElement)) {
                 return PsiReference.EMPTY_ARRAY;
             }
@@ -150,7 +149,7 @@ final class TagReferences {
 
         /** Renaming the constant renames it where tags give it. */
         @Override
-        public PsiElement bindToElement(@NotNull PsiElement element) {
+        public PsiElement bindToElement(PsiElement element) {
             if (element instanceof PsiNamedElement named && named.getName() != null) {
                 return handleElementRename(named.getName());
             }
@@ -169,7 +168,7 @@ final class TagReferences {
         }
 
         @Override
-        public ResolveResult @NotNull [] multiResolve(boolean incompleteCode) {
+        public ResolveResult[] multiResolve(boolean incompleteCode) {
             ExtendedGherkinLanguageService.ResolvedAnalysis analysis = GherkinReferences.analysis(myElement);
             List<ResolveResult> resolved = new ArrayList<>();
             for (TagType tagType : analysis.language().tagTypes(tagName)) {
@@ -186,7 +185,7 @@ final class TagReferences {
          * declaration's own name, which is what names a tag type without an explicit one.
          */
         @Override
-        public PsiElement handleElementRename(@NotNull String newElementName) {
+        public PsiElement handleElementRename(String newElementName) {
             for (ResolveResult result : multiResolve(false)) {
                 if (result.getElement() instanceof PsiNamedElement named && tagName.equals(named.getName())) {
                     return super.handleElementRename(newElementName);
@@ -200,7 +199,7 @@ final class TagReferences {
          * now has, unless it still names that type, such as by an explicit name or an alias.
          */
         @Override
-        public PsiElement bindToElement(@NotNull PsiElement element) {
+        public PsiElement bindToElement(PsiElement element) {
             ExtendedGherkinLanguageService.ResolvedAnalysis analysis = GherkinReferences.analysis(myElement);
             PsiManager manager = PsiManager.getInstance(myElement.getProject());
             for (TagType named : analysis.language().tagTypes(tagName)) {
@@ -243,7 +242,7 @@ final class TagReferences {
         }
 
         @Override
-        public PsiElement bindToElement(@NotNull PsiElement element) {
+        public PsiElement bindToElement(PsiElement element) {
             if (element instanceof PsiNamedElement named && named.getName() != null) {
                 return handleElementRename(named.getName());
             }

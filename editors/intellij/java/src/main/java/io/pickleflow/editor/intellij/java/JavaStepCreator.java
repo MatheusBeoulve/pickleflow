@@ -29,8 +29,7 @@ import io.pickleflow.glue.annotation.api.Given;
 import io.pickleflow.glue.annotation.api.Step;
 import io.pickleflow.glue.annotation.api.Then;
 import io.pickleflow.glue.annotation.api.When;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import javax.lang.model.SourceVersion;
 import javax.swing.JList;
@@ -47,16 +46,16 @@ public final class JavaStepCreator implements GherkinStepCreator {
     static final String PENDING_EXCEPTION = "io.pickleflow.platform.api.PendingException";
 
     @Override
-    public boolean isAvailable(@NotNull Project project, @NotNull PsiFile file,
-                               @NotNull StepSnippets.Skeleton skeleton) {
+    public boolean isAvailable(Project project, PsiFile file,
+                               StepSnippets.Skeleton skeleton) {
         return JavaStepTargets.anyFor(file);
     }
 
     @Override
-    public void createStep(@NotNull Project project,
-                           @NotNull PsiFile file,
-                           @NotNull Editor editor,
-                           @NotNull StepSnippets.Skeleton skeleton) {
+    public void createStep(Project project,
+                           PsiFile file,
+                           Editor editor,
+                           StepSnippets.Skeleton skeleton) {
         List<JavaStepTarget> targets = ProgressManager.getInstance().runProcessWithProgressSynchronously(
                 () -> ReadAction.compute(() -> JavaStepTargets.of(file)),
                 PickleFlowJavaBundle.message("step.create.searching"), true, project);
@@ -92,9 +91,9 @@ public final class JavaStepCreator implements GherkinStepCreator {
      *
      * @return the added method, or {@code null} if no class could be had at {@code target}
      */
-    static @Nullable PsiMethod createStepMethod(@NotNull Project project,
-                                                @NotNull StepSnippets.Skeleton skeleton,
-                                                @NotNull JavaStepTarget target) {
+    static @Nullable PsiMethod createStepMethod(Project project,
+                                                StepSnippets.Skeleton skeleton,
+                                                JavaStepTarget target) {
         return WriteCommandAction.writeCommandAction(project)
                 .withName(PickleFlowJavaBundle.message("step.create.command"))
                 .compute(() -> {
@@ -217,7 +216,7 @@ public final class JavaStepCreator implements GherkinStepCreator {
     private static final class TargetRenderer extends ColoredListCellRenderer<JavaStepTarget> {
 
         @Override
-        protected void customizeCellRenderer(@NotNull JList<? extends JavaStepTarget> list, JavaStepTarget target,
+        protected void customizeCellRenderer(JList<? extends JavaStepTarget> list, JavaStepTarget target,
                                              int index, boolean selected, boolean hasFocus) {
             if (target instanceof JavaStepTarget.NewClass) {
                 setIcon(AllIcons.General.Add);

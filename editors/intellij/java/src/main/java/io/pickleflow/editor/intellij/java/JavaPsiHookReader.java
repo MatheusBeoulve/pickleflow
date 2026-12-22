@@ -13,8 +13,7 @@ import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
 import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.glue.annotation.api.Around;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -37,10 +36,10 @@ final class JavaPsiHookReader {
      *
      * @param targets their methods, by {@link GherkinHook#id()}
      */
-    record Result(@NotNull List<GherkinHook> hooks, @NotNull Map<String, PsiMethod> targets) {}
+    record Result(List<GherkinHook> hooks, Map<String, PsiMethod> targets) {}
 
     /** A hook as a build module's glue reads it, whichever feature it is for. */
-    record ModuleHook(@NotNull GherkinHook hook, @NotNull PsiMethod method, @NotNull JavaGlueReach reach) {}
+    record ModuleHook(GherkinHook hook, PsiMethod method, JavaGlueReach reach) {}
 
     private JavaPsiHookReader() {}
 
@@ -49,7 +48,7 @@ final class JavaPsiHookReader {
      * @return the kind of feature node whose runs the runtime opens that scope for, or {@code null} for a scope no
      *         node opens, such as the run's, or one the runtime does not have
      */
-    static @Nullable GherkinHook.Wraps wraps(@NotNull String scope) {
+    static GherkinHook.@Nullable Wraps wraps(String scope) {
         // the runtime's scopes (its TreeBuilder): a feature, a rule, and a scenario or an outline's row each open one
         return switch (scope.strip()) {
             case "feature" -> GherkinHook.Wraps.FEATURE;
@@ -64,7 +63,7 @@ final class JavaPsiHookReader {
      * @return whether it is a hook, every scope of which a feature node opens: one that wraps nodes of features, so
      *         that wrapping none of them means it never runs
      */
-    static boolean wrapsFeatureNodes(@NotNull PsiMethod method) {
+    static boolean wrapsFeatureNodes(PsiMethod method) {
         JavaPsiAnnotationModel model = new JavaPsiAnnotationModel(
                 JavaPsiFacade.getInstance(method.getProject()).getConstantEvaluationHelper());
         List<Map<String, Object>> bindings = new ArrayList<>();
@@ -78,7 +77,7 @@ final class JavaPsiHookReader {
     /**
      * @return the hooks of {@code hooks} that reach a feature of {@code targetModule} in {@code featurePackage}
      */
-    static @NotNull Result forFeature(@NotNull List<ModuleHook> hooks,
+    static Result forFeature(List<ModuleHook> hooks,
                                       @Nullable Module targetModule,
                                       @Nullable String featurePackage) {
         List<GherkinHook> reaching = new ArrayList<>();
@@ -97,9 +96,9 @@ final class JavaPsiHookReader {
      * what its {@code @Where} filters and {@code @Meta} tag annotations select, its class's and package's with its own;
      * listed as a run reads them, by {@link JavaGlueMethods#RUN_ORDER}.
      */
-    static @NotNull List<ModuleHook> readModule(@NotNull Project project,
-                                                @NotNull GlobalSearchScope scope,
-                                                @NotNull List<TagType> tagTypes) {
+    static List<ModuleHook> readModule(Project project,
+                                                GlobalSearchScope scope,
+                                                List<TagType> tagTypes) {
         JavaPsiFacade facade = JavaPsiFacade.getInstance(project);
         PsiClass around = facade.findClass(AROUND, scope);
         if (around == null) {

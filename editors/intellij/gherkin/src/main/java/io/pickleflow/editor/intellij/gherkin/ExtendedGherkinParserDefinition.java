@@ -18,7 +18,6 @@ import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinTagElement;
 import io.pickleflow.gherkin.syntax.NodeKind;
 import io.pickleflow.gherkin.syntax.TokenKind;
-import org.jetbrains.annotations.NotNull;
 
 /**
  * Wires {@link ExtendedGherkinLexerAdapter}, {@link ExtendedGherkinParser}, and the Extended Gherkin PSI elements.
@@ -28,39 +27,39 @@ public final class ExtendedGherkinParserDefinition implements ParserDefinition {
     private static final TokenSet COMMENTS = TokenSet.create(ExtendedGherkinTokenTypes.tokenType(TokenKind.COMMENT));
 
     @Override
-    public @NotNull Lexer createLexer(Project project) {
+    public Lexer createLexer(Project project) {
         return new ExtendedGherkinLexerAdapter(ExtendedGherkinDialects.of(project));
     }
 
     @Override
-    public @NotNull PsiParser createParser(Project project) {
+    public PsiParser createParser(Project project) {
         return new ExtendedGherkinParser();
     }
 
     @Override
-    public @NotNull IFileElementType getFileNodeType() {
+    public IFileElementType getFileNodeType() {
         return ExtendedGherkinTokenTypes.FILE;
     }
 
     @Override
-    public @NotNull TokenSet getWhitespaceTokens() {
+    public TokenSet getWhitespaceTokens() {
         // Keep whitespace tokens visible to PsiBuilder so builder offsets match SyntaxTree offsets 1-to-1.
         return TokenSet.EMPTY;
     }
 
     /** {@code # ...} lines, which the TODO view, spelling and comment actions know as comments; not directives. */
     @Override
-    public @NotNull TokenSet getCommentTokens() {
+    public TokenSet getCommentTokens() {
         return COMMENTS;
     }
 
     @Override
-    public @NotNull TokenSet getStringLiteralElements() {
+    public TokenSet getStringLiteralElements() {
         return TokenSet.EMPTY;
     }
 
     @Override
-    public @NotNull PsiElement createElement(ASTNode node) {
+    public PsiElement createElement(ASTNode node) {
         IElementType type = node.getElementType();
         if (type.equals(ExtendedGherkinTokenTypes.nodeType(NodeKind.DOC_STRING))) {
             return new ExtendedGherkinDocStringElement(node);
@@ -75,7 +74,7 @@ public final class ExtendedGherkinParserDefinition implements ParserDefinition {
     }
 
     @Override
-    public @NotNull PsiFile createFile(@NotNull FileViewProvider viewProvider) {
+    public PsiFile createFile(FileViewProvider viewProvider) {
         return new ExtendedGherkinFile(viewProvider);
     }
 }

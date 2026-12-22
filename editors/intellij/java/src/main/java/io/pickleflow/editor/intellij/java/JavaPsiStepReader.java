@@ -38,8 +38,7 @@ import io.pickleflow.glue.annotation.api.ParameterType;
 import io.pickleflow.glue.annotation.api.Step;
 import io.pickleflow.glue.annotation.api.Transpose;
 import io.pickleflow.glue.annotation.api.Where;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
 
 import java.util.ArrayList;
@@ -83,14 +82,14 @@ final class JavaPsiStepReader {
      *                              what converts it
      */
     record Result(
-            @NotNull List<StepType> stepTypes,
-            @NotNull Collection<ParameterTypeSchema> parameterTypes,
-            @NotNull List<String> docStringTypes,
-            @NotNull Map<String, PsiMethod> targets,
-            @NotNull Map<String, Map<String, PsiMethod>> parameterTypeTargets,
-            @NotNull Map<String, ArgumentConverters<PsiMethod>> argumentTargets,
-            @NotNull List<GherkinUnavailableStep> unavailableSteps,
-            @NotNull List<GherkinUnavailableDocStringType> unavailableDocStringTypes) {}
+            List<StepType> stepTypes,
+            Collection<ParameterTypeSchema> parameterTypes,
+            List<String> docStringTypes,
+            Map<String, PsiMethod> targets,
+            Map<String, Map<String, PsiMethod>> parameterTypeTargets,
+            Map<String, ArgumentConverters<PsiMethod>> argumentTargets,
+            List<GherkinUnavailableStep> unavailableSteps,
+            List<GherkinUnavailableDocStringType> unavailableDocStringTypes) {}
 
     /**
      * How a step definition's pattern and trailing argument are read: with the converters that serve it, and, where
@@ -113,20 +112,20 @@ final class JavaPsiStepReader {
      *
      * @param serving the converters that serve it, as its reach lets them
      */
-    record ModuleStep(@NotNull StepType stepType,
-                      @NotNull PsiMethod method,
+    record ModuleStep(StepType stepType,
+                      PsiMethod method,
                       @Nullable PsiClass owner,
-                      @NotNull JavaGlueReach reach,
-                      @NotNull List<ParameterTypeSchema> parameterTypes,
+                      JavaGlueReach reach,
+                      List<ParameterTypeSchema> parameterTypes,
                       @Nullable String broken,
-                      @NotNull List<IntentionAction> fixes,
-                      @NotNull Converters serving) {}
+                      List<IntentionAction> fixes,
+                      Converters serving) {}
 
     /**
      * The step definitions and converters a build module's glue holds: what every feature of the module is read
      * against, each feature's package then deciding what reaches it (see {@link #forFeature}).
      */
-    record ModuleGlue(@NotNull List<Converter> converters, @NotNull List<ModuleStep> steps) {}
+    record ModuleGlue(List<Converter> converters, List<ModuleStep> steps) {}
 
     private static final AtomicLong MODULE_READS = new AtomicLong();
 
@@ -140,9 +139,9 @@ final class JavaPsiStepReader {
      * Reads the step definitions and converters {@code scope} holds, in declaration order: the search and binding
      * work, done once for all of a module's features.
      */
-    static @NotNull ModuleGlue readModule(@NotNull Project project,
-                                          @NotNull GlobalSearchScope scope,
-                                          @NotNull List<TagType> tagTypes) {
+    static ModuleGlue readModule(Project project,
+                                          GlobalSearchScope scope,
+                                          List<TagType> tagTypes) {
         MODULE_READS.incrementAndGet();
         JavaPsiFacade facade = JavaPsiFacade.getInstance(project);
         PsiConstantEvaluationHelper eval = facade.getConstantEvaluationHelper();
@@ -222,7 +221,7 @@ final class JavaPsiStepReader {
      * What a feature of {@code targetModule} in {@code featurePackage} can use of a module's glue, closest glue first,
      * and what exists but it cannot use, with why: cheap, as the module's glue is read already.
      */
-    static @NotNull Result forFeature(@NotNull ModuleGlue glue,
+    static Result forFeature(ModuleGlue glue,
                                       @Nullable Module targetModule,
                                       @Nullable String featurePackage) {
         Converters forFeature = Converters.of(glue.converters(),
@@ -341,7 +340,7 @@ final class JavaPsiStepReader {
      *
      * @param reason why, for a person to read
      */
-    record TrailingOutOfCover(@NotNull PsiParameter parameter, @NotNull Converter converter, @NotNull String reason) {}
+    record TrailingOutOfCover(PsiParameter parameter, Converter converter, String reason) {}
 
     /**
      * @param parameterTypes the parameter types the pattern is read with
@@ -349,15 +348,15 @@ final class JavaPsiStepReader {
      * @param docStringTypes the types DocStrings convert into for the step
      * @return the trailing parameter only a converter that cannot serve the step converts, or {@code null}
      */
-    static @Nullable TrailingOutOfCover trailingOutOfCover(@NotNull PsiMethod method,
-                                                          @NotNull String pattern,
+    static @Nullable TrailingOutOfCover trailingOutOfCover(PsiMethod method,
+                                                          String pattern,
                                                           StepType.PatternKind patternKind,
-                                                          @NotNull List<ParameterTypeSchema> parameterTypes,
-                                                          @NotNull Set<String> dataTableTypes,
-                                                          @NotNull Set<String> docStringTypes,
+                                                          List<ParameterTypeSchema> parameterTypes,
+                                                          Set<String> dataTableTypes,
+                                                          Set<String> docStringTypes,
                                                           boolean defaultConverter,
-                                                          @NotNull List<Converter> all,
-                                                          @NotNull JavaGlueReach stepReach) {
+                                                          List<Converter> all,
+                                                          JavaGlueReach stepReach) {
         PsiParameter[] parameters = method.getParameterList().getParameters();
         int captures = patternCaptureCount(StepType.Kind.ANY, pattern, patternKind, parameterTypes);
         if (parameters.length == 0 || captures < 0 || parameters.length != captures + 1) {
@@ -390,7 +389,7 @@ final class JavaPsiStepReader {
      * The placeholders of a step expression, each once, in order, read with every parameter type of the project,
      * those not serving the step included, as {@link io.pickleflow.gherkin.model.step.StepMatcher} would read them.
      */
-    static @NotNull List<String> placeholders(@NotNull String pattern, @NotNull List<Converter> converters) {
+    static List<String> placeholders(String pattern, List<Converter> converters) {
         List<ParameterTypeSchema> known = new ArrayList<>(ParameterTypeSchema.defaults());
         for (Converter converter : converters) {
             if (converter.parameterType() != null) {
@@ -417,10 +416,10 @@ final class JavaPsiStepReader {
      * @return whether glue of {@code owner} applies to a feature of {@code targetModule} in {@code featurePackage}
      */
     static boolean isVisible(@Nullable PsiClass owner,
-                             @NotNull JavaPsiFacade facade,
+                             JavaPsiFacade facade,
                              @Nullable Module targetModule,
                              @Nullable String featurePackage,
-                             @NotNull PsiConstantEvaluationHelper eval) {
+                             PsiConstantEvaluationHelper eval) {
         return JavaGlueReach.of(owner, facade, eval).reaches(targetModule, featurePackage);
     }
 

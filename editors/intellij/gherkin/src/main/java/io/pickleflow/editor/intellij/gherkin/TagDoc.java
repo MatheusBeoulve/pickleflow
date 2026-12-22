@@ -11,8 +11,7 @@ import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.syntax.Hovers;
 import org.jetbrains.annotations.Nls;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import javax.swing.Icon;
 import java.util.ArrayList;
@@ -38,7 +37,7 @@ final class TagDoc implements FeatureDocSubject {
     }
 
     /** @return the tag {@code hover} is on, with its type; {@code null} when it has none */
-    static @Nullable TagDoc at(@NotNull FeatureDocContext context, @NotNull Hovers.Hover hover) {
+    static @Nullable TagDoc at(FeatureDocContext context, Hovers.Hover hover) {
         String written = context.tree().text().substring(hover.offset(), hover.end());
         return context.language().tagType(written)
                 .map(type -> new TagDoc(type, new TextRange(hover.offset(), hover.end())))
@@ -46,34 +45,34 @@ final class TagDoc implements FeatureDocSubject {
     }
 
     @Override
-    public @NotNull TextRange range() {
+    public TextRange range() {
         return range;
     }
 
     @Override
-    public @NotNull String title() {
+    public String title() {
         return "@" + type.name();
     }
 
     @Override
-    public @NotNull Icon icon() {
+    public Icon icon() {
         return AllIcons.Nodes.Annotationtype;
     }
 
     /** The tag's {@code @Meta} type. */
     @Override
-    public @Nullable Navigatable source(@NotNull FeatureDocContext context) {
+    public @Nullable Navigatable source(FeatureDocContext context) {
         return context.sourceOfReference(range.getStartOffset() + 1);
     }
 
     @Override
-    public @NotNull @Nls String hint(@NotNull FeatureDocContext context) {
+    public @Nls String hint(FeatureDocContext context) {
         String summary = HeaderDoc.firstSentence(type.description());
         return summary.isEmpty() ? title() : title() + " — " + summary;
     }
 
     @Override
-    public @NotNull @Nls String html(@NotNull FeatureDocContext context) {
+    public @Nls String html(FeatureDocContext context) {
         List<HtmlChunk> attributes = new ArrayList<>();
         for (TagAttribute attribute : type.attributes()) {
             attributes.add(attribute(attribute));

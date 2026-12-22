@@ -20,8 +20,7 @@ import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.gherkin.model.query.QueryText;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -46,7 +45,7 @@ final class JavaGlueMethods {
     private JavaGlueMethods() {}
 
     /** @return {@code Class.method}, for a person */
-    static @NotNull String label(@NotNull PsiMethod method) {
+    static String label(PsiMethod method) {
         PsiClass owner = method.getContainingClass();
         String className = owner != null && owner.getName() != null ? owner.getName() : "";
         return className.isEmpty() ? method.getName() : className + "." + method.getName();
@@ -165,8 +164,8 @@ final class JavaGlueMethods {
         return declared.length;
     }
 
-    private static @Nullable PsiModifierList packageAnnotations(@NotNull PsiClass owner,
-                                                              @NotNull JavaPsiFacade facade) {
+    private static @Nullable PsiModifierList packageAnnotations(PsiClass owner,
+                                                              JavaPsiFacade facade) {
         PsiFile file = owner.getContainingFile();
         PsiDirectory dir = file != null ? file.getContainingDirectory() : null;
         if (dir != null && dir.findFile("package-info.java") instanceof PsiJavaFile pkgFile) {
