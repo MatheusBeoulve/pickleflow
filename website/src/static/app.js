@@ -9,6 +9,30 @@ if (/mac|iphone|ipad/i.test(platform)) {
   }
 }
 
+// Theme: follows the system until the visitor picks one, which is remembered
+const themeToggle = document.querySelector(".theme-toggle");
+if (themeToggle) {
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+  const current = () => document.documentElement.dataset.theme ?? (systemDark.matches ? "dark" : "light");
+  const label = () => {
+    const next = current() === "dark" ? "light" : "dark";
+    themeToggle.setAttribute("aria-label", `Switch to ${next} theme`);
+    themeToggle.title = `Switch to ${next} theme`;
+  };
+  label();
+  systemDark.addEventListener("change", label);
+  themeToggle.addEventListener("click", () => {
+    const next = current() === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("pickleflow-theme", next);
+    } catch {
+      // private browsing: the choice lasts for this page only
+    }
+    label();
+  });
+}
+
 // Mobile navigation
 const navToggle = document.querySelector(".nav-toggle");
 const primaryNav = document.getElementById("primary-nav");

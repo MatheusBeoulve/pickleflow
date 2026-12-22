@@ -1,30 +1,30 @@
-/* Violet Cloud colour scheme, from the PickleFlow logo.
- * Core tokens: #6600CC (Violet) and #4B0096 (Violet Deep)
+/* Violet Cloud: the logo's #6600CC (Violet) and #4B0096 (Violet Deep) are the accents of two themes,
+ * light on an off-white background and dark on a near-black one. The theme follows the system unless the
+ * visitor picks one, which <html data-theme> then holds.
  */
 :root {
   --violet: #6600CC;
   --violet-deep: #4B0096;
-  --violet-soft: #F3EDFC;
-  --violet-line: #E4DAF5;
 
-  --bg: #FFFFFF;
-  --bg-alt: #FAF8FF;
+  --bg: #FAFAFA;
+  --bg-alt: #F4F4F5;
   --surface: #FFFFFF;
-  --ink: #1E1033;
-  --ink-muted: #5B4B73;
-  --ink-faint: #8A7DA0;
-  --border: #E9E3F3;
+  --ink: #18181B;
+  --ink-muted: #52525B;
+  --ink-faint: #8A8A93;
+  --border: #E4E4E7;
   --accent: var(--violet);
   --accent-hover: var(--violet-deep);
   --accent-ink: #FFFFFF;
+  --accent-soft: #F3EDFC;
   --link: var(--violet);
   --inline-code-bg: #F3EDFC;
-  --inline-code-ink: #4B0096;
+  --inline-code-ink: var(--violet-deep);
 
-  --code-bg: #170B2B;
-  --code-ink: #EEE8FA;
-  --code-border: #2A1A47;
-  --code-bar: #1F1138;
+  --code-bg: #141317;
+  --code-ink: #ECEAF2;
+  --code-border: #26232D;
+  --code-bar: #1B1A20;
 
   --ok: #1E7F5C;
   --warn: #A35F0A;
@@ -32,37 +32,61 @@
 
   --radius: 12px;
   --radius-sm: 8px;
-  --shadow: 0 1px 2px rgba(30, 16, 51, 0.04), 0 8px 24px rgba(30, 16, 51, 0.06);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
   --header-h: 64px;
 
   --font-sans: "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  color-scheme: light dark;
+  color-scheme: light;
 }
 
+/* The dark theme, for a dark system preference unless the visitor chose light, and when they chose dark. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0F0A1A;
-    --bg-alt: #140D22;
-    --surface: #18102A;
-    --ink: #F1ECFA;
-    --ink-muted: #B9ADCF;
-    --ink-faint: #8E82A6;
-    --border: #2B2040;
-    --accent: #8F4DFF;
-    --accent-hover: #A57BFF;
-    --link: #B98AFF;
-    --violet-soft: #22163A;
-    --inline-code-bg: #24183C;
-    --inline-code-ink: #D4BEFF;
-    --code-bg: #0B0614;
-    --code-border: #2B2040;
-    --code-bar: #130B22;
+  :root:not([data-theme="light"]) {
+    --bg: #0A0A0B;
+    --bg-alt: #101012;
+    --surface: #141416;
+    --ink: #EDEDEF;
+    --ink-muted: #A1A1AA;
+    --ink-faint: #71717A;
+    --border: #26262A;
+    --accent-hover: #7A1FE6;
+    --accent-soft: #1C1528;
+    --link: #A57BFF;
+    --inline-code-bg: #1C1528;
+    --inline-code-ink: #C9AEFF;
+    --code-bg: #0F0F11;
+    --code-border: #26262A;
+    --code-bar: #161618;
     --ok: #4CC79A;
     --warn: #E0A44A;
     --error: #F07C7C;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+    color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0A0A0B;
+  --bg-alt: #101012;
+  --surface: #141416;
+  --ink: #EDEDEF;
+  --ink-muted: #A1A1AA;
+  --ink-faint: #71717A;
+  --border: #26262A;
+  --accent-hover: #7A1FE6;
+  --accent-soft: #1C1528;
+  --link: #A57BFF;
+  --inline-code-bg: #1C1528;
+  --inline-code-ink: #C9AEFF;
+  --code-bg: #0F0F11;
+  --code-border: #26262A;
+  --code-bar: #161618;
+  --ok: #4CC79A;
+  --warn: #E0A44A;
+  --error: #F07C7C;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
 }
 
 *,
@@ -199,6 +223,16 @@ p {
   display: flex;
   align-items: center;
   gap: 4px;
+  margin-left: auto;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .nav-links a {
@@ -211,37 +245,70 @@ p {
 
 .nav-links a:hover {
   color: var(--ink);
-  background: var(--violet-soft);
+  background: var(--accent-soft);
   text-decoration: none;
 }
 
 .nav-links a[aria-current="page"] {
   color: var(--ink);
-  background: var(--violet-soft);
+  background: var(--accent-soft);
 }
 
-.nav-links .nav-github {
-  display: inline-flex;
+
+
+.nav-actions {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  margin-left: 8px;
+  gap: 4px;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
   color: var(--ink);
-  border: 1px solid var(--border);
+  background: var(--accent-soft);
+  text-decoration: none;
+}
+
+/* The toggle shows what it switches to: the moon in the light theme, the sun in the dark one */
+.theme-toggle .icon-sun {
+  display: none;
+}
+
+:root[data-theme="dark"] .theme-toggle .icon-sun {
+  display: block;
+}
+
+:root[data-theme="dark"] .theme-toggle .icon-moon {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-toggle .icon-sun {
+    display: block;
+  }
+
+  :root:not([data-theme="light"]) .theme-toggle .icon-moon {
+    display: none;
+  }
 }
 
 .nav-toggle {
   display: none;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  cursor: pointer;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
   gap: 4px;
+  border-color: var(--border);
 }
 
 .nav-toggle span {
@@ -298,7 +365,7 @@ p {
 
 /* Hero */
 .hero {
-  padding: 72px 0 80px;
+  padding: 72px 0;
   background:
     radial-gradient(900px 420px at 85% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
     radial-gradient(700px 360px at -10% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%);
@@ -311,24 +378,7 @@ p {
   align-items: center;
 }
 
-.hero-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 20px;
-  padding: 0;
-  list-style: none;
-}
 
-.hero-facts li {
-  padding: 3px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--ink-muted);
-  font-size: 0.8rem;
-  font-weight: 600;
-}
 
 .hero h1 {
   font-size: clamp(2.3rem, 4.6vw, 3.4rem);
@@ -381,7 +431,7 @@ p {
 
 .tab-btn.is-active {
   color: var(--ink);
-  background: var(--violet-soft);
+  background: var(--accent-soft);
   border-color: var(--border);
 }
 
@@ -510,7 +560,11 @@ p {
 
 /* Sections */
 .section {
-  padding: 88px 0;
+  padding: 72px 0;
+}
+
+#why {
+  padding-top: 0;
 }
 
 .section-alt {
@@ -539,15 +593,10 @@ p {
 
 .highlight-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
-  margin-top: 36px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
 }
 
-.frameworks-example {
-  margin-top: 28px;
-  max-width: 780px;
-}
 
 .highlight {
   padding: 24px;
@@ -637,7 +686,7 @@ p {
 .note {
   padding: 12px 16px;
   border-radius: var(--radius-sm);
-  background: var(--violet-soft);
+  background: var(--accent-soft);
   border: 1px solid var(--border);
 }
 
@@ -836,72 +885,38 @@ kbd {
 }
 
 .pg-sources {
-  margin-top: 20px;
-  padding-top: 18px;
+  margin-top: 16px;
+  padding-top: 12px;
   border-top: 1px solid var(--border);
 }
 
-.pg-sources-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px 16px;
+.pg-sources summary {
+  padding: 4px;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pg-sources summary:hover {
+  color: var(--ink);
+}
+
+.pg-sources[open] summary {
   margin-bottom: 12px;
 }
 
-.pg-sources-head h3 {
-  margin: 0 0 2px;
-  font-size: 0.98rem;
-}
 
-.pg-sources-head p {
-  margin: 0;
-  font-size: 0.86rem;
-  color: var(--ink-muted);
-}
 
-.pg-badge {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
-  font-size: 0.74rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
+
 
 .pg-source-tabs {
   margin-bottom: 10px;
 }
 
-.pg-source-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  margin-bottom: 6px;
-  font-size: 0.82rem;
-}
 
-.pg-source-file {
-  font-family: var(--font-mono);
-  font-weight: 600;
-  color: var(--ink);
-}
 
-.pg-source-loc {
-  font-size: 0.75rem;
-  color: var(--ink-faint);
-}
 
-.pg-source-context {
-  margin: 0 0 10px;
-  font-size: 0.85rem;
-  color: var(--ink-muted);
-}
 
 .pg-sources .code-block {
   max-height: 360px;
@@ -974,7 +989,7 @@ kbd {
 }
 
 .pg-jump:hover {
-  background: var(--violet-soft);
+  background: var(--accent-soft);
 }
 
 .severity-error > .pg-jump,
@@ -1249,7 +1264,7 @@ kbd {
   padding: 12px 18px;
   border-left: 3px solid var(--accent);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  background: var(--violet-soft);
+  background: var(--accent-soft);
   color: var(--ink-muted);
 }
 
@@ -1370,6 +1385,7 @@ tr:last-child td {
 
   .nav-links {
     display: none;
+    margin-left: 0;
     position: absolute;
     top: var(--header-h);
     left: 0;
@@ -1387,10 +1403,6 @@ tr:last-child td {
     display: flex;
   }
 
-  .nav-links .nav-github {
-    margin: 8px 0 0;
-    justify-content: center;
-  }
 
   .hero {
     padding: 48px 0 56px;

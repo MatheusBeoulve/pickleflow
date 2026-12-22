@@ -397,35 +397,14 @@ public class CheckoutSteps {
     ],
     // What the website shows; the README keeps the fuller reference above.
     site: {
-      headline: "Gherkin for the JVM, indexed straight from bytecode.",
+      headline: "Gherkin for the JVM, checked as you build.",
       lead:
-        "PickleFlow runs your .feature files on the JUnit Platform across Java, Kotlin, Groovy, and Scala. A Jandex + ASM indexer checks them against compiled bytecode with no annotation processing or kapt, so mistyped tags and ambiguous steps fail the build instead of the test run.",
-      facts: ["Java 21+ · Kotlin · Groovy", "JUnit Platform", "Apache-2.0"],
+        "Run .feature files on the JUnit Platform from Java, Kotlin or Groovy. Steps and tags are checked against your compiled code, so mistakes fail the build, not the test run.",
       highlights: [
-        {
-          title: "Your features, unchanged",
-          text: "Standard Gherkin runs as written. Add `# extended: true` to a file when you want typed tags and more."
-        },
-        {
-          title: "Tags with a schema",
-          text: "Declare a tag as a Java annotation with `@Meta`. Its attributes are typed, completed in the editor, and validated by the build."
-        },
-        {
-          title: "Polyglot bytecode indexing",
-          text: "Jandex + ASM indexes Java, Kotlin, Groovy, and Scala `.class` files directly—4×–7× faster than `javac` APT, with zero `kapt` and direct bytecode bridges."
-        },
-        {
-          title: "Scoped DI & test frameworks",
-          text: "Swap the active `Lifetime` from a `@ConfiguredBy` tag to run `@SpringBootTest`, `@WebMvcTest`, `@DirtiesContext`, or Micronaut contexts per scope—safe in parallel."
-        },
-        {
-          title: "Run anywhere",
-          text: "Execute on JUnit Platform, TestNG, or the CLI with console, JUnit XML, NDJSON, and TeamCity reporters."
-        },
-        {
-          title: "Made for the IDE",
-          text: "IntelliJ IDEA plugins add completion, glue navigation, inspections, quick fixes, and gutter runs showing passing and skipped scenarios."
-        }
+        { title: "Plain Gherkin", text: "Runs as written. Add `# extended: true` for typed tags." },
+        { title: "Typed tags", text: "A tag is an annotation; the build checks its attributes." },
+        { title: "No annotation processing", text: "Glue is read from bytecode. No `kapt`." },
+        { title: "Fits your stack", text: "JUnit, TestNG or the CLI; Spring Boot, Micronaut; IntelliJ." }
       ],
       example: [
         {
@@ -476,24 +455,28 @@ public @interface Retry {
         title: "Extended Gherkin Specification",
         repoPath: "docs/extended-gherkin.md",
         siteHref: "extended-gherkin.html",
+        summary: "Tags, DocStrings, dialects, queries.",
         description: "Complete syntax, @Meta tag schemas, strict/required tags, DocStrings, dialects, parameter types, and queries."
       },
       {
         title: "Migrating from Cucumber-JVM",
         repoPath: "docs/cucumber-migration.md",
         siteHref: "cucumber-migration.html",
+        summary: "Run Cucumber glue on PickleFlow.",
         description: "5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-cucumber."
       },
       {
         title: "Interchange Formats",
         repoPath: "docs/interchange-formats.md",
         siteHref: `${repoUrl}/blob/main/docs/interchange-formats.md`,
+        summary: "The JSON the CLI and MCP server read.",
         description: "The language-neutral vocabulary and diagnostics formats producers write and the CLI and MCP server read: schemas, locations, codes, and versioning."
       },
       {
         title: "Agent & Contributor Engineering Rules",
         repoPath: "docs/agent-instructions.md",
         siteHref: `${repoUrl}/blob/main/docs/agent-instructions.md`,
+        summary: "How the codebase is built.",
         description: "Module boundary rules, centralized version catalog, JPMS, NullAway, ErrorProne, Checkstyle, and Javadoc conventions."
       }
     ]

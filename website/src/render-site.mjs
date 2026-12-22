@@ -2,6 +2,12 @@ import { escapeHtml } from "./markdown.mjs";
 
 const GITHUB_ICON = `<svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>`;
 
+const SUN_ICON = `<svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`;
+const MOON_ICON = `<svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+
+// Sets the saved theme before the page paints, so a reload does not flash the other one
+const THEME_BOOT = `<script>try{const t=localStorage.getItem("pickleflow-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch{}</script>`;
+
 // ------------------------------------------------------------------------------------------------
 // Static code highlighting, for the snippets the page is built with
 // ------------------------------------------------------------------------------------------------
@@ -147,17 +153,19 @@ function renderNav(project, activePage) {
       <img src="assets/logo-icon.svg" alt="" width="30" height="30" />
       <span class="brand-text">Pickle<span>Flow</span></span>
     </a>
-    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu">
-      <span></span><span></span><span></span>
-    </button>
     <nav id="primary-nav" class="nav-links" aria-label="Primary">
       ${navLink("index.html#get-started", "Get started", false)}
-      ${navLink("index.html#frameworks", "Frameworks", false)}
       ${navLink("index.html#playground", "Playground", false)}
       ${navLink("extended-gherkin.html", "Extended Gherkin", activePage === "extended-gherkin")}
       ${navLink("cucumber-migration.html", "From Cucumber", activePage === "cucumber-migration")}
-      <a class="nav-github" href="${escapeHtml(project.repoUrl)}" target="_blank" rel="noopener noreferrer">${GITHUB_ICON}<span>GitHub</span></a>
     </nav>
+    <div class="nav-actions">
+      <a class="icon-btn" href="${escapeHtml(project.repoUrl)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub">${GITHUB_ICON}</a>
+      <button class="icon-btn theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">${SUN_ICON}${MOON_ICON}</button>
+      <button class="icon-btn nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
   </div>
 </header>`;
 }
@@ -186,8 +194,10 @@ function renderLayout({ title, description, activePage, project, bodyHtml }) {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>${escapeHtml(title)}</title>
   <meta name="description" content="${escapeHtml(description)}" />
-  <meta name="theme-color" content="#4B0096" />
+  <meta name="theme-color" content="#FAFAFA" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0A0A0B" media="(prefers-color-scheme: dark)" />
   <meta name="color-scheme" content="light dark" />
+  ${THEME_BOOT}
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -266,8 +276,6 @@ const PLAYGROUND_SOURCES = [
     label: "Java",
     file: "CheckoutSteps.java",
     language: "java",
-    sourceLocation: "checkout/CheckoutSteps.java:18:1",
-    context: "Package-private methods and @Meta tag annotations work with zero reflection. Jandex reads compiled .class files directly and ASM emits CheckoutSteps__PickleFlow.class.",
     code: `package checkout;
 
 import io.pickleflow.gherkin.model.DataTable;
@@ -303,8 +311,6 @@ class CheckoutSteps {
     label: "Kotlin",
     file: "CheckoutSteps.kt",
     language: "kotlin",
-    sourceLocation: "checkout/CheckoutSteps.kt:13:1",
-    context: "No kapt required. PickleFlow indexes Kotlin bytecode directly via Jandex, ignores synthetic $default methods automatically, and emits exact .kt file/line locations via ASM.",
     code: `package checkout
 
 import io.pickleflow.gherkin.model.DataTable
@@ -335,8 +341,6 @@ class CheckoutSteps {
     label: "Groovy",
     file: "CheckoutSteps.groovy",
     language: "groovy",
-    sourceLocation: "checkout/CheckoutSteps.groovy:11:1",
-    context: "Works out of the box on Groovy 4 bytecode. GroovyObject and metaclass synthetic methods are filtered automatically while typed or def steps and closures run cleanly.",
     code: `package checkout
 
 import io.pickleflow.gherkin.model.DataTable
@@ -365,8 +369,6 @@ class CheckoutSteps {
     label: "Cucumber SPI",
     file: "CucumberCheckoutSteps.java",
     language: "java",
-    sourceLocation: "checkout/CucumberCheckoutSteps.java:10:1",
-    context: "Existing io.cucumber.java annotations are discovered via the BytecodeGlueSource ServiceLoader SPI across Java, Kotlin, and Groovy—reusing CucumberAdapters with zero APT.",
     code: `package checkout;
 
 import io.cucumber.datatable.DataTable;
@@ -395,24 +397,16 @@ public class CucumberCheckoutSteps {
     label: "build.gradle.kts",
     file: "build.gradle.kts",
     language: "kotlin",
-    sourceLocation: "META-INF/jandex.idx + META-INF/pickleflow/*.json",
-    context: "Same single Gradle setup for Java, Kotlin, Groovy, or mixed modules: zero annotationProcessor, zero kapt, cacheable indexing, and 4x–7x lower overhead than javac APT.",
     code: `plugins {
     kotlin("jvm") version "2.4.0"
     groovy
-    id("pickleflow.index")
+    id("io.github.matheusbeoulve.pickleflow") version "${"$"}{version}"
 }
 
 dependencies {
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:${"$"}{version}"))
     testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone")
     testImplementation("org.apache.groovy:groovy:4.0.32")
-}
-
-// Emits META-INF/jandex.idx, vocabulary.json, bindings.json,
-// diagnostics.json, and ASM bridge/specification classes.
-pickleflowIndex {
-    verifyJunitXmlReport.set(true)
 }`
   }
 ];
@@ -425,27 +419,18 @@ function renderPlaygroundSources() {
   const panels = PLAYGROUND_SOURCES.map(
     (src, index) =>
       `<div class="tab-panel${index === 0 ? " is-active" : ""}" role="tabpanel" id="panel-${src.id}" aria-labelledby="tab-${src.id}" data-panel="${src.id}"${index === 0 ? "" : " hidden"}>
-              <div class="pg-source-meta">
-                <span class="pg-source-file">${escapeHtml(src.file)}</span>
-                <code class="pg-source-loc">${escapeHtml(src.sourceLocation)}</code>
-              </div>
-              <p class="pg-source-context">${escapeHtml(src.context)}</p>
               ${codeBlock(src.code, src.language)}
             </div>`
   ).join("\n            ");
-  return `<div class="pg-sources" data-tabs>
-          <div class="pg-sources-head">
-            <div>
-              <h3>Matching glue &amp; tag sources</h3>
-              <p>See how this same <code>checkout.feature</code> binds to compiled bytecode in Java, Kotlin, Groovy, or Cucumber—with no APT or <code>kapt</code>.</p>
+  return `<details class="pg-sources">
+          <summary>The glue behind this feature</summary>
+          <div data-tabs>
+            <div class="tab-bar pg-source-tabs" role="tablist" aria-label="Glue source language">
+              ${buttons}
             </div>
-            <span class="pg-badge">Jandex + ASM</span>
+            ${panels}
           </div>
-          <div class="tab-bar pg-source-tabs" role="tablist" aria-label="Glue source language">
-            ${buttons}
-          </div>
-          ${panels}
-        </div>`;
+        </details>`;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -454,8 +439,6 @@ function renderPlaygroundSources() {
 
 export function renderHomePage(project) {
   const site = project.site;
-
-  const facts = site.facts.map((fact) => `<li>${escapeHtml(fact)}</li>`).join("");
 
   const highlights = site.highlights
     .map(
@@ -472,7 +455,7 @@ export function renderHomePage(project) {
       const external = doc.siteHref.startsWith("http");
       return `<a class="card doc-card" href="${escapeHtml(doc.siteHref)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>
             <h3>${escapeHtml(doc.title)}${external ? ' <span class="external" aria-label="(opens GitHub)">↗</span>' : ""}</h3>
-            <p>${escapeHtml(doc.description)}</p>
+            <p>${escapeHtml(doc.summary)}</p>
           </a>`;
     })
     .join("\n          ");
@@ -489,17 +472,7 @@ export function renderHomePage(project) {
       { id: "install-gradle", label: "Gradle", code: project.quickStart.gradleStandalone, language: "text" },
       { id: "install-maven", label: "Maven", code: project.quickStart.mavenStandalone, language: "text" },
       { id: "install-spring", label: "Spring Boot", code: project.quickStart.gradleSpringBoot, language: "text" },
-      { id: "install-spring-test", label: "Spring Boot Test", code: project.quickStart.gradleSpringBootTest, language: "text" },
       { id: "install-micronaut", label: "Micronaut", code: project.quickStart.gradleMicronaut, language: "text" }
-    ]
-  });
-
-  const frameworks = codeTabs({
-    label: "Framework integration",
-    className: "code-window",
-    tabs: [
-      { id: "fw-spring-test", label: "Spring Boot Test", code: project.quickStart.springTestConfiguredByExample, language: "java" },
-      { id: "fw-micronaut", label: "Micronaut", code: project.quickStart.micronautConfiguredByExample, language: "java" }
     ]
   });
 
@@ -507,12 +480,11 @@ export function renderHomePage(project) {
     <section class="hero">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <ul class="hero-facts" aria-label="At a glance">${facts}</ul>
           <h1>${escapeHtml(site.headline)}</h1>
           <p class="lead">${escapeHtml(site.lead)}</p>
           <div class="actions">
             <a class="btn btn-primary" href="#get-started">Get started</a>
-            <a class="btn btn-secondary" href="#playground">Try it in your browser</a>
+            <a class="btn btn-secondary" href="#playground">Try it</a>
           </div>
         </div>
         <div class="hero-example">
@@ -523,7 +495,7 @@ export function renderHomePage(project) {
 
     <section id="why" class="section">
       <div class="container">
-        <h2 class="section-title">Why ${escapeHtml(project.name)}</h2>
+        <h2 class="visually-hidden">Why ${escapeHtml(project.name)}</h2>
         <div class="highlight-grid">
           ${highlights}
         </div>
@@ -533,40 +505,29 @@ export function renderHomePage(project) {
     <section id="get-started" class="section section-alt">
       <div class="container">
         <h2 class="section-title">Get started</h2>
-        <p class="section-lead">Every artifact is versioned by <code>pickleflow-bom</code>. You need Java ${escapeHtml(project.javaVersion)} or newer.</p>
+        <p class="section-lead">Java ${escapeHtml(project.javaVersion)}+. Coming from Cucumber? <a href="cucumber-migration.html">Your glue runs as is</a>.</p>
         <ol class="steps">
           <li>
-            <h3>Add the dependencies</h3>
+            <h3>Add PickleFlow</h3>
             ${install}
           </li>
           <li>
-            <h3>Write features and glue</h3>
-            <p>Put your <code>.feature</code> files under <code>src/test/resources</code> and annotate step methods with <code>@Given</code>, <code>@When</code> and <code>@Then</code>, as in the example above. The build checks them against each other.</p>
-            <p class="note">Coming from Cucumber-JVM? Your <code>cucumber-java</code> glue can run as it is: <a href="cucumber-migration.html">read the migration guide</a>.</p>
+            <h3>Write features and steps</h3>
+            <p>Features go in <code>src/test/resources/features</code>; steps are annotated methods, as above.</p>
           </li>
           <li>
-            <h3>Run them</h3>
+            <h3>Run</h3>
             ${codeBlock(site.run, "text")}
-            <p>Each scenario is a JUnit test, so your IDE and CI show it like any other test.</p>
+            <p>Each scenario is a JUnit test.</p>
           </li>
         </ol>
       </div>
     </section>
 
-    <section id="frameworks" class="section">
-      <div class="container">
-        <h2 class="section-title">Scoped framework contexts</h2>
-        <p class="section-lead">Attach a <code>@ConfiguredBy</code> tag to any feature, rule, or scenario to replace its active <code>Lifetime</code> and delegate straight to Spring Boot Test or Micronaut—with reference-counted leases so parallel scenarios and <code>@DirtiesContext</code> stay safe.</p>
-        <div class="frameworks-example">
-          ${frameworks}
-        </div>
-      </div>
-    </section>
-
-    <section id="playground" class="section section-alt">
+    <section id="playground" class="section">
       <div class="container">
         <h2 class="section-title">Try it in your browser</h2>
-        <p class="section-lead">This is ${escapeHtml(project.name)}'s own parser, compiled to WebAssembly, behind a real editor. Type <code>@</code> for tag completion, hover a tag for its documentation, or change <code>HIGH</code> to <code>URGENT</code> and use the quick fix.</p>
+        <p class="section-lead">The real parser, in WebAssembly. Type <code>@</code> to complete a tag, or hover one.</p>
         <div class="card playground">
           <div class="pg-toolbar">
             <button id="pgFormatBtn" class="btn btn-secondary btn-sm" type="button" title="Format (Shift+Alt+F)" data-mac-title="Format (Shift+Option+F)">Format</button>
@@ -601,7 +562,7 @@ export function renderHomePage(project) {
       </div>
     </section>
 
-    <section id="docs" class="section">
+    <section id="docs" class="section section-alt">
       <div class="container">
         <h2 class="section-title">Documentation</h2>
         <div class="doc-grid">
