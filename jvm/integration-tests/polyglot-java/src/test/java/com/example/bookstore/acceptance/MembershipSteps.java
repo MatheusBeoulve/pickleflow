@@ -4,7 +4,7 @@ import com.example.bookstore.Bookstore;
 import com.example.bookstore.Money;
 import com.example.bookstore.acceptance.support.Reader;
 import com.example.bookstore.testkit.BookstoreSession;
-import io.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.Then;
 
 import java.math.BigDecimal;
 

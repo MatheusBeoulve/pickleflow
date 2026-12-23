@@ -100,7 +100,7 @@ tasks.named<Test>("test") {
     val testIndex = indexTestPickleFlow.flatMap { it.outputDir }
     testClassesDirs += files(Callable {
         val dir = testIndex.get().asFile
-        if (dir.resolve("META-INF/services/io.pickleflow.platform.api.ExecutableSpecification").isFile) listOf(dir)
+        if (dir.resolve("META-INF/services/io.github.pickleflow.platform.api.ExecutableSpecification").isFile) listOf(dir)
         else emptyList()
     }).builtBy(indexTestPickleFlow)
     val verifyReport = pickleflowIndex.verifyJunitXmlReport

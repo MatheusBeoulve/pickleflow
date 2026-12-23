@@ -51,7 +51,7 @@ dependencies {
 
 teavm {
     all {
-        mainClass.set("io.pickleflow.gherkin.wasm.PickleFlowWasm")
+        mainClass.set("io.github.pickleflow.gherkin.wasm.PickleFlowWasm")
         optimization.set(OptimizationLevel.AGGRESSIVE)
     }
     wasmGC {

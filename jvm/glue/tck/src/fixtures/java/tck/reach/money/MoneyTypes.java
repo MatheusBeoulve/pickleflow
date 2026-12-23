@@ -1,8 +1,8 @@
 package tck.reach.money;
 
-import io.pickleflow.glue.annotation.api.DocStringType;
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.ParameterType;
+import io.github.pickleflow.glue.annotation.api.DocStringType;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.ParameterType;
 
 /** Package glue: its converters serve only this package's steps. */
 public class MoneyTypes {

@@ -2,14 +2,14 @@
  * The Extended Gherkin implementation: the model parser (over the syntax tree) and writer, tag syntax, outline
  * expansion, DocString validation, and surgical document edits.
  */
-module io.pickleflow.gherkin {
-    requires transitive io.pickleflow.gherkin.api;
-    requires transitive io.pickleflow.gherkin.syntax;
+module io.github.pickleflow.gherkin {
+    requires transitive io.github.pickleflow.gherkin.api;
+    requires transitive io.github.pickleflow.gherkin.syntax;
 
-    exports io.pickleflow.gherkin;
-    exports io.pickleflow.gherkin.docstring;
-    exports io.pickleflow.gherkin.edit;
-    exports io.pickleflow.gherkin.parser;
-    exports io.pickleflow.gherkin.tag;
-    exports io.pickleflow.gherkin.writer;
+    exports io.github.pickleflow.gherkin;
+    exports io.github.pickleflow.gherkin.docstring;
+    exports io.github.pickleflow.gherkin.edit;
+    exports io.github.pickleflow.gherkin.parser;
+    exports io.github.pickleflow.gherkin.tag;
+    exports io.github.pickleflow.gherkin.writer;
 }

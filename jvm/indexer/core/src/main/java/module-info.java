@@ -1,5 +1,5 @@
-import io.pickleflow.glue.model.api.GlueDialect;
-import io.pickleflow.indexer.api.FeatureSource;
+import io.github.pickleflow.glue.model.api.GlueDialect;
+import io.github.pickleflow.indexer.api.FeatureSource;
 
 /**
  * Polyglot JVM bytecode indexer using Jandex and ASM: discovers glue across Java, Kotlin, Groovy, and Scala bytecode,
@@ -7,23 +7,23 @@ import io.pickleflow.indexer.api.FeatureSource;
  * without {@code javac} annotation processing.
  */
 @SuppressWarnings("module") // jandex and asm are automatic modules on the class path
-module io.pickleflow.indexer {
-    requires transitive io.pickleflow.gherkin.model;
-    requires transitive io.pickleflow.platform.api;
-    requires transitive io.pickleflow.interchange;
-    requires io.pickleflow.gherkin.interchange;
-    requires transitive io.pickleflow.indexer.api;
-    requires transitive io.pickleflow.glue.model.api;
-    requires io.pickleflow.glue.rules;
-    requires io.pickleflow.gherkin;
-    requires io.pickleflow.gherkin.jvm;
-    requires io.pickleflow.gherkin.classpath;
-    requires io.pickleflow.platform.tree;
-    requires io.pickleflow.injection.api;
+module io.github.pickleflow.indexer {
+    requires transitive io.github.pickleflow.gherkin.model;
+    requires transitive io.github.pickleflow.platform.api;
+    requires transitive io.github.pickleflow.interchange;
+    requires io.github.pickleflow.gherkin.interchange;
+    requires transitive io.github.pickleflow.indexer.api;
+    requires transitive io.github.pickleflow.glue.model.api;
+    requires io.github.pickleflow.glue.rules;
+    requires io.github.pickleflow.gherkin;
+    requires io.github.pickleflow.gherkin.jvm;
+    requires io.github.pickleflow.gherkin.classpath;
+    requires io.github.pickleflow.platform.tree;
+    requires io.github.pickleflow.injection.api;
     requires transitive org.jboss.jandex;
     requires org.objectweb.asm;
 
-    exports io.pickleflow.indexer;
+    exports io.github.pickleflow.indexer;
 
     uses GlueDialect;
     uses FeatureSource;

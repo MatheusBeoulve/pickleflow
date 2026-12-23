@@ -1,8 +1,8 @@
 package ledger;
 
-import io.pickleflow.gherkin.model.DataTable;
-import io.pickleflow.glue.annotation.api.DataTableType;
-import io.pickleflow.glue.annotation.api.ParameterType;
+import io.github.pickleflow.gherkin.model.DataTable;
+import io.github.pickleflow.glue.annotation.api.DataTableType;
+import io.github.pickleflow.glue.annotation.api.ParameterType;
 
 public class LedgerTypes {
 

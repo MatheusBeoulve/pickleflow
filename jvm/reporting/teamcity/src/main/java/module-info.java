@@ -1,14 +1,14 @@
-import io.pickleflow.reporting.api.Reporter;
-import io.pickleflow.reporting.teamcity.TeamCityReporter;
+import io.github.pickleflow.reporting.api.Reporter;
+import io.github.pickleflow.reporting.teamcity.TeamCityReporter;
 
 /**
  * TeamCity service-message reporter for PickleFlow runs.
  */
-module io.pickleflow.reporting.teamcity {
-    requires transitive io.pickleflow.reporting.api;
+module io.github.pickleflow.reporting.teamcity {
+    requires transitive io.github.pickleflow.reporting.api;
     requires static io.avaje.spi;
 
-    exports io.pickleflow.reporting.teamcity;
+    exports io.github.pickleflow.reporting.teamcity;
 
     provides Reporter with TeamCityReporter;
 }

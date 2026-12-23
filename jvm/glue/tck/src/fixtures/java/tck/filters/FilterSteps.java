@@ -1,7 +1,7 @@
 package tck.filters;
 
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Where;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Where;
 
 /** Filters that cannot be read: WHERE_INVALID. */
 public class FilterSteps {

@@ -1,6 +1,6 @@
 plugins {
     `java-library`
-    id("io.github.matheusbeoulve.pickleflow")
+    id("io.github.pickleflow")
 }
 
 description = "The loans steps every team's acceptance tests share."
@@ -12,8 +12,8 @@ pickleflow {
 
 dependencies {
     api(project(":loans"))
-    api(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:@pickleflow.version@"))
-    api("io.github.matheusbeoulve.pickleflow:pickleflow-glue-annotation-api")
-    api("io.github.matheusbeoulve.pickleflow:pickleflow-indexer-api")
-    api("io.github.matheusbeoulve.pickleflow:pickleflow-platform-api")
+    api(platform("io.github.pickleflow:pickleflow-bom:@pickleflow.version@"))
+    api("io.github.pickleflow:pickleflow-glue-annotation-api")
+    api("io.github.pickleflow:pickleflow-indexer-api")
+    api("io.github.pickleflow:pickleflow-platform-api")
 }

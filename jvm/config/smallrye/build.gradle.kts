@@ -18,7 +18,7 @@ dependencies {
 
 tasks.jar {
     manifest {
-        attributes("Automatic-Module-Name" to "io.pickleflow.config.smallrye")
+        attributes("Automatic-Module-Name" to "io.github.pickleflow.config.smallrye")
     }
 }
 

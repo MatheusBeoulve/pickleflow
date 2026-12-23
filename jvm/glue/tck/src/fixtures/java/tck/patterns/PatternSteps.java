@@ -1,10 +1,10 @@
 package tck.patterns;
 
-import io.pickleflow.gherkin.model.DocString;
-import io.pickleflow.gherkin.model.step.StepType;
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Transpose;
-import io.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.gherkin.model.DocString;
+import io.github.pickleflow.gherkin.model.step.StepType;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Transpose;
+import io.github.pickleflow.glue.annotation.api.When;
 
 /** Steps whose pattern or parameters do not fit. */
 public class PatternSteps {

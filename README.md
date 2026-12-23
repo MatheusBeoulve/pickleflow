@@ -45,12 +45,12 @@ PickleFlow is a modular BDD specification and execution platform for Java 21+, K
 ```kotlin
 plugins {
     java
-    id("io.github.matheusbeoulve.pickleflow") version "0.1.0-SNAPSHOT"
+    id("io.github.pickleflow") version "0.1.0-SNAPSHOT"
 }
 
 dependencies {
-    testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone-junit5")
+    testImplementation(platform("io.github.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
+    testImplementation("io.github.pickleflow:pickleflow-starter-standalone-junit5")
 }
 ```
 
@@ -60,7 +60,7 @@ dependencies {
 <dependencyManagement>
     <dependencies>
         <dependency>
-            <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+            <groupId>io.github.pickleflow</groupId>
             <artifactId>pickleflow-bom</artifactId>
             <version>0.1.0-SNAPSHOT</version>
             <type>pom</type>
@@ -71,7 +71,7 @@ dependencies {
 
 <dependencies>
     <dependency>
-        <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+        <groupId>io.github.pickleflow</groupId>
         <artifactId>pickleflow-starter-standalone-junit5</artifactId>
         <scope>test</scope>
     </dependency>
@@ -80,7 +80,7 @@ dependencies {
 <build>
     <plugins>
         <plugin>
-            <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+            <groupId>io.github.pickleflow</groupId>
             <artifactId>pickleflow-maven-plugin</artifactId>
             <version>0.1.0-SNAPSHOT</version>
             <executions>
@@ -100,17 +100,17 @@ dependencies {
 </build>
 ```
 
-Using Spring Boot? Replace `pickleflow-starter-standalone-junit5` with `io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot-junit5` (and configure sources programmatically via `SpringApplicationCustomizer` or `SpringBootConfiguration.bootstrap(...)`):
+Using Spring Boot? Replace `pickleflow-starter-standalone-junit5` with `io.github.pickleflow:pickleflow-starter-spring-boot-junit5` (and configure sources programmatically via `SpringApplicationCustomizer` or `SpringBootConfiguration.bootstrap(...)`):
 
 ```kotlin
 plugins {
     java
-    id("io.github.matheusbeoulve.pickleflow") version "0.1.0-SNAPSHOT"
+    id("io.github.pickleflow") version "0.1.0-SNAPSHOT"
 }
 
 dependencies {
-    testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot-junit5")
+    testImplementation(platform("io.github.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
+    testImplementation("io.github.pickleflow:pickleflow-starter-spring-boot-junit5")
 }
 ```
 
@@ -119,13 +119,13 @@ Using Spring Boot Test annotations (`@SpringBootTest`, `@WebMvcTest`, `@DataJpaT
 ```kotlin
 plugins {
     java
-    id("io.github.matheusbeoulve.pickleflow") version "0.1.0-SNAPSHOT"
+    id("io.github.pickleflow") version "0.1.0-SNAPSHOT"
 }
 
 dependencies {
-    testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot-junit5")
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot-test")
+    testImplementation(platform("io.github.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
+    testImplementation("io.github.pickleflow:pickleflow-starter-spring-boot-junit5")
+    testImplementation("io.github.pickleflow:pickleflow-starter-spring-boot-test")
 }
 ```
 
@@ -134,12 +134,12 @@ Using Micronaut? Use `pickleflow-starter-micronaut-junit5` with Micronaut's comp
 ```kotlin
 plugins {
     java
-    id("io.github.matheusbeoulve.pickleflow") version "0.1.0-SNAPSHOT"
+    id("io.github.pickleflow") version "0.1.0-SNAPSHOT"
 }
 
 dependencies {
-    testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-micronaut-junit5")
+    testImplementation(platform("io.github.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
+    testImplementation("io.github.pickleflow:pickleflow-starter-micronaut-junit5")
     testAnnotationProcessor("io.micronaut:micronaut-inject-java")
 }
 ```
@@ -166,11 +166,11 @@ Feature: Standalone Checkout
 ```java
 package io.example.checkout;
 
-import io.pickleflow.gherkin.annotation.api.Meta;
-import io.pickleflow.gherkin.model.tag.MetaTarget;
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Then;
-import io.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.gherkin.annotation.api.Meta;
+import io.github.pickleflow.gherkin.model.tag.MetaTarget;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.When;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 
@@ -239,7 +239,7 @@ public @interface WithShopMicronaut {}
 
 ## Architecture & Modules
 
-All published library artifacts share Maven groupId `io.github.matheusbeoulve.pickleflow` and are aligned by `pickleflow-bom` (current version: `0.1.0-SNAPSHOT`).
+All published library artifacts share Maven groupId `io.github.pickleflow` and are aligned by `pickleflow-bom` (current version: `0.1.0-SNAPSHOT`).
 
 ### BOM & Starters
 

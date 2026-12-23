@@ -1,7 +1,7 @@
 package com.example.loans.testkit;
 
 import com.example.loans.Library;
-import io.pickleflow.glue.annotation.api.Glue;
+import io.github.pickleflow.glue.annotation.api.Glue;
 
 import java.time.LocalDate;
 

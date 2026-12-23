@@ -1,15 +1,15 @@
-import io.pickleflow.reporting.api.Reporter;
-import io.pickleflow.reporting.events.EventsReporter;
+import io.github.pickleflow.reporting.api.Reporter;
+import io.github.pickleflow.reporting.events.EventsReporter;
 
 /**
  * Streaming NDJSON event reporter for PickleFlow runs.
  */
-module io.pickleflow.reporting.events {
-    requires transitive io.pickleflow.reporting.api;
-    requires io.pickleflow.interchange;
+module io.github.pickleflow.reporting.events {
+    requires transitive io.github.pickleflow.reporting.api;
+    requires io.github.pickleflow.interchange;
     requires static io.avaje.spi;
 
-    exports io.pickleflow.reporting.events;
+    exports io.github.pickleflow.reporting.events;
 
     provides Reporter with EventsReporter;
 }

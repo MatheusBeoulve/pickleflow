@@ -1,7 +1,7 @@
 package shop;
 
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Then;
 
 public class ShopSteps {
 

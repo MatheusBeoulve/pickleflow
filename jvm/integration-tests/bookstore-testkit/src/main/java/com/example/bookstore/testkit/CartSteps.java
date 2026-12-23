@@ -4,9 +4,9 @@ import com.example.bookstore.Bookstore;
 import com.example.bookstore.Money;
 import com.example.bookstore.Order;
 import com.example.bookstore.OutOfStockException;
-import io.pickleflow.glue.annotation.api.Glue;
-import io.pickleflow.glue.annotation.api.Then;
-import io.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.glue.annotation.api.Glue;
+import io.github.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.When;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;

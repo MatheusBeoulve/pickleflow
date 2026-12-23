@@ -1,7 +1,7 @@
 package tck.filters;
 
-import io.pickleflow.annotation.api.AliasFor;
-import io.pickleflow.glue.annotation.api.Where;
+import io.github.pickleflow.annotation.api.AliasFor;
+import io.github.pickleflow.glue.annotation.api.Where;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;

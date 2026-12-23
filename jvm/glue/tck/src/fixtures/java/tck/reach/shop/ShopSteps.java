@@ -1,7 +1,7 @@
 package tck.reach.shop;
 
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Then;
 import tck.reach.money.MoneyTypes.Money;
 
 /** Project glue needing package converters of another package: refused, yet read for what it is. */

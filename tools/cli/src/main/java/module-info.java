@@ -1,15 +1,15 @@
 /**
  * PickleFlow platform CLI and MCP server.
  */
-module io.pickleflow.cli {
-    requires io.pickleflow.gherkin;
-    requires io.pickleflow.interchange;
-    requires io.pickleflow.gherkin.interchange;
+module io.github.pickleflow.cli {
+    requires io.github.pickleflow.gherkin;
+    requires io.github.pickleflow.interchange;
+    requires io.github.pickleflow.gherkin.interchange;
     requires info.picocli;
     requires io.modelcontextprotocol.sdk.mcp;
     requires jakarta.json;
 
-    exports io.pickleflow.cli;
+    exports io.github.pickleflow.cli;
 
-    opens io.pickleflow.cli to info.picocli;
+    opens io.github.pickleflow.cli to info.picocli;
 }

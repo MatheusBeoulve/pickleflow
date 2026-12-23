@@ -33,7 +33,7 @@
     <dependencyManagement>
         <dependencies>
             <dependency>
-                <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+                <groupId>io.github.pickleflow</groupId>
                 <artifactId>pickleflow-bom</artifactId>
                 <version>${pickleflow.version}</version>
                 <type>pom</type>
@@ -44,7 +44,7 @@
 
     <dependencies>
         <dependency>
-            <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+            <groupId>io.github.pickleflow</groupId>
             <artifactId>pickleflow-starter-standalone-junit5</artifactId>
             <scope>test</scope>
         </dependency>
@@ -53,7 +53,7 @@
     <build>
         <plugins>
             <plugin>
-                <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+                <groupId>io.github.pickleflow</groupId>
                 <artifactId>pickleflow-maven-plugin</artifactId>
                 <version>${pickleflow.version}</version>
                 <executions>

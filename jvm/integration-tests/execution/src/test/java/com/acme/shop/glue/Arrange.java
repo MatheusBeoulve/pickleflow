@@ -1,8 +1,8 @@
 package com.acme.shop.glue;
 
-import io.pickleflow.annotation.api.AliasFor;
-import io.pickleflow.gherkin.model.step.StepType;
-import io.pickleflow.glue.annotation.api.Step;
+import io.github.pickleflow.annotation.api.AliasFor;
+import io.github.pickleflow.gherkin.model.step.StepType;
+import io.github.pickleflow.glue.annotation.api.Step;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;

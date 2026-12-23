@@ -44,17 +44,17 @@ tasks.test {
 ```kotlin
 plugins {
     java
-    id("io.github.matheusbeoulve.pickleflow") version "0.1.0-SNAPSHOT"
+    id("io.github.pickleflow") version "0.1.0-SNAPSHOT"
 }
 
 dependencies {
-    testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone-junit5")
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-compat-cucumber-runtime")
+    testImplementation(platform("io.github.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
+    testImplementation("io.github.pickleflow:pickleflow-starter-standalone-junit5")
+    testImplementation("io.github.pickleflow:pickleflow-compat-cucumber-runtime")
     testImplementation("io.cucumber:cucumber-java:7.20.1")
 
-    pickleflowIndexer(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
-    pickleflowIndexer("io.github.matheusbeoulve.pickleflow:pickleflow-compat-cucumber-runtime")
+    pickleflowIndexer(platform("io.github.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
+    pickleflowIndexer("io.github.pickleflow:pickleflow-compat-cucumber-runtime")
 }
 
 tasks.test {
@@ -93,7 +93,7 @@ Using Spring Boot? Replace `pickleflow-starter-standalone-junit5` with `picklefl
 <dependencyManagement>
     <dependencies>
         <dependency>
-            <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+            <groupId>io.github.pickleflow</groupId>
             <artifactId>pickleflow-bom</artifactId>
             <version>0.1.0-SNAPSHOT</version>
             <type>pom</type>
@@ -104,12 +104,12 @@ Using Spring Boot? Replace `pickleflow-starter-standalone-junit5` with `picklefl
 
 <dependencies>
     <dependency>
-        <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+        <groupId>io.github.pickleflow</groupId>
         <artifactId>pickleflow-starter-standalone-junit5</artifactId>
         <scope>test</scope>
     </dependency>
     <dependency>
-        <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+        <groupId>io.github.pickleflow</groupId>
         <artifactId>pickleflow-compat-cucumber-runtime</artifactId>
         <scope>test</scope>
     </dependency>
@@ -124,7 +124,7 @@ Using Spring Boot? Replace `pickleflow-starter-standalone-junit5` with `picklefl
 <build>
     <plugins>
         <plugin>
-            <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+            <groupId>io.github.pickleflow</groupId>
             <artifactId>pickleflow-maven-plugin</artifactId>
             <version>0.1.0-SNAPSHOT</version>
             <executions>
@@ -136,7 +136,7 @@ Using Spring Boot? Replace `pickleflow-starter-standalone-junit5` with `picklefl
             </executions>
             <dependencies>
                 <dependency>
-                    <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+                    <groupId>io.github.pickleflow</groupId>
                     <artifactId>pickleflow-compat-cucumber-runtime</artifactId>
                     <version>0.1.0-SNAPSHOT</version>
                 </dependency>
@@ -178,7 +178,7 @@ Once your suite passes on PickleFlow, you can adopt Extended Gherkin features on
 
 1. Opt into `# extended: true` at the top of individual `.feature` files to unlock typed `@Meta` tag attributes, nested tag objects and arrays, and DocString content types.
 2. Model critical tags (such as `@Owner`, `@Retry`, or `@Jira`) as Java `@Meta` annotations so `javac` and the IntelliJ plugins validate tag names, types, targets, and required tags before tests even run.
-3. Gradually migrate step classes from `io.cucumber.java.*` to `io.pickleflow.glue.annotation.api.*` (`@Given`, `@When`, `@Then`, `@Before`, `@After`, `@ParameterType`) and drop `cucumber-java` when ready.
+3. Gradually migrate step classes from `io.cucumber.java.*` to `io.github.pickleflow.glue.annotation.api.*` (`@Given`, `@When`, `@Then`, `@Before`, `@After`, `@ParameterType`) and drop `cucumber-java` when ready.
 
 ---
 

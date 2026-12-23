@@ -1,9 +1,9 @@
 package com.example.catalog;
 
-import io.pickleflow.gherkin.model.DataTable;
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Then;
-import io.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.gherkin.model.DataTable;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.When;
 
 import java.util.List;
 

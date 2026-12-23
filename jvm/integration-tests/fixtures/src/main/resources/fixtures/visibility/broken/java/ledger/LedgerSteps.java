@@ -1,7 +1,7 @@
 package ledger;
 
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Glue;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Glue;
 
 /** Project glue using a package converter, which cannot serve it. */
 @Glue(visibility = Glue.Visibility.PROJECT)

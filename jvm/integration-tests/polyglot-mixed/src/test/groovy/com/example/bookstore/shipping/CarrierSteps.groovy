@@ -1,7 +1,7 @@
 package com.example.bookstore.shipping
 
 import com.example.bookstore.Money
-import io.pickleflow.glue.annotation.api.When
+import io.github.pickleflow.glue.annotation.api.When
 
 class CarrierSteps {
 

@@ -74,7 +74,7 @@ intellijPlatform {
     // Nullness is JSpecify's, checked by NullAway as the code compiles: no run-time @NotNull assertions.
     instrumentCode = false
     pluginConfiguration {
-        id = "io.pickleflow.gherkin"
+        id = "io.github.pickleflow.gherkin"
         name = "PickleFlow: Gherkin"
         version = project.version.toString()
         description = """

@@ -1,6 +1,6 @@
 package com.example.bookstore.shipping
 
-import io.pickleflow.glue.annotation.api.ParameterType
+import io.github.pickleflow.glue.annotation.api.ParameterType
 
 /** A region the store ships to, such as `EU-WEST`. */
 data class Region(val code: String)

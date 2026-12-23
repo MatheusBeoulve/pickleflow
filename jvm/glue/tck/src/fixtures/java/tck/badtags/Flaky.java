@@ -1,7 +1,7 @@
 package tck.badtags;
 
-import io.pickleflow.gherkin.annotation.api.Meta;
-import io.pickleflow.indexer.api.PolicyBy;
+import io.github.pickleflow.gherkin.annotation.api.Meta;
+import io.github.pickleflow.indexer.api.PolicyBy;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;

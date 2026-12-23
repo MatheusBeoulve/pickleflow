@@ -1,6 +1,6 @@
 package com.example.bookstore.standalone;
 
-import io.pickleflow.injection.guice.ScenarioScoped;
+import io.github.pickleflow.injection.guice.ScenarioScoped;
 
 import java.util.ArrayList;
 import java.util.List;

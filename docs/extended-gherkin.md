@@ -278,7 +278,7 @@ A DocString with no content type, or with one that no host or extension handles,
 
 ```xml
 <dependency>
-    <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+    <groupId>io.github.pickleflow</groupId>
     <artifactId>pickleflow-gherkin-dialect-pt</artifactId>
     <scope>test</scope>
 </dependency>

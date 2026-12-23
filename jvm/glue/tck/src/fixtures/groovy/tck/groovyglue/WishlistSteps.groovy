@@ -1,11 +1,11 @@
 package tck.groovyglue
 
-import io.pickleflow.gherkin.model.DocString
-import io.pickleflow.glue.annotation.api.Around
-import io.pickleflow.glue.annotation.api.Given
-import io.pickleflow.glue.annotation.api.Then
-import io.pickleflow.glue.annotation.api.When
-import io.pickleflow.platform.api.Execution
+import io.github.pickleflow.gherkin.model.DocString
+import io.github.pickleflow.glue.annotation.api.Around
+import io.github.pickleflow.glue.annotation.api.Given
+import io.github.pickleflow.glue.annotation.api.Then
+import io.github.pickleflow.glue.annotation.api.When
+import io.github.pickleflow.platform.api.Execution
 
 /** Groovy glue: steps and an around, read as Java's is. */
 class WishlistSteps {

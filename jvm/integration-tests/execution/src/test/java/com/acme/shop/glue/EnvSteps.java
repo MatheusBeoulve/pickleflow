@@ -2,7 +2,7 @@ package com.acme.shop.glue;
 
 import com.acme.shop.support.RunRecorder;
 import com.acme.shop.tags.Env;
-import io.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.glue.annotation.api.When;
 
 /**
  * Steps narrowed by {@code @Meta} attribute values ({@code @Env("prod")} vs {@code @Env("dev")}).

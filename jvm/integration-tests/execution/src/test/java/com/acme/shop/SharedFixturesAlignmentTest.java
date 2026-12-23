@@ -1,19 +1,19 @@
 package com.acme.shop;
 
 import com.acme.shop.support.SimpleObjectContainer;
-import io.pickleflow.gherkin.classpath.ClasspathDialects;
-import io.pickleflow.gherkin.jvm.ClasspathVocabulary;
-import io.pickleflow.gherkin.model.dialect.GherkinDialects;
-import io.pickleflow.gherkin.syntax.Diagnostic;
-import io.pickleflow.gherkin.syntax.GherkinLanguage;
-import io.pickleflow.indexer.PickleFlowIndexer;
-import io.pickleflow.platform.api.Completed;
-import io.pickleflow.platform.api.Descriptor;
-import io.pickleflow.platform.api.Event;
-import io.pickleflow.platform.api.Result;
-import io.pickleflow.platform.api.Status;
-import io.pickleflow.runtime.DefaultEngine;
-import io.pickleflow.runtime.Launcher;
+import io.github.pickleflow.gherkin.classpath.ClasspathDialects;
+import io.github.pickleflow.gherkin.jvm.ClasspathVocabulary;
+import io.github.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.github.pickleflow.gherkin.syntax.Diagnostic;
+import io.github.pickleflow.gherkin.syntax.GherkinLanguage;
+import io.github.pickleflow.indexer.PickleFlowIndexer;
+import io.github.pickleflow.platform.api.Completed;
+import io.github.pickleflow.platform.api.Descriptor;
+import io.github.pickleflow.platform.api.Event;
+import io.github.pickleflow.platform.api.Result;
+import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.runtime.DefaultEngine;
+import io.github.pickleflow.runtime.Launcher;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -374,8 +374,8 @@ class SharedFixturesAlignmentTest {
         Map<String, String> appSources = Map.of("app/AppHooks.java", """
                 package app;
 
-                import io.pickleflow.glue.annotation.api.Around;
-                import io.pickleflow.platform.api.Execution;
+                import io.github.pickleflow.glue.annotation.api.Around;
+                import io.github.pickleflow.platform.api.Execution;
                 import sharedlib.LibraryGlue;
 
                 public class AppHooks {
@@ -637,12 +637,12 @@ class SharedFixturesAlignmentTest {
         ClassLoader filteredParent = new ClassLoader(parent) {
             @Override
             public @org.jspecify.annotations.Nullable URL getResource(String name) {
-                return name.startsWith("META-INF/services/io.pickleflow.platform.api.") ? null : super.getResource(name);
+                return name.startsWith("META-INF/services/io.github.pickleflow.platform.api.") ? null : super.getResource(name);
             }
 
             @Override
             public Enumeration<URL> getResources(String name) throws IOException {
-                return name.startsWith("META-INF/services/io.pickleflow.platform.api.")
+                return name.startsWith("META-INF/services/io.github.pickleflow.platform.api.")
                         ? Collections.emptyEnumeration()
                         : super.getResources(name);
             }

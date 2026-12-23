@@ -209,7 +209,7 @@ intellijPlatform {
     // Nullness is JSpecify's, checked by NullAway as the code compiles: no run-time @NotNull assertions.
     instrumentCode = false
     pluginConfiguration {
-        id = "io.pickleflow.java"
+        id = "io.github.pickleflow.java"
         name = "PickleFlow: Java"
         version = project.version.toString()
         description = """
@@ -260,16 +260,16 @@ intellijPlatform {
     }
     // ./gradlew verifyPlugin checks the binary compatibility with these IDEs, which it downloads, so check leaves it out
     pluginVerification {
-        // These packages are shipped by the sibling io.pickleflow.gherkin local plugin (not published on JetBrains
+        // These packages are shipped by the sibling io.github.pickleflow.gherkin local plugin (not published on JetBrains
         // Marketplace), so Plugin Verifier must not flag references to them as unresolved classes. Only those: any
         // other PickleFlow class this plugin uses it ships itself, and the verifier is to report one it does not.
         externalPrefixes.set(
             listOf(
-                "io.pickleflow.gherkin.api",
-                "io.pickleflow.gherkin.classpath",
-                "io.pickleflow.gherkin.model",
-                "io.pickleflow.gherkin.syntax",
-                "io.pickleflow.editor.intellij.gherkin"
+                "io.github.pickleflow.gherkin.api",
+                "io.github.pickleflow.gherkin.classpath",
+                "io.github.pickleflow.gherkin.model",
+                "io.github.pickleflow.gherkin.syntax",
+                "io.github.pickleflow.editor.intellij.gherkin"
             )
         )
         ides {

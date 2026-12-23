@@ -32,10 +32,10 @@ tasks.named<Jar>("jar") {
 gradlePlugin {
     plugins {
         create("pickleflow") {
-            id = "io.github.matheusbeoulve.pickleflow"
+            id = "io.github.pickleflow"
             displayName = "PickleFlow Indexer Plugin"
             description = "Indexes compiled JVM bytecode (Java, Kotlin, Groovy, Scala) with Jandex and ASM."
-            implementationClass = "io.pickleflow.gradle.PickleFlowPlugin"
+            implementationClass = "io.github.pickleflow.gradle.PickleFlowPlugin"
         }
     }
 }

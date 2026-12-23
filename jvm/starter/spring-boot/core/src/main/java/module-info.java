@@ -1,28 +1,28 @@
-import io.pickleflow.runner.core.ConfigurationProvider;
-import io.pickleflow.runner.core.ObjectContainerProvider;
-import io.pickleflow.starter.springboot.SpringApplicationCustomizer;
-import io.pickleflow.starter.springboot.SpringBootConfigurationProvider;
-import io.pickleflow.starter.springboot.SpringBootObjectContainerProvider;
+import io.github.pickleflow.runner.core.ConfigurationProvider;
+import io.github.pickleflow.runner.core.ObjectContainerProvider;
+import io.github.pickleflow.starter.springboot.SpringApplicationCustomizer;
+import io.github.pickleflow.starter.springboot.SpringBootConfigurationProvider;
+import io.github.pickleflow.starter.springboot.SpringBootObjectContainerProvider;
 
 /**
  * Shared runner-agnostic Spring Boot PickleFlow starter wiring Spring Environment, ApplicationContext lifetimes, and
  * reporters.
  */
-module io.pickleflow.starter.springboot.core {
-    requires transitive io.pickleflow.glue.annotation.api;
-    requires transitive io.pickleflow.indexer.api;
-    requires transitive io.pickleflow.runtime;
-    requires transitive io.pickleflow.runner.core;
-    requires transitive io.pickleflow.injection.spring;
-    requires transitive io.pickleflow.config.spring;
-    requires transitive io.pickleflow.reporting.console;
-    requires transitive io.pickleflow.reporting.junitxml;
-    requires transitive io.pickleflow.reporting.results;
+module io.github.pickleflow.starter.springboot.core {
+    requires transitive io.github.pickleflow.glue.annotation.api;
+    requires transitive io.github.pickleflow.indexer.api;
+    requires transitive io.github.pickleflow.runtime;
+    requires transitive io.github.pickleflow.runner.core;
+    requires transitive io.github.pickleflow.injection.spring;
+    requires transitive io.github.pickleflow.config.spring;
+    requires transitive io.github.pickleflow.reporting.console;
+    requires transitive io.github.pickleflow.reporting.junitxml;
+    requires transitive io.github.pickleflow.reporting.results;
     requires transitive spring.boot;
     requires transitive spring.boot.autoconfigure;
     requires static io.avaje.spi;
 
-    exports io.pickleflow.starter.springboot;
+    exports io.github.pickleflow.starter.springboot;
 
     uses SpringApplicationCustomizer;
 

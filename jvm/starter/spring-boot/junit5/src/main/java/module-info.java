@@ -2,7 +2,7 @@
  * Spring Boot starter wiring Spring Environment, Spring ApplicationContext lifetimes, the JUnit 5 runner, and
  * reporters.
  */
-module io.pickleflow.starter.springboot {
-    requires transitive io.pickleflow.starter.springboot.core;
-    requires transitive io.pickleflow.runner.junit5;
+module io.github.pickleflow.starter.springboot {
+    requires transitive io.github.pickleflow.starter.springboot.core;
+    requires transitive io.github.pickleflow.runner.junit5;
 }

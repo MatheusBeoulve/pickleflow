@@ -1,6 +1,6 @@
 package tck.roles;
 
-import io.pickleflow.glue.annotation.api.ParameterType;
+import io.github.pickleflow.glue.annotation.api.ParameterType;
 
 /** A converter of PickleFlow's and of Cucumber's at once: CONVERTER_ROLES. */
 public class CucumberRoleSteps {

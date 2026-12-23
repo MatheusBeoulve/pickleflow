@@ -2,9 +2,9 @@ package com.example.bookstore.standalone;
 
 import com.example.bookstore.Money;
 import com.example.bookstore.testkit.BookstoreSession;
-import io.pickleflow.config.api.Configuration;
-import io.pickleflow.glue.annotation.api.Then;
-import io.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.config.api.Configuration;
+import io.github.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.When;
 
 import java.math.BigDecimal;
 import java.util.concurrent.atomic.AtomicInteger;

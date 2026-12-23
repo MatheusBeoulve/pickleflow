@@ -1,7 +1,7 @@
 package tck.tags;
 
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.indexer.api.ConfiguredBy;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.indexer.api.ConfiguredBy;
 
 /** Steps for features with tags, with a configurer of their own. */
 @ConfiguredBy(value = DatabaseConfigurer.class, order = 1)

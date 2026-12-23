@@ -2,9 +2,9 @@ package com.acme.shop.glue;
 
 import com.acme.shop.support.RunRecorder;
 import com.acme.shop.support.ShoppingSession;
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Then;
-import io.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.When;
 
 import java.util.List;
 

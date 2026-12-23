@@ -1,0 +1,778 @@
+package io.github.pickleflow.injection.micronaut;
+
+import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.exceptions.NoSuchBeanException;
+import io.micronaut.context.exceptions.NonUniqueBeanException;
+import io.micronaut.context.scope.BeanCreationContext;
+import io.micronaut.context.scope.CreatedBean;
+import io.micronaut.context.scope.CustomScope;
+import io.micronaut.inject.BeanDefinition;
+import io.micronaut.inject.BeanIdentifier;
+import io.micronaut.inject.qualifiers.Qualifiers;
+import io.github.pickleflow.injection.api.Lifetime;
+import io.github.pickleflow.injection.api.ObjectContainer;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+import org.jspecify.annotations.Nullable;
+
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * {@link ObjectContainer} backed by a Micronaut {@link ApplicationContext}.
+ *
+ * <p>Supports PickleFlow's hierarchical scopes ({@link RunScoped}, {@link FeatureScoped}, {@link RuleScoped}, and
+ * {@link ScenarioScoped}) via compile-time-registered Micronaut {@code CustomScope} singletons. Because Micronaut
+ * performs dependency injection at compile time, glue classes passed to {@link #addClass(Class)} that already have a
+ * generated {@link BeanDefinition} are resolved through the {@link ApplicationContext}, while plain unannotated glue
+ * classes are instantiated per active lifetime via constructor injection against the lifetime and Micronaut context.
+ * </p>
+ */
+public final class MicronautObjectContainer implements ObjectContainer {
+
+    private static final Set<String> KNOWN_SCOPES = Set.of("run", "feature", "rule", "scenario");
+    private static final ThreadLocal<@Nullable MicronautLifetime> ACTIVE_LIFETIME = new ThreadLocal<>();
+
+    private final ApplicationContext context;
+    private final boolean closeContextOnRunClose;
+    private final Map<Class<?>, Object> rootInstances = new LinkedHashMap<>();
+    private final Set<Class<?>> dynamicGlueClasses = new LinkedHashSet<>();
+    private final Object lock = new Object();
+    private volatile boolean opened;
+
+    /**
+     * Wraps an existing running {@link ApplicationContext} without closing it when the run finishes.
+     *
+     * @param context running Micronaut application context
+     */
+    public MicronautObjectContainer(ApplicationContext context) {
+        this(context, false);
+    }
+
+    /**
+     * Wraps an existing running {@link ApplicationContext}.
+     *
+     * @param context                running Micronaut application context
+     * @param closeContextOnRunClose whether closing the {@code run} lifetime also closes {@code context}
+     */
+    public MicronautObjectContainer(ApplicationContext context, boolean closeContextOnRunClose) {
+        this.context = Objects.requireNonNull(context, "context");
+        this.closeContextOnRunClose = closeContextOnRunClose;
+    }
+
+    /**
+     * Starts a standalone {@link ApplicationContext} for {@code environments}, closed automatically when the
+     * {@code run} lifetime closes.
+     *
+     * @param environments Micronaut environment names
+     * @return new container managing its own context
+     */
+    public static MicronautObjectContainer standalone(String... environments) {
+        Objects.requireNonNull(environments, "environments");
+        ApplicationContext context = ApplicationContext.builder()
+                .deduceEnvironment(false)
+                .environments(environments)
+                .start();
+        return new MicronautObjectContainer(context, true);
+    }
+
+    @Override
+    public void addClass(Class<?> glueClass) {
+        Objects.requireNonNull(glueClass, "glueClass");
+        synchronized (lock) {
+            requireNotOpened();
+            if (glueClass.isInterface() || Modifier.isAbstract(glueClass.getModifiers())) {
+                throw new IllegalArgumentException("Glue class must be concrete: " + glueClass.getName());
+            }
+            if (glueClass.getDeclaredConstructors().length == 0) {
+                throw new IllegalArgumentException("Glue class has no constructor: " + glueClass.getName());
+            }
+            if (hasExactBeanDefinition(glueClass)) {
+                return;
+            }
+            dynamicGlueClasses.add(glueClass);
+        }
+    }
+
+    @Override
+    public <T> void addInstance(Class<T> type, T instance) {
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(instance, "instance");
+        synchronized (lock) {
+            requireNotOpened();
+            rootInstances.put(type, instance);
+        }
+    }
+
+    @Override
+    public Lifetime open(String scope) {
+        String valid = validateScope(scope);
+        synchronized (lock) {
+            opened = true;
+        }
+        return new MicronautLifetime(this, null, valid);
+    }
+
+    private boolean hasExactBeanDefinition(Class<?> glueClass) {
+        for (BeanDefinition<?> definition : context.getBeanDefinitions(glueClass)) {
+            if (glueClass.equals(definition.getBeanType())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private <T> Optional<T> findSingleton(Class<T> type) {
+        List<? extends BeanDefinition<T>> definitions = new ArrayList<>(context.getBeanDefinitions(type));
+        definitions.removeIf(def -> !def.isSingleton());
+        if (definitions.size() > 1) {
+            List<? extends BeanDefinition<T>> primary = definitions.stream()
+                    .filter(BeanDefinition::isPrimary)
+                    .toList();
+            if (primary.size() != 1) {
+                throw new IllegalStateException("Multiple Micronaut singleton beans match " + type.getName());
+            }
+            definitions = primary;
+        }
+        if (definitions.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(context.getBean(definitions.get(0)));
+    }
+
+    private @Nullable Class<?> findDynamicGlueClass(Class<?> wanted) {
+        synchronized (lock) {
+            if (dynamicGlueClasses.contains(wanted)) {
+                return wanted;
+            }
+            Class<?> found = null;
+            for (Class<?> candidate : dynamicGlueClasses) {
+                if (wanted.isAssignableFrom(candidate)) {
+                    if (found != null) {
+                        throw new IllegalStateException("Multiple glue classes match " + wanted.getName());
+                    }
+                    found = candidate;
+                }
+            }
+            return found;
+        }
+    }
+
+    private void requireNotOpened() {
+        if (opened) {
+            throw new IllegalStateException("Cannot modify container after a lifetime has been opened");
+        }
+    }
+
+    private static String validateScope(String scope) {
+        Objects.requireNonNull(scope, "scope");
+        if (!KNOWN_SCOPES.contains(scope)) {
+            throw new IllegalArgumentException("Unknown scope '" + scope + "'");
+        }
+        return scope;
+    }
+
+    abstract static class LifetimeCustomScope<A extends Annotation> implements CustomScope<A> {
+
+        private final Class<A> annotationType;
+        private final String targetScope;
+
+        LifetimeCustomScope(Class<A> annotationType, String targetScope) {
+            this.annotationType = annotationType;
+            this.targetScope = targetScope;
+        }
+
+        @Override
+        public Class<A> annotationType() {
+            return annotationType;
+        }
+
+        @Override
+        public <T> T getOrCreate(BeanCreationContext<T> creationContext) {
+            MicronautLifetime active = ACTIVE_LIFETIME.get();
+            if (active == null) {
+                throw new IllegalStateException(
+                        "No active PickleFlow lifetime for Micronaut scope '" + targetScope + "'");
+            }
+            MicronautLifetime target = active.findTarget(targetScope);
+            if (target == null) {
+                throw new IllegalStateException(
+                        "Scope '" + targetScope + "' is not active in lifetime '" + active.scope + "'");
+            }
+            return target.getOrCreateScopedBean(targetScope, creationContext);
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public <T> Optional<T> remove(BeanIdentifier identifier) {
+            MicronautLifetime active = ACTIVE_LIFETIME.get();
+            if (active == null) {
+                return Optional.empty();
+            }
+            MicronautLifetime target = active.findTarget(targetScope);
+            if (target == null) {
+                return Optional.empty();
+            }
+            CreatedBean<?> removed = target.removeScopedBean(targetScope, identifier);
+            if (removed == null) {
+                return Optional.empty();
+            }
+            removed.close();
+            return Optional.of((T) removed.bean());
+        }
+    }
+
+    /**
+     * Micronaut {@code CustomScope} backing {@link RunScoped}.
+     */
+    @Singleton
+    public static final class RunLifetimeScope extends LifetimeCustomScope<RunScoped> {
+        /** Creates the {@code run} custom scope bean. */
+        public RunLifetimeScope() {
+            super(RunScoped.class, "run");
+        }
+    }
+
+    /**
+     * Micronaut {@code CustomScope} backing {@link FeatureScoped}.
+     */
+    @Singleton
+    public static final class FeatureLifetimeScope extends LifetimeCustomScope<FeatureScoped> {
+        /** Creates the {@code feature} custom scope bean. */
+        public FeatureLifetimeScope() {
+            super(FeatureScoped.class, "feature");
+        }
+    }
+
+    /**
+     * Micronaut {@code CustomScope} backing {@link RuleScoped}.
+     */
+    @Singleton
+    public static final class RuleLifetimeScope extends LifetimeCustomScope<RuleScoped> {
+        /** Creates the {@code rule} custom scope bean. */
+        public RuleLifetimeScope() {
+            super(RuleScoped.class, "rule");
+        }
+    }
+
+    /**
+     * Micronaut {@code CustomScope} backing {@link ScenarioScoped}.
+     */
+    @Singleton
+    public static final class ScenarioLifetimeScope extends LifetimeCustomScope<ScenarioScoped> {
+        /** Creates the {@code scenario} custom scope bean. */
+        public ScenarioLifetimeScope() {
+            super(ScenarioScoped.class, "scenario");
+        }
+    }
+
+    /** Thread-safe hierarchical {@link Lifetime} backed by Micronaut's {@link ApplicationContext}. */
+    private static final class MicronautLifetime implements Lifetime {
+
+        private final MicronautObjectContainer container;
+        private final @Nullable MicronautLifetime parent;
+        private final String scope;
+        private final Map<Class<?>, Object> addedInstances = new LinkedHashMap<>();
+        private final Map<Class<?>, Object> dynamicInstances = new LinkedHashMap<>();
+        private final Map<String, Map<BeanIdentifier, CreatedBean<?>>> scopedBeanMaps = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<BeanIdentifier, Object> beanLocks = new ConcurrentHashMap<>();
+        private final List<AutoCloseable> dynamicCloseables = new ArrayList<>();
+        private final List<AutoCloseable> ownedResources = new ArrayList<>();
+        private final Set<MicronautLifetime> children = new LinkedHashSet<>();
+        private final Object stateLock = new Object();
+        private volatile boolean closed;
+
+        private MicronautLifetime(MicronautObjectContainer container, @Nullable MicronautLifetime parent,
+                                  String scope) {
+            this.container = container;
+            this.parent = parent;
+            this.scope = scope;
+        }
+
+        private Map<BeanIdentifier, CreatedBean<?>> scopeMap(String targetScope) {
+            return scopedBeanMaps.computeIfAbsent(targetScope, ignored -> new LinkedHashMap<>());
+        }
+
+        @SuppressWarnings({"unchecked", "SynchronizationOnLocalVariableOrMethodParameter"})
+        private <T> T getOrCreateScopedBean(String targetScope, BeanCreationContext<T> creationContext) {
+            BeanIdentifier id = creationContext.id();
+            synchronized (stateLock) {
+                requireOpen();
+                CreatedBean<?> existing = scopeMap(targetScope).get(id);
+                if (existing != null) {
+                    return (T) existing.bean();
+                }
+            }
+            Object beanLock = beanLocks.computeIfAbsent(id, ignored -> new Object());
+            synchronized (beanLock) {
+                synchronized (stateLock) {
+                    requireOpen();
+                    CreatedBean<?> existing = scopeMap(targetScope).get(id);
+                    if (existing != null) {
+                        return (T) existing.bean();
+                    }
+                }
+                CreatedBean<T> created = creationContext.create();
+                synchronized (stateLock) {
+                    if (closed) {
+                        IllegalStateException closedEx = new IllegalStateException(
+                                "Lifetime for scope '" + scope + "' is already closed");
+                        try {
+                            closeCreatedBean(created);
+                        } catch (VirtualMachineError e) {
+                            throw e;
+                        } catch (Throwable closing) {
+                            closedEx.addSuppressed(closing);
+                        }
+                        throw closedEx;
+                    }
+                    Map<BeanIdentifier, CreatedBean<?>> map = scopeMap(targetScope);
+                    map.put(id, created);
+                    return created.bean();
+                }
+            }
+        }
+
+        private @Nullable CreatedBean<?> removeScopedBean(String targetScope, BeanIdentifier identifier) {
+            synchronized (stateLock) {
+                Map<BeanIdentifier, CreatedBean<?>> map = scopedBeanMaps.get(targetScope);
+                return map != null ? map.remove(identifier) : null;
+            }
+        }
+
+        private @Nullable MicronautLifetime findTarget(String targetScope) {
+            for (MicronautLifetime current = this; current != null; current = current.parent) {
+                if (current.scope.equals(targetScope)) {
+                    return current;
+                }
+            }
+            return null;
+        }
+
+        @Override
+        @SuppressWarnings("try") // enter() binds ACTIVE_LIFETIME for the try-with-resources scope
+        public <T> T getInstance(Class<T> type) {
+            Objects.requireNonNull(type, "type");
+            requireOpen();
+            Object added = findAdded(type);
+            if (added != null) {
+                return type.cast(added);
+            }
+            Object dynamic = findDynamic(type);
+            if (dynamic != null) {
+                return type.cast(dynamic);
+            }
+            Object scoped = findScoped(type);
+            if (scoped != null) {
+                return type.cast(scoped);
+            }
+            Object root = findUniqueAssignableByKey(container.rootInstances, type, container.lock);
+            if (root != null) {
+                return type.cast(root);
+            }
+            Class<?> glueType = container.findDynamicGlueClass(type);
+            if (glueType != null) {
+                return type.cast(getOrCreateDynamic(glueType));
+            }
+            try (Scope ignored = enter()) {
+                return container.context.getBean(type);
+            } catch (NonUniqueBeanException e) {
+                throw new IllegalStateException("Multiple Micronaut beans match " + type.getName(), e);
+            } catch (NoSuchBeanException e) {
+                throw new NoSuchElementException("No Micronaut bean available for " + type.getName(), e);
+            }
+        }
+
+        @Override
+        public <T> Optional<T> findInstance(Class<T> type) {
+            Objects.requireNonNull(type, "type");
+            requireOpen();
+            Object added = findAdded(type);
+            if (added != null) {
+                return Optional.of(type.cast(added));
+            }
+            Object dynamic = findDynamic(type);
+            if (dynamic != null) {
+                return Optional.of(type.cast(dynamic));
+            }
+            Object scoped = findScoped(type);
+            if (scoped != null) {
+                return Optional.of(type.cast(scoped));
+            }
+            Object root = findUniqueAssignableByKey(container.rootInstances, type, container.lock);
+            if (root != null) {
+                return Optional.of(type.cast(root));
+            }
+            return container.findSingleton(type);
+        }
+
+        @Override
+        @SuppressWarnings("try") // enter() binds ACTIVE_LIFETIME for the try-with-resources scope
+        public Optional<Object> findInstance(String name) {
+            Objects.requireNonNull(name, "name");
+            requireOpen();
+            try (Scope ignored = enter()) {
+                return container.context.findBean(Object.class, Qualifiers.byName(name));
+            } catch (NonUniqueBeanException e) {
+                throw new IllegalStateException("Multiple Micronaut beans match name '" + name + "'", e);
+            }
+        }
+
+        @Override
+        public Scope enter() {
+            requireOpen();
+            MicronautLifetime previous = ACTIVE_LIFETIME.get();
+            ACTIVE_LIFETIME.set(this);
+            return new Scope() {
+                private boolean exited;
+
+                @Override
+                public void close() {
+                    if (exited) {
+                        return;
+                    }
+                    exited = true;
+                    if (previous == null) {
+                        ACTIVE_LIFETIME.remove();
+                    } else {
+                        ACTIVE_LIFETIME.set(previous);
+                    }
+                }
+            };
+        }
+
+        @Override
+        public <T> void addInstance(Class<T> type, T instance) {
+            Objects.requireNonNull(type, "type");
+            Objects.requireNonNull(instance, "instance");
+            synchronized (stateLock) {
+                requireOpen();
+                addedInstances.put(type, instance);
+            }
+        }
+
+        @Override
+        public void onClose(AutoCloseable resource) {
+            Objects.requireNonNull(resource, "resource");
+            synchronized (stateLock) {
+                requireOpen();
+                ownedResources.add(resource);
+            }
+        }
+
+        @Override
+        public Lifetime open(String childScope) {
+            String valid = validateScope(childScope);
+            synchronized (stateLock) {
+                requireOpen();
+                MicronautLifetime child = new MicronautLifetime(container, this, valid);
+                children.add(child);
+                return child;
+            }
+        }
+
+        @Override
+        public void close() {
+            List<MicronautLifetime> openChildren;
+            List<CreatedBean<?>> createdBeansSnapshot;
+            List<AutoCloseable> dynamicSnapshot;
+            List<AutoCloseable> owned;
+            synchronized (stateLock) {
+                if (closed) {
+                    return;
+                }
+                closed = true;
+                openChildren = new ArrayList<>(children);
+                createdBeansSnapshot = new ArrayList<>();
+                for (Map<BeanIdentifier, CreatedBean<?>> map : scopedBeanMaps.values()) {
+                    createdBeansSnapshot.addAll(map.values());
+                    map.clear();
+                }
+                dynamicSnapshot = new ArrayList<>(dynamicCloseables);
+                owned = new ArrayList<>(ownedResources);
+                children.clear();
+                addedInstances.clear();
+                dynamicInstances.clear();
+                dynamicCloseables.clear();
+                scopedBeanMaps.clear();
+                beanLocks.clear();
+                ownedResources.clear();
+            }
+            if (parent != null) {
+                parent.removeChild(this);
+            }
+            Throwable first = null;
+            for (MicronautLifetime child : openChildren) {
+                try {
+                    child.close();
+                } catch (Throwable e) {
+                    first = recordFailure(first, e);
+                }
+            }
+            Collections.reverse(dynamicSnapshot);
+            for (AutoCloseable closeable : dynamicSnapshot) {
+                try {
+                    closeable.close();
+                } catch (Throwable e) {
+                    first = recordFailure(first, e);
+                }
+            }
+            Collections.reverse(createdBeansSnapshot);
+            for (CreatedBean<?> created : createdBeansSnapshot) {
+                try {
+                    closeCreatedBean(created);
+                } catch (Throwable e) {
+                    first = recordFailure(first, e);
+                }
+            }
+            Collections.reverse(owned);
+            for (AutoCloseable resource : owned) {
+                try {
+                    resource.close();
+                } catch (Throwable e) {
+                    first = recordFailure(first, e);
+                }
+            }
+            if (parent == null && container.closeContextOnRunClose && "run".equals(scope)) {
+                try {
+                    if (container.context.isRunning()) {
+                        container.context.close();
+                    }
+                } catch (Throwable e) {
+                    first = recordFailure(first, e);
+                }
+            }
+            rethrowIfFailed(first);
+        }
+
+        private static void closeCreatedBean(CreatedBean<?> created) throws Exception {
+            created.close();
+            if (created.definition().getPreDestroyMethods().isEmpty()
+                    && created.bean() instanceof AutoCloseable closeable) {
+                closeable.close();
+            }
+        }
+
+        private void removeChild(MicronautLifetime child) {
+            synchronized (stateLock) {
+                children.remove(child);
+            }
+        }
+
+        @SuppressWarnings("try") // enter() binds ACTIVE_LIFETIME while resolving constructor arguments
+        private Object getOrCreateDynamic(Class<?> glueType) {
+            synchronized (stateLock) {
+                requireOpen();
+                Object existing = dynamicInstances.get(glueType);
+                if (existing != null) {
+                    return existing;
+                }
+            }
+            Object created;
+            try (Scope ignored = enter()) {
+                created = instantiateDynamic(glueType);
+            }
+            synchronized (stateLock) {
+                if (closed) {
+                    IllegalStateException closedEx = new IllegalStateException(
+                            "Lifetime for scope '" + scope + "' is already closed");
+                    if (created instanceof AutoCloseable closeable) {
+                        try {
+                            closeable.close();
+                        } catch (VirtualMachineError e) {
+                            throw e;
+                        } catch (Throwable closing) {
+                            closedEx.addSuppressed(closing);
+                        }
+                    }
+                    throw closedEx;
+                }
+                Object race = dynamicInstances.get(glueType);
+                if (race != null) {
+                    if (created instanceof AutoCloseable closeable) {
+                        try {
+                            closeable.close();
+                        } catch (VirtualMachineError e) {
+                            throw e;
+                        } catch (Throwable ignored) {
+                            // loser of race; caller receives winning instance
+                        }
+                    }
+                    return race;
+                }
+                dynamicInstances.put(glueType, created);
+                if (created instanceof AutoCloseable closeable) {
+                    dynamicCloseables.add(closeable);
+                }
+                return created;
+            }
+        }
+
+        private Object instantiateDynamic(Class<?> glueType) {
+            Constructor<?> constructor = selectConstructor(glueType);
+            Class<?>[] paramTypes = constructor.getParameterTypes();
+            Object[] args = new Object[paramTypes.length];
+            for (int i = 0; i < paramTypes.length; i++) {
+                args[i] = getInstance(paramTypes[i]);
+            }
+            try {
+                constructor.setAccessible(true);
+                return constructor.newInstance(args);
+            } catch (InvocationTargetException e) {
+                Throwable cause = e.getCause();
+                if (cause instanceof RuntimeException runtime) {
+                    throw runtime;
+                }
+                if (cause instanceof Error error) {
+                    throw error;
+                }
+                throw new IllegalStateException("Failed creating glue instance " + glueType.getName(), cause);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalArgumentException("Cannot instantiate glue class " + glueType.getName(), e);
+            }
+        }
+
+        private static Constructor<?> selectConstructor(Class<?> glueType) {
+            Constructor<?>[] declared = glueType.getDeclaredConstructors();
+            List<Constructor<?>> injected = new ArrayList<>();
+            for (Constructor<?> ctor : declared) {
+                if (ctor.isAnnotationPresent(Inject.class)) {
+                    injected.add(ctor);
+                }
+            }
+            if (injected.size() == 1) {
+                return injected.get(0);
+            }
+            if (injected.size() > 1) {
+                throw new IllegalArgumentException(
+                        "Glue class declares multiple @Inject constructors: " + glueType.getName());
+            }
+            if (declared.length == 1) {
+                return declared[0];
+            }
+            try {
+                return glueType.getDeclaredConstructor();
+            } catch (NoSuchMethodException e) {
+                throw new IllegalArgumentException(
+                        "Glue class has multiple constructors and none annotated with @Inject or no-arg: "
+                                + glueType.getName(), e);
+            }
+        }
+
+        private @Nullable Object findAdded(Class<?> type) {
+            for (MicronautLifetime current = this; current != null; current = current.parent) {
+                Object match = findUniqueAssignableByKey(current.addedInstances, type, current.stateLock);
+                if (match != null) {
+                    return match;
+                }
+            }
+            return null;
+        }
+
+        private @Nullable Object findDynamic(Class<?> type) {
+            for (MicronautLifetime current = this; current != null; current = current.parent) {
+                Object match = findUniqueAssignableByKey(current.dynamicInstances, type, current.stateLock);
+                if (match != null) {
+                    return match;
+                }
+            }
+            return null;
+        }
+
+        private @Nullable Object findScoped(Class<?> type) {
+            for (MicronautLifetime current = this; current != null; current = current.parent) {
+                Object match = findUniqueInScopeMaps(current.scopedBeanMaps, type, current.stateLock);
+                if (match != null) {
+                    return match;
+                }
+            }
+            return null;
+        }
+
+        @SuppressWarnings({"ReferenceEquality", "SynchronizationOnLocalVariableOrMethodParameter"})
+        private static @Nullable Object findUniqueInScopeMaps(Map<String, Map<BeanIdentifier, CreatedBean<?>>> maps,
+                                                              Class<?> wanted, Object guard) {
+            Object found = null;
+            synchronized (guard) {
+                for (Map<BeanIdentifier, CreatedBean<?>> map : maps.values()) {
+                    for (CreatedBean<?> created : map.values()) {
+                        Object value = created.bean();
+                        if (wanted.isInstance(value)) {
+                            if (found != null && found != value) {
+                                throw new IllegalStateException("Multiple instances match " + wanted.getName());
+                            }
+                            found = value;
+                        }
+                    }
+                }
+            }
+            return found;
+        }
+
+        @SuppressWarnings("SynchronizationOnLocalVariableOrMethodParameter")
+        private static @Nullable Object findUniqueAssignableByKey(Map<Class<?>, Object> map, Class<?> wanted,
+                                                                   Object guard) {
+            Object found = null;
+            synchronized (guard) {
+                Object exact = map.get(wanted);
+                if (exact != null) {
+                    return exact;
+                }
+                for (Map.Entry<Class<?>, Object> entry : map.entrySet()) {
+                    if (wanted.isAssignableFrom(entry.getKey())) {
+                        if (found != null) {
+                            throw new IllegalStateException("Multiple instances match " + wanted.getName());
+                        }
+                        found = entry.getValue();
+                    }
+                }
+            }
+            return found;
+        }
+
+        private void requireOpen() {
+            if (closed) {
+                throw new IllegalStateException("Lifetime for scope '" + scope + "' is already closed");
+            }
+        }
+
+        @SuppressWarnings("ReferenceEquality")
+        private static Throwable recordFailure(@Nullable Throwable first, Throwable next) {
+            if (first == null) {
+                return next;
+            }
+            if (first != next) {
+                first.addSuppressed(next);
+            }
+            return first;
+        }
+
+        private static void rethrowIfFailed(@Nullable Throwable first) {
+            if (first instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (first instanceof Error error) {
+                throw error;
+            }
+            if (first != null) {
+                if (first instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                throw new IllegalStateException("Failed closing lifetime beans", first);
+            }
+        }
+    }
+}

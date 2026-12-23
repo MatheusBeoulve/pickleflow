@@ -1,0 +1,719 @@
+package io.github.pickleflow.starter.micronaut;
+
+import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.ApplicationContextBuilder;
+import io.micronaut.context.annotation.Bean;
+import io.micronaut.context.annotation.Value;
+import io.micronaut.context.env.PropertySource;
+import io.github.pickleflow.config.api.Configuration;
+import io.github.pickleflow.config.micronaut.MicronautConfiguration;
+import io.github.pickleflow.injection.api.Lifetime;
+import io.github.pickleflow.injection.micronaut.MicronautObjectContainer;
+import io.github.pickleflow.platform.api.ConfigurationScope;
+import io.github.pickleflow.platform.api.Configurer;
+import io.github.pickleflow.runner.core.ScopedLifetimeSupport;
+import jakarta.inject.Inject;
+import jakarta.inject.Scope;
+import org.jspecify.annotations.Nullable;
+
+import java.lang.annotation.Annotation;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Parameter;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * {@link Configurer} that binds a scoped Micronaut {@link ApplicationContext} to a PickleFlow scope via
+ * {@link ConfigurationScope#replaceLifetime(Lifetime)}.
+ *
+ * <p>Contexts with identical {@code (environments, properties, deduceEnvironment)} keys are cached and shared safely
+ * across parallel scopes using reference-counted leases. Setting {@link Builder#rebuildContext(boolean)} evicts any
+ * existing cached entry (closing it once in-flight scopes finish) and starts a dedicated fresh context closed when the
+ * scope ends. Setting {@link Builder#dirtyAfter(boolean)} evicts the cached entry so subsequent scopes start fresh
+ * without disturbing concurrent readers.</p>
+ *
+ * <p>{@link Configuration} resolves from the scoped Micronaut {@code Environment} first, falling back to the
+ * runner's {@link Configuration} for keys not defined in Micronaut.</p>
+ */
+public final class MicronautContextConfigurer implements Configurer {
+
+    private static final Object CACHE_LOCK = new Object();
+    private static final Map<ContextKey, ContextLease> CONTEXT_CACHE = new LinkedHashMap<>();
+
+    private final List<String> environments;
+    private final Map<String, Object> properties;
+    private final boolean deduceEnvironment;
+    private final boolean rebuildContext;
+    private final boolean dirtyAfter;
+    private final List<ApplicationContextBuilderCustomizer> customizers;
+    private final ContextKey key;
+
+    private MicronautContextConfigurer(Builder builder) {
+        this.environments = List.copyOf(builder.environments);
+        this.properties = Collections.unmodifiableMap(new LinkedHashMap<>(builder.properties));
+        this.deduceEnvironment = builder.deduceEnvironment;
+        this.rebuildContext = builder.rebuildContext;
+        this.dirtyAfter = builder.dirtyAfter;
+        this.customizers = List.copyOf(builder.customizers);
+        Map<String, String> normalizedProps = new TreeMap<>();
+        for (Map.Entry<String, Object> entry : builder.properties.entrySet()) {
+            normalizedProps.put(entry.getKey(), String.valueOf(entry.getValue()));
+        }
+        List<String> sortedEnvs = new ArrayList<>(builder.environments);
+        Collections.sort(sortedEnvs);
+        this.key = new ContextKey(List.copyOf(sortedEnvs), Map.copyOf(normalizedProps), deduceEnvironment,
+                customizers.isEmpty() ? 0 : System.identityHashCode(this));
+    }
+
+    /**
+     * Starts a builder for a {@link MicronautContextConfigurer}.
+     *
+     * @return new builder
+     */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /**
+     * Closes and clears all cached Micronaut contexts. Active contexts are evicted and closed automatically once
+     * their last active scope exits.
+     */
+    public static void clearCache() {
+        List<ContextLease> evicted;
+        synchronized (CACHE_LOCK) {
+            evicted = new ArrayList<>(CONTEXT_CACHE.values());
+            CONTEXT_CACHE.clear();
+            for (ContextLease lease : evicted) {
+                lease.dirtyOnIdle = true;
+            }
+        }
+        Throwable first = null;
+        for (ContextLease lease : evicted) {
+            if (claimClose(lease) && lease.context.isRunning()) {
+                try {
+                    lease.context.close();
+                } catch (Throwable e) {
+                    first = ScopedLifetimeSupport.recordFailure(first, e);
+                }
+            }
+        }
+        ScopedLifetimeSupport.rethrowIfFailed(first, "Failed clearing Micronaut context cache");
+    }
+
+    @Override
+    public void configure(ConfigurationScope scope) {
+        Objects.requireNonNull(scope, "scope");
+        Lifetime original = scope.lifetime();
+        String scopeName = ScopedLifetimeSupport.resolveScopeName(scope.node().descriptor().scope());
+        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+        if (loader == null) {
+            loader = MicronautContextConfigurer.class.getClassLoader();
+        }
+
+        Lifetime rootFallback = unwrapRootFallback(original);
+        ContextLease lease = acquireLease(loader);
+        try {
+            Configuration scopedConfig = buildScopedConfiguration(lease.context, rootFallback);
+            MicronautObjectContainer container = new MicronautObjectContainer(lease.context, false);
+            Lifetime micronautDelegate = container.open(scopeName);
+            MicronautScopedLifetime scoped = new MicronautScopedLifetime(
+                    scopedConfig, micronautDelegate, rootFallback, original, null, scopeName, lease);
+            original.onClose(scoped);
+            scope.replaceLifetime(scoped);
+        } catch (RuntimeException | Error e) {
+            try {
+                releaseLease(lease);
+            } catch (RuntimeException | Error closing) {
+                e.addSuppressed(closing);
+            }
+            throw e;
+        }
+    }
+
+    private static Configuration buildScopedConfiguration(ApplicationContext context, Lifetime rootFallback) {
+        Configuration micronautConfig = MicronautConfiguration.of(context.getEnvironment());
+        Optional<Configuration> runnerConfig = rootFallback.findInstance(Configuration.class);
+        return runnerConfig
+                .map(fallback -> ScopedLifetimeSupport.layeredConfiguration(micronautConfig, fallback))
+                .orElse(micronautConfig);
+    }
+
+    private static Lifetime unwrapRootFallback(Lifetime original) {
+        if (original instanceof MicronautScopedLifetime micronautParent) {
+            return micronautParent.rootFallback;
+        }
+        return original;
+    }
+
+    private ContextLease acquireLease(ClassLoader loader) {
+        if (rebuildContext) {
+            ContextLease evicted;
+            synchronized (CACHE_LOCK) {
+                evicted = CONTEXT_CACHE.remove(key);
+                if (evicted != null) {
+                    evicted.dirtyOnIdle = true;
+                }
+            }
+            if (evicted != null) {
+                closeIfIdle(evicted);
+            }
+            ApplicationContext fresh = startContext(loader);
+            ContextLease isolated = new ContextLease(null, fresh);
+            isolated.activeCount = 1;
+            isolated.dirtyOnIdle = true;
+            return isolated;
+        }
+        synchronized (CACHE_LOCK) {
+            ContextLease existing = CONTEXT_CACHE.get(key);
+            if (existing != null && !existing.dirtyOnIdle && existing.context.isRunning()) {
+                existing.activeCount++;
+                if (dirtyAfter) {
+                    existing.dirtyOnIdle = true;
+                    CONTEXT_CACHE.remove(key);
+                }
+                return existing;
+            }
+            ApplicationContext started = startContext(loader);
+            ContextLease created = new ContextLease(dirtyAfter ? null : key, started);
+            created.activeCount = 1;
+            created.dirtyOnIdle = dirtyAfter;
+            if (!dirtyAfter) {
+                CONTEXT_CACHE.put(key, created);
+            }
+            return created;
+        }
+    }
+
+    private ApplicationContext startContext(ClassLoader loader) {
+        ApplicationContextBuilder builder = ApplicationContext.builder()
+                .classLoader(loader)
+                .deduceEnvironment(deduceEnvironment);
+        if (!environments.isEmpty()) {
+            builder.environments(environments.toArray(new String[0]));
+        }
+        if (!properties.isEmpty()) {
+            builder.propertySources(PropertySource.of("pickleflow-scope", properties, Integer.MAX_VALUE));
+        }
+        Map<String, String> immutableStringProps = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : properties.entrySet()) {
+            immutableStringProps.put(entry.getKey(), String.valueOf(entry.getValue()));
+        }
+        Map<String, String> readOnlyOverrides = Map.copyOf(immutableStringProps);
+        for (ApplicationContextBuilderCustomizer customizer : customizers) {
+            customizer.customize(builder, loader, readOnlyOverrides);
+        }
+        ApplicationContext context = builder.start();
+        Configuration config = MicronautConfiguration.of(context.getEnvironment());
+        context.registerSingleton(Configuration.class, config);
+        return context;
+    }
+
+    private static void releaseLease(ContextLease lease) {
+        boolean closeNow;
+        synchronized (CACHE_LOCK) {
+            lease.activeCount--;
+            closeNow = claimClose(lease);
+            if (closeNow && lease.cacheKey != null) {
+                CONTEXT_CACHE.remove(lease.cacheKey, lease);
+            }
+        }
+        if (closeNow && lease.context.isRunning()) {
+            lease.context.close();
+        }
+    }
+
+    private static void closeIfIdle(ContextLease lease) {
+        if (claimClose(lease) && lease.context.isRunning()) {
+            lease.context.close();
+        }
+    }
+
+    /**
+     * Makes the calling thread the one that closes {@code lease}'s context, if it is idle, due to close and not
+     * already claimed: clearing the cache and releasing the last scope can both find it idle at once.
+     *
+     * @return whether the caller is to close it
+     */
+    private static boolean claimClose(ContextLease lease) {
+        synchronized (CACHE_LOCK) {
+            if (lease.closing || lease.activeCount != 0 || !lease.dirtyOnIdle) {
+                return false;
+            }
+            lease.closing = true;
+            return true;
+        }
+    }
+
+    private static boolean looksLikeMicronautBean(Class<?> type) {
+        for (Annotation annotation : type.getAnnotations()) {
+            Class<? extends Annotation> annType = annotation.annotationType();
+            if (annType == Bean.class || annType == Scope.class
+                    || annType.isAnnotationPresent(Bean.class)
+                    || annType.isAnnotationPresent(Scope.class)) {
+                return true;
+            }
+        }
+        for (Constructor<?> ctor : type.getDeclaredConstructors()) {
+            for (Parameter param : ctor.getParameters()) {
+                if (param.isAnnotationPresent(Value.class)) {
+                    return true;
+                }
+            }
+        }
+        for (Field field : type.getDeclaredFields()) {
+            if (field.isAnnotationPresent(Value.class) || field.isAnnotationPresent(Inject.class)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private record ContextKey(List<String> environments, Map<String, String> properties,
+                              boolean deduceEnvironment, int customizerIdentity) {}
+
+    private static final class ContextLease {
+        private final @Nullable ContextKey cacheKey;
+        private final ApplicationContext context;
+        private int activeCount;
+        private boolean dirtyOnIdle;
+        private boolean closing;
+
+        private ContextLease(@Nullable ContextKey cacheKey, ApplicationContext context) {
+            this.cacheKey = cacheKey;
+            this.context = context;
+        }
+    }
+
+    /** Fluent builder for {@link MicronautContextConfigurer}. */
+    public static final class Builder {
+
+        private final List<String> environments = new ArrayList<>();
+        private final Map<String, Object> properties = new LinkedHashMap<>();
+        private boolean deduceEnvironment;
+        private boolean rebuildContext;
+        private boolean dirtyAfter;
+        private final List<ApplicationContextBuilderCustomizer> customizers = new ArrayList<>();
+
+        private Builder() {}
+
+        /**
+         * Adds Micronaut environment names active for the configured scope.
+         *
+         * @param envs environment names
+         * @return this builder
+         */
+        public Builder environments(String... envs) {
+            Objects.requireNonNull(envs, "envs");
+            for (String env : envs) {
+                Objects.requireNonNull(env, "env");
+                String trimmed = env.trim();
+                if (!trimmed.isEmpty()) {
+                    environments.add(trimmed);
+                }
+            }
+            return this;
+        }
+
+        /**
+         * Adds a single property override for the configured scope.
+         *
+         * @param key   property key
+         * @param value property value
+         * @return this builder
+         */
+        public Builder property(String key, Object value) {
+            Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(value, "value");
+            properties.put(key, value);
+            return this;
+        }
+
+        /**
+         * Adds property overrides for the configured scope.
+         *
+         * @param props property entries
+         * @return this builder
+         */
+        public Builder properties(Map<String, ?> props) {
+            Objects.requireNonNull(props, "props");
+            for (Map.Entry<String, ?> entry : props.entrySet()) {
+                property(entry.getKey(), entry.getValue());
+            }
+            return this;
+        }
+
+        /**
+         * Controls whether Micronaut deduces environments ({@code false} by default).
+         *
+         * @param deduce {@code true} to enable environment deduction
+         * @return this builder
+         */
+        public Builder deduceEnvironment(boolean deduce) {
+            this.deduceEnvironment = deduce;
+            return this;
+        }
+
+        /**
+         * Forces a fresh isolated Micronaut context for every invocation of this scope, evicting any cached entry
+         * sharing the same key.
+         *
+         * @param rebuild {@code true} to rebuild the context for each scope
+         * @return this builder
+         */
+        public Builder rebuildContext(boolean rebuild) {
+            this.rebuildContext = rebuild;
+            return this;
+        }
+
+        /**
+         * Evicts the cached context so subsequent scopes start fresh after all active readers finish.
+         *
+         * @param dirty {@code true} to mark dirty after the scope exits
+         * @return this builder
+         */
+        public Builder dirtyAfter(boolean dirty) {
+            this.dirtyAfter = dirty;
+            return this;
+        }
+
+        /**
+         * Adds a customizer invoked before {@link ApplicationContextBuilder#start()}.
+         *
+         * @param customizer context builder customizer
+         * @return this builder
+         */
+        public Builder customizer(ApplicationContextBuilderCustomizer customizer) {
+            customizers.add(Objects.requireNonNull(customizer, "customizer"));
+            return this;
+        }
+
+        /**
+         * Builds the immutable {@link MicronautContextConfigurer}.
+         *
+         * @return configured instance
+         */
+        public MicronautContextConfigurer build() {
+            return new MicronautContextConfigurer(this);
+        }
+    }
+
+    /** Thread-safe hierarchical {@link Lifetime} backed by a leased Micronaut {@link ApplicationContext}. */
+    private static final class MicronautScopedLifetime implements Lifetime {
+
+        private final Configuration configuration;
+        private final Lifetime micronautDelegate;
+        private final Lifetime rootFallback;
+        private final @Nullable Lifetime enclosingAddedSource;
+        private final @Nullable MicronautScopedLifetime enclosing;
+        private final String scope;
+        private final @Nullable ContextLease lease;
+        private final Map<Class<?>, Object> addedInstances = new LinkedHashMap<>();
+        private final Map<Class<?>, Object> dynamicInstances = new LinkedHashMap<>();
+        private final List<AutoCloseable> dynamicCloseables = new ArrayList<>();
+        private final List<AutoCloseable> ownedResources = new ArrayList<>();
+        private final Set<MicronautScopedLifetime> children = new LinkedHashSet<>();
+        private final Object stateLock = new Object();
+        private volatile boolean closed;
+
+        private MicronautScopedLifetime(Configuration configuration,
+                                        Lifetime micronautDelegate,
+                                        Lifetime rootFallback,
+                                        @Nullable Lifetime enclosingAddedSource,
+                                        @Nullable MicronautScopedLifetime enclosing,
+                                        String scope,
+                                        @Nullable ContextLease lease) {
+            this.configuration = configuration;
+            this.micronautDelegate = micronautDelegate;
+            this.rootFallback = rootFallback;
+            this.enclosingAddedSource = enclosingAddedSource;
+            this.enclosing = enclosing;
+            this.scope = scope;
+            this.lease = lease;
+        }
+
+        @Override
+        @SuppressWarnings("try")
+        public <T> T getInstance(Class<T> type) {
+            Objects.requireNonNull(type, "type");
+            requireOpen();
+            Object added = findAdded(type);
+            if (added != null) {
+                return type.cast(added);
+            }
+            Object dynamic = findDynamic(type);
+            if (dynamic != null) {
+                return type.cast(dynamic);
+            }
+            if (type == Configuration.class) {
+                return type.cast(configuration);
+            }
+            try (Lifetime.Scope ignored = enter()) {
+                return micronautDelegate.getInstance(type);
+            } catch (NoSuchElementException missingInMicronaut) {
+                if (looksLikeMicronautBean(type)) {
+                    throw new NoSuchElementException(
+                            "Class looks like a Micronaut bean but no BeanDefinition exists in the active context "
+                                    + "(check micronaut-inject-java annotation processor, @Requires conditions, or "
+                                    + "active environments): " + type.getName(), missingInMicronaut);
+                }
+                Optional<T> fromFallback = rootFallback.findInstance(type);
+                if (fromFallback.isPresent()) {
+                    return fromFallback.get();
+                }
+                if (ScopedLifetimeSupport.isInstantiableGlueClass(
+                        type, MicronautContextConfigurer::looksLikeMicronautBean, "io.micronaut.")) {
+                    return type.cast(getOrCreateDynamic(type));
+                }
+                throw missingInMicronaut;
+            }
+        }
+
+        @Override
+        public <T> Optional<T> findInstance(Class<T> type) {
+            Objects.requireNonNull(type, "type");
+            requireOpen();
+            Object added = findAdded(type);
+            if (added != null) {
+                return Optional.of(type.cast(added));
+            }
+            Object dynamic = findDynamic(type);
+            if (dynamic != null) {
+                return Optional.of(type.cast(dynamic));
+            }
+            if (type == Configuration.class) {
+                return Optional.of(type.cast(configuration));
+            }
+            Optional<T> fromMicronaut = micronautDelegate.findInstance(type);
+            if (fromMicronaut.isPresent()) {
+                return fromMicronaut;
+            }
+            if (looksLikeMicronautBean(type)) {
+                return Optional.empty();
+            }
+            return rootFallback.findInstance(type);
+        }
+
+        @Override
+        public Optional<Object> findInstance(String name) {
+            Objects.requireNonNull(name, "name");
+            requireOpen();
+            Optional<Object> fromMicronaut = micronautDelegate.findInstance(name);
+            if (fromMicronaut.isPresent()) {
+                return fromMicronaut;
+            }
+            return rootFallback.findInstance(name);
+        }
+
+        @Override
+        public Lifetime.Scope enter() {
+            requireOpen();
+            Lifetime.Scope micronautScope = micronautDelegate.enter();
+            Lifetime.Scope fallbackScope = rootFallback.enter();
+            return new Lifetime.Scope() {
+                private boolean exited;
+
+                @Override
+                public void close() {
+                    if (exited) {
+                        return;
+                    }
+                    exited = true;
+                    try {
+                        micronautScope.close();
+                    } finally {
+                        fallbackScope.close();
+                    }
+                }
+            };
+        }
+
+        @Override
+        public <T> void addInstance(Class<T> type, T instance) {
+            Objects.requireNonNull(type, "type");
+            Objects.requireNonNull(instance, "instance");
+            synchronized (stateLock) {
+                requireOpen();
+                addedInstances.put(type, instance);
+            }
+        }
+
+        @Override
+        public void onClose(AutoCloseable resource) {
+            Objects.requireNonNull(resource, "resource");
+            synchronized (stateLock) {
+                requireOpen();
+                ownedResources.add(resource);
+            }
+        }
+
+        @Override
+        public Lifetime open(String childScope) {
+            Objects.requireNonNull(childScope, "childScope");
+            synchronized (stateLock) {
+                requireOpen();
+                Lifetime childMicronaut = micronautDelegate.open(childScope);
+                MicronautScopedLifetime child = new MicronautScopedLifetime(
+                        configuration, childMicronaut, rootFallback, enclosingAddedSource, this, childScope, null);
+                children.add(child);
+                return child;
+            }
+        }
+
+        @Override
+        public void close() {
+            List<MicronautScopedLifetime> openChildren;
+            List<AutoCloseable> dynamicSnapshot;
+            List<AutoCloseable> owned;
+            synchronized (stateLock) {
+                if (closed) {
+                    return;
+                }
+                closed = true;
+                openChildren = new ArrayList<>(children);
+                dynamicSnapshot = new ArrayList<>(dynamicCloseables);
+                owned = new ArrayList<>(ownedResources);
+                children.clear();
+                addedInstances.clear();
+                dynamicInstances.clear();
+                dynamicCloseables.clear();
+                ownedResources.clear();
+            }
+            if (enclosing != null) {
+                enclosing.removeChild(this);
+            }
+            Throwable first = null;
+            for (MicronautScopedLifetime child : openChildren) {
+                try {
+                    child.close();
+                } catch (Throwable e) {
+                    first = ScopedLifetimeSupport.recordFailure(first, e);
+                }
+            }
+            Collections.reverse(dynamicSnapshot);
+            for (AutoCloseable closeable : dynamicSnapshot) {
+                try {
+                    closeable.close();
+                } catch (Throwable e) {
+                    first = ScopedLifetimeSupport.recordFailure(first, e);
+                }
+            }
+            try {
+                micronautDelegate.close();
+            } catch (Throwable e) {
+                first = ScopedLifetimeSupport.recordFailure(first, e);
+            }
+            Collections.reverse(owned);
+            for (AutoCloseable resource : owned) {
+                try {
+                    resource.close();
+                } catch (Throwable e) {
+                    first = ScopedLifetimeSupport.recordFailure(first, e);
+                }
+            }
+            if (lease != null) {
+                try {
+                    releaseLease(lease);
+                } catch (Throwable e) {
+                    first = ScopedLifetimeSupport.recordFailure(first, e);
+                }
+            }
+            ScopedLifetimeSupport.rethrowIfFailed(first, "Failed closing Micronaut context");
+        }
+
+        private void removeChild(MicronautScopedLifetime child) {
+            synchronized (stateLock) {
+                children.remove(child);
+            }
+        }
+
+        @SuppressWarnings("try")
+        private Object getOrCreateDynamic(Class<?> glueType) {
+            synchronized (stateLock) {
+                requireOpen();
+                Object existing = dynamicInstances.get(glueType);
+                if (existing != null) {
+                    return existing;
+                }
+            }
+            Object created;
+            try (Lifetime.Scope ignored = enter()) {
+                created = ScopedLifetimeSupport.instantiateDynamic(glueType, Inject.class, this::getInstance);
+            }
+            synchronized (stateLock) {
+                if (closed) {
+                    IllegalStateException closedEx = new IllegalStateException(
+                            "Lifetime for scope '" + scope + "' is already closed");
+                    if (created instanceof AutoCloseable closeable) {
+                        try {
+                            closeable.close();
+                        } catch (VirtualMachineError e) {
+                            throw e;
+                        } catch (Throwable closing) {
+                            closedEx.addSuppressed(closing);
+                        }
+                    }
+                    throw closedEx;
+                }
+                Object race = dynamicInstances.get(glueType);
+                if (race != null) {
+                    if (created instanceof AutoCloseable closeable) {
+                        try {
+                            closeable.close();
+                        } catch (VirtualMachineError e) {
+                            throw e;
+                        } catch (Throwable ignored) {
+                            // winner already recorded
+                        }
+                    }
+                    return race;
+                }
+                dynamicInstances.put(glueType, created);
+                if (created instanceof AutoCloseable closeable) {
+                    dynamicCloseables.add(closeable);
+                }
+                return created;
+            }
+        }
+
+        private @Nullable Object findAdded(Class<?> type) {
+            for (MicronautScopedLifetime current = this; current != null; current = current.enclosing) {
+                Object match = ScopedLifetimeSupport.findUniqueAssignableByKey(
+                        current.addedInstances, type, current.stateLock);
+                if (match != null) {
+                    return match;
+                }
+            }
+            if (enclosingAddedSource instanceof MicronautScopedLifetime micronautAncestor) {
+                return micronautAncestor.findAdded(type);
+            }
+            return null;
+        }
+
+        private @Nullable Object findDynamic(Class<?> type) {
+            for (MicronautScopedLifetime current = this; current != null; current = current.enclosing) {
+                Object match = ScopedLifetimeSupport.findUniqueAssignableByKey(
+                        current.dynamicInstances, type, current.stateLock);
+                if (match != null) {
+                    return match;
+                }
+            }
+            return null;
+        }
+
+        private void requireOpen() {
+            if (closed) {
+                throw new IllegalStateException("Lifetime for scope '" + scope + "' is already closed");
+            }
+        }
+    }
+}

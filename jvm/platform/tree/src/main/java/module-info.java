@@ -3,12 +3,12 @@
  * which runs the tree, and the indexer, which checks features with it at build time, so both report the same problems.
  */
 @SuppressWarnings("module") // the modules it is exported to depend on this one: they are not visible when it compiles
-module io.pickleflow.platform.tree {
-    requires transitive io.pickleflow.platform.api;
-    requires transitive io.pickleflow.gherkin.syntax;
-    requires transitive io.pickleflow.glue.model.api;
-    requires io.pickleflow.gherkin;
-    requires io.pickleflow.glue.rules;
+module io.github.pickleflow.platform.tree {
+    requires transitive io.github.pickleflow.platform.api;
+    requires transitive io.github.pickleflow.gherkin.syntax;
+    requires transitive io.github.pickleflow.glue.model.api;
+    requires io.github.pickleflow.gherkin;
+    requires io.github.pickleflow.glue.rules;
 
-    exports io.pickleflow.platform.tree to io.pickleflow.runtime, io.pickleflow.indexer;
+    exports io.github.pickleflow.platform.tree to io.github.pickleflow.runtime, io.github.pickleflow.indexer;
 }

@@ -1,7 +1,7 @@
 package shop;
 
-import io.pickleflow.glue.annotation.api.DocStringType;
-import io.pickleflow.glue.annotation.api.ParameterType;
+import io.github.pickleflow.glue.annotation.api.DocStringType;
+import io.github.pickleflow.glue.annotation.api.ParameterType;
 
 public class ShopTypes {
 

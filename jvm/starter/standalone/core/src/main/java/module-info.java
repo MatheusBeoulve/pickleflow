@@ -1,26 +1,26 @@
 import com.google.inject.Module;
-import io.pickleflow.runner.core.ConfigurationProvider;
-import io.pickleflow.runner.core.ObjectContainerProvider;
-import io.pickleflow.starter.standalone.GuiceModuleProvider;
-import io.pickleflow.starter.standalone.StandaloneConfigurationProvider;
-import io.pickleflow.starter.standalone.StandaloneObjectContainerProvider;
+import io.github.pickleflow.runner.core.ConfigurationProvider;
+import io.github.pickleflow.runner.core.ObjectContainerProvider;
+import io.github.pickleflow.starter.standalone.GuiceModuleProvider;
+import io.github.pickleflow.starter.standalone.StandaloneConfigurationProvider;
+import io.github.pickleflow.starter.standalone.StandaloneObjectContainerProvider;
 
 /**
  * Shared runner-agnostic standalone PickleFlow starter wiring SmallRye Config, Guice 7, and reporters.
  */
-module io.pickleflow.starter.standalone.core {
-    requires transitive io.pickleflow.glue.annotation.api;
-    requires transitive io.pickleflow.indexer.api;
-    requires transitive io.pickleflow.runtime;
-    requires transitive io.pickleflow.runner.core;
-    requires transitive io.pickleflow.injection.guice;
-    requires transitive io.pickleflow.config.smallrye;
-    requires transitive io.pickleflow.reporting.console;
-    requires transitive io.pickleflow.reporting.junitxml;
-    requires transitive io.pickleflow.reporting.results;
+module io.github.pickleflow.starter.standalone.core {
+    requires transitive io.github.pickleflow.glue.annotation.api;
+    requires transitive io.github.pickleflow.indexer.api;
+    requires transitive io.github.pickleflow.runtime;
+    requires transitive io.github.pickleflow.runner.core;
+    requires transitive io.github.pickleflow.injection.guice;
+    requires transitive io.github.pickleflow.config.smallrye;
+    requires transitive io.github.pickleflow.reporting.console;
+    requires transitive io.github.pickleflow.reporting.junitxml;
+    requires transitive io.github.pickleflow.reporting.results;
     requires static io.avaje.spi;
 
-    exports io.pickleflow.starter.standalone;
+    exports io.github.pickleflow.starter.standalone;
 
     uses Module;
     uses GuiceModuleProvider;

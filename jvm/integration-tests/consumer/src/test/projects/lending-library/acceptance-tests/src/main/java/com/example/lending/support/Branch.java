@@ -1,8 +1,8 @@
 package com.example.lending.support;
 
-import io.pickleflow.gherkin.annotation.api.Meta;
-import io.pickleflow.gherkin.model.tag.MetaTarget;
-import io.pickleflow.indexer.api.ConfiguredBy;
+import io.github.pickleflow.gherkin.annotation.api.Meta;
+import io.github.pickleflow.gherkin.model.tag.MetaTarget;
+import io.github.pickleflow.indexer.api.ConfiguredBy;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;

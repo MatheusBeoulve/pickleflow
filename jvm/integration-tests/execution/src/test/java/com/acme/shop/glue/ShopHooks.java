@@ -1,12 +1,12 @@
 package com.acme.shop.glue;
 
 import com.acme.shop.support.RunRecorder;
-import io.pickleflow.glue.annotation.api.Around;
-import io.pickleflow.glue.annotation.api.Observer;
-import io.pickleflow.platform.api.Completed;
-import io.pickleflow.platform.api.Descriptor;
-import io.pickleflow.platform.api.Event;
-import io.pickleflow.platform.api.Execution;
+import io.github.pickleflow.glue.annotation.api.Around;
+import io.github.pickleflow.glue.annotation.api.Observer;
+import io.github.pickleflow.platform.api.Completed;
+import io.github.pickleflow.platform.api.Descriptor;
+import io.github.pickleflow.platform.api.Event;
+import io.github.pickleflow.platform.api.Execution;
 
 /**
  * Lifecycle hooks demonstrating run/feature/rule/scenario arounds, composed {@code @Where} narrowing, and observers.

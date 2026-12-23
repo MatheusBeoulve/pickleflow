@@ -1,6 +1,6 @@
 package common;
 
-import io.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Given;
 
 /** Project glue: reaches every feature of this build module. */
 public class CommonSteps {

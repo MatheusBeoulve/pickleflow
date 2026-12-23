@@ -60,7 +60,7 @@ jobs:
           path: |
             ~/.gradle/pickleflow-consumer-it/gradle/caches/modules-2
             ~/.gradle/pickleflow-consumer-it/maven
-            !~/.gradle/pickleflow-consumer-it/maven/io/github/matheusbeoulve
+            !~/.gradle/pickleflow-consumer-it/maven/io/github/pickleflow
           key: consumer-it-downloads-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'jvm/integration-tests/consumer/src/test/projects/**/*.gradle.kts', 'jvm/integration-tests/consumer/src/test/projects/**/pom.xml', 'gradle/libs.versions.toml') }}
           restore-keys: consumer-it-downloads-
 

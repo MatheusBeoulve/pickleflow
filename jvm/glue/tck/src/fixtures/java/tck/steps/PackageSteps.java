@@ -1,7 +1,7 @@
 package tck.steps;
 
-import io.pickleflow.glue.annotation.api.Glue;
-import io.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.Glue;
+import io.github.pickleflow.glue.annotation.api.Then;
 
 /** Glue that reaches only the features of its own package. */
 @Glue(visibility = Glue.Visibility.PACKAGE)

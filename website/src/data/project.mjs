@@ -1,4 +1,4 @@
-export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.github.matheusbeoulve.pickleflow", javaVersion = "21" } = {}) {
+export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.github.pickleflow", javaVersion = "21" } = {}) {
   const repoUrl = "https://github.com/MatheusBeoulve/pickleflow";
   const ciWorkflowUrl = `${repoUrl}/actions/workflows/ci.yml`;
 
@@ -195,7 +195,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
     quickStart: {
       gradleStandalone: `plugins {
     java
-    id("io.github.matheusbeoulve.pickleflow") version "${version}"
+    id("io.github.pickleflow") version "${version}"
 }
 
 dependencies {
@@ -245,7 +245,7 @@ dependencies {
 </build>`,
       gradleSpringBoot: `plugins {
     java
-    id("io.github.matheusbeoulve.pickleflow") version "${version}"
+    id("io.github.pickleflow") version "${version}"
 }
 
 dependencies {
@@ -254,7 +254,7 @@ dependencies {
 }`,
       gradleSpringBootTest: `plugins {
     java
-    id("io.github.matheusbeoulve.pickleflow") version "${version}"
+    id("io.github.pickleflow") version "${version}"
 }
 
 dependencies {
@@ -264,7 +264,7 @@ dependencies {
 }`,
       gradleMicronaut: `plugins {
     java
-    id("io.github.matheusbeoulve.pickleflow") version "${version}"
+    id("io.github.pickleflow") version "${version}"
 }
 
 dependencies {
@@ -313,11 +313,11 @@ Feature: Standalone Checkout
     Then the configured discount is 15 percent`,
       javaExample: `package io.example.checkout;
 
-import io.pickleflow.gherkin.annotation.api.Meta;
-import io.pickleflow.gherkin.model.tag.MetaTarget;
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Then;
-import io.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.gherkin.annotation.api.Meta;
+import io.github.pickleflow.gherkin.model.tag.MetaTarget;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.When;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 

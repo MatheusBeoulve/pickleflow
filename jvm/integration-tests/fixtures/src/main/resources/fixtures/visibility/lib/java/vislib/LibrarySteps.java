@@ -1,7 +1,7 @@
 package vislib;
 
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Glue;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Glue;
 
 /** Library glue: reaches the features of every build module depending on this one. */
 @Glue(visibility = Glue.Visibility.LIBRARY)

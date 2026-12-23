@@ -9,7 +9,7 @@ import { renderDocsPage, renderHomePage } from "./render-site.mjs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const version = process.env.PICKLEFLOW_VERSION || "0.1.0-SNAPSHOT";
-const group = process.env.PICKLEFLOW_GROUP || "io.github.matheusbeoulve.pickleflow";
+const group = process.env.PICKLEFLOW_GROUP || "io.github.pickleflow";
 const javaVersion = process.env.PICKLEFLOW_JAVA_VERSION || "21";
 
 const outSiteDir = path.resolve(process.env.PICKLEFLOW_OUT_SITE || path.resolve(__dirname, "../build/site-core"));

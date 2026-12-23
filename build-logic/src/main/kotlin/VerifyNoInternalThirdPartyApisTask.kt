@@ -705,7 +705,7 @@ abstract class VerifyNoInternalThirdPartyApisTask : DefaultTask() {
             if (internalName.isEmpty() || internalName.startsWith("[")) {
                 return false
             }
-            return !internalName.startsWith("io/pickleflow/") &&
+            return !internalName.startsWith("io/github/pickleflow/") &&
                 !internalName.startsWith("java/") &&
                 !internalName.startsWith("javax/")
         }

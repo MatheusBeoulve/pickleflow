@@ -1,6 +1,6 @@
 package com.example.bookstore.acceptance;
 
-import io.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.Then;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 

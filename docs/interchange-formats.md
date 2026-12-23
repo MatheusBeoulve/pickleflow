@@ -8,8 +8,8 @@ and the tools work unchanged.
 
 | Format      | Version | Schema                                                                                                                                   | Written by |
 |-------------|---------|------------------------------------------------------------------------------------------------------------------------------------------|------------|
-| Vocabulary  | 1       | [`vocabulary.schema.json`](../gherkin/model/src/main/resources/io/pickleflow/gherkin/model/vocabulary/vocabulary.schema.json)          | Producers  |
-| Diagnostics | 1       | [`diagnostics.schema.json`](../interchange/src/main/resources/io/pickleflow/interchange/diagnostic/diagnostics.schema.json)              | Producers and tools |
+| Vocabulary  | 1       | [`vocabulary.schema.json`](../gherkin/model/src/main/resources/io/github/pickleflow/gherkin/model/vocabulary/vocabulary.schema.json)          | Producers  |
+| Diagnostics | 1       | [`diagnostics.schema.json`](../interchange/src/main/resources/io/github/pickleflow/interchange/diagnostic/diagnostics.schema.json)              | Producers and tools |
 
 The schemas are JSON Schema (draft 2020-12) and are the contract: a producer validates what it writes against them.
 

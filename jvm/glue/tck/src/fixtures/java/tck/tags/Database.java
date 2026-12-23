@@ -1,9 +1,9 @@
 package tck.tags;
 
-import io.pickleflow.gherkin.annotation.api.Meta;
-import io.pickleflow.indexer.api.ConfiguredBy;
-import io.pickleflow.indexer.api.Group;
-import io.pickleflow.indexer.api.SharedResource;
+import io.github.pickleflow.gherkin.annotation.api.Meta;
+import io.github.pickleflow.indexer.api.ConfiguredBy;
+import io.github.pickleflow.indexer.api.Group;
+import io.github.pickleflow.indexer.api.SharedResource;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;

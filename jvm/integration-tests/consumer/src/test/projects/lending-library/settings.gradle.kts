@@ -5,7 +5,7 @@ pluginManagement {
         mavenCentral()
     }
     plugins {
-        id("io.github.matheusbeoulve.pickleflow") version "@pickleflow.version@"
+        id("io.github.pickleflow") version "@pickleflow.version@"
     }
 }
 

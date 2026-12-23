@@ -1,7 +1,7 @@
 package tck.tags;
 
-import io.pickleflow.platform.api.Execution;
-import io.pickleflow.platform.api.Middleware;
+import io.github.pickleflow.platform.api.Execution;
+import io.github.pickleflow.platform.api.Middleware;
 
 /** Runs what {@link Retry} tags again. */
 public class RetryPolicy implements Middleware {

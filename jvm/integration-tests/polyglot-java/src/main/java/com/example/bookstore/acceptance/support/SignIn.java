@@ -1,7 +1,7 @@
 package com.example.bookstore.acceptance.support;
 
-import io.pickleflow.platform.api.ConfigurationScope;
-import io.pickleflow.platform.api.Configurer;
+import io.github.pickleflow.platform.api.ConfigurationScope;
+import io.github.pickleflow.platform.api.Configurer;
 
 /** What {@link SignedIn} does. */
 public final class SignIn implements Configurer {

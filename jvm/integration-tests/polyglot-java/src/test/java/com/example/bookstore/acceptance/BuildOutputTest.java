@@ -17,7 +17,7 @@ class BuildOutputTest {
     @Test
     void onlyThisModuleRunsFeatures() throws Exception {
         List<URL> specifications = Collections.list(getClass().getClassLoader()
-                .getResources("META-INF/services/io.pickleflow.platform.api.ExecutableSpecification"));
+                .getResources("META-INF/services/io.github.pickleflow.platform.api.ExecutableSpecification"));
 
         // The testkit's jar ships an example feature, but no specification that would run it here.
         assertThat(specifications).singleElement().asString()

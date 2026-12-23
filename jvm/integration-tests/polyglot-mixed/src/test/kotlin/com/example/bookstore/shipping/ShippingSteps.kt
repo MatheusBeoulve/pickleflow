@@ -1,6 +1,6 @@
 package com.example.bookstore.shipping
 
-import io.pickleflow.glue.annotation.api.Given
+import io.github.pickleflow.glue.annotation.api.Given
 
 class ShippingSteps(private val shipment: Shipment) {
 

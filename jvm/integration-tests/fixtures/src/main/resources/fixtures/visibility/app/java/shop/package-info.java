@@ -2,4 +2,4 @@
 @Glue(visibility = Glue.Visibility.PACKAGE)
 package shop;
 
-import io.pickleflow.glue.annotation.api.Glue;
+import io.github.pickleflow.glue.annotation.api.Glue;

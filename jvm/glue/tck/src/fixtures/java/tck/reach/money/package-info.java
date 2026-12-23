@@ -3,5 +3,5 @@
 @Glue(visibility = Glue.Visibility.PACKAGE)
 package tck.reach.money;
 
-import io.pickleflow.glue.annotation.api.Glue;
+import io.github.pickleflow.glue.annotation.api.Glue;
 import org.jspecify.annotations.NullMarked;

@@ -1,6 +1,6 @@
 plugins {
     java
-    id("io.github.matheusbeoulve.pickleflow") version "@pickleflow.version@"
+    id("io.github.pickleflow") version "@pickleflow.version@"
 }
 
 java {
@@ -15,8 +15,8 @@ repositories {
 }
 
 dependencies {
-    testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:@pickleflow.version@"))
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone-junit5")
+    testImplementation(platform("io.github.pickleflow:pickleflow-bom:@pickleflow.version@"))
+    testImplementation("io.github.pickleflow:pickleflow-starter-standalone-junit5")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

@@ -1,12 +1,12 @@
 package com.example.bookstore.acceptance;
 
 import com.example.bookstore.acceptance.support.ModeratorAction;
-import io.pickleflow.gherkin.model.DataTable;
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Step;
-import io.pickleflow.glue.annotation.api.Then;
-import io.pickleflow.glue.annotation.api.Transpose;
-import io.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.gherkin.model.DataTable;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Step;
+import io.github.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.Transpose;
+import io.github.pickleflow.glue.annotation.api.When;
 
 import java.util.ArrayList;
 import java.util.List;

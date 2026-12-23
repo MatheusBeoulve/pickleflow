@@ -1,7 +1,7 @@
 package com.example.bookstore.acceptance;
 
-import io.pickleflow.glue.annotation.api.DefaultConverter;
-import io.pickleflow.glue.annotation.api.DocStringType;
+import io.github.pickleflow.glue.annotation.api.DefaultConverter;
+import io.github.pickleflow.glue.annotation.api.DocStringType;
 
 import java.lang.reflect.Type;
 

@@ -2,9 +2,9 @@ package com.example.bookstore.testkit;
 
 import com.example.bookstore.Bookstore;
 import com.example.bookstore.testkit.BookstoreTypes.StockedBook;
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Glue;
-import io.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Glue;
+import io.github.pickleflow.glue.annotation.api.Then;
 
 import java.util.List;
 

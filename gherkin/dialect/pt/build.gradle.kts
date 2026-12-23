@@ -11,7 +11,7 @@ dependencies {
 
 tasks.jar {
     manifest {
-        attributes("Automatic-Module-Name" to "io.pickleflow.gherkin.dialect.pt")
+        attributes("Automatic-Module-Name" to "io.github.pickleflow.gherkin.dialect.pt")
     }
 }
 

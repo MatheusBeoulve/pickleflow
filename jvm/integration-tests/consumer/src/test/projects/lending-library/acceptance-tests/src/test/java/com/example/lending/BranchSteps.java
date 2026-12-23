@@ -1,7 +1,7 @@
 package com.example.lending;
 
 import com.example.lending.support.LibraryBranch;
-import io.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.Then;
 
 public class BranchSteps {
 

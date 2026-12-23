@@ -1,13 +1,13 @@
-import io.pickleflow.platform.api.ExecutableSpecification;
+import io.github.pickleflow.platform.api.ExecutableSpecification;
 
 /**
  * TestNG runner for PickleFlow {@link ExecutableSpecification}s.
  */
-module io.pickleflow.runner.testng {
-    requires transitive io.pickleflow.runner.core;
+module io.github.pickleflow.runner.testng {
+    requires transitive io.github.pickleflow.runner.core;
     requires transitive org.testng;
 
-    exports io.pickleflow.runner.testng;
+    exports io.github.pickleflow.runner.testng;
 
     uses ExecutableSpecification;
 }

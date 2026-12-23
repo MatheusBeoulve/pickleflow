@@ -1,9 +1,9 @@
 /**
  * Reporting contracts and composable event-session utilities for PickleFlow.
  */
-module io.pickleflow.reporting.api {
-    requires transitive io.pickleflow.platform.api;
-    requires transitive io.pickleflow.config.api;
+module io.github.pickleflow.reporting.api {
+    requires transitive io.github.pickleflow.platform.api;
+    requires transitive io.github.pickleflow.config.api;
 
-    exports io.pickleflow.reporting.api;
+    exports io.github.pickleflow.reporting.api;
 }

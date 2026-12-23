@@ -32,10 +32,10 @@ class VerifyNoInternalThirdPartyApisTaskTest {
         )
 
         val consumerBytes = buildConsumer(
-            "io/pickleflow/sample/CleanConsumer",
+            "io/github/pickleflow/sample/CleanConsumer",
             sourceFile = "CleanConsumer.java",
             methodBody = { mv ->
-                mv.visitTypeInsn(Opcodes.NEW, "io/pickleflow/foo/internal/OwnHelper")
+                mv.visitTypeInsn(Opcodes.NEW, "io/github/pickleflow/foo/internal/OwnHelper")
                 mv.visitInsn(Opcodes.POP)
                 mv.visitMethodInsn(
                     Opcodes.INVOKESTATIC,
@@ -47,7 +47,7 @@ class VerifyNoInternalThirdPartyApisTaskTest {
                 mv.visitInsn(Opcodes.POP)
             }
         )
-        writeClass(classesDir, "io/pickleflow/sample/CleanConsumer", consumerBytes)
+        writeClass(classesDir, "io/github/pickleflow/sample/CleanConsumer", consumerBytes)
 
         val report = tempDir.resolve("verified.txt")
         createTask(tempDir, classesDir, listOf(cpDir), report).verify()
@@ -59,7 +59,7 @@ class VerifyNoInternalThirdPartyApisTaskTest {
         val classesDir = tempDir.resolve("classes")
 
         val consumerBytes = buildConsumer(
-            "io/pickleflow/sample/BadPackageConsumer",
+            "io/github/pickleflow/sample/BadPackageConsumer",
             sourceFile = "BadPackageConsumer.java",
             signature = "Ljava/lang/Object;Ljava/util/List<Lorg/thirdparty/foo/impl/GenericArg;>;",
             methodBody = { mv ->
@@ -85,7 +85,7 @@ class VerifyNoInternalThirdPartyApisTaskTest {
                 mv.visitInsn(Opcodes.POP)
             }
         )
-        writeClass(classesDir, "io/pickleflow/sample/BadPackageConsumer", consumerBytes)
+        writeClass(classesDir, "io/github/pickleflow/sample/BadPackageConsumer", consumerBytes)
 
         val ex = assertThrows(GradleException::class.java) {
             createTask(tempDir, classesDir, emptyList(), tempDir.resolve("verified.txt")).verify()
@@ -151,7 +151,7 @@ class VerifyNoInternalThirdPartyApisTaskTest {
 
         val classesDir = tempDir.resolve("classes")
         val consumerBytes = buildConsumer(
-            "io/pickleflow/sample/AnnotationConsumer",
+            "io/github/pickleflow/sample/AnnotationConsumer",
             sourceFile = "AnnotationConsumer.java",
             methodBody = { mv ->
                 mv.visitTypeInsn(Opcodes.NEW, "com/example/flagged/FlaggedType")
@@ -179,7 +179,7 @@ class VerifyNoInternalThirdPartyApisTaskTest {
                 )
             }
         )
-        writeClass(classesDir, "io/pickleflow/sample/AnnotationConsumer", consumerBytes)
+        writeClass(classesDir, "io/github/pickleflow/sample/AnnotationConsumer", consumerBytes)
 
         val ex = assertThrows(GradleException::class.java) {
             createTask(tempDir, classesDir, listOf(jarPath), tempDir.resolve("verified.txt")).verify()
@@ -216,7 +216,7 @@ class VerifyNoInternalThirdPartyApisTaskTest {
         )
 
         val consumerBytes = buildConsumer(
-            "io/pickleflow/sample/OtherAnnConsumer",
+            "io/github/pickleflow/sample/OtherAnnConsumer",
             sourceFile = "OtherAnnConsumer.java",
             methodBody = { mv ->
                 mv.visitTypeInsn(Opcodes.NEW, "com/example/ij/InternalIjType")
@@ -225,7 +225,7 @@ class VerifyNoInternalThirdPartyApisTaskTest {
                 mv.visitInsn(Opcodes.POP)
             }
         )
-        writeClass(classesDir, "io/pickleflow/sample/OtherAnnConsumer", consumerBytes)
+        writeClass(classesDir, "io/github/pickleflow/sample/OtherAnnConsumer", consumerBytes)
 
         val ex = assertThrows(GradleException::class.java) {
             createTask(tempDir, classesDir, listOf(cpDir), tempDir.resolve("verified.txt")).verify()
@@ -268,8 +268,8 @@ class VerifyNoInternalThirdPartyApisTaskTest {
 
         writeClass(
             publicClassesDir,
-            "io/pickleflow/sample/AllowedImplConsumer",
-            buildConsumer("io/pickleflow/sample/AllowedImplConsumer") { mv ->
+            "io/github/pickleflow/sample/AllowedImplConsumer",
+            buildConsumer("io/github/pickleflow/sample/AllowedImplConsumer") { mv ->
                 mv.visitMethodInsn(
                     Opcodes.INVOKESTATIC,
                     "com/intellij/psi/impl/LegacyPublic",
@@ -294,8 +294,8 @@ class VerifyNoInternalThirdPartyApisTaskTest {
 
         writeClass(
             annotatedClassesDir,
-            "io/pickleflow/sample/AnnotatedImplConsumer",
-            buildConsumer("io/pickleflow/sample/AnnotatedImplConsumer") { mv ->
+            "io/github/pickleflow/sample/AnnotatedImplConsumer",
+            buildConsumer("io/github/pickleflow/sample/AnnotatedImplConsumer") { mv ->
                 mv.visitMethodInsn(
                     Opcodes.INVOKESTATIC,
                     "com/intellij/psi/impl/AnnotatedImpl",

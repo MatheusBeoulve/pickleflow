@@ -1,6 +1,6 @@
 package tck.callable
 
-import io.pickleflow.glue.annotation.api.Given
+import io.github.pickleflow.glue.annotation.api.Given
 
 /** Glue methods nothing can call: GLUE_METHOD_NOT_CALLABLE. */
 class CallableSteps {

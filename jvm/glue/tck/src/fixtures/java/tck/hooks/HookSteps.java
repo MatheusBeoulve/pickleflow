@@ -1,10 +1,10 @@
 package tck.hooks;
 
-import io.pickleflow.glue.annotation.api.Around;
-import io.pickleflow.glue.annotation.api.Observer;
-import io.pickleflow.glue.annotation.api.Where;
-import io.pickleflow.platform.api.Execution;
-import io.pickleflow.platform.api.Started;
+import io.github.pickleflow.glue.annotation.api.Around;
+import io.github.pickleflow.glue.annotation.api.Observer;
+import io.github.pickleflow.glue.annotation.api.Where;
+import io.github.pickleflow.platform.api.Execution;
+import io.github.pickleflow.platform.api.Started;
 
 /** Arounds and observers that cannot be. */
 public class HookSteps {

@@ -24,14 +24,14 @@ dependencies {
 
 tasks.jar {
     manifest {
-        attributes("Main-Class" to "io.pickleflow.cli.PickleFlowCli")
+        attributes("Main-Class" to "io.github.pickleflow.cli.PickleFlowCli")
     }
 }
 
 tasks.processResources {
     val version = project.version.toString()
     inputs.property("pickleflowVersion", version)
-    filesMatching("io/pickleflow/cli/pickleflow-version.properties") {
+    filesMatching("io/github/pickleflow/cli/pickleflow-version.properties") {
         expand("version" to version)
     }
 }

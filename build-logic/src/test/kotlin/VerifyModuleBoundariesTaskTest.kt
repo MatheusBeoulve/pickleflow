@@ -68,9 +68,9 @@ class VerifyModuleBoundariesTaskTest {
              * Contract module that provides interfaces only.
              * // provides Nothing here
              */
-            module io.pickleflow.config.api {
+            module io.github.pickleflow.config.api {
                 requires transitive org.jspecify;
-                exports io.pickleflow.config.api;
+                exports io.github.pickleflow.config.api;
             }
             """.trimIndent()
         )
@@ -89,11 +89,11 @@ class VerifyModuleBoundariesTaskTest {
         val moduleInfo = tempDir.resolve("module-info.java")
         Files.writeString(
             moduleInfo,
-            "module io.pickleflow.bad.api { provides io.pickleflow.Foo with io.pickleflow.Bar; }"
+            "module io.github.pickleflow.bad.api { provides io.github.pickleflow.Foo with io.github.pickleflow.Bar; }"
         )
-        val serviceFile = tempDir.resolve("META-INF/services/io.pickleflow.Foo")
+        val serviceFile = tempDir.resolve("META-INF/services/io.github.pickleflow.Foo")
         Files.createDirectories(serviceFile.parent)
-        Files.writeString(serviceFile, "io.pickleflow.Bar\n")
+        Files.writeString(serviceFile, "io.github.pickleflow.Bar\n")
 
         val task = createTask(
             tempDir,

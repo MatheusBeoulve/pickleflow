@@ -1,9 +1,9 @@
 /**
  * The annotation JVM code declares Extended Gherkin tag types with: {@code @Meta}.
  */
-module io.pickleflow.gherkin.annotation.api {
+module io.github.pickleflow.gherkin.annotation.api {
     requires transitive org.jspecify;
-    requires transitive io.pickleflow.gherkin.model;
+    requires transitive io.github.pickleflow.gherkin.model;
 
-    exports io.pickleflow.gherkin.annotation.api;
+    exports io.github.pickleflow.gherkin.annotation.api;
 }

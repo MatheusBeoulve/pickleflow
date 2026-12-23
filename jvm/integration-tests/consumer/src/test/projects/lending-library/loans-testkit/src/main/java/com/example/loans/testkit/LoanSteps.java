@@ -1,11 +1,11 @@
 package com.example.loans.testkit;
 
 import com.example.loans.Loan;
-import io.pickleflow.gherkin.model.DataTable;
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Glue;
-import io.pickleflow.glue.annotation.api.Then;
-import io.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.gherkin.model.DataTable;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Glue;
+import io.github.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.When;
 
 import java.time.LocalDate;
 

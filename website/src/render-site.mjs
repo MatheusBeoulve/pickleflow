@@ -278,11 +278,11 @@ const PLAYGROUND_SOURCES = [
     language: "java",
     code: `package checkout;
 
-import io.pickleflow.gherkin.model.DataTable;
-import io.pickleflow.gherkin.annotation.api.Meta;
-import io.pickleflow.gherkin.model.tag.MetaTarget;
-import io.pickleflow.glue.annotation.api.*;
-import io.pickleflow.indexer.api.PolicyBy;
+import io.github.pickleflow.gherkin.model.DataTable;
+import io.github.pickleflow.gherkin.annotation.api.Meta;
+import io.github.pickleflow.gherkin.model.tag.MetaTarget;
+import io.github.pickleflow.glue.annotation.api.*;
+import io.github.pickleflow.indexer.api.PolicyBy;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 
@@ -313,10 +313,10 @@ class CheckoutSteps {
     language: "kotlin",
     code: `package checkout
 
-import io.pickleflow.gherkin.model.DataTable
-import io.pickleflow.gherkin.annotation.api.Meta
-import io.pickleflow.gherkin.model.tag.MetaTarget
-import io.pickleflow.glue.annotation.api.*
+import io.github.pickleflow.gherkin.model.DataTable
+import io.github.pickleflow.gherkin.annotation.api.Meta
+import io.github.pickleflow.gherkin.model.tag.MetaTarget
+import io.github.pickleflow.glue.annotation.api.*
 
 enum class SeverityLevel { LOW, MEDIUM, HIGH, CRITICAL }
 
@@ -343,8 +343,8 @@ class CheckoutSteps {
     language: "groovy",
     code: `package checkout
 
-import io.pickleflow.gherkin.model.DataTable
-import io.pickleflow.glue.annotation.api.*
+import io.github.pickleflow.gherkin.model.DataTable
+import io.github.pickleflow.glue.annotation.api.*
 
 class CheckoutSteps {
     @DataTableType
@@ -400,12 +400,12 @@ public class CucumberCheckoutSteps {
     code: `plugins {
     kotlin("jvm") version "2.5.0"
     groovy
-    id("io.github.matheusbeoulve.pickleflow") version "${"$"}{version}"
+    id("io.github.pickleflow") version "${"$"}{version}"
 }
 
 dependencies {
-    testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:${"$"}{version}"))
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone-junit5")
+    testImplementation(platform("io.github.pickleflow:pickleflow-bom:${"$"}{version}"))
+    testImplementation("io.github.pickleflow:pickleflow-starter-standalone-junit5")
     testImplementation("org.apache.groovy:groovy:4.0.32")
 }`
   }

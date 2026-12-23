@@ -1,20 +1,20 @@
 package tck.steps;
 
-import io.pickleflow.gherkin.model.DataTable;
-import io.pickleflow.gherkin.model.step.StepType;
-import io.pickleflow.glue.annotation.api.Around;
-import io.pickleflow.glue.annotation.api.DataTableType;
-import io.pickleflow.glue.annotation.api.DocStringType;
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.Observer;
-import io.pickleflow.glue.annotation.api.ParameterType;
-import io.pickleflow.glue.annotation.api.Step;
-import io.pickleflow.glue.annotation.api.Then;
-import io.pickleflow.glue.annotation.api.Transpose;
-import io.pickleflow.glue.annotation.api.When;
-import io.pickleflow.glue.annotation.api.Where;
-import io.pickleflow.platform.api.Event;
-import io.pickleflow.platform.api.Execution;
+import io.github.pickleflow.gherkin.model.DataTable;
+import io.github.pickleflow.gherkin.model.step.StepType;
+import io.github.pickleflow.glue.annotation.api.Around;
+import io.github.pickleflow.glue.annotation.api.DataTableType;
+import io.github.pickleflow.glue.annotation.api.DocStringType;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Observer;
+import io.github.pickleflow.glue.annotation.api.ParameterType;
+import io.github.pickleflow.glue.annotation.api.Step;
+import io.github.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.Transpose;
+import io.github.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.glue.annotation.api.Where;
+import io.github.pickleflow.platform.api.Event;
+import io.github.pickleflow.platform.api.Execution;
 
 import java.util.List;
 

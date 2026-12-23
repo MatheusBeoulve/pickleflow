@@ -1,9 +1,9 @@
 /**
- * Configuration contracts: read-only {@link io.pickleflow.config.api.Configuration} lookup and URI-addressed
- * {@link io.pickleflow.config.api.ConfigurationSource}s.
+ * Configuration contracts: read-only {@link io.github.pickleflow.config.api.Configuration} lookup and URI-addressed
+ * {@link io.github.pickleflow.config.api.ConfigurationSource}s.
  */
-module io.pickleflow.config.api {
+module io.github.pickleflow.config.api {
     requires transitive org.jspecify;
 
-    exports io.pickleflow.config.api;
+    exports io.github.pickleflow.config.api;
 }

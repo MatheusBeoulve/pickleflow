@@ -1,12 +1,12 @@
 package com.example.bookstore.acceptance;
 
-import io.pickleflow.glue.annotation.api.Around;
-import io.pickleflow.glue.annotation.api.Observer;
-import io.pickleflow.glue.annotation.api.Where;
-import io.pickleflow.platform.api.Completed;
-import io.pickleflow.platform.api.Descriptor;
-import io.pickleflow.platform.api.Execution;
-import io.pickleflow.platform.api.Status;
+import io.github.pickleflow.glue.annotation.api.Around;
+import io.github.pickleflow.glue.annotation.api.Observer;
+import io.github.pickleflow.glue.annotation.api.Where;
+import io.github.pickleflow.platform.api.Completed;
+import io.github.pickleflow.platform.api.Descriptor;
+import io.github.pickleflow.platform.api.Execution;
+import io.github.pickleflow.platform.api.Status;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;

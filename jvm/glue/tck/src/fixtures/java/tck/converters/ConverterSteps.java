@@ -1,11 +1,11 @@
 package tck.converters;
 
-import io.pickleflow.gherkin.model.DataTable;
-import io.pickleflow.glue.annotation.api.DataTableType;
-import io.pickleflow.glue.annotation.api.DefaultConverter;
-import io.pickleflow.glue.annotation.api.DocStringType;
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.ParameterType;
+import io.github.pickleflow.gherkin.model.DataTable;
+import io.github.pickleflow.glue.annotation.api.DataTableType;
+import io.github.pickleflow.glue.annotation.api.DefaultConverter;
+import io.github.pickleflow.glue.annotation.api.DocStringType;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.ParameterType;
 
 import java.lang.reflect.Type;
 

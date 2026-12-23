@@ -2,10 +2,10 @@ package com.example.bookstore.testkit;
 
 import com.example.bookstore.Book;
 import com.example.bookstore.Money;
-import io.pickleflow.gherkin.model.DataTable;
-import io.pickleflow.glue.annotation.api.DataTableType;
-import io.pickleflow.glue.annotation.api.Glue;
-import io.pickleflow.glue.annotation.api.ParameterType;
+import io.github.pickleflow.gherkin.model.DataTable;
+import io.github.pickleflow.glue.annotation.api.DataTableType;
+import io.github.pickleflow.glue.annotation.api.Glue;
+import io.github.pickleflow.glue.annotation.api.ParameterType;
 
 import java.math.BigDecimal;
 import java.util.List;

@@ -1,13 +1,13 @@
 /**
  * Spring {@link org.springframework.context.ConfigurableApplicationContext} implementation of
- * {@link io.pickleflow.injection.api.ObjectContainer} and {@link io.pickleflow.injection.api.Lifetime}.
+ * {@link io.github.pickleflow.injection.api.ObjectContainer} and {@link io.github.pickleflow.injection.api.Lifetime}.
  */
-module io.pickleflow.injection.spring {
-    requires transitive io.pickleflow.injection.api;
+module io.github.pickleflow.injection.spring {
+    requires transitive io.github.pickleflow.injection.api;
     requires transitive spring.context;
     requires transitive spring.beans;
     requires spring.core;
     requires transitive jakarta.inject;
 
-    exports io.pickleflow.injection.spring;
+    exports io.github.pickleflow.injection.spring;
 }

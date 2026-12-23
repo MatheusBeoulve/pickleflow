@@ -1,7 +1,7 @@
 package com.example.bookstore.testkit.tags;
 
-import io.pickleflow.platform.api.Execution;
-import io.pickleflow.platform.api.Middleware;
+import io.github.pickleflow.platform.api.Execution;
+import io.github.pickleflow.platform.api.Middleware;
 
 /** What {@link Retry} does. */
 public final class RetryPolicy implements Middleware {

@@ -1,6 +1,6 @@
 package tck.badtags;
 
-import io.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Given;
 
 /** A step filtered by the tags that cannot be. */
 public class BadTagSteps {

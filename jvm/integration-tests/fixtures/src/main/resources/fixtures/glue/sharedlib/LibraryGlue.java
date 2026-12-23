@@ -1,10 +1,10 @@
 package sharedlib;
 
-import io.pickleflow.glue.annotation.api.Around;
-import io.pickleflow.glue.annotation.api.Glue;
-import io.pickleflow.glue.annotation.api.Given;
-import io.pickleflow.glue.annotation.api.ParameterType;
-import io.pickleflow.platform.api.Execution;
+import io.github.pickleflow.glue.annotation.api.Around;
+import io.github.pickleflow.glue.annotation.api.Glue;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.ParameterType;
+import io.github.pickleflow.platform.api.Execution;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;

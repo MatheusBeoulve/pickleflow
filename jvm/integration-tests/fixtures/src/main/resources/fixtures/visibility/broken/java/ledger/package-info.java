@@ -2,4 +2,4 @@
 @Glue(visibility = Glue.Visibility.PACKAGE)
 package ledger;
 
-import io.pickleflow.glue.annotation.api.Glue;
+import io.github.pickleflow.glue.annotation.api.Glue;

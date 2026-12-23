@@ -1,7 +1,7 @@
 package com.example.bookstore.testkit.tags;
 
-import io.pickleflow.platform.api.ConfigurationScope;
-import io.pickleflow.platform.api.Configurer;
+import io.github.pickleflow.platform.api.ConfigurationScope;
+import io.github.pickleflow.platform.api.Configurer;
 
 /** What {@link Currency} does. */
 public final class CurrencyConfigurer implements Configurer {

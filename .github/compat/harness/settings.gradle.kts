@@ -5,7 +5,7 @@ pluginManagement {
     }
     resolutionStrategy {
         eachPlugin {
-            if (requested.id.id == "io.github.matheusbeoulve.pickleflow") {
+            if (requested.id.id == "io.github.pickleflow") {
                 val ver = providers.gradleProperty("pickleflowVersion").getOrElse("0.1.0-SNAPSHOT")
                 useVersion(ver)
             }

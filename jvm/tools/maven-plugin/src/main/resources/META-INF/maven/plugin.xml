@@ -2,7 +2,7 @@
 <plugin>
   <name>PickleFlow Maven Plugin</name>
   <description>Runs PickleFlow's polyglot Jandex+ASM bytecode indexer over Java, Kotlin, Groovy, and Scala classes.</description>
-  <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+  <groupId>io.github.pickleflow</groupId>
   <artifactId>pickleflow-maven-plugin</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <goalPrefix>pickleflow</goalPrefix>
@@ -20,7 +20,7 @@
       <requiresOnline>false</requiresOnline>
       <inheritedByDefault>true</inheritedByDefault>
       <phase>process-test-classes</phase>
-      <implementation>io.pickleflow.maven.PickleFlowIndexMojo</implementation>
+      <implementation>io.github.pickleflow.maven.PickleFlowIndexMojo</implementation>
       <language>java</language>
       <instantiationStrategy>per-lookup</instantiationStrategy>
       <executionStrategy>once-per-session</executionStrategy>
@@ -105,7 +105,7 @@
       <requiresOnline>false</requiresOnline>
       <inheritedByDefault>true</inheritedByDefault>
       <phase>process-classes</phase>
-      <implementation>io.pickleflow.maven.PickleFlowIndexMainMojo</implementation>
+      <implementation>io.github.pickleflow.maven.PickleFlowIndexMainMojo</implementation>
       <language>java</language>
       <instantiationStrategy>per-lookup</instantiationStrategy>
       <executionStrategy>once-per-session</executionStrategy>

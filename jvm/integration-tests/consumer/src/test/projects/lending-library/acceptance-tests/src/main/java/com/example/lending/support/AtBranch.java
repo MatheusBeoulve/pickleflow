@@ -1,7 +1,7 @@
 package com.example.lending.support;
 
-import io.pickleflow.platform.api.ConfigurationScope;
-import io.pickleflow.platform.api.Configurer;
+import io.github.pickleflow.platform.api.ConfigurationScope;
+import io.github.pickleflow.platform.api.Configurer;
 
 /** What {@link Branch} does: the scenarios under it get the {@link LibraryBranch}. */
 public final class AtBranch implements Configurer {

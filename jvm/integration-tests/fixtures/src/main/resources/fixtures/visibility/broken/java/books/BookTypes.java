@@ -1,6 +1,6 @@
 package books;
 
-import io.pickleflow.glue.annotation.api.ParameterType;
+import io.github.pickleflow.glue.annotation.api.ParameterType;
 
 public class BookTypes {
 

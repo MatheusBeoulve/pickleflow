@@ -1,7 +1,7 @@
 package com.acme.shop.support;
 
-import io.pickleflow.injection.api.Lifetime;
-import io.pickleflow.injection.api.ObjectContainer;
+import io.github.pickleflow.injection.api.Lifetime;
+import io.github.pickleflow.injection.api.ObjectContainer;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Constructor;

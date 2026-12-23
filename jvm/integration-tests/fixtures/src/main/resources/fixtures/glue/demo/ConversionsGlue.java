@@ -1,14 +1,14 @@
 package demo;
 
-import io.pickleflow.gherkin.model.DataTable;
-import io.pickleflow.gherkin.model.DocString;
-import io.pickleflow.gherkin.model.step.StepType;
-import io.pickleflow.glue.annotation.api.DataTableType;
-import io.pickleflow.glue.annotation.api.DefaultConverter;
-import io.pickleflow.glue.annotation.api.DocStringType;
-import io.pickleflow.glue.annotation.api.Then;
-import io.pickleflow.glue.annotation.api.Transpose;
-import io.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.gherkin.model.DataTable;
+import io.github.pickleflow.gherkin.model.DocString;
+import io.github.pickleflow.gherkin.model.step.StepType;
+import io.github.pickleflow.glue.annotation.api.DataTableType;
+import io.github.pickleflow.glue.annotation.api.DefaultConverter;
+import io.github.pickleflow.glue.annotation.api.DocStringType;
+import io.github.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.Transpose;
+import io.github.pickleflow.glue.annotation.api.When;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Type;

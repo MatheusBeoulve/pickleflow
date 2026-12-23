@@ -1,14 +1,14 @@
-import io.pickleflow.reporting.api.Reporter;
-import io.pickleflow.reporting.console.ConsoleReporter;
+import io.github.pickleflow.reporting.api.Reporter;
+import io.github.pickleflow.reporting.console.ConsoleReporter;
 
 /**
  * Console summary reporter for PickleFlow runs.
  */
-module io.pickleflow.reporting.console {
-    requires transitive io.pickleflow.reporting.api;
+module io.github.pickleflow.reporting.console {
+    requires transitive io.github.pickleflow.reporting.api;
     requires static io.avaje.spi;
 
-    exports io.pickleflow.reporting.console;
+    exports io.github.pickleflow.reporting.console;
 
     provides Reporter with ConsoleReporter;
 }

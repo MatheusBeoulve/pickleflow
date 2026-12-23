@@ -15,7 +15,7 @@ plugins {
     base
 }
 
-group = "io.github.matheusbeoulve.pickleflow"
+group = "io.github.pickleflow"
 version = providers.gradleProperty("version").getOrElse("0.1.0-SNAPSHOT")
 description = "Static website bundle (Violet Cloud) and root README generator for PickleFlow."
 

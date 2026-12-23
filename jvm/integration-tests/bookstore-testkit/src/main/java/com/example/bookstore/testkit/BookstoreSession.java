@@ -3,9 +3,9 @@ package com.example.bookstore.testkit;
 import com.example.bookstore.Bookstore;
 import com.example.bookstore.testkit.tags.Currency;
 import com.example.bookstore.testkit.tags.StoreCurrency;
-import io.pickleflow.glue.annotation.api.Around;
-import io.pickleflow.glue.annotation.api.Glue;
-import io.pickleflow.platform.api.Execution;
+import io.github.pickleflow.glue.annotation.api.Around;
+import io.github.pickleflow.glue.annotation.api.Glue;
+import io.github.pickleflow.platform.api.Execution;
 
 /**
  * The bookstore one scenario drives. The testkit's step classes take it in their constructors: as glue, it is one

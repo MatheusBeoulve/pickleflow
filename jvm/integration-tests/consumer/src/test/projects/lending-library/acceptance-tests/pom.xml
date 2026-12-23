@@ -14,11 +14,11 @@
 
     <dependencies>
         <dependency>
-            <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+            <groupId>io.github.pickleflow</groupId>
             <artifactId>pickleflow-indexer-api</artifactId>
         </dependency>
         <dependency>
-            <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+            <groupId>io.github.pickleflow</groupId>
             <artifactId>pickleflow-platform-api</artifactId>
         </dependency>
         <dependency>
@@ -27,7 +27,7 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+            <groupId>io.github.pickleflow</groupId>
             <artifactId>pickleflow-starter-standalone-junit5</artifactId>
             <scope>test</scope>
         </dependency>
@@ -36,7 +36,7 @@
     <build>
         <plugins>
             <plugin>
-                <groupId>io.github.matheusbeoulve.pickleflow</groupId>
+                <groupId>io.github.pickleflow</groupId>
                 <artifactId>pickleflow-maven-plugin</artifactId>
                 <executions>
                     <execution>

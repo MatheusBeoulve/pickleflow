@@ -24,7 +24,7 @@ import java.nio.file.Path
 import javax.inject.Inject
 
 /**
- * Runs {@code io.pickleflow.indexer.PickleFlowIndexer} inside an isolated Gradle worker over compiled JVM bytecode
+ * Runs {@code io.github.pickleflow.indexer.PickleFlowIndexer} inside an isolated Gradle worker over compiled JVM bytecode
  * (Java, Kotlin, Groovy, Scala) — no {@code javac} annotation processor, no {@code kapt}, no {@code Set.of("*")}.
  */
 @CacheableTask
@@ -129,9 +129,9 @@ abstract class PickleFlowIndexTask : DefaultTask() {
 
         override fun execute() {
             val loader = IndexWorkAction::class.java.classLoader
-            val indexerClass = loader.loadClass("io.pickleflow.indexer.PickleFlowIndexer")
-            val optionsClass = loader.loadClass("io.pickleflow.indexer.PickleFlowIndexer\$Options")
-            val resultClass = loader.loadClass("io.pickleflow.indexer.PickleFlowIndexer\$Result")
+            val indexerClass = loader.loadClass("io.github.pickleflow.indexer.PickleFlowIndexer")
+            val optionsClass = loader.loadClass("io.github.pickleflow.indexer.PickleFlowIndexer\$Options")
+            val resultClass = loader.loadClass("io.github.pickleflow.indexer.PickleFlowIndexer\$Result")
 
             val classPaths: List<Path> = parameters.classesDirs.get().map(Path::of)
             val cpPaths: List<Path> = parameters.dependencyClasspath.get().map(Path::of)
