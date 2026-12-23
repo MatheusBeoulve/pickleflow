@@ -192,7 +192,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                         "cart.feature:When I swap XYZ-9876 for DEF-0001"),
                 gutterTargetsAtCaret());
         assertEquals("the count is of the rows: a step holding two values is one use",
-                "2 feature steps", new JavaGlueCodeVisionProvider.Converters().getHint(sku, myFixture.getFile()));
+                "2 feature steps", new GlueCodeVisionProvider.Converters().getHint(sku, myFixture.getFile()));
     }
 
     public void testAParameterTypeIsUnusedOnlyWhenNoFeatureValueNorOutlineStepUsesIt() {
@@ -859,7 +859,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 }
                 """);
         PsiClass hooks = ((PsiJavaFile) myFixture.getFile()).getClasses()[0];
-        JavaGlueCodeVisionProvider vision = new JavaGlueCodeVisionProvider.Hooks();
+        GlueCodeVisionProvider vision = new GlueCodeVisionProvider.Hooks();
 
         List<PsiElement> wrapped = new ArrayList<>();
         for (GutterMark gutter : myFixture.findGuttersAtCaret()) {
@@ -918,7 +918,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 """);
 
         assertEquals(List.of("retry.feature:@Retry", "retry.feature:@Retry"), gutterTargetsAtCaret());
-        assertEquals("2 feature tags", new JavaGlueCodeVisionProvider.Tags().getHint(
+        assertEquals("2 feature tags", new GlueCodeVisionProvider.Tags().getHint(
                 ((PsiJavaFile) myFixture.getFile()).getClasses()[0], myFixture.getFile()));
     }
 
@@ -983,7 +983,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         assertEquals("each node once, in file order, however many of its bindings select it",
                 List.of("Feature: Store", "Scenario: Both bind it", "Scenario: Its query binds it",
                         "Scenario: Its tag binds it"), configured);
-        assertEquals("configures 1 feature, 3 scenarios", new JavaGlueCodeVisionProvider.Configurers().getHint(
+        assertEquals("configures 1 feature, 3 scenarios", new GlueCodeVisionProvider.Configurers().getHint(
                 ((PsiJavaFile) myFixture.getFile()).getClasses()[0], myFixture.getFile()));
     }
 

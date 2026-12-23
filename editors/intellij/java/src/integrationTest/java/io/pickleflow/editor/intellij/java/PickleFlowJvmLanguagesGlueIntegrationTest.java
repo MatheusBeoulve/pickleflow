@@ -1,5 +1,7 @@
 package io.pickleflow.editor.intellij.java;
 
+import com.intellij.codeInsight.daemon.GutterMark;
+import com.intellij.codeInsight.daemon.LineMarkerInfo;
 import com.intellij.codeInsight.daemon.impl.HighlightInfo;
 import com.intellij.lang.annotation.HighlightSeverity;
 import com.intellij.openapi.application.PathManager;
@@ -12,8 +14,10 @@ import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiMethod;
+import com.intellij.psi.PsiNameIdentifierOwner;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.search.GlobalSearchScope;
+import com.intellij.psi.util.PsiTreeUtil;
 import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.PsiTestUtil;
 import com.intellij.testFramework.fixtures.DefaultLightProjectDescriptor;
@@ -408,6 +412,68 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
         assertTrue(myFixture.doHighlighting(HighlightSeverity.WARNING).stream()
                 .anyMatch(info -> PickleFlowJavaBundle.message("glue.package.without.features", "ledger")
                         .equals(info.getDescription())));
+    }
+
+    public void testKotlinGlueShowsItsFeatureUsesInTheGutterAndCodeVision() {
+        myFixture.addFileToProject("ledger.feature", """
+                Feature: Ledger
+                  Scenario: Open
+                    Given the ledger is open
+                  Scenario: Reopen
+                    Given the ledger is open
+                """);
+        myFixture.configureByText("LedgerSteps.kt", """
+                package ledger
+
+                import io.pickleflow.glue.annotation.api.Given
+
+                class LedgerSteps {
+                    @Given("the ledger is open")
+                    fun <caret>open() {}
+                }
+                """);
+
+        assertGlueUses("open", "2 feature steps");
+    }
+
+    public void testGroovyGlueShowsItsFeatureUsesInTheGutterAndCodeVision() {
+        myFixture.addFileToProject("till.feature", """
+                Feature: Till
+                  Scenario: Open
+                    Given the till is open
+                """);
+        myFixture.configureByText("TillSteps.groovy", """
+                package till
+
+                import io.pickleflow.glue.annotation.api.Given
+
+                class TillSteps {
+                    @Given("the till is open")
+                    void <caret>open() {}
+                }
+                """);
+
+        assertGlueUses("open", "1 feature step");
+    }
+
+    /**
+     * Asserts the declaration whose name is at the caret has one gutter icon and a Code Vision hint, both reading
+     * {@code label}.
+     */
+    private void assertGlueUses(String name, String label) {
+        List<String> gutters = myFixture.findGuttersAtCaret().stream()
+                .filter(LineMarkerInfo.LineMarkerGutterIconRenderer.class::isInstance)
+                .map(GutterMark::getTooltipText)
+                .toList();
+        assertEquals(name + ": its gutter icon", List.of(label), gutters);
+
+        PsiElement leaf = myFixture.getFile().findElementAt(myFixture.getCaretOffset());
+        PsiNameIdentifierOwner declaration = PsiTreeUtil.getParentOfType(leaf, PsiNameIdentifierOwner.class);
+        assertNotNull(declaration);
+        GlueCodeVisionProvider hint = new GlueCodeVisionProvider.Steps();
+        assertTrue(hint.acceptsFile(myFixture.getFile()));
+        assertTrue(name + " takes a hint", hint.acceptsElement(declaration));
+        assertEquals(name + ": its Code Vision hint", label, hint.getHint(declaration, myFixture.getFile()));
     }
 
     /** The errors of the file open in the editor, each as {@code text: message}. */

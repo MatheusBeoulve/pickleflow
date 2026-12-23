@@ -51,6 +51,7 @@ enum GlueKind {
      * Every gutter and Code Vision provider asks this of every method and class, so the answer is kept per declaration
      * until the project's Java declarations change, and a method with no annotation is answered at once.
      *
+     * @param declaration the Java view of a method or class
      * @return the kind of glue {@code declaration} is, or {@code null} when it is none
      */
     static @Nullable GlueKind of(PsiElement declaration) {
@@ -60,8 +61,16 @@ enum GlueKind {
         if (!candidate) {
             return null;
         }
-        return CachedValuesManager.getCachedValue(declaration, KEY, () -> CachedValueProvider.Result.create(
-                read(declaration), JavaGlueModificationTracker.getInstance(declaration.getProject())));
+        // kept on the declaration as written, as the Java view of a Kotlin function may be made anew each time
+        return CachedValuesManager.getManager(declaration.getProject()).getCachedValue(written(declaration), KEY,
+                () -> CachedValueProvider.Result.create(read(declaration),
+                        JavaGlueModificationTracker.getInstance(declaration.getProject())), false);
+    }
+
+    /** @return the declaration as written in the sources, which outlives a Java view made of it */
+    static PsiElement written(PsiElement declaration) {
+        PsiElement source = declaration.getNavigationElement();
+        return source != null ? source : declaration;
     }
 
     private static @Nullable GlueKind read(PsiElement declaration) {

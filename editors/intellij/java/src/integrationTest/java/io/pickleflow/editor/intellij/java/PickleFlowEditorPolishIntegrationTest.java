@@ -94,7 +94,7 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
     public void testEachKindOfGlueHasItsOwnGutterSwitch() {
         List<String> names = new ArrayList<>();
         for (var provider : LineMarkerProviders.getInstance().allForLanguage(JavaLanguage.INSTANCE)) {
-            if (provider instanceof JavaGlueLineMarkerProvider glue) {
+            if (provider instanceof GlueLineMarkerProvider glue) {
                 names.add(glue.getName());
             }
         }

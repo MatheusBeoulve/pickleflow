@@ -21,40 +21,40 @@
         <implicitUsageProvider
                 implementation="io.pickleflow.editor.intellij.java.JavaGlueImplicitUsageProvider"/>
         <codeInsight.lineMarkerProvider
-                language="JAVA"
-                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueLineMarkerProvider$Steps"/>
+                language="UAST"
+                implementationClass="io.pickleflow.editor.intellij.java.GlueLineMarkerProvider$Steps"/>
         <codeInsight.lineMarkerProvider
-                language="JAVA"
-                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueLineMarkerProvider$Converters"/>
+                language="UAST"
+                implementationClass="io.pickleflow.editor.intellij.java.GlueLineMarkerProvider$Converters"/>
         <codeInsight.lineMarkerProvider
-                language="JAVA"
-                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueLineMarkerProvider$Tags"/>
+                language="UAST"
+                implementationClass="io.pickleflow.editor.intellij.java.GlueLineMarkerProvider$Tags"/>
         <codeInsight.lineMarkerProvider
-                language="JAVA"
-                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueLineMarkerProvider$Hooks"/>
+                language="UAST"
+                implementationClass="io.pickleflow.editor.intellij.java.GlueLineMarkerProvider$Hooks"/>
         <codeInsight.lineMarkerProvider
-                language="JAVA"
-                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueLineMarkerProvider$Configurers"/>
+                language="UAST"
+                implementationClass="io.pickleflow.editor.intellij.java.GlueLineMarkerProvider$Configurers"/>
         <codeInsight.daemonBoundCodeVisionProvider
-                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Steps"/>
+                implementation="io.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Steps"/>
         <codeInsight.daemonBoundCodeVisionProvider
-                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Converters"/>
+                implementation="io.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Converters"/>
         <codeInsight.daemonBoundCodeVisionProvider
-                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Tags"/>
+                implementation="io.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Tags"/>
         <codeInsight.daemonBoundCodeVisionProvider
-                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Hooks"/>
+                implementation="io.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Hooks"/>
         <codeInsight.daemonBoundCodeVisionProvider
-                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Configurers"/>
+                implementation="io.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Configurers"/>
         <config.codeVisionGroupSettingProvider
-                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Group$Steps"/>
+                implementation="io.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Group$Steps"/>
         <config.codeVisionGroupSettingProvider
-                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Group$Converters"/>
+                implementation="io.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Group$Converters"/>
         <config.codeVisionGroupSettingProvider
-                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Group$Tags"/>
+                implementation="io.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Group$Tags"/>
         <config.codeVisionGroupSettingProvider
-                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Group$Hooks"/>
+                implementation="io.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Group$Hooks"/>
         <config.codeVisionGroupSettingProvider
-                implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Group$Configurers"/>
+                implementation="io.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Group$Configurers"/>
         <!-- Glue problems, as the build reports them, each family one inspection's; read through UAST, so in every
              JVM language the IDE has (Java, Kotlin, Groovy) -->
         <localInspection language="UAST" shortName="PickleFlowGlueSteps"

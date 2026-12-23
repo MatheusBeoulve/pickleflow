@@ -7,14 +7,14 @@ import com.intellij.codeInsight.hints.codeVision.CodeVisionProviderBase;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
-import com.intellij.psi.PsiJavaFile;
 import org.jspecify.annotations.Nullable;
 
 import java.awt.event.MouseEvent;
 import java.util.List;
 
 /**
- * Shows, at a glue declaration, what of the feature files it leads to: the same {@link GlueFeatureUses} as its gutter
+ * Shows, at a glue declaration of any JVM language UAST reads (Java, Kotlin, Groovy), what of the feature files it
+ * leads to: the same {@link GlueFeatureUses} as its gutter
  * icon, by text, popup and target, such as {@code 3 feature steps} or {@code wraps 2 scenarios, 1 feature}. Java's own
  * usage count leaves glue out, as glue is used implicitly; this hint comes right after it.
  *
@@ -22,30 +22,32 @@ import java.util.List;
  * Settings | Editor | Inlay Hints | Code Vision, as its gutter icon can under Gutter Icons. A declaration nothing in a
  * feature uses shows nothing: an inspection reports it.</p>
  */
-public abstract class JavaGlueCodeVisionProvider extends CodeVisionProviderBase {
+public abstract class GlueCodeVisionProvider extends CodeVisionProviderBase {
 
     /** The id of Java's own usage count, which these follow. */
     private static final String JAVA_REFERENCES = "java.references";
 
     private final GlueKind kind;
 
-    JavaGlueCodeVisionProvider(GlueKind kind) {
+    GlueCodeVisionProvider(GlueKind kind) {
         this.kind = kind;
     }
 
     @Override
     public final boolean acceptsFile(PsiFile file) {
-        return file instanceof PsiJavaFile;
+        return UastGlueDeclarations.readable(file);
     }
 
     @Override
     public final boolean acceptsElement(PsiElement element) {
-        return GlueKind.of(element) == kind;
+        PsiElement declaration = UastGlueDeclarations.declaredBy(element);
+        return declaration != null && GlueKind.of(declaration) == kind;
     }
 
     @Override
     public final @Nullable String getHint(PsiElement element, PsiFile file) {
-        GlueFeatureUses uses = GlueFeatureUses.of(element);
+        PsiElement declaration = UastGlueDeclarations.declaredBy(element);
+        GlueFeatureUses uses = declaration != null ? GlueFeatureUses.of(declaration) : null;
         return uses != null ? uses.label() : null;
     }
 
@@ -55,7 +57,10 @@ public abstract class JavaGlueCodeVisionProvider extends CodeVisionProviderBase 
      */
     @Override
     public final void handleClick(Editor editor, PsiElement element, @Nullable MouseEvent event) {
-        GlueFeatureUses.navigate(element, kind, editor, event);
+        PsiElement declaration = UastGlueDeclarations.declaredBy(element);
+        if (declaration != null) {
+            GlueFeatureUses.navigate(declaration, kind, editor, event);
+        }
     }
 
     @Override
@@ -84,35 +89,35 @@ public abstract class JavaGlueCodeVisionProvider extends CodeVisionProviderBase 
     }
 
     /** Shows at a step definition how many feature steps it matches. */
-    public static final class Steps extends JavaGlueCodeVisionProvider {
+    public static final class Steps extends GlueCodeVisionProvider {
         public Steps() {
             super(GlueKind.STEPS);
         }
     }
 
     /** Shows at a parameter type or a converter how many steps and Examples values it converts. */
-    public static final class Converters extends JavaGlueCodeVisionProvider {
+    public static final class Converters extends GlueCodeVisionProvider {
         public Converters() {
             super(GlueKind.CONVERTERS);
         }
     }
 
     /** Shows at a {@code @Meta} type how many tags name it, and at a policy how many tags of the types given it. */
-    public static final class Tags extends JavaGlueCodeVisionProvider {
+    public static final class Tags extends GlueCodeVisionProvider {
         public Tags() {
             super(GlueKind.TAGS);
         }
     }
 
     /** Shows at a hook which features, rules and scenarios it wraps. */
-    public static final class Hooks extends JavaGlueCodeVisionProvider {
+    public static final class Hooks extends GlueCodeVisionProvider {
         public Hooks() {
             super(GlueKind.HOOKS);
         }
     }
 
     /** Shows at a configurer which features, rules and scenarios it configures. */
-    public static final class Configurers extends JavaGlueCodeVisionProvider {
+    public static final class Configurers extends GlueCodeVisionProvider {
         public Configurers() {
             super(GlueKind.CONFIGURERS);
         }

@@ -85,7 +85,7 @@ final class GlueFeatureUses {
             return null;
         }
         GherkinFeatureUsages usages = project.getService(GherkinFeatureUsages.class);
-        return CachedValuesManager.getManager(project).getCachedValue(declaration, KEY,
+        return CachedValuesManager.getManager(project).getCachedValue(GlueKind.written(declaration), KEY,
                 () -> CachedValueProvider.Result.create(compute(declaration), usages.modificationTracker()), false);
     }
 

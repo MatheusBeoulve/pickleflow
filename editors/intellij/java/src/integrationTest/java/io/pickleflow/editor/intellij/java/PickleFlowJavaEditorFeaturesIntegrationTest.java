@@ -682,8 +682,8 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                     Given the cart is ready
                 """);
 
-        JavaGlueCodeVisionProvider steps = new JavaGlueCodeVisionProvider.Steps();
-        JavaGlueCodeVisionProvider tags = new JavaGlueCodeVisionProvider.Tags();
+        GlueCodeVisionProvider steps = new GlueCodeVisionProvider.Steps();
+        GlueCodeVisionProvider tags = new GlueCodeVisionProvider.Tags();
         PsiMethod ready = glue.findMethodsByName("ready", false)[0];
         PsiMethod emptied = glue.findMethodsByName("emptied", false)[0];
         PsiMethod helper = glue.findMethodsByName("helper", false)[0];

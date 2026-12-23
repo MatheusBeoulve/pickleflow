@@ -173,7 +173,7 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
 
         String fromGutter = landing(() -> TargetPopups.click(gutter, myFixture.getEditor()));
         myFixture.openFileInEditor(glue.getVirtualFile());
-        String fromHint = landing(() -> new JavaGlueCodeVisionProvider.Steps().handleClick(
+        String fromHint = landing(() -> new GlueCodeVisionProvider.Steps().handleClick(
                 myFixture.getEditor(), open, TargetPopups.clickOn(myFixture.getEditor())));
         assertEquals("shop.feature:Given the shop is open", fromGutter);
         assertEquals("both land on the step", fromGutter, fromHint);
@@ -189,21 +189,21 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
 
         TargetPopups.Shown fromGutter = TargetPopups.ofGutter(drawn, myFixture.getEditor());
         assertEquals("the uses as they are when clicked", 3, fromGutter.rows().size());
-        assertEquals(fromGutter, TargetPopups.open(click -> new JavaGlueCodeVisionProvider.Steps().handleClick(
+        assertEquals(fromGutter, TargetPopups.open(click -> new GlueCodeVisionProvider.Steps().handleClick(
                 myFixture.getEditor(), declarationAtCaret(), click), myFixture.getEditor()));
     }
 
     public void testEachKindIsItsOwnCodeVisionGroupNamedAsItsGutterIcon() {
         List<String> gutters = new ArrayList<>();
         for (var provider : LineMarkerProviders.getInstance().allForLanguage(JavaLanguage.INSTANCE)) {
-            if (provider instanceof JavaGlueLineMarkerProvider glue) {
+            if (provider instanceof GlueLineMarkerProvider glue) {
                 gutters.add(glue.getName());
             }
         }
         List<String> hints = new ArrayList<>();
         List<String> groups = new ArrayList<>();
         for (DaemonBoundCodeVisionProvider provider : CODE_VISION.getExtensionList()) {
-            if (provider instanceof JavaGlueCodeVisionProvider glue) {
+            if (provider instanceof GlueCodeVisionProvider glue) {
                 hints.add(glue.getName());
                 groups.add(glue.getGroupId());
             }
@@ -227,7 +227,7 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
         PsiFile glue = myFixture.configureByText("CartGlue.java",
                 GLUE.replace("public void add(", "public void <caret>add("));
         PsiElement add = declarationAtCaret();
-        JavaGlueCodeVisionProvider hint = new JavaGlueCodeVisionProvider.Steps();
+        GlueCodeVisionProvider hint = new GlueCodeVisionProvider.Steps();
 
         myFixture.findGuttersAtCaret();
         long marked = GlueFeatureUses.computations();
@@ -275,7 +275,7 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
         assertTrue(ReadAction.compute(() -> GlueFeatureUses.currentTargets(pointer)).isEmpty());
 
         TargetPopups.click(drawn, myFixture.getEditor());
-        new JavaGlueCodeVisionProvider.Steps().handleClick(
+        new GlueCodeVisionProvider.Steps().handleClick(
                 myFixture.getEditor(), add, TargetPopups.clickOn(myFixture.getEditor()));
         PlatformTestUtil.dispatchAllEventsInIdeEventQueue();
     }
@@ -296,7 +296,7 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
         assertNotNull(name + " is glue", kind);
 
         GutterMark gutter = gutterAtCaret(name);
-        JavaGlueCodeVisionProvider hint = codeVision(kind);
+        GlueCodeVisionProvider hint = codeVision(kind);
         assertEquals(name + ": the gutter icon's tooltip", label, gutter.getTooltipText());
         assertEquals(name + ": the Code Vision hint", label, hint.getHint(declaration, file));
         TargetPopups.Shown fromGutter = TargetPopups.ofGutter(gutter, myFixture.getEditor());
@@ -330,9 +330,9 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
         return gutters.get(0);
     }
 
-    private static JavaGlueCodeVisionProvider codeVision(GlueKind kind) {
+    private static GlueCodeVisionProvider codeVision(GlueKind kind) {
         for (DaemonBoundCodeVisionProvider provider : CODE_VISION.getExtensionList()) {
-            if (provider instanceof JavaGlueCodeVisionProvider glue
+            if (provider instanceof GlueCodeVisionProvider glue
                     && glue.getGroupId().equals(kind.codeVisionGroup())) {
                 return glue;
             }
