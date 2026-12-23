@@ -8,6 +8,7 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.api.tasks.testing.Test
 import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.jvm.toolchain.JvmVendorSpec
 import org.gradle.process.CommandLineArgumentProvider
 import org.gradle.testing.jacoco.tasks.JacocoReport
 
@@ -43,6 +44,9 @@ repositories {
 java {
     toolchain {
         languageVersion.set(JavaLanguageVersion.of(21))
+        // NullAway's JSpecify mode needs javac 21.0.8+ (-XDaddTypeAnnotationsToSymbol); any installed 21 would do
+        // otherwise, as Qodana's older OpenJDK 21.0.2 did. Temurin is what CI installs, or what foojay provisions.
+        vendor.set(JvmVendorSpec.ADOPTIUM)
     }
 }
 
