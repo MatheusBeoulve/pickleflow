@@ -46,6 +46,11 @@ export interface VocabularyOrigin {
   producer: string;
   exportedAt: string;
   fingerprint: string;
+  /**
+   * The directories holding the feature files it was exported for, as URI references relative to the vocabulary file;
+   * absent when it applies to any.
+   */
+  featureRoots?: string[];
 }
 
 export type KeywordKind =

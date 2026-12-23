@@ -8,6 +8,7 @@ import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
+import io.pickleflow.interchange.bindings.Bindings;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -103,6 +104,77 @@ class WorkspaceIndexTest {
 
         assertThat(snapshot.language("elsewhere/pay.feature").stepTypes()).isEmpty();
         assertThat(snapshot.language().stepTypes()).extracting(StepType::id).containsExactly("bank#pay", "shop#pay");
+    }
+
+    @Test
+    void eachModulesVocabularyAndBindingsApplyToItsOwnFeatures() throws Exception {
+        for (String module : List.of("cart", "bank")) {
+            GherkinVocabulary vocabulary = GherkinVocabulary.builder()
+                    .stepType(StepType.of(module + "#pay", StepType.Kind.WHEN, "the " + module + " pays"))
+                    .origin(new GherkinVocabulary.Origin("indexer", "2026-12-23T00:00:00Z", "fp-" + module,
+                            List.of("../../../../../../src/test/resources/")))
+                    .build();
+            Path written = workspace.resolve(module + "/build/classes/java/test/META-INF/pickleflow");
+            Files.createDirectories(written);
+            Files.writeString(written.resolve("vocabulary.json"), JsonCodec.toJson(Vocabularies.write(vocabulary)),
+                    StandardCharsets.UTF_8);
+            Files.writeString(written.resolve("bindings.json"), JsonCodec.toJson(new Bindings("indexer",
+                    "fp-" + module, List.of(Bindings.Binding.of(Bindings.Kind.AROUND, module + "#around"))).write()),
+                    StandardCharsets.UTF_8);
+        }
+        GherkinVocabulary anywhere = GherkinVocabulary.builder()
+                .stepType(StepType.of("web#visit", StepType.Kind.GIVEN, "the user visits"))
+                .build();
+        Files.createDirectories(workspace.resolve(".pickleflow"));
+        Files.writeString(workspace.resolve(".pickleflow/vocabulary.json"),
+                JsonCodec.toJson(Vocabularies.write(anywhere)), StandardCharsets.UTF_8);
+
+        WorkspaceIndex.Snapshot snapshot = new WorkspaceIndex(WorkspaceConfig.defaults(workspace)).snapshot();
+
+        assertThat(snapshot.problems()).isEmpty();
+        String cartFeature = "cart/src/test/resources/shop/pay.feature";
+        assertThat(snapshot.language(cartFeature).stepTypes()).extracting(StepType::id)
+                .containsExactlyInAnyOrder("cart#pay", "web#visit");
+        assertThat(problems(snapshot.language(cartFeature), "When the bank pays")).isNotEmpty();
+        assertThat(snapshot.language("bank/src/test/resources/pay.feature").stepTypes()).extracting(StepType::id)
+                .containsExactlyInAnyOrder("bank#pay", "web#visit");
+        // under no module's features: read with every vocabulary, as a file whose place is not known
+        assertThat(snapshot.language("docs/pay.feature").stepTypes()).hasSize(3);
+        assertThat(snapshot.vocabulary().stepTypes()).hasSize(3);
+
+        ProducerBindings cart = snapshot.bindings().stream()
+                .filter(document -> document.bindings().get(0).id().equals("cart#around")).findFirst().orElseThrow();
+        assertThat(snapshot.applies(cart, cartFeature)).isTrue();
+        assertThat(snapshot.applies(cart, "bank/src/test/resources/pay.feature")).isFalse();
+        assertThat(snapshot.applies(cart, "docs/pay.feature")).isTrue();
+        assertThat(snapshot.applies(cart, null)).isTrue();
+    }
+
+    @Test
+    void aFeatureRootNamingNoLocalDirectoryIsReportedAndHoldsNothing() throws Exception {
+        GherkinVocabulary remote = GherkinVocabulary.builder()
+                .stepType(StepType.of("remote#step", StepType.Kind.GIVEN, "a remote step"))
+                .origin(new GherkinVocabulary.Origin("indexer", "2026-12-23T00:00:00Z", "fp",
+                        List.of("https://example.invalid/features/")))
+                .build();
+        GherkinVocabulary local = GherkinVocabulary.builder()
+                .stepType(StepType.of("local#step", StepType.Kind.GIVEN, "a local step"))
+                .origin(new GherkinVocabulary.Origin("indexer", "2026-12-23T00:00:00Z", "fp2",
+                        List.of("../../../../../../features/")))
+                .build();
+        for (String module : List.of("remote", "local")) {
+            Path written = workspace.resolve(module + "/build/classes/java/test/META-INF/pickleflow");
+            Files.createDirectories(written);
+            Files.writeString(written.resolve("vocabulary.json"), JsonCodec.toJson(Vocabularies.write(
+                    module.equals("remote") ? remote : local)), StandardCharsets.UTF_8);
+        }
+
+        WorkspaceIndex.Snapshot snapshot = new WorkspaceIndex(WorkspaceConfig.defaults(workspace)).snapshot();
+
+        assertThat(snapshot.problems()).singleElement().satisfies(problem -> assertThat(problem.path())
+                .isEqualTo("vocabulary.json:origin.featureRoots[0]"));
+        assertThat(snapshot.language("local/features/a.feature").stepTypes()).extracting(StepType::id)
+                .containsExactly("local#step");
     }
 
     private static ParameterTypeSchema amount(String type, String directory) {

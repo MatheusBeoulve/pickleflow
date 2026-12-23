@@ -584,6 +584,9 @@ final class McpTools {
 
         List<Found> found = new ArrayList<>();
         for (ProducerBindings document : snapshot.bindings()) {
+            if (!snapshot.applies(document, path)) {
+                continue;
+            }
             for (Bindings.Binding binding : document.bindings()) {
                 BindingMatch match = BindingMatch.of(binding, targets, path);
                 if (!match.applies()) {

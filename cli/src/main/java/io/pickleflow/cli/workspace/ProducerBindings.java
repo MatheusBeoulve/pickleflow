@@ -15,9 +15,11 @@ import java.util.Objects;
  * @param freshness whether its fingerprint is a loaded vocabulary's
  * @param bindings  the bindings that could be read
  * @param problems  what could not be read
+ * @param featureRoots the feature roots of the vocabulary of its fingerprint, absolute: its bindings apply to the
+ *                     feature files under them; empty when that vocabulary names none, or none is loaded
  */
 public record ProducerBindings(Path file, String producer, ProducerReport.Freshness freshness,
-                               List<Bindings.Binding> bindings, List<String> problems) {
+                               List<Bindings.Binding> bindings, List<String> problems, List<Path> featureRoots) {
 
     /**
      * Copies the lists.
@@ -28,5 +30,6 @@ public record ProducerBindings(Path file, String producer, ProducerReport.Freshn
         Objects.requireNonNull(freshness, "freshness");
         bindings = List.copyOf(bindings);
         problems = List.copyOf(problems);
+        featureRoots = List.copyOf(featureRoots);
     }
 }

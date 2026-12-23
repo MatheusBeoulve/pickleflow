@@ -8,6 +8,7 @@ import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonReader;
+import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -259,6 +260,12 @@ class IndexerSchemaAndDeterminismTest {
         if (origin != null) {
             var originCopy = Json.createObjectBuilder(origin);
             originCopy.remove("exportedAt");
+            // named from where the vocabulary is written: the same directories, resolved
+            var roots = Json.createArrayBuilder();
+            for (JsonValue featureRoot : origin.getJsonArray("featureRoots")) {
+                roots.add(Path.of(file.toUri().resolve(((JsonString) featureRoot).getString())).normalize().toString());
+            }
+            originCopy.add("featureRoots", roots);
             copy.add("origin", originCopy.build());
         }
         return copy.build().toString();

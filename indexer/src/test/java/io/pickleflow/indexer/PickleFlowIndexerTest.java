@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -148,6 +149,12 @@ class PickleFlowIndexerTest {
         assertThat(vocabulary.parameterTypes()).filteredOn(type -> type.placeholder().equals("{amount}"))
                 .extracting(ParameterTypeSchema::type, ParameterTypeSchema::featureDirectories).containsOnly(
                         tuple("Cents", List.of("shop")), tuple("Money", List.of("bank")));
+
+        // the module's features are where its glue applies, named from where the vocabulary is
+        Path written = harness.outputDir().resolve(PickleFlowIndexer.VOCABULARY);
+        assertThat(Objects.requireNonNull(vocabulary.origin()).featureRoots()).singleElement()
+                .satisfies(root -> assertThat(Path.of(written.toUri().resolve(root)))
+                        .isEqualTo(dir.resolve("features").toAbsolutePath().normalize()));
 
         GherkinVocabulary bank = vocabulary.forFeature("src/test/resources/bank");
         assertThat(bank.stepTypes()).extracting(StepType::id)

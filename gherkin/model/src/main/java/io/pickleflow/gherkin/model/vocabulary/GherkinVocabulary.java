@@ -83,13 +83,18 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
     }
 
     /**
-     * Where an exported vocabulary comes from, so a host can tell how current it is.
+     * Where an exported vocabulary comes from, so a host can tell how current it is, and the features it was exported
+     * for, so a host reading several, one per build module, can tell which one a feature file is read with.
      *
-     * @param producer    what exported it, such as {@code PickleFlow 1.0.0}
-     * @param exportedAt  when, as an ISO-8601 instant
-     * @param fingerprint a digest of the sources it was read from: equal fingerprints mean the same content
+     * @param producer     what exported it, such as {@code PickleFlow 1.0.0}
+     * @param exportedAt   when, as an ISO-8601 instant
+     * @param fingerprint  a digest of the sources it was read from: equal fingerprints mean the same content
+     * @param featureRoots the directories holding the feature files it was exported for, each a URI reference, such as
+     *                     {@code ../../src/test/resources/} relative to where the vocabulary is written: what it holds
+     *                     applies to the feature files under them alone, as a build module's glue does. Empty when it
+     *                     was not exported for some features, and applies to any
      */
-    public record Origin(String producer, String exportedAt, String fingerprint) {
+    public record Origin(String producer, String exportedAt, String fingerprint, List<String> featureRoots) {
 
         /**
          * @throws NullPointerException if a component is {@code null}
@@ -98,6 +103,18 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
             Objects.requireNonNull(producer, "producer");
             Objects.requireNonNull(exportedAt, "exportedAt");
             Objects.requireNonNull(fingerprint, "fingerprint");
+            featureRoots = List.copyOf(featureRoots);
+        }
+
+        /**
+         * An origin not limited to some feature files.
+         *
+         * @param producer    what exported it
+         * @param exportedAt  when, as an ISO-8601 instant
+         * @param fingerprint a digest of the sources it was read from
+         */
+        public Origin(String producer, String exportedAt, String fingerprint) {
+            this(producer, exportedAt, fingerprint, List.of());
         }
     }
 

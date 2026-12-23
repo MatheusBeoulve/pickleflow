@@ -26,6 +26,7 @@ import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.FileVisitResult;
@@ -120,6 +121,16 @@ public final class WorkspaceIndex {
          */
         public GherkinLanguage language(@Nullable String path) {
             return languages.of(path);
+        }
+
+        /**
+         * @param document a bindings document
+         * @param path     a feature file, relative to the workspace; {@code null} when not known
+         * @return whether its bindings may apply to the file: it is under the feature roots of the vocabulary they were
+         *         exported with, or that vocabulary names none, or no vocabulary's roots hold the file
+         */
+        public boolean applies(ProducerBindings document, @Nullable String path) {
+            return languages.applies(document.featureRoots(), path);
         }
 
         /**
@@ -396,19 +407,20 @@ public final class WorkspaceIndex {
             dirty.set(false);
             try {
                 List<Path> vocabFiles = discoverVocabularyFiles();
-                List<GherkinVocabulary> loaded = new ArrayList<>();
+                List<FeatureLanguages.Placed> loaded = new ArrayList<>();
                 List<VocabularyProblem> problems = new ArrayList<>();
 
                 for (Path file : vocabFiles) {
                     readVocabularyFile(file, config.workspaceRoot(), loaded, problems);
                 }
 
-                GherkinVocabulary merged = mergeVocabularies(loaded);
                 Set<String> fingerprints = new HashSet<>();
-                for (GherkinVocabulary vocabulary : loaded) {
-                    GherkinVocabulary.Origin origin = vocabulary.origin();
+                Map<String, List<Path>> featureRoots = new HashMap<>();
+                for (FeatureLanguages.Placed placed : loaded) {
+                    GherkinVocabulary.Origin origin = placed.vocabulary().origin();
                     if (origin != null) {
                         fingerprints.add(origin.fingerprint());
+                        featureRoots.putIfAbsent(origin.fingerprint(), placed.featureRoots());
                     }
                 }
                 List<ProducerReport> reports = new ArrayList<>();
@@ -416,7 +428,8 @@ public final class WorkspaceIndex {
                     reports.add(readReport(file, config.workspaceRoot(), fingerprints));
                 }
                 boolean strictTags = config.strictTags();
-                FeatureLanguages languages = new FeatureLanguages(merged, vocabulary -> {
+                FeatureLanguages languages = new FeatureLanguages(config.workspaceRoot(), loaded,
+                        WorkspaceIndex::mergeVocabularies, vocabulary -> {
                     GherkinLanguage.Builder languageBuilder = GherkinLanguage.builder().vocabulary(vocabulary);
                     if (strictTags) {
                         languageBuilder.strictTags(false);
@@ -425,9 +438,9 @@ public final class WorkspaceIndex {
                 });
                 List<ProducerBindings> bindings = new ArrayList<>();
                 for (Path file : discover(config.bindings(), "bindings.json", false)) {
-                    bindings.add(readBindings(file, config.workspaceRoot(), fingerprints));
+                    bindings.add(readBindings(file, config.workspaceRoot(), fingerprints, featureRoots));
                 }
-                Snapshot snapshot = new Snapshot(merged, languages, problems, vocabFiles, reports,
+                Snapshot snapshot = new Snapshot(languages.everything(), languages, problems, vocabFiles, reports,
                         catalogs(problems), bindings);
                 this.current = snapshot;
                 return snapshot;
@@ -1106,20 +1119,49 @@ public final class WorkspaceIndex {
         return List.copyOf(sorted);
     }
 
-    private static void readVocabularyFile(Path file, Path workspaceRoot, List<GherkinVocabulary> loaded,
+    private static void readVocabularyFile(Path file, Path workspaceRoot, List<FeatureLanguages.Placed> loaded,
                                            List<VocabularyProblem> problems) {
         try {
             String text = Files.readString(file, StandardCharsets.UTF_8);
             Object plain = JsonCodec.parse(text);
             Vocabularies.Reading reading = Vocabularies.read(plain);
-            loaded.add(rebased(reading.vocabulary(), file, workspaceRoot));
             for (VocabularyProblem problem : reading.problems()) {
                 problems.add(new VocabularyProblem(problem.code(), file.getFileName() + ":" + problem.path(),
                         problem.message()));
             }
+            GherkinVocabulary.Origin origin = reading.vocabulary().origin();
+            List<Path> roots = new ArrayList<>();
+            URI base = file.toAbsolutePath().normalize().toUri();
+            List<String> written = origin == null ? List.of() : origin.featureRoots();
+            for (int i = 0; i < written.size(); i++) {
+                Path root = featureRoot(base, written.get(i));
+                if (root == null) {
+                    problems.add(new VocabularyProblem(VocabularyProblem.Code.INVALID,
+                            file.getFileName() + ":origin.featureRoots[" + i + "]",
+                            "not a directory of this machine: " + written.get(i)));
+                } else {
+                    roots.add(root);
+                }
+            }
+            if (!written.isEmpty() && roots.isEmpty()) {
+                // none can be told: it applies to no feature file rather than to all
+                roots.add(file.toAbsolutePath().normalize());
+            }
+            loaded.add(new FeatureLanguages.Placed(rebased(reading.vocabulary(), file, workspaceRoot), roots));
         } catch (IOException | RuntimeException e) {
             problems.add(new VocabularyProblem(VocabularyProblem.Code.INVALID, file.toString(),
                     "Failed reading vocabulary file: " + e.getMessage()));
+        }
+    }
+
+    /** A feature root written in the vocabulary at {@code base}, or {@code null} when it names no local directory. */
+    private static @Nullable Path featureRoot(URI base, String written) {
+        try {
+            URI resolved = base.resolve(new URI(written));
+            return "file".equals(resolved.getScheme()) ? Path.of(resolved).normalize() : null;
+        } catch (URISyntaxException | IllegalArgumentException e) {
+            // reported by the caller, as naming no directory
+            return null;
         }
     }
 
@@ -1177,7 +1219,8 @@ public final class WorkspaceIndex {
      * The bindings read from {@code file}, their sources named as the CLI names places; a document that cannot be read
      * is told of by its problems, with no bindings.
      */
-    private static ProducerBindings readBindings(Path file, Path workspaceRoot, Set<String> fingerprints) {
+    private static ProducerBindings readBindings(Path file, Path workspaceRoot, Set<String> fingerprints,
+                                                 Map<String, List<Path>> featureRoots) {
         try {
             Bindings.Reading reading = Bindings.read(JsonCodec.parse(Files.readString(file, StandardCharsets.UTF_8)));
             Bindings document = reading.bindings();
@@ -1191,10 +1234,11 @@ public final class WorkspaceIndex {
             ProducerReport.Freshness freshness = document.fingerprint().isEmpty() ? ProducerReport.Freshness.UNKNOWN
                     : fingerprints.contains(document.fingerprint()) ? ProducerReport.Freshness.CURRENT
                     : ProducerReport.Freshness.STALE;
-            return new ProducerBindings(file, document.producer(), freshness, bindings, reading.problems());
+            return new ProducerBindings(file, document.producer(), freshness, bindings, reading.problems(),
+                    featureRoots.getOrDefault(document.fingerprint(), List.of()));
         } catch (IOException | RuntimeException e) {
             return new ProducerBindings(file, "", ProducerReport.Freshness.UNKNOWN, List.of(),
-                    List.of("cannot be read: " + e.getMessage()));
+                    List.of("cannot be read: " + e.getMessage()), List.of());
         }
     }
 

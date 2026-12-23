@@ -74,6 +74,8 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.UncheckedIOException;
 import java.io.Writer;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -88,6 +90,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -339,7 +342,8 @@ public final class PickleFlowIndexer {
                     fingerprint = IndexerJson.sha256(IndexerJson.write(Vocabularies.write(base)));
                     vocabulary = new GherkinVocabulary(base.dialects(), base.tagTypes(), base.stepTypes(),
                             base.parameterTypes(), base.docStringTypes(), base.converters(),
-                            new GherkinVocabulary.Origin(PRODUCER, Instant.now().toString(), fingerprint));
+                            new GherkinVocabulary.Origin(PRODUCER, Instant.now().toString(), fingerprint,
+                                    featureRoots(files, output.file(VOCABULARY))));
                     writeJson(output.file(VOCABULARY), Vocabularies.write(vocabulary));
                     writeJson(output.file(BINDINGS), GlueExports.bindings(glue, backend, PRODUCER, fingerprint,
                             featurePaths, positions).write());
@@ -404,6 +408,42 @@ public final class PickleFlowIndexer {
                 glue.converters().size(), files.size(), emittedClasses,
                 t1 - t0, t2 - t1, checkNanos, emitBytecodeNanos, emitJsonNanos);
         return new Result(errors.isEmpty(), errors, warnings, specClassName, stats);
+    }
+
+    /**
+     * The directories holding the feature files read from disk, each a URI reference relative to {@code vocabulary}'s
+     * directory: those the module's glue applies to. Features read from elsewhere, such as through a
+     * {@code FeatureSource}, have no directory to name.
+     */
+    static List<String> featureRoots(List<FeatureFinder.FeatureFile> files, Path vocabulary) {
+        Path base = Objects.requireNonNull(vocabulary.toAbsolutePath().normalize().getParent(), "a vocabulary's directory");
+        Set<String> roots = new TreeSet<>();
+        for (FeatureFinder.FeatureFile feature : files) {
+            Path file = feature.file();
+            if (file == null) {
+                continue;
+            }
+            Path root = file.toAbsolutePath().normalize();
+            for (int i = feature.path().split("/").length; i > 0 && root != null; i--) {
+                root = root.getParent();
+            }
+            if (root != null) {
+                roots.add(uriReference(base, root));
+            }
+        }
+        return List.copyOf(roots);
+    }
+
+    /** {@code directory} as a URI reference from {@code base}, ending in {@code /}; absolute when none is relative. */
+    private static String uriReference(Path base, Path directory) {
+        try {
+            String relative = base.relativize(directory).toString().replace(directory.getFileSystem().getSeparator(),
+                    "/");
+            return new URI(null, null, relative.isEmpty() ? "./" : relative + "/", null).toASCIIString();
+        } catch (IllegalArgumentException | URISyntaxException e) {
+            // on another root, such as another Windows drive
+            return directory.toUri().toASCIIString();
+        }
     }
 
     private static Index indexLocalClasses(List<Path> classesDirs) {

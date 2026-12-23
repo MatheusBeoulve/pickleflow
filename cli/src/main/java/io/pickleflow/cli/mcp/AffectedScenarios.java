@@ -264,8 +264,8 @@ final class AffectedScenarios {
                 Bindings.Source source = binding.source();
                 if (source != null && source.line() > 0) {
                     all.add(new Declaration(binding.kind().name().toLowerCase(Locale.ROOT), binding.id(), source.uri(),
-                            source.line(), scenario -> BindingMatch.of(binding, scenario.explanation().targets(),
-                            scenario.path()).applies()));
+                            source.line(), scenario -> snapshot.applies(document, scenario.path())
+                            && BindingMatch.of(binding, scenario.explanation().targets(), scenario.path()).applies()));
                 }
             }
         }

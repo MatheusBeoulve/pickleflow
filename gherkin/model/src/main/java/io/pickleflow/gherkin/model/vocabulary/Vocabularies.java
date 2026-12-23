@@ -101,6 +101,9 @@ public final class Vocabularies {
             from.put("producer", origin.producer());
             from.put("exportedAt", origin.exportedAt());
             from.put("fingerprint", origin.fingerprint());
+            if (!origin.featureRoots().isEmpty()) {
+                from.put("featureRoots", origin.featureRoots());
+            }
             data.put("origin", from);
         }
         List<Object> dialects = new ArrayList<>();
@@ -365,8 +368,11 @@ public final class Vocabularies {
         }
 
         private GherkinVocabulary.Origin origin(Map<String, Object> data) {
+            List<String> featureRoots = data.containsKey("featureRoots")
+                    ? each(list(data, "featureRoots", "origin"), "origin.featureRoots", (item, where) -> text(item, where))
+                    : List.of();
             return new GherkinVocabulary.Origin(text(data, "producer", "origin"), text(data, "exportedAt", "origin"),
-                    text(data, "fingerprint", "origin"));
+                    text(data, "fingerprint", "origin"), featureRoots);
         }
 
         private GherkinDialects dialects(List<?> items) {

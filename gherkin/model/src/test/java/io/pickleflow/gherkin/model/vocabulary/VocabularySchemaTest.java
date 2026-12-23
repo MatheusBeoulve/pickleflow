@@ -67,7 +67,8 @@ class VocabularySchemaTest {
                         "PaySteps.pay"))
                 .withFeatureDirectories(List.of("shop", ""));
         return GherkinVocabulary.builder()
-                .origin(new GherkinVocabulary.Origin("hand", "2026-12-18T00:00:00Z", "abc"))
+                .origin(new GherkinVocabulary.Origin("hand", "2026-12-18T00:00:00Z", "abc",
+                        List.of("../../../../src/test/resources/", "../../features/")))
                 .tagTypes(List.of(retry))
                 .stepTypes(List.of(pay, StepType.regex("shop.Steps#any", StepType.Kind.ANY, "^any (\\d+)$")
                         .withSource(SourceLocation.of("steps.py"))))
@@ -97,6 +98,7 @@ class VocabularySchemaTest {
         assertThat(reading.vocabulary().tagTypes()).singleElement().extracting(TagType::source)
                 .isEqualTo(new SourceLocation("src/test/java/shop/Retry.java", new Location(12, 1), "Retry"));
         assertThat(reading.vocabulary().stepTypes()).isEqualTo(vocabulary.stepTypes());
+        assertThat(reading.vocabulary().origin()).isEqualTo(vocabulary.origin());
         assertThat(reading.vocabulary().parameterTypes()).isEqualTo(vocabulary.parameterTypes());
     }
 

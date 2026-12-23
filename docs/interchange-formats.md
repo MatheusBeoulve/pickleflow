@@ -59,6 +59,22 @@ definitions take. Only its producer can tell which definitions go through it, so
 }
 ```
 
+### Where a vocabulary applies
+
+A project of several build modules has one vocabulary per module, and a module's glue applies to its own features
+only. Its `origin` then names the directories that hold those features, in `featureRoots`:
+
+```json
+"origin": { "producer": "pickleflow-indexer", "exportedAt": "2026-12-23T10:00:00Z", "fingerprint": "sha256:…",
+            "featureRoots": ["../../../../../../src/test/resources/"] }
+```
+
+A feature file under one vocabulary's roots is read with the vocabularies whose roots hold it and those that name none.
+A file under no vocabulary's roots is read with every vocabulary, as is a text with no file. The bindings written with
+a vocabulary, which share its `fingerprint`, apply where it does. Within a vocabulary, a step type or parameter type
+whose `featureDirectories` are given applies to those directories' features alone, as
+[Extended Gherkin](extended-gherkin.md) describes; the PickleFlow indexer gives them to glue visible to one package.
+
 ## Diagnostics
 
 What was found wrong. Tools act on a diagnostic's `code` and `arguments`; its `message` is for people.
@@ -190,8 +206,8 @@ its schema's `$id` is `urn:pickleflow:schema:bindings:1`.
 
 The PickleFlow indexer writes `META-INF/pickleflow/bindings.json`. The CLI reads those `pickleflow.json`
 lists under `bindings`, or else each `bindings.json` found where vocabularies are, and
-`pickleflow_explain_scenario` gives the bindings that apply to a scenario: those whose tag it carries, whose `where`
-selects it, and one of whose feature directories ends its file's directory, as the CLI knows no features root. A
+`pickleflow_explain_scenario` gives the bindings that apply to a scenario: those of a document whose vocabulary
+[applies to its file](#where-a-vocabulary-applies), whose tag it carries, whose `where` selects it, and one of whose feature directories ends its file's directory, as the CLI knows no features root. A
 binding is marked `stale` when its document is of another build than the vocabularies, `onlyIfFeatureIn` when the
 scenario's file cannot tell, and `invalidQuery` when its `where` does not parse, which stops a run rather than leaving
 the binding out.

@@ -16,7 +16,13 @@
       "properties": {
         "producer": { "type": "string", "description": "The producer's name, such as pickleflow-indexer." },
         "exportedAt": { "type": "string", "description": "When it was written, as an ISO-8601 instant." },
-        "fingerprint": { "type": "string", "description": "A hash of the content, the same for the same vocabulary." }
+        "fingerprint": { "type": "string", "description": "A hash of the content, the same for the same vocabulary." },
+        "featureRoots": {
+          "description": "The directories holding the feature files it was exported for, each a URI reference relative to the vocabulary file, such as ../../src/test/resources/: what it holds applies to the feature files under them alone, as a build module's glue does. Absent when it applies to any feature file.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
       }
     },
     "dialects": { "type": "array", "items": { "$ref": "#/$defs/dialect" } },
