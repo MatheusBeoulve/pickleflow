@@ -11,6 +11,7 @@ pickleflow {
 dependencies {
     implementation(project(":pickleflow-gherkin"))
     implementation(project(":pickleflow-interchange"))
+    implementation(project(":pickleflow-gherkin-interchange"))
     implementation(libs.picocli)
     implementation(platform(libs.mcp.bom))
     implementation(libs.mcp.sdk)

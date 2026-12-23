@@ -34,7 +34,7 @@ import io.pickleflow.gherkin.syntax.SyntaxNode;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.TagRenames;
 import io.pickleflow.gherkin.syntax.TextEdit;
-import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
+import io.pickleflow.gherkin.interchange.InterchangeDiagnostics;
 import io.pickleflow.gherkin.tag.TagSyntax;
 import io.pickleflow.interchange.bindings.Bindings;
 import io.pickleflow.interchange.catalog.CodeCatalog;

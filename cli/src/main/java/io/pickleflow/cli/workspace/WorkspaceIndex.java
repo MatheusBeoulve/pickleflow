@@ -11,7 +11,7 @@ import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import io.pickleflow.gherkin.model.vocabulary.VocabularyProblem;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
-import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
+import io.pickleflow.gherkin.interchange.InterchangeDiagnostics;
 import io.pickleflow.interchange.bindings.Bindings;
 import io.pickleflow.interchange.catalog.CodeCatalog;
 import io.pickleflow.interchange.catalog.CodeCatalogs;

@@ -3,6 +3,6 @@
  * them.
  */
 @NullMarked
-package io.pickleflow.gherkin.syntax.interchange;
+package io.pickleflow.gherkin.interchange;
 
 import org.jspecify.annotations.NullMarked;

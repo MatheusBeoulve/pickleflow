@@ -11,6 +11,7 @@ module io.pickleflow.indexer {
     requires transitive io.pickleflow.gherkin.model;
     requires transitive io.pickleflow.platform.api;
     requires transitive io.pickleflow.interchange;
+    requires io.pickleflow.gherkin.interchange;
     requires transitive io.pickleflow.indexer.api;
     requires transitive io.pickleflow.glue.model.api;
     requires io.pickleflow.glue.rules;

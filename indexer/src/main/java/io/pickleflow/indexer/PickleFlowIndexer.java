@@ -16,7 +16,7 @@ import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
-import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
+import io.pickleflow.gherkin.interchange.InterchangeDiagnostics;
 import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
 import io.pickleflow.glue.model.api.Configurer;
 import io.pickleflow.glue.model.api.Converter;

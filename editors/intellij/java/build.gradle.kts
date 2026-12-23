@@ -103,8 +103,8 @@ dependencies {
         isTransitive = false
     }
     // The shared JVM glue rules, read over this plugin's PSI backend, with the Cucumber dialect so Cucumber glue shows
-    // up as the indexer reads it. Their own dependencies the Gherkin plugin ships (model, interchange, jspecify) are
-    // left to it, as above.
+    // up as the indexer reads it, and the interchange formats their problem codes are written in. The Gherkin model
+    // and jspecify they need the Gherkin plugin ships, as above.
     implementation(project(":pickleflow-glue-rules")) {
         isTransitive = false
     }
@@ -120,7 +120,9 @@ dependencies {
     implementation(project(":pickleflow-injection-api")) {
         isTransitive = false
     }
-    compileOnly(project(":pickleflow-interchange"))
+    implementation(project(":pickleflow-interchange")) {
+        isTransitive = false
+    }
 
     testImplementation(project(":pickleflow-gherkin-syntax"))
     testImplementation(project(":pickleflow-gherkin-model"))
@@ -259,12 +261,14 @@ intellijPlatform {
     // ./gradlew verifyPlugin checks the binary compatibility with these IDEs, which it downloads, so check leaves it out
     pluginVerification {
         // These packages are shipped by the sibling io.pickleflow.gherkin local plugin (not published on JetBrains
-        // Marketplace), so Plugin Verifier must not flag references to them as unresolved classes.
+        // Marketplace), so Plugin Verifier must not flag references to them as unresolved classes. Only those: any
+        // other PickleFlow class this plugin uses it ships itself, and the verifier is to report one it does not.
         externalPrefixes.set(
             listOf(
-                "io.pickleflow.annotation",
-                "io.pickleflow.gherkin",
-                "io.pickleflow.interchange",
+                "io.pickleflow.gherkin.api",
+                "io.pickleflow.gherkin.classpath",
+                "io.pickleflow.gherkin.model",
+                "io.pickleflow.gherkin.syntax",
                 "io.pickleflow.editor.intellij.gherkin"
             )
         )

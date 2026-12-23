@@ -7,7 +7,7 @@ import io.pickleflow.cli.workspace.WorkspaceIndex;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
-import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
+import io.pickleflow.gherkin.interchange.InterchangeDiagnostics;
 import io.pickleflow.interchange.diagnostic.DiagnosticReport;
 import io.pickleflow.interchange.diagnostic.DiagnosticReports;
 import io.pickleflow.interchange.sarif.Sarif;

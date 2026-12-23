@@ -194,6 +194,8 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
             "gherkin/api",
             "gherkin/syntax",
             "gherkin/core",
+            "gherkin/classpath",
+            "gherkin/interchange",
             "interchange"
         )
         private val HOSTS = setOf("jvm")

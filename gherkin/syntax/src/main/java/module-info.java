@@ -5,9 +5,7 @@
  */
 module io.pickleflow.gherkin.syntax {
     requires transitive io.pickleflow.gherkin.api;
-    requires transitive io.pickleflow.interchange;
 
     exports io.pickleflow.gherkin.syntax;
-    exports io.pickleflow.gherkin.syntax.interchange;
     exports io.pickleflow.gherkin.syntax.tag;
 }

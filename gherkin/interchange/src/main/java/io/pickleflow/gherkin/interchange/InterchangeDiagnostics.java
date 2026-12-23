@@ -1,4 +1,4 @@
-package io.pickleflow.gherkin.syntax.interchange;
+package io.pickleflow.gherkin.interchange;
 
 import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.step.StepType;

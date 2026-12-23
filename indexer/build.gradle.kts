@@ -23,6 +23,7 @@ dependencies {
     implementation(project(":pickleflow-glue-rules"))
 
     implementation(project(":pickleflow-gherkin"))
+    implementation(project(":pickleflow-gherkin-interchange"))
     implementation(project(":pickleflow-gherkin-jvm"))
     implementation(project(":pickleflow-gherkin-classpath"))
     implementation(project(":pickleflow-platform-tree"))
