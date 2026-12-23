@@ -11,6 +11,7 @@ import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.runner.core.PickleFlowRuntime;
 import io.pickleflow.runtime.Launcher;
+import io.pickleflow.runtime.NodesFailedError;
 import org.jspecify.annotations.Nullable;
 import org.testng.ITestContext;
 import org.testng.SkipException;
@@ -99,7 +100,7 @@ public abstract class AbstractTestNGPickleFlowTests {
                         && event.node().descriptor().kind() != Descriptor.Kind.RUN
                         && event.node().descriptor().kind() != Descriptor.Kind.STEP) {
                     Throwable failure = result.failure();
-                    if (failure != null && !isCausedByReportedChild(failure)) {
+                    if (failure != null && !isReported(failure)) {
                         containerFailures.add(failure);
                     }
                 }
@@ -206,25 +207,27 @@ public abstract class AbstractTestNGPickleFlowTests {
             if (!anyChildFailed.get() || failure == null) {
                 throw failure != null ? failure : new AssertionError("PickleFlow run failed");
             }
-            if (failure.getSuppressed().length > 0 || !isCausedByReportedChild(failure)) {
+            if (failure.getSuppressed().length > 0 || !isReported(failure)) {
                 throw failure;
             }
         }
         synchronized (containerFailures) {
             for (Throwable containerFailure : containerFailures) {
-                if (!isCausedByReportedChild(containerFailure)) {
+                if (!isReported(containerFailure)) {
                     throw containerFailure;
                 }
             }
         }
     }
 
-    private boolean isCausedByReportedChild(Throwable failure) {
-        if (childFailures.contains(failure)) {
-            return true;
-        }
-        Throwable cause = failure.getCause();
-        return cause != null && childFailures.contains(cause);
+    /**
+     * Whether a scenario reported {@code failure} already: it is that scenario's failure, which a container failing
+     * for it rethrows, or the run's summary of such failures. A failure that only has one as its cause, such as a
+     * teardown's, is a failure of its own.
+     */
+    private boolean isReported(Throwable failure) {
+        return childFailures.contains(failure)
+                || (failure instanceof NodesFailedError && childFailures.contains(failure.getCause()));
     }
 
     /**

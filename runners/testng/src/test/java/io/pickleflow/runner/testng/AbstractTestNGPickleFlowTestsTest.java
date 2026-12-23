@@ -9,6 +9,7 @@ import io.pickleflow.platform.api.Around;
 import io.pickleflow.platform.api.Action;
 import io.pickleflow.platform.api.Container;
 import io.pickleflow.platform.api.Descriptor;
+import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.EventListener;
 import io.pickleflow.platform.api.Leaf;
 import io.pickleflow.platform.api.Middleware;
@@ -16,7 +17,9 @@ import io.pickleflow.platform.api.Node;
 import io.pickleflow.platform.api.OnChildFailure;
 import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.runner.core.PickleFlowRuntime;
+import io.pickleflow.runtime.DefaultEngine;
 import io.pickleflow.runtime.Launcher;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.testng.TestListenerAdapter;
 import org.testng.TestNG;
@@ -32,6 +35,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -157,6 +161,76 @@ class AbstractTestNGPickleFlowTestsTest {
         assertThat(adapter.getConfigurationFailures())
                 .anySatisfy(result -> assertThat(result.getThrowable())
                         .hasRootCauseMessage("feature hook failure"));
+    }
+
+    public static final class TeardownAfterRetrySuite extends AbstractTestNGPickleFlowTests {
+        public TeardownAfterRetrySuite() {}
+
+        @Override
+        protected Launcher buildLauncher(ClassLoader loader, Map<String, String> overrides, EventListener listener) {
+            AtomicReference<@Nullable Throwable> firstRun = new AtomicReference<>();
+            // The feature's retry runs the scenario again: its failed first run is reported, then its passing one
+            Leaf retried = scenario("r.feature:4", "Retried scenario", 4, List.of(), l -> {
+                if (firstRun.get() == null) {
+                    AssertionError failure = new AssertionError("transient");
+                    firstRun.set(failure);
+                    throw failure;
+                }
+            });
+            Middleware retryOnce = execution -> {
+                try {
+                    execution.proceed();
+                } catch (Throwable first) {
+                    execution.proceed();
+                }
+            };
+            Container feature = new Container(
+                    new Descriptor("r.feature:1", Descriptor.Kind.FEATURE, "Retried", "feature", null,
+                            new Location(1, 1), List.of()),
+                    0, OnChildFailure.STOP, List.of(retryOnce), List.of(), List.of(), List.of(retried));
+
+            return Launcher.builder(new DefaultEngine(), new TestObjectContainer())
+                    .features(List.of(feature))
+                    .listener(listener)
+                    .observer(lifetime -> new ClosingListener(() -> {
+                        throw new IllegalStateException("teardown failed", firstRun.get());
+                    }))
+                    .build();
+        }
+    }
+
+    /** An observer whose closing runs {@code onClose}. */
+    private record ClosingListener(Runnable onClose) implements EventListener, AutoCloseable {
+        @Override
+        public void on(Event event) {}
+
+        @Override
+        public void close() {
+            onClose.run();
+        }
+    }
+
+    @Test
+    void surfacesATeardownFailureCausedByAReportedScenarioFailure() {
+        TestListenerAdapter retried = runSuite(TeardownAfterRetrySuite.class);
+        assertThat(retried.getFailedTests()).as("the scenario's failed first run").hasSize(1);
+        assertThat(retried.getConfigurationFailures()).singleElement()
+                .satisfies(result -> assertThat(result.getThrowable())
+                        .isInstanceOf(IllegalStateException.class).hasMessage("teardown failed"));
+    }
+
+    private static TestListenerAdapter runSuite(Class<?> suiteClass) {
+        XmlSuite suite = new XmlSuite();
+        suite.setName(suiteClass.getSimpleName());
+        XmlTest xmlTest = new XmlTest(suite);
+        xmlTest.setName(suiteClass.getSimpleName());
+        xmlTest.setXmlClasses(List.of(new XmlClass(suiteClass)));
+        TestListenerAdapter adapter = new TestListenerAdapter();
+        TestNG testNG = new TestNG(false);
+        testNG.setXmlSuites(List.of(suite));
+        testNG.addListener(adapter);
+        testNG.run();
+        return adapter;
     }
 
     public static final class EmptySuite extends AbstractTestNGPickleFlowTests {
