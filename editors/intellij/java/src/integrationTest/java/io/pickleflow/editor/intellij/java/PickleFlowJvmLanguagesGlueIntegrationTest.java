@@ -471,8 +471,7 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
                 .toList();
         assertEquals(name + ": its gutter icon", List.of(label), gutters);
 
-        PsiElement leaf = myFixture.getFile().findElementAt(myFixture.getCaretOffset());
-        assertNotNull(leaf);
+        PsiElement leaf = Objects.requireNonNull(myFixture.getFile().findElementAt(myFixture.getCaretOffset()));
         PsiNameIdentifierOwner declaration = PsiTreeUtil.getParentOfType(leaf, PsiNameIdentifierOwner.class);
         assertNotNull(declaration);
         GlueCodeVisionProvider hint = new GlueCodeVisionProvider.Steps();

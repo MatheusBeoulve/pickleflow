@@ -427,15 +427,7 @@ public final class WorkspaceIndex {
                 for (Path file : discoverReportFiles()) {
                     reports.add(readReport(file, config.workspaceRoot(), fingerprints));
                 }
-                boolean strictTags = config.strictTags();
-                FeatureLanguages languages = new FeatureLanguages(config.workspaceRoot(), loaded,
-                        WorkspaceIndex::mergeVocabularies, vocabulary -> {
-                    GherkinLanguage.Builder languageBuilder = GherkinLanguage.builder().vocabulary(vocabulary);
-                    if (strictTags) {
-                        languageBuilder.strictTags(false);
-                    }
-                    return languageBuilder.build();
-                });
+                FeatureLanguages languages = buildLanguages(loaded);
                 List<ProducerBindings> bindings = new ArrayList<>();
                 for (Path file : discover(config.bindings(), "bindings.json", false)) {
                     bindings.add(readBindings(file, config.workspaceRoot(), fingerprints, featureRoots));
@@ -449,6 +441,18 @@ public final class WorkspaceIndex {
                 throw e;
             }
         }
+    }
+
+    private FeatureLanguages buildLanguages(List<FeatureLanguages.Placed> loaded) {
+        boolean strictTags = config.strictTags();
+        return new FeatureLanguages(config.workspaceRoot(), loaded,
+                WorkspaceIndex::mergeVocabularies, vocabulary -> {
+            GherkinLanguage.Builder languageBuilder = GherkinLanguage.builder().vocabulary(vocabulary);
+            if (strictTags) {
+                languageBuilder.strictTags(false);
+            }
+            return languageBuilder.build();
+        });
     }
 
     /**

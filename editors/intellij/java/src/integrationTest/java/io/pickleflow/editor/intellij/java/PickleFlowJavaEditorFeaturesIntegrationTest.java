@@ -199,7 +199,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 .filter(info -> HighlightSeverity.ERROR.equals(info.getSeverity()))
                 .map(HighlightInfo::getDescription)
                 .filter(description -> description.contains("the example")).toList();
-        assertEquals("only the example its regexps do not match, as the glue rules report it",
+        assertEquals("Only the example its regexps do not match, as the glue rules report it",
                 List.of("CartSteps.sku: the example 'tea' of parameter type {sku} matches none of its regexps"),
                 errors);
 
