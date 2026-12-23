@@ -91,16 +91,23 @@ final class NodeQueryFilter {
         List<StepNode> steps = new ArrayList<>();
         for (Node child : container.children()) {
             if (child.descriptor().kind() == Descriptor.Kind.STEP) {
-                Descriptor stepDesc = child.descriptor();
-                String text = stepDesc.name();
-                String kw = stepDesc.scope();
-                if (kw != null && !kw.isEmpty() && text.startsWith(kw + " ")) {
-                    text = text.substring(kw.length() + 1);
-                }
-                steps.add(StepNode.given(text));
+                // Queries read only a step's text, so the keyword it carries does not matter
+                steps.add(StepNode.given(stepText(child.descriptor().name())));
             }
         }
         return steps;
+    }
+
+    /**
+     * The text of the step a {@code STEP} node runs: its name is its keyword, a space and its text, and the step
+     * keywords of the dialects are single words.
+     *
+     * @param name the node's name
+     * @return the step's text
+     */
+    private static String stepText(String name) {
+        int space = name.indexOf(' ');
+        return space < 0 ? "" : name.substring(space + 1);
     }
 
     private static List<Tag> stripPrefix(List<Tag> tags, int prefixSize) {

@@ -25,7 +25,18 @@ else
 fi
 
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pickleflow-compat-${NAME}-XXXXXX")"
-trap 'rm -rf "${WORK_DIR}"' EXIT
+REPORT_SRC="${WORK_DIR}/harness/build/test-results/pickleflow/TEST-pickleflow.xml"
+REPORT_DEST_DIR="${REPO_ROOT}/build/compat-reports/${NAME}"
+
+# Keeps the JUnit XML report of a failed run too, before the work directory goes
+finish() {
+  if [ -f "${REPORT_SRC}" ]; then
+    mkdir -p "${REPORT_DEST_DIR}"
+    cp "${REPORT_SRC}" "${REPORT_DEST_DIR}/TEST-pickleflow.xml"
+  fi
+  rm -rf "${WORK_DIR}"
+}
+trap finish EXIT
 
 echo "=== [${NAME}] Cloning ${REPO_URL} (${REF}) ==="
 git clone --depth 1 --branch "${REF}" "${REPO_URL}" "${WORK_DIR}/repo"
@@ -51,9 +62,9 @@ echo "=== [${NAME}] Running PickleFlow compatibility harness against ${TARGET_DI
   "-PexcludeTestPatterns=${EXCLUDE_PATTERNS}" \
   "-PextraTestDeps=${EXTRA_DEPS}"
 
-REPORT_SRC="${WORK_DIR}/harness/build/test-results/pickleflow/TEST-pickleflow.xml"
-REPORT_DEST_DIR="${REPO_ROOT}/build/compat-reports/${NAME}"
-mkdir -p "${REPORT_DEST_DIR}"
-cp "${REPORT_SRC}" "${REPORT_DEST_DIR}/TEST-pickleflow.xml"
+if [ ! -f "${REPORT_SRC}" ]; then
+  echo "ERROR: The harness wrote no report at ${REPORT_SRC}" >&2
+  exit 1
+fi
 
 echo "=== [${NAME}] Compatibility passed. Report saved to ${REPORT_DEST_DIR}/TEST-pickleflow.xml ==="

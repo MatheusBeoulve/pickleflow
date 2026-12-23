@@ -1118,6 +1118,10 @@ final class JandexGlueReader {
                     return cell;
                 }
             }
+            // A map's keys and values are cells, one row each
+            if (raw.equals("java.util.Map") && type.asParameterizedType().arguments().size() == 2) {
+                return cell;
+            }
         }
         return entry;
     }

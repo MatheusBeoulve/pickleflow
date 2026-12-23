@@ -336,6 +336,76 @@ class PickleFlowIndexerTest {
     }
 
     @Test
+    void appliesCharByteAndShortMetaTagDefaults() {
+        IndexerTestHarness harness = new IndexerTestHarness(dir)
+                .source("tags.Sized", """
+                        package tags;
+
+                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.indexer.api.*;
+                        import java.lang.annotation.*;
+
+                        @Retention(RetentionPolicy.RUNTIME)
+                        @Target(ElementType.TYPE)
+                        @Meta("Sized")
+                        @PolicyBy(SizedPolicy.class)
+                        public @interface Sized {
+                            char grade() default 'A';
+                            byte level() default 1;
+                            short weight() default 300;
+                            char[] marks() default {'x', 'y'};
+                        }
+                        """)
+                .source("tags.SizedPolicy", """
+                        package tags;
+
+                        import io.pickleflow.indexer.IndexerCalls;
+                        import io.pickleflow.platform.api.Execution;
+                        import io.pickleflow.platform.api.Middleware;
+
+                        public class SizedPolicy implements Middleware {
+                            private final Sized sized;
+                            public SizedPolicy(Sized sized) { this.sized = sized; }
+
+                            @Override
+                            public void execute(Execution execution) throws Throwable {
+                                IndexerCalls.add("sized:" + sized.grade() + ":" + sized.level() + ":"
+                                        + sized.weight() + ":" + new String(sized.marks()));
+                                execution.proceed();
+                            }
+                        }
+                        """)
+                .source("tags.SizedSteps", """
+                        package tags;
+
+                        import io.pickleflow.glue.annotation.api.*;
+
+                        public class SizedSteps {
+                            @Given("sized step runs")
+                            public void run() {}
+                        }
+                        """)
+                .feature("tags/sized.feature", """
+                        # extended: true
+                        Feature: Sized
+                          @Sized
+                          Scenario: Defaults
+                            Given sized step runs
+
+                          @Sized(grade = "B", level = 5, weight = 7)
+                          Scenario: Given
+                            Given sized step runs
+                        """);
+
+        PickleFlowIndexer.Result indexed = harness.build();
+        assertThat(indexed.errors()).isEmpty();
+
+        Result run = harness.run(new ArrayList<>());
+        assertThat(run.status()).as("run=%s", run).isEqualTo(Status.PASSED);
+        assertThat(IndexerCalls.take()).containsExactly("sized:A:1:300:xy", "sized:B:5:7:xy");
+    }
+
+    @Test
     void enforcesCrossModuleJandexVisibilityRules() {
         Path libDir = dir.resolve("lib");
         Path appDir = dir.resolve("app");

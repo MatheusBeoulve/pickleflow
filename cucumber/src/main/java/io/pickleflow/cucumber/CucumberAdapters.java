@@ -324,11 +324,13 @@ public final class CucumberAdapters {
                     return Collections.unmodifiableList(rows);
                 }
                 if (elementRaw == Map.class && element.getActualTypeArguments().length == 2) {
+                    Type keyType = element.getActualTypeArguments()[0];
                     Type valueType = element.getActualTypeArguments()[1];
-                    List<Map<String, @Nullable Object>> rows = new ArrayList<>();
+                    List<Map<@Nullable Object, @Nullable Object>> rows = new ArrayList<>();
                     for (Map<String, String> row : table.asMaps()) {
-                        Map<String, @Nullable Object> converted = new LinkedHashMap<>();
-                        row.forEach((key, value) -> converted.put(key, transformUnchecked(transformer, value, valueType)));
+                        Map<@Nullable Object, @Nullable Object> converted = new LinkedHashMap<>();
+                        row.forEach((key, value) -> converted.put(convertKey(transformer, key, keyType),
+                                transformUnchecked(transformer, value, valueType)));
                         rows.add(Collections.unmodifiableMap(converted));
                     }
                     return Collections.unmodifiableList(rows);
@@ -351,14 +353,32 @@ public final class CucumberAdapters {
                 && pt.getRawType() instanceof Class<?> raw
                 && raw == Map.class
                 && pt.getActualTypeArguments().length == 2) {
+            // As Cucumber does: each row is a key in the first column and its value in the second
+            Type keyType = pt.getActualTypeArguments()[0];
             Type valueType = pt.getActualTypeArguments()[1];
-            Map<String, @Nullable Object> converted = new LinkedHashMap<>();
-            table.asMaps().get(0).forEach((key, value) ->
-                    converted.put(key, transformUnchecked(transformer, value, valueType)));
+            Map<@Nullable Object, @Nullable Object> converted = new LinkedHashMap<>();
+            for (List<String> row : table.asLists()) {
+                if (row.size() != 2) {
+                    throw new IllegalArgumentException("A default data table cell transformer can build " + to
+                            + " only from a two-column table of keys and values, not a row of " + row.size()
+                            + " cells");
+                }
+                Object key = convertKey(transformer, row.get(0), keyType);
+                if (converted.containsKey(key)) {
+                    throw new IllegalArgumentException("The table gives the key '" + row.get(0) + "' of " + to
+                            + " more than once");
+                }
+                converted.put(key, transformer.transform(row.get(1), valueType));
+            }
             return Collections.unmodifiableMap(converted);
         }
         throw new IllegalArgumentException(
                 "A default data table cell transformer cannot build " + to + " from this table");
+    }
+
+    /** @return {@code key} as {@code type}: as it is for a {@code String}, else as the transformer makes it */
+    private static @Nullable Object convertKey(CellTransformer transformer, String key, Type type) {
+        return type == String.class ? key : transformUnchecked(transformer, key, type);
     }
 
     private static @Nullable Object transformUnchecked(CellTransformer transformer, String value, Type type) {

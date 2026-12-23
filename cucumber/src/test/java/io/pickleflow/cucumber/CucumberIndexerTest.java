@@ -731,6 +731,11 @@ class CucumberIndexerTest {
                             And the scores:
                               | a | b |
                               | 1 | 2 |
+                            And the prices:
+                              | apple | 2 |
+                              | pear  | 3 |
+                            And the stock:
+                              | 7 | 9 |
                             When I pay 1500
                             Then the totals are 5 and 1500 and 2024-05-10
                         """)
@@ -800,6 +805,20 @@ class CucumberIndexerTest {
                                         || scores.get(0).get("a") != 1
                                         || scores.get(0).get("b") != 2) {
                                     throw new AssertionError("scores: " + scores);
+                                }
+                            }
+
+                            @Given("the prices:")
+                            public void prices(Map<String, Integer> prices) {
+                                if (!prices.equals(Map.of("apple", 2, "pear", 3))) {
+                                    throw new AssertionError("prices: " + prices);
+                                }
+                            }
+
+                            @Given("the stock:")
+                            public void stock(Map<Integer, Integer> stock) {
+                                if (!stock.equals(Map.of(7, 9))) {
+                                    throw new AssertionError("stock: " + stock);
                                 }
                             }
 

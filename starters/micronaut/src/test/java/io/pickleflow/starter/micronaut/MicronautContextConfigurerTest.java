@@ -529,6 +529,60 @@ class MicronautContextConfigurerTest {
         assertThat(alphaBuilder.build()).isNotNull();
     }
 
+    @Test
+    void releasesTheContextWhenConfigureFailsAfterAcquiringIt() {
+        MicronautContextConfigurer configurer = MicronautContextConfigurer.builder()
+                .property("scope.greeting", "failed-configure")
+                .build();
+        AtomicReference<ApplicationContext> ctx = new AtomicReference<>();
+        Container first = scenarioNode("failed-configure", configurer,
+                lt -> ctx.set(lt.getInstance(ApplicationContext.class)));
+        try (Lifetime root = newRootLifetime()) {
+            assertThat(new DefaultEngine(1, Clock.systemUTC()).run(first, root, e -> {}).status())
+                    .isEqualTo(Status.PASSED);
+        }
+
+        Lifetime closed = newRootLifetime();
+        closed.close();
+        assertThatThrownBy(() -> configurer.configure(scenarioScope(closed)))
+                .isInstanceOf(IllegalStateException.class);
+
+        // An idle context closes on clearCache(); a leaked lease would keep it running
+        MicronautContextConfigurer.clearCache();
+        assertThat(ctx.get().isRunning()).isFalse();
+    }
+
+    private static ConfigurationScope scenarioScope(Lifetime lifetime) {
+        Node node = new Leaf(new Descriptor("direct:1", Descriptor.Kind.SCENARIO, "direct", "scenario", null,
+                new Location(1, 1), List.of()), List.of(), List.of(), List.of(), lt -> {});
+        return new ConfigurationScope() {
+            @Override
+            public Node node() {
+                return node;
+            }
+
+            @Override
+            public Lifetime lifetime() {
+                return lifetime;
+            }
+
+            @Override
+            public int attempt() {
+                return 1;
+            }
+
+            @Override
+            public @Nullable Status status() {
+                return null;
+            }
+
+            @Override
+            public void replaceLifetime(Lifetime replacement) {
+                throw new AssertionError("a failed configure() must not replace the lifetime");
+            }
+        };
+    }
+
     private static List<Around> arounds(Middleware... middleware) {
         return Arrays.stream(middleware).map(m -> new Around("around", m)).toList();
     }

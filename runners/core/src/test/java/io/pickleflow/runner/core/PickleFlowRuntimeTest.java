@@ -118,6 +118,37 @@ class PickleFlowRuntimeTest {
     }
 
     @Test
+    void queriesStepTextOfTheBuiltTreeWithoutItsKeyword(@TempDir Path directory) throws Exception {
+        Files.writeString(directory.resolve("shop.feature"), """
+                Feature: Shop
+                  Scenario: Card
+                    When the user pays by card
+
+                  Scenario: Cash
+                    * the user pays in cash
+                """);
+        ExecutableSpecification spec = spec(new FeatureLocation.Directory(directory.toUri()));
+
+        Launcher launcher = PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
+                .discover(false)
+                .configuration(configOf(Map.of(PickleFlowRuntime.QUERY_KEY, "step:\"the user pays*\"")))
+                .objects(new MapContainer())
+                .specifications(List.of(spec))
+                .build();
+        assertThat(((Container) launcher.plan().children().get(0)).children())
+                .extracting(node -> node.descriptor().name()).containsExactly("Card", "Cash");
+
+        Launcher cash = PickleFlowRuntime.builder(PickleFlowRuntimeTest.class.getClassLoader())
+                .discover(false)
+                .configuration(configOf(Map.of(PickleFlowRuntime.QUERY_KEY, "step:\"the user pays in cash\"")))
+                .objects(new MapContainer())
+                .specifications(List.of(spec))
+                .build();
+        assertThat(((Container) cash.plan().children().get(0)).children())
+                .extracting(node -> node.descriptor().name()).containsExactly("Cash");
+    }
+
+    @Test
     void selectTargetsBuildOnlyTheFilesTheyNameAndNarrowWithTheQueryOnce(@TempDir Path directory) throws Exception {
         Files.writeString(directory.resolve("a.feature"), """
                 Feature: A

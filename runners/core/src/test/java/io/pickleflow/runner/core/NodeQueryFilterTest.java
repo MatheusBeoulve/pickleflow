@@ -98,7 +98,7 @@ class NodeQueryFilterTest {
     @Test
     void matchesStepTextWithoutDuplicatingKeywordPrefix() {
         Leaf step = new Leaf(
-                new Descriptor("shop.feature:6", Descriptor.Kind.STEP, "When the user pays by card", "When",
+                new Descriptor("shop.feature:6", Descriptor.Kind.STEP, "When the user pays by card", null,
                         null, Location.UNKNOWN, List.of()),
                 List.of(), List.of(), List.of(), l -> {});
         Container scenario = new Container(

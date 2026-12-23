@@ -5,6 +5,7 @@ import io.pickleflow.starter.springboot.test.SpringTestConfigurer;
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.spring.FeatureScoped;
+import io.pickleflow.injection.spring.SpringObjectContainer;
 import io.pickleflow.injection.spring.ScenarioScoped;
 import io.pickleflow.platform.api.Around;
 import io.pickleflow.platform.api.Action;
@@ -133,6 +134,9 @@ class SpringTestConfigurerTest {
 
     @SpringBootTest(classes = AlphaConfig.class, properties = "greeting.text=parallel-prop")
     static class ParallelTestSpec {}
+
+    @SpringBootTest(classes = AlphaConfig.class, properties = "greeting.text=failed-configure-prop")
+    static class FailedConfigureTestSpec {}
 
     static final class IdentityBean {
         private static final AtomicInteger SEQ = new AtomicInteger();
@@ -683,6 +687,82 @@ class SpringTestConfigurerTest {
         }
         assertThat(((ConfigurableApplicationContext) activeCtx.get()).isActive()).isFalse();
         assertThat(afterId.get()).isNotEqualTo(beforeId.get());
+    }
+
+    @Test
+    void releasesTheContextWhenConfigureFailsAfterAcquiringIt() {
+        AtomicReference<ApplicationContext> ctx = new AtomicReference<>();
+        Container first = scenarioNode("failed-configure", SpringTestConfigurer.of(FailedConfigureTestSpec.class),
+                lt -> ctx.set(lt.getInstance(ApplicationContext.class)));
+        try (Lifetime root = newRootLifetime()) {
+            assertThat(new DefaultEngine(1, Clock.systemUTC()).run(first, root, e -> {}).status())
+                    .isEqualTo(Status.PASSED);
+        }
+
+        Lifetime closed = newRootLifetime();
+        closed.close();
+        assertThatThrownBy(() -> SpringTestConfigurer.of(FailedConfigureTestSpec.class)
+                .configure(scenarioScope(closed)))
+                .isInstanceOf(IllegalStateException.class);
+
+        // An idle context closes on clearCache(); a leaked lease would keep it open
+        SpringTestConfigurer.clearCache();
+        assertThat(((ConfigurableApplicationContext) ctx.get()).isActive()).isFalse();
+    }
+
+    @Test
+    void registersPickleFlowScopesOnceOnASharedContext() {
+        AtomicReference<ApplicationContext> ctx = new AtomicReference<>();
+        Set<Object> scopes = ConcurrentHashMap.newKeySet();
+        List<Node> scenarios = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            scenarios.add(scenarioNode("scopes-" + i, SpringTestConfigurer.of(AlphaTestSpec.class), lt -> {
+                ConfigurableApplicationContext context = (ConfigurableApplicationContext)
+                        lt.getInstance(ApplicationContext.class);
+                ctx.set(context);
+                scopes.add(context.getBeanFactory().getRegisteredScope(SpringObjectContainer.SCENARIO_SCOPE));
+            }));
+        }
+        Container run = new Container(
+                new Descriptor("run-scopes", Descriptor.Kind.RUN, "run-scopes", "run", null,
+                        Location.UNKNOWN, List.of()),
+                1, OnChildFailure.STOP, List.of(), List.of(), List.of(), scenarios);
+        try (Lifetime root = newRootLifetime()) {
+            assertThat(new DefaultEngine(1, Clock.systemUTC()).run(run, root, e -> {}).status())
+                    .isEqualTo(Status.PASSED);
+        }
+        assertThat(scopes).hasSize(1);
+    }
+
+    private static ConfigurationScope scenarioScope(Lifetime lifetime) {
+        Node node = new Leaf(new Descriptor("direct:1", Descriptor.Kind.SCENARIO, "direct", "scenario", null,
+                new Location(1, 1), List.of()), List.of(), List.of(), List.of(), lt -> {});
+        return new ConfigurationScope() {
+            @Override
+            public Node node() {
+                return node;
+            }
+
+            @Override
+            public Lifetime lifetime() {
+                return lifetime;
+            }
+
+            @Override
+            public int attempt() {
+                return 1;
+            }
+
+            @Override
+            public @Nullable Status status() {
+                return null;
+            }
+
+            @Override
+            public void replaceLifetime(Lifetime replacement) {
+                throw new AssertionError("a failed configure() must not replace the lifetime");
+            }
+        };
     }
 
     private static List<Around> arounds(Middleware... middleware) {

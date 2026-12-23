@@ -185,11 +185,13 @@ public final class SpringTestConfigurer implements Configurer {
         TestContextManager manager = new TestContextManager(testClass);
         ConfigurableApplicationContext context;
         ContextLease lease;
+        SpringObjectContainer container;
         synchronized (CONTEXT_LOCK) {
             context = acquireContext(manager, original);
             SEEN_CONTEXTS.add(context);
             TRACKED_CONTEXTS.putIfAbsent(context, manager);
-            ensureScopesRegistered(context.getBeanFactory());
+            // Registers the scopes on first use; built under the lock, as other scopes share the context
+            container = new SpringObjectContainer(context, false);
             lease = ACTIVE_LEASES.computeIfAbsent(context, ctx -> new ContextLease(ctx, hierarchyMode));
             lease.activeCount++;
             if (dirtyAfter) {
@@ -198,15 +200,19 @@ public final class SpringTestConfigurer implements Configurer {
             }
         }
 
-        Lifetime rootFallback = unwrapRootFallback(original);
-        Configuration scopedConfig = buildScopedConfiguration(context, rootFallback);
-        SpringObjectContainer container = new SpringObjectContainer(context, false);
-        Lifetime springDelegate = container.open(scopeName);
-        SpringTestLifetime scoped = new SpringTestLifetime(
-                context, scopedConfig, springDelegate, rootFallback, original, null, testClass, scopeName,
-                manager, lease);
-        original.onClose(scoped);
-        scope.replaceLifetime(scoped);
+        try {
+            Lifetime rootFallback = unwrapRootFallback(original);
+            Configuration scopedConfig = buildScopedConfiguration(context, rootFallback);
+            Lifetime springDelegate = container.open(scopeName);
+            SpringTestLifetime scoped = new SpringTestLifetime(
+                    context, scopedConfig, springDelegate, rootFallback, original, null, testClass, scopeName,
+                    manager, lease);
+            original.onClose(scoped);
+            scope.replaceLifetime(scoped);
+        } catch (RuntimeException | Error e) {
+            releaseLease(lease, manager);
+            throw e;
+        }
     }
 
     private static Configuration buildScopedConfiguration(ConfigurableApplicationContext context,
@@ -297,12 +303,6 @@ public final class SpringTestConfigurer implements Configurer {
                 ACTIVE_LEASES.remove(lease.context);
                 CONTEXT_LOCK.notifyAll();
             }
-        }
-    }
-
-    private static void ensureScopesRegistered(ConfigurableListableBeanFactory beanFactory) {
-        if (beanFactory.getRegisteredScope(SpringObjectContainer.SCENARIO_SCOPE) == null) {
-            SpringObjectContainer.registerScopes(beanFactory);
         }
     }
 

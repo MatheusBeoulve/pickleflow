@@ -148,17 +148,26 @@ public final class SpringObjectContainer implements ObjectContainer {
 
     /**
      * Registers PickleFlow's custom Spring scopes ({@link #RUN_SCOPE}, {@link #FEATURE_SCOPE}, {@link #RULE_SCOPE},
-     * {@link #SCENARIO_SCOPE}, and {@link #CURRENT_SCOPE}) on {@code beanFactory}.
+     * {@link #SCENARIO_SCOPE}, and {@link #CURRENT_SCOPE}) on {@code beanFactory}, leaving any of them that PickleFlow
+     * already registered there in place: the scopes are stateless, and Spring's scope registry is not safe to write
+     * while other threads resolve beans through it.
      *
      * @param beanFactory target Spring bean factory
      */
     public static void registerScopes(ConfigurableListableBeanFactory beanFactory) {
         Objects.requireNonNull(beanFactory, "beanFactory");
-        beanFactory.registerScope(RUN_SCOPE, new LifetimeScope("run"));
-        beanFactory.registerScope(FEATURE_SCOPE, new LifetimeScope("feature"));
-        beanFactory.registerScope(RULE_SCOPE, new LifetimeScope("rule"));
-        beanFactory.registerScope(SCENARIO_SCOPE, new LifetimeScope("scenario"));
-        beanFactory.registerScope(CURRENT_SCOPE, new LifetimeScope(null));
+        registerScope(beanFactory, RUN_SCOPE, "run");
+        registerScope(beanFactory, FEATURE_SCOPE, "feature");
+        registerScope(beanFactory, RULE_SCOPE, "rule");
+        registerScope(beanFactory, SCENARIO_SCOPE, "scenario");
+        registerScope(beanFactory, CURRENT_SCOPE, null);
+    }
+
+    private static void registerScope(ConfigurableListableBeanFactory beanFactory, String name,
+                                      @Nullable String targetScope) {
+        if (!(beanFactory.getRegisteredScope(name) instanceof LifetimeScope)) {
+            beanFactory.registerScope(name, new LifetimeScope(targetScope));
+        }
     }
 
     private static boolean hasExactBeanType(ConfigurableListableBeanFactory beanFactory, Class<?> glueClass) {

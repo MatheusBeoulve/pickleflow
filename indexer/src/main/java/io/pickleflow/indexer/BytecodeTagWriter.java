@@ -496,6 +496,19 @@ final class BytecodeTagWriter {
                 mv.visitLdcInsn(num);
                 mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Long", "valueOf", "(J)Ljava/lang/Long;", false);
             }
+            case Byte num -> {
+                AsmTypes.emitInt(mv, num);
+                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Byte", "valueOf", "(B)Ljava/lang/Byte;", false);
+            }
+            case Short num -> {
+                AsmTypes.emitInt(mv, num);
+                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Short", "valueOf", "(S)Ljava/lang/Short;", false);
+            }
+            case Character character -> {
+                AsmTypes.emitInt(mv, character);
+                mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Character", "valueOf",
+                        "(C)Ljava/lang/Character;", false);
+            }
             case Integer num -> {
                 AsmTypes.emitInt(mv, num);
                 mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Integer", "valueOf",

@@ -204,7 +204,7 @@ final class JandexTagTypes {
             return switch (value.kind()) {
                 case CLASS -> value.asClass().name().toString().replace('$', '.');
                 case ENUM -> value.asEnum();
-                case CHARACTER -> String.valueOf(value.asChar());
+                case CHARACTER -> value.asChar();
                 case BYTE -> value.asByte();
                 case SHORT -> value.asShort();
                 case INTEGER -> value.asInt();
