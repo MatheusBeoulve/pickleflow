@@ -8,5 +8,5 @@ dependencies {
     api(project(":pickleflow-gherkin-api"))
     api(project(":pickleflow-gherkin-syntax"))
 
-    testImplementation(project(":pickleflow-gherkin-jvm"))
+    testImplementation(testFixtures(project(":pickleflow-gherkin-model")))
 }

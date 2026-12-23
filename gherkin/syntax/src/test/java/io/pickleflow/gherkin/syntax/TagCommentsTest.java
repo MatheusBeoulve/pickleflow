@@ -1,15 +1,15 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.annotation.api.Meta;
-import io.pickleflow.gherkin.jvm.TagTypes;
+import io.pickleflow.gherkin.model.tag.AttributeType;
+import io.pickleflow.gherkin.model.tag.TagType;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
 import java.util.List;
 
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.STRING;
+import static io.pickleflow.gherkin.model.testing.TagTypeBuilder.tagType;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** A tag written over several lines may carry comments between its attributes, as any Gherkin line may. */
@@ -17,16 +17,13 @@ class TagCommentsTest {
 
     enum Mode { READ, WRITE }
 
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Lock {
-        Mode mode();
-
-        String name();
-    }
+    private static final TagType LOCK = tagType("Lock")
+            .attribute("mode", AttributeType.enumOf("Mode", List.of("READ", "WRITE")))
+            .attribute("name", AttributeType.of(STRING))
+            .build();
 
     private static final GherkinLanguage LANGUAGE = GherkinLanguage.builder()
-            .tagTypes(List.of(TagTypes.of(Lock.class))).build();
+            .tagTypes(List.of(LOCK)).build();
 
     private static String feature(String tag) {
         return "# extended: true\nFeature: F\n" + tag + "  Scenario: S\n    Given x\n";

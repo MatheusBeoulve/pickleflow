@@ -10,10 +10,10 @@ exclude:
       - build/
       - .gradle/
       - .intellijPlatform/
-      - core/glue-tck/src/fixtures/
+      - jvm/glue/tck/src/fixtures/
       - gherkin/wasm/src/main/js/
       - gherkin/wasm/src/test/js/
-      - gherkin/wasm-integration-test/src/test/js/
+      - integration-tests/gherkin-wasm/src/test/js/
       - website/
   # JSpecify @NullMarked + NullAway (compile-time, -Werror) own nullness outside the IntelliJ plugins;
   # IntelliJ's NullableProblems misreads unannotated test implementations and suggests JetBrains annotations.
@@ -21,18 +21,24 @@ exclude:
     paths:
       - bom/
       - build-logic/
-      - cli/
-      - config/
-      - core/
-      - cucumber/
       - gherkin/
-      - indexer/
-      - injection/
       - integration-tests/
-      - plugins/
-      - reporting/
-      - runners/
-      - starters/
+      - tools/cli/
+      - jvm/annotation-api/
+      - jvm/compat/
+      - jvm/config/
+      - jvm/gherkin-annotation-api/
+      - jvm/gherkin-jvm/
+      - jvm/glue/
+      - jvm/indexer/
+      - jvm/injection/
+      - jvm/integration-tests/
+      - jvm/platform/
+      - jvm/reporting/
+      - jvm/runner/
+      - jvm/starter/
+      - jvm/tools/gradle-plugin/
+      - jvm/tools/maven-plugin/
   # Gradle kotlin-dsl does not enable Kotlin 2.1's -Xmulti-dollar-interpolation ($$"...").
   - name: CanConvertToMultiDollarString
     paths:
@@ -44,5 +50,5 @@ exclude:
   # Qodana misresolves the version-catalog `kotlin.jvm` plugin alias as Gradle's incubating ToolchainManagement.getJvm.
   - name: UnstableApiUsage
     paths:
-      - integration-tests/polyglot-kotlin/build.gradle.kts
-      - integration-tests/polyglot-mixed/build.gradle.kts
+      - jvm/integration-tests/polyglot-kotlin/build.gradle.kts
+      - jvm/integration-tests/polyglot-mixed/build.gradle.kts

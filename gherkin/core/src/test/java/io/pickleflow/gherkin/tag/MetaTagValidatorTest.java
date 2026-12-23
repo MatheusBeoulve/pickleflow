@@ -1,45 +1,42 @@
 package io.pickleflow.gherkin.tag;
 
 import io.pickleflow.gherkin.DefaultGherkin;
-import io.pickleflow.gherkin.annotation.api.Meta;
-import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.model.Feature;
+import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation.Kind;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
 import org.junit.jupiter.api.Test;
 
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
 import java.util.List;
 
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.INT;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.STRING;
+import static io.pickleflow.gherkin.model.testing.TagTypeBuilder.tagType;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
 class MetaTagValidatorTest {
 
-    @Meta(targets = {MetaTarget.SCENARIO})
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Retry {
-        int maxAttempts();
-    }
+    private static final TagType RETRY = tagType("Retry")
+            .targets(MetaTarget.SCENARIO)
+            .attribute("maxAttempts", AttributeType.of(INT))
+            .build();
 
-    @Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO}, repeatable = true)
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Issue {
-        String value();
-    }
+    private static final TagType ISSUE = tagType("Issue")
+            .targets(MetaTarget.FEATURE, MetaTarget.SCENARIO)
+            .repeatable()
+            .attribute("value", AttributeType.of(STRING))
+            .build();
 
-    @Meta(deprecatedReason = "use @Owner")
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Team {
-        String value();
-    }
+    private static final TagType TEAM = tagType("Team")
+            .deprecated("use @Owner")
+            .attribute("value", AttributeType.of(STRING))
+            .build();
 
-    private static final MetaTagValidator VALIDATOR =
-            MetaTagValidator.of(List.of(TagTypes.of(Retry.class), TagTypes.of(Issue.class), TagTypes.of(Team.class)));
+    private static final MetaTagValidator VALIDATOR = MetaTagValidator.of(List.of(RETRY, ISSUE, TEAM));
 
     private static final Feature FEATURE = DefaultGherkin.standard().parse("""
             # extended: true
@@ -80,11 +77,5 @@ class MetaTagValidatorTest {
         assertThat(VALIDATOR.strict(true).validate(List.of(FEATURE)))
                 .filteredOn(violation -> violation.kind() == Kind.UNKNOWN)
                 .extracting(MetaTagViolation::tag).containsExactly("Unknown");
-    }
-
-    @Test
-    void refusesTypesThatAreNotMetaTags() {
-        assertThatThrownBy(() -> MetaTagValidator.of(List.of(TagTypes.of(Retention.class))))
-                .isInstanceOf(IllegalArgumentException.class);
     }
 }

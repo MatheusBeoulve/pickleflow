@@ -107,83 +107,87 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
     moduleGroups: [
       {
         name: "BOM & Starters",
-        description: "Drop-in dependencies and bill of materials for quick adoption.",
+        description: "Drop-in dependencies and bill of materials for quick adoption: each stack's starter, and the one that adds JUnit 5 or TestNG to it.",
         modules: [
           { artifact: "pickleflow-bom", path: "bom", role: "Bill of Materials aligning versions across all PickleFlow artifacts" },
-          { artifact: "pickleflow-starter-standalone-core", path: "starters/standalone-core", role: "Shared standalone starter wiring Guice DI, SmallRye Config, and reporters" },
-          { artifact: "pickleflow-starter-standalone", path: "starters/standalone", role: "All-in-one starter with JUnit Platform, Guice DI, SmallRye Config, and reporters" },
-          { artifact: "pickleflow-starter-standalone-testng", path: "starters/standalone-testng", role: "Standalone TestNG starter with Guice DI, SmallRye Config, and reporters" },
-          { artifact: "pickleflow-starter-spring-boot-core", path: "starters/spring-boot-core", role: "Shared Spring Boot starter wiring Spring ApplicationContext and Environment" },
-          { artifact: "pickleflow-starter-spring-boot", path: "starters/spring-boot", role: "Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform" },
-          { artifact: "pickleflow-starter-spring-boot-testng", path: "starters/spring-boot-testng", role: "Spring Boot TestNG starter wiring Spring ApplicationContext and Environment" },
-          { artifact: "pickleflow-starter-spring-boot-test", path: "starters/spring-boot-test", role: "Spring Boot Test starter delegating scoped lifetimes to TestContextManager (@SpringBootTest, @WebMvcTest, @DirtiesContext)" },
-          { artifact: "pickleflow-starter-micronaut-core", path: "starters/micronaut-core", role: "Shared Micronaut starter wiring ApplicationContext and PropertyResolver" },
-          { artifact: "pickleflow-starter-micronaut", path: "starters/micronaut", role: "Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform" }
+          { artifact: "pickleflow-starter-standalone", path: "jvm/starter/standalone/core", role: "Shared standalone starter wiring Guice DI, SmallRye Config, and reporters" },
+          { artifact: "pickleflow-starter-standalone-junit5", path: "jvm/starter/standalone/junit5", role: "All-in-one starter with JUnit Platform, Guice DI, SmallRye Config, and reporters" },
+          { artifact: "pickleflow-starter-standalone-testng", path: "jvm/starter/standalone/testng", role: "Standalone TestNG starter with Guice DI, SmallRye Config, and reporters" },
+          { artifact: "pickleflow-starter-spring-boot", path: "jvm/starter/spring-boot/core", role: "Shared Spring Boot starter wiring Spring ApplicationContext and Environment" },
+          { artifact: "pickleflow-starter-spring-boot-junit5", path: "jvm/starter/spring-boot/junit5", role: "Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform" },
+          { artifact: "pickleflow-starter-spring-boot-testng", path: "jvm/starter/spring-boot/testng", role: "Spring Boot TestNG starter wiring Spring ApplicationContext and Environment" },
+          { artifact: "pickleflow-starter-spring-boot-test", path: "jvm/starter/spring-boot/test", role: "Spring Boot Test starter delegating scoped lifetimes to TestContextManager (@SpringBootTest, @WebMvcTest, @DirtiesContext)" },
+          { artifact: "pickleflow-starter-micronaut", path: "jvm/starter/micronaut/core", role: "Shared Micronaut starter wiring ApplicationContext and PropertyResolver" },
+          { artifact: "pickleflow-starter-micronaut-junit5", path: "jvm/starter/micronaut/junit5", role: "Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform" }
         ]
       },
       {
-        name: "Core, Indexer & Build Plugins",
-        description: "Public glue APIs, the shared glue rules, runtime engine, polyglot Jandex+ASM indexer, build plugins, and Cucumber compatibility.",
+        name: "Gherkin Toolkit, Interchange & WebAssembly",
+        description: "Language-neutral: zero-reflection portable parser, AST, formatter, query engine, dialects, the interchange formats every producer and tool shares, and the WasmGC distribution.",
         modules: [
-          { artifact: "pickleflow-annotation-api", path: "core/annotation-api", role: "Core shared annotations" },
-          { artifact: "pickleflow-platform-api", path: "core/platform-api", role: "SPI contracts for runners, containers, descriptors, and execution" },
-          { artifact: "pickleflow-glue-annotation-api", path: "core/glue-annotation-api", role: "User-facing @Given, @When, @Then, hook, and parameter annotations" },
-          { artifact: "pickleflow-glue-model-api", path: "core/glue-model-api", role: "The glue model every host reads glue into, the backend contract hosts read code through, and the GlueDialect SPI" },
-          { artifact: "pickleflow-glue-rules", path: "core/glue-rules", role: "The one implementation of the JVM glue rules, and glue written out in the interchange formats" },
-          { artifact: "pickleflow-runtime", path: "core/runtime", role: "Core execution engine, lifecycle hooks, policies, and scenario scopes" },
-          { artifact: "pickleflow-indexer-api", path: "core/indexer-api", role: "Tag behavior annotations (@PolicyBy, @ConfiguredBy, @Group, @SharedResource) and FeatureSource SPI" },
-          { artifact: "pickleflow-indexer", path: "indexer", role: "Polyglot Jandex+ASM bytecode indexer for Java, Kotlin, Groovy, and Scala (no APT/kapt)" },
-          { artifact: "pickleflow-gradle-plugin", path: "plugins/gradle", role: "Gradle plugin running PickleFlow's polyglot Jandex+ASM indexer with WorkerExecutor isolation" },
-          { artifact: "pickleflow-maven-plugin", path: "plugins/maven", role: "Maven plugin running PickleFlow's polyglot Jandex+ASM indexer (index & index-main goals)" },
-          { artifact: "pickleflow-cucumber-dialect", path: "cucumber/dialect", role: "The Cucumber glue dialect: io.cucumber.java glue read as PickleFlow glue over any backend" },
-          { artifact: "pickleflow-cucumber", path: "cucumber", role: "Runtime adapters io.cucumber.java glue runs through, with the Cucumber glue dialect" }
-        ]
-      },
-      {
-        name: "Gherkin Toolkit, Dialects & WebAssembly",
-        description: "Zero-reflection portable parser, AST, formatter, query engine, and WasmGC distribution.",
-        modules: [
-          { artifact: "pickleflow-gherkin-model", path: "gherkin/model", role: "Immutable Gherkin AST, @Meta, and @MetaTarget model" },
+          { artifact: "pickleflow-gherkin-model", path: "gherkin/model", role: "Immutable Gherkin AST, tag type, and vocabulary model" },
           { artifact: "pickleflow-gherkin-api", path: "gherkin/api", role: "Parser, analyzer, formatter, and query public interfaces" },
           { artifact: "pickleflow-gherkin-syntax", path: "gherkin/syntax", role: "Lexer, token highlighting, and Extended Gherkin syntax parser" },
           { artifact: "pickleflow-gherkin", path: "gherkin/core", role: "Portable Gherkin analysis, validation, editing, and query engine" },
-          { artifact: "pickleflow-gherkin-jvm", path: "gherkin/jvm", role: "JVM classpath vocabulary and dialect discovery" },
+          { artifact: "pickleflow-gherkin-classpath", path: "gherkin/classpath", role: "Dialect packs discovered on the class path" },
+          { artifact: "pickleflow-gherkin-interchange", path: "gherkin/interchange", role: "Gherkin diagnostics in the language-neutral interchange format" },
           { artifact: "pickleflow-gherkin-wasm", path: "gherkin/wasm", role: "TeaVM WebAssembly GC module, ES facade, and TypeScript types (the distribution is the `wasm` classifier ZIP)" },
-          { artifact: "pickleflow-gherkin-dialect-es", path: "gherkin/dialects/es", role: "Spanish localized Gherkin dialect pack" },
-          { artifact: "pickleflow-gherkin-dialect-pt", path: "gherkin/dialects/pt", role: "Portuguese localized Gherkin dialect pack" }
+          { artifact: "pickleflow-gherkin-dialect-es", path: "gherkin/dialect/es", role: "Spanish localized Gherkin dialect pack" },
+          { artifact: "pickleflow-gherkin-dialect-pt", path: "gherkin/dialect/pt", role: "Portuguese localized Gherkin dialect pack" },
+          { artifact: "pickleflow-interchange", path: "interchange", role: "Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools" }
+        ]
+      },
+      {
+        name: "JVM Glue, Platform & Indexer",
+        description: "Public glue APIs, the shared glue rules, the execution tree and runtime engine, the polyglot Jandex+ASM indexer, and Cucumber compatibility.",
+        modules: [
+          { artifact: "pickleflow-annotation-api", path: "jvm/annotation-api", role: "@AliasFor and the composed-annotation model every JVM annotation reader implements" },
+          { artifact: "pickleflow-gherkin-annotation-api", path: "jvm/gherkin-annotation-api", role: "@Meta, the annotation JVM code declares Gherkin tag types with" },
+          { artifact: "pickleflow-gherkin-jvm", path: "jvm/gherkin-jvm", role: "Gherkin tag types read from @Meta-annotated JVM classes" },
+          { artifact: "pickleflow-glue-annotation-api", path: "jvm/glue/annotation-api", role: "User-facing @Given, @When, @Then, hook, and parameter annotations" },
+          { artifact: "pickleflow-glue-model-api", path: "jvm/glue/model-api", role: "The glue model every host reads glue into, the backend contract hosts read code through, and the GlueDialect SPI" },
+          { artifact: "pickleflow-glue-rules", path: "jvm/glue/rules", role: "The one implementation of the JVM glue rules, and glue written out in the interchange formats" },
+          { artifact: "pickleflow-platform-api", path: "jvm/platform/api", role: "SPI contracts for runners, containers, descriptors, and execution" },
+          { artifact: "pickleflow-platform-tree", path: "jvm/platform/tree", role: "Builds the execution tree from parsed features and bound glue, for the runtime and the indexer alike" },
+          { artifact: "pickleflow-platform-runtime", path: "jvm/platform/runtime", role: "Core execution engine, lifecycle hooks, policies, and scenario scopes" },
+          { artifact: "pickleflow-indexer-api", path: "jvm/indexer/api", role: "Tag behavior annotations (@PolicyBy, @ConfiguredBy, @Group, @SharedResource) and FeatureSource SPI" },
+          { artifact: "pickleflow-indexer", path: "jvm/indexer/core", role: "Polyglot Jandex+ASM bytecode indexer for Java, Kotlin, Groovy, and Scala (no APT/kapt)" },
+          { artifact: "pickleflow-compat-cucumber-dialect", path: "jvm/compat/cucumber/dialect", role: "The Cucumber glue dialect: io.cucumber.java glue read as PickleFlow glue over any backend" },
+          { artifact: "pickleflow-compat-cucumber-runtime", path: "jvm/compat/cucumber/runtime", role: "Runtime adapters io.cucumber.java glue runs through, with the Cucumber glue dialect" }
         ]
       },
       {
         name: "Config, Injection, Reporting & Runners",
         description: "Pluggable SPI adapters for enterprise Java stacks.",
         modules: [
-          { artifact: "pickleflow-config-api", path: "config/api", role: "Configuration SPI" },
-          { artifact: "pickleflow-config-smallrye", path: "config/smallrye", role: "SmallRye Config adapter" },
-          { artifact: "pickleflow-config-spring", path: "config/spring", role: "Spring Environment adapter" },
-          { artifact: "pickleflow-config-micronaut", path: "config/micronaut", role: "Micronaut PropertyResolver adapter" },
-          { artifact: "pickleflow-injection-api", path: "injection/api", role: "Dependency injection & scenario scope SPI" },
-          { artifact: "pickleflow-injection-guice", path: "injection/guice", role: "Google Guice DI adapter" },
-          { artifact: "pickleflow-injection-spring", path: "injection/spring", role: "Spring ApplicationContext DI adapter" },
-          { artifact: "pickleflow-injection-micronaut", path: "injection/micronaut", role: "Micronaut ApplicationContext DI adapter" },
-          { artifact: "pickleflow-reporting-api", path: "reporting/api", role: "Reporting SPI" },
-          { artifact: "pickleflow-reporting-console", path: "reporting/console", role: "Structured console reporter" },
-          { artifact: "pickleflow-reporting-junit-xml", path: "reporting/junit-xml", role: "JUnit XML report writer" },
-          { artifact: "pickleflow-reporting-results", path: "reporting/results", role: "Run results as newline-delimited JSON in the interchange format" },
-          { artifact: "pickleflow-reporting-teamcity", path: "reporting/teamcity", role: "TeamCity service-message reporter" },
-          { artifact: "pickleflow-reporting-events", path: "reporting/events", role: "Structured JSON-line event reporter" },
-          { artifact: "pickleflow-runner-core", path: "runners/core", role: "PickleFlowRuntime builder, discovery, and execution coordinator" },
-          { artifact: "pickleflow-runner-junit5", path: "runners/junit5", role: "JUnit 5 (JUnit Platform) TestEngine integration" },
-          { artifact: "pickleflow-runner-testng", path: "runners/testng", role: "TestNG runner integration" }
+          { artifact: "pickleflow-config-api", path: "jvm/config/api", role: "Configuration SPI" },
+          { artifact: "pickleflow-config-smallrye", path: "jvm/config/smallrye", role: "SmallRye Config adapter" },
+          { artifact: "pickleflow-config-spring", path: "jvm/config/spring", role: "Spring Environment adapter" },
+          { artifact: "pickleflow-config-micronaut", path: "jvm/config/micronaut", role: "Micronaut PropertyResolver adapter" },
+          { artifact: "pickleflow-injection-api", path: "jvm/injection/api", role: "Dependency injection & scenario scope SPI" },
+          { artifact: "pickleflow-injection-guice", path: "jvm/injection/guice", role: "Google Guice DI adapter" },
+          { artifact: "pickleflow-injection-spring", path: "jvm/injection/spring", role: "Spring ApplicationContext DI adapter" },
+          { artifact: "pickleflow-injection-micronaut", path: "jvm/injection/micronaut", role: "Micronaut ApplicationContext DI adapter" },
+          { artifact: "pickleflow-reporting-api", path: "jvm/reporting/api", role: "Reporting SPI" },
+          { artifact: "pickleflow-reporting-console", path: "jvm/reporting/console", role: "Structured console reporter" },
+          { artifact: "pickleflow-reporting-junit-xml", path: "jvm/reporting/junit-xml", role: "JUnit XML report writer" },
+          { artifact: "pickleflow-reporting-results", path: "jvm/reporting/results", role: "Run results as newline-delimited JSON in the interchange format" },
+          { artifact: "pickleflow-reporting-teamcity", path: "jvm/reporting/teamcity", role: "TeamCity service-message reporter" },
+          { artifact: "pickleflow-reporting-events", path: "jvm/reporting/events", role: "Structured JSON-line event reporter" },
+          { artifact: "pickleflow-runner", path: "jvm/runner/core", role: "PickleFlowRuntime builder, discovery, and execution coordinator" },
+          { artifact: "pickleflow-runner-junit5", path: "jvm/runner/junit5", role: "JUnit 5 (JUnit Platform) TestEngine integration" },
+          { artifact: "pickleflow-runner-testng", path: "jvm/runner/testng", role: "TestNG runner integration" }
         ]
       },
       {
-        name: "IDE Plugins & Project Website",
-        description: "Developer experience and static documentation generator.",
+        name: "Tools & Project Website",
+        description: "The CLI, build plugins, IDE plugins, and the static documentation generator.",
         modules: [
-          { artifact: "pickleflow-intellij-gherkin", path: "editors/intellij/gherkin", role: "IntelliJ plugin for Extended Gherkin editing, inspections, and tag queries" },
-          { artifact: "pickleflow-intellij-java", path: "editors/intellij/java", role: "IntelliJ plugin linking Java glue, step usages, and unused-glue inspections" },
-          { artifact: "pickleflow-cli", path: "cli", role: "Language-neutral host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting" },
-          { artifact: "pickleflow-interchange", path: "interchange", role: "Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools" },
+          { artifact: "pickleflow-cli", path: "tools/cli", role: "Language-neutral host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting" },
+          { artifact: "pickleflow-intellij-gherkin", path: "tools/intellij-gherkin", role: "IntelliJ plugin for Extended Gherkin editing, inspections, and tag queries" },
+          { artifact: "pickleflow-gradle-plugin", path: "jvm/tools/gradle-plugin", role: "Gradle plugin running PickleFlow's polyglot Jandex+ASM indexer with WorkerExecutor isolation" },
+          { artifact: "pickleflow-maven-plugin", path: "jvm/tools/maven-plugin", role: "Maven plugin running PickleFlow's polyglot Jandex+ASM indexer (index & index-main goals)" },
+          { artifact: "pickleflow-intellij-java", path: "jvm/tools/intellij-java", role: "IntelliJ plugin linking Java glue, step usages, and unused-glue inspections" },
           { artifact: "pickleflow-website", path: "website", role: "Violet Cloud static website bundle, CodeMirror playground & README generator" }
         ]
       }
@@ -196,7 +200,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
 
 dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
-    testImplementation("${group}:pickleflow-starter-standalone")
+    testImplementation("${group}:pickleflow-starter-standalone-junit5")
 }`,
       mavenStandalone: `<dependencyManagement>
     <dependencies>
@@ -213,7 +217,7 @@ dependencies {
 <dependencies>
     <dependency>
         <groupId>${group}</groupId>
-        <artifactId>pickleflow-starter-standalone</artifactId>
+        <artifactId>pickleflow-starter-standalone-junit5</artifactId>
         <scope>test</scope>
     </dependency>
 </dependencies>
@@ -246,7 +250,7 @@ dependencies {
 
 dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
-    testImplementation("${group}:pickleflow-starter-spring-boot")
+    testImplementation("${group}:pickleflow-starter-spring-boot-junit5")
 }`,
       gradleSpringBootTest: `plugins {
     java
@@ -255,7 +259,7 @@ dependencies {
 
 dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
-    testImplementation("${group}:pickleflow-starter-spring-boot")
+    testImplementation("${group}:pickleflow-starter-spring-boot-junit5")
     testImplementation("${group}:pickleflow-starter-spring-boot-test")
 }`,
       gradleMicronaut: `plugins {
@@ -265,7 +269,7 @@ dependencies {
 
 dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
-    testImplementation("${group}:pickleflow-starter-micronaut")
+    testImplementation("${group}:pickleflow-starter-micronaut-junit5")
     testAnnotationProcessor("io.micronaut:micronaut-inject-java")
 }`,
       springTestConfiguredByExample: `@SpringBootTest(classes = ShopConfig.class, properties = "shop.greeting=hello")
@@ -466,7 +470,7 @@ public @interface Retry {
         repoPath: "docs/cucumber-migration.md",
         siteHref: "cucumber-migration.html",
         summary: "Run Cucumber glue on PickleFlow.",
-        description: "5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-cucumber."
+        description: "5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-compat-cucumber-runtime."
       },
       {
         title: "Interchange Formats",

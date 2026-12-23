@@ -1,23 +1,23 @@
 package io.pickleflow.gherkin;
 
-import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.api.Gherkin;
-import io.pickleflow.gherkin.jvm.TagBinder;
 import io.pickleflow.gherkin.model.DocString;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.Word;
+import io.pickleflow.gherkin.model.tag.AttributeType;
+import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.tag.TagValues;
 import io.pickleflow.gherkin.tag.TagSyntax;
 import org.junit.jupiter.api.Test;
 
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.STRING;
+import static io.pickleflow.gherkin.model.testing.TagTypeBuilder.tagType;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -114,13 +114,11 @@ class SourceStyleTest {
         assertThatThrownBy(() -> new DocString(null, "x", "~~~")).isInstanceOf(IllegalArgumentException.class);
     }
 
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Wait {
-        TimeUnit unit() default TimeUnit.MILLISECONDS;
-
-        String label() default "";
-    }
+    private static final TagType WAIT = tagType("Wait")
+            .attribute("label", AttributeType.of(STRING), "")
+            .attribute("unit", AttributeType.enumOf("TimeUnit", List.of("NANOSECONDS", "MICROSECONDS", "MILLISECONDS",
+                    "SECONDS", "MINUTES", "HOURS", "DAYS")), "MILLISECONDS")
+            .build();
 
     @Test
     void keepsUnquotedWordsUnquoted() {
@@ -138,9 +136,8 @@ class SourceStyleTest {
         assertThat(window.attribute("mode")).contains("quoted");
         assertThat(STANDARD.write(List.of(feature))).isEqualTo(text);
 
-        Wait wait = TagBinder.bind(Wait.class, feature.tags().get(0));
-        assertThat(wait.unit()).isEqualTo(TimeUnit.SECONDS);
-        assertThat(wait.label()).isEqualTo("SECONDS");
+        assertThat(TagValues.values(WAIT, feature.tags().get(0)))
+                .containsExactlyInAnyOrderEntriesOf(Map.of("unit", "SECONDS", "label", "SECONDS"));
         assertThat(STANDARD.scenarios(List.of(feature.toBuilder()
                 .addScenario(Scenario.builder().name("s").build()).build()), "@Window(size = 250ms)")).hasSize(1);
     }

@@ -50,7 +50,7 @@ plugins {
 
 dependencies {
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone")
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone-junit5")
 }
 ```
 
@@ -72,7 +72,7 @@ dependencies {
 <dependencies>
     <dependency>
         <groupId>io.github.matheusbeoulve.pickleflow</groupId>
-        <artifactId>pickleflow-starter-standalone</artifactId>
+        <artifactId>pickleflow-starter-standalone-junit5</artifactId>
         <scope>test</scope>
     </dependency>
 </dependencies>
@@ -100,7 +100,7 @@ dependencies {
 </build>
 ```
 
-Using Spring Boot? Replace `pickleflow-starter-standalone` with `io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot` (and configure sources programmatically via `SpringApplicationCustomizer` or `SpringBootConfiguration.bootstrap(...)`):
+Using Spring Boot? Replace `pickleflow-starter-standalone-junit5` with `io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot-junit5` (and configure sources programmatically via `SpringApplicationCustomizer` or `SpringBootConfiguration.bootstrap(...)`):
 
 ```kotlin
 plugins {
@@ -110,7 +110,7 @@ plugins {
 
 dependencies {
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot")
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot-junit5")
 }
 ```
 
@@ -124,12 +124,12 @@ plugins {
 
 dependencies {
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot")
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot-junit5")
     testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-spring-boot-test")
 }
 ```
 
-Using Micronaut? Use `pickleflow-starter-micronaut` with Micronaut's compile-time annotation processor:
+Using Micronaut? Use `pickleflow-starter-micronaut-junit5` with Micronaut's compile-time annotation processor:
 
 ```kotlin
 plugins {
@@ -139,7 +139,7 @@ plugins {
 
 dependencies {
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-micronaut")
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-micronaut-junit5")
     testAnnotationProcessor("io.micronaut:micronaut-inject-java")
 }
 ```
@@ -215,7 +215,7 @@ public static final class ShopSpringConfigurer implements Configurer {
 public @interface WithShopSpring {}
 ```
 
-**Micronaut (`pickleflow-starter-micronaut`)**
+**Micronaut (`pickleflow-starter-micronaut-junit5`)**
 
 ```java
 public static final class ShopMicronautConfigurer implements Configurer {
@@ -243,54 +243,57 @@ All published library artifacts share Maven groupId `io.github.matheusbeoulve.pi
 
 ### BOM & Starters
 
-Drop-in dependencies and bill of materials for quick adoption.
+Drop-in dependencies and bill of materials for quick adoption: each stack's starter, and the one that adds JUnit 5 or TestNG to it.
 
 | Artifact | Path | Responsibility |
 |---|---|---|
 | `pickleflow-bom` | [`bom/`](bom) | Bill of Materials aligning versions across all PickleFlow artifacts |
-| `pickleflow-starter-standalone-core` | [`starters/standalone-core/`](starters/standalone-core) | Shared standalone starter wiring Guice DI, SmallRye Config, and reporters |
-| `pickleflow-starter-standalone` | [`starters/standalone/`](starters/standalone) | All-in-one starter with JUnit Platform, Guice DI, SmallRye Config, and reporters |
-| `pickleflow-starter-standalone-testng` | [`starters/standalone-testng/`](starters/standalone-testng) | Standalone TestNG starter with Guice DI, SmallRye Config, and reporters |
-| `pickleflow-starter-spring-boot-core` | [`starters/spring-boot-core/`](starters/spring-boot-core) | Shared Spring Boot starter wiring Spring ApplicationContext and Environment |
-| `pickleflow-starter-spring-boot` | [`starters/spring-boot/`](starters/spring-boot) | Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform |
-| `pickleflow-starter-spring-boot-testng` | [`starters/spring-boot-testng/`](starters/spring-boot-testng) | Spring Boot TestNG starter wiring Spring ApplicationContext and Environment |
-| `pickleflow-starter-spring-boot-test` | [`starters/spring-boot-test/`](starters/spring-boot-test) | Spring Boot Test starter delegating scoped lifetimes to TestContextManager (@SpringBootTest, @WebMvcTest, @DirtiesContext) |
-| `pickleflow-starter-micronaut-core` | [`starters/micronaut-core/`](starters/micronaut-core) | Shared Micronaut starter wiring ApplicationContext and PropertyResolver |
-| `pickleflow-starter-micronaut` | [`starters/micronaut/`](starters/micronaut) | Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform |
+| `pickleflow-starter-standalone` | [`jvm/starter/standalone/core/`](jvm/starter/standalone/core) | Shared standalone starter wiring Guice DI, SmallRye Config, and reporters |
+| `pickleflow-starter-standalone-junit5` | [`jvm/starter/standalone/junit5/`](jvm/starter/standalone/junit5) | All-in-one starter with JUnit Platform, Guice DI, SmallRye Config, and reporters |
+| `pickleflow-starter-standalone-testng` | [`jvm/starter/standalone/testng/`](jvm/starter/standalone/testng) | Standalone TestNG starter with Guice DI, SmallRye Config, and reporters |
+| `pickleflow-starter-spring-boot` | [`jvm/starter/spring-boot/core/`](jvm/starter/spring-boot/core) | Shared Spring Boot starter wiring Spring ApplicationContext and Environment |
+| `pickleflow-starter-spring-boot-junit5` | [`jvm/starter/spring-boot/junit5/`](jvm/starter/spring-boot/junit5) | Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform |
+| `pickleflow-starter-spring-boot-testng` | [`jvm/starter/spring-boot/testng/`](jvm/starter/spring-boot/testng) | Spring Boot TestNG starter wiring Spring ApplicationContext and Environment |
+| `pickleflow-starter-spring-boot-test` | [`jvm/starter/spring-boot/test/`](jvm/starter/spring-boot/test) | Spring Boot Test starter delegating scoped lifetimes to TestContextManager (@SpringBootTest, @WebMvcTest, @DirtiesContext) |
+| `pickleflow-starter-micronaut` | [`jvm/starter/micronaut/core/`](jvm/starter/micronaut/core) | Shared Micronaut starter wiring ApplicationContext and PropertyResolver |
+| `pickleflow-starter-micronaut-junit5` | [`jvm/starter/micronaut/junit5/`](jvm/starter/micronaut/junit5) | Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform |
 
-### Core, Indexer & Build Plugins
+### Gherkin Toolkit, Interchange & WebAssembly
 
-Public glue APIs, the shared glue rules, runtime engine, polyglot Jandex+ASM indexer, build plugins, and Cucumber compatibility.
-
-| Artifact | Path | Responsibility |
-|---|---|---|
-| `pickleflow-annotation-api` | [`core/annotation-api/`](core/annotation-api) | Core shared annotations |
-| `pickleflow-platform-api` | [`core/platform-api/`](core/platform-api) | SPI contracts for runners, containers, descriptors, and execution |
-| `pickleflow-glue-annotation-api` | [`core/glue-annotation-api/`](core/glue-annotation-api) | User-facing @Given, @When, @Then, hook, and parameter annotations |
-| `pickleflow-glue-model-api` | [`core/glue-model-api/`](core/glue-model-api) | The glue model every host reads glue into, the backend contract hosts read code through, and the GlueDialect SPI |
-| `pickleflow-glue-rules` | [`core/glue-rules/`](core/glue-rules) | The one implementation of the JVM glue rules, and glue written out in the interchange formats |
-| `pickleflow-runtime` | [`core/runtime/`](core/runtime) | Core execution engine, lifecycle hooks, policies, and scenario scopes |
-| `pickleflow-indexer-api` | [`core/indexer-api/`](core/indexer-api) | Tag behavior annotations (@PolicyBy, @ConfiguredBy, @Group, @SharedResource) and FeatureSource SPI |
-| `pickleflow-indexer` | [`indexer/`](indexer) | Polyglot Jandex+ASM bytecode indexer for Java, Kotlin, Groovy, and Scala (no APT/kapt) |
-| `pickleflow-gradle-plugin` | [`plugins/gradle/`](plugins/gradle) | Gradle plugin running PickleFlow's polyglot Jandex+ASM indexer with WorkerExecutor isolation |
-| `pickleflow-maven-plugin` | [`plugins/maven/`](plugins/maven) | Maven plugin running PickleFlow's polyglot Jandex+ASM indexer (index & index-main goals) |
-| `pickleflow-cucumber-dialect` | [`cucumber/dialect/`](cucumber/dialect) | The Cucumber glue dialect: io.cucumber.java glue read as PickleFlow glue over any backend |
-| `pickleflow-cucumber` | [`cucumber/`](cucumber) | Runtime adapters io.cucumber.java glue runs through, with the Cucumber glue dialect |
-
-### Gherkin Toolkit, Dialects & WebAssembly
-
-Zero-reflection portable parser, AST, formatter, query engine, and WasmGC distribution.
+Language-neutral: zero-reflection portable parser, AST, formatter, query engine, dialects, the interchange formats every producer and tool shares, and the WasmGC distribution.
 
 | Artifact | Path | Responsibility |
 |---|---|---|
-| `pickleflow-gherkin-model` | [`gherkin/model/`](gherkin/model) | Immutable Gherkin AST, @Meta, and @MetaTarget model |
+| `pickleflow-gherkin-model` | [`gherkin/model/`](gherkin/model) | Immutable Gherkin AST, tag type, and vocabulary model |
 | `pickleflow-gherkin-api` | [`gherkin/api/`](gherkin/api) | Parser, analyzer, formatter, and query public interfaces |
 | `pickleflow-gherkin-syntax` | [`gherkin/syntax/`](gherkin/syntax) | Lexer, token highlighting, and Extended Gherkin syntax parser |
 | `pickleflow-gherkin` | [`gherkin/core/`](gherkin/core) | Portable Gherkin analysis, validation, editing, and query engine |
-| `pickleflow-gherkin-jvm` | [`gherkin/jvm/`](gherkin/jvm) | JVM classpath vocabulary and dialect discovery |
+| `pickleflow-gherkin-classpath` | [`gherkin/classpath/`](gherkin/classpath) | Dialect packs discovered on the class path |
+| `pickleflow-gherkin-interchange` | [`gherkin/interchange/`](gherkin/interchange) | Gherkin diagnostics in the language-neutral interchange format |
 | `pickleflow-gherkin-wasm` | [`gherkin/wasm/`](gherkin/wasm) | TeaVM WebAssembly GC module, ES facade, and TypeScript types (the distribution is the `wasm` classifier ZIP) |
-| `pickleflow-gherkin-dialect-es` | [`gherkin/dialects/es/`](gherkin/dialects/es) | Spanish localized Gherkin dialect pack |
-| `pickleflow-gherkin-dialect-pt` | [`gherkin/dialects/pt/`](gherkin/dialects/pt) | Portuguese localized Gherkin dialect pack |
+| `pickleflow-gherkin-dialect-es` | [`gherkin/dialect/es/`](gherkin/dialect/es) | Spanish localized Gherkin dialect pack |
+| `pickleflow-gherkin-dialect-pt` | [`gherkin/dialect/pt/`](gherkin/dialect/pt) | Portuguese localized Gherkin dialect pack |
+| `pickleflow-interchange` | [`interchange/`](interchange) | Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools |
+
+### JVM Glue, Platform & Indexer
+
+Public glue APIs, the shared glue rules, the execution tree and runtime engine, the polyglot Jandex+ASM indexer, and Cucumber compatibility.
+
+| Artifact | Path | Responsibility |
+|---|---|---|
+| `pickleflow-annotation-api` | [`jvm/annotation-api/`](jvm/annotation-api) | @AliasFor and the composed-annotation model every JVM annotation reader implements |
+| `pickleflow-gherkin-annotation-api` | [`jvm/gherkin-annotation-api/`](jvm/gherkin-annotation-api) | @Meta, the annotation JVM code declares Gherkin tag types with |
+| `pickleflow-gherkin-jvm` | [`jvm/gherkin-jvm/`](jvm/gherkin-jvm) | Gherkin tag types read from @Meta-annotated JVM classes |
+| `pickleflow-glue-annotation-api` | [`jvm/glue/annotation-api/`](jvm/glue/annotation-api) | User-facing @Given, @When, @Then, hook, and parameter annotations |
+| `pickleflow-glue-model-api` | [`jvm/glue/model-api/`](jvm/glue/model-api) | The glue model every host reads glue into, the backend contract hosts read code through, and the GlueDialect SPI |
+| `pickleflow-glue-rules` | [`jvm/glue/rules/`](jvm/glue/rules) | The one implementation of the JVM glue rules, and glue written out in the interchange formats |
+| `pickleflow-platform-api` | [`jvm/platform/api/`](jvm/platform/api) | SPI contracts for runners, containers, descriptors, and execution |
+| `pickleflow-platform-tree` | [`jvm/platform/tree/`](jvm/platform/tree) | Builds the execution tree from parsed features and bound glue, for the runtime and the indexer alike |
+| `pickleflow-platform-runtime` | [`jvm/platform/runtime/`](jvm/platform/runtime) | Core execution engine, lifecycle hooks, policies, and scenario scopes |
+| `pickleflow-indexer-api` | [`jvm/indexer/api/`](jvm/indexer/api) | Tag behavior annotations (@PolicyBy, @ConfiguredBy, @Group, @SharedResource) and FeatureSource SPI |
+| `pickleflow-indexer` | [`jvm/indexer/core/`](jvm/indexer/core) | Polyglot Jandex+ASM bytecode indexer for Java, Kotlin, Groovy, and Scala (no APT/kapt) |
+| `pickleflow-compat-cucumber-dialect` | [`jvm/compat/cucumber/dialect/`](jvm/compat/cucumber/dialect) | The Cucumber glue dialect: io.cucumber.java glue read as PickleFlow glue over any backend |
+| `pickleflow-compat-cucumber-runtime` | [`jvm/compat/cucumber/runtime/`](jvm/compat/cucumber/runtime) | Runtime adapters io.cucumber.java glue runs through, with the Cucumber glue dialect |
 
 ### Config, Injection, Reporting & Runners
 
@@ -298,34 +301,35 @@ Pluggable SPI adapters for enterprise Java stacks.
 
 | Artifact | Path | Responsibility |
 |---|---|---|
-| `pickleflow-config-api` | [`config/api/`](config/api) | Configuration SPI |
-| `pickleflow-config-smallrye` | [`config/smallrye/`](config/smallrye) | SmallRye Config adapter |
-| `pickleflow-config-spring` | [`config/spring/`](config/spring) | Spring Environment adapter |
-| `pickleflow-config-micronaut` | [`config/micronaut/`](config/micronaut) | Micronaut PropertyResolver adapter |
-| `pickleflow-injection-api` | [`injection/api/`](injection/api) | Dependency injection & scenario scope SPI |
-| `pickleflow-injection-guice` | [`injection/guice/`](injection/guice) | Google Guice DI adapter |
-| `pickleflow-injection-spring` | [`injection/spring/`](injection/spring) | Spring ApplicationContext DI adapter |
-| `pickleflow-injection-micronaut` | [`injection/micronaut/`](injection/micronaut) | Micronaut ApplicationContext DI adapter |
-| `pickleflow-reporting-api` | [`reporting/api/`](reporting/api) | Reporting SPI |
-| `pickleflow-reporting-console` | [`reporting/console/`](reporting/console) | Structured console reporter |
-| `pickleflow-reporting-junit-xml` | [`reporting/junit-xml/`](reporting/junit-xml) | JUnit XML report writer |
-| `pickleflow-reporting-results` | [`reporting/results/`](reporting/results) | Run results as newline-delimited JSON in the interchange format |
-| `pickleflow-reporting-teamcity` | [`reporting/teamcity/`](reporting/teamcity) | TeamCity service-message reporter |
-| `pickleflow-reporting-events` | [`reporting/events/`](reporting/events) | Structured JSON-line event reporter |
-| `pickleflow-runner-core` | [`runners/core/`](runners/core) | PickleFlowRuntime builder, discovery, and execution coordinator |
-| `pickleflow-runner-junit5` | [`runners/junit5/`](runners/junit5) | JUnit 5 (JUnit Platform) TestEngine integration |
-| `pickleflow-runner-testng` | [`runners/testng/`](runners/testng) | TestNG runner integration |
+| `pickleflow-config-api` | [`jvm/config/api/`](jvm/config/api) | Configuration SPI |
+| `pickleflow-config-smallrye` | [`jvm/config/smallrye/`](jvm/config/smallrye) | SmallRye Config adapter |
+| `pickleflow-config-spring` | [`jvm/config/spring/`](jvm/config/spring) | Spring Environment adapter |
+| `pickleflow-config-micronaut` | [`jvm/config/micronaut/`](jvm/config/micronaut) | Micronaut PropertyResolver adapter |
+| `pickleflow-injection-api` | [`jvm/injection/api/`](jvm/injection/api) | Dependency injection & scenario scope SPI |
+| `pickleflow-injection-guice` | [`jvm/injection/guice/`](jvm/injection/guice) | Google Guice DI adapter |
+| `pickleflow-injection-spring` | [`jvm/injection/spring/`](jvm/injection/spring) | Spring ApplicationContext DI adapter |
+| `pickleflow-injection-micronaut` | [`jvm/injection/micronaut/`](jvm/injection/micronaut) | Micronaut ApplicationContext DI adapter |
+| `pickleflow-reporting-api` | [`jvm/reporting/api/`](jvm/reporting/api) | Reporting SPI |
+| `pickleflow-reporting-console` | [`jvm/reporting/console/`](jvm/reporting/console) | Structured console reporter |
+| `pickleflow-reporting-junit-xml` | [`jvm/reporting/junit-xml/`](jvm/reporting/junit-xml) | JUnit XML report writer |
+| `pickleflow-reporting-results` | [`jvm/reporting/results/`](jvm/reporting/results) | Run results as newline-delimited JSON in the interchange format |
+| `pickleflow-reporting-teamcity` | [`jvm/reporting/teamcity/`](jvm/reporting/teamcity) | TeamCity service-message reporter |
+| `pickleflow-reporting-events` | [`jvm/reporting/events/`](jvm/reporting/events) | Structured JSON-line event reporter |
+| `pickleflow-runner` | [`jvm/runner/core/`](jvm/runner/core) | PickleFlowRuntime builder, discovery, and execution coordinator |
+| `pickleflow-runner-junit5` | [`jvm/runner/junit5/`](jvm/runner/junit5) | JUnit 5 (JUnit Platform) TestEngine integration |
+| `pickleflow-runner-testng` | [`jvm/runner/testng/`](jvm/runner/testng) | TestNG runner integration |
 
-### IDE Plugins & Project Website
+### Tools & Project Website
 
-Developer experience and static documentation generator.
+The CLI, build plugins, IDE plugins, and the static documentation generator.
 
 | Artifact | Path | Responsibility |
 |---|---|---|
-| `pickleflow-intellij-gherkin` | [`editors/intellij/gherkin/`](editors/intellij/gherkin) | IntelliJ plugin for Extended Gherkin editing, inspections, and tag queries |
-| `pickleflow-intellij-java` | [`editors/intellij/java/`](editors/intellij/java) | IntelliJ plugin linking Java glue, step usages, and unused-glue inspections |
-| `pickleflow-cli` | [`cli/`](cli) | Language-neutral host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting |
-| `pickleflow-interchange` | [`interchange/`](interchange) | Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools |
+| `pickleflow-cli` | [`tools/cli/`](tools/cli) | Language-neutral host CLI and MCP server for live vocabulary indexing, validation, querying, and formatting |
+| `pickleflow-intellij-gherkin` | [`tools/intellij-gherkin/`](tools/intellij-gherkin) | IntelliJ plugin for Extended Gherkin editing, inspections, and tag queries |
+| `pickleflow-gradle-plugin` | [`jvm/tools/gradle-plugin/`](jvm/tools/gradle-plugin) | Gradle plugin running PickleFlow's polyglot Jandex+ASM indexer with WorkerExecutor isolation |
+| `pickleflow-maven-plugin` | [`jvm/tools/maven-plugin/`](jvm/tools/maven-plugin) | Maven plugin running PickleFlow's polyglot Jandex+ASM indexer (index & index-main goals) |
+| `pickleflow-intellij-java` | [`jvm/tools/intellij-java/`](jvm/tools/intellij-java) | IntelliJ plugin linking Java glue, step usages, and unused-glue inspections |
 | `pickleflow-website` | [`website/`](website) | Violet Cloud static website bundle, CodeMirror playground & README generator |
 
 ---
@@ -361,7 +365,7 @@ The `cucumber-compatibility` job publishes PickleFlow to Maven Local and runs up
 
 ## Editor & Wasm Tooling
 
-- **IntelliJ IDEA Plugins** (`editors/intellij/gherkin`, `editors/intellij/java`): Extended Gherkin editing, live tag schema inspections, quick fixes, DocString language injections, and Java glue navigation. Install locally with `./gradlew installLocalPlugins`.
+- **IntelliJ IDEA Plugins** (`tools/intellij-gherkin`, `jvm/tools/intellij-java`): Extended Gherkin editing, live tag schema inspections, quick fixes, DocString language injections, and Java glue navigation. Install locally with `./gradlew installLocalPlugins`.
 - **WebAssembly GC Module** (`gherkin/wasm`): Compiles the portable Gherkin parser, analyzer, formatter, and query engine via TeaVM WasmGC into an ES module (`pickleflow-gherkin.mjs` + `pickleflow-gherkin.wasm`) with TypeScript definitions.
 
 ---
@@ -389,7 +393,7 @@ The [`website/`](website) module (`:pickleflow-website`) builds a static website
 ## Documentation
 
 - [Extended Gherkin Specification](docs/extended-gherkin.md) — Complete syntax, @Meta tag schemas, strict/required tags, DocStrings, dialects, parameter types, and queries.
-- [Migrating from Cucumber-JVM](docs/cucumber-migration.md) — 5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-cucumber.
+- [Migrating from Cucumber-JVM](docs/cucumber-migration.md) — 5-minute Gradle and Maven guide to running existing Cucumber-Java suites on PickleFlow with pickleflow-compat-cucumber-runtime.
 - [Interchange Formats](docs/interchange-formats.md) — The language-neutral vocabulary and diagnostics formats producers write and the CLI and MCP server read: schemas, locations, codes, and versioning.
 - [Agent & Contributor Engineering Rules](docs/agent-instructions.md) — Module boundary rules, centralized version catalog, JPMS, NullAway, ErrorProne, Checkstyle, and Javadoc conventions.
 

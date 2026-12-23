@@ -297,7 +297,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pickleflow-intellij-plugins-${{ needs.validate.outputs.version }}
-          path: editors/intellij/*/build/distributions/*.zip
+          path: |
+            tools/intellij-gherkin/build/distributions/*.zip
+            jvm/tools/intellij-java/build/distributions/*.zip
 
       - name: Publish plugins to JetBrains Marketplace
         if: needs.validate.outputs.dry_run != 'true'

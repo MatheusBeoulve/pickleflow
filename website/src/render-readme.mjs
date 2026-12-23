@@ -81,7 +81,7 @@ ${project.quickStart.gradleStandalone}
 ${project.quickStart.mavenStandalone}
 \`\`\`
 
-Using Spring Boot? Replace \`pickleflow-starter-standalone\` with \`${project.group}:pickleflow-starter-spring-boot\` (and configure sources programmatically via \`SpringApplicationCustomizer\` or \`SpringBootConfiguration.bootstrap(...)\`):
+Using Spring Boot? Replace \`pickleflow-starter-standalone-junit5\` with \`${project.group}:pickleflow-starter-spring-boot-junit5\` (and configure sources programmatically via \`SpringApplicationCustomizer\` or \`SpringBootConfiguration.bootstrap(...)\`):
 
 \`\`\`kotlin
 ${project.quickStart.gradleSpringBoot}
@@ -93,7 +93,7 @@ Using Spring Boot Test annotations (\`@SpringBootTest\`, \`@WebMvcTest\`, \`@Dat
 ${project.quickStart.gradleSpringBootTest}
 \`\`\`
 
-Using Micronaut? Use \`pickleflow-starter-micronaut\` with Micronaut's compile-time annotation processor:
+Using Micronaut? Use \`pickleflow-starter-micronaut-junit5\` with Micronaut's compile-time annotation processor:
 
 \`\`\`kotlin
 ${project.quickStart.gradleMicronaut}
@@ -123,7 +123,7 @@ ${project.quickStart.javaExample}
 ${project.quickStart.springTestConfiguredByExample}
 \`\`\`
 
-**Micronaut (\`pickleflow-starter-micronaut\`)**
+**Micronaut (\`pickleflow-starter-micronaut-junit5\`)**
 
 \`\`\`java
 ${project.quickStart.micronautConfiguredByExample}
@@ -161,7 +161,7 @@ ${qualityBullets}
 
 ## Editor & Wasm Tooling
 
-- **IntelliJ IDEA Plugins** (\`editors/intellij/gherkin\`, \`editors/intellij/java\`): Extended Gherkin editing, live tag schema inspections, quick fixes, DocString language injections, and Java glue navigation. Install locally with \`./gradlew installLocalPlugins\`.
+- **IntelliJ IDEA Plugins** (\`tools/intellij-gherkin\`, \`jvm/tools/intellij-java\`): Extended Gherkin editing, live tag schema inspections, quick fixes, DocString language injections, and Java glue navigation. Install locally with \`./gradlew installLocalPlugins\`.
 - **WebAssembly GC Module** (\`gherkin/wasm\`): Compiles the portable Gherkin parser, analyzer, formatter, and query engine via TeaVM WasmGC into an ES module (\`pickleflow-gherkin.mjs\` + \`pickleflow-gherkin.wasm\`) with TypeScript definitions.
 
 ---

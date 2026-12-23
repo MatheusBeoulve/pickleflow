@@ -91,9 +91,6 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
         if (layer !in UNCHECKED_LAYERS) {
             verifyHost(dir, violations)
         }
-        if (dir in LANGUAGE_NEUTRAL_TOOLS) {
-            verifyLanguageNeutralTool(dir, violations)
-        }
 
         if (violations.isNotEmpty()) {
             val details = violations.joinToString(separator = "\n  - ", prefix = "  - ")
@@ -152,23 +149,6 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
         }
     }
 
-    /**
-     * A tool that works for specifications glued in any language (the CLI and its MCP server) may know Gherkin and
-     * the interchange formats only: whatever needs a host language reaches it as interchange data from a producer.
-     */
-    private fun verifyLanguageNeutralTool(dir: String, violations: MutableList<String>) {
-        (mainProjectDeps.get() + testProjectDeps.get()).forEach { (config, targets) ->
-            targets.forEach { target ->
-                if (target !in LANGUAGE_NEUTRAL_DEPS && !target.startsWith("gherkin/dialects/")) {
-                    violations.add(
-                        "Language-neutral tool '$dir' may depend only on Gherkin and interchange modules in '$config'," +
-                            " found '$target': let a producer ship what it needs as interchange data"
-                    )
-                }
-            }
-        }
-    }
-
     companion object {
         const val NEUTRAL = "neutral"
 
@@ -188,16 +168,6 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
         private val UNCHECKED_LAYERS = setOf(Layer.INTEGRATION_TEST, Layer.BOM, Layer.SITE)
 
         private val ALLOWED_CONTRACT_EXTERNAL_DEPS = setOf("org.jspecify:jspecify")
-        private val LANGUAGE_NEUTRAL_TOOLS = setOf("cli")
-        private val LANGUAGE_NEUTRAL_DEPS = setOf(
-            "gherkin/model",
-            "gherkin/api",
-            "gherkin/syntax",
-            "gherkin/core",
-            "gherkin/classpath",
-            "gherkin/interchange",
-            "interchange"
-        )
         private val HOSTS = setOf("jvm")
         private val BLOCK_COMMENT = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
         private val LINE_COMMENT = Regex("//[^\\r\\n]*")
@@ -209,13 +179,13 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
             return if (top in HOSTS) top else NEUTRAL
         }
 
-        /** A starter builds on the runner-agnostic core of its own stack, and on no other starter. */
+        /**
+         * A starter builds on the runner-agnostic core of its own stack (`<stack>/core` beside it), and on no other
+         * starter.
+         */
         fun isOwnStackCore(dir: String, target: String): Boolean {
-            if (!target.endsWith("-core") || dir.endsWith("-core")) {
-                return false
-            }
-            val base = target.removeSuffix("-core")
-            return dir == base || dir.startsWith("$base-")
+            val stack = dir.substringBeforeLast('/')
+            return target == "$stack/core" && dir != target
         }
 
         private fun stripComments(source: String): String =

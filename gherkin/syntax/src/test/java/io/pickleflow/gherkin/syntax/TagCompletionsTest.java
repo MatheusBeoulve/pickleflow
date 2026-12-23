@@ -1,14 +1,16 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.annotation.api.Meta;
-import io.pickleflow.gherkin.jvm.TagTypes;
+import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagType;
 import org.junit.jupiter.api.Test;
 
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
 import java.util.List;
 
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.BOOLEAN;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.INT;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.STRING;
+import static io.pickleflow.gherkin.model.testing.TagTypeBuilder.tagType;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
@@ -17,57 +19,50 @@ import static org.assertj.core.groups.Tuple.tuple;
  */
 class TagCompletionsTest {
 
-    @Meta(description = "Who owns it", targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO},
-            required = {MetaTarget.SCENARIO})
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Owner {
-        String team();
-    }
+    private static final TagType OWNER = tagType("Owner")
+            .description("Who owns it")
+            .targets(MetaTarget.FEATURE, MetaTarget.SCENARIO)
+            .required(MetaTarget.SCENARIO)
+            .attribute("team", AttributeType.of(STRING))
+            .build();
 
-    @Meta(description = "Retries a flaky scenario", targets = {MetaTarget.SCENARIO})
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface RetryPolicy {
-        int attempts() default 2;
+    private static final TagType RETRY_POLICY = tagType("RetryPolicy")
+            .description("Retries a flaky scenario")
+            .targets(MetaTarget.SCENARIO)
+            .attribute("attempts", AttributeType.of(INT), 2)
+            .attribute("strict", AttributeType.of(BOOLEAN), false)
+            .build();
 
-        boolean strict() default false;
-    }
+    private static final TagType SEVERITY = tagType("Severity")
+            .targets(MetaTarget.SCENARIO)
+            .attribute("value", AttributeType.enumOf("Level", List.of("LOW", "MEDIUM", "HIGH")), "MEDIUM")
+            .build();
 
-    @Meta(targets = {MetaTarget.SCENARIO})
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Severity {
-        enum Level { LOW, MEDIUM, HIGH }
+    private static final TagType RERUN = tagType("Rerun")
+            .targets(MetaTarget.SCENARIO)
+            .deprecated("Use @RetryPolicy")
+            .build();
 
-        Level value() default Level.MEDIUM;
-    }
+    private static final TagType LOCK = tagType("Lock")
+            .targets(MetaTarget.SCENARIO)
+            .repeatable()
+            .attribute("mode", AttributeType.enumOf("Mode", List.of("READ", "WRITE")), "WRITE")
+            .attribute("value", AttributeType.of(STRING))
+            .build();
 
-    @Meta(targets = {MetaTarget.SCENARIO}, deprecatedReason = "Use @RetryPolicy")
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Rerun {}
-
-    @Meta(targets = {MetaTarget.SCENARIO}, repeatable = true)
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Lock {
-        enum Mode { READ, WRITE }
-
-        String value();
-
-        Mode mode() default Mode.WRITE;
-    }
-
-    @Meta(targets = {MetaTarget.SCENARIO})
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Env {
-        String[] value() default {};
-    }
+    private static final TagType ENV = tagType("Env")
+            .targets(MetaTarget.SCENARIO)
+            .attribute("value", AttributeType.of(STRING).arrayOf(), List.of())
+            .build();
 
     private static final GherkinLanguage LANGUAGE = GherkinLanguage.builder()
             .tagTypes(List.of(
-                    TagTypes.of(Owner.class),
-                    TagTypes.of(RetryPolicy.class),
-                    TagTypes.of(Severity.class),
-                    TagTypes.of(Rerun.class),
-                    TagTypes.of(Lock.class),
-                    TagTypes.of(Env.class)))
+                    OWNER,
+                    RETRY_POLICY,
+                    SEVERITY,
+                    RERUN,
+                    LOCK,
+                    ENV))
             .build();
 
     /** Completes where {@code ^} is in a scenario's tag line, after a scenario that holds {@code before}. */

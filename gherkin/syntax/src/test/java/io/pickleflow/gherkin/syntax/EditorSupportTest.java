@@ -1,8 +1,5 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.annotation.api.AliasFor;
-import io.pickleflow.gherkin.annotation.api.Meta;
-import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
@@ -15,44 +12,41 @@ import io.pickleflow.gherkin.syntax.tag.TagContext;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
 import java.util.List;
 import java.util.Set;
 
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.BOOLEAN;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.CHAR;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.CLASS;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.DOUBLE;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.INT;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.LONG;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.STRING;
+import static io.pickleflow.gherkin.model.testing.TagTypeBuilder.tagType;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
 /** What editors and language servers build on, besides parsing: lints, outline, completion context, highlights. */
 class EditorSupportTest {
 
-    @Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Owner {
-        String team();
+    private static final TagType OWNER = tagType("Owner")
+            .targets(MetaTarget.FEATURE, MetaTarget.SCENARIO)
+            .attribute("team", AttributeType.of(STRING))
+            .attribute("tier", AttributeType.of(INT), 3)
+            .build();
 
-        int tier() default 3;
-    }
+    private static final TagType LOCK = tagType("Lock")
+            .attribute("mode", AttributeType.enumOf("Mode", List.of("READ", "WRITE")), "WRITE")
+            .attribute("value", AttributeType.of(STRING), "")
+            .build();
 
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Lock {
-        enum Mode { READ, WRITE }
-
-        String value() default "";
-
-        Mode mode() default Mode.WRITE;
-    }
-
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Timeout {
-        long value() default 10000L;
-    }
+    private static final TagType TIMEOUT = tagType("Timeout")
+            .attribute("value", AttributeType.of(LONG), 10000L)
+            .build();
 
     /** Portuguese and Spanish are opt-in; these tests use them. */
     private static final GherkinLanguage LANGUAGE = GherkinLanguage.builder().dialects(TestDialects.all())
-            .tagTypes(List.of(TagTypes.of(Owner.class), TagTypes.of(Lock.class), TagTypes.of(Timeout.class))).build();
+            .tagTypes(List.of(OWNER, LOCK, TIMEOUT)).build();
 
     private static List<String> marked(String text, List<Diagnostic> diagnostics) {
         return diagnostics.stream().map(d -> d.problem() + " " + text.substring(d.offset(), d.end())).toList();
@@ -533,61 +527,56 @@ class EditorSupportTest {
     @Nested
     class CompletionItems {
 
-        @Meta(description = "Audit actor", targets = {})
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface User {
-            String value();
-        }
+        private static final TagType RETRY = tagType("Retry")
+                .aliases("Retentar")
+                .description("Retries flaky scenarios")
+                .targets(MetaTarget.SCENARIO)
+                .attribute("attempts", AttributeType.of(INT), 2, "value")
+                .attribute("strict", AttributeType.of(BOOLEAN), false)
+                .attribute("value", AttributeType.of(INT), 2, "attempts")
+                .build();
 
-        @Meta(description = "Records audit metadata", targets = {MetaTarget.SCENARIO})
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface Audit {
-            User by();
-        }
+        private static final TagType USER = tagType("User")
+                .description("Audit actor")
+                .targets()
+                .attribute("value", AttributeType.of(STRING))
+                .build();
 
-        @Meta(aliases = {"Retentar"}, description = "Retries flaky scenarios", targets = {MetaTarget.SCENARIO},
-                repeatable = false)
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface Retry {
-            @AliasFor(attribute = "attempts")
-            int value() default 2;
+        private static final TagType AUDIT = tagType("Audit")
+                .description("Records audit metadata")
+                .targets(MetaTarget.SCENARIO)
+                .attribute("by", AttributeType.tagOf("User", USER))
+                .build();
 
-            @AliasFor(attribute = "value")
-            int attempts() default 2;
+        private static final TagType SEVERITY = tagType("Severity")
+                .description("Severity tag")
+                .targets(MetaTarget.FEATURE, MetaTarget.SCENARIO)
+                .attribute("value", AttributeType.enumOf("Level", List.of("LOW", "HIGH")))
+                .build();
 
-            boolean strict() default false;
-        }
+        private static final TagType LEGACY = tagType("Legacy")
+                .description("Legacy tag")
+                .targets(MetaTarget.FEATURE, MetaTarget.SCENARIO)
+                .deprecated("Use @Owner instead")
+                .build();
 
-        @Meta(description = "Legacy tag", targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO},
-                deprecatedReason = "Use @Owner instead")
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface Legacy {}
-
-        @Meta(description = "Severity tag", targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface Severity {
-            enum Level { LOW, HIGH }
-
-            Level value();
-        }
-
-        @Meta(description = "Nested-only participant", targets = {})
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface NestedOnly {
-            String id();
-        }
+        private static final TagType NESTED_ONLY = tagType("NestedOnly")
+                .description("Nested-only participant")
+                .targets()
+                .attribute("id", AttributeType.of(STRING))
+                .build();
 
         private final GherkinLanguage richLanguage = GherkinLanguage.builder()
                 .dialects(TestDialects.all())
                 .docStringTypes(List.of("json", "sql", "xml"))
                 .tagTypes(List.of(
-                        TagTypes.of(Owner.class),
-                        TagTypes.of(Lock.class),
-                        TagTypes.of(Retry.class),
-                        TagTypes.of(Audit.class),
-                        TagTypes.of(Severity.class),
-                        TagTypes.of(Legacy.class),
-                        TagTypes.of(NestedOnly.class)))
+                        OWNER,
+                        LOCK,
+                        RETRY,
+                        AUDIT,
+                        SEVERITY,
+                        LEGACY,
+                        NESTED_ONLY))
                 .build();
 
         private List<Completions.Item> completeAt(String snippetWithCursor) {
@@ -630,10 +619,10 @@ class EditorSupportTest {
             // Nested-only tags (targets = {}) are excluded from top-level completions, and duplicate tag names deduplicate
             GherkinLanguage dupLanguage = GherkinLanguage.builder()
                     .tagTypes(List.of(
-                            TagTypes.of(Severity.class),
+                            SEVERITY,
                             new TagType("other.Severity", "Severity", List.of(), "",
                                     List.of(MetaTarget.FEATURE), false, "", List.of()),
-                            TagTypes.of(NestedOnly.class)))
+                            NESTED_ONLY))
                     .build();
             assertThat(dupLanguage.complete(dupLanguage.parse("# extended: true\n@\nFeature: F\n"), 18))
                     .extracting(Completions.Item::label)
@@ -641,8 +630,8 @@ class EditorSupportTest {
         }
 
         @Test
-        void suggestsAttributesConsideringAliasForAndDirectValues() {
-            // Assigning @AliasFor("attempts") value satisfies both value and attempts -> only strict left
+        void suggestsAttributesConsideringAliasesAndDirectValues() {
+            // Assigning value, which "attempts" aliases, satisfies both value and attempts -> only strict left
             List<Completions.Item> remaining =
                     completeAt("# extended: true\nFeature: F\n  @Retry(attempts = 3, ^)\n  Scenario: S\n");
             assertThat(remaining).extracting(Completions.Item::label, Completions.Item::insertText)
@@ -759,12 +748,26 @@ class EditorSupportTest {
     @Nested
     class HoverItems {
 
-        @Meta(description = "Legacy marker", deprecatedReason = "Use @Modern")
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface Old {}
+        private static final TagType OLD = tagType("Old")
+                .description("Legacy marker")
+                .deprecated("Use @Modern")
+                .build();
+
+        private static final TagType PERSON = tagType("Person")
+                .description("Access level")
+                .targets()
+                .attribute("access", AttributeType.enumOf("Access", List.of("FULL", "LIMITED")), "LIMITED")
+                .attribute("name", AttributeType.of(STRING))
+                .build();
+
+        private static final TagType OWNERS = tagType("Owners")
+                .description("Feature owners")
+                .targets(MetaTarget.FEATURE)
+                .attribute("value", AttributeType.tagOf("Person", PERSON).arrayOf())
+                .build();
 
         private final GherkinLanguage hoverLanguage = GherkinLanguage.builder()
-                .tagTypes(List.of(TagTypes.of(Owner.class), TagTypes.of(Lock.class), TagTypes.of(Old.class)))
+                .tagTypes(List.of(OWNER, LOCK, OLD))
                 .build();
 
         private Hovers.Hover hoverAt(String source, String target) {
@@ -772,26 +775,10 @@ class EditorSupportTest {
             return hoverLanguage.hover(hoverLanguage.parse(source), offset).orElseThrow();
         }
 
-        @Meta(description = "Access level", targets = {})
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface Person {
-            enum Access { FULL, LIMITED }
-
-            String name();
-
-            Access access() default Access.LIMITED;
-        }
-
-        @Meta(description = "Feature owners", targets = {MetaTarget.FEATURE})
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface Owners {
-            Person[] value();
-        }
-
         @Test
         void supportsCompletionAndHoverInsideImplicitObjects() {
             GherkinLanguage objLang = GherkinLanguage.builder()
-                        .tagTypes(List.of(TagTypes.of(Owners.class)))
+                        .tagTypes(List.of(OWNERS))
                     .build();
 
             String attrDraft = "# extended: true\n@Owners([{ name = Julia,  }])\nFeature: F\n";
@@ -874,69 +861,56 @@ class EditorSupportTest {
     @Nested
     class QuickFixItems {
 
-        @Meta(targets = {MetaTarget.FEATURE})
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface FeatureOnly {}
+        private static final TagType FEATURE_ONLY = tagType("FeatureOnly")
+                .targets(MetaTarget.FEATURE)
+                .build();
 
-        @Meta(description = "Retry", aliases = {"Retentar"}, targets = {MetaTarget.SCENARIO})
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface Backoff {
-            int maxAttempts() default 2;
-        }
+        private static final TagType BACKOFF = tagType("Backoff")
+                .aliases("Retentar")
+                .description("Retry")
+                .targets(MetaTarget.SCENARIO)
+                .attribute("maxAttempts", AttributeType.of(INT), 2)
+                .build();
 
-        @Meta
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface InnerReq {
-            String key();
-        }
+        private static final TagType INNER_REQ = tagType("InnerReq")
+                .attribute("key", AttributeType.of(STRING))
+                .build();
 
-        @Meta
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface AllTypes {
-            enum ExecutionMode { FAST, SAFE }
+        private static final TagType ALL_TYPES = tagType("AllTypes")
+                .attribute("b", AttributeType.of(BOOLEAN))
+                .attribute("c", AttributeType.of(CHAR))
+                .attribute("d", AttributeType.of(DOUBLE))
+                .attribute("list", AttributeType.of(STRING).arrayOf())
+                .attribute("mode", AttributeType.enumOf("ExecutionMode", List.of("FAST", "SAFE")))
+                .attribute("n", AttributeType.of(INT))
+                .attribute("nested", AttributeType.tagOf("InnerReq", INNER_REQ))
+                .attribute("s", AttributeType.of(STRING))
+                .attribute("type", AttributeType.of(CLASS))
+                .build();
 
-            String s();
-            char c();
-            boolean b();
-            int n();
-            double d();
-            ExecutionMode mode();
-            Class<?> type();
-            String[] list();
-            InnerReq nested();
-        }
+        private static final TagType POSITIONAL_PLUS = tagType("PositionalPlus")
+                .attribute("count", AttributeType.of(INT))
+                .attribute("value", AttributeType.of(STRING))
+                .build();
 
-        @Meta
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface PositionalPlus {
-            String value();
-            int count();
-        }
-
-        @Meta
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface AliasedAttr {
-            @AliasFor(attribute = "label")
-            String value() default "";
-
-            @AliasFor(attribute = "value")
-            String label() default "";
-
-            String code() default "";
-        }
+        private static final TagType ALIASED_ATTR = tagType("AliasedAttr")
+                .attribute("code", AttributeType.of(STRING), "")
+                .attribute("label", AttributeType.of(STRING), "", "value")
+                .attribute("value", AttributeType.of(STRING), "", "label")
+                .build();
 
         private final GherkinLanguage fixLanguage = GherkinLanguage.builder()
                 .strictTags(false)
                 .tagTypes(List.of(
-                        TagTypes.of(Owner.class),
-                        TagTypes.of(Lock.class),
-                        TagTypes.of(Timeout.class),
-                        TagTypes.of(FeatureOnly.class),
-                        TagTypes.of(Backoff.class),
-                        TagTypes.of(InnerReq.class),
-                        TagTypes.of(AllTypes.class),
-                        TagTypes.of(PositionalPlus.class),
-                        TagTypes.of(AliasedAttr.class)))
+                        OWNER,
+                        LOCK,
+                        TIMEOUT,
+                        FEATURE_ONLY,
+                        BACKOFF,
+                        INNER_REQ,
+                        ALL_TYPES,
+                        POSITIONAL_PLUS,
+                        ALIASED_ATTR))
                 .build();
 
         private QuickFixes.Fix singleFix(GherkinLanguage lang, String text, Problem problem, QuickFixes.Kind kind) {
@@ -1108,7 +1082,7 @@ class EditorSupportTest {
         private record OptionalFix(QuickFixes.Fix fix) {}
 
         @Test
-        void renamesAndRemovesUnknownAttributesAndRespectsAliasFor() {
+        void renamesAndRemovesUnknownAttributesAndRespectsAliases() {
             String typo = "# extended: true\n@Owner(tem = \"core\")\nFeature: F\n  Scenario: S\n    Given a\n";
             SyntaxTree typoTree = fixLanguage.parse(typo);
             List<QuickFixes.Fix> typoFixes = fixLanguage.quickFixes(typoTree);

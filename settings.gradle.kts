@@ -43,7 +43,24 @@ enum class Layer(val publishedByDefault: Boolean) {
 val moduleLayers = linkedMapOf<String, String>()
 val publishedModules = mutableListOf<String>()
 
-fun module(name: String, path: String, layer: Layer, published: Boolean = layer.publishedByDefault) {
+/** Folders that group modules without naming them: a host's, the tools', the integration tests'. */
+val groupingFolders = setOf("jvm", "tools", "integration-tests")
+
+/**
+ * A module's name, from its path: `pickleflow-` and the path's folders joined with `-`, leaving out the grouping
+ * folders and a last `core`; an integration test's ends with `-it`. So `jvm/platform/runtime` is
+ * `pickleflow-platform-runtime`, `jvm/starter/standalone/core` is `pickleflow-starter-standalone` and
+ * `jvm/integration-tests/execution` is `pickleflow-execution-it`.
+ */
+fun moduleName(path: String, layer: Layer): String {
+    val folders = path.split('/').filter { it !in groupingFolders }
+    val named = if (folders.size > 1 && folders.last() == "core") folders.dropLast(1) else folders
+    val suffix = if (layer == Layer.INTEGRATION_TEST) "-it" else ""
+    return "pickleflow-" + named.joinToString("-") + suffix
+}
+
+fun module(path: String, layer: Layer, published: Boolean = layer.publishedByDefault) {
+    val name = moduleName(path, layer)
     include(name)
     project(":$name").projectDir = file(path)
     moduleLayers[":$name"] = layer.name
@@ -58,100 +75,116 @@ gradle.beforeProject {
 }
 
 // BOM
-module("pickleflow-bom", "bom", Layer.BOM)
+module("bom", Layer.BOM)
 
-// Core
-module("pickleflow-annotation-api", "core/annotation-api", Layer.CONTRACT)
-module("pickleflow-gherkin-annotation-api", "core/gherkin-annotation-api", Layer.CONTRACT)
-module("pickleflow-platform-api", "core/platform-api", Layer.CONTRACT)
-module("pickleflow-glue-annotation-api", "core/glue-annotation-api", Layer.CONTRACT)
-module("pickleflow-glue-model-api", "core/glue-model-api", Layer.CONTRACT)
-module("pickleflow-glue-rules", "core/glue-rules", Layer.LIBRARY)
-module("pickleflow-glue-tck", "core/glue-tck", Layer.TEST_KIT)
-module("pickleflow-platform-tree", "core/platform-tree", Layer.LIBRARY)
-module("pickleflow-runtime", "core/runtime", Layer.LIBRARY)
-
-// Indexer & Cucumber SPI
-module("pickleflow-indexer-api", "core/indexer-api", Layer.CONTRACT)
-module("pickleflow-indexer", "indexer", Layer.LIBRARY)
-module("pickleflow-cucumber-dialect", "cucumber/dialect", Layer.LIBRARY)
-module("pickleflow-cucumber", "cucumber", Layer.LIBRARY)
-
-// Build tool plugins
-module("pickleflow-gradle-plugin", "plugins/gradle", Layer.TOOL)
-module("pickleflow-maven-plugin", "plugins/maven", Layer.TOOL)
-
-// Gherkin toolkit & dialects
-module("pickleflow-gherkin-model", "gherkin/model", Layer.CONTRACT)
-module("pickleflow-gherkin-api", "gherkin/api", Layer.CONTRACT)
-module("pickleflow-gherkin-syntax", "gherkin/syntax", Layer.LIBRARY)
-module("pickleflow-gherkin", "gherkin/core", Layer.LIBRARY)
-module("pickleflow-gherkin-classpath", "gherkin/classpath", Layer.LIBRARY)
-module("pickleflow-gherkin-interchange", "gherkin/interchange", Layer.LIBRARY)
-module("pickleflow-gherkin-jvm", "gherkin/jvm", Layer.LIBRARY)
-module("pickleflow-gherkin-wasm", "gherkin/wasm", Layer.LIBRARY)
-module("pickleflow-gherkin-wasm-integration-test", "gherkin/wasm-integration-test", Layer.INTEGRATION_TEST)
-module("pickleflow-gherkin-dialect-es", "gherkin/dialects/es", Layer.LIBRARY)
-module("pickleflow-gherkin-dialect-pt", "gherkin/dialects/pt", Layer.LIBRARY)
-
-// Config
-module("pickleflow-config-api", "config/api", Layer.CONTRACT)
-module("pickleflow-config-smallrye", "config/smallrye", Layer.ADAPTER)
-module("pickleflow-config-spring", "config/spring", Layer.ADAPTER)
-module("pickleflow-config-micronaut", "config/micronaut", Layer.ADAPTER)
-
-// Injection
-module("pickleflow-injection-api", "injection/api", Layer.CONTRACT)
-module("pickleflow-injection-guice", "injection/guice", Layer.ADAPTER)
-module("pickleflow-injection-spring", "injection/spring", Layer.ADAPTER)
-module("pickleflow-injection-micronaut", "injection/micronaut", Layer.ADAPTER)
-
-// Reporting
-module("pickleflow-reporting-api", "reporting/api", Layer.CONTRACT)
-module("pickleflow-reporting-console", "reporting/console", Layer.ADAPTER)
-module("pickleflow-reporting-junit-xml", "reporting/junit-xml", Layer.ADAPTER)
-module("pickleflow-reporting-results", "reporting/results", Layer.ADAPTER)
-module("pickleflow-reporting-teamcity", "reporting/teamcity", Layer.ADAPTER)
-module("pickleflow-reporting-events", "reporting/events", Layer.ADAPTER)
-
-// Runners
-module("pickleflow-runner-core", "runners/core", Layer.RUNNER)
-module("pickleflow-runner-junit5", "runners/junit5", Layer.RUNNER)
-module("pickleflow-runner-testng", "runners/testng", Layer.RUNNER)
-
-// Starters
-module("pickleflow-starter-standalone-core", "starters/standalone-core", Layer.STARTER)
-module("pickleflow-starter-standalone", "starters/standalone", Layer.STARTER)
-module("pickleflow-starter-standalone-testng", "starters/standalone-testng", Layer.STARTER)
-module("pickleflow-starter-spring-boot-core", "starters/spring-boot-core", Layer.STARTER)
-module("pickleflow-starter-spring-boot", "starters/spring-boot", Layer.STARTER)
-module("pickleflow-starter-spring-boot-testng", "starters/spring-boot-testng", Layer.STARTER)
-module("pickleflow-starter-spring-boot-test", "starters/spring-boot-test", Layer.STARTER)
-module("pickleflow-starter-micronaut-core", "starters/micronaut-core", Layer.STARTER)
-module("pickleflow-starter-micronaut", "starters/micronaut", Layer.STARTER)
+// ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// Language-neutral: what knows no host language, the one a user's glue is written in
+// ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 // Interchange formats between producers, runners and tools
-module("pickleflow-interchange", "interchange", Layer.CONTRACT)
+module("interchange", Layer.CONTRACT)
 
-// CLI
-module("pickleflow-cli", "cli", Layer.TOOL)
+// Gherkin toolkit and dialects
+module("gherkin/model", Layer.CONTRACT)
+module("gherkin/api", Layer.CONTRACT)
+module("gherkin/syntax", Layer.LIBRARY)
+module("gherkin/core", Layer.LIBRARY)
+module("gherkin/classpath", Layer.LIBRARY)
+module("gherkin/interchange", Layer.LIBRARY)
+module("gherkin/wasm", Layer.LIBRARY)
+module("gherkin/dialect/es", Layer.LIBRARY)
+module("gherkin/dialect/pt", Layer.LIBRARY)
 
-// Editors
-module("pickleflow-intellij-gherkin", "editors/intellij/gherkin", Layer.TOOL, published = false)
-module("pickleflow-intellij-java", "editors/intellij/java", Layer.TOOL, published = false)
+// Tools
+module("tools/cli", Layer.TOOL)
+module("tools/intellij-gherkin", Layer.TOOL, published = false)
 
 // Integration tests
-module("pickleflow-it-fixture-sources", "integration-tests/fixture-sources", Layer.INTEGRATION_TEST)
-module("pickleflow-bookstore-testkit-it", "integration-tests/bookstore-testkit", Layer.INTEGRATION_TEST)
-module("pickleflow-execution-it", "integration-tests/execution", Layer.INTEGRATION_TEST)
-module("pickleflow-standalone-it", "integration-tests/standalone", Layer.INTEGRATION_TEST)
-module("pickleflow-spring-boot-it", "integration-tests/spring-boot", Layer.INTEGRATION_TEST)
-module("pickleflow-micronaut-it", "integration-tests/micronaut", Layer.INTEGRATION_TEST)
-module("pickleflow-consumer-it", "integration-tests/consumer", Layer.INTEGRATION_TEST)
-module("pickleflow-polyglot-java-it", "integration-tests/polyglot-java", Layer.INTEGRATION_TEST)
-module("pickleflow-polyglot-kotlin-it", "integration-tests/polyglot-kotlin", Layer.INTEGRATION_TEST)
-module("pickleflow-polyglot-groovy-it", "integration-tests/polyglot-groovy", Layer.INTEGRATION_TEST)
-module("pickleflow-polyglot-mixed-it", "integration-tests/polyglot-mixed", Layer.INTEGRATION_TEST)
+module("integration-tests/gherkin-wasm", Layer.INTEGRATION_TEST)
 
-// Website & documentation generator
-module("pickleflow-website", "website", Layer.SITE)
+// ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// JVM host: reads and runs glue written for the JVM (Java, Kotlin, Groovy, Scala)
+// ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// Annotations JVM code declares tag types and composes annotations with
+module("jvm/annotation-api", Layer.CONTRACT)
+module("jvm/gherkin-annotation-api", Layer.CONTRACT)
+module("jvm/gherkin-jvm", Layer.LIBRARY)
+
+// Glue
+module("jvm/glue/annotation-api", Layer.CONTRACT)
+module("jvm/glue/model-api", Layer.CONTRACT)
+module("jvm/glue/rules", Layer.LIBRARY)
+module("jvm/glue/tck", Layer.TEST_KIT)
+
+// Platform: the execution tree, how it is built, and the runtime running it
+module("jvm/platform/api", Layer.CONTRACT)
+module("jvm/platform/tree", Layer.LIBRARY)
+module("jvm/platform/runtime", Layer.LIBRARY)
+
+// Indexer
+module("jvm/indexer/api", Layer.CONTRACT)
+module("jvm/indexer/core", Layer.LIBRARY)
+
+// Config
+module("jvm/config/api", Layer.CONTRACT)
+module("jvm/config/smallrye", Layer.ADAPTER)
+module("jvm/config/spring", Layer.ADAPTER)
+module("jvm/config/micronaut", Layer.ADAPTER)
+
+// Injection
+module("jvm/injection/api", Layer.CONTRACT)
+module("jvm/injection/guice", Layer.ADAPTER)
+module("jvm/injection/spring", Layer.ADAPTER)
+module("jvm/injection/micronaut", Layer.ADAPTER)
+
+// Reporting
+module("jvm/reporting/api", Layer.CONTRACT)
+module("jvm/reporting/console", Layer.ADAPTER)
+module("jvm/reporting/junit-xml", Layer.ADAPTER)
+module("jvm/reporting/results", Layer.ADAPTER)
+module("jvm/reporting/teamcity", Layer.ADAPTER)
+module("jvm/reporting/events", Layer.ADAPTER)
+
+// Runners
+module("jvm/runner/core", Layer.RUNNER)
+module("jvm/runner/junit5", Layer.RUNNER)
+module("jvm/runner/testng", Layer.RUNNER)
+
+// Starters: <stack>/core wires the stack, <stack>/<runner> adds the runner
+module("jvm/starter/standalone/core", Layer.STARTER)
+module("jvm/starter/standalone/junit5", Layer.STARTER)
+module("jvm/starter/standalone/testng", Layer.STARTER)
+module("jvm/starter/spring-boot/core", Layer.STARTER)
+module("jvm/starter/spring-boot/junit5", Layer.STARTER)
+module("jvm/starter/spring-boot/testng", Layer.STARTER)
+module("jvm/starter/spring-boot/test", Layer.STARTER)
+module("jvm/starter/micronaut/core", Layer.STARTER)
+module("jvm/starter/micronaut/junit5", Layer.STARTER)
+
+// Compatibility with other BDD frameworks
+module("jvm/compat/cucumber/dialect", Layer.LIBRARY)
+module("jvm/compat/cucumber/runtime", Layer.LIBRARY)
+
+// Tools
+module("jvm/tools/gradle-plugin", Layer.TOOL)
+module("jvm/tools/maven-plugin", Layer.TOOL)
+module("jvm/tools/intellij-java", Layer.TOOL, published = false)
+
+// Integration tests
+module("jvm/integration-tests/fixtures", Layer.INTEGRATION_TEST)
+module("jvm/integration-tests/bookstore-testkit", Layer.INTEGRATION_TEST)
+module("jvm/integration-tests/execution", Layer.INTEGRATION_TEST)
+module("jvm/integration-tests/standalone", Layer.INTEGRATION_TEST)
+module("jvm/integration-tests/spring-boot", Layer.INTEGRATION_TEST)
+module("jvm/integration-tests/micronaut", Layer.INTEGRATION_TEST)
+module("jvm/integration-tests/consumer", Layer.INTEGRATION_TEST)
+module("jvm/integration-tests/polyglot-java", Layer.INTEGRATION_TEST)
+module("jvm/integration-tests/polyglot-kotlin", Layer.INTEGRATION_TEST)
+module("jvm/integration-tests/polyglot-groovy", Layer.INTEGRATION_TEST)
+module("jvm/integration-tests/polyglot-mixed", Layer.INTEGRATION_TEST)
+
+// ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// Website and documentation generator
+module("website", Layer.SITE)

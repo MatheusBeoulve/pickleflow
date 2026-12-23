@@ -82,12 +82,12 @@ dependencies {
     implementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:$pickleflowVersion"))
 
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:$pickleflowVersion"))
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone")
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-cucumber")
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone-junit5")
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-compat-cucumber-runtime")
 
     pickleflowIndexer(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:$pickleflowVersion"))
     pickleflowIndexer("io.github.matheusbeoulve.pickleflow:pickleflow-indexer:$pickleflowVersion")
-    pickleflowIndexer("io.github.matheusbeoulve.pickleflow:pickleflow-cucumber:$pickleflowVersion")
+    pickleflowIndexer("io.github.matheusbeoulve.pickleflow:pickleflow-compat-cucumber-runtime:$pickleflowVersion")
 
     testImplementation("io.cucumber:cucumber-java:7.20.1")
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")

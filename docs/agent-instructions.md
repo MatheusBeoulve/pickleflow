@@ -1,9 +1,10 @@
 # Agent Instructions
 
+- Every module is declared in `settings.gradle.kts` with its path and layer; its name comes from the path (`pickleflow-` and the folders joined with `-`, leaving out `jvm/`, `tools/`, `integration-tests/` and a last `core`), and the published-module lists (BOM, publishing, coverage) come from those declarations.
 - Keep external dependencies minimal:
-  - API modules (`*/api`, `*-api`, `*/model`) may only depend on `org.jspecify:jspecify` externally and must not ship `META-INF/services` registrations or JPMS `provides` directives (enforced by `verifyModuleBoundaries`).
+  - Contract modules (the `CONTRACT` layer) may only depend on `org.jspecify:jspecify` externally and must not ship `META-INF/services` registrations or JPMS `provides` directives (enforced by `verifyModuleBoundaries`).
   - Never use third-party internal or implementation APIs (enforced by `verifyNoInternalThirdPartyApis`).
-- The CLI and its MCP server are language-neutral: they may depend only on the Gherkin modules (not `gherkin/jvm`) and `interchange` (enforced by `verifyModuleBoundaries`). What needs a host language reaches them as interchange data written by a producer ([Interchange formats](interchange-formats.md)), never as host-language code or parsing; CLI tests use hand-written fixtures, not producer output.
+- Modules outside `jvm/` are language-neutral: they know nothing of the language a user's glue is written in, and may not depend, even in tests, on a module under `jvm/` (enforced by `verifyModuleBoundaries`). So the CLI and its MCP server (`tools/cli`) know only Gherkin and the interchange formats: what needs a host language reaches them as interchange data written by a producer ([Interchange formats](interchange-formats.md)), never as host-language code or parsing; CLI tests use hand-written fixtures, not producer output.
 - When adding dependencies, check if they provide a BOM (bill of materials); prefer importing it via `platform(...)` and letting the BOM manage versions.
 - In Gradle, keep all dependency and plugin versions centralized in `gradle/libs.versions.toml` rather than hardcoding versions in `build.gradle.kts` files.
 - All PickleFlow modules share the single Maven groupId `io.github.matheusbeoulve.pickleflow` (configured by convention in `pickleflow.java-conventions`).

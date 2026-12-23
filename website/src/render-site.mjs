@@ -405,7 +405,7 @@ public class CucumberCheckoutSteps {
 
 dependencies {
     testImplementation(platform("io.github.matheusbeoulve.pickleflow:pickleflow-bom:${"$"}{version}"))
-    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone")
+    testImplementation("io.github.matheusbeoulve.pickleflow:pickleflow-starter-standalone-junit5")
     testImplementation("org.apache.groovy:groovy:4.0.32")
 }`
   }

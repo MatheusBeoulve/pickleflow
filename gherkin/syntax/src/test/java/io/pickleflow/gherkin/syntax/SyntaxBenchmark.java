@@ -1,17 +1,19 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.annotation.api.Meta;
-import io.pickleflow.gherkin.jvm.TagTypes;
+import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.syntax.tag.TagContext;
 
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
+
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.INT;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.STRING;
+import static io.pickleflow.gherkin.model.testing.TagTypeBuilder.tagType;
 
 /**
  * Benchmarks lexing, parsing, editor analyses, lookups and retained tree memory on 1,000-line and 10,000-line
@@ -20,17 +22,15 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class SyntaxBenchmark {
 
-    @Meta(targets = {MetaTarget.FEATURE, MetaTarget.RULE})
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Epic {
-        String value();
-    }
+    private static final TagType EPIC = tagType("Epic")
+            .targets(MetaTarget.FEATURE, MetaTarget.RULE)
+            .attribute("value", AttributeType.of(STRING))
+            .build();
 
-    @Meta(targets = MetaTarget.SCENARIO)
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Retry {
-        int maxAttempts() default 3;
-    }
+    private static final TagType RETRY = tagType("Retry")
+            .targets(MetaTarget.SCENARIO)
+            .attribute("maxAttempts", AttributeType.of(INT), 3)
+            .build();
 
     private static final AtomicLong SINK = new AtomicLong();
 
@@ -43,7 +43,7 @@ public final class SyntaxBenchmark {
     static GherkinLanguage benchmarkLanguage() {
         return GherkinLanguage.builder()
                 .dialects(TestDialects.all())
-                .tagTypes(List.of(TagTypes.of(Epic.class), TagTypes.of(Retry.class)))
+                .tagTypes(List.of(EPIC, RETRY))
                 .build();
     }
 

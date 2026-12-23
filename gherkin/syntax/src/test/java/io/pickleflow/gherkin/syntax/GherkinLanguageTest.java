@@ -1,38 +1,35 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
-import io.pickleflow.gherkin.jvm.ClasspathVocabulary;
-import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
+import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import org.junit.jupiter.api.Test;
 
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.INT;
+import static io.pickleflow.gherkin.model.testing.TagTypeBuilder.tagType;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 class GherkinLanguageTest {
 
-    @Meta(targets = MetaTarget.SCENARIO)
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Flaky {
-        int retries() default 1;
-    }
+    private static final TagType FLAKY = tagType("Flaky")
+            .targets(MetaTarget.SCENARIO)
+            .attribute("retries", AttributeType.of(INT), 1)
+            .build();
 
-    @Meta(deprecatedReason = "use @Flaky")
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Wobbly {}
+    private static final TagType WOBBLY = tagType("Wobbly")
+            .deprecated("use @Flaky")
+            .build();
 
     private static final GherkinDialect KLINGON = GherkinDialect.builder("tlh", "Klingon", "tlhIngan")
             .featureKeywords("Qap").scenarioKeywords("lut")
@@ -70,20 +67,20 @@ class GherkinLanguageTest {
     }
 
     @Test
-    void readsMetaTypesFromClassPathWithExplicitDialects() {
+    void readsTagTypesFromAVocabularyWithExplicitDialects() {
         GherkinLanguage language = GherkinLanguage.builder()
-                .vocabulary(ClasspathVocabulary.scan().vocabulary())
+                .vocabulary(GherkinVocabulary.builder().tagTypes(List.of(FLAKY, WOBBLY)).build())
                 .dialects(TestDialects.all().with(KLINGON, "klingon"))
                 .build();
 
         assertThat(language.dialects().find("klingon")).map(GherkinDialect::languageCode).contains("tlh");
         assertThat(language.parse("# language: tlh\nQap: x\n  lut: y\n    ghu' z\n").errors()).isEmpty();
-        assertThat(language.tagTypes()).contains(TagTypes.of(Flaky.class), TagTypes.of(Wobbly.class));
+        assertThat(language.tagTypes()).contains(FLAKY, WOBBLY);
     }
 
     @Test
     void acceptsOnlyTagsWithASchemaWhenStrict() {
-        GherkinLanguage language = GherkinLanguage.builder().tagTypes(List.of(TagTypes.of(Flaky.class))).strictTags(true).build();
+        GherkinLanguage language = GherkinLanguage.builder().tagTypes(List.of(FLAKY)).strictTags(true).build();
         String text = "# extended: true\nFeature: F\n  @Flaky @smoke @Owner(team = \"x\")\n  Scenario: S\n    Given a\n";
         List<Diagnostic> diagnostics = language.diagnostics(language.parse(text));
         assertThat(diagnostics).extracting(Diagnostic::problem).containsExactly(Problem.META_TAG_UNKNOWN);
@@ -129,7 +126,7 @@ class GherkinLanguageTest {
     @Test
     void checksTheTagsOfABrokenText() {
         GherkinLanguage language = GherkinLanguage.builder()
-                .tagTypes(List.of(TagTypes.of(Flaky.class), TagTypes.of(Wobbly.class))).build();
+                .tagTypes(List.of(FLAKY, WOBBLY)).build();
         String text = """
                 # extended: true
                 Feature: F

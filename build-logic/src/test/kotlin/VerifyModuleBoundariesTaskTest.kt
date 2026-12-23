@@ -17,25 +17,25 @@ class VerifyModuleBoundariesTaskTest {
         "gherkin/syntax" to "LIBRARY",
         "gherkin/core" to "LIBRARY",
         "interchange" to "CONTRACT",
-        "config/api" to "CONTRACT",
-        "config/spring" to "ADAPTER",
-        "core/platform-api" to "CONTRACT",
-        "core/indexer-api" to "CONTRACT",
-        "core/runtime" to "LIBRARY",
-        "core/glue-tck" to "TEST_KIT",
-        "indexer" to "LIBRARY",
-        "injection/guice" to "ADAPTER",
-        "reporting/api" to "CONTRACT",
-        "reporting/console" to "ADAPTER",
-        "runners/core" to "RUNNER",
-        "starters/standalone-core" to "STARTER",
-        "starters/standalone" to "STARTER",
-        "starters/standalone-testng" to "STARTER",
-        "starters/spring-boot" to "STARTER",
-        "starters/spring-boot-core" to "STARTER",
-        "editors/intellij/java" to "TOOL",
-        "cli" to "TOOL",
-        "integration-tests/execution" to "INTEGRATION_TEST",
+        "jvm/config/api" to "CONTRACT",
+        "jvm/config/spring" to "ADAPTER",
+        "jvm/platform/api" to "CONTRACT",
+        "jvm/indexer/api" to "CONTRACT",
+        "jvm/platform/runtime" to "LIBRARY",
+        "jvm/glue/tck" to "TEST_KIT",
+        "jvm/indexer/core" to "LIBRARY",
+        "jvm/injection/guice" to "ADAPTER",
+        "jvm/reporting/api" to "CONTRACT",
+        "jvm/reporting/console" to "ADAPTER",
+        "jvm/runner/core" to "RUNNER",
+        "jvm/starter/standalone/core" to "STARTER",
+        "jvm/starter/standalone/junit5" to "STARTER",
+        "jvm/starter/standalone/testng" to "STARTER",
+        "jvm/starter/spring-boot/junit5" to "STARTER",
+        "jvm/starter/spring-boot/core" to "STARTER",
+        "jvm/tools/intellij-java" to "TOOL",
+        "tools/cli" to "TOOL",
+        "jvm/integration-tests/execution" to "INTEGRATION_TEST",
         "jvm/glue/rules" to "LIBRARY",
         "js/glue/rules" to "LIBRARY"
     )
@@ -49,10 +49,13 @@ class VerifyModuleBoundariesTaskTest {
 
     @Test
     fun `a starter builds on its own stack core only`() {
-        assertTrue(VerifyModuleBoundariesTask.isOwnStackCore("starters/standalone-testng", "starters/standalone-core"))
-        assertTrue(VerifyModuleBoundariesTask.isOwnStackCore("starters/standalone", "starters/standalone-core"))
-        assertFalse(VerifyModuleBoundariesTask.isOwnStackCore("starters/standalone", "starters/spring-boot-core"))
-        assertFalse(VerifyModuleBoundariesTask.isOwnStackCore("starters/standalone-core", "starters/standalone-core"))
+        val core = "jvm/starter/standalone/core"
+        assertTrue(VerifyModuleBoundariesTask.isOwnStackCore("jvm/starter/standalone/testng", core))
+        assertTrue(VerifyModuleBoundariesTask.isOwnStackCore("jvm/starter/standalone/junit5", core))
+        assertFalse(
+            VerifyModuleBoundariesTask.isOwnStackCore("jvm/starter/standalone/junit5", "jvm/starter/spring-boot/core")
+        )
+        assertFalse(VerifyModuleBoundariesTask.isOwnStackCore(core, core))
     }
 
     @Test
@@ -73,8 +76,8 @@ class VerifyModuleBoundariesTaskTest {
         )
         createTask(
             tempDir,
-            "reporting/api",
-            mainProjectDeps = mapOf("api" to listOf("core/platform-api", "config/api")),
+            "jvm/reporting/api",
+            mainProjectDeps = mapOf("api" to listOf("jvm/platform/api", "jvm/config/api")),
             mainExternalDeps = mapOf("api" to listOf("org.jspecify:jspecify")),
             testProjectDeps = mapOf("testImplementation" to listOf("gherkin/model")),
             moduleInfo = moduleInfo
@@ -94,99 +97,99 @@ class VerifyModuleBoundariesTaskTest {
 
         val task = createTask(
             tempDir,
-            "reporting/api",
-            mainProjectDeps = mapOf("api" to listOf("runners/core", "gherkin/core")),
+            "jvm/reporting/api",
+            mainProjectDeps = mapOf("api" to listOf("jvm/runner/core", "gherkin/core")),
             mainExternalDeps = mapOf("compileOnly" to listOf("io.avaje:avaje-spi-service")),
-            testProjectDeps = mapOf("testImplementation" to listOf("runners/core")),
+            testProjectDeps = mapOf("testImplementation" to listOf("jvm/runner/core")),
             moduleInfo = moduleInfo,
             serviceFiles = listOf(serviceFile)
         )
 
         val message = assertThrows(GradleException::class.java) { task.verify() }.message!!
-        assertTrue(message.contains("may not depend on 'runners/core' (RUNNER) in 'api'"))
+        assertTrue(message.contains("may not depend on 'jvm/runner/core' (RUNNER) in 'api'"))
         assertTrue(message.contains("may not depend on 'gherkin/core' (LIBRARY) in 'api'"))
         assertTrue(message.contains("external dependency 'io.avaje:avaje-spi-service'"))
         assertTrue(message.contains("JPMS 'provides' directive"))
         assertTrue(message.contains("META-INF/services"))
-        assertTrue(message.contains("must not depend on 'runners/core' (RUNNER) in 'testImplementation'"))
+        assertTrue(message.contains("must not depend on 'jvm/runner/core' (RUNNER) in 'testImplementation'"))
     }
 
     @Test
     fun `libraries build on contracts and libraries`(@TempDir tempDir: Path) {
         createTask(
             tempDir,
-            "indexer",
-            mainProjectDeps = mapOf("implementation" to listOf("core/indexer-api", "core/runtime", "gherkin/core")),
-            testProjectDeps = mapOf("testImplementation" to listOf("core/glue-tck"))
+            "jvm/indexer/core",
+            mainProjectDeps = mapOf("implementation" to listOf("jvm/indexer/api", "jvm/platform/runtime", "gherkin/core")),
+            testProjectDeps = mapOf("testImplementation" to listOf("jvm/glue/tck"))
         ).verify()
 
         val bad = createTask(
             tempDir,
-            "core/runtime",
-            mainProjectDeps = mapOf("implementation" to listOf("injection/guice", "runners/core")),
-            testProjectDeps = mapOf("testImplementation" to listOf("starters/standalone"))
+            "jvm/platform/runtime",
+            mainProjectDeps = mapOf("implementation" to listOf("jvm/injection/guice", "jvm/runner/core")),
+            testProjectDeps = mapOf("testImplementation" to listOf("jvm/starter/standalone/junit5"))
         )
         val message = assertThrows(GradleException::class.java) { bad.verify() }.message!!
-        assertTrue(message.contains("'injection/guice' (ADAPTER)"))
-        assertTrue(message.contains("'runners/core' (RUNNER)"))
-        assertTrue(message.contains("'starters/standalone' (STARTER)"))
+        assertTrue(message.contains("'jvm/injection/guice' (ADAPTER)"))
+        assertTrue(message.contains("'jvm/runner/core' (RUNNER)"))
+        assertTrue(message.contains("'jvm/starter/standalone/junit5' (STARTER)"))
     }
 
     @Test
     fun `adapters implement contracts only`(@TempDir tempDir: Path) {
-        createTask(tempDir, "reporting/console", mainProjectDeps = mapOf("api" to listOf("reporting/api"))).verify()
+        createTask(tempDir, "jvm/reporting/console", mainProjectDeps = mapOf("api" to listOf("jvm/reporting/api"))).verify()
 
         val bad = createTask(
             tempDir,
-            "injection/guice",
-            mainProjectDeps = mapOf("compileOnly" to listOf("runners/core"), "implementation" to listOf("config/spring"))
+            "jvm/injection/guice",
+            mainProjectDeps = mapOf("compileOnly" to listOf("jvm/runner/core"), "implementation" to listOf("jvm/config/spring"))
         )
         val message = assertThrows(GradleException::class.java) { bad.verify() }.message!!
-        assertTrue(message.contains("runners/core"))
-        assertTrue(message.contains("config/spring"))
+        assertTrue(message.contains("jvm/runner/core"))
+        assertTrue(message.contains("jvm/config/spring"))
     }
 
     @Test
     fun `runners starters and tools sit above the libraries`(@TempDir tempDir: Path) {
         createTask(
             tempDir,
-            "runners/core",
-            mainProjectDeps = mapOf("api" to listOf("core/runtime", "reporting/api", "gherkin/core"))
+            "jvm/runner/core",
+            mainProjectDeps = mapOf("api" to listOf("jvm/platform/runtime", "jvm/reporting/api", "gherkin/core"))
         ).verify()
         val badRunner = createTask(
             tempDir,
-            "runners/core",
-            mainProjectDeps = mapOf("implementation" to listOf("reporting/console", "starters/standalone"))
+            "jvm/runner/core",
+            mainProjectDeps = mapOf("implementation" to listOf("jvm/reporting/console", "jvm/starter/standalone/junit5"))
         )
         val runnerMessage = assertThrows(GradleException::class.java) { badRunner.verify() }.message!!
-        assertTrue(runnerMessage.contains("reporting/console"))
-        assertTrue(runnerMessage.contains("starters/standalone"))
+        assertTrue(runnerMessage.contains("jvm/reporting/console"))
+        assertTrue(runnerMessage.contains("jvm/starter/standalone/junit5"))
 
         createTask(
             tempDir,
-            "starters/standalone-testng",
-            mainProjectDeps = mapOf("api" to listOf("starters/standalone-core", "reporting/console", "runners/core"))
+            "jvm/starter/standalone/testng",
+            mainProjectDeps = mapOf("api" to listOf("jvm/starter/standalone/core", "jvm/reporting/console", "jvm/runner/core"))
         ).verify()
         val badStarter = createTask(
             tempDir,
-            "starters/standalone",
+            "jvm/starter/standalone/junit5",
             mainProjectDeps = mapOf(
-                "api" to listOf("starters/spring-boot", "starters/spring-boot-core", "editors/intellij/java")
+                "api" to listOf("jvm/starter/spring-boot/junit5", "jvm/starter/spring-boot/core", "jvm/tools/intellij-java")
             )
         )
         val starterMessage = assertThrows(GradleException::class.java) { badStarter.verify() }.message!!
-        assertTrue(starterMessage.contains("'starters/spring-boot' (STARTER)"))
-        assertTrue(starterMessage.contains("'starters/spring-boot-core' (STARTER)"))
-        assertTrue(starterMessage.contains("'editors/intellij/java' (TOOL)"))
+        assertTrue(starterMessage.contains("'jvm/starter/spring-boot/junit5' (STARTER)"))
+        assertTrue(starterMessage.contains("'jvm/starter/spring-boot/core' (STARTER)"))
+        assertTrue(starterMessage.contains("'jvm/tools/intellij-java' (TOOL)"))
 
         val badTool = createTask(
             tempDir,
-            "editors/intellij/java",
-            mainProjectDeps = mapOf("implementation" to listOf("integration-tests/execution", "core/glue-tck"))
+            "jvm/tools/intellij-java",
+            mainProjectDeps = mapOf("implementation" to listOf("jvm/integration-tests/execution", "jvm/glue/tck"))
         )
         val toolMessage = assertThrows(GradleException::class.java) { badTool.verify() }.message!!
-        assertTrue(toolMessage.contains("integration-tests/execution"))
-        assertTrue(toolMessage.contains("core/glue-tck"))
+        assertTrue(toolMessage.contains("jvm/integration-tests/execution"))
+        assertTrue(toolMessage.contains("jvm/glue/tck"))
     }
 
     @Test
@@ -213,11 +216,15 @@ class VerifyModuleBoundariesTaskTest {
     }
 
     @Test
-    fun `the cli knows only gherkin and interchange`(@TempDir tempDir: Path) {
-        createTask(tempDir, "cli", mainProjectDeps = mapOf("implementation" to listOf("gherkin/core", "interchange")))
-            .verify()
-        val bad = createTask(tempDir, "cli", mainProjectDeps = mapOf("implementation" to listOf("core/runtime")))
-        assertThrows(GradleException::class.java) { bad.verify() }
+    fun `a language-neutral tool reaches a host only through interchange data`(@TempDir tempDir: Path) {
+        createTask(
+            tempDir,
+            "tools/cli",
+            mainProjectDeps = mapOf("implementation" to listOf("gherkin/core", "interchange"))
+        ).verify()
+        val bad = createTask(tempDir, "tools/cli", mainProjectDeps = mapOf("implementation" to listOf("jvm/platform/runtime")))
+        val message = assertThrows(GradleException::class.java) { bad.verify() }.message!!
+        assertTrue(message.contains("Language-neutral module 'tools/cli' may not depend on 'jvm/platform/runtime'"))
     }
 
     @Test

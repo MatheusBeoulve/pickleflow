@@ -1,12 +1,8 @@
 package io.pickleflow.gherkin;
 
-import io.pickleflow.annotation.api.AliasFor;
-import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.api.GherkinSyntaxException;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
-import io.pickleflow.gherkin.jvm.TagBinder;
-import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepKeyword;
@@ -15,19 +11,21 @@ import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.Word;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
+import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.EffectiveTags;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation.Kind;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagAttribute;
+import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.tag.TagValues;
+import io.pickleflow.gherkin.model.testing.TagLookup;
 import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import java.lang.annotation.Annotation;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.util.ArrayList;
@@ -36,8 +34,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.INT;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.LONG;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.STRING;
+import static io.pickleflow.gherkin.model.testing.TagTypeBuilder.tagType;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.groups.Tuple.tuple;
 
 /**
@@ -55,99 +58,76 @@ class ExtendedGherkinDocTest {
     // Schemas the examples use
     // ------------------------------------------------------------------------------------------------
 
-    @Meta(description = "The business epic a feature belongs to")
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Epic {
-        String value();
+    private static final TagType RETRY = tagType("Retry")
+            .aliases("TentarNovamente", "Reintentar")
+            .targets(MetaTarget.FEATURE, MetaTarget.RULE, MetaTarget.SCENARIO)
+            .attribute("delayMs", AttributeType.of(LONG), 0L)
+            .attribute("maxAttempts", AttributeType.of(INT), 3, "value")
+            .attribute("reason", AttributeType.of(STRING), "")
+            .attribute("value", AttributeType.of(INT), 3, "maxAttempts")
+            .build();
+
+    private static final TagType ISSUE = tagType("Issue")
+            .repeatable()
+            .attribute("value", AttributeType.of(STRING))
+            .build();
+
+    private static final TagType ISSUES = tagType("Issues")
+            .attribute("value", AttributeType.tagOf("Issue", ISSUE).arrayOf())
+            .build();
+
+    private static final TagType EPIC = tagType("Epic")
+            .description("The business epic a feature belongs to")
+            .attribute("value", AttributeType.of(STRING))
+            .build();
+
+    private static final TagType OWNER = tagType("Owner")
+            .description("The team owning a feature")
+            .targets(MetaTarget.FEATURE)
+            .attribute("slack", AttributeType.of(STRING), "")
+            .attribute("team", AttributeType.of(STRING))
+            .attribute("tier", AttributeType.of(INT), 3)
+            .build();
+
+    private static final TagType TIMEOUT = tagType("Timeout")
+            .attribute("value", AttributeType.of(LONG), 10000L)
+            .build();
+
+    private static final TagType ENVIRONMENTS = tagType("Environments")
+            .attribute("value", AttributeType.of(STRING).arrayOf())
+            .build();
+
+    private static final TagType JIRA = tagType("Jira")
+            .attribute("value", AttributeType.of(STRING))
+            .build();
+
+    private static final TagType USER = tagType("User")
+            .attribute("id", AttributeType.of(STRING))
+            .attribute("role", AttributeType.of(STRING))
+            .build();
+
+    private static final TagType AUDIT = tagType("Audit")
+            .attribute("by", AttributeType.tagOf("User", USER))
+            .build();
+
+    private static final TagType TEAM = tagType("Team")
+            .deprecated("use @Owner")
+            .attribute("value", AttributeType.of(STRING))
+            .build();
+
+    private static final TagType RESOURCE_LOCK = tagType("ResourceLock")
+            .repeatable()
+            .attribute("mode", AttributeType.enumOf("Mode", List.of("READ", "WRITE")), "WRITE")
+            .attribute("value", AttributeType.of(STRING))
+            .build();
+
+    private static final List<TagType> SCHEMAS = List.of(EPIC, OWNER, RETRY, TIMEOUT, ISSUE, ISSUES, ENVIRONMENTS, JIRA,
+            USER, AUDIT, TEAM, RESOURCE_LOCK);
+
+    /** The attempts a {@code @Retry} gives, under either name its attribute has. */
+    private static Object attempts(Map<String, Object> retry) {
+        return retry.containsKey("maxAttempts") ? retry.get("maxAttempts") : retry.get("value");
     }
-
-    @Meta(description = "The team owning a feature", targets = MetaTarget.FEATURE)
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Owner {
-        String team();
-
-        String slack() default "";
-
-        int tier() default 3;
-    }
-
-    @Meta(targets = {MetaTarget.FEATURE, MetaTarget.RULE, MetaTarget.SCENARIO}, aliases = {"TentarNovamente", "Reintentar"})
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Retry {
-        @AliasFor(attribute = "maxAttempts")
-        int value() default 3;
-
-        @AliasFor(attribute = "value")
-        int maxAttempts() default 3;
-
-        long delayMs() default 0L;
-
-        String reason() default "";
-    }
-
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Timeout {
-        long value() default 10000L;
-    }
-
-    @Meta(repeatable = true)
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Issue {
-        String value();
-    }
-
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Issues {
-        Issue[] value();
-    }
-
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Environments {
-        String[] value();
-    }
-
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Jira {
-        String value();
-    }
-
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface User {
-        String id();
-
-        String role();
-    }
-
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Audit {
-        User by();
-    }
-
-    @Meta(repeatable = true)
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface ResourceLock {
-        enum Mode { READ, WRITE }
-
-        String value();
-
-        Mode mode() default Mode.WRITE;
-    }
-
-    @Meta(deprecatedReason = "use @Owner")
-    @Retention(RetentionPolicy.RUNTIME)
-    @interface Team {
-        String value();
-    }
-
-    private static final List<Class<? extends Annotation>> SCHEMAS = List.of(Epic.class, Owner.class, Retry.class,
-            Timeout.class, Issue.class, Issues.class, Environments.class, Jira.class, User.class, Audit.class, Team.class,
-            ResourceLock.class);
 
     private static Tag tag(String text) {
         return GHERKIN.parse("# extended: true\n" + text + "\nFeature: x\n", null).get(0).tags().get(0);
@@ -199,7 +179,7 @@ class ExtendedGherkinDocTest {
                     .contains("flaky \"external\" service");
             Tag lock = tag("@ResourceLock(value = \"payments-db\", mode = READ)");
             assertThat(lock.attributes()).containsEntry("mode", new Word("READ"));
-            assertThat(TagBinder.bind(ResourceLock.class, lock).mode()).isEqualTo(ResourceLock.Mode.READ);
+            assertThat(TagValues.values(RESOURCE_LOCK, lock)).containsEntry("mode", "READ");
             assertThat(tag("@Flags(on = true, ratio = 1.5)").attributes())
                     .containsEntry("on", true).containsEntry("ratio", new BigDecimal("1.5"));
         }
@@ -260,14 +240,13 @@ class ExtendedGherkinDocTest {
 
         @Test
         void declareNameDescriptionAttributesTargetsRepeatsAndDeprecation() {
-            assertThat(TagTypes.of(Owner.class).name()).isEqualTo("Owner");
-            assertThat(TagTypes.of(Owner.class).description())
+            assertThat(OWNER.name()).isEqualTo("Owner");
+            assertThat(OWNER.description())
                     .isEqualTo("The team owning a feature");
 
-            Owner owner = TagBinder.bind(Owner.class, tag("@Owner(team = \"core\")"));
-            assertThat(owner.team()).isEqualTo("core");
-            assertThat(owner.tier()).isEqualTo(3);
-            assertThat(owner.slack()).isEmpty();
+            assertThat(TagValues.values(OWNER, tag("@Owner(team = \"core\")"))).containsExactly(entry("team", "core"));
+            assertThat(OWNER.attributes()).extracting(TagAttribute::name, TagAttribute::defaultValue)
+                    .contains(tuple("tier", 3), tuple("slack", ""));
         }
 
         @Test
@@ -284,7 +263,7 @@ class ExtendedGherkinDocTest {
                         Given a payment
                     """, null).get(0);
 
-            assertThat(MetaTagValidator.of(SCHEMAS.stream().map(TagTypes::of).toList()).validate(feature))
+            assertThat(MetaTagValidator.of(SCHEMAS).validate(feature))
                     .extracting(MetaTagViolation::kind, MetaTagViolation::tag, MetaTagViolation::target)
                     .containsExactly(
                             tuple(Kind.UNKNOWN_ATTRIBUTE, "Owner", MetaTarget.FEATURE),
@@ -305,26 +284,20 @@ class ExtendedGherkinDocTest {
                       Scenario: Pays
                         Given a cart
                     """, null).get(0);
-            assertThat(TagBinder.find(ModelQueryTarget.of(feature), Owner.class)).get().extracting(Owner::tier).isEqualTo(1);
+            assertThat(TagLookup.nearest(ModelQueryTarget.of(feature), OWNER)).get().extracting(owner -> owner.get("tier"))
+                    .isEqualTo(1);
             assertThat(GHERKIN.scenarios(List.of(feature), "@Owner(tier <= 2)")).hasSize(1);
             assertThat(GHERKIN.scenarios(List.of(feature), "@Owner(tier > 2)")).isEmpty();
         }
 
-        @Meta
-        @Retention(RetentionPolicy.RUNTIME)
-        @interface Member {
-            enum Access { FULL, LIMITED }
+        private static final TagType MEMBER = tagType("Member")
+                .attribute("access", AttributeType.enumOf("Access", List.of("FULL", "LIMITED")), "LIMITED")
+                .attribute("name", AttributeType.of(STRING))
+                .build();
 
-            String name();
-
-            Access access() default Access.LIMITED;
-        }
-
-        @Meta
-        @Retention(RetentionPolicy.RUNTIME)
-        @interface Members {
-            Member[] value();
-        }
+        private static final TagType MEMBERS = tagType("Members")
+                .attribute("value", AttributeType.tagOf("Member", MEMBER).arrayOf())
+                .build();
 
         @Test
         void nestedObjectLiterals() {
@@ -338,28 +311,25 @@ class ExtendedGherkinDocTest {
                       Scenario: Check
                         Given a user
                     """, null).get(0);
-            assertThat(MetaTagValidator.of(List.of(TagTypes.of(Members.class))).validate(feature)).isEmpty();
-            Members bound = TagBinder.bind(Members.class, feature.tags().get(0));
-            assertThat(bound.value()).hasSize(2);
-            assertThat(bound.value()[0].name()).isEqualTo("Roberto da Silva");
-            assertThat(bound.value()[0].access()).isEqualTo(Member.Access.FULL);
-            assertThat(bound.value()[1].name()).isEqualTo("Julia");
-            assertThat(bound.value()[1].access()).isEqualTo(Member.Access.LIMITED);
+            assertThat(MetaTagValidator.of(List.of(MEMBERS)).validate(feature)).isEmpty();
+            assertThat(TagValues.values(MEMBERS, feature.tags().get(0))).containsExactly(entry("value", List.of(
+                    Map.of("name", "Roberto da Silva", "access", "FULL"),
+                    Map.of("name", "Julia", "access", "LIMITED"))));
         }
 
         @Test
         void attributeAliases() {
-            Retry shortForm = TagBinder.bind(Retry.class, tag("@Retry(3)"));
-            Retry longForm = TagBinder.bind(Retry.class, tag("@Retry(maxAttempts = 3)"));
-            assertThat(shortForm.maxAttempts()).isEqualTo(3).isEqualTo(longForm.maxAttempts());
-            assertThat(shortForm.value()).isEqualTo(longForm.value());
+            assertThat(attempts(TagValues.values(RETRY, tag("@Retry(3)")))).isEqualTo(3)
+                    .isEqualTo(attempts(TagValues.values(RETRY, tag("@Retry(maxAttempts = 3)"))));
+            assertThat(RETRY.attributes()).extracting(TagAttribute::name, TagAttribute::aliases)
+                    .contains(tuple("maxAttempts", List.of("value")), tuple("value", List.of("maxAttempts")));
         }
 
         @Test
         void strictTags() {
             Feature feature = GHERKIN.parse("# extended: true\n@Epic(\"Payments\") @smoke\nFeature: x\n", null).get(0);
-            assertThat(MetaTagValidator.of(SCHEMAS.stream().map(TagTypes::of).toList()).validate(feature)).isEmpty();
-            assertThat(MetaTagValidator.of(SCHEMAS.stream().map(TagTypes::of).toList()).strict().validate(feature))
+            assertThat(MetaTagValidator.of(SCHEMAS).validate(feature)).isEmpty();
+            assertThat(MetaTagValidator.of(SCHEMAS).strict().validate(feature))
                     .extracting(MetaTagViolation::kind, MetaTagViolation::tag).containsExactly(tuple(Kind.UNKNOWN, "smoke"));
         }
     }
@@ -520,8 +490,9 @@ class ExtendedGherkinDocTest {
 
         assertThat(feature.language()).isEqualTo("pt");
         assertThat(feature.scenarios().get(0).steps().get(0).keyword()).isEqualTo(StepKeyword.GIVEN);
-        assertThat(TagBinder.find(ModelQueryTarget.of(feature), Retry.class)).get().extracting(Retry::maxAttempts).isEqualTo(3);
-        assertThat(MetaTagValidator.of(SCHEMAS.stream().map(TagTypes::of).toList()).strict(true).validate(feature)).isEmpty();
+        assertThat(TagLookup.nearest(ModelQueryTarget.of(feature), RETRY)).get().extracting(ExtendedGherkinDocTest::attempts)
+                .isEqualTo(3);
+        assertThat(MetaTagValidator.of(SCHEMAS).strict(true).validate(feature)).isEmpty();
 
         Feature spanish = localized.parse("""
                 # extended: true
@@ -535,7 +506,8 @@ class ExtendedGherkinDocTest {
         assertThat(spanish.language()).isEqualTo("es");
         assertThat(spanish.scenarios().get(0).steps()).extracting(StepNode::keyword)
                 .containsExactly(StepKeyword.GIVEN, StepKeyword.THEN);
-        assertThat(TagBinder.find(ModelQueryTarget.of(spanish), Retry.class)).get().extracting(Retry::maxAttempts).isEqualTo(2);
+        assertThat(TagLookup.nearest(ModelQueryTarget.of(spanish), RETRY)).get().extracting(ExtendedGherkinDocTest::attempts)
+                .isEqualTo(2);
     }
 
     @Test
@@ -595,7 +567,7 @@ class ExtendedGherkinDocTest {
         Feature feature = gherkin.parse(COMPLETE_EXAMPLE, null).get(0);
 
         assertThat(feature.description()).startsWith("As a shopper");
-        assertThat(MetaTagValidator.of(SCHEMAS.stream().map(TagTypes::of).toList()).strict(true).validate(feature)).isEmpty();
+        assertThat(MetaTagValidator.of(SCHEMAS).strict(true).validate(feature)).isEmpty();
 
         Feature resolved = gherkin.expand(feature);
         assertThat(resolved.background().steps().get(0).text())
@@ -605,8 +577,8 @@ class ExtendedGherkinDocTest {
                 .isEqualTo("a cart for customer \"Ada Lovelace\" with total 149.99");
         assertThat(scenario.steps().get(2).docString().content())
                 .contains("\"currency\": \"USD\"").contains("\"idempotencyKey\": \"PAY-402-1\"");
-        assertThat(TagBinder.find(ModelQueryTarget.of(resolved, scenario), Issues.class)).get()
-                .extracting(issues -> issues.value().length).isEqualTo(2);
+        assertThat(TagLookup.nearest(ModelQueryTarget.of(resolved, scenario), ISSUES)).get()
+                .extracting(issues -> issues.get("value"), InstanceOfAssertFactories.LIST).hasSize(2);
         assertThat(gherkin.parse(gherkin.write(List.of(feature)), null).get(0).scenarios().get(0).tags())
                 .isEqualTo(feature.scenarios().get(0).tags());
     }

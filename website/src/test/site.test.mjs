@@ -122,29 +122,14 @@ test("markdown link hrefs reject mixed-case javascript and data URIs", () => {
   assert.doesNotMatch(html, /href="data:/i);
 });
 
-test("project.mjs moduleGroups cover all published library modules in settings.gradle.kts", () => {
+test("project.mjs moduleGroups list every module in settings.gradle.kts, tests aside, and no other", () => {
   const settings = fs.readFileSync(path.join(repoRoot, "settings.gradle.kts"), "utf8");
-  const allModules = [...settings.matchAll(/includeAt\("(pickleflow-[^"]+)"/g)].map((m) => m[1]);
-  const nonPublished = new Set([
-    "pickleflow-gherkin-wasm-integration-test",
-    "pickleflow-it-fixture-sources",
-    "pickleflow-glue-tck",
-    "pickleflow-execution-it",
-    "pickleflow-standalone-it",
-    "pickleflow-spring-boot-it",
-    "pickleflow-micronaut-it",
-    "pickleflow-consumer-it",
-    "pickleflow-bookstore-testkit-it",
-    "pickleflow-polyglot-java-it",
-    "pickleflow-polyglot-kotlin-it",
-    "pickleflow-polyglot-groovy-it",
-    "pickleflow-polyglot-mixed-it"
-  ]);
-  const listed = new Set(
-    createProjectData().moduleGroups.flatMap((group) => group.modules.map((mod) => mod.artifact))
-  );
-  const missing = allModules.filter((name) => !nonPublished.has(name) && !listed.has(name));
-  assert.deepEqual(missing, []);
+  const declared = [...settings.matchAll(/^module\("([^"]+)", Layer\.(\w+)/gm)];
+  assert.ok(declared.length > 0, "no module(...) declarations found in settings.gradle.kts");
+  const tests = new Set(["INTEGRATION_TEST", "TEST_KIT"]);
+  const expected = declared.filter(([, , layer]) => !tests.has(layer)).map(([, modulePath]) => modulePath);
+  const listed = createProjectData().moduleGroups.flatMap((group) => group.modules.map((mod) => mod.path));
+  assert.deepEqual([...listed].sort(), [...expected].sort());
 });
 
 test("markdown table rows unescape escaped pipes", () => {

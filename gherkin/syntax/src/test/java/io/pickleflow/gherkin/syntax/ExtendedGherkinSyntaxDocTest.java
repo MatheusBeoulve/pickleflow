@@ -1,11 +1,7 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.annotation.api.AliasFor;
-import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
-import io.pickleflow.gherkin.jvm.TagBinder;
-import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.Word;
@@ -14,9 +10,11 @@ import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.model.tag.TagValues;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import io.pickleflow.gherkin.model.vocabulary.VocabularyProblem;
@@ -25,9 +23,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import java.lang.annotation.Annotation;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +30,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.INT;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.LONG;
+import static io.pickleflow.gherkin.model.tag.AttributeType.Kind.STRING;
+import static io.pickleflow.gherkin.model.testing.TagTypeBuilder.tagType;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
@@ -51,99 +50,71 @@ class ExtendedGherkinSyntaxDocTest {
     // Schemas the examples use
     // ------------------------------------------------------------------------------------------------
 
-    @Meta(description = "The business epic a feature belongs to")
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Epic {
-        String value();
-    }
+    private static final TagType RETRY = tagType("Retry")
+            .aliases("TentarNovamente", "Reintentar")
+            .targets(MetaTarget.FEATURE, MetaTarget.RULE, MetaTarget.SCENARIO)
+            .attribute("delayMs", AttributeType.of(LONG), 0L)
+            .attribute("maxAttempts", AttributeType.of(INT), 3, "value")
+            .attribute("reason", AttributeType.of(STRING), "")
+            .attribute("value", AttributeType.of(INT), 3, "maxAttempts")
+            .build();
 
-    @Meta(description = "The team owning a feature", targets = MetaTarget.FEATURE)
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Owner {
-        String team();
+    private static final TagType EPIC = tagType("Epic")
+            .description("The business epic a feature belongs to")
+            .attribute("value", AttributeType.of(STRING))
+            .build();
 
-        String slack() default "";
+    private static final TagType OWNER = tagType("Owner")
+            .description("The team owning a feature")
+            .targets(MetaTarget.FEATURE)
+            .attribute("slack", AttributeType.of(STRING), "")
+            .attribute("team", AttributeType.of(STRING))
+            .attribute("tier", AttributeType.of(INT), 3)
+            .build();
 
-        int tier() default 3;
-    }
+    private static final TagType TIMEOUT = tagType("Timeout")
+            .attribute("value", AttributeType.of(LONG), 10000L)
+            .build();
 
-    @Meta(targets = {MetaTarget.FEATURE, MetaTarget.RULE, MetaTarget.SCENARIO}, aliases = {"TentarNovamente", "Reintentar"})
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Retry {
-        @AliasFor(attribute = "maxAttempts")
-        int value() default 3;
+    private static final TagType ISSUE = tagType("Issue")
+            .repeatable()
+            .attribute("value", AttributeType.of(STRING))
+            .build();
 
-        @AliasFor(attribute = "value")
-        int maxAttempts() default 3;
+    private static final TagType ISSUES = tagType("Issues")
+            .attribute("value", AttributeType.tagOf("Issue", ISSUE).arrayOf())
+            .build();
 
-        long delayMs() default 0L;
+    private static final TagType ENVIRONMENTS = tagType("Environments")
+            .attribute("value", AttributeType.of(STRING).arrayOf())
+            .build();
 
-        String reason() default "";
-    }
+    private static final TagType JIRA = tagType("Jira")
+            .attribute("value", AttributeType.of(STRING))
+            .build();
 
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Timeout {
-        long value() default 10000L;
-    }
+    private static final TagType USER = tagType("User")
+            .attribute("id", AttributeType.of(STRING))
+            .attribute("role", AttributeType.of(STRING))
+            .build();
 
-    @Meta(repeatable = true)
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Issue {
-        String value();
-    }
+    private static final TagType AUDIT = tagType("Audit")
+            .attribute("by", AttributeType.tagOf("User", USER))
+            .build();
 
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Issues {
-        Issue[] value();
-    }
+    private static final TagType TEAM = tagType("Team")
+            .deprecated("use @Owner")
+            .attribute("value", AttributeType.of(STRING))
+            .build();
 
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Environments {
-        String[] value();
-    }
+    private static final TagType RESOURCE_LOCK = tagType("ResourceLock")
+            .repeatable()
+            .attribute("mode", AttributeType.enumOf("Mode", List.of("READ", "WRITE")), "WRITE")
+            .attribute("value", AttributeType.of(STRING))
+            .build();
 
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Jira {
-        String value();
-    }
-
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface User {
-        String id();
-
-        String role();
-    }
-
-    @Meta
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Audit {
-        User by();
-    }
-
-    @Meta(repeatable = true)
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface ResourceLock {
-        enum Mode { READ, WRITE }
-
-        String value();
-
-        Mode mode() default Mode.WRITE;
-    }
-
-    @Meta(deprecatedReason = "use @Owner")
-    @Retention(RetentionPolicy.RUNTIME)
-    public @interface Team {
-        String value();
-    }
-
-    private static final List<Class<? extends Annotation>> SCHEMAS = List.of(Epic.class, Owner.class, Retry.class,
-            Timeout.class, Issue.class, Issues.class, Environments.class, Jira.class, User.class, Audit.class, Team.class,
-            ResourceLock.class);
+    private static final List<TagType> SCHEMAS = List.of(EPIC, OWNER, RETRY, TIMEOUT, ISSUE, ISSUES, ENVIRONMENTS, JIRA,
+            USER, AUDIT, TEAM, RESOURCE_LOCK);
 
     /** A stand-in for a DocString language extension, reading the content types the doc lists for it. */
     record TestLanguage(String name, Set<String> contentTypes) implements DocStringLanguage {
@@ -165,7 +136,7 @@ class ExtendedGherkinSyntaxDocTest {
 
     private static final GherkinLanguage LANGUAGE = GherkinLanguage.builder()
             .dialects(TestDialects.all())
-            .tagTypes(SCHEMAS.stream().map(TagTypes::of).toList()).docStringLanguages(DocStringLanguages.of(
+            .tagTypes(SCHEMAS).docStringLanguages(DocStringLanguages.of(
                     new TestLanguage("JSON", Set.of("json", "application/json")),
                     new TestLanguage("XML", Set.of("xml", "html", "application/xml", "text/xml")),
                     new TestLanguage("SQL", Set.of("sql", "application/sql", "text/sql"))))
@@ -313,7 +284,7 @@ class ExtendedGherkinSyntaxDocTest {
         @Test
         void shownWhileWriting() {
             TagType owner = LANGUAGE.tagType("@owner").orElseThrow();
-            assertThat(owner).isEqualTo(TagTypes.of(Owner.class));
+            assertThat(owner).isEqualTo(OWNER);
             assertThat(owner.description()).isEqualTo("The team owning a feature");
             assertThat(owner.targets()).containsExactly(MetaTarget.FEATURE);
             assertThat(owner.attributes())
@@ -321,7 +292,7 @@ class ExtendedGherkinSyntaxDocTest {
                             TagAttribute::defaultValue)
                     .containsExactlyInAnyOrder(tuple("team", "String", true, null), tuple("slack", "String", false, ""),
                             tuple("tier", "int", false, 3));
-            assertThat(LANGUAGE.tagType("Reintentar")).contains(TagTypes.of(Retry.class));
+            assertThat(LANGUAGE.tagType("Reintentar")).contains(RETRY);
             assertThat(LANGUAGE.tagType("smoke")).isEmpty();
         }
 
@@ -361,9 +332,11 @@ class ExtendedGherkinSyntaxDocTest {
             String text = "# extended: true\n@Retry(3)\nFeature: a\n\n@Retry(maxAttempts = 3)\nFeature: b\n";
             SyntaxTree tree = parse(text);
             assertThat(LANGUAGE.diagnostics(tree)).isEmpty();
-            List<Retry> retries = tree.root().nodes(NodeKind.FEATURE).stream()
-                    .map(feature -> TagBinder.bind(Retry.class, tags(tree, feature).get(0))).toList();
-            assertThat(retries).extracting(Retry::maxAttempts).containsExactly(3, 3);
+            List<Map<String, Object>> retries = tree.root().nodes(NodeKind.FEATURE).stream()
+                    .map(feature -> TagValues.values(RETRY, tags(tree, feature).get(0))).toList();
+            assertThat(retries).containsExactly(Map.of("value", 3), Map.of("maxAttempts", 3));
+            assertThat(RETRY.attributes()).extracting(TagAttribute::name, TagAttribute::aliases)
+                    .contains(tuple("maxAttempts", List.of("value")), tuple("value", List.of("maxAttempts")));
 
             String conflicting = "# extended: true\n@Retry(value = 2, maxAttempts = 5)\nFeature: conflict\n";
             assertThat(LANGUAGE.diagnostics(parse(conflicting)))
@@ -371,26 +344,19 @@ class ExtendedGherkinSyntaxDocTest {
                     .containsExactly(Problem.META_TAG_INVALID);
         }
 
-        @Meta
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface Person {
-            enum Access { FULL, LIMITED }
+        private static final TagType PERSON = tagType("Person")
+                .attribute("access", AttributeType.enumOf("Access", List.of("FULL", "LIMITED")), "LIMITED")
+                .attribute("name", AttributeType.of(STRING))
+                .build();
 
-            String name();
-
-            Access access() default Access.LIMITED;
-        }
-
-        @Meta
-        @Retention(RetentionPolicy.RUNTIME)
-        public @interface Owners {
-            Person[] value();
-        }
+        private static final TagType OWNERS = tagType("Owners")
+                .attribute("value", AttributeType.tagOf("Person", PERSON).arrayOf())
+                .build();
 
         @Test
         void nestedObjectLiterals() {
             GherkinLanguage ownersLanguage = GherkinLanguage.builder()
-                    .tagTypes(List.of(TagTypes.of(Owners.class)))
+                    .tagTypes(List.of(OWNERS))
                     .strictTags(true)
                     .build();
             String ok = """
@@ -559,7 +525,7 @@ class ExtendedGherkinSyntaxDocTest {
         assertThat(step.tokens().get(0).kind().stepKeyword()).isEqualTo(StepKeyword.GIVEN);
         GherkinLanguage strict = LANGUAGE.toBuilder().strictTags(true).build();
         assertThat(strict.diagnostics(strict.parse(portuguese))).isEmpty();
-        assertThat(LANGUAGE.tagType("TentarNovamente")).contains(TagTypes.of(Retry.class));
+        assertThat(LANGUAGE.tagType("TentarNovamente")).contains(RETRY);
 
         SyntaxTree spanish = parse("""
                 # extended: true
