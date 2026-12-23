@@ -1,6 +1,6 @@
 package tck.tags;
 
-import io.pickleflow.gherkin.model.tag.Meta;
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.indexer.api.ConfiguredBy;
 import io.pickleflow.indexer.api.Group;
 import io.pickleflow.indexer.api.SharedResource;

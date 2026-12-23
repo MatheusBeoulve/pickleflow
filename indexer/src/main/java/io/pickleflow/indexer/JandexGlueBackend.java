@@ -1,6 +1,6 @@
 package io.pickleflow.indexer;
 
-import io.pickleflow.gherkin.model.annotation.AnnotationModel;
+import io.pickleflow.annotation.api.AnnotationModel;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.glue.model.api.ClassKind;
 import io.pickleflow.glue.model.api.GlueBackend;

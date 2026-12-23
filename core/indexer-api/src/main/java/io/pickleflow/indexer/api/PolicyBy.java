@@ -9,7 +9,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Gives a {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag annotation its behavior, such as {@code @Retry} or
+ * Gives a {@link io.pickleflow.gherkin.annotation.api.Meta @Meta} tag annotation its behavior, such as {@code @Retry} or
  * {@code @Timeout}: a policy wrapping, from outside, every scenario carrying the tag directly or by inheritance (a tag
  * on a feature, rule or examples reaches the scenarios in it). The processor constructs the named {@link Middleware} with the tag
  * as an instance of its annotation, generated so that no reflection is needed, and puts it in the scenario's
@@ -21,7 +21,7 @@ import java.lang.annotation.Target;
  * <ul>
  *   <li>The middleware is a public, concrete class, top-level or public static nested, with a public constructor
  *       taking the tag.</li>
- *   <li>A tag that is not {@link io.pickleflow.gherkin.model.tag.Meta#repeatable() repeatable} gives one policy, as
+ *   <li>A tag that is not {@link io.pickleflow.gherkin.annotation.api.Meta#repeatable() repeatable} gives one policy, as
  *       the element nearest the scenario writes it: a scenario's {@code @Retry(maxAttempts = 5)} overrides its
  *       feature's {@code @Retry(maxAttempts = 2)}. A repeatable tag gives one policy each time it is written.</li>
  *   <li>Policies of one scenario wrap it in {@link #order()}, then in the order its tags are written, the feature's

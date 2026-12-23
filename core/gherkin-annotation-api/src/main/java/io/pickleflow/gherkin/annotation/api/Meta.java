@@ -1,4 +1,6 @@
-package io.pickleflow.gherkin.model.tag;
+package io.pickleflow.gherkin.annotation.api;
+
+import io.pickleflow.gherkin.model.tag.MetaTarget;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;

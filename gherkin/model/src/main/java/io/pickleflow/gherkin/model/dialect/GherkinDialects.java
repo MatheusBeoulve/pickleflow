@@ -13,7 +13,7 @@ import java.util.Optional;
  * An immutable set of {@link GherkinDialect}s, found by language code or alias. It always holds
  * {@link GherkinDialect#ENGLISH English}, the dialect of a feature without a {@code # language:} header, unless a
  * dialect of code {@code en} replaces it. English is the only built-in dialect: others are data a host reads, such as
- * the dialect jars on a class path ({@code ClasspathDialects} of {@code pickleflow-gherkin-jvm}), and adds with
+ * the dialect jars on a class path ({@code ClasspathDialects} of {@code pickleflow-gherkin-classpath}), and adds with
  * {@link #with}.
  *
  * <p>A language is looked up ignoring case, with {@code _} read as {@code -}; a regional code ({@code pt-BR}) falls

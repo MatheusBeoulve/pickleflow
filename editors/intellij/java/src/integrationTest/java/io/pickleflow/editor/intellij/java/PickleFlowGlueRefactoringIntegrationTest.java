@@ -33,7 +33,7 @@ public class PickleFlowGlueRefactoringIntegrationTest extends LightJavaCodeInsig
     public void testRenamingAMetaTypeRenamesItsTagsInEveryFeature() {
         PsiClass tag = myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Legacy {}
                 """);
@@ -71,7 +71,7 @@ public class PickleFlowGlueRefactoringIntegrationTest extends LightJavaCodeInsig
     public void testRenamingAMetaTypeWithAnExplicitNameLeavesItsTags() {
         PsiClass tag = myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta("smoke")
                 public @interface SmokeTag {}
                 """);
@@ -94,6 +94,7 @@ public class PickleFlowGlueRefactoringIntegrationTest extends LightJavaCodeInsig
     public void testRenamingAnAttributeRenamesItInTags() {
         PsiClass tag = myFixture.addClass("""
                 package demo;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.gherkin.model.tag.*;
                 @Meta(targets = MetaTarget.SCENARIO)
                 public @interface Retry {
@@ -122,6 +123,7 @@ public class PickleFlowGlueRefactoringIntegrationTest extends LightJavaCodeInsig
     public void testAnAttributeLeadsToItsDeclarationWhichFindsItAsAUsage() {
         PsiClass tag = myFixture.addClass("""
                 package demo;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.gherkin.model.tag.*;
                 @Meta(targets = MetaTarget.SCENARIO)
                 public @interface Retry {

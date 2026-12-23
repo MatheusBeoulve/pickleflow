@@ -14,6 +14,7 @@ module io.pickleflow.runtime {
     requires io.pickleflow.glue.rules;
     // the dialects on the class path; generated tag definitions bind tags with its TagBinder
     requires transitive io.pickleflow.gherkin.jvm;
+    requires io.pickleflow.gherkin.classpath;
 
     exports io.pickleflow.runtime;
     // internal: how features bind to glue, shared with the indexer so it checks features as a run binds them, and

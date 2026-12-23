@@ -1,13 +1,13 @@
 package io.pickleflow.gherkin.jvm;
 
+import io.pickleflow.annotation.api.AliasFor;
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.model.tag.AttributeType;
-import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
-import io.pickleflow.annotation.api.AliasFor;
 import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.Test;
 

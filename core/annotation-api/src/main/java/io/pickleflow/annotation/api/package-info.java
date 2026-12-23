@@ -1,7 +1,11 @@
 /**
- * Annotation composition contract: {@link io.pickleflow.annotation.api.AliasFor @AliasFor}.
+ * Composed JVM annotations: {@link io.pickleflow.annotation.api.AliasFor @AliasFor}, the
+ * {@link io.pickleflow.annotation.api.AnnotationModel model} every reader of annotations implements (reflection,
+ * compiler elements, class files, IDE PSI), and the {@link io.pickleflow.annotation.api.ComposedAnnotations rules}
+ * composition follows over it.
  */
 @NullMarked
 package io.pickleflow.annotation.api;
 
 import org.jspecify.annotations.NullMarked;
+

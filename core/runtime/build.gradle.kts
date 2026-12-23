@@ -9,6 +9,7 @@ dependencies {
     api(project(":pickleflow-gherkin-api"))
     implementation(project(":pickleflow-gherkin"))
     api(project(":pickleflow-gherkin-jvm"))
+    implementation(project(":pickleflow-gherkin-classpath"))
     implementation(project(":pickleflow-glue-model-api"))
     implementation(project(":pickleflow-glue-rules"))
 

@@ -5,7 +5,7 @@ plugins {
 description = "The Spanish Gherkin dialect (# language: es), as data: pickleflow/dialects/es/dialect.json."
 
 dependencies {
-    testImplementation(project(":pickleflow-gherkin-jvm"))
+    testImplementation(project(":pickleflow-gherkin-classpath"))
     testImplementation(project(":pickleflow-gherkin"))
 }
 

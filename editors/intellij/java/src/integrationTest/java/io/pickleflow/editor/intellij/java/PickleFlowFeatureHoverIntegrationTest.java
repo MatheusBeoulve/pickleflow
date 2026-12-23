@@ -34,7 +34,7 @@ public class PickleFlowFeatureHoverIntegrationTest extends LightJavaCodeInsightF
         PickleFlowApiStubs.add(myFixture);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Smoke {}
                 """);

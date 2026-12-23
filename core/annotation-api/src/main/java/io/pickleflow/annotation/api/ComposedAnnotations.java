@@ -1,4 +1,4 @@
-package io.pickleflow.gherkin.model.annotation;
+package io.pickleflow.annotation.api;
 
 import org.jspecify.annotations.Nullable;
 

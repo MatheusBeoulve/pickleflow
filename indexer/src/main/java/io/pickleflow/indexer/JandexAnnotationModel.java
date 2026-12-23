@@ -1,7 +1,7 @@
 package io.pickleflow.indexer;
 
-import io.pickleflow.gherkin.model.annotation.AnnotationModel;
-import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
+import io.pickleflow.annotation.api.AnnotationModel;
+import io.pickleflow.annotation.api.ComposedAnnotations;
 import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.AnnotationTarget;
 import org.jboss.jandex.AnnotationValue;

@@ -10,9 +10,9 @@ import com.intellij.codeInsight.navigation.GotoTargetHandler;
 import com.intellij.codeInsight.navigation.actions.GotoDeclarationOrUsageHandler2;
 import com.intellij.codeInspection.deadCode.UnusedDeclarationInspection;
 import com.intellij.lang.annotation.HighlightSeverity;
-import com.intellij.navigation.NavigationItem;
 import com.intellij.lang.documentation.psi.UtilKt;
 import com.intellij.navigation.GotoRelatedItem;
+import com.intellij.navigation.NavigationItem;
 import com.intellij.openapi.actionSystem.CommonDataKeys;
 import com.intellij.openapi.actionSystem.IdeActions;
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext;
@@ -421,7 +421,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
 
     private static final String RETRY = """
             package demo;
-            import io.pickleflow.gherkin.model.tag.Meta;
+            import io.pickleflow.gherkin.annotation.api.Meta;
             @Meta
             public @interface Retry {
                 enum Mode { FAST, FULL, NEVER_GIVEN }
@@ -435,7 +435,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         myFixture.addClass(RETRY);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Speed {
                     Retry.Mode value();
@@ -503,7 +503,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 """);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Timed { Window window(); Window[] windows() default {}; }
                 """);
@@ -542,7 +542,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 """);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.indexer.api.PolicyBy;
                 @Meta
                 @PolicyBy(RetryPolicy.class)
@@ -550,7 +550,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 """);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Smoke {}
                 """);
@@ -612,7 +612,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 """);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.indexer.api.*;
                 @Meta
                 @PolicyBy(RetryPolicy.class)
@@ -623,7 +623,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 """);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.indexer.api.ConfiguredBy;
                 @Meta
                 @ConfiguredBy(ContextConfigurer.class)
@@ -708,7 +708,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
     public void testHooksAreReadAsTheRuntimeReadsThem() {
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import java.lang.annotation.*;
                 @Meta
                 @Target({ElementType.METHOD, ElementType.TYPE})
@@ -779,7 +779,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         }
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.indexer.api.ConfiguredBy;
                 @Meta
                 @ConfiguredBy(UsedConfigurer.class)
@@ -787,7 +787,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 """);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.indexer.api.ConfiguredBy;
                 @Meta
                 @ConfiguredBy(UntaggedOnlyConfigurer.class)
@@ -896,7 +896,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 """);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.indexer.api.PolicyBy;
                 @Meta
                 @PolicyBy(RetryPolicy.class)
@@ -926,7 +926,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         PickleFlowApiStubs.addConfigurers(myFixture);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.indexer.api.ConfiguredBy;
                 @Meta
                 @ConfiguredBy(StoreConfigurer.class)
@@ -942,7 +942,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 """);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Slow {}
                 """);

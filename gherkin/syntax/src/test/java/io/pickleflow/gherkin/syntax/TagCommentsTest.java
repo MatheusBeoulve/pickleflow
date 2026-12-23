@@ -1,7 +1,7 @@
 package io.pickleflow.gherkin.syntax;
 
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.jvm.TagTypes;
-import io.pickleflow.gherkin.model.tag.Meta;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

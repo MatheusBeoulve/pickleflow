@@ -1,8 +1,8 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.model.tag.Meta;
-import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.jvm.TagTypes;
+import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.syntax.tag.TagContext;
 
 import java.lang.annotation.Retention;

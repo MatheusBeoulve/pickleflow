@@ -1,4 +1,4 @@
-package io.pickleflow.gherkin.jvm;
+package io.pickleflow.gherkin.classpath;
 
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;

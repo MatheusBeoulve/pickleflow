@@ -1,10 +1,10 @@
 package io.pickleflow.indexer;
 
-import io.pickleflow.gherkin.model.annotation.AnnotationModel;
+import io.pickleflow.annotation.api.AnnotationModel;
+import io.pickleflow.gherkin.jvm.TagTypeReader;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
-import io.pickleflow.gherkin.model.tag.TagTypeReader;
 import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.AnnotationValue;
 import org.jboss.jandex.ClassInfo;

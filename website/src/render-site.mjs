@@ -279,7 +279,7 @@ const PLAYGROUND_SOURCES = [
     code: `package checkout;
 
 import io.pickleflow.gherkin.model.DataTable;
-import io.pickleflow.gherkin.model.tag.Meta;
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.glue.annotation.api.*;
 import io.pickleflow.indexer.api.PolicyBy;
@@ -314,7 +314,7 @@ class CheckoutSteps {
     code: `package checkout
 
 import io.pickleflow.gherkin.model.DataTable
-import io.pickleflow.gherkin.model.tag.Meta
+import io.pickleflow.gherkin.annotation.api.Meta
 import io.pickleflow.gherkin.model.tag.MetaTarget
 import io.pickleflow.glue.annotation.api.*
 

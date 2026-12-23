@@ -1,15 +1,15 @@
 package io.pickleflow.gherkin.syntax;
 
-import io.pickleflow.gherkin.jvm.ClasspathVocabulary;
-import io.pickleflow.gherkin.jvm.TagTypes;
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
+import io.pickleflow.gherkin.jvm.ClasspathVocabulary;
+import io.pickleflow.gherkin.jvm.TagTypes;
+import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
-import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
-import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.Retention;

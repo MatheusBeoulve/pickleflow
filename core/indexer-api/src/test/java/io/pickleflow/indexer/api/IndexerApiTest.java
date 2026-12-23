@@ -1,7 +1,7 @@
 package io.pickleflow.indexer.api;
 
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.model.Feature;
-import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.platform.api.Execution;
 import io.pickleflow.platform.api.Lock;

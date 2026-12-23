@@ -333,7 +333,7 @@ class PickleFlowIndexerTest {
                 .source("tags.Retry", """
                         package tags;
 
-                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.gherkin.annotation.api.Meta;
                         import io.pickleflow.indexer.api.*;
                         import java.lang.annotation.*;
 
@@ -421,7 +421,7 @@ class PickleFlowIndexerTest {
                 .source("tags.Sized", """
                         package tags;
 
-                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.gherkin.annotation.api.Meta;
                         import io.pickleflow.indexer.api.*;
                         import java.lang.annotation.*;
 

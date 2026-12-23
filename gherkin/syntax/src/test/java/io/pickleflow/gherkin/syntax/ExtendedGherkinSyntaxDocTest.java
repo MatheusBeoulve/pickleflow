@@ -1,6 +1,7 @@
 package io.pickleflow.gherkin.syntax;
 
 import io.pickleflow.annotation.api.AliasFor;
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguages;
 import io.pickleflow.gherkin.jvm.TagBinder;
@@ -13,7 +14,6 @@ import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
-import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;

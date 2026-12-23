@@ -1,11 +1,11 @@
 package io.pickleflow.gherkin.jvm;
 
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.Rule;
 import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
-import io.pickleflow.gherkin.model.tag.Meta;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.Retention;

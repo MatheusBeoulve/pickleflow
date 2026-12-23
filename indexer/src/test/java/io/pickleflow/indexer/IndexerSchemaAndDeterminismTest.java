@@ -172,7 +172,7 @@ class IndexerSchemaAndDeterminismTest {
                 .source("rich.RetryTag", """
                         package rich;
 
-                        import io.pickleflow.gherkin.model.tag.Meta;
+                        import io.pickleflow.gherkin.annotation.api.Meta;
                         import io.pickleflow.gherkin.model.tag.MetaTarget;
                         import io.pickleflow.indexer.api.PolicyBy;
                         import java.lang.annotation.Retention;

@@ -102,7 +102,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
     private static final String SKIP_ME_SOURCE = """
             package sample;
 
-            import io.pickleflow.gherkin.model.tag.Meta;
+            import io.pickleflow.gherkin.annotation.api.Meta;
             import io.pickleflow.gherkin.model.tag.MetaTarget;
             import io.pickleflow.indexer.api.PolicyBy;
 

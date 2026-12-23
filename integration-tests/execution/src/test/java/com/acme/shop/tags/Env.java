@@ -1,6 +1,6 @@
 package com.acme.shop.tags;
 
-import io.pickleflow.gherkin.model.tag.Meta;
+import io.pickleflow.gherkin.annotation.api.Meta;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;

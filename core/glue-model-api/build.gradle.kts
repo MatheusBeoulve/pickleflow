@@ -7,6 +7,7 @@ description = "The contract every reader of JVM glue binds to: the glue model, t
 
 dependencies {
     api(project(":pickleflow-gherkin-model"))
+    api(project(":pickleflow-annotation-api"))
     api(project(":pickleflow-platform-api"))
     api(project(":pickleflow-interchange"))
 }

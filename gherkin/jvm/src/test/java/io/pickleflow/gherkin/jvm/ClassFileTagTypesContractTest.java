@@ -1,7 +1,7 @@
 package io.pickleflow.gherkin.jvm;
 
 import io.pickleflow.annotation.api.AliasFor;
-import io.pickleflow.gherkin.model.tag.Meta;
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.model.tag.TagType;
 import org.junit.jupiter.api.Test;
 

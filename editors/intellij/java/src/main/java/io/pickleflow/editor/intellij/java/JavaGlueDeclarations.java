@@ -5,7 +5,7 @@ import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiEnumConstant;
 import com.intellij.psi.PsiMethod;
-import io.pickleflow.gherkin.model.tag.Meta;
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.glue.annotation.api.Around;
 import io.pickleflow.glue.annotation.api.DataTableType;
 import io.pickleflow.glue.annotation.api.DefaultConverter;

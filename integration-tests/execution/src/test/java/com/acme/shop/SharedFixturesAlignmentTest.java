@@ -1,17 +1,17 @@
 package com.acme.shop;
 
 import com.acme.shop.support.SimpleObjectContainer;
-import io.pickleflow.gherkin.jvm.ClasspathDialects;
+import io.pickleflow.gherkin.classpath.ClasspathDialects;
 import io.pickleflow.gherkin.jvm.ClasspathVocabulary;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.GherkinLanguage;
+import io.pickleflow.indexer.PickleFlowIndexer;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
-import io.pickleflow.indexer.PickleFlowIndexer;
 import io.pickleflow.runtime.DefaultEngine;
 import io.pickleflow.runtime.Launcher;
 import org.assertj.core.api.Assertions;
@@ -22,11 +22,6 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.extension.TestWatcher;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaCompiler;
-import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.ToolProvider;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -55,6 +50,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaCompiler;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardJavaFileManager;
+import javax.tools.ToolProvider;
 
 class SharedFixturesAlignmentTest {
 

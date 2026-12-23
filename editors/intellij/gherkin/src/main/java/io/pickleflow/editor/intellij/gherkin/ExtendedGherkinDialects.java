@@ -16,7 +16,7 @@ import com.intellij.psi.search.FilenameIndex;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.util.CachedValueProvider;
 import com.intellij.psi.util.CachedValuesManager;
-import io.pickleflow.gherkin.jvm.ClasspathDialects;
+import io.pickleflow.gherkin.classpath.ClasspathDialects;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import org.jspecify.annotations.Nullable;
 

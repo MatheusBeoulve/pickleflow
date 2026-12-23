@@ -1,5 +1,6 @@
 package io.pickleflow.gherkin;
 
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.jvm.TagBinder;
 import io.pickleflow.gherkin.model.DocString;
@@ -8,7 +9,6 @@ import io.pickleflow.gherkin.model.Scenario;
 import io.pickleflow.gherkin.model.StepNode;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.Word;
-import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.tag.TagSyntax;
 import org.junit.jupiter.api.Test;
 

@@ -5,6 +5,7 @@
  */
 module io.pickleflow.indexer.api {
     requires transitive io.pickleflow.gherkin.model;
+    requires transitive io.pickleflow.gherkin.annotation.api;
     requires transitive io.pickleflow.platform.api;
     requires transitive io.pickleflow.interchange;
     requires transitive org.jspecify;

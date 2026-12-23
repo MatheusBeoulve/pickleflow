@@ -41,10 +41,10 @@ import org.jspecify.annotations.Nullable;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystemAlreadyExistsException;
 import java.nio.file.FileSystems;
@@ -418,7 +418,7 @@ public class PickleFlowFixturesIntegrationTest extends LightJavaCodeInsightFixtu
         // 6. Duplicate @Meta annotation names are surfaced in Problems (META_TAG_AMBIGUOUS)
         myFixture.addFileToProject("dup/Smoke.java", """
                 package dup;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Smoke {}
                 """);

@@ -136,6 +136,7 @@ public class JavaPsiGlueIntegrationTest extends LightJavaCodeInsightFixtureTestC
     public void testARequiredMetaTagIsReadAndEnforced() {
         myFixture.addClass("""
                 package demo;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.gherkin.model.tag.*;
                 @Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO}, required = MetaTarget.FEATURE)
                 public @interface Owner {}

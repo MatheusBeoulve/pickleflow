@@ -1,6 +1,7 @@
 package io.pickleflow.gherkin;
 
 import io.pickleflow.annotation.api.AliasFor;
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.api.Gherkin;
 import io.pickleflow.gherkin.api.GherkinSyntaxException;
 import io.pickleflow.gherkin.api.docstring.DocStringLanguage;
@@ -15,7 +16,6 @@ import io.pickleflow.gherkin.model.Word;
 import io.pickleflow.gherkin.model.docstring.DocStringProblem;
 import io.pickleflow.gherkin.model.query.ModelQueryTarget;
 import io.pickleflow.gherkin.model.tag.EffectiveTags;
-import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation.Kind;
 import io.pickleflow.gherkin.model.tag.MetaTarget;

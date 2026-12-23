@@ -4,7 +4,7 @@ import java.util.Set;
 
 /**
  * Structural AST elements in a Gherkin or Extended Gherkin specification that a
- * {@link Meta} tag can be placed upon.
+ * {@code @Meta} tag can be placed upon.
  *
  * @author PickleFlow
  * @since 0.1.0

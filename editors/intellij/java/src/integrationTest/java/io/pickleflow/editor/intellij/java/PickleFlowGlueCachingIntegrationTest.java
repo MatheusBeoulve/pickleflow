@@ -159,7 +159,7 @@ public class PickleFlowGlueCachingIntegrationTest extends LightJavaCodeInsightFi
     public void testTheWordsLookedForAreTheGlueRulesReadingOfTheGlue() {
         PsiClass tag = myFixture.addClass("""
                 package demo;
-                @io.pickleflow.gherkin.model.tag.Meta(value = "Vip", aliases = "Gold")
+                @io.pickleflow.gherkin.annotation.api.Meta(value = "Vip", aliases = "Gold")
                 public @interface Customer {}
                 """);
         PsiClass steps = myFixture.addClass("""

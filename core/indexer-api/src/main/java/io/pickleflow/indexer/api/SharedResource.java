@@ -9,7 +9,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Makes a {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag annotation name a shared resource: the element carrying
+ * Makes a {@link io.pickleflow.gherkin.annotation.api.Meta @Meta} tag annotation name a shared resource: the element carrying
  * the tag (feature, rule, scenario outline, examples or scenario) holds a {@link Lock} on the resource while it runs,
  * so elements reading it run side by side and an element writing it runs alone.
  *

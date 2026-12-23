@@ -58,7 +58,7 @@ import java.lang.annotation.Target;
  * }</pre>
  *
  * <p>Visibility across packages and build modules follows {@link Glue}. With {@link Where} or
- * {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag annotations on the method, its class or its package, the step
+ * {@link io.pickleflow.gherkin.annotation.api.Meta @Meta} tag annotations on the method, its class or its package, the step
  * binds only in the scenarios they match. A non-empty {@link #deprecated()} deprecates the step, as
  * {@link Deprecated @Deprecated} on the method does without a reason.</p>
  *

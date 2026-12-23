@@ -4,8 +4,8 @@ import com.intellij.codeInsight.daemon.LineMarkerInfo;
 import com.intellij.codeInsight.daemon.impl.HighlightInfo;
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.lang.annotation.HighlightSeverity;
-import com.intellij.openapi.editor.DefaultLanguageHighlighterColors;
 import com.intellij.openapi.application.PathManager;
+import com.intellij.openapi.editor.DefaultLanguageHighlighterColors;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.roots.ContentEntry;
 import com.intellij.openapi.roots.ModifiableRootModel;
@@ -523,7 +523,7 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
 
         myFixture.addFileToProject("ledger/Audit.java", """
                 package ledger;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Audit {}
                 """);

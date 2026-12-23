@@ -7,7 +7,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Makes a {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag annotation an execution group (such as a browser pool):
+ * Makes a {@link io.pickleflow.gherkin.annotation.api.Meta @Meta} tag annotation an execution group (such as a browser pool):
  * the elements carrying the tag share a limited pool, named by {@link #value()} or else by the tag's {@code value}
  * attribute (or else the tag's name). The element carrying the tag (feature, rule, scenario outline, examples or
  * scenario) holds one of the pool's {@link io.pickleflow.platform.api.Permit permits} while it runs; how parallel the

@@ -1,6 +1,6 @@
 package com.example.bookstore.testkit.tags;
 
-import io.pickleflow.gherkin.model.tag.Meta;
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.indexer.api.SharedResource;
 
 import java.lang.annotation.Retention;

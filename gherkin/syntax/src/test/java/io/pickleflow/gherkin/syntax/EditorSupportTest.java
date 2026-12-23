@@ -1,17 +1,17 @@
 package io.pickleflow.gherkin.syntax;
 
+import io.pickleflow.annotation.api.AliasFor;
+import io.pickleflow.gherkin.annotation.api.Meta;
+import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.AttributeType;
-import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
-import io.pickleflow.gherkin.jvm.TagTypes;
 import io.pickleflow.gherkin.syntax.tag.TagContext;
-import io.pickleflow.annotation.api.AliasFor;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 

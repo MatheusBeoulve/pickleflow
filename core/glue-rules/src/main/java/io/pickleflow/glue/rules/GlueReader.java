@@ -1,7 +1,7 @@
 package io.pickleflow.glue.rules;
 
-import io.pickleflow.gherkin.model.annotation.AnnotationModel;
-import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
+import io.pickleflow.annotation.api.AnnotationModel;
+import io.pickleflow.annotation.api.ComposedAnnotations;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.query.QueryText;
@@ -115,7 +115,7 @@ public final class GlueReader<C, M, A> {
     /** {@code @Group}. */
     public static final String GROUP = "io.pickleflow.indexer.api.Group";
     /** {@code @Meta}. */
-    public static final String META = "io.pickleflow.gherkin.model.tag.Meta";
+    public static final String META = "io.pickleflow.gherkin.annotation.api.Meta";
     /** The run an around wraps. */
     public static final String EXECUTION = "io.pickleflow.platform.api.Execution";
     /** What a policy is. */

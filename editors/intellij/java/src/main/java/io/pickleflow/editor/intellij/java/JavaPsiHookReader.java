@@ -3,8 +3,8 @@ package io.pickleflow.editor.intellij.java;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
 import com.intellij.psi.PsiMethod;
+import io.pickleflow.annotation.api.ComposedAnnotations;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
-import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.glue.annotation.api.Around;
 import org.jspecify.annotations.Nullable;
 

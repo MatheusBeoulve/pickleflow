@@ -5,7 +5,7 @@ import org.jspecify.annotations.Nullable;
 import java.net.URI;
 
 /**
- * A tag that does not satisfy its {@link Meta @Meta} schema, found by {@code MetaTagValidator}.
+ * A tag that does not satisfy its {@code @Meta} schema, found by {@code MetaTagValidator}.
  *
  * @param kind    what is wrong
  * @param tag     the tag's name, without {@code @}
@@ -27,17 +27,17 @@ public record MetaTagViolation(Kind kind, String tag, MetaTarget target, @Nullab
         UNKNOWN,
         /** A tag attribute its {@code @Meta} type does not declare, such as a misspelled name. */
         UNKNOWN_ATTRIBUTE,
-        /** A tag on an element its {@link Meta#targets()} do not allow. */
+        /** A tag on an element its {@link TagType#targets() targets} do not allow. */
         NOT_ALLOWED_HERE,
-        /** A tag that is not {@link Meta#repeatable()} given twice on one element. */
+        /** A tag that is not {@link TagType#repeatable() repeatable} given twice on one element. */
         REPEATED,
         /** A tag name or alias declared by more than one {@code @Meta} type. */
         AMBIGUOUS,
         /** A tag whose attributes do not bind: a required attribute is missing or a value has the wrong type. */
         INVALID,
-        /** A tag whose {@code @Meta} type is {@linkplain Meta#deprecatedReason() deprecated}. */
+        /** A tag whose {@code @Meta} type is {@link TagType#deprecatedReason() deprecated}. */
         DEPRECATED,
-        /** A tag {@linkplain Meta#required() required} on an element that neither it nor an enclosing one carries; the
+        /** A tag {@link TagType#required() required} on an element that neither it nor an enclosing one carries; the
          * violation is at the element. */
         MISSING
     }

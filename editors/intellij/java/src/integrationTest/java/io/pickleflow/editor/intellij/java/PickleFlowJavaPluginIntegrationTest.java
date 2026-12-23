@@ -51,12 +51,14 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
         // Uncompiled user @Meta tags and Java glue
         myFixture.addClass("""
                 package demo;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.gherkin.model.tag.*;
                 @Meta(description = "Smoke tests", targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
                 public @interface Smoke {}
                 """);
         myFixture.addClass("""
                 package demo;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.gherkin.model.tag.*;
                 @Meta(targets = {MetaTarget.SCENARIO})
                 public @interface Retry {
@@ -66,6 +68,7 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
         myFixture.addClass("""
                 package demo;
                 import io.pickleflow.annotation.api.AliasFor;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.gherkin.model.tag.*;
                 @Meta(targets = {MetaTarget.SCENARIO})
                 public @interface Attempts {
@@ -76,12 +79,14 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
                 """);
         myFixture.addClass("""
                 package demo;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.gherkin.model.tag.*;
                 @Meta(deprecatedReason = "Use @Smoke instead")
                 public @interface LegacyTag {}
                 """);
         myFixture.addClass("""
                 package demo;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.gherkin.model.tag.*;
                 public @interface Who {
                     String id();
@@ -90,6 +95,7 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
                 """);
         myFixture.addClass("""
                 package demo;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.gherkin.model.tag.*;
                 @Meta(description = "Inherited base", targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
                 public @interface Described {
@@ -367,6 +373,7 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
         // Private nested @Meta annotation is ignored (does not collide with public demo.Smoke)
         myFixture.addClass("""
                 package demo;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.gherkin.model.tag.*;
                 public class PrivateMetaHolder {
                     @Meta

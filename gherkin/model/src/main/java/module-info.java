@@ -6,7 +6,6 @@ module io.pickleflow.gherkin.model {
     requires transitive org.jspecify;
 
     exports io.pickleflow.gherkin.model;
-    exports io.pickleflow.gherkin.model.annotation;
     exports io.pickleflow.gherkin.model.dialect;
     exports io.pickleflow.gherkin.model.docstring;
     exports io.pickleflow.gherkin.model.query;

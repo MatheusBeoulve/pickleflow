@@ -166,7 +166,7 @@ Feature: Standalone Checkout
 ```java
 package io.example.checkout;
 
-import io.pickleflow.gherkin.model.tag.Meta;
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.glue.annotation.api.Given;
 import io.pickleflow.glue.annotation.api.Then;

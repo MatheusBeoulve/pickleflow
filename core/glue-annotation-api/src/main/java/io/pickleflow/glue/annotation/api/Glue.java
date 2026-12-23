@@ -15,7 +15,7 @@ import java.lang.annotation.Target;
  * limits them to the current build module, and {@link Visibility#LIBRARY} exposes them to dependent modules). A
  * {@code @Glue} annotation on a nested class overrides its enclosing class, which overrides its
  * {@code package-info.java}, which overrides the default {@link Visibility#PROJECT}. By contrast,
- * {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag schema annotations are always visible across the classpath and
+ * {@link io.pickleflow.gherkin.annotation.api.Meta @Meta} tag schema annotations are always visible across the classpath and
  * libraries regardless of {@code @Glue}.
  *
  * <pre>{@code

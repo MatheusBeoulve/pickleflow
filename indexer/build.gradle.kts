@@ -24,6 +24,7 @@ dependencies {
 
     implementation(project(":pickleflow-gherkin"))
     implementation(project(":pickleflow-gherkin-jvm"))
+    implementation(project(":pickleflow-gherkin-classpath"))
     implementation(project(":pickleflow-runtime"))
     implementation(project(":pickleflow-injection-api"))
     implementation(libs.jandex)

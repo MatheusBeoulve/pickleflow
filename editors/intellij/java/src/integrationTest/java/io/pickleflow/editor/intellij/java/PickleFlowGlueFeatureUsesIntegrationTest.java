@@ -122,7 +122,7 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
                 """);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 import io.pickleflow.indexer.api.PolicyBy;
                 @Meta
                 @PolicyBy(RetryPolicy.class)

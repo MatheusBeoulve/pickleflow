@@ -1,6 +1,6 @@
 package io.pickleflow.runtime;
 
-import io.pickleflow.gherkin.jvm.ClasspathDialects;
+import io.pickleflow.gherkin.classpath.ClasspathDialects;
 import io.pickleflow.gherkin.model.Examples;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.GherkinException;
@@ -10,6 +10,7 @@ import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.parser.GherkinParser;
 import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
 import io.pickleflow.gherkin.syntax.tag.MetaTagValidator;
+import io.pickleflow.glue.rules.FeaturePaths;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
 import io.pickleflow.platform.api.Around;
@@ -30,7 +31,6 @@ import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.TagDefinition;
 import io.pickleflow.runtime.binding.BuildProblem;
-import io.pickleflow.glue.rules.FeaturePaths;
 import io.pickleflow.runtime.binding.TreeBuilder;
 import org.jspecify.annotations.Nullable;
 

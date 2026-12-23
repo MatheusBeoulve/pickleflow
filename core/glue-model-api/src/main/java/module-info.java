@@ -7,6 +7,7 @@
  */
 module io.pickleflow.glue.model.api {
     requires transitive io.pickleflow.gherkin.model;
+    requires transitive io.pickleflow.annotation.api;
     requires transitive io.pickleflow.platform.api;
     requires transitive io.pickleflow.interchange;
     requires transitive org.jspecify;

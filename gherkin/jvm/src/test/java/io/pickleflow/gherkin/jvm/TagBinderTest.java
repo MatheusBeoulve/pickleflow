@@ -1,11 +1,11 @@
 package io.pickleflow.gherkin.jvm;
 
+import io.pickleflow.annotation.api.AliasFor;
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.Word;
-import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.MetaTagException;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
-import io.pickleflow.annotation.api.AliasFor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

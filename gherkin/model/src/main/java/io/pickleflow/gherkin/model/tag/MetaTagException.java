@@ -5,7 +5,7 @@ import io.pickleflow.gherkin.model.GherkinException;
 import java.io.Serial;
 
 /**
- * Thrown when a {@link io.pickleflow.gherkin.model.Tag} cannot be bound to its {@link Meta @Meta} annotation: a required
+ * Thrown when a {@link io.pickleflow.gherkin.model.Tag} cannot be bound to its {@code @Meta} annotation: a required
  * attribute is missing, or a value cannot be converted to its attribute's type.
  *
  * @since 0.1.0

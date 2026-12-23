@@ -1,11 +1,10 @@
 package io.pickleflow.gherkin.jvm;
 
 import io.pickleflow.annotation.api.AliasFor;
-import io.pickleflow.gherkin.model.annotation.AnnotationModel;
+import io.pickleflow.annotation.api.AnnotationModel;
+import io.pickleflow.gherkin.annotation.api.Meta;
 import io.pickleflow.gherkin.model.tag.AttributeType;
-import io.pickleflow.gherkin.model.tag.Meta;
 import io.pickleflow.gherkin.model.tag.TagType;
-import io.pickleflow.gherkin.model.tag.TagTypeReader;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.Annotation;

@@ -1,6 +1,6 @@
 package io.pickleflow.gherkin.dialect.es;
 
-import io.pickleflow.gherkin.jvm.ClasspathDialects;
+import io.pickleflow.gherkin.classpath.ClasspathDialects;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.StepKeyword;
 import io.pickleflow.gherkin.model.StepNode;

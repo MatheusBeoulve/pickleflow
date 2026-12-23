@@ -26,7 +26,8 @@ final class PickleFlowApiStubs {
                 public enum MetaTarget { FEATURE, RULE, SCENARIO, EXAMPLES }
                 """);
         fixture.addClass("""
-                package io.pickleflow.gherkin.model.tag;
+                package io.pickleflow.gherkin.annotation.api;
+                import io.pickleflow.gherkin.model.tag.MetaTarget;
                 import java.lang.annotation.*;
                 @Retention(RetentionPolicy.RUNTIME)
                 @Target(ElementType.ANNOTATION_TYPE)

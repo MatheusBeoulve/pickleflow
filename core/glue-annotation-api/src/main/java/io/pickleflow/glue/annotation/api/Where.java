@@ -16,7 +16,7 @@ import java.lang.annotation.Target;
  * listeners, which observe the whole run, nor to the conversions ({@link ParameterType}, {@link DataTableType},
  * {@link DocStringType} and {@link DefaultConverter}), which apply everywhere.
  *
- * <p>Combines via logical {@code AND} with any {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag annotations
+ * <p>Combines via logical {@code AND} with any {@link io.pickleflow.gherkin.annotation.api.Meta @Meta} tag annotations
  * declared alongside it, and with the expressions of the method's class and package.</p>
  *
  * <p>How it is matched:</p>

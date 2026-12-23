@@ -15,10 +15,10 @@ import com.intellij.psi.PsiType;
 import com.intellij.psi.PsiTypes;
 import com.intellij.psi.util.ClassUtil;
 import io.pickleflow.annotation.api.AliasFor;
-import io.pickleflow.gherkin.model.annotation.AnnotationModel;
+import io.pickleflow.annotation.api.AnnotationModel;
+import io.pickleflow.gherkin.jvm.TagTypeReader;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.TagType;
-import io.pickleflow.gherkin.model.tag.TagTypeReader;
 import io.pickleflow.glue.model.api.JvmType;
 import org.jspecify.annotations.Nullable;
 

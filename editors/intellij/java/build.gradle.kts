@@ -86,10 +86,19 @@ dependencies {
     compileOnly(project(":pickleflow-gherkin-syntax"))
     compileOnly(project(":pickleflow-gherkin-model"))
     compileOnly(project(":pickleflow-gherkin-api"))
-    // The Gherkin plugin, which this one depends on, ships the shared jars (model, annotation-api, jspecify): a second
-    // copy here would be a second class, which the IDE rejects as a loader constraint violation. Only the glue
-    // annotations, which the Gherkin plugin knows nothing of, are this plugin's own.
-    compileOnly(project(":pickleflow-annotation-api"))
+    // The Gherkin plugin, which this one depends on, ships the shared language-neutral jars (model, syntax, jspecify):
+    // a second copy here would be a second class, which the IDE rejects as a loader constraint violation. What only
+    // JVM glue needs (the annotation model, @Meta and the tag types read from it, the glue annotations) the Gherkin
+    // plugin knows nothing of: those jars are this plugin's own.
+    implementation(project(":pickleflow-annotation-api")) {
+        isTransitive = false
+    }
+    implementation(project(":pickleflow-gherkin-annotation-api")) {
+        isTransitive = false
+    }
+    implementation(project(":pickleflow-gherkin-jvm")) {
+        isTransitive = false
+    }
     implementation(project(":pickleflow-glue-annotation-api")) {
         isTransitive = false
     }
@@ -117,6 +126,7 @@ dependencies {
     testImplementation(project(":pickleflow-gherkin-model"))
     testImplementation(project(":pickleflow-gherkin-api"))
     testImplementation(project(":pickleflow-annotation-api"))
+    testImplementation(project(":pickleflow-gherkin-annotation-api"))
     testImplementation(libs.junit4)
     testImplementation(project(":pickleflow-glue-tck"))
     testRuntimeOnly(libs.junit.vintage.engine)
@@ -125,6 +135,7 @@ dependencies {
     apiJars(project(":pickleflow-gherkin-model"))
     apiJars(project(":pickleflow-gherkin-api"))
     apiJars(project(":pickleflow-annotation-api"))
+    apiJars(project(":pickleflow-gherkin-annotation-api"))
     apiJars(project(":pickleflow-glue-annotation-api"))
     apiJars(project(":pickleflow-platform-api"))
     apiJars(project(":pickleflow-indexer-api"))
@@ -139,6 +150,7 @@ dependencies {
 
     glueContractLibraries(project(":pickleflow-glue-annotation-api"))
     glueContractLibraries(project(":pickleflow-annotation-api"))
+    glueContractLibraries(project(":pickleflow-gherkin-annotation-api"))
     glueContractLibraries(project(":pickleflow-indexer-api"))
     glueContractLibraries(project(":pickleflow-platform-api"))
     glueContractLibraries(project(":pickleflow-gherkin-model"))

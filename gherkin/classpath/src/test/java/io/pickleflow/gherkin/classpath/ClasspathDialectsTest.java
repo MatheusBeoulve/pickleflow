@@ -1,4 +1,4 @@
-package io.pickleflow.gherkin.jvm;
+package io.pickleflow.gherkin.classpath;
 
 import org.junit.jupiter.api.Test;
 

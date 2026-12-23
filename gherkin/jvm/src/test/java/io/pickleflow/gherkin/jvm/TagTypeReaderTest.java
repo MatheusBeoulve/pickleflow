@@ -1,7 +1,10 @@
-package io.pickleflow.gherkin.model.tag;
+package io.pickleflow.gherkin.jvm;
 
-import io.pickleflow.gherkin.model.annotation.AnnotationModel;
-import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
+import io.pickleflow.annotation.api.AnnotationModel;
+import io.pickleflow.annotation.api.ComposedAnnotations;
+import io.pickleflow.gherkin.model.tag.AttributeType;
+import io.pickleflow.gherkin.model.tag.MetaTarget;
+import io.pickleflow.gherkin.model.tag.TagType;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 

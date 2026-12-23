@@ -3,7 +3,7 @@ package io.pickleflow.platform.api;
 /**
  * Applies configuration to a scope before its arounds and children run.
  *
- * <p>A configurer is bound to a {@link io.pickleflow.gherkin.model.tag.Meta @Meta} tag by {@code @ConfiguredBy} or
+ * <p>A configurer is bound to a {@code @Meta} tag by {@code @ConfiguredBy} or
  * used directly by a launcher. It runs inside the scope's {@link ConfigurationScope#lifetime() lifetime}; it may
  * register objects there, for example a scoped {@code Configuration} or an application context, and hands what it
  * opens to {@link io.pickleflow.injection.api.Lifetime#onClose(AutoCloseable) onClose} so that it is closed when the

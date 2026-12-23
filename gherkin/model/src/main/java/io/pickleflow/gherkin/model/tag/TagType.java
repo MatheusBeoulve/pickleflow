@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A tag type, as data: what a {@link Meta @Meta} annotation declares about the tags it describes. Tag types are always
+ * A tag type, as data: what a {@code @Meta} annotation declares about the tags it describes. Tag types are always
  * read from annotations (by reflection, from class files, from an IDE's index, or from vocabulary data generated from
  * them), never written by hand; checking tags needs only this view, so it runs where no class can be loaded.
  *

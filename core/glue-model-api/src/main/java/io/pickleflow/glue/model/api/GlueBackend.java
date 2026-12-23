@@ -1,6 +1,6 @@
 package io.pickleflow.glue.model.api;
 
-import io.pickleflow.gherkin.model.annotation.AnnotationModel;
+import io.pickleflow.annotation.api.AnnotationModel;
 import io.pickleflow.gherkin.model.tag.TagType;
 import org.jspecify.annotations.Nullable;
 

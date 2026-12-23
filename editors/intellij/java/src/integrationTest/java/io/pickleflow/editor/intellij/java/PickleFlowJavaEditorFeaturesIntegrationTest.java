@@ -1,8 +1,8 @@
 package io.pickleflow.editor.intellij.java;
 
-import com.intellij.codeInsight.daemon.impl.HighlightInfo;
 import com.intellij.codeInsight.daemon.GutterMark;
 import com.intellij.codeInsight.daemon.LineMarkerInfo;
+import com.intellij.codeInsight.daemon.impl.HighlightInfo;
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.lang.annotation.HighlightSeverity;
 import com.intellij.psi.PsiClass;
@@ -41,7 +41,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
     public void testImplicitUsageCoversStepsHooksConvertersAndMetaAnnotations() {
         PsiClass tagClass = myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Smoke {
                     int priority() default 1;
@@ -254,7 +254,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
     public void testReverseFindUsagesFromJavaMethodAndMetaTagToFeatureFile() {
         PsiClass tag = myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Smoke {}
                 """);
@@ -315,7 +315,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
     public void testMetaGutterPopupNamesTheFeatureAndScenarioOfEachTag() {
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Smoke {}
                 """);
@@ -329,7 +329,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 """);
         myFixture.configureByText("Smoke.java", """
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface <caret>Smoke {}
                 """);
@@ -353,7 +353,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
     public void testJavaAnnotatorValidatesStepExpressionsAndWhereQueries() {
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Priority {
                     int value() default 1;
@@ -550,13 +550,13 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
     public void testJavaCompletionInsideStepExpressionAndWhereQuery() {
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Smoke {}
                 """);
         myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Slow {}
                 """);
@@ -590,7 +590,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
     public void testCrossFileMetaTagRenameUpdatesFeatureFiles() {
         PsiClass metaTag = myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface LegacyTag {}
                 """);
@@ -658,7 +658,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
     public void testCodeVisionCountsTheFeatureStepsAndTagsUsingGlue() {
         PsiClass tag = myFixture.addClass("""
                 package demo;
-                import io.pickleflow.gherkin.model.tag.Meta;
+                import io.pickleflow.gherkin.annotation.api.Meta;
                 @Meta
                 public @interface Smoke {}
                 """);
