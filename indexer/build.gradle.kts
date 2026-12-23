@@ -25,11 +25,13 @@ dependencies {
     implementation(project(":pickleflow-gherkin"))
     implementation(project(":pickleflow-gherkin-jvm"))
     implementation(project(":pickleflow-gherkin-classpath"))
-    implementation(project(":pickleflow-runtime"))
+    implementation(project(":pickleflow-platform-tree"))
     implementation(project(":pickleflow-injection-api"))
     implementation(libs.jandex)
     implementation(libs.asm)
 
+    // the tests run what the indexer generates
+    testImplementation(project(":pickleflow-runtime"))
     testImplementation(project(":pickleflow-glue-annotation-api"))
     testImplementation(project(":pickleflow-gherkin-dialect-es"))
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))

@@ -1,4 +1,4 @@
-package io.pickleflow.runtime.binding;
+package io.pickleflow.platform.tree;
 
 import io.pickleflow.gherkin.model.Tag;
 import io.pickleflow.gherkin.model.query.Queries;

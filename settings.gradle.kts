@@ -68,6 +68,7 @@ module("pickleflow-glue-annotation-api", "core/glue-annotation-api", Layer.CONTR
 module("pickleflow-glue-model-api", "core/glue-model-api", Layer.CONTRACT)
 module("pickleflow-glue-rules", "core/glue-rules", Layer.LIBRARY)
 module("pickleflow-glue-tck", "core/glue-tck", Layer.TEST_KIT)
+module("pickleflow-platform-tree", "core/platform-tree", Layer.LIBRARY)
 module("pickleflow-runtime", "core/runtime", Layer.LIBRARY)
 
 // Indexer & Cucumber SPI

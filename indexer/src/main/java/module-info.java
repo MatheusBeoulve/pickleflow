@@ -17,7 +17,7 @@ module io.pickleflow.indexer {
     requires io.pickleflow.gherkin;
     requires io.pickleflow.gherkin.jvm;
     requires io.pickleflow.gherkin.classpath;
-    requires io.pickleflow.runtime;
+    requires io.pickleflow.platform.tree;
     requires io.pickleflow.injection.api;
     requires transitive org.jboss.jandex;
     requires org.objectweb.asm;

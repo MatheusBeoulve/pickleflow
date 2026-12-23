@@ -12,6 +12,9 @@ dependencies {
     implementation(project(":pickleflow-gherkin-classpath"))
     implementation(project(":pickleflow-glue-model-api"))
     implementation(project(":pickleflow-glue-rules"))
+    implementation(project(":pickleflow-platform-tree"))
+
+    testImplementation(testFixtures(project(":pickleflow-injection-api")))
 
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))
 }

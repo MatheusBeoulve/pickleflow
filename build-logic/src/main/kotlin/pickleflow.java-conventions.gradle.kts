@@ -140,6 +140,16 @@ tasks.named<JavaCompile>("compileTestJava").configure {
     }
 }
 
+// Test fixtures are test code, other modules' tests use: compiled as tests are.
+plugins.withId("java-test-fixtures") {
+    tasks.named<JavaCompile>("compileTestFixturesJava").configure {
+        options.compilerArgumentProviders.add(XlintArgumentProvider(pickleflow.testJavacLint))
+        options.errorprone {
+            disable("NullAway")
+        }
+    }
+}
+
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     finalizedBy(tasks.named("jacocoTestReport"))

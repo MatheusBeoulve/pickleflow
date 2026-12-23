@@ -30,8 +30,8 @@ import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.TagDefinition;
-import io.pickleflow.runtime.binding.BuildProblem;
-import io.pickleflow.runtime.binding.TreeBuilder;
+import io.pickleflow.platform.tree.BuildProblem;
+import io.pickleflow.platform.tree.TreeBuilder;
 import org.jspecify.annotations.Nullable;
 
 import java.net.URI;

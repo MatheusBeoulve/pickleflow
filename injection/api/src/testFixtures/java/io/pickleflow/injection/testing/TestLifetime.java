@@ -1,4 +1,4 @@
-package io.pickleflow.runtime;
+package io.pickleflow.injection.testing;
 
 import io.pickleflow.injection.api.Lifetime;
 import org.jspecify.annotations.Nullable;
@@ -38,23 +38,23 @@ public final class TestLifetime implements Lifetime {
     }
 
     /** An outermost lifetime of {@code scope}, logging to {@code log} and failing to close {@code failingScopes}. */
-    static TestLifetime opened(String scope, List<String> log, Set<String> failingScopes) {
+    public static TestLifetime opened(String scope, List<String> log, Set<String> failingScopes) {
         return new TestLifetime(scope, null, log, failingScopes);
     }
 
-    String scope() {
+    public String scope() {
         return scope;
     }
 
     /** What was opened and closed, as {@code open x} and {@code close x}. */
-    List<String> log() {
+    public List<String> log() {
         synchronized (log) {
             return List.copyOf(log);
         }
     }
 
     /** Makes closing any lifetime of {@code failing} throw. */
-    TestLifetime failClosing(String failing) {
+    public TestLifetime failClosing(String failing) {
         failingScopes.add(failing);
         return this;
     }

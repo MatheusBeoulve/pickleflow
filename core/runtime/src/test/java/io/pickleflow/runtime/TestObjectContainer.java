@@ -2,6 +2,7 @@ package io.pickleflow.runtime;
 
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.injection.api.ObjectContainer;
+import io.pickleflow.injection.testing.TestLifetime;
 
 import java.util.ArrayList;
 import java.util.Collections;

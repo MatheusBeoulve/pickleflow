@@ -2,10 +2,11 @@ package io.pickleflow.runtime;
 
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.injection.api.Lifetime;
-import io.pickleflow.platform.api.AroundStarted;
-import io.pickleflow.platform.api.AroundFinished;
-import io.pickleflow.platform.api.Around;
+import io.pickleflow.injection.testing.TestLifetime;
 import io.pickleflow.platform.api.Action;
+import io.pickleflow.platform.api.Around;
+import io.pickleflow.platform.api.AroundFinished;
+import io.pickleflow.platform.api.AroundStarted;
 import io.pickleflow.platform.api.Completed;
 import io.pickleflow.platform.api.Constraint;
 import io.pickleflow.platform.api.Container;

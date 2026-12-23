@@ -1,4 +1,4 @@
-package io.pickleflow.runtime.binding;
+package io.pickleflow.platform.tree;
 
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.ConfigurationScope;

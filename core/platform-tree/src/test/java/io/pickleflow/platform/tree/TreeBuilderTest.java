@@ -1,4 +1,4 @@
-package io.pickleflow.runtime.binding;
+package io.pickleflow.platform.tree;
 
 import io.pickleflow.gherkin.model.DataTable;
 import io.pickleflow.gherkin.model.DocString;
@@ -11,6 +11,7 @@ import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.parser.GherkinParser;
 import io.pickleflow.injection.api.Lifetime;
+import io.pickleflow.injection.testing.TestLifetime;
 import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.ConfigurerDefinition;
 import io.pickleflow.platform.api.Container;
@@ -26,7 +27,6 @@ import io.pickleflow.platform.api.PendingException;
 import io.pickleflow.platform.api.Permit;
 import io.pickleflow.platform.api.StepDefinition;
 import io.pickleflow.platform.api.TagDefinition;
-import io.pickleflow.runtime.TestLifetime;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
