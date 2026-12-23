@@ -57,7 +57,7 @@ public record JvmType(Kind kind, String name, List<JvmType> arguments, @Nullable
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(name, "name");
         arguments = List.copyOf(arguments);
-        if ((kind == Kind.ARRAY) != (component != null)) {
+        if ((kind == Kind.ARRAY && component == null) || (kind != Kind.ARRAY && component != null)) {
             throw new IllegalArgumentException(kind == Kind.ARRAY
                     ? "an array type needs its component type"
                     : "only an array type has a component type");

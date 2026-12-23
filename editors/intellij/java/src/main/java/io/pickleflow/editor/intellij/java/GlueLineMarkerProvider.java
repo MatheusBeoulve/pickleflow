@@ -56,7 +56,7 @@ public abstract class GlueLineMarkerProvider extends RelatedItemLineMarkerProvid
         }
         Project project = declaration.getProject();
         SmartPsiElementPointer<PsiElement> pointer = SmartPointerManager.createPointer(declaration);
-        result.add(new RelatedItemLineMarkerInfo<>(
+        result.add(new RelatedItemLineMarkerInfo<PsiElement>(
                 element,
                 element.getTextRange(),
                 getIcon(),

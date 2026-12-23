@@ -10,6 +10,7 @@ exclude:
       - build/
       - .gradle/
       - .intellijPlatform/
+      - core/glue-tck/src/fixtures/
       - gherkin/wasm/src/main/js/
       - gherkin/wasm/src/test/js/
       - gherkin/wasm-integration-test/src/test/js/

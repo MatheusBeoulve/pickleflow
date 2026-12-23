@@ -1,6 +1,5 @@
 package io.pickleflow.editor.intellij.java;
 
-import com.intellij.codeInsight.daemon.GutterMark;
 import com.intellij.codeInsight.daemon.LineMarkerInfo;
 import com.intellij.codeInsight.daemon.impl.HighlightInfo;
 import com.intellij.codeInsight.lookup.LookupElement;
@@ -36,6 +35,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -467,11 +467,12 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
     private void assertGlueUses(String name, String label) {
         List<String> gutters = myFixture.findGuttersAtCaret().stream()
                 .filter(LineMarkerInfo.LineMarkerGutterIconRenderer.class::isInstance)
-                .map(GutterMark::getTooltipText)
+                .map(mark -> Objects.requireNonNullElse(mark.getTooltipText(), ""))
                 .toList();
         assertEquals(name + ": its gutter icon", List.of(label), gutters);
 
         PsiElement leaf = myFixture.getFile().findElementAt(myFixture.getCaretOffset());
+        assertNotNull(leaf);
         PsiNameIdentifierOwner declaration = PsiTreeUtil.getParentOfType(leaf, PsiNameIdentifierOwner.class);
         assertNotNull(declaration);
         GlueCodeVisionProvider hint = new GlueCodeVisionProvider.Steps();

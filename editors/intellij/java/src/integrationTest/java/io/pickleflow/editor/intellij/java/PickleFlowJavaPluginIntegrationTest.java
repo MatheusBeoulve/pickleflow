@@ -25,6 +25,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Headless IntelliJ IDEA Java integration tests verifying live uncompiled Java PSI glue scanning for {@code @Meta}
@@ -356,8 +357,10 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
         assertFalse(reaches(hiddenExternal, otherModule, null));
         assertFalse(reaches(projectGlueExternal, otherModule, null));
         assertTrue(reaches(libraryExternal, otherModule, null));
-        assertTrue(reaches(libraryExternal.findInnerClassByName("NestedInherited", false), otherModule, null));
-        assertFalse(reaches(libraryExternal.findInnerClassByName("NestedProject", false), otherModule, null));
+        assertTrue(reaches(Objects.requireNonNull(libraryExternal.findInnerClassByName("NestedInherited", false)),
+                otherModule, null));
+        assertFalse(reaches(Objects.requireNonNull(libraryExternal.findInnerClassByName("NestedProject", false)),
+                otherModule, null));
         assertTrue(reaches(pkgLibGlue, otherModule, null));
         assertFalse(reaches(pkgOverriddenToProject, otherModule, null));
 

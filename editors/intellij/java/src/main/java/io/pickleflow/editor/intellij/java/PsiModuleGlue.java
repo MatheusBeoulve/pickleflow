@@ -497,7 +497,7 @@ final class PsiModuleGlue {
                 fallback = docString.defaultConverter();
             }
         }
-        return new ArgumentConverters<>(tableMethod, Map.copyOf(docStrings),
+        return new ArgumentConverters<PsiMethod>(tableMethod, Map.copyOf(docStrings),
                 fallback != null ? fallback.method() : null);
     }
 

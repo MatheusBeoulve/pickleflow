@@ -91,8 +91,7 @@ record JavaGlueReach(Glue.Visibility visibility,
 
     /** @return the reach for a person, such as {@code PACKAGE glue in com.acme.payments} */
     String describe() {
-        return Reaches.describe(new Reach(Visibility.valueOf(visibility.name()),
-                packageName != null ? packageName : "", null));
+        return Reaches.describe(new Reach(Visibility.valueOf(visibility.name()), packageName, null));
     }
 
     private String moduleName() {
