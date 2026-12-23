@@ -12,20 +12,26 @@ import org.gradle.api.tasks.TaskAction
 import java.io.File
 
 /**
- * Verifies module-layer boundaries and prohibits upward/cross-domain leakage in library modules.
+ * Verifies that a module depends only on what its layer allows. Every module's layer is declared next to its
+ * `module(...)` line in settings.gradle.kts; dependencies are named here by the directory of the module they point at.
+ *
+ * Besides the layers, the host a module belongs to is checked: a module under `jvm/` knows the JVM a user's glue is
+ * written for, any other module knows no host language and may not depend on one that does.
  */
 @CacheableTask
 abstract class VerifyModuleBoundariesTask : DefaultTask() {
 
     enum class Layer {
-        API,
-        DOMAIN_IMPL,
-        CORE_IMPL,
-        PROCESSOR,
+        CONTRACT,
+        LIBRARY,
+        ADAPTER,
         RUNNER,
         STARTER,
-        LANGUAGE_NEUTRAL_TOOL,
-        OTHER
+        TOOL,
+        TEST_KIT,
+        INTEGRATION_TEST,
+        BOM,
+        SITE
     }
 
     @get:Input
@@ -33,6 +39,10 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
 
     @get:Input
     abstract val relativeDir: Property<String>
+
+    /** Every module's directory and the layer settings.gradle.kts declares for it. */
+    @get:Input
+    abstract val moduleLayers: MapProperty<String, String>
 
     @get:Input
     abstract val mainProjectDeps: MapProperty<String, List<String>>
@@ -54,18 +64,35 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
     @TaskAction
     fun verify() {
         val dir = relativeDir.get()
-        val layer = classify(dir)
+        val layer = layerOf(dir)
         val violations = mutableListOf<String>()
 
-        when (layer) {
-            Layer.API -> verifyApi(dir, violations)
-            Layer.DOMAIN_IMPL -> verifyDomainImpl(dir, violations)
-            Layer.CORE_IMPL -> verifyCoreImpl(violations)
-            Layer.PROCESSOR -> verifyProcessor(dir, violations)
-            Layer.RUNNER -> verifyRunner(violations)
-            Layer.STARTER -> verifyStarter(dir, violations)
-            Layer.LANGUAGE_NEUTRAL_TOOL -> verifyLanguageNeutralTool(dir, violations)
-            Layer.OTHER -> {}
+        val allowed: Set<Layer>? = ALLOWED_MAIN_DEPENDENCIES[layer]
+        if (allowed != null) {
+            forEachDependency(mainProjectDeps.get()) { config, target, targetLayer ->
+                if (targetLayer !in allowed && !(layer == Layer.STARTER && isOwnStackCore(dir, target))) {
+                    violations.add(
+                        "$layer module '$dir' may not depend on '$target' ($targetLayer) in '$config': " +
+                            "a $layer depends only on ${allowed.joinToString()}"
+                    )
+                }
+            }
+        }
+        if (layer in LAYERS_WITHOUT_RUNNERS_IN_TESTS) {
+            forEachDependency(testProjectDeps.get()) { config, target, targetLayer ->
+                if (targetLayer == Layer.RUNNER || targetLayer == Layer.STARTER) {
+                    violations.add("Module '$dir' must not depend on '$target' ($targetLayer) in '$config'")
+                }
+            }
+        }
+        if (layer == Layer.CONTRACT) {
+            verifyContract(dir, violations)
+        }
+        if (layer !in UNCHECKED_LAYERS) {
+            verifyHost(dir, violations)
+        }
+        if (dir in LANGUAGE_NEUTRAL_TOOLS) {
+            verifyLanguageNeutralTool(dir, violations)
         }
 
         if (violations.isNotEmpty()) {
@@ -76,40 +103,53 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
         }
     }
 
-    private fun verifyApi(dir: String, violations: MutableList<String>) {
-        mainProjectDeps.get().forEach { (config, targets) ->
-            targets.forEach { target ->
-                if (classify(target) != Layer.API) {
-                    violations.add(
-                        "API module '$dir' must only depend on API modules in '$config', found '$target' (${classify(target)})"
-                    )
-                }
-            }
-        }
+    private fun layerOf(dir: String): Layer {
+        val name = moduleLayers.get()[dir]
+            ?: throw GradleException("Module '$dir' has no layer: declare it with module(...) in settings.gradle.kts")
+        return Layer.valueOf(name)
+    }
+
+    private fun forEachDependency(
+        dependencies: Map<String, List<String>>,
+        action: (config: String, target: String, targetLayer: Layer) -> Unit
+    ) {
+        dependencies.forEach { (config, targets) -> targets.forEach { action(config, it, layerOf(it)) } }
+    }
+
+    private fun verifyContract(dir: String, violations: MutableList<String>) {
         mainExternalDeps.get().forEach { (config, coords) ->
             coords.forEach { coord ->
-                if (coord !in ALLOWED_API_EXTERNAL_DEPS) {
-                    violations.add(
-                        "API module '$dir' must not declare external dependency '$coord' in '$config'"
-                    )
+                if (coord !in ALLOWED_CONTRACT_EXTERNAL_DEPS) {
+                    violations.add("Contract module '$dir' must not declare external dependency '$coord' in '$config'")
                 }
             }
         }
         moduleInfoFiles.files.forEach { file ->
             val stripped = stripComments(file.readText(Charsets.UTF_8))
             if (PROVIDES_DIRECTIVE.containsMatchIn(stripped)) {
-                violations.add(
-                    "API module '$dir' must not declare a JPMS 'provides' directive in module-info.java"
-                )
+                violations.add("Contract module '$dir' must not declare a JPMS 'provides' directive in module-info.java")
             }
         }
         if (!metaInfServicesFiles.isEmpty) {
             val names = metaInfServicesFiles.files.map(File::getName).sorted().joinToString(", ")
-            violations.add(
-                "API module '$dir' must not ship META-INF/services registrations ($names)"
-            )
+            violations.add("Contract module '$dir' must not ship META-INF/services registrations ($names)")
         }
-        checkNoRunnerOrStarterTestDeps(dir, violations)
+    }
+
+    /** A module knowing no host language may not depend on one that does; hosts never depend on each other. */
+    private fun verifyHost(dir: String, violations: MutableList<String>) {
+        val host = hostOf(dir)
+        (mainProjectDeps.get() + testProjectDeps.get()).forEach { (config, targets) ->
+            targets.forEach { target ->
+                val targetHost = hostOf(target)
+                if (targetHost != NEUTRAL && targetHost != host) {
+                    val what = if (host == NEUTRAL) "Language-neutral module" else "Module of host '$host'"
+                    violations.add(
+                        "$what '$dir' may not depend on '$target' of host '$targetHost' in '$config'"
+                    )
+                }
+            }
+        }
     }
 
     /**
@@ -129,106 +169,25 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
         }
     }
 
-    private fun verifyDomainImpl(dir: String, violations: MutableList<String>) {
-        val ownDomain = topLevelDomain(dir)
-        mainProjectDeps.get().forEach { (config, targets) ->
-            targets.forEach { target ->
-                val targetLayer = classify(target)
-                val sameDomainImpl = targetLayer == Layer.DOMAIN_IMPL && topLevelDomain(target) == ownDomain
-                if (targetLayer != Layer.API && !sameDomainImpl) {
-                    violations.add(
-                        "Domain implementation '$dir' may only depend on API modules or '$ownDomain/*' implementations in '$config', found '$target' ($targetLayer)"
-                    )
-                }
-            }
-        }
-        checkNoRunnerOrStarterTestDeps(dir, violations)
-    }
-
-    private fun verifyCoreImpl(violations: MutableList<String>) {
-        mainProjectDeps.get().forEach { (config, targets) ->
-            targets.forEach { target ->
-                val targetLayer = classify(target)
-                val allowedGherkin = targetLayer == Layer.DOMAIN_IMPL && topLevelDomain(target) == "gherkin"
-                val allowedCore = targetLayer == Layer.CORE_IMPL
-                if (targetLayer != Layer.API && !allowedGherkin && !allowedCore) {
-                    violations.add(
-                        "Core implementation may not depend on '$target' ($targetLayer) in '$config'"
-                    )
-                }
-            }
-        }
-    }
-
-    private fun verifyProcessor(dir: String, violations: MutableList<String>) {
-        mainProjectDeps.get().forEach { (config, targets) ->
-            targets.forEach { target ->
-                val targetLayer = classify(target)
-                val allowedGherkin = targetLayer == Layer.DOMAIN_IMPL && topLevelDomain(target) == "gherkin"
-                val allowedCoreOrProcessor = targetLayer == Layer.CORE_IMPL || targetLayer == Layer.PROCESSOR
-                if (targetLayer != Layer.API && !allowedGherkin && !allowedCoreOrProcessor) {
-                    violations.add(
-                        "Processor module may not depend on '$target' ($targetLayer) in '$config'"
-                    )
-                }
-            }
-        }
-        checkNoRunnerOrStarterTestDeps(dir, violations)
-    }
-
-    private fun verifyRunner(violations: MutableList<String>) {
-        mainProjectDeps.get().forEach { (config, targets) ->
-            targets.forEach { target ->
-                val targetLayer = classify(target)
-                val allowedGherkin = targetLayer == Layer.DOMAIN_IMPL && topLevelDomain(target) == "gherkin"
-                val allowedCoreOrRunner = targetLayer == Layer.CORE_IMPL || targetLayer == Layer.RUNNER
-                if (targetLayer != Layer.API && !allowedGherkin && !allowedCoreOrRunner) {
-                    violations.add(
-                        "Runner module may not depend on '$target' ($targetLayer) in '$config'"
-                    )
-                }
-            }
-        }
-    }
-
-    private fun verifyStarter(dir: String, violations: MutableList<String>) {
-        mainProjectDeps.get().forEach { (config, targets) ->
-            targets.forEach { target ->
-                val targetLayer = classify(target)
-                if (targetLayer == Layer.STARTER && target != dir) {
-                    val base = target.removeSuffix("-core")
-                    val isMatchingCore = target.endsWith("-core")
-                        && !dir.endsWith("-core")
-                        && (dir == base || dir.startsWith("$base-"))
-                    if (!isMatchingCore) {
-                        violations.add(
-                            "Starter module '$dir' must not depend on another starter '$target' in '$config'"
-                        )
-                    }
-                } else if (target.startsWith("editors/") || target.startsWith("integration-tests/")) {
-                    violations.add(
-                        "Starter module '$dir' must not depend on '$target' in '$config'"
-                    )
-                }
-            }
-        }
-    }
-
-    private fun checkNoRunnerOrStarterTestDeps(dir: String, violations: MutableList<String>) {
-        testProjectDeps.get().forEach { (config, targets) ->
-            targets.forEach { target ->
-                val targetLayer = classify(target)
-                if (targetLayer == Layer.RUNNER || targetLayer == Layer.STARTER) {
-                    violations.add(
-                        "Module '$dir' must not depend on '$target' ($targetLayer) in '$config'"
-                    )
-                }
-            }
-        }
-    }
-
     companion object {
-        private val ALLOWED_API_EXTERNAL_DEPS = setOf("org.jspecify:jspecify")
+        const val NEUTRAL = "neutral"
+
+        private val CONTRACT_AND_LIBRARY = setOf(Layer.CONTRACT, Layer.LIBRARY)
+
+        private val ALLOWED_MAIN_DEPENDENCIES: Map<Layer, Set<Layer>> = mapOf(
+            Layer.CONTRACT to setOf(Layer.CONTRACT),
+            Layer.LIBRARY to CONTRACT_AND_LIBRARY,
+            Layer.ADAPTER to setOf(Layer.CONTRACT),
+            Layer.RUNNER to CONTRACT_AND_LIBRARY + Layer.RUNNER,
+            Layer.STARTER to CONTRACT_AND_LIBRARY + setOf(Layer.ADAPTER, Layer.RUNNER),
+            Layer.TOOL to CONTRACT_AND_LIBRARY + setOf(Layer.ADAPTER, Layer.RUNNER, Layer.TOOL),
+            Layer.TEST_KIT to CONTRACT_AND_LIBRARY
+        )
+        private val LAYERS_WITHOUT_RUNNERS_IN_TESTS =
+            setOf(Layer.CONTRACT, Layer.LIBRARY, Layer.ADAPTER, Layer.TEST_KIT)
+        private val UNCHECKED_LAYERS = setOf(Layer.INTEGRATION_TEST, Layer.BOM, Layer.SITE)
+
+        private val ALLOWED_CONTRACT_EXTERNAL_DEPS = setOf("org.jspecify:jspecify")
         private val LANGUAGE_NEUTRAL_TOOLS = setOf("cli")
         private val LANGUAGE_NEUTRAL_DEPS = setOf(
             "gherkin/model",
@@ -237,47 +196,25 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
             "gherkin/core",
             "interchange"
         )
+        private val HOSTS = setOf("jvm")
         private val BLOCK_COMMENT = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
         private val LINE_COMMENT = Regex("//[^\\r\\n]*")
         private val PROVIDES_DIRECTIVE = Regex("\\bprovides\\s+")
 
-        fun classify(relativeDir: String): Layer {
-            val normalized = relativeDir.trim('/')
-            if (normalized in LANGUAGE_NEUTRAL_TOOLS) {
-                return Layer.LANGUAGE_NEUTRAL_TOOL
-            }
-            if (normalized == "interchange") {
-                // the interchange formats are a contract like an API: no dependency beyond other contracts
-                return Layer.API
-            }
-            if (normalized.endsWith("/api") || normalized.endsWith("-api") || normalized.endsWith("/model")) {
-                return Layer.API
-            }
-            if (normalized == "indexer" || normalized.startsWith("indexer/") ||
-                normalized == "cucumber" || normalized.startsWith("cucumber/")
-            ) {
-                return Layer.PROCESSOR
-            }
-            if (normalized.startsWith("runners/")) {
-                return Layer.RUNNER
-            }
-            if (normalized.startsWith("starters/")) {
-                return Layer.STARTER
-            }
-            if (normalized == "core/runtime" || normalized == "core/glue-rules") {
-                return Layer.CORE_IMPL
-            }
-            val domain = topLevelDomain(normalized)
-            if (domain in setOf("config", "injection", "reporting", "gherkin") &&
-                normalized != "gherkin/wasm-integration-test"
-            ) {
-                return Layer.DOMAIN_IMPL
-            }
-            return Layer.OTHER
+        /** The host language a module knows: the top folder it sits in, when that is a host's; otherwise none. */
+        fun hostOf(relativeDir: String): String {
+            val top = relativeDir.trim('/').substringBefore('/')
+            return if (top in HOSTS) top else NEUTRAL
         }
 
-        private fun topLevelDomain(relativeDir: String): String =
-            relativeDir.substringBefore('/')
+        /** A starter builds on the runner-agnostic core of its own stack, and on no other starter. */
+        fun isOwnStackCore(dir: String, target: String): Boolean {
+            if (!target.endsWith("-core") || dir.endsWith("-core")) {
+                return false
+            }
+            val base = target.removeSuffix("-core")
+            return dir == base || dir.startsWith("$base-")
+        }
 
         private fun stripComments(source: String): String =
             LINE_COMMENT.replace(BLOCK_COMMENT.replace(source, " "), "")

@@ -11,75 +11,13 @@ group = "io.github.matheusbeoulve.pickleflow"
 version = providers.gradleProperty("version").getOrElse("0.1.0-SNAPSHOT")
 description = "Bill of Materials (BOM) for PickleFlow libraries and starters."
 
+// Every published module settings.gradle.kts declares, but this BOM itself.
+@Suppress("UNCHECKED_CAST")
+val publishedProjects: List<String> = extra["pickleflow.publishedModules"] as List<String>
+
 dependencies {
     constraints {
-        // Core
-        api(project(":pickleflow-annotation-api"))
-        api(project(":pickleflow-platform-api"))
-        api(project(":pickleflow-glue-annotation-api"))
-        api(project(":pickleflow-glue-model-api"))
-        api(project(":pickleflow-glue-rules"))
-        api(project(":pickleflow-runtime"))
-
-        // Indexer & Build Plugins
-        api(project(":pickleflow-indexer-api"))
-        api(project(":pickleflow-indexer"))
-        api(project(":pickleflow-gradle-plugin"))
-        api(project(":pickleflow-maven-plugin"))
-        api(project(":pickleflow-cucumber-dialect"))
-        api(project(":pickleflow-cucumber"))
-
-        // Gherkin toolkit & dialects
-        api(project(":pickleflow-gherkin-model"))
-        api(project(":pickleflow-gherkin-api"))
-        api(project(":pickleflow-gherkin-syntax"))
-        api(project(":pickleflow-gherkin"))
-        api(project(":pickleflow-gherkin-jvm"))
-        api(project(":pickleflow-gherkin-wasm"))
-        api(project(":pickleflow-gherkin-dialect-es"))
-        api(project(":pickleflow-gherkin-dialect-pt"))
-
-        // Config
-        api(project(":pickleflow-config-api"))
-        api(project(":pickleflow-config-smallrye"))
-        api(project(":pickleflow-config-spring"))
-        api(project(":pickleflow-config-micronaut"))
-
-        // Injection
-        api(project(":pickleflow-injection-api"))
-        api(project(":pickleflow-injection-guice"))
-        api(project(":pickleflow-injection-spring"))
-        api(project(":pickleflow-injection-micronaut"))
-
-        // Reporting
-        api(project(":pickleflow-reporting-api"))
-        api(project(":pickleflow-reporting-console"))
-        api(project(":pickleflow-reporting-junit-xml"))
-        api(project(":pickleflow-reporting-results"))
-        api(project(":pickleflow-reporting-teamcity"))
-        api(project(":pickleflow-reporting-events"))
-
-        // Runners
-        api(project(":pickleflow-runner-core"))
-        api(project(":pickleflow-runner-junit5"))
-        api(project(":pickleflow-runner-testng"))
-
-        // Starters
-        api(project(":pickleflow-starter-standalone-core"))
-        api(project(":pickleflow-starter-standalone"))
-        api(project(":pickleflow-starter-standalone-testng"))
-        api(project(":pickleflow-starter-spring-boot-core"))
-        api(project(":pickleflow-starter-spring-boot"))
-        api(project(":pickleflow-starter-spring-boot-testng"))
-        api(project(":pickleflow-starter-spring-boot-test"))
-        api(project(":pickleflow-starter-micronaut-core"))
-        api(project(":pickleflow-starter-micronaut"))
-
-        // Interchange
-        api(project(":pickleflow-interchange"))
-
-        // CLI
-        api(project(":pickleflow-cli"))
+        publishedProjects.filter { it != project.path }.forEach { api(project(it)) }
     }
 }
 

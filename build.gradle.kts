@@ -32,73 +32,12 @@ repositories {
     mavenCentral()
 }
 
+// The published modules settings.gradle.kts declares: what the release stages and what coverage aggregates.
+@Suppress("UNCHECKED_CAST")
+val publishedProjects: List<String> = extra["pickleflow.publishedModules"] as List<String>
+
 dependencies {
-    // Core
-    jacocoAggregation(project(":pickleflow-annotation-api"))
-    jacocoAggregation(project(":pickleflow-platform-api"))
-    jacocoAggregation(project(":pickleflow-glue-annotation-api"))
-    jacocoAggregation(project(":pickleflow-glue-model-api"))
-    jacocoAggregation(project(":pickleflow-glue-rules"))
-    jacocoAggregation(project(":pickleflow-runtime"))
-
-    // Indexer & Build Plugins
-    jacocoAggregation(project(":pickleflow-indexer-api"))
-    jacocoAggregation(project(":pickleflow-indexer"))
-    jacocoAggregation(project(":pickleflow-gradle-plugin"))
-    jacocoAggregation(project(":pickleflow-maven-plugin"))
-    jacocoAggregation(project(":pickleflow-cucumber-dialect"))
-    jacocoAggregation(project(":pickleflow-cucumber"))
-
-    // Gherkin toolkit & dialects
-    jacocoAggregation(project(":pickleflow-gherkin-model"))
-    jacocoAggregation(project(":pickleflow-gherkin-api"))
-    jacocoAggregation(project(":pickleflow-gherkin-syntax"))
-    jacocoAggregation(project(":pickleflow-gherkin"))
-    jacocoAggregation(project(":pickleflow-gherkin-jvm"))
-    jacocoAggregation(project(":pickleflow-gherkin-dialect-es"))
-    jacocoAggregation(project(":pickleflow-gherkin-dialect-pt"))
-
-    // Config
-    jacocoAggregation(project(":pickleflow-config-api"))
-    jacocoAggregation(project(":pickleflow-config-smallrye"))
-    jacocoAggregation(project(":pickleflow-config-spring"))
-    jacocoAggregation(project(":pickleflow-config-micronaut"))
-
-    // Injection
-    jacocoAggregation(project(":pickleflow-injection-api"))
-    jacocoAggregation(project(":pickleflow-injection-guice"))
-    jacocoAggregation(project(":pickleflow-injection-spring"))
-    jacocoAggregation(project(":pickleflow-injection-micronaut"))
-
-    // Reporting
-    jacocoAggregation(project(":pickleflow-reporting-api"))
-    jacocoAggregation(project(":pickleflow-reporting-console"))
-    jacocoAggregation(project(":pickleflow-reporting-junit-xml"))
-    jacocoAggregation(project(":pickleflow-reporting-results"))
-    jacocoAggregation(project(":pickleflow-reporting-teamcity"))
-    jacocoAggregation(project(":pickleflow-reporting-events"))
-
-    // Runners
-    jacocoAggregation(project(":pickleflow-runner-core"))
-    jacocoAggregation(project(":pickleflow-runner-junit5"))
-    jacocoAggregation(project(":pickleflow-runner-testng"))
-
-    // Starters
-    jacocoAggregation(project(":pickleflow-starter-standalone-core"))
-    jacocoAggregation(project(":pickleflow-starter-standalone"))
-    jacocoAggregation(project(":pickleflow-starter-standalone-testng"))
-    jacocoAggregation(project(":pickleflow-starter-spring-boot-core"))
-    jacocoAggregation(project(":pickleflow-starter-spring-boot"))
-    jacocoAggregation(project(":pickleflow-starter-spring-boot-testng"))
-    jacocoAggregation(project(":pickleflow-starter-spring-boot-test"))
-    jacocoAggregation(project(":pickleflow-starter-micronaut-core"))
-    jacocoAggregation(project(":pickleflow-starter-micronaut"))
-
-    // Interchange
-    jacocoAggregation(project(":pickleflow-interchange"))
-
-    // CLI
-    jacocoAggregation(project(":pickleflow-cli"))
+    publishedProjects.filter { it != ":pickleflow-bom" }.forEach { jacocoAggregation(project(it)) }
 }
 
 reporting {
@@ -203,57 +142,6 @@ tasks.register<InstallLocalPluginsTask>("installLocalPlugins") {
     )
 }
 
-val publishedProjects: List<String> = listOf(
-    ":pickleflow-bom",
-    ":pickleflow-annotation-api",
-    ":pickleflow-platform-api",
-    ":pickleflow-glue-annotation-api",
-    ":pickleflow-glue-model-api",
-    ":pickleflow-glue-rules",
-    ":pickleflow-runtime",
-    ":pickleflow-indexer-api",
-    ":pickleflow-indexer",
-    ":pickleflow-gradle-plugin",
-    ":pickleflow-maven-plugin",
-    ":pickleflow-cucumber-dialect",
-    ":pickleflow-cucumber",
-    ":pickleflow-gherkin-model",
-    ":pickleflow-gherkin-api",
-    ":pickleflow-gherkin-syntax",
-    ":pickleflow-gherkin",
-    ":pickleflow-gherkin-jvm",
-    ":pickleflow-gherkin-wasm",
-    ":pickleflow-gherkin-dialect-es",
-    ":pickleflow-gherkin-dialect-pt",
-    ":pickleflow-config-api",
-    ":pickleflow-config-smallrye",
-    ":pickleflow-config-spring",
-    ":pickleflow-config-micronaut",
-    ":pickleflow-injection-api",
-    ":pickleflow-injection-guice",
-    ":pickleflow-injection-spring",
-    ":pickleflow-injection-micronaut",
-    ":pickleflow-reporting-api",
-    ":pickleflow-reporting-console",
-    ":pickleflow-reporting-junit-xml",
-    ":pickleflow-reporting-results",
-    ":pickleflow-reporting-teamcity",
-    ":pickleflow-reporting-events",
-    ":pickleflow-runner-core",
-    ":pickleflow-runner-junit5",
-    ":pickleflow-runner-testng",
-    ":pickleflow-starter-standalone-core",
-    ":pickleflow-starter-standalone",
-    ":pickleflow-starter-standalone-testng",
-    ":pickleflow-starter-spring-boot-core",
-    ":pickleflow-starter-spring-boot",
-    ":pickleflow-starter-spring-boot-testng",
-    ":pickleflow-starter-spring-boot-test",
-    ":pickleflow-starter-micronaut-core",
-    ":pickleflow-starter-micronaut",
-    ":pickleflow-interchange",
-    ":pickleflow-cli"
-)
 
 val releaseStagingDir: Provider<Directory> = layout.buildDirectory.dir("release-staging")
 val releaseVersionPattern: Regex = Regex("^\\d+\\.\\d+\\.\\d+([.-][0-9A-Za-z.-]+)?$")
@@ -291,7 +179,7 @@ publishedProjects.forEach { path ->
 
 val stageMavenCentralRelease: TaskProvider<Task> = tasks.register("stageMavenCentralRelease") {
     group = "publishing"
-    description = "Stages all 44 non-SNAPSHOT PickleFlow artifacts into build/release-staging."
+    description = "Stages every published non-SNAPSHOT PickleFlow artifact into build/release-staging."
     dependsOn(verifyReleaseVersion, cleanReleaseStaging)
     dependsOn(stageReleaseTasks)
 }

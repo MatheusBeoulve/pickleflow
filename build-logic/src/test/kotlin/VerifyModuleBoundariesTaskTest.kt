@@ -1,6 +1,7 @@
 import org.gradle.api.GradleException
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -10,27 +11,52 @@ import java.nio.file.Path
 
 class VerifyModuleBoundariesTaskTest {
 
+    private val layers: Map<String, String> = mapOf(
+        "gherkin/model" to "CONTRACT",
+        "gherkin/api" to "CONTRACT",
+        "gherkin/syntax" to "LIBRARY",
+        "gherkin/core" to "LIBRARY",
+        "interchange" to "CONTRACT",
+        "config/api" to "CONTRACT",
+        "config/spring" to "ADAPTER",
+        "core/platform-api" to "CONTRACT",
+        "core/indexer-api" to "CONTRACT",
+        "core/runtime" to "LIBRARY",
+        "core/glue-tck" to "TEST_KIT",
+        "indexer" to "LIBRARY",
+        "injection/guice" to "ADAPTER",
+        "reporting/api" to "CONTRACT",
+        "reporting/console" to "ADAPTER",
+        "runners/core" to "RUNNER",
+        "starters/standalone-core" to "STARTER",
+        "starters/standalone" to "STARTER",
+        "starters/standalone-testng" to "STARTER",
+        "starters/spring-boot" to "STARTER",
+        "starters/spring-boot-core" to "STARTER",
+        "editors/intellij/java" to "TOOL",
+        "cli" to "TOOL",
+        "integration-tests/execution" to "INTEGRATION_TEST",
+        "jvm/glue/rules" to "LIBRARY",
+        "js/glue/rules" to "LIBRARY"
+    )
+
     @Test
-    fun `classifies module directories into expected architectural layers`() {
-        assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("config/api"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("core/platform-api"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("core/indexer-api"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("gherkin/model"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.DOMAIN_IMPL, VerifyModuleBoundariesTask.classify("injection/guice"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.DOMAIN_IMPL, VerifyModuleBoundariesTask.classify("reporting/console"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.CORE_IMPL, VerifyModuleBoundariesTask.classify("core/runtime"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.API, VerifyModuleBoundariesTask.classify("core/glue-model-api"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.CORE_IMPL, VerifyModuleBoundariesTask.classify("core/glue-rules"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.PROCESSOR, VerifyModuleBoundariesTask.classify("indexer"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.PROCESSOR, VerifyModuleBoundariesTask.classify("cucumber"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.PROCESSOR, VerifyModuleBoundariesTask.classify("cucumber/dialect"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.RUNNER, VerifyModuleBoundariesTask.classify("runners/core"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.STARTER, VerifyModuleBoundariesTask.classify("starters/standalone"))
-        assertEquals(VerifyModuleBoundariesTask.Layer.OTHER, VerifyModuleBoundariesTask.classify("gherkin/wasm-integration-test"))
+    fun `names the host a module knows by its top folder`() {
+        assertEquals("jvm", VerifyModuleBoundariesTask.hostOf("jvm/platform/api"))
+        assertEquals(VerifyModuleBoundariesTask.NEUTRAL, VerifyModuleBoundariesTask.hostOf("gherkin/core"))
+        assertEquals(VerifyModuleBoundariesTask.NEUTRAL, VerifyModuleBoundariesTask.hostOf("interchange"))
     }
 
     @Test
-    fun `allows valid API module with jspecify and comment mentioning provides`(@TempDir tempDir: Path) {
+    fun `a starter builds on its own stack core only`() {
+        assertTrue(VerifyModuleBoundariesTask.isOwnStackCore("starters/standalone-testng", "starters/standalone-core"))
+        assertTrue(VerifyModuleBoundariesTask.isOwnStackCore("starters/standalone", "starters/standalone-core"))
+        assertFalse(VerifyModuleBoundariesTask.isOwnStackCore("starters/standalone", "starters/spring-boot-core"))
+        assertFalse(VerifyModuleBoundariesTask.isOwnStackCore("starters/standalone-core", "starters/standalone-core"))
+    }
+
+    @Test
+    fun `allows a contract with jspecify and a comment mentioning provides`(@TempDir tempDir: Path) {
         val moduleInfo = tempDir.resolve("module-info.java")
         Files.writeString(
             moduleInfo,
@@ -45,20 +71,18 @@ class VerifyModuleBoundariesTaskTest {
             }
             """.trimIndent()
         )
-        val task = createTask(
+        createTask(
             tempDir,
-            ":pickleflow-reporting-api",
             "reporting/api",
             mainProjectDeps = mapOf("api" to listOf("core/platform-api", "config/api")),
             mainExternalDeps = mapOf("api" to listOf("org.jspecify:jspecify")),
             testProjectDeps = mapOf("testImplementation" to listOf("gherkin/model")),
             moduleInfo = moduleInfo
-        )
-        task.verify()
+        ).verify()
     }
 
     @Test
-    fun `rejects API module violations across deps external deps provides services and tests`(@TempDir tempDir: Path) {
+    fun `rejects contract violations across deps external deps provides services and tests`(@TempDir tempDir: Path) {
         val moduleInfo = tempDir.resolve("module-info.java")
         Files.writeString(
             moduleInfo,
@@ -70,137 +94,141 @@ class VerifyModuleBoundariesTaskTest {
 
         val task = createTask(
             tempDir,
-            ":pickleflow-reporting-api",
             "reporting/api",
-            mainProjectDeps = mapOf("api" to listOf("runners/core")),
+            mainProjectDeps = mapOf("api" to listOf("runners/core", "gherkin/core")),
             mainExternalDeps = mapOf("compileOnly" to listOf("io.avaje:avaje-spi-service")),
             testProjectDeps = mapOf("testImplementation" to listOf("runners/core")),
             moduleInfo = moduleInfo,
             serviceFiles = listOf(serviceFile)
         )
 
-        val ex = assertThrows(GradleException::class.java) { task.verify() }
-        assertTrue(ex.message!!.contains("must only depend on API modules"))
-        assertTrue(ex.message!!.contains("external dependency 'io.avaje:avaje-spi-service'"))
-        assertTrue(ex.message!!.contains("JPMS 'provides' directive"))
-        assertTrue(ex.message!!.contains("META-INF/services"))
-        assertTrue(ex.message!!.contains("must not depend on 'runners/core' (RUNNER) in 'testImplementation'"))
+        val message = assertThrows(GradleException::class.java) { task.verify() }.message!!
+        assertTrue(message.contains("may not depend on 'runners/core' (RUNNER) in 'api'"))
+        assertTrue(message.contains("may not depend on 'gherkin/core' (LIBRARY) in 'api'"))
+        assertTrue(message.contains("external dependency 'io.avaje:avaje-spi-service'"))
+        assertTrue(message.contains("JPMS 'provides' directive"))
+        assertTrue(message.contains("META-INF/services"))
+        assertTrue(message.contains("must not depend on 'runners/core' (RUNNER) in 'testImplementation'"))
     }
 
     @Test
-    fun `enforces domain implementation core runner and starter boundaries`(@TempDir tempDir: Path) {
-        // Valid domain impl (same-domain + API)
+    fun `libraries build on contracts and libraries`(@TempDir tempDir: Path) {
         createTask(
             tempDir,
-            ":pickleflow-gherkin",
-            "gherkin/core",
-            mainProjectDeps = mapOf("api" to listOf("gherkin/api", "gherkin/syntax"))
+            "indexer",
+            mainProjectDeps = mapOf("implementation" to listOf("core/indexer-api", "core/runtime", "gherkin/core")),
+            testProjectDeps = mapOf("testImplementation" to listOf("core/glue-tck"))
         ).verify()
 
-        // Domain impl depending on runners/core or sibling domain impl fails
-        val badDomain = createTask(
+        val bad = createTask(
             tempDir,
-            ":pickleflow-injection-guice",
-            "injection/guice",
-            mainProjectDeps = mapOf(
-                "compileOnly" to listOf("runners/core"),
-                "implementation" to listOf("config/spring")
-            ),
-            testProjectDeps = mapOf("testImplementation" to listOf("starters/standalone"))
-        )
-        val domainEx = assertThrows(GradleException::class.java) { badDomain.verify() }
-        assertTrue(domainEx.message!!.contains("runners/core"))
-        assertTrue(domainEx.message!!.contains("config/spring"))
-        assertTrue(domainEx.message!!.contains("starters/standalone"))
-
-        // Core impl cannot depend on concrete domain impls, processors, or runners
-        val badCore = createTask(
-            tempDir,
-            ":pickleflow-runtime",
             "core/runtime",
-            mainProjectDeps = mapOf("implementation" to listOf("injection/guice", "indexer", "runners/core"))
-        )
-        val coreEx = assertThrows(GradleException::class.java) { badCore.verify() }
-        assertTrue(coreEx.message!!.contains("injection/guice"))
-        assertTrue(coreEx.message!!.contains("indexer"))
-        assertTrue(coreEx.message!!.contains("runners/core"))
-
-        // Valid indexers / bytecode glue sources
-        createTask(
-            tempDir,
-            ":pickleflow-indexer",
-            "indexer",
-            mainProjectDeps = mapOf("implementation" to listOf("core/indexer-api", "core/runtime", "gherkin/core"))
-        ).verify()
-        createTask(
-            tempDir,
-            ":pickleflow-cucumber",
-            "cucumber",
-            mainProjectDeps = mapOf("implementation" to listOf("core/indexer-api", "indexer"))
-        ).verify()
-
-        // Indexer cannot depend on unrelated domain impls, runners, or starters
-        val badProcessor = createTask(
-            tempDir,
-            ":pickleflow-indexer",
-            "indexer",
-            mainProjectDeps = mapOf("implementation" to listOf("reporting/console", "runners/core")),
+            mainProjectDeps = mapOf("implementation" to listOf("injection/guice", "runners/core")),
             testProjectDeps = mapOf("testImplementation" to listOf("starters/standalone"))
         )
-        val processorEx = assertThrows(GradleException::class.java) { badProcessor.verify() }
-        assertTrue(processorEx.message!!.contains("reporting/console"))
-        assertTrue(processorEx.message!!.contains("runners/core"))
-        assertTrue(processorEx.message!!.contains("starters/standalone"))
+        val message = assertThrows(GradleException::class.java) { bad.verify() }.message!!
+        assertTrue(message.contains("'injection/guice' (ADAPTER)"))
+        assertTrue(message.contains("'runners/core' (RUNNER)"))
+        assertTrue(message.contains("'starters/standalone' (STARTER)"))
+    }
 
-        // Runner cannot depend on concrete domain impls or starters
-        val badRunner = createTask(
+    @Test
+    fun `adapters implement contracts only`(@TempDir tempDir: Path) {
+        createTask(tempDir, "reporting/console", mainProjectDeps = mapOf("api" to listOf("reporting/api"))).verify()
+
+        val bad = createTask(
             tempDir,
-            ":pickleflow-runner-core",
-            "runners/core",
-            mainProjectDeps = mapOf("implementation" to listOf("reporting/console", "starters/standalone"))
+            "injection/guice",
+            mainProjectDeps = mapOf("compileOnly" to listOf("runners/core"), "implementation" to listOf("config/spring"))
         )
-        val runnerEx = assertThrows(GradleException::class.java) { badRunner.verify() }
-        assertTrue(runnerEx.message!!.contains("reporting/console"))
-        assertTrue(runnerEx.message!!.contains("starters/standalone"))
+        val message = assertThrows(GradleException::class.java) { bad.verify() }.message!!
+        assertTrue(message.contains("runners/core"))
+        assertTrue(message.contains("config/spring"))
+    }
 
-        // Valid runner
+    @Test
+    fun `runners starters and tools sit above the libraries`(@TempDir tempDir: Path) {
         createTask(
             tempDir,
-            ":pickleflow-runner-core",
             "runners/core",
             mainProjectDeps = mapOf("api" to listOf("core/runtime", "reporting/api", "gherkin/core"))
         ).verify()
-
-        // Starter cannot depend on another starter or integration-tests/editors
-        val badStarter = createTask(
+        val badRunner = createTask(
             tempDir,
-            ":pickleflow-starter-standalone",
-            "starters/standalone",
-            mainProjectDeps = mapOf("api" to listOf("starters/spring-boot", "editors/intellij/java"))
+            "runners/core",
+            mainProjectDeps = mapOf("implementation" to listOf("reporting/console", "starters/standalone"))
         )
-        val starterEx = assertThrows(GradleException::class.java) { badStarter.verify() }
-        assertTrue(starterEx.message!!.contains("starters/spring-boot"))
-        assertTrue(starterEx.message!!.contains("editors/intellij/java"))
+        val runnerMessage = assertThrows(GradleException::class.java) { badRunner.verify() }.message!!
+        assertTrue(runnerMessage.contains("reporting/console"))
+        assertTrue(runnerMessage.contains("starters/standalone"))
 
-        // Starter may depend on its own matching *-core module, but not another starter's core
         createTask(
             tempDir,
-            ":pickleflow-starter-standalone-testng",
             "starters/standalone-testng",
-            mainProjectDeps = mapOf("api" to listOf("starters/standalone-core"))
+            mainProjectDeps = mapOf("api" to listOf("starters/standalone-core", "reporting/console", "runners/core"))
         ).verify()
-        val wrongCore = createTask(
+        val badStarter = createTask(
             tempDir,
-            ":pickleflow-starter-standalone-testng",
-            "starters/standalone-testng",
-            mainProjectDeps = mapOf("api" to listOf("starters/spring-boot-core"))
+            "starters/standalone",
+            mainProjectDeps = mapOf(
+                "api" to listOf("starters/spring-boot", "starters/spring-boot-core", "editors/intellij/java")
+            )
         )
-        assertThrows(GradleException::class.java) { wrongCore.verify() }
+        val starterMessage = assertThrows(GradleException::class.java) { badStarter.verify() }.message!!
+        assertTrue(starterMessage.contains("'starters/spring-boot' (STARTER)"))
+        assertTrue(starterMessage.contains("'starters/spring-boot-core' (STARTER)"))
+        assertTrue(starterMessage.contains("'editors/intellij/java' (TOOL)"))
+
+        val badTool = createTask(
+            tempDir,
+            "editors/intellij/java",
+            mainProjectDeps = mapOf("implementation" to listOf("integration-tests/execution", "core/glue-tck"))
+        )
+        val toolMessage = assertThrows(GradleException::class.java) { badTool.verify() }.message!!
+        assertTrue(toolMessage.contains("integration-tests/execution"))
+        assertTrue(toolMessage.contains("core/glue-tck"))
+    }
+
+    @Test
+    fun `language-neutral modules never depend on a host and hosts never on each other`(@TempDir tempDir: Path) {
+        val neutral = createTask(
+            tempDir,
+            "gherkin/core",
+            testProjectDeps = mapOf("testImplementation" to listOf("jvm/glue/rules"))
+        )
+        val neutralMessage = assertThrows(GradleException::class.java) { neutral.verify() }.message!!
+        assertTrue(neutralMessage.contains("Language-neutral module 'gherkin/core' may not depend on 'jvm/glue/rules'"))
+
+        createTask(
+            tempDir,
+            "jvm/glue/rules",
+            mainProjectDeps = mapOf("api" to listOf("gherkin/core"))
+        ).verify()
+        val crossHost = createTask(
+            tempDir,
+            "js/glue/rules",
+            mainProjectDeps = mapOf("api" to listOf("jvm/glue/rules"))
+        )
+        assertThrows(GradleException::class.java) { crossHost.verify() }
+    }
+
+    @Test
+    fun `the cli knows only gherkin and interchange`(@TempDir tempDir: Path) {
+        createTask(tempDir, "cli", mainProjectDeps = mapOf("implementation" to listOf("gherkin/core", "interchange")))
+            .verify()
+        val bad = createTask(tempDir, "cli", mainProjectDeps = mapOf("implementation" to listOf("core/runtime")))
+        assertThrows(GradleException::class.java) { bad.verify() }
+    }
+
+    @Test
+    fun `a module without a declared layer fails`(@TempDir tempDir: Path) {
+        val task = createTask(tempDir, "nowhere")
+        val message = assertThrows(GradleException::class.java) { task.verify() }.message!!
+        assertTrue(message.contains("declare it with module(...) in settings.gradle.kts"))
     }
 
     private fun createTask(
         tempDir: Path,
-        projectPath: String,
         relativeDir: String,
         mainProjectDeps: Map<String, List<String>> = emptyMap(),
         mainExternalDeps: Map<String, List<String>> = emptyMap(),
@@ -210,8 +238,9 @@ class VerifyModuleBoundariesTaskTest {
     ): VerifyModuleBoundariesTask {
         val project = ProjectBuilder.builder().withProjectDir(tempDir.toFile()).build()
         return project.tasks.register("verifyTest", VerifyModuleBoundariesTask::class.java).get().apply {
-            this.projectPath.set(projectPath)
+            this.projectPath.set(":" + relativeDir.replace('/', '-'))
             this.relativeDir.set(relativeDir)
+            this.moduleLayers.set(layers)
             this.mainProjectDeps.set(mainProjectDeps)
             this.mainExternalDeps.set(mainExternalDeps)
             this.testProjectDeps.set(testProjectDeps)

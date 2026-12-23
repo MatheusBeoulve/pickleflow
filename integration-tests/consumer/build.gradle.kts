@@ -11,52 +11,9 @@ dependencies {
     testImplementation(gradleTestKit())
 }
 
-val publishedProjects: List<String> = listOf(
-    ":pickleflow-bom",
-    ":pickleflow-annotation-api",
-    ":pickleflow-platform-api",
-    ":pickleflow-glue-annotation-api",
-    ":pickleflow-glue-model-api",
-    ":pickleflow-glue-rules",
-    ":pickleflow-runtime",
-    ":pickleflow-indexer-api",
-    ":pickleflow-indexer",
-    ":pickleflow-gradle-plugin",
-    ":pickleflow-maven-plugin",
-    ":pickleflow-cucumber-dialect",
-    ":pickleflow-cucumber",
-    ":pickleflow-gherkin-model",
-    ":pickleflow-gherkin-api",
-    ":pickleflow-gherkin-syntax",
-    ":pickleflow-gherkin",
-    ":pickleflow-gherkin-jvm",
-    ":pickleflow-gherkin-wasm",
-    ":pickleflow-gherkin-dialect-es",
-    ":pickleflow-gherkin-dialect-pt",
-    ":pickleflow-config-api",
-    ":pickleflow-config-smallrye",
-    ":pickleflow-config-spring",
-    ":pickleflow-injection-api",
-    ":pickleflow-injection-guice",
-    ":pickleflow-injection-spring",
-    ":pickleflow-reporting-api",
-    ":pickleflow-reporting-console",
-    ":pickleflow-reporting-junit-xml",
-    ":pickleflow-reporting-results",
-    ":pickleflow-reporting-teamcity",
-    ":pickleflow-reporting-events",
-    ":pickleflow-interchange",
-    ":pickleflow-runner-core",
-    ":pickleflow-runner-junit5",
-    ":pickleflow-runner-testng",
-    ":pickleflow-starter-standalone-core",
-    ":pickleflow-starter-standalone",
-    ":pickleflow-starter-standalone-testng",
-    ":pickleflow-starter-spring-boot-core",
-    ":pickleflow-starter-spring-boot",
-    ":pickleflow-starter-spring-boot-testng",
-    ":pickleflow-cli"
-)
+// Every module a release publishes, as settings.gradle.kts declares them: the sample builds may use any.
+@Suppress("UNCHECKED_CAST")
+val publishedProjects: List<String> = extra["pickleflow.publishedModules"] as List<String>
 
 val consumerRepoDir: Provider<Directory> = rootProject.layout.buildDirectory.dir("consumer-m2")
 

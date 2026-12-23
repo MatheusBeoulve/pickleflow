@@ -1,5 +1,7 @@
 import net.ltgt.gradle.errorprone.errorprone
 import org.gradle.accessors.dm.LibrariesForLibs
+import org.gradle.api.artifacts.ExternalModuleDependency
+import org.gradle.api.artifacts.ProjectDependency
 import org.gradle.api.plugins.quality.Checkstyle
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
@@ -164,4 +166,66 @@ val verifyNoInternalThirdPartyApis = tasks.register<VerifyNoInternalThirdPartyAp
 
 tasks.named("check") {
     dependsOn(tasks.named("jacocoTestReport"), verifyNoInternalThirdPartyApis)
+}
+
+val mainDependencyConfigs: List<String> = listOf(
+    "api",
+    "implementation",
+    "compileOnly",
+    "compileOnlyApi",
+    "runtimeOnly"
+)
+val mainExternalConfigs: List<String> = mainDependencyConfigs + "annotationProcessor"
+val testDependencyConfigs: List<String> = listOf(
+    "testImplementation",
+    "testCompileOnly",
+    "testRuntimeOnly"
+)
+
+val rootDirPath = rootProject.projectDir
+val projectRelativeDir: String = project.projectDir.relativeTo(rootDirPath).invariantSeparatorsPath
+
+val verifyModuleBoundaries = tasks.register<VerifyModuleBoundariesTask>("verifyModuleBoundaries") {
+    group = "verification"
+    description = "Verifies module layer boundaries and dependency directions."
+    projectPath.set(project.path)
+    relativeDir.set(projectRelativeDir)
+    moduleLayers.set(PickleFlowModules.layers(project).mapKeys { (path, _) ->
+        project.project(path).projectDir.relativeTo(rootDirPath).invariantSeparatorsPath
+    })
+    moduleInfoFiles.from(project.fileTree("src/main/java") { include("module-info.java") })
+    metaInfServicesFiles.from(project.fileTree("src/main/resources/META-INF/services"))
+}
+
+afterEvaluate {
+    val resolvedMainProjectDeps = mainDependencyConfigs.associateWith { configName ->
+        configurations.findByName(configName)
+            ?.dependencies
+            ?.withType(ProjectDependency::class.java)
+            ?.map { project.project(it.path).projectDir.relativeTo(rootDirPath).invariantSeparatorsPath }
+            ?: emptyList()
+    }
+    val resolvedMainExternalDeps = mainExternalConfigs.associateWith { configName ->
+        configurations.findByName(configName)
+            ?.dependencies
+            ?.withType(ExternalModuleDependency::class.java)
+            ?.map { dep -> "${dep.group}:${dep.name}" }
+            ?: emptyList()
+    }
+    val resolvedTestProjectDeps = testDependencyConfigs.associateWith { configName ->
+        configurations.findByName(configName)
+            ?.dependencies
+            ?.withType(ProjectDependency::class.java)
+            ?.map { project.project(it.path).projectDir.relativeTo(rootDirPath).invariantSeparatorsPath }
+            ?: emptyList()
+    }
+    verifyModuleBoundaries.configure {
+        mainProjectDeps.set(resolvedMainProjectDeps)
+        mainExternalDeps.set(resolvedMainExternalDeps)
+        testProjectDeps.set(resolvedTestProjectDeps)
+    }
+}
+
+tasks.named("check") {
+    dependsOn(verifyModuleBoundaries)
 }
