@@ -467,7 +467,10 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
     private void assertGlueUses(String name, String label) {
         List<String> gutters = myFixture.findGuttersAtCaret().stream()
                 .filter(LineMarkerInfo.LineMarkerGutterIconRenderer.class::isInstance)
-                .map(mark -> Objects.requireNonNullElse(mark.getTooltipText(), ""))
+                .map(mark -> {
+                    String tip = mark.getTooltipText();
+                    return tip != null ? tip : "";
+                })
                 .toList();
         assertEquals(name + ": its gutter icon", List.of(label), gutters);
 

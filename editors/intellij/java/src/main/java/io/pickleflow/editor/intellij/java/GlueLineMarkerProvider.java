@@ -43,7 +43,7 @@ public abstract class GlueLineMarkerProvider extends RelatedItemLineMarkerProvid
     }
 
     @Override
-    @SuppressWarnings("NullabilityProblems") // IntelliJ's RelatedItemLineMarkerInfo mixes JetBrains and unannotated bounds
+    @SuppressWarnings("NullableProblems") // IntelliJ's RelatedItemLineMarkerInfo mixes JetBrains and unannotated bounds
     protected final void collectNavigationMarkers(PsiElement element,
                                                   Collection<? super RelatedItemLineMarkerInfo<?>> result) {
         // a mark goes on the name of a declaration of this kind, as the hint

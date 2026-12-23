@@ -195,6 +195,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                     public void add(String sku) {}
                 }
                 """);
+        @SuppressWarnings("DialogTitleCapitalization") // substring of a diagnostic message, not a UI label
         List<String> errors = myFixture.doHighlighting(HighlightSeverity.ERROR).stream()
                 .filter(info -> HighlightSeverity.ERROR.equals(info.getSeverity()))
                 .map(HighlightInfo::getDescription)
