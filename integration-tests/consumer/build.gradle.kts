@@ -61,9 +61,9 @@ val sampleProjects: Directory = layout.projectDirectory.dir("src/test/projects")
 
 // What the sample builds get from the consumer repository, resolved from the projects that publish it. The repository
 // itself is no input: its snapshots are named by when they were published, so it differs on every build.
-val publishedArtifacts = configurations.dependencyScope("publishedArtifacts")
-val publishedArtifactFiles = configurations.resolvable("publishedArtifactFiles") {
-    extendsFrom(publishedArtifacts.get())
+val publishedArtifacts = configurations.register("publishedArtifacts") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
     attributes {
         attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
         attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
@@ -72,8 +72,8 @@ val publishedArtifactFiles = configurations.resolvable("publishedArtifactFiles")
 }
 
 dependencies {
-    publishedArtifacts(platform(project(":pickleflow-bom")))
-    publishedProjects.filter { it != ":pickleflow-bom" }.forEach { publishedArtifacts(project(it)) }
+    add(publishedArtifacts.name, platform(project(":pickleflow-bom")))
+    publishedProjects.filter { it != ":pickleflow-bom" }.forEach { add(publishedArtifacts.name, project(it)) }
 }
 
 // Where the sample builds keep what they download from Maven Central, from one run to the next: CI caches it.
@@ -81,7 +81,7 @@ val downloadsDir: File = gradle.gradleUserHomeDir.resolve("pickleflow-consumer-i
 
 tasks.named<Test>("test") {
     dependsOn(publishedProjects.map { "$it:publishAllPublicationsToConsumerRepoRepository" })
-    inputs.files(publishedArtifactFiles).withNormalizer(ClasspathNormalizer::class).withPropertyName("publishedArtifacts")
+    inputs.files(publishedArtifacts).withNormalizer(ClasspathNormalizer::class).withPropertyName("publishedArtifacts")
     systemProperty("pickleflow.consumer.repo", consumerRepoDir.get().asFile.absolutePath)
     jvmArgumentProviders.add(DownloadsDir(downloadsDir))
     systemProperty("pickleflow.version", project.version.toString())
