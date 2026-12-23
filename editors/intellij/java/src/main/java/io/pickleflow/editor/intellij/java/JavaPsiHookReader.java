@@ -50,6 +50,6 @@ final class JavaPsiHookReader {
             ComposedAnnotations.collectBindings(model, annotation, AROUND, bindings);
         }
         return !bindings.isEmpty() && bindings.stream()
-                .allMatch(binding -> wraps(JavaPsiAnnotationHelper.stringOrEmpty(binding.get("scope"))) != null);
+                .allMatch(binding -> wraps(UastAnnotationReader.stringOrEmpty(binding.get("scope"))) != null);
     }
 }

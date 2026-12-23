@@ -1,11 +1,8 @@
 package io.pickleflow.editor.intellij.java;
 
+import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
-import com.intellij.psi.PsiAnnotationMemberValue;
-import com.intellij.psi.PsiArrayInitializerMemberValue;
 import com.intellij.psi.PsiClass;
-import com.intellij.psi.PsiClassObjectAccessExpression;
-import com.intellij.psi.PsiClassType;
 import com.intellij.psi.PsiModifier;
 import com.intellij.psi.PsiModifierListOwner;
 import com.intellij.psi.search.GlobalSearchScope;
@@ -90,7 +87,8 @@ final class JavaPsiConfigurerReader {
             if (name.equals(CONFIGURED_BY)) {
                 bindings.add(annotation);
             } else if (name.equals(CONFIGURED_BY_LIST)) {
-                repeated(annotation.findAttributeValue("value"), bindings);
+                bindings.addAll(UastAnnotationReader.repeatedAnnotations(annotation,
+                        JavaPsiFacade.getInstance(element.getProject()).getConstantEvaluationHelper()));
             } else if (seen.add(name)) {
                 PsiClass composed = annotation.resolveAnnotationType();
                 if (composed != null && !JavaGlueDeclarations.isMetaAnnotation(composed)) {
@@ -100,22 +98,9 @@ final class JavaPsiConfigurerReader {
         }
     }
 
-    private static void repeated(@Nullable PsiAnnotationMemberValue value, List<PsiAnnotation> bindings) {
-        if (value instanceof PsiAnnotation single) {
-            bindings.add(single);
-        } else if (value instanceof PsiArrayInitializerMemberValue array) {
-            for (PsiAnnotationMemberValue item : array.getInitializers()) {
-                if (item instanceof PsiAnnotation annotation) {
-                    bindings.add(annotation);
-                }
-            }
-        }
-    }
-
     /** @return the class {@code binding} names, or {@code null} */
     private static @Nullable PsiClass implementation(PsiAnnotation binding) {
-        return binding.findAttributeValue("value") instanceof PsiClassObjectAccessExpression literal
-                && literal.getOperand().getType() instanceof PsiClassType type ? type.resolve() : null;
+        return UastAnnotationReader.classLiteral(binding, "value");
     }
 
 }

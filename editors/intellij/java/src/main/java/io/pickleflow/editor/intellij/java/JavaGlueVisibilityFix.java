@@ -13,6 +13,7 @@ import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiElementFactory;
 import com.intellij.psi.PsiFile;
+import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiModifierList;
 import com.intellij.psi.SmartPointerManager;
 import com.intellij.psi.SmartPsiElementPointer;
@@ -68,7 +69,12 @@ final class JavaGlueVisibilityFix implements IntentionAction, PriorityAction {
     @Override
     public boolean isAvailable(Project project, @Nullable Editor editor, @Nullable PsiFile file) {
         PsiClass owner = target.getElement();
-        return owner != null && owner.isValid() && owner.isWritable();
+        if (owner == null || !owner.isValid() || !owner.isWritable()) {
+            return false;
+        }
+        PsiElement source = owner.getNavigationElement();
+        PsiFile ownerFile = (source != null ? source : owner).getContainingFile();
+        return ownerFile instanceof PsiJavaFile;
     }
 
     @Override

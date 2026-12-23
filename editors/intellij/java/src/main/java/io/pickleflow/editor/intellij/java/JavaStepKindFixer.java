@@ -1,18 +1,18 @@
 package io.pickleflow.editor.intellij.java;
 
 import com.intellij.codeInsight.intention.IntentionAction;
-import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
-import com.intellij.psi.PsiAnnotationMemberValue;
-import com.intellij.psi.PsiArrayInitializerMemberValue;
-import com.intellij.psi.PsiConstantEvaluationHelper;
 import com.intellij.psi.PsiElement;
-import com.intellij.psi.PsiMethod;
+import com.intellij.psi.PsiJavaFile;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinStepKindFixer;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.glue.annotation.api.Given;
 import io.pickleflow.glue.annotation.api.Then;
 import io.pickleflow.glue.annotation.api.When;
+import org.jetbrains.uast.UAnnotation;
+import org.jetbrains.uast.UExpression;
+import org.jetbrains.uast.UMethod;
+import org.jetbrains.uast.UastContextKt;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,48 +32,51 @@ public final class JavaStepKindFixer implements GherkinStepKindFixer {
 
     @Override
     public List<IntentionAction> anyKeyword(PsiElement definition, StepType stepType) {
-        if (!(definition instanceof PsiMethod method) || stepType.kind() == StepType.Kind.ANY) {
+        if (stepType.kind() == StepType.Kind.ANY) {
             return List.of();
         }
-        PsiConstantEvaluationHelper eval = JavaPsiFacade.getInstance(method.getProject()).getConstantEvaluationHelper();
+        UMethod method = UastContextKt.toUElement(definition, UMethod.class);
+        PsiElement source = method != null ? method.getSourcePsi() : null;
+        if (method == null || source == null || !(source.getContainingFile() instanceof PsiJavaFile)) {
+            return List.of();
+        }
         List<IntentionAction> fixes = new ArrayList<>();
-        for (PsiAnnotation annotation : method.getAnnotations()) {
+        for (UAnnotation annotation : method.getUAnnotations()) {
             String name = annotation.getQualifiedName();
             if (name == null) {
                 continue;
             }
-            if (KIND_ANNOTATIONS.get(name) == stepType.kind() && binds(annotation, stepType, eval)) {
-                fixes.add(JavaStepAnyKeywordFix.replaceWithStep(annotation));
+            PsiAnnotation psiAnnotation = annotation.getJavaPsi();
+            if (KIND_ANNOTATIONS.get(name) == stepType.kind() && binds(annotation, stepType)
+                    && psiAnnotation != null) {
+                fixes.add(JavaStepAnyKeywordFix.replaceWithStep(psiAnnotation));
             } else if (name.equals(JavaPsiStepReader.STEP)) {
-                addRemoveKind(annotation, stepType, eval, fixes);
+                addRemoveKind(annotation, stepType, fixes);
             } else if (name.equals(JavaPsiStepReader.STEP_LIST)) {
-                PsiAnnotationMemberValue value = annotation.findDeclaredAttributeValue("value");
-                if (value == null) {
-                    continue;
-                }
-                PsiAnnotationMemberValue[] items = value instanceof PsiArrayInitializerMemberValue array
-                        ? array.getInitializers() : new PsiAnnotationMemberValue[] {value};
-                for (PsiAnnotationMemberValue item : items) {
-                    if (item instanceof PsiAnnotation nested) {
-                        addRemoveKind(nested, stepType, eval, fixes);
-                    }
+                for (UAnnotation nested : UastAnnotationReader.repeated(annotation, "value")) {
+                    addRemoveKind(nested, stepType, fixes);
                 }
             }
         }
         return List.copyOf(fixes);
     }
 
-    private static void addRemoveKind(PsiAnnotation step, StepType stepType, PsiConstantEvaluationHelper eval,
-                                      List<IntentionAction> fixes) {
-        Object kind = JavaPsiAnnotationHelper.evaluate(step.findDeclaredAttributeValue("kind"), eval);
-        if (stepType.kind().name().equals(kind) && binds(step, stepType, eval)) {
-            fixes.add(JavaStepAnyKeywordFix.removeKind(step, stepType.kind()));
+    private static void addRemoveKind(UAnnotation step, StepType stepType, List<IntentionAction> fixes) {
+        UExpression kindExpr = step.findDeclaredAttributeValue("kind");
+        Object kind = kindExpr != null ? UastAnnotationReader.evaluate(kindExpr) : null;
+        PsiAnnotation psiAnnotation = step.getJavaPsi();
+        if (stepType.kind().name().equals(kind) && binds(step, stepType) && psiAnnotation != null) {
+            fixes.add(JavaStepAnyKeywordFix.removeKind(psiAnnotation, stepType.kind()));
         }
     }
 
     /** Whether {@code annotation} binds {@code stepType}'s pattern. */
-    private static boolean binds(PsiAnnotation annotation, StepType stepType, PsiConstantEvaluationHelper eval) {
-        Object pattern = JavaPsiAnnotationHelper.evaluate(annotation.findDeclaredAttributeValue("value"), eval);
-        return pattern instanceof String text && text.strip().equals(stepType.pattern());
+    private static boolean binds(UAnnotation annotation, StepType stepType) {
+        for (UastAnnotationReader.StringLiteral literal : UastAnnotationReader.strings(annotation, "value")) {
+            if (literal.value().strip().equals(stepType.pattern())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

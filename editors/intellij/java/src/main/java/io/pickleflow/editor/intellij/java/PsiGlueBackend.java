@@ -8,38 +8,23 @@ import com.intellij.openapi.roots.ProjectFileIndex;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
-import com.intellij.psi.PsiAnnotationMemberValue;
 import com.intellij.psi.PsiAnnotationMethod;
-import com.intellij.psi.PsiArrayInitializerMemberValue;
-import com.intellij.psi.PsiArrayType;
 import com.intellij.psi.PsiClass;
-import com.intellij.psi.PsiClassObjectAccessExpression;
 import com.intellij.psi.PsiClassOwner;
-import com.intellij.psi.PsiClassType;
 import com.intellij.psi.PsiConstantEvaluationHelper;
 import com.intellij.psi.PsiDirectory;
 import com.intellij.psi.PsiElement;
-import com.intellij.psi.PsiEnumConstant;
-import com.intellij.psi.PsiField;
-import com.intellij.psi.PsiLanguageInjectionHost;
-import com.intellij.psi.PsiLiteral;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiModifier;
 import com.intellij.psi.PsiModifierList;
 import com.intellij.psi.PsiModifierListOwner;
-import com.intellij.psi.PsiNameValuePair;
 import com.intellij.psi.PsiPackage;
 import com.intellij.psi.PsiPackageStatement;
 import com.intellij.psi.PsiParameter;
-import com.intellij.psi.PsiPrimitiveType;
 import com.intellij.psi.PsiRecordComponent;
-import com.intellij.psi.PsiReference;
 import com.intellij.psi.PsiType;
-import com.intellij.psi.PsiTypeParameter;
-import com.intellij.psi.PsiTypes;
-import com.intellij.psi.PsiWildcardType;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.search.PsiSearchHelper;
 import com.intellij.psi.search.searches.AnnotatedElementsSearch;
@@ -53,10 +38,6 @@ import io.pickleflow.glue.model.api.JvmModifier;
 import io.pickleflow.glue.model.api.JvmType;
 import io.pickleflow.glue.model.api.Unresolved;
 import io.pickleflow.glue.rules.JvmTypes;
-import org.jetbrains.uast.UEnumConstant;
-import org.jetbrains.uast.UExpression;
-import org.jetbrains.uast.UReferenceExpression;
-import org.jetbrains.uast.UastContextKt;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
@@ -98,6 +79,7 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
     private final Map<PsiAnnotation, Map<String, Object>> values = new HashMap<>();
     private final Map<PsiClass, List<AnnotationModel.Member>> attributes = new HashMap<>();
     private final Map<String, TagType> tagTypes = new HashMap<>();
+    private final Map<String, PsiClass> canonicalClasses = new HashMap<>();
 
     /** A cached answer that may be {@code null}. */
     private record Optional(@Nullable Object value) {}
@@ -146,7 +128,7 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
                 PsiClass type = owner instanceof PsiClass psiClass ? psiClass
                         : PsiTreeUtil.getParentOfType(owner, PsiClass.class, false);
                 if (type != null) {
-                    found.add(type);
+                    found.add(canonical(type));
                 }
             }
         }
@@ -186,19 +168,33 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
         while (!queue.isEmpty()) {
             PsiClass carrier = queue.poll();
             for (PsiClass composed : AnnotatedElementsSearch.searchPsiClasses(carrier, scope).findAll()) {
-                if (composed.isAnnotationType() && carriers.add(composed)) {
-                    queue.add(composed);
+                PsiClass canonical = canonical(composed);
+                if (canonical.isAnnotationType() && carriers.add(canonical)) {
+                    queue.add(canonical);
                 }
             }
         }
         return carriers;
     }
 
-    private static void addWithNested(PsiClass type, Set<PsiClass> found) {
-        found.add(type);
+    private void addWithNested(PsiClass type, Set<PsiClass> found) {
+        found.add(canonical(type));
         for (PsiClass nested : type.getInnerClasses()) {
             addWithNested(nested, found);
         }
+    }
+
+    private PsiClass canonical(PsiClass type) {
+        String id = binaryName(type);
+        if (id.isEmpty()) {
+            return type;
+        }
+        PsiClass known = canonicalClasses.get(id);
+        if (known != null) {
+            return known;
+        }
+        canonicalClasses.put(id, type);
+        return type;
     }
 
     // ---- classes ----
@@ -260,7 +256,8 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
 
     @Override
     public @Nullable PsiClass enclosingClass(PsiClass type) {
-        return type.getContainingClass();
+        PsiClass enclosing = type.getContainingClass();
+        return enclosing != null ? canonical(enclosing) : null;
     }
 
     @Override
@@ -349,7 +346,8 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
     public @Nullable PsiClass resolve(String binaryName) {
         Optional cached = resolved.get(binaryName);
         if (cached == null) {
-            cached = new Optional(facade.findClass(binaryName.replace('$', '.'), scope));
+            PsiClass found = facade.findClass(binaryName.replace('$', '.'), scope);
+            cached = new Optional(found != null ? canonical(found) : null);
             resolved.put(binaryName, cached);
         }
         return (PsiClass) cached.value();
@@ -509,7 +507,8 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
 
     @Override
     public @Nullable PsiClass annotationType(PsiAnnotation usage) {
-        return usage.resolveAnnotationType();
+        PsiClass resolvedType = usage.resolveAnnotationType();
+        return resolvedType != null ? canonical(resolvedType) : null;
     }
 
     @Override
@@ -536,17 +535,7 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
 
     @Override
     public Map<String, Object> explicitValues(PsiAnnotation usage) {
-        Map<String, Object> explicit = new LinkedHashMap<>();
-        PsiClass type = usage.resolveAnnotationType();
-        for (PsiNameValuePair pair : usage.getParameterList().getAttributes()) {
-            String name = pair.getName() != null ? pair.getName() : "value";
-            PsiAnnotationMemberValue written = usage.findDeclaredAttributeValue(pair.getName());
-            if (written == null) {
-                written = pair.getValue();
-            }
-            explicit.put(name, value(written, attributeType(type, name)));
-        }
-        return explicit;
+        return UastAnnotationReader.explicitValues(usage, eval, Unresolved.VALUE);
     }
 
     @Override
@@ -559,9 +548,10 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
         for (AnnotationModel.Member member : tagModel.attributes(type)) {
             Object rawDefault = null;
             if (member.hasDefault()) {
-                PsiMethod method = attributeMethod(type, member.name());
+                PsiMethod method = UastAnnotationReader.attributeMethod(type, member.name());
                 rawDefault = method instanceof PsiAnnotationMethod annotationMethod
-                        ? value(annotationMethod.getDefaultValue(), annotationMethod.getReturnType())
+                        ? UastAnnotationReader.evaluate(annotationMethod.getDefaultValue(),
+                                annotationMethod.getReturnType(), eval, Unresolved.VALUE)
                         : null;
             }
             members.add(new AnnotationModel.Member(member.name(), member.description(), rawDefault,
@@ -598,154 +588,6 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
         return value instanceof PsiAnnotation annotation ? annotation : null;
     }
 
-    // ---- values ----
-
-    private static @Nullable PsiMethod attributeMethod(@Nullable PsiClass type, String name) {
-        if (type == null) {
-            return null;
-        }
-        for (PsiMethod method : type.findMethodsByName(name, false)) {
-            if (method.getParameterList().isEmpty() && !method.hasModifierProperty(PsiModifier.STATIC)) {
-                return method;
-            }
-        }
-        return null;
-    }
-
-    private static @Nullable PsiType attributeType(@Nullable PsiClass type, String name) {
-        PsiMethod method = attributeMethod(type, name);
-        return method != null ? method.getReturnType() : null;
-    }
-
-    /**
-     * An attribute value as the glue model has it (see {@link GlueBackend}): one element written for an array
-     * attribute is an array of it; what cannot be evaluated, such as a constant being typed, is
-     * {@link Unresolved#VALUE}.
-     *
-     * @param written  the value as written
-     * @param expected the attribute's type, or {@code null} when unknown
-     */
-    private Object value(@Nullable PsiAnnotationMemberValue written, @Nullable PsiType expected) {
-        if (expected instanceof PsiArrayType array) {
-            PsiType component = array.getComponentType();
-            if (written instanceof PsiArrayInitializerMemberValue initializer) {
-                List<Object> items = new ArrayList<>();
-                for (PsiAnnotationMemberValue item : initializer.getInitializers()) {
-                    items.add(value(item, component));
-                }
-                return items;
-            }
-            Object single = value(written, component);
-            return single instanceof List<?> ? single : List.of(single);
-        }
-        if (written == null) {
-            return Unresolved.VALUE;
-        }
-        if (written instanceof PsiArrayInitializerMemberValue initializer) {
-            List<Object> items = new ArrayList<>();
-            for (PsiAnnotationMemberValue item : initializer.getInitializers()) {
-                items.add(value(item, null));
-            }
-            return items;
-        }
-        if (written instanceof PsiAnnotation nested) {
-            return nested;
-        }
-        if (written instanceof PsiClassObjectAccessExpression classLiteral) {
-            return jvm(classLiteral.getOperand().getType());
-        }
-        // a string names no constant, field or class; its references are what editors contribute to its text, such as
-        // a step pattern's placeholders, which are read from the glue being read
-        PsiElement target = written instanceof PsiLiteral || written instanceof PsiLanguageInjectionHost ? null
-                : resolveReference(written);
-        if (target instanceof PsiEnumConstant constant) {
-            return constant.getName();
-        }
-        if (target instanceof PsiClass type && expected != null && isClassType(expected)) {
-            // a class literal as Groovy writes it, by the class's name alone
-            return JvmTypes.classType(binaryName(type), List.of());
-        }
-        Object constant = plain(eval.computeConstantExpression(written));
-        if (constant == null && target instanceof PsiField field && field.hasModifierProperty(PsiModifier.FINAL)) {
-            constant = plain(field.computeConstantValue());
-        }
-        if (constant == null) {
-            constant = uastValue(written);
-        }
-        PsiElement source = written.getNavigationElement();
-        if (constant == null && source != null && !source.equals(written)) {
-            // a light class's value, such as Kotlin's, read from the source it stands for
-            constant = uastValue(source);
-        }
-        return constant == null ? Unresolved.VALUE : coerce(constant, expected);
-    }
-
-    /**
-     * @return {@code constant} when it is a value an annotation attribute holds, else {@code null}: a light class's
-     *         evaluator may give its language's own representation, such as Kotlin's of an enum constant
-     */
-    private static @Nullable Object plain(@Nullable Object constant) {
-        return constant instanceof String || constant instanceof Number || constant instanceof Boolean
-                || constant instanceof Character ? constant : null;
-    }
-
-    private static @Nullable PsiElement resolveReference(PsiElement element) {
-        if (element instanceof PsiReference reference) {
-            return reference.resolve();
-        }
-        PsiReference reference = element.getReference();
-        return reference != null ? reference.resolve() : null;
-    }
-
-    /**
-     * A value through UAST, for the languages whose annotation values the Java PSI does not evaluate, such as
-     * Kotlin's through its light classes: a constant, or an enum constant's name.
-     */
-    private static @Nullable Object uastValue(PsiElement written) {
-        UExpression expression = UastContextKt.toUElement(written, UExpression.class);
-        if (expression == null) {
-            return null;
-        }
-        if (expression instanceof UReferenceExpression reference) {
-            PsiElement target = reference.resolve();
-            if (target instanceof PsiEnumConstant constant) {
-                return constant.getName();
-            }
-            if (target != null && UastContextKt.toUElement(target) instanceof UEnumConstant constant) {
-                return constant.getName();
-            }
-        }
-        return plain(expression.evaluate());
-    }
-
-    private static boolean isClassType(PsiType type) {
-        return type instanceof PsiClassType classType && classType.rawType().equalsToText("java.lang.Class");
-    }
-
-    private static Object coerce(Object constant, @Nullable PsiType expected) {
-        if (constant instanceof Number number && expected != null) {
-            if (PsiTypes.byteType().equals(expected)) {
-                return number.byteValue();
-            }
-            if (PsiTypes.shortType().equals(expected)) {
-                return number.shortValue();
-            }
-            if (PsiTypes.intType().equals(expected)) {
-                return number.intValue();
-            }
-            if (PsiTypes.longType().equals(expected)) {
-                return number.longValue();
-            }
-            if (PsiTypes.floatType().equals(expected)) {
-                return number.floatValue();
-            }
-            if (PsiTypes.doubleType().equals(expected)) {
-                return number.doubleValue();
-            }
-        }
-        return constant;
-    }
-
     // ---- types ----
 
     /**
@@ -753,43 +595,7 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
      * @return the same type, without its type annotations
      */
     JvmType jvm(PsiType type) {
-        if (type instanceof PsiPrimitiveType primitive) {
-            return JvmTypes.primitive(primitive.getName());
-        }
-        if (type instanceof PsiArrayType array) {
-            return JvmTypes.arrayOf(jvm(array.getComponentType()));
-        }
-        if (type instanceof PsiWildcardType wildcard) {
-            PsiType bound = wildcard.getBound();
-            if (bound == null || (wildcard.isExtends() && bound.equalsToText(OBJECT))) {
-                return new JvmType(JvmType.Kind.WILDCARD, "?", List.of(), null);
-            }
-            return new JvmType(JvmType.Kind.WILDCARD, wildcard.isSuper() ? "? super" : "? extends",
-                    List.of(jvm(bound)), null);
-        }
-        if (type instanceof PsiClassType classType) {
-            PsiClass resolvedType = classType.resolve();
-            if (resolvedType instanceof PsiTypeParameter variable) {
-                String name = variable.getName();
-                List<JvmType> bounds = new ArrayList<>();
-                for (PsiClassType bound : variable.getExtendsListTypes()) {
-                    bounds.add(jvm(bound));
-                }
-                if (bounds.isEmpty()) {
-                    bounds.add(JvmTypes.classType(OBJECT, List.of()));
-                }
-                return new JvmType(JvmType.Kind.TYPE_VARIABLE, name != null ? name : "", bounds, null);
-            }
-            if (resolvedType == null) {
-                return new JvmType(JvmType.Kind.UNRESOLVED, classType.getCanonicalText(), List.of(), null);
-            }
-            List<JvmType> arguments = new ArrayList<>();
-            for (PsiType argument : classType.getParameters()) {
-                arguments.add(jvm(argument));
-            }
-            return JvmTypes.classType(binaryName(resolvedType), arguments);
-        }
-        return new JvmType(JvmType.Kind.UNRESOLVED, type.getCanonicalText(), List.of(), null);
+        return UastAnnotationReader.jvmType(type);
     }
 
     private static Set<JvmModifier> modifiers(PsiModifierListOwner owner) {

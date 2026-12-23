@@ -65,7 +65,7 @@ public final class PackageGlueWithoutFeaturesInspection extends AbstractBaseUast
                     if (glue == null) {
                         return;
                     }
-                    Object value = JavaPsiAnnotationHelper.evaluate(glue.findAttributeValue("visibility"),
+                    Object value = UastAnnotationReader.evaluate(glue.findAttributeValue("visibility"),
                             JavaPsiFacade.getInstance(statement.getProject()).getConstantEvaluationHelper());
                     String problem = Glue.Visibility.PACKAGE.name().equals(value)
                             ? problem(glue, statement.getPackageName()) : null;

@@ -2,10 +2,7 @@ package io.pickleflow.editor.intellij.java;
 
 import com.intellij.openapi.application.QueryExecutorBase;
 import com.intellij.psi.PsiAnnotation;
-import com.intellij.psi.PsiAnnotationMemberValue;
 import com.intellij.psi.PsiClass;
-import com.intellij.psi.PsiClassObjectAccessExpression;
-import com.intellij.psi.PsiClassType;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.search.searches.DefinitionsScopedSearch;
 import com.intellij.util.Processor;
@@ -29,17 +26,16 @@ public final class JavaTagImplementationSearch
     @Override
     public void processQuery(DefinitionsScopedSearch.SearchParameters parameters,
                              Processor<? super PsiElement> consumer) {
-        if (!(parameters.getElement() instanceof PsiClass tagType) || !JavaGlueDeclarations.isMetaAnnotation(tagType)) {
+        PsiElement element = parameters.getElement();
+        PsiClass tagType = element instanceof PsiClass psiClass ? psiClass
+                : UastGlueDeclarations.declaredBy(element) instanceof PsiClass uastClass ? uastClass : null;
+        if (tagType == null || !JavaGlueDeclarations.isMetaAnnotation(tagType)) {
             return;
         }
         PsiAnnotation policyBy = tagType.getAnnotation(POLICY_BY);
-        PsiAnnotationMemberValue value = policyBy != null ? policyBy.findAttributeValue("value") : null;
-        if (value instanceof PsiClassObjectAccessExpression classLiteral
-                && classLiteral.getOperand().getType() instanceof PsiClassType policyType) {
-            PsiClass policy = policyType.resolve();
-            if (policy != null && !consumer.process(policy)) {
-                return;
-            }
+        PsiClass policy = policyBy != null ? UastAnnotationReader.classLiteral(policyBy, "value") : null;
+        if (policy != null && !consumer.process(policy)) {
+            return;
         }
         for (PsiClass configurer : JavaPsiConfigurerReader.configurerClasses(tagType)) {
             if (!consumer.process(configurer)) {

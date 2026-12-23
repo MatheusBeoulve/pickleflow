@@ -9,15 +9,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class JavaPsiGlueUnitTest {
 
     @Test
-    void coercesPrimitiveAndListAttributeValuesSafely() {
-        assertThat(JavaPsiAnnotationHelper.stringOrEmpty("hello")).isEqualTo("hello");
-        assertThat(JavaPsiAnnotationHelper.stringOrEmpty(42)).isEmpty();
-        assertThat(JavaPsiAnnotationHelper.asBoolean(true, false)).isTrue();
-        assertThat(JavaPsiAnnotationHelper.asBoolean("nope", true)).isTrue();
-        assertThat(JavaPsiAnnotationHelper.asInt(7, 0)).isEqualTo(7);
-        assertThat(JavaPsiAnnotationHelper.asInt(null, 3)).isEqualTo(3);
-        assertThat(JavaPsiAnnotationHelper.asStringList(List.of("a", 1, "b"))).containsExactly("a", "b");
-        assertThat(JavaPsiAnnotationHelper.asStringList("single")).containsExactly("single");
+    void coercesStringAttributeValuesSafely() {
+        assertThat(UastAnnotationReader.stringOrEmpty("hello")).isEqualTo("hello");
+        assertThat(UastAnnotationReader.stringOrEmpty(42)).isEmpty();
+        assertThat(UastAnnotationReader.stringOrEmpty(null)).isEmpty();
     }
 
     @Test

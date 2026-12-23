@@ -14,10 +14,12 @@ import com.intellij.psi.PsiModifier;
 import com.intellij.psi.PsiType;
 import com.intellij.psi.PsiTypes;
 import com.intellij.psi.util.ClassUtil;
+import io.pickleflow.annotation.api.AliasFor;
 import io.pickleflow.gherkin.model.annotation.AnnotationModel;
 import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagTypeReader;
+import io.pickleflow.glue.model.api.JvmType;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -32,6 +34,8 @@ import java.util.function.Function;
  */
 final class JavaPsiAnnotationModel
         implements TagTypeReader.TagAnnotationModel<PsiClass, PsiAnnotation> {
+
+    private static final String ALIAS_FOR = AliasFor.class.getName();
 
     private final PsiConstantEvaluationHelper eval;
 
@@ -72,7 +76,7 @@ final class JavaPsiAnnotationModel
 
     @Override
     public Map<String, Object> annotationValues(PsiAnnotation usage) {
-        return JavaPsiAnnotationHelper.readAnnotationAttributes(usage, eval);
+        return UastAnnotationReader.readAnnotationAttributes(usage, eval);
     }
 
     @Override
@@ -91,22 +95,25 @@ final class JavaPsiAnnotationModel
         List<AnnotationModel.Member> members = new ArrayList<>(methods.size());
         for (PsiMethod method : methods) {
             PsiAnnotationMethod annMethod = (PsiAnnotationMethod) method;
-            PsiAnnotation aliasFor = annMethod.getAnnotation(JavaPsiAnnotationHelper.ALIAS_FOR);
+            PsiAnnotation aliasFor = annMethod.getAnnotation(ALIAS_FOR);
             AnnotationModel.AliasMeta aliasMeta = null;
             if (aliasFor != null) {
-                Object targetAnn = JavaPsiAnnotationHelper.evaluate(aliasFor.findAttributeValue("annotation"), eval);
-                String targetAnnotation = targetAnn instanceof String s ? s : "";
+                Object targetAnn = UastAnnotationReader.evaluate(aliasFor.findAttributeValue("annotation"), eval);
+                String targetAnnotation = targetAnn instanceof JvmType jvm ? jvm.name()
+                        : targetAnn instanceof String s ? s : "";
                 if ("Annotation".equals(targetAnnotation)
                         || (typeQName != null && typeQName.equals(targetAnnotation))) {
                     targetAnnotation = typeBinaryName;
                 }
-                Object targetAttrObj = JavaPsiAnnotationHelper.evaluate(
+                Object targetAttrObj = UastAnnotationReader.evaluate(
                         aliasFor.findAttributeValue("attribute"), eval);
                 String targetAttribute = targetAttrObj instanceof String a ? a : "";
                 aliasMeta = new AnnotationModel.AliasMeta(targetAnnotation, targetAttribute);
             }
             PsiAnnotationMemberValue defaultVal = annMethod.getDefaultValue();
-            Object rawDefault = defaultVal != null ? JavaPsiAnnotationHelper.evaluate(defaultVal, eval) : null;
+            Object rawDefault = defaultVal != null
+                    ? UastAnnotationReader.evaluate(defaultVal, annMethod.getReturnType(), eval, null)
+                    : null;
             members.add(new AnnotationModel.Member(
                     annMethod.getName(),
                     typeBinaryName + "." + annMethod.getName() + "()",
@@ -119,7 +126,7 @@ final class JavaPsiAnnotationModel
 
     @Override
     public @Nullable Object plainValue(@Nullable Object rawValue) {
-        return JavaPsiAnnotationHelper.plainValue(rawValue, null, eval);
+        return UastAnnotationReader.plainValue(rawValue, null, eval);
     }
 
     @Override
@@ -128,25 +135,12 @@ final class JavaPsiAnnotationModel
                                               AttributeType attributeType) {
         PsiAnnotationMethod method = findAttributeMethod(type, member.name());
         PsiType psiType = method != null ? method.getReturnType() : null;
-        return JavaPsiAnnotationHelper.plainValue(member.rawDefaultValue(), psiType, eval);
+        return UastAnnotationReader.plainValue(member.rawDefaultValue(), psiType, eval);
     }
 
     @Override
     public List<PsiAnnotation> repeatedAnnotations(PsiAnnotation usage) {
-        Object value = JavaPsiAnnotationHelper.evaluate(usage.findAttributeValue("value"), eval);
-        if (value instanceof List<?> nestedList) {
-            List<PsiAnnotation> nested = new ArrayList<>(nestedList.size());
-            for (Object item : nestedList) {
-                if (item instanceof PsiAnnotation nestedAnn) {
-                    nested.add(nestedAnn);
-                }
-            }
-            return nested;
-        }
-        if (value instanceof PsiAnnotation single) {
-            return List.of(single);
-        }
-        return List.of();
+        return UastAnnotationReader.repeatedAnnotations(usage, eval);
     }
 
     @Override

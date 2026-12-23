@@ -14,15 +14,12 @@ import io.pickleflow.glue.model.api.JvmProblem;
 import io.pickleflow.glue.rules.GlueReader;
 import io.pickleflow.interchange.diagnostic.DiagnosticReport;
 import org.jetbrains.uast.UAnnotation;
-import org.jetbrains.uast.UCallExpression;
 import org.jetbrains.uast.UClass;
 import org.jetbrains.uast.UDeclaration;
 import org.jetbrains.uast.UElement;
 import org.jetbrains.uast.UExpression;
 import org.jetbrains.uast.UMethod;
-import org.jetbrains.uast.UNamedExpression;
 import org.jetbrains.uast.UParameter;
-import org.jetbrains.uast.UastCallKind;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -214,29 +211,12 @@ final class GlueProblems {
      * array's ({@code {...}} in Java, {@code [...]} or {@code arrayOf(...)} in Kotlin, {@code [...]} in Groovy).
      */
     static List<Written> strings(UAnnotation annotation, String name) {
-        List<Written> found = new ArrayList<>();
-        for (UNamedExpression attribute : annotation.getAttributeValues()) {
-            String attributeName = attribute.getName() != null ? attribute.getName() : "value";
-            if (attributeName.equals(name)) {
-                addStrings(attribute.getExpression(), found);
-            }
+        List<UastAnnotationReader.StringLiteral> literals = UastAnnotationReader.strings(annotation, name);
+        List<Written> found = new ArrayList<>(literals.size());
+        for (UastAnnotationReader.StringLiteral literal : literals) {
+            found.add(new Written(literal.value(), literal.source()));
         }
         return found;
-    }
-
-    private static void addStrings(UExpression expression, List<Written> found) {
-        if (expression instanceof UCallExpression call
-                && (UastCallKind.NESTED_ARRAY_INITIALIZER.equals(call.getKind())
-                || "arrayOf".equals(call.getMethodName()))) {
-            for (UExpression item : call.getValueArguments()) {
-                addStrings(item, found);
-            }
-            return;
-        }
-        PsiElement source = expression.getSourcePsi();
-        if (expression.evaluate() instanceof String value && source != null) {
-            found.add(new Written(value, source));
-        }
     }
 
     /** The step patterns written on a method whose pattern, stripped as the rules strip it, is {@code pattern}. */
