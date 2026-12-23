@@ -13,7 +13,13 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
@@ -94,6 +100,35 @@ class FeatureReaderTest {
                     ownDir.toUri());
             assertThat(fallbackToOwnDir).extracting(FeatureReader.Source::path)
                     .containsExactly("features/c.feature");
+        }
+    }
+
+    @Test
+    void readsTheSameJarFromManyThreadsAtOnce() throws Exception {
+        Path jar = createJar("shared.jar", "features/shared.feature", "Feature: Shared\n");
+        int threads = 8;
+        int rounds = 200;
+        try (URLClassLoader loader = new URLClassLoader(new URL[] {jar.toUri().toURL()}, null);
+             ExecutorService pool = Executors.newFixedThreadPool(threads)) {
+            CyclicBarrier start = new CyclicBarrier(threads);
+            List<Future<?>> readers = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                readers.add(pool.submit(() -> {
+                    start.await();
+                    for (int i = 0; i < rounds; i++) {
+                        List<FeatureReader.Source> sources = FeatureReader.read(
+                                List.of(new FeatureLocation.Classpath("features",
+                                        List.of("features/shared.feature"))),
+                                loader, null);
+                        assertThat(sources).extracting(FeatureReader.Source::text)
+                                .containsExactly("Feature: Shared\n");
+                    }
+                    return null;
+                }));
+            }
+            for (Future<?> reader : readers) {
+                reader.get(60, TimeUnit.SECONDS);
+            }
         }
     }
 

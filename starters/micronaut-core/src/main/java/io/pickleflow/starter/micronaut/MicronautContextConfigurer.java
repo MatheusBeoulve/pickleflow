@@ -99,11 +99,7 @@ public final class MicronautContextConfigurer implements Configurer {
         }
         Throwable first = null;
         for (ContextLease lease : evicted) {
-            boolean closeNow;
-            synchronized (CACHE_LOCK) {
-                closeNow = lease.activeCount == 0;
-            }
-            if (closeNow && lease.context.isRunning()) {
+            if (claimClose(lease) && lease.context.isRunning()) {
                 try {
                     lease.context.close();
                 } catch (Throwable e) {
@@ -226,7 +222,7 @@ public final class MicronautContextConfigurer implements Configurer {
         boolean closeNow;
         synchronized (CACHE_LOCK) {
             lease.activeCount--;
-            closeNow = lease.activeCount == 0 && lease.dirtyOnIdle;
+            closeNow = claimClose(lease);
             if (closeNow && lease.cacheKey != null) {
                 CONTEXT_CACHE.remove(lease.cacheKey, lease);
             }
@@ -237,12 +233,24 @@ public final class MicronautContextConfigurer implements Configurer {
     }
 
     private static void closeIfIdle(ContextLease lease) {
-        boolean closeNow;
-        synchronized (CACHE_LOCK) {
-            closeNow = lease.activeCount == 0 && lease.dirtyOnIdle;
-        }
-        if (closeNow && lease.context.isRunning()) {
+        if (claimClose(lease) && lease.context.isRunning()) {
             lease.context.close();
+        }
+    }
+
+    /**
+     * Makes the calling thread the one that closes {@code lease}'s context, if it is idle, due to close and not
+     * already claimed: clearing the cache and releasing the last scope can both find it idle at once.
+     *
+     * @return whether the caller is to close it
+     */
+    private static boolean claimClose(ContextLease lease) {
+        synchronized (CACHE_LOCK) {
+            if (lease.closing || lease.activeCount != 0 || !lease.dirtyOnIdle) {
+                return false;
+            }
+            lease.closing = true;
+            return true;
         }
     }
 
@@ -278,6 +286,7 @@ public final class MicronautContextConfigurer implements Configurer {
         private final ApplicationContext context;
         private int activeCount;
         private boolean dirtyOnIdle;
+        private boolean closing;
 
         private ContextLease(@Nullable ContextKey cacheKey, ApplicationContext context) {
             this.cacheKey = cacheKey;

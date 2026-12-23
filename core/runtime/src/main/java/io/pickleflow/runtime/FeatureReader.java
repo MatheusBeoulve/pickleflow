@@ -37,6 +37,9 @@ final class FeatureReader {
      */
     record Source(String path, URI uri, @Nullable String text, List<Feature> features) {}
 
+    /** Guards the jar file systems registered by URI that this class opens and closes. */
+    private static final Object REGISTERED_JARS = new Object();
+
     private FeatureReader() {}
 
     /**
@@ -135,6 +138,27 @@ final class FeatureReader {
             return directory(Path.of(uri), prefix, "classpath:");
         }
         if ("jar".equals(uri.getScheme())) {
+            String inside = uri.getSchemeSpecificPart();
+            int separator = inside.indexOf("!/");
+            String entry = separator >= 0 ? inside.substring(separator + 1) : "/";
+            if (separator >= 0 && inside.startsWith("file:")) {
+                // A file system of this read's own: the one registered for the jar's URI is shared, and closing it
+                // would break another thread reading the same jar
+                try (FileSystem jar = FileSystems.newFileSystem(Path.of(URI.create(inside.substring(0, separator))))) {
+                    return directory(jar.getPath(entry), prefix, "classpath:");
+                }
+            }
+            return registeredJar(uri, entry, prefix);
+        }
+        return List.of();
+    }
+
+    /**
+     * Reads a jar that is not a file, such as one nested in another, through the file system registered for its URI,
+     * one read at a time: the one that opens it closes it.
+     */
+    private static List<Source> registeredJar(URI uri, String entry, String prefix) throws IOException {
+        synchronized (REGISTERED_JARS) {
             FileSystem jar;
             boolean opened = false;
             try {
@@ -144,17 +168,13 @@ final class FeatureReader {
                 jar = FileSystems.getFileSystem(uri);
             }
             try {
-                String inside = uri.getSchemeSpecificPart();
-                int separator = inside.indexOf("!/");
-                Path path = jar.getPath(separator >= 0 ? inside.substring(separator + 1) : "/");
-                return directory(path, prefix, "classpath:");
+                return directory(jar.getPath(entry), prefix, "classpath:");
             } finally {
                 if (opened) {
                     jar.close();
                 }
             }
         }
-        return List.of();
     }
 
     /**
