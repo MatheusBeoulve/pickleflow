@@ -21,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -148,6 +149,51 @@ class WorkspaceIndexTest {
         assertThat(snapshot.applies(cart, "bank/src/test/resources/pay.feature")).isFalse();
         assertThat(snapshot.applies(cart, "docs/pay.feature")).isTrue();
         assertThat(snapshot.applies(cart, null)).isTrue();
+    }
+
+    @Test
+    void aFileUnderNestedFeatureRootsIsTheInnermostModules() throws Exception {
+        // the root module's features are its directory, which holds the app module's
+        Map<String, String> roots = Map.of("", "../../../../../../", "app", "../../../../../../src/test/resources/");
+        for (Map.Entry<String, String> module : roots.entrySet()) {
+            String name = module.getKey().isEmpty() ? "root" : module.getKey();
+            GherkinVocabulary vocabulary = GherkinVocabulary.builder()
+                    .stepType(StepType.of(name + "#step", StepType.Kind.GIVEN, "a " + name + " step"))
+                    .origin(new GherkinVocabulary.Origin("indexer", "2026-12-23T00:00:00Z", "fp-" + name,
+                            List.of(module.getValue())))
+                    .build();
+            Path written = workspace.resolve((module.getKey().isEmpty() ? "" : module.getKey() + "/")
+                    + "build/classes/java/test/META-INF/pickleflow");
+            Files.createDirectories(written);
+            Files.writeString(written.resolve("vocabulary.json"), JsonCodec.toJson(Vocabularies.write(vocabulary)),
+                    StandardCharsets.UTF_8);
+            Files.writeString(written.resolve("bindings.json"), JsonCodec.toJson(new Bindings("indexer",
+                    "fp-" + name, List.of(Bindings.Binding.of(Bindings.Kind.AROUND, name + "#around"))).write()),
+                    StandardCharsets.UTF_8);
+        }
+
+        WorkspaceIndex.Snapshot snapshot = new WorkspaceIndex(WorkspaceConfig.defaults(workspace)).snapshot();
+
+        assertThat(snapshot.problems()).isEmpty();
+        String appFeature = "app/src/test/resources/pay.feature";
+        assertThat(snapshot.language(appFeature).stepTypes()).extracting(StepType::id).containsExactly("app#step");
+        assertThat(snapshot.language("features/pay.feature").stepTypes()).extracting(StepType::id)
+                .containsExactly("root#step");
+        // outside the app's features, though inside its directory: the root module's
+        assertThat(snapshot.language("app/docs/pay.feature").stepTypes()).extracting(StepType::id)
+                .containsExactly("root#step");
+
+        ProducerBindings app = bindingsOf(snapshot, "app#around");
+        ProducerBindings root = bindingsOf(snapshot, "root#around");
+        assertThat(snapshot.applies(app, appFeature)).isTrue();
+        assertThat(snapshot.applies(root, appFeature)).isFalse();
+        assertThat(snapshot.applies(root, "features/pay.feature")).isTrue();
+        assertThat(snapshot.applies(app, "features/pay.feature")).isFalse();
+    }
+
+    private static ProducerBindings bindingsOf(WorkspaceIndex.Snapshot snapshot, String id) {
+        return snapshot.bindings().stream().filter(document -> document.bindings().get(0).id().equals(id))
+                .findFirst().orElseThrow();
     }
 
     @Test

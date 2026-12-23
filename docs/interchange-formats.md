@@ -70,6 +70,8 @@ only. Its `origin` then names the directories that hold those features, in `feat
 ```
 
 A feature file under one vocabulary's roots is read with the vocabularies whose roots hold it and those that name none.
+When roots nest, as one module's features inside another module's directory, the file is the innermost one's: only the
+vocabularies whose root holding it is deepest apply.
 A file under no vocabulary's roots is read with every vocabulary, as is a text with no file. The bindings written with
 a vocabulary, which share its `fingerprint`, apply where it does. Within a vocabulary, a step type or parameter type
 whose `featureDirectories` are given applies to those directories' features alone, as
