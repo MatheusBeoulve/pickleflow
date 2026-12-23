@@ -37,6 +37,43 @@ class GradleConsumerErgonomicsTest {
     }
 
     @Test
+    void theTestClassesHoldTheIndexForRunsOutsideTheTestTask(@TempDir Path dir) throws IOException {
+        // An IDE imports the source set's output and builds it with testClasses: it never sees the Test task.
+        SampleProject loans = SampleProject.copy("library-loans", dir);
+        loans.append("build.gradle.kts", """
+
+                tasks.register("printTestOutputDirs") {
+                    val dirs = sourceSets.test.get().output.dirs
+                    doLast { dirs.files.forEach { println("test output dir: " + it.invariantSeparatorsPath) } }
+                }
+                """);
+
+        BuildResult result = gradle(loans, "testClasses", "printTestOutputDirs").build();
+
+        assertThat(outcome(result, ":indexTestPickleFlow")).isEqualTo(TaskOutcome.SUCCESS);
+        assertThat(result.getOutput()).containsPattern("test output dir: .*/build/generated/pickleflow/test\\R");
+        assertThat(loans.dir().resolve(
+                "build/generated/pickleflow/test/META-INF/services/io.pickleflow.platform.api.ExecutableSpecification"))
+                .isRegularFile();
+    }
+
+    @Test
+    void anIdeImportReadsTheLibraryIndexBeforeAnyTaskRuns(@TempDir Path dir) throws IOException {
+        // An IDE's import reads the source sets' output while configuring, before any task has run.
+        SampleProject lending = SampleProject.copy("lending-library", dir);
+        lending.append("loans-testkit/build.gradle.kts", """
+
+                sourceSets.main.get().output.dirs.files.forEach {
+                    println("main output dir: " + it.invariantSeparatorsPath)
+                }
+                """);
+
+        BuildResult result = gradle(lending, ":loans-testkit:help").build();
+
+        assertThat(result.getOutput()).containsPattern("main output dir: .*/build/generated/pickleflow/main\\R");
+    }
+
+    @Test
     void anotherCheckoutReusesTheIndexFromTheBuildCache(@TempDir Path dir) throws IOException {
         Path cache = dir.resolve("build-cache");
         SampleProject alice = SampleProject.copy("library-loans", dir.resolve("home/alice/library-loans"));

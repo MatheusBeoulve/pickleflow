@@ -46,16 +46,20 @@ val indexMainPickleFlow = tasks.register<PickleFlowIndexTask>("indexMainPickleFl
     outputDir.set(mainOutputDir)
 }
 
-// What indexMainPickleFlow made, while indexMain is on: a skipped run leaves its last output behind.
-val mainIndex = pickleflowIndex.indexMain.flatMap { indexed ->
-    if (indexed) indexMainPickleFlow.flatMap { it.outputDir }.map { setOf(it) } else provider { emptySet() }
+// Where indexMainPickleFlow writes, while indexMain is on: a skipped run leaves its last output behind. Only the
+// location, not the task's output: an IDE's import reads it before any task runs, and builtBy orders the tasks.
+val mainIndex = pickleflowIndex.indexMain.map { indexed ->
+    if (indexed) setOf(mainOutputDir.get()) else emptySet()
+}
+
+// The indexes are outputs of their source sets, so whatever reads a source set's output gets them and builds them
+// first: the classes tasks, the test task and an IDE's import of the project, whose runs see no Test task.
+sourceSets.named("main") {
+    output.dir(mapOf("builtBy" to indexMainPickleFlow), mainIndex)
 }
 
 tasks.named<Jar>("jar") {
-    dependsOn(indexMainPickleFlow)
-    from(mainIndex) {
-        exclude("META-INF/pickleflow/generated.txt")
-    }
+    exclude("META-INF/pickleflow/generated.txt")
 }
 
 val indexTestPickleFlow = tasks.register<PickleFlowIndexTask>("indexTestPickleFlow") {
@@ -68,10 +72,13 @@ val indexTestPickleFlow = tasks.register<PickleFlowIndexTask>("indexTestPickleFl
     classesDirs.from(pickleflowIndex.indexMain.flatMap { indexed ->
         if (indexed) provider { emptySet() } else sourceSets.named("main").map { it.output.classesDirs.files }
     })
-    // The test runtime class path holds the main classes and the libraries: types the glue uses.
+    // The test runtime class path holds the main classes and the libraries: types the glue uses. It is put together
+    // here without the test output's own directories, which hold this task's output.
     dependencyClasspath.from(
-        sourceSets.named("test").map { it.runtimeClasspath },
-        mainIndex
+        sourceSets.named("test").map { it.output.classesDirs },
+        tasks.named(sourceSets.getByName("test").processResourcesTaskName),
+        sourceSets.named("main").map { it.output },
+        configurations.named("testRuntimeClasspath")
     )
     indexerClasspath.from(pickleflowIndexer)
     featureDirs.from(pickleflowIndex.featureDir.map { listOf(it) }.orElse(emptyList()))
@@ -79,6 +86,10 @@ val indexTestPickleFlow = tasks.register<PickleFlowIndexTask>("indexTestPickleFl
     featureUris.set(pickleflowIndex.featureUris)
     parallel.set(pickleflowIndex.parallel)
     outputDir.set(testOutputDir)
+}
+
+sourceSets.named("test") {
+    output.dir(mapOf("builtBy" to indexTestPickleFlow), testOutputDir)
 }
 
 tasks.named<Test>("test") {
@@ -92,10 +103,6 @@ tasks.named<Test>("test") {
         if (dir.resolve("META-INF/services/io.pickleflow.platform.api.ExecutableSpecification").isFile) listOf(dir)
         else emptyList()
     }).builtBy(indexTestPickleFlow)
-    classpath = files(
-        indexTestPickleFlow.flatMap { it.outputDir },
-        mainIndex
-    ) + classpath
     val verifyReport = pickleflowIndex.verifyJunitXmlReport
     val reportFile = layout.buildDirectory.file("test-results/pickleflow/TEST-pickleflow.xml")
     doFirst {
