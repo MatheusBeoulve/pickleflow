@@ -214,6 +214,36 @@ binding is marked `stale` when its document is of another build than the vocabul
 scenario's file cannot tell, and `invalidQuery` when its `where` does not parse, which stops a run rather than leaving
 the binding out.
 
+## Run events
+
+A run as it happens, written by the runner as it goes: newline-delimited JSON, one event a line, each line an object
+its schema (`$id` `urn:pickleflow:schema:events:1`) describes. Every PickleFlow report (the console summary, JUnit XML,
+TeamCity service messages, run results) is written from these events, so a runner in any language that writes them
+gets every report.
+
+```json lines
+{"event":"plan","format":1,"producer":"pickleflow-jvm","root":{"id":"run","kind":"RUN","children":[{"id":"features/pay.feature:3","kind":"SCENARIO","name":"Paying","path":"features/pay.feature","uri":"features/pay.feature","line":3,"tags":["@web"],"retriable":true,"children":[{"id":"features/pay.feature:5","kind":"STEP","name":"Then it is paid","leaf":true,"path":"features/pay.feature","line":5}]}]},"at":"2026-12-23T10:00:00Z"}
+{"event":"nodeStarted","node":"features/pay.feature:3","attempt":1,"at":"2026-12-23T10:00:00Z"}
+{"event":"aroundStarted","node":"features/pay.feature:3","attempt":1,"around":"transaction","at":"2026-12-23T10:00:00Z"}
+{"event":"nodeFinished","node":"features/pay.feature:5","attempt":1,"outcome":{"status":"FAILED","durationMs":7,"failure":{"id":"f1","message":"expected paid but was declined","type":"AssertionError"}},"at":"2026-12-23T10:00:00Z"}
+{"event":"aroundFinished","node":"features/pay.feature:3","attempt":1,"around":"transaction","outcome":{"status":"PASSED","durationMs":8},"at":"2026-12-23T10:00:00Z"}
+{"event":"nodeCompleted","node":"features/pay.feature:3","attempts":1,"outcome":{"status":"FAILED","durationMs":9,"failure":{"id":"f1","message":"expected paid but was declined","type":"AssertionError"}},"at":"2026-12-23T10:00:00Z"}
+```
+
+* **`plan`** comes first: the run's tree, before any of it runs. `path` is a node's feature file relative to where the
+  run reads features; `leaf` marks what runs as one piece (a step, or a feature that cannot run); `retriable` marks
+  what the run may run again when an attempt fails.
+* **`nodeStarted`** and **`nodeFinished`** are one attempt of a node; **`nodeCompleted`** is its outcome over all its
+  attempts, once it will not run again.
+* **`aroundStarted`** and **`aroundFinished`** are an around (a hook or middleware) wrapping an attempt of a node.
+* A **failure** keeps its `id` when told of again, as a scenario's failure is by the nodes holding it, so a report
+  tells of it once. `causeId` names the failure that caused it; `suppressed` holds what failed while handling it, such
+  as closing what it ran in. `type` and `trace` are as the producer's language names and prints them.
+* A reader ignores fields and events it does not know.
+
+On the JVM, `pickleflow-reporting-events` writes it, to the file `pickleflow.reporting.events.file` names, else to the
+one `PICKLEFLOW_EVENTS_FILE` does (`-` for standard output); written to a file, a `uri` is relative to it.
+
 ## Run results
 
 What each scenario of a run did, written by the runner as it goes: newline-delimited JSON, one event a line, each line

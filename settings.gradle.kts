@@ -95,6 +95,15 @@ module("gherkin/wasm", Layer.LIBRARY)
 module("gherkin/dialect/es", Layer.LIBRARY)
 module("gherkin/dialect/pt", Layer.LIBRARY)
 
+// Reporting: every report written from a run's interchange events
+module("reporting/api", Layer.CONTRACT)
+module("reporting/core", Layer.LIBRARY)
+module("reporting/console", Layer.LIBRARY)
+module("reporting/junit-xml", Layer.LIBRARY)
+module("reporting/results", Layer.LIBRARY)
+module("reporting/teamcity", Layer.LIBRARY)
+module("reporting/events", Layer.LIBRARY)
+
 // Tools
 module("tools/cli", Layer.TOOL)
 module("tools/intellij-gherkin", Layer.TOOL, published = false)
@@ -138,13 +147,8 @@ module("jvm/injection/guice", Layer.ADAPTER)
 module("jvm/injection/spring", Layer.ADAPTER)
 module("jvm/injection/micronaut", Layer.ADAPTER)
 
-// Reporting
-module("jvm/reporting/api", Layer.CONTRACT)
-module("jvm/reporting/console", Layer.ADAPTER)
-module("jvm/reporting/junit-xml", Layer.ADAPTER)
-module("jvm/reporting/results", Layer.ADAPTER)
-module("jvm/reporting/teamcity", Layer.ADAPTER)
-module("jvm/reporting/events", Layer.ADAPTER)
+// Reporting: a JVM run's events, as interchange events for the reporters
+module("jvm/reporting-jvm", Layer.LIBRARY)
 
 // Runners
 module("jvm/runner/core", Layer.RUNNER)

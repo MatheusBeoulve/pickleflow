@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pickleflow:schema:events:1",
+  "title": "PickleFlow run event line",
+  "description": "One line of a run's newline-delimited events: the plan of the run first, then each node's attempts and the arounds wrapping them as they start and finish, and each node's final outcome as it completes. Readers skip events they do not know.",
+  "type": "object",
+  "required": ["event", "at"],
+  "oneOf": [
+    { "$ref": "#/$defs/plan" },
+    { "$ref": "#/$defs/nodeStarted" },
+    { "$ref": "#/$defs/nodeFinished" },
+    { "$ref": "#/$defs/nodeCompleted" },
+    { "$ref": "#/$defs/aroundStarted" },
+    { "$ref": "#/$defs/aroundFinished" }
+  ],
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+    "at": { "type": "string", "format": "date-time" },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "kind": { "enum": ["RUN", "FEATURE", "RULE", "OUTLINE", "EXAMPLES", "SCENARIO", "STEP"] },
+    "node": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "$ref": "#/$defs/kind" },
+        "name": { "type": "string" },
+        "leaf": { "description": "It runs as one piece, with no children: a step, or a feature that cannot run.", "type": "boolean" },
+        "path": { "description": "The feature file, relative to where the run reads features.", "type": "string" },
+        "uri": { "description": "The feature file, as a URI.", "type": "string", "minLength": 1 },
+        "line": { "type": "integer", "minimum": 1 },
+        "column": { "type": "integer", "minimum": 1 },
+        "tags": { "description": "Tag names, each with its leading @.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "retriable": { "description": "The run may run it again when an attempt fails.", "type": "boolean" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/node" } }
+      }
+    },
+    "failure": {
+      "type": "object",
+      "required": ["id", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "description": "The same failure told of again keeps its id.", "$ref": "#/$defs/id" },
+        "message": { "type": "string" },
+        "type": { "description": "The error's type, as the producer's language names it.", "type": "string", "minLength": 1 },
+        "trace": { "description": "Where it went wrong, as the producer's language prints it.", "type": "string" },
+        "causeId": { "description": "The id of the failure that caused it.", "$ref": "#/$defs/id" },
+        "suppressed": { "description": "What failed while handling it.", "type": "array", "items": { "$ref": "#/$defs/failure" } }
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "required": ["status", "durationMs"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["PASSED", "FAILED", "SKIPPED", "PENDING"] },
+        "durationMs": { "type": "integer", "minimum": 0 },
+        "failure": { "$ref": "#/$defs/failure" }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "required": ["event", "format", "producer", "root", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "plan" },
+        "format": { "const": 1 },
+        "producer": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "root": { "allOf": [{ "$ref": "#/$defs/node" }, { "properties": { "kind": { "const": "RUN" } } }] },
+        "at": { "$ref": "#/$defs/at" }
+      }
+    },
+    "nodeStarted": {
+      "type": "object",
+      "required": ["event", "node", "attempt", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "nodeStarted" },
+        "node": { "$ref": "#/$defs/id" },
+        "attempt": { "$ref": "#/$defs/attempt" },
+        "at": { "$ref": "#/$defs/at" }
+      }
+    },
+    "nodeFinished": {
+      "type": "object",
+      "required": ["event", "node", "attempt", "outcome", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "nodeFinished" },
+        "node": { "$ref": "#/$defs/id" },
+        "attempt": { "$ref": "#/$defs/attempt" },
+        "outcome": { "$ref": "#/$defs/outcome" },
+        "at": { "$ref": "#/$defs/at" }
+      }
+    },
+    "nodeCompleted": {
+      "type": "object",
+      "required": ["event", "node", "attempts", "outcome", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "nodeCompleted" },
+        "node": { "$ref": "#/$defs/id" },
+        "attempts": { "type": "integer", "minimum": 0 },
+        "outcome": { "$ref": "#/$defs/outcome" },
+        "at": { "$ref": "#/$defs/at" }
+      }
+    },
+    "aroundStarted": {
+      "type": "object",
+      "required": ["event", "node", "attempt", "around", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "aroundStarted" },
+        "node": { "$ref": "#/$defs/id" },
+        "attempt": { "$ref": "#/$defs/attempt" },
+        "around": { "$ref": "#/$defs/id" },
+        "at": { "$ref": "#/$defs/at" }
+      }
+    },
+    "aroundFinished": {
+      "type": "object",
+      "required": ["event", "node", "attempt", "around", "outcome", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "aroundFinished" },
+        "node": { "$ref": "#/$defs/id" },
+        "attempt": { "$ref": "#/$defs/attempt" },
+        "around": { "$ref": "#/$defs/id" },
+        "outcome": { "$ref": "#/$defs/outcome" },
+        "at": { "$ref": "#/$defs/at" }
+      }
+    }
+  }
+}

@@ -61,11 +61,11 @@ class PickleFlowMainReportersIntegrationTest {
 
             List<String> eventLines = Files.readAllLines(eventsFile, StandardCharsets.UTF_8);
             assertThat(eventLines).isNotEmpty();
-            assertThat(eventLines.get(0)).contains("\"type\":\"started\"", "\"kind\":\"RUN\"");
+            assertThat(eventLines.get(0)).contains("\"event\":\"plan\"", "\"kind\":\"RUN\"", "\"kind\":\"SCENARIO\"");
             assertThat(eventLines).anySatisfy(line ->
-                    assertThat(line).contains("\"type\":\"completed\"", "\"kind\":\"SCENARIO\"", "\"status\":\"PASSED\""));
+                    assertThat(line).contains("\"event\":\"nodeCompleted\"", "\"status\":\"PASSED\""));
             assertThat(eventLines.get(eventLines.size() - 1))
-                    .contains("\"type\":\"completed\"", "\"kind\":\"RUN\"", "\"status\":\"PASSED\"");
+                    .contains("\"event\":\"nodeCompleted\"", "\"node\":\"run\"", "\"status\":\"PASSED\"");
 
             // Unmatched query inside a valid file selection prints combined message.
             ByteArrayOutputStream emptyOut = new ByteArrayOutputStream();

@@ -1,5 +1,4 @@
 import io.github.pickleflow.platform.api.ExecutableSpecification;
-import io.github.pickleflow.reporting.api.Reporter;
 import io.github.pickleflow.runner.core.ConfigurationProvider;
 import io.github.pickleflow.runner.core.ObjectContainerProvider;
 import io.github.pickleflow.runner.core.ObserverProvider;
@@ -14,7 +13,8 @@ module io.github.pickleflow.runner.core {
     requires transitive io.github.pickleflow.injection.api;
     requires io.github.pickleflow.gherkin;
     requires io.github.pickleflow.interchange;
-    requires io.github.pickleflow.reporting.api;
+    requires io.github.pickleflow.reporting;
+    requires io.github.pickleflow.reporting.jvm;
     requires static io.avaje.spi;
 
     exports io.github.pickleflow.runner.core;
@@ -22,7 +22,6 @@ module io.github.pickleflow.runner.core {
     uses ConfigurationProvider;
     uses ObjectContainerProvider;
     uses ObserverProvider;
-    uses Reporter;
     uses ExecutableSpecification;
 
     provides ObserverProvider with ReportingObserverProvider;

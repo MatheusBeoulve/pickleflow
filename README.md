@@ -258,9 +258,9 @@ Drop-in dependencies and bill of materials for quick adoption: each stack's star
 | `pickleflow-starter-micronaut` | [`jvm/starter/micronaut/core/`](jvm/starter/micronaut/core) | Shared Micronaut starter wiring ApplicationContext and PropertyResolver |
 | `pickleflow-starter-micronaut-junit5` | [`jvm/starter/micronaut/junit5/`](jvm/starter/micronaut/junit5) | Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform |
 
-### Gherkin Toolkit, Interchange & WebAssembly
+### Gherkin Toolkit, Interchange, Reporting & WebAssembly
 
-Language-neutral: zero-reflection portable parser, AST, formatter, query engine, dialects, the interchange formats every producer and tool shares, and the WasmGC distribution.
+Language-neutral: zero-reflection portable parser, AST, formatter, query engine, dialects, the interchange formats every producer and tool shares, the reporters that write every report from a run's interchange events, and the WasmGC distribution.
 
 | Artifact | Path | Responsibility |
 |---|---|---|
@@ -274,6 +274,13 @@ Language-neutral: zero-reflection portable parser, AST, formatter, query engine,
 | `pickleflow-gherkin-dialect-es` | [`gherkin/dialect/es/`](gherkin/dialect/es) | Spanish localized Gherkin dialect pack |
 | `pickleflow-gherkin-dialect-pt` | [`gherkin/dialect/pt/`](gherkin/dialect/pt) | Portuguese localized Gherkin dialect pack |
 | `pickleflow-interchange` | [`interchange/`](interchange) | Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools |
+| `pickleflow-reporting-api` | [`reporting/api/`](reporting/api) | Reporting SPI: reporters, and the sessions that write a run's report from its interchange events |
+| `pickleflow-reporting` | [`reporting/core/`](reporting/core) | A run's tree and snapshot from its events, and which reporters a run writes |
+| `pickleflow-reporting-console` | [`reporting/console/`](reporting/console) | Structured console reporter |
+| `pickleflow-reporting-junit-xml` | [`reporting/junit-xml/`](reporting/junit-xml) | JUnit XML report writer |
+| `pickleflow-reporting-results` | [`reporting/results/`](reporting/results) | Run results as newline-delimited JSON in the interchange format |
+| `pickleflow-reporting-teamcity` | [`reporting/teamcity/`](reporting/teamcity) | TeamCity service-message reporter |
+| `pickleflow-reporting-events` | [`reporting/events/`](reporting/events) | A run's events as newline-delimited JSON in the interchange events format |
 
 ### JVM Glue, Platform & Indexer
 
@@ -309,12 +316,7 @@ Pluggable SPI adapters for enterprise Java stacks.
 | `pickleflow-injection-guice` | [`jvm/injection/guice/`](jvm/injection/guice) | Google Guice DI adapter |
 | `pickleflow-injection-spring` | [`jvm/injection/spring/`](jvm/injection/spring) | Spring ApplicationContext DI adapter |
 | `pickleflow-injection-micronaut` | [`jvm/injection/micronaut/`](jvm/injection/micronaut) | Micronaut ApplicationContext DI adapter |
-| `pickleflow-reporting-api` | [`jvm/reporting/api/`](jvm/reporting/api) | Reporting SPI |
-| `pickleflow-reporting-console` | [`jvm/reporting/console/`](jvm/reporting/console) | Structured console reporter |
-| `pickleflow-reporting-junit-xml` | [`jvm/reporting/junit-xml/`](jvm/reporting/junit-xml) | JUnit XML report writer |
-| `pickleflow-reporting-results` | [`jvm/reporting/results/`](jvm/reporting/results) | Run results as newline-delimited JSON in the interchange format |
-| `pickleflow-reporting-teamcity` | [`jvm/reporting/teamcity/`](jvm/reporting/teamcity) | TeamCity service-message reporter |
-| `pickleflow-reporting-events` | [`jvm/reporting/events/`](jvm/reporting/events) | Structured JSON-line event reporter |
+| `pickleflow-reporting-jvm` | [`jvm/reporting-jvm/`](jvm/reporting-jvm) | A JVM run's events as interchange events, for the reporters |
 | `pickleflow-runner` | [`jvm/runner/core/`](jvm/runner/core) | PickleFlowRuntime builder, discovery, and execution coordinator |
 | `pickleflow-runner-junit5` | [`jvm/runner/junit5/`](jvm/runner/junit5) | JUnit 5 (JUnit Platform) TestEngine integration |
 | `pickleflow-runner-testng` | [`jvm/runner/testng/`](jvm/runner/testng) | TestNG runner integration |

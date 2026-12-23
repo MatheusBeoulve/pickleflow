@@ -28,7 +28,7 @@ import java.util.ServiceLoader;
  *
  * <p>Output formatting is intentionally delegated to {@link io.github.pickleflow.reporting.api.Reporter} implementations
  * enabled through configuration overrides (for example {@code -Dpickleflow.reporting.teamcity.enabled=true} for
- * IntelliJ or {@code -Dpickleflow.reporting.events.enabled=true} for VS Code and other tools).</p>
+ * IntelliJ or {@code -Dpickleflow.reporting.events.enabled=true} for editors and other tools).</p>
  */
 public final class PickleFlowMain {
 

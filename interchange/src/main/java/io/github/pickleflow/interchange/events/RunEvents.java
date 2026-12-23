@@ -1,0 +1,331 @@
+package io.github.pickleflow.interchange.events;
+
+import org.jspecify.annotations.Nullable;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * The events format: a run's {@link RunEvent}s as newline-delimited JSON, one event a line, as the schema at
+ * {@value #SCHEMA} describes them. Writes and reads plain data, maps with text keys, lists, texts, numbers and
+ * booleans, so any JSON library can do the parsing; durations are written to the millisecond.
+ *
+ * @since 0.1.0
+ */
+public final class RunEvents {
+
+    /** The version of the format these events are in. */
+    public static final int FORMAT = 1;
+
+    /** The classpath resource of the events' JSON schema. */
+    public static final String SCHEMA = "/io/github/pickleflow/interchange/events/events.schema.json";
+
+    private RunEvents() {}
+
+    /**
+     * @param event an event
+     * @return it as one line of the format, plain data
+     */
+    public static Map<String, Object> write(RunEvent event) {
+        Objects.requireNonNull(event, "event");
+        Map<String, Object> line = new LinkedHashMap<>();
+        switch (event) {
+            case Plan plan -> {
+                line.put("event", "plan");
+                line.put("format", FORMAT);
+                line.put("producer", plan.producer());
+                line.put("root", node(plan.root()));
+            }
+            case NodeStarted started -> {
+                line.put("event", "nodeStarted");
+                line.put("node", started.node());
+                line.put("attempt", started.attempt());
+            }
+            case NodeFinished finished -> {
+                line.put("event", "nodeFinished");
+                line.put("node", finished.node());
+                line.put("attempt", finished.attempt());
+                line.put("outcome", outcome(finished.outcome()));
+            }
+            case NodeCompleted completed -> {
+                line.put("event", "nodeCompleted");
+                line.put("node", completed.node());
+                line.put("attempts", completed.attempts());
+                line.put("outcome", outcome(completed.outcome()));
+            }
+            case AroundStarted started -> {
+                line.put("event", "aroundStarted");
+                line.put("node", started.node());
+                line.put("attempt", started.attempt());
+                line.put("around", started.around());
+            }
+            case AroundFinished finished -> {
+                line.put("event", "aroundFinished");
+                line.put("node", finished.node());
+                line.put("attempt", finished.attempt());
+                line.put("around", finished.around());
+                line.put("outcome", outcome(finished.outcome()));
+            }
+        }
+        line.put("at", event.at().toString());
+        return line;
+    }
+
+    private static Map<String, Object> node(PlanNode node) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", node.id());
+        data.put("kind", node.kind().name());
+        if (!node.name().isEmpty()) {
+            data.put("name", node.name());
+        }
+        if (node.leaf()) {
+            data.put("leaf", true);
+        }
+        if (!node.path().isEmpty()) {
+            data.put("path", node.path());
+        }
+        if (node.uri() != null) {
+            data.put("uri", node.uri());
+        }
+        if (node.line() > 0) {
+            data.put("line", node.line());
+        }
+        if (node.column() > 0) {
+            data.put("column", node.column());
+        }
+        if (!node.tags().isEmpty()) {
+            data.put("tags", node.tags());
+        }
+        if (node.retriable()) {
+            data.put("retriable", true);
+        }
+        if (!node.children().isEmpty()) {
+            data.put("children", node.children().stream().map(RunEvents::node).toList());
+        }
+        return data;
+    }
+
+    private static Map<String, Object> outcome(Outcome outcome) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("status", outcome.status().name());
+        data.put("durationMs", outcome.duration().toMillis());
+        Failure failure = outcome.failure();
+        if (failure != null) {
+            data.put("failure", failure(failure));
+        }
+        return data;
+    }
+
+    private static Map<String, Object> failure(Failure failure) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", failure.id());
+        if (failure.message() != null) {
+            data.put("message", failure.message());
+        }
+        data.put("type", failure.type());
+        if (!failure.trace().isEmpty()) {
+            data.put("trace", failure.trace());
+        }
+        if (failure.causeId() != null) {
+            data.put("causeId", failure.causeId());
+        }
+        if (!failure.suppressed().isEmpty()) {
+            data.put("suppressed", failure.suppressed().stream().map(RunEvents::failure).toList());
+        }
+        return data;
+    }
+
+    /**
+     * What reading a run's events gave.
+     *
+     * @param events   the events read, in order
+     * @param problems what could not be read, each with the line it is on; events of a later version of the format
+     *                 are left out without one
+     * @since 0.1.0
+     */
+    public record Reading(List<RunEvent> events, List<String> problems) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Reading {
+            events = List.copyOf(events);
+            problems = List.copyOf(problems);
+        }
+    }
+
+    /**
+     * @param lines a run's events, each one line parsed as plain data
+     * @return the events, and what was wrong with the lines that are not
+     */
+    public static Reading read(List<@Nullable Object> lines) {
+        Objects.requireNonNull(lines, "lines");
+        List<RunEvent> events = new ArrayList<>();
+        List<String> problems = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            try {
+                RunEvent event = event(lines.get(i));
+                if (event != null) {
+                    events.add(event);
+                }
+            } catch (RuntimeException e) {
+                problems.add("line " + (i + 1) + ": " + e.getMessage());
+            }
+        }
+        return new Reading(events, problems);
+    }
+
+    private static @Nullable RunEvent event(@Nullable Object data) {
+        Map<?, ?> line = object(data, "an event");
+        Instant at = instant(line.get("at"));
+        return switch (text(line.get("event"), "event")) {
+            case "plan" -> {
+                if (!(line.get("format") instanceof Number format) || format.doubleValue() != FORMAT) {
+                    throw new IllegalArgumentException("not events of format " + FORMAT);
+                }
+                yield new Plan(text(line.get("producer"), "producer"), planNode(line.get("root"), 0), at);
+            }
+            case "nodeStarted" -> new NodeStarted(text(line.get("node"), "node"), count(line.get("attempt"), "attempt"),
+                    at);
+            case "nodeFinished" -> new NodeFinished(text(line.get("node"), "node"),
+                    count(line.get("attempt"), "attempt"), outcome(line.get("outcome")), at);
+            case "nodeCompleted" -> new NodeCompleted(text(line.get("node"), "node"),
+                    count(line.get("attempts"), "attempts"), outcome(line.get("outcome")), at);
+            case "aroundStarted" -> new AroundStarted(text(line.get("node"), "node"),
+                    count(line.get("attempt"), "attempt"), text(line.get("around"), "around"), at);
+            case "aroundFinished" -> new AroundFinished(text(line.get("node"), "node"),
+                    count(line.get("attempt"), "attempt"), text(line.get("around"), "around"),
+                    outcome(line.get("outcome")), at);
+            default -> null; // an event of a later version
+        };
+    }
+
+    private static PlanNode planNode(@Nullable Object data, int depth) {
+        if (depth > 64) {
+            throw new IllegalArgumentException("the plan nests deeper than 64 nodes");
+        }
+        Map<?, ?> node = object(data, "a node");
+        List<PlanNode> children = new ArrayList<>();
+        for (Object child : list(node.get("children"), "children")) {
+            children.add(planNode(child, depth + 1));
+        }
+        List<String> tags = new ArrayList<>();
+        for (Object tag : list(node.get("tags"), "tags")) {
+            tags.add(text(tag, "a tag"));
+        }
+        return new PlanNode(text(node.get("id"), "id"), kind(node.get("kind")), optionalText(node.get("name"), "name"),
+                flag(node.get("leaf"), "leaf"), optionalText(node.get("path"), "path"),
+                node.get("uri") == null ? null : text(node.get("uri"), "uri"), position(node.get("line"), "line"),
+                position(node.get("column"), "column"), tags, flag(node.get("retriable"), "retriable"), children);
+    }
+
+    private static Outcome outcome(@Nullable Object data) {
+        Map<?, ?> outcome = object(data, "an outcome");
+        Status status;
+        try {
+            status = Status.valueOf(text(outcome.get("status"), "status"));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("unknown status " + outcome.get("status"), e);
+        }
+        Object failure = outcome.get("failure");
+        return new Outcome(status, Duration.ofMillis(position(outcome.get("durationMs"), "durationMs")),
+                failure == null ? null : failure(failure, 0));
+    }
+
+    private static Failure failure(Object data, int depth) {
+        if (depth > 16) {
+            throw new IllegalArgumentException("suppressed failures nest deeper than 16");
+        }
+        Map<?, ?> failure = object(data, "a failure");
+        List<Failure> suppressed = new ArrayList<>();
+        for (Object item : list(failure.get("suppressed"), "suppressed")) {
+            suppressed.add(failure(Objects.requireNonNull(item, "a suppressed failure"), depth + 1));
+        }
+        return new Failure(text(failure.get("id"), "id"),
+                failure.get("message") == null ? null : optionalText(failure.get("message"), "message"),
+                text(failure.get("type"), "type"), optionalText(failure.get("trace"), "trace"),
+                failure.get("causeId") == null ? null : text(failure.get("causeId"), "causeId"), suppressed);
+    }
+
+    private static Kind kind(@Nullable Object data) {
+        try {
+            return Kind.valueOf(text(data, "kind"));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("unknown kind " + data, e);
+        }
+    }
+
+    private static Instant instant(@Nullable Object data) {
+        try {
+            return Instant.parse(text(data, "at"));
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("at is not a UTC date-time: " + data, e);
+        }
+    }
+
+    private static Map<?, ?> object(@Nullable Object data, String what) {
+        if (data instanceof Map<?, ?> map) {
+            return map;
+        }
+        throw new IllegalArgumentException(what + " is a JSON object");
+    }
+
+    private static List<?> list(@Nullable Object data, String what) {
+        if (data == null) {
+            return List.of();
+        }
+        if (data instanceof List<?> items) {
+            return items;
+        }
+        throw new IllegalArgumentException(what + " is an array");
+    }
+
+    private static String text(@Nullable Object data, String what) {
+        if (data instanceof String text && !text.isBlank()) {
+            return text;
+        }
+        throw new IllegalArgumentException(what + " is a non-blank text");
+    }
+
+    private static String optionalText(@Nullable Object data, String what) {
+        if (data == null) {
+            return "";
+        }
+        if (data instanceof String text) {
+            return text;
+        }
+        throw new IllegalArgumentException(what + " is a text");
+    }
+
+    private static boolean flag(@Nullable Object data, String what) {
+        if (data == null) {
+            return false;
+        }
+        if (data instanceof Boolean flag) {
+            return flag;
+        }
+        throw new IllegalArgumentException(what + " is a boolean");
+    }
+
+    private static int count(@Nullable Object data, String what) {
+        return Math.toIntExact(whole(data, what));
+    }
+
+    private static int position(@Nullable Object data, String what) {
+        return data == null ? 0 : count(data, what);
+    }
+
+    private static long whole(@Nullable Object data, String what) {
+        if (data instanceof Number number && number.doubleValue() >= 0 && number.doubleValue() == Math.rint(
+                number.doubleValue()) && number.doubleValue() <= Integer.MAX_VALUE) {
+            return number.longValue();
+        }
+        throw new IllegalArgumentException(what + " is a whole number from 0");
+    }
+}

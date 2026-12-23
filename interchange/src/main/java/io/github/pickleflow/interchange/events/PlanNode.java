@@ -1,0 +1,55 @@
+package io.github.pickleflow.interchange.events;
+
+import org.jspecify.annotations.Nullable;
+
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * A node of a run's tree, as planned before it runs.
+ *
+ * @param id        what identifies it within the run
+ * @param kind      what it is
+ * @param name      its name, as the feature file gives it; may be empty
+ * @param leaf      whether it runs as one piece, with no children of its own: a step, or a feature that cannot run
+ * @param path      the feature file it is in, as a path relative to where the run reads features; empty for the run
+ * @param uri       the feature file it is in, as a URI, or {@code null} when not known
+ * @param line      the line it starts on, from 1; 0 when not known
+ * @param column    the column it starts on, from 1; 0 when not known
+ * @param tags      the names of its tags, each with its leading {@code @}
+ * @param retriable whether the run may run it again when an attempt fails
+ * @param children  what it holds, in the order the feature file gives them
+ * @since 0.1.0
+ */
+public record PlanNode(String id, Kind kind, String name, boolean leaf, String path, @Nullable String uri, int line,
+                       int column, List<String> tags, boolean retriable, List<PlanNode> children) {
+
+    /**
+     * @throws NullPointerException     if a component but {@code uri} is {@code null}
+     * @throws IllegalArgumentException if {@code id} is blank, a position is negative, or a leaf has children
+     */
+    public PlanNode {
+        Objects.requireNonNull(id, "id");
+        if (id.isBlank()) {
+            throw new IllegalArgumentException("a node needs an id");
+        }
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(path, "path");
+        if (line < 0 || column < 0) {
+            throw new IllegalArgumentException("node '" + id + "' has a negative position");
+        }
+        tags = List.copyOf(tags);
+        children = List.copyOf(children);
+        if (leaf && !children.isEmpty()) {
+            throw new IllegalArgumentException("leaf '" + id + "' has children");
+        }
+    }
+
+    /**
+     * @return its name, or its id when it has none
+     */
+    public String displayName() {
+        return name.isBlank() ? id : name;
+    }
+}

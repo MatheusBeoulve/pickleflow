@@ -2,9 +2,10 @@ package io.github.pickleflow.runner.core;
 
 import io.github.pickleflow.config.api.Configuration;
 import io.github.pickleflow.injection.api.Lifetime;
-import io.github.pickleflow.platform.api.Event;
+import io.github.pickleflow.interchange.events.RunEvent;
 import io.github.pickleflow.platform.api.EventListener;
 import io.github.pickleflow.reporting.api.ReportSession;
+import io.github.pickleflow.reporting.api.ReportSettings;
 import io.github.pickleflow.reporting.api.Reporter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,6 +27,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ReportingObserverProviderTest {
 
+    /** The ids of the reporters whose sessions were opened, in order. */
+    private static final List<String> OPENED = new CopyOnWriteArrayList<>();
+
     @Test
     void serviceLoaderProvidesObserverProvider() {
         List<ObserverProvider> providers = ServiceLoader.load(ObserverProvider.class).stream()
@@ -45,6 +49,7 @@ class ReportingObserverProviderTest {
                         + DisabledByDefaultReporter.class.getName() + "\n");
 
         ReportingObserverProvider provider = new ReportingObserverProvider();
+        assertThat(provider.order()).isEqualTo(0);
         Lifetime lifetime = new EmptyLifetime();
 
         try (URLClassLoader loader = new URLClassLoader(
@@ -68,28 +73,10 @@ class ReportingObserverProviderTest {
             // Per-reporter flag overrides both allowlist and denylist
             List<String> explicitIds = openedIds(provider.observers(config(Map.of(
                     Reporter.DISABLED_KEY, "first",
-                    "pickleflow.reporting.first.enabled", true,
-                    "pickleflow.reporting.second.enabled", false,
-                    "pickleflow.reporting.optin.enabled", true)), loader), lifetime);
+                    "pickleflow.reporting.first.enabled", "true",
+                    "pickleflow.reporting.second.enabled", "false",
+                    "pickleflow.reporting.optin.enabled", "true")), loader), lifetime);
             assertThat(explicitIds).containsExactly("first", "optin");
-        }
-    }
-
-    @Test
-    void wrapsCheckedExceptionsFromOpen(@TempDir Path tempDir) throws Exception {
-        Path services = tempDir.resolve("META-INF/services");
-        Files.createDirectories(services);
-        Files.writeString(services.resolve(Reporter.class.getName()), FailingOpenReporter.class.getName() + "\n");
-
-        ReportingObserverProvider provider = new ReportingObserverProvider();
-        assertThat(provider.order()).isEqualTo(0);
-        try (URLClassLoader loader = new URLClassLoader(
-                new URL[]{tempDir.toUri().toURL()}, ReportingObserverProviderTest.class.getClassLoader())) {
-            List<Function<Lifetime, EventListener>> observers = provider.observers(config(Map.of()), loader);
-            assertThat(observers).hasSize(1);
-            assertThatThrownBy(() -> observers.get(0).apply(new EmptyLifetime()))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("failing");
         }
     }
 
@@ -120,7 +107,9 @@ class ReportingObserverProviderTest {
                 new URL[]{tempDir.toUri().toURL()}, ReportingObserverProviderTest.class.getClassLoader())) {
             List<Function<Lifetime, EventListener>> observers = provider.observers(listConfig, loader);
             assertThat(observers).hasSize(2);
-            assertThat(((RecordingSession) observers.get(0).apply(new EmptyLifetime())).id).isEqualTo("first");
+            OPENED.clear();
+            assertThat(observers.get(0).apply(new EmptyLifetime())).isNotNull();
+            assertThat(OPENED).containsExactly("first");
             assertThatThrownBy(() -> observers.get(1).apply(new EmptyLifetime()))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("boom-runtime");
@@ -128,15 +117,14 @@ class ReportingObserverProviderTest {
     }
 
     private static List<String> openedIds(List<Function<Lifetime, EventListener>> factories, Lifetime lifetime) {
-        List<String> ids = new CopyOnWriteArrayList<>();
+        OPENED.clear();
         for (Function<Lifetime, EventListener> factory : factories) {
-            RecordingSession session = (RecordingSession) factory.apply(lifetime);
-            ids.add(session.id);
+            assertThat(factory.apply(lifetime)).isNotNull();
         }
-        return ids;
+        return List.copyOf(OPENED);
     }
 
-    private static Configuration config(Map<String, Object> values) {
+    private static Configuration config(Map<String, String> values) {
         return new Configuration() {
             @Override
             public <T> Optional<T> get(String key, Class<T> clazz) {
@@ -150,10 +138,17 @@ class ReportingObserverProviderTest {
         };
     }
 
-    private record RecordingSession(String id) implements ReportSession {
-        @Override
-        public void on(Event event) {
-        }
+    private static ReportSession recording(String id) {
+        OPENED.add(id);
+        return new ReportSession() {
+            @Override
+            public void on(RunEvent event) {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
     }
 
     /** First ordered reporter. */
@@ -169,8 +164,13 @@ class ReportingObserverProviderTest {
         }
 
         @Override
-        public ReportSession open(Lifetime lifetime) {
-            return new RecordingSession(id());
+        public boolean enabled(ReportSettings settings) {
+            return true;
+        }
+
+        @Override
+        public ReportSession open(ReportSettings settings) {
+            return recording(id());
         }
     }
 
@@ -187,8 +187,13 @@ class ReportingObserverProviderTest {
         }
 
         @Override
-        public ReportSession open(Lifetime lifetime) {
-            return new RecordingSession(id());
+        public boolean enabled(ReportSettings settings) {
+            return true;
+        }
+
+        @Override
+        public ReportSession open(ReportSettings settings) {
+            return recording(id());
         }
     }
 
@@ -205,26 +210,13 @@ class ReportingObserverProviderTest {
         }
 
         @Override
-        public boolean enabled(Configuration configuration) {
+        public boolean enabled(ReportSettings settings) {
             return false;
         }
 
         @Override
-        public ReportSession open(Lifetime lifetime) {
-            return new RecordingSession(id());
-        }
-    }
-
-    /** Reporter failing on open. */
-    public static final class FailingOpenReporter implements Reporter {
-        @Override
-        public String id() {
-            return "failing";
-        }
-
-        @Override
-        public ReportSession open(Lifetime lifetime) throws Exception {
-            throw new Exception("cannot open");
+        public ReportSession open(ReportSettings settings) {
+            return recording(id());
         }
     }
 
@@ -236,7 +228,17 @@ class ReportingObserverProviderTest {
         }
 
         @Override
-        public ReportSession open(Lifetime lifetime) {
+        public int order() {
+            return 0;
+        }
+
+        @Override
+        public boolean enabled(ReportSettings settings) {
+            return true;
+        }
+
+        @Override
+        public ReportSession open(ReportSettings settings) {
             throw new IllegalArgumentException("boom-runtime");
         }
     }

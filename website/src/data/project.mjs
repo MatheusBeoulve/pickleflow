@@ -122,8 +122,8 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
         ]
       },
       {
-        name: "Gherkin Toolkit, Interchange & WebAssembly",
-        description: "Language-neutral: zero-reflection portable parser, AST, formatter, query engine, dialects, the interchange formats every producer and tool shares, and the WasmGC distribution.",
+        name: "Gherkin Toolkit, Interchange, Reporting & WebAssembly",
+        description: "Language-neutral: zero-reflection portable parser, AST, formatter, query engine, dialects, the interchange formats every producer and tool shares, the reporters that write every report from a run's interchange events, and the WasmGC distribution.",
         modules: [
           { artifact: "pickleflow-gherkin-model", path: "gherkin/model", role: "Immutable Gherkin AST, tag type, and vocabulary model" },
           { artifact: "pickleflow-gherkin-api", path: "gherkin/api", role: "Parser, analyzer, formatter, and query public interfaces" },
@@ -134,7 +134,14 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-gherkin-wasm", path: "gherkin/wasm", role: "TeaVM WebAssembly GC module, ES facade, and TypeScript types (the distribution is the `wasm` classifier ZIP)" },
           { artifact: "pickleflow-gherkin-dialect-es", path: "gherkin/dialect/es", role: "Spanish localized Gherkin dialect pack" },
           { artifact: "pickleflow-gherkin-dialect-pt", path: "gherkin/dialect/pt", role: "Portuguese localized Gherkin dialect pack" },
-          { artifact: "pickleflow-interchange", path: "interchange", role: "Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools" }
+          { artifact: "pickleflow-interchange", path: "interchange", role: "Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools" },
+          { artifact: "pickleflow-reporting-api", path: "reporting/api", role: "Reporting SPI: reporters, and the sessions that write a run's report from its interchange events" },
+          { artifact: "pickleflow-reporting", path: "reporting/core", role: "A run's tree and snapshot from its events, and which reporters a run writes" },
+          { artifact: "pickleflow-reporting-console", path: "reporting/console", role: "Structured console reporter" },
+          { artifact: "pickleflow-reporting-junit-xml", path: "reporting/junit-xml", role: "JUnit XML report writer" },
+          { artifact: "pickleflow-reporting-results", path: "reporting/results", role: "Run results as newline-delimited JSON in the interchange format" },
+          { artifact: "pickleflow-reporting-teamcity", path: "reporting/teamcity", role: "TeamCity service-message reporter" },
+          { artifact: "pickleflow-reporting-events", path: "reporting/events", role: "A run's events as newline-delimited JSON in the interchange events format" }
         ]
       },
       {
@@ -168,12 +175,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-injection-guice", path: "jvm/injection/guice", role: "Google Guice DI adapter" },
           { artifact: "pickleflow-injection-spring", path: "jvm/injection/spring", role: "Spring ApplicationContext DI adapter" },
           { artifact: "pickleflow-injection-micronaut", path: "jvm/injection/micronaut", role: "Micronaut ApplicationContext DI adapter" },
-          { artifact: "pickleflow-reporting-api", path: "jvm/reporting/api", role: "Reporting SPI" },
-          { artifact: "pickleflow-reporting-console", path: "jvm/reporting/console", role: "Structured console reporter" },
-          { artifact: "pickleflow-reporting-junit-xml", path: "jvm/reporting/junit-xml", role: "JUnit XML report writer" },
-          { artifact: "pickleflow-reporting-results", path: "jvm/reporting/results", role: "Run results as newline-delimited JSON in the interchange format" },
-          { artifact: "pickleflow-reporting-teamcity", path: "jvm/reporting/teamcity", role: "TeamCity service-message reporter" },
-          { artifact: "pickleflow-reporting-events", path: "jvm/reporting/events", role: "Structured JSON-line event reporter" },
+          { artifact: "pickleflow-reporting-jvm", path: "jvm/reporting-jvm", role: "A JVM run's events as interchange events, for the reporters" },
           { artifact: "pickleflow-runner", path: "jvm/runner/core", role: "PickleFlowRuntime builder, discovery, and execution coordinator" },
           { artifact: "pickleflow-runner-junit5", path: "jvm/runner/junit5", role: "JUnit 5 (JUnit Platform) TestEngine integration" },
           { artifact: "pickleflow-runner-testng", path: "jvm/runner/testng", role: "TestNG runner integration" }

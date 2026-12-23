@@ -3,7 +3,7 @@ package io.github.pickleflow.runner.core;
 import io.github.pickleflow.platform.api.Container;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Node;
-import io.github.pickleflow.reporting.api.ReportSessions;
+import io.github.pickleflow.reporting.jvm.InterchangeEvents;
 import io.github.pickleflow.runtime.Launcher;
 import org.jspecify.annotations.Nullable;
 
@@ -125,7 +125,7 @@ public final class NodeTargetSelector {
      */
     public static String featurePath(Node node) {
         Objects.requireNonNull(node, "node");
-        return ReportSessions.resourcePath(node.descriptor());
+        return InterchangeEvents.featurePath(node.descriptor());
     }
 
     /**

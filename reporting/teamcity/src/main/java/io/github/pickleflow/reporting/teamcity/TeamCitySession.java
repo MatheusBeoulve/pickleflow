@@ -1,0 +1,226 @@
+package io.github.pickleflow.reporting.teamcity;
+
+import io.github.pickleflow.interchange.events.Failure;
+import io.github.pickleflow.interchange.events.Kind;
+import io.github.pickleflow.interchange.events.NodeCompleted;
+import io.github.pickleflow.interchange.events.NodeStarted;
+import io.github.pickleflow.interchange.events.Outcome;
+import io.github.pickleflow.interchange.events.Plan;
+import io.github.pickleflow.interchange.events.PlanNode;
+import io.github.pickleflow.interchange.events.RunEvent;
+import io.github.pickleflow.interchange.events.Status;
+import io.github.pickleflow.reporting.api.ReportSession;
+import org.jspecify.annotations.Nullable;
+
+import java.io.PrintStream;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import static io.github.pickleflow.reporting.teamcity.ServiceMessages.locationHint;
+import static io.github.pickleflow.reporting.teamcity.ServiceMessages.messageOf;
+import static io.github.pickleflow.reporting.teamcity.ServiceMessages.stackTraceOf;
+
+/**
+ * Emits hierarchical TeamCity service messages for a single PickleFlow run.
+ *
+ * <p>Features, Rules, Outlines, and Examples map to {@code testSuiteStarted}/{@code testSuiteFinished}, while
+ * Scenarios (and broken Feature leaves) map to {@code testStarted}/{@code testFinished} so retries inside a scenario
+ * report a single clean lifecycle. Steps and arounds are not reported: a scenario is one test, as TeamCity counts and
+ * tracks it; {@link TeamCityTreeSession} shows them, for IDEs.</p>
+ */
+final class TeamCitySession implements ReportSession {
+
+    private static final String ROOT_NODE_ID = "0";
+
+    private final PrintStream out;
+    private final Map<String, String> parentIds = new HashMap<>();
+    private final Map<String, PlanNode> nodesById = new HashMap<>();
+    private final Set<String> startedIds = new HashSet<>();
+    private final Set<String> reportedFailures = new HashSet<>();
+    private @Nullable String runId;
+    private boolean anyTestFailed;
+
+    TeamCitySession(PrintStream out) {
+        this.out = Objects.requireNonNull(out, "out");
+    }
+
+    @Override
+    public void on(RunEvent event) {
+        String nodeId;
+        switch (event) {
+            case Plan plan -> {
+                indexTree(plan.root(), ROOT_NODE_ID);
+                runId = plan.root().id();
+                return;
+            }
+            case NodeStarted started -> nodeId = started.node();
+            case NodeCompleted completed -> nodeId = completed.node();
+            default -> {
+                return;
+            }
+        }
+        if (nodeId.equals(runId)) {
+            if (event instanceof NodeCompleted completed && completed.outcome().status() == Status.FAILED) {
+                emitUnreportedFailure(ROOT_NODE_ID, completed.outcome().failure(), "PickleFlow run failed");
+            }
+            return;
+        }
+        PlanNode node = nodesById.get(nodeId);
+        if (node == null || node.kind() == Kind.STEP) {
+            return;
+        }
+
+        String parentId = parentIds.getOrDefault(nodeId, ROOT_NODE_ID);
+        String name = node.displayName();
+        boolean isTest = node.kind() == Kind.SCENARIO || node.leaf();
+        String locationHint = locationHint(node);
+
+        if (event instanceof NodeStarted) {
+            if (startedIds.add(nodeId)) {
+                emitStart(isTest, nodeId, parentId, name, locationHint);
+            }
+        } else if (event instanceof NodeCompleted completed) {
+            Outcome result = completed.outcome();
+            if (isTest) {
+                completeTest(nodeId, parentId, name, locationHint, result);
+            } else {
+                completeSuite(nodeId, parentId, name, locationHint, result);
+            }
+        }
+    }
+
+    private void completeTest(String nodeId, String parentId, String name, String locationHint, Outcome result) {
+        Status status = result.status();
+        long durationMs = result.duration().toMillis();
+        // IntelliJ's GeneralIdBasedToSMTRunnerEventsConvertor.onTestIgnored requires the node to already exist
+        // (registered by testStarted) or it silently drops the test from the results tree.
+        if (startedIds.add(nodeId)) {
+            ensureSuiteStarted(parentId);
+            emitStart(true, nodeId, parentId, name, locationHint);
+        }
+        if (status == Status.FAILED) {
+            Failure failure = result.failure();
+            anyTestFailed = true;
+            if (failure != null) {
+                reportedFailures.add(failure.id());
+            }
+            emit("testFailed",
+                    "nodeId", nodeId,
+                    "parentNodeId", parentId,
+                    "name", name,
+                    "message", messageOf(failure),
+                    "details", stackTraceOf(failure));
+        } else if (status == Status.PENDING || status == Status.SKIPPED) {
+            emit("testIgnored",
+                    "nodeId", nodeId,
+                    "parentNodeId", parentId,
+                    "name", name,
+                    "message", status == Status.PENDING ? messageOf(result.failure(), "Pending") : "Skipped");
+        }
+        emit("testFinished",
+                "nodeId", nodeId,
+                "parentNodeId", parentId,
+                "name", name,
+                "duration", Long.toString(durationMs));
+    }
+
+    private void completeSuite(String nodeId, String parentId, String name, String locationHint, Outcome result) {
+        if (startedIds.add(nodeId)) {
+            ensureSuiteStarted(parentId);
+            emitStart(false, nodeId, parentId, name, locationHint);
+        }
+        if (result.status() == Status.FAILED) {
+            emitUnreportedFailure(nodeId, result.failure(), name + " failed");
+        }
+        emit("testSuiteFinished",
+                "nodeId", nodeId,
+                "parentNodeId", parentId,
+                "name", name,
+                "duration", Long.toString(result.duration().toMillis()));
+    }
+
+    private void emitUnreportedFailure(String nodeId, @Nullable Failure failure, String fallbackMessage) {
+        if (failure == null) {
+            if (!anyTestFailed || !ROOT_NODE_ID.equals(nodeId)) {
+                emit("message", "nodeId", nodeId, "text", fallbackMessage, "status", "ERROR");
+            }
+            return;
+        }
+        String cause = failure.causeId();
+        boolean causedByReportedTest = reportedFailures.contains(failure.id())
+                || (cause != null && reportedFailures.contains(cause));
+        if (!causedByReportedTest) {
+            reportedFailures.add(failure.id());
+            emit("message",
+                    "nodeId", nodeId,
+                    "text", messageOf(failure, fallbackMessage),
+                    "errorDetails", stackTraceOf(failure),
+                    "status", "ERROR");
+        }
+        for (Failure suppressed : failure.suppressed()) {
+            if (reportedFailures.add(suppressed.id())) {
+                emit("message",
+                        "nodeId", nodeId,
+                        "text", messageOf(suppressed, fallbackMessage),
+                        "errorDetails", stackTraceOf(suppressed),
+                        "status", "ERROR");
+            }
+        }
+    }
+
+    private void emitStart(boolean isTest, String nodeId, String parentId, String name, String locationHint) {
+        if (isTest) {
+            emit("testStarted",
+                    "nodeId", nodeId,
+                    "parentNodeId", parentId,
+                    "name", name,
+                    "captureStandardOutput", "false",
+                    "locationHint", locationHint);
+        } else {
+            emit("testSuiteStarted",
+                    "nodeId", nodeId,
+                    "parentNodeId", parentId,
+                    "name", name,
+                    "locationHint", locationHint);
+        }
+    }
+
+    private void ensureSuiteStarted(String suiteId) {
+        if (ROOT_NODE_ID.equals(suiteId) || startedIds.contains(suiteId)) {
+            return;
+        }
+        PlanNode suite = nodesById.get(suiteId);
+        if (suite == null) {
+            return;
+        }
+        String grandParentId = parentIds.getOrDefault(suiteId, ROOT_NODE_ID);
+        ensureSuiteStarted(grandParentId);
+        if (startedIds.add(suiteId)) {
+            emitStart(false, suiteId, grandParentId, suite.displayName(), locationHint(suite));
+        }
+    }
+
+    private void indexTree(PlanNode node, String parentId) {
+        String id = node.id();
+        String nextParent = node.kind() == Kind.RUN ? ROOT_NODE_ID : id;
+        if (node.kind() != Kind.RUN) {
+            parentIds.put(id, parentId);
+            nodesById.put(id, node);
+        }
+        for (PlanNode child : node.children()) {
+            indexTree(child, nextParent);
+        }
+    }
+
+    @Override
+    public void close() {
+        // the output belongs to whoever gave it; every message is flushed as written
+    }
+
+    private void emit(String messageName, String... kvPairs) {
+        ServiceMessages.emit(out, messageName, kvPairs);
+    }
+}

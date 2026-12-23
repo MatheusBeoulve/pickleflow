@@ -23,6 +23,7 @@ exclude:
       - build-logic/
       - gherkin/
       - integration-tests/
+      - reporting/
       - tools/cli/
       - jvm/annotation-api/
       - jvm/compat/
@@ -34,7 +35,7 @@ exclude:
       - jvm/injection/
       - jvm/integration-tests/
       - jvm/platform/
-      - jvm/reporting/
+      - jvm/reporting-jvm/
       - jvm/runner/
       - jvm/starter/
       - jvm/tools/gradle-plugin/
