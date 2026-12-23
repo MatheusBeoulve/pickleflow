@@ -83,7 +83,6 @@ public final class ValidateCommand implements Callable<Integer> {
         WorkspaceConfig config = PickleFlowCli.loadConfig(spec, strictTags, false);
         WorkspaceIndex index = new WorkspaceIndex(config);
         WorkspaceIndex.Snapshot snapshot = index.snapshot();
-        GherkinLanguage language = snapshot.language();
         List<Path> files = index.discoverFeatureFiles(paths);
 
         int errorCount = 0;
@@ -95,6 +94,7 @@ public final class ValidateCommand implements Callable<Integer> {
         for (Path file : files) {
             String rel = index.relativize(file);
             String text = Files.readString(file, StandardCharsets.UTF_8);
+            GherkinLanguage language = snapshot.language(rel);
             SyntaxTree tree = language.parse(text);
             List<Diagnostic> diagnostics = language.diagnostics(tree);
 

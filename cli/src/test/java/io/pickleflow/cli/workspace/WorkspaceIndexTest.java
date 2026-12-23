@@ -1,10 +1,13 @@
 package io.pickleflow.cli.workspace;
 
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
+import io.pickleflow.gherkin.syntax.GherkinLanguage;
+import io.pickleflow.gherkin.syntax.SyntaxTree;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -60,6 +63,56 @@ class WorkspaceIndexTest {
         assertThat(snapshot.vocabulary().tagTypes())
                 .extracting(TagType::name)
                 .containsExactly("Retry");
+    }
+
+    @Test
+    void eachFeatureIsReadWithTheStepsAndParameterTypesOfItsDirectory() throws Exception {
+        GherkinVocabulary shop = GherkinVocabulary.builder()
+                .stepType(StepType.of("shop#pay", StepType.Kind.WHEN, "the shopper pays {amount}")
+                        .withFeatureDirectories(List.of("src/test/resources/shop")))
+                .parameterType(amount("Cents", "src/test/resources/shop"))
+                .build();
+        GherkinVocabulary bank = GherkinVocabulary.builder()
+                .stepType(StepType.of("bank#pay", StepType.Kind.WHEN, "the client pays {amount}")
+                        .withFeatureDirectories(List.of("bank")))
+                .parameterType(amount("Money", "bank"))
+                .parameterType(amount("Stale", "src/test/resources/shop"))
+                .build();
+        for (String name : List.of("shop", "bank")) {
+            Path dir = workspace.resolve(name + "/build/classes/java/test/META-INF/pickleflow");
+            Files.createDirectories(dir);
+            Files.writeString(dir.resolve("vocabulary.json"), JsonCodec.toJson(Vocabularies.write(
+                    name.equals("shop") ? shop : bank)), StandardCharsets.UTF_8);
+        }
+
+        WorkspaceIndex.Snapshot snapshot = new WorkspaceIndex(WorkspaceConfig.defaults(workspace)).snapshot();
+
+        assertThat(snapshot.problems()).isEmpty();
+        GherkinLanguage shopFeatures = snapshot.language("app/src/test/resources/shop/pay.feature");
+        assertThat(shopFeatures.stepTypes()).extracting(StepType::id).containsExactly("shop#pay");
+        // the vocabularies are read in path order, bank's first: shop's {amount} stands for bank's stale one there
+        assertThat(shopFeatures.parameterTypes()).filteredOn(type -> type.placeholder().equals("{amount}"))
+                .extracting(ParameterTypeSchema::type).containsExactly("Cents");
+        assertThat(problems(shopFeatures, "When the shopper pays 12")).isEmpty();
+        assertThat(problems(shopFeatures, "When the client pays 12")).isNotEmpty();
+
+        GherkinLanguage bankFeatures = snapshot.language("bank/pay.feature");
+        assertThat(bankFeatures.stepTypes()).extracting(StepType::id).containsExactly("bank#pay");
+        assertThat(problems(bankFeatures, "When the client pays 12")).isEmpty();
+        assertThat(snapshot.language("bank/other.feature")).isSameAs(bankFeatures);
+
+        assertThat(snapshot.language("elsewhere/pay.feature").stepTypes()).isEmpty();
+        assertThat(snapshot.language().stepTypes()).extracting(StepType::id).containsExactly("bank#pay", "shop#pay");
+    }
+
+    private static ParameterTypeSchema amount(String type, String directory) {
+        return new ParameterTypeSchema("{amount}", List.of("[0-9]+"), 0, "", type, "")
+                .withFeatureDirectories(List.of(directory));
+    }
+
+    private static List<String> problems(GherkinLanguage language, String step) {
+        SyntaxTree tree = language.parse("Feature: Pay\n  Scenario: Pay\n    " + step + "\n");
+        return language.diagnostics(tree).stream().map(diagnostic -> diagnostic.problem().name()).toList();
     }
 
     @Test

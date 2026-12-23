@@ -327,7 +327,7 @@ final class McpTools {
 
         if (arguments.get("content") != null || (pathText != null && pathText.endsWith(".feature"))) {
             SourceInput input = readSourceInput(index, arguments);
-            GherkinLanguage language = snapshot.language();
+            GherkinLanguage language = language(index, snapshot, input.path());
             SyntaxTree tree = language.parse(input.text());
             if (line < 1 || line > tree.lineCount()) {
                 throw new IllegalArgumentException("No line " + line + " in the feature");
@@ -469,7 +469,7 @@ final class McpTools {
     private static Map<String, Object> explainScenario(WorkspaceIndex index, WorkspaceIndex.Snapshot snapshot,
                                                        Map<String, @Nullable Object> arguments) throws IOException {
         SourceInput input = readSourceInput(index, arguments);
-        GherkinLanguage language = snapshot.language();
+        GherkinLanguage language = language(index, snapshot, input.path());
         SyntaxTree tree = language.parse(input.text());
         ScenarioExplanation explanation = language.explainScenario(tree, scenarioOffset(tree, arguments))
                 .orElseThrow(() -> new IllegalArgumentException("No scenario is there"));
@@ -626,6 +626,9 @@ final class McpTools {
             item.put("pattern", stepType.pattern());
             if (!stepType.where().isEmpty()) {
                 item.put("where", stepType.where());
+            }
+            if (!stepType.featureDirectories().isEmpty()) {
+                item.put("featureDirectories", stepType.featureDirectories());
             }
             SourceLocation source = stepType.source();
             if (source != null) {
@@ -931,7 +934,7 @@ final class McpTools {
                                                       @Nullable Path path,
                                                       String text,
                                                       boolean includeSuggestions) {
-        GherkinLanguage language = snapshot.language();
+        GherkinLanguage language = language(index, snapshot, path);
         SyntaxTree tree = language.parse(text);
         List<Diagnostic> diagnostics = language.diagnostics(tree);
 
@@ -1021,11 +1024,10 @@ final class McpTools {
 
         List<Map<String, @Nullable Object>> matches = new ArrayList<>();
         List<Map<String, Object>> parseErrors = new ArrayList<>();
-        GherkinLanguage language = snapshot.language();
 
         for (Path file : files) {
             String text = Files.readString(file, StandardCharsets.UTF_8);
-            SyntaxTree tree = language.parse(text);
+            SyntaxTree tree = language(index, snapshot, file).parse(text);
             List<Feature> features;
             try {
                 features = GherkinParser.features(tree, file.toUri());
@@ -1077,8 +1079,9 @@ final class McpTools {
                 throw new IllegalArgumentException("write=true only accepts a .feature file: " + target);
             }
         }
-        SyntaxTree tree = snapshot.language().parse(input.text());
-        String formatted = snapshot.language().format(tree);
+        GherkinLanguage language = language(index, snapshot, input.path());
+        SyntaxTree tree = language.parse(input.text());
+        String formatted = language.format(tree);
         boolean changed = !formatted.equals(input.text());
         boolean written = false;
         if (target != null) {
@@ -1109,7 +1112,7 @@ final class McpTools {
 
         Map<String, Group> grouped = new LinkedHashMap<>();
         int scenarioCount = 0;
-        List<WorkspaceScenarios.Scenario> scenarios = WorkspaceScenarios.of(index, snapshot.language(), scopePath);
+        List<WorkspaceScenarios.Scenario> scenarios = WorkspaceScenarios.of(index, snapshot, scopePath);
         for (WorkspaceScenarios.Usage usage : WorkspaceScenarios.usages(scenarios)) {
             StepType stepType = usage.match().stepType();
             if (stepId != null && !stepType.id().equals(stepId)) {
@@ -1149,7 +1152,7 @@ final class McpTools {
         String scopePath = optionalString(arguments, "path");
         Set<String> usedIds = new LinkedHashSet<>();
         for (WorkspaceScenarios.Usage usage : WorkspaceScenarios.usages(
-                WorkspaceScenarios.of(index, snapshot.language(), scopePath))) {
+                WorkspaceScenarios.of(index, snapshot, scopePath))) {
             usedIds.add(usage.match().stepType().id());
         }
         List<StepType> unused = new ArrayList<>();
@@ -1169,7 +1172,7 @@ final class McpTools {
                                                       WorkspaceIndex.Snapshot snapshot,
                                                       Map<String, @Nullable Object> arguments) throws IOException {
         SourceInput input = readSourceInput(index, arguments);
-        SyntaxTree tree = snapshot.language().parse(input.text());
+        SyntaxTree tree = language(index, snapshot, input.path()).parse(input.text());
         List<DocumentOutline.Symbol> symbols = DocumentOutline.symbols(tree);
         Map<String, Object> result = new LinkedHashMap<>();
         if (input.path() != null) {
@@ -1215,14 +1218,13 @@ final class McpTools {
         String scopePath = optionalString(arguments, "path");
         boolean write = optionalBoolean(arguments, "write");
 
-        GherkinLanguage language = snapshot.language();
         List<Path> files = index.discoverFeatureFiles(scopePath);
         List<Map<String, Object>> changes = new ArrayList<>();
         int totalEdits = 0;
 
         for (Path file : files) {
             String text = Files.readString(file, StandardCharsets.UTF_8);
-            SyntaxTree tree = language.parse(text);
+            SyntaxTree tree = language(index, snapshot, file).parse(text);
             List<TextEdit> edits = renameAttr
                     ? TagRenames.renameAttribute(tree, oldName, Objects.requireNonNull(oldAttribute),
                             Objects.requireNonNull(newAttribute))
@@ -1349,6 +1351,12 @@ final class McpTools {
             items.add(item);
         }
         return items;
+    }
+
+    /** The language {@code file} is read with: the steps and parameter types that apply to its directory. */
+    private static GherkinLanguage language(WorkspaceIndex index, WorkspaceIndex.Snapshot snapshot,
+                                            @Nullable Path file) {
+        return snapshot.language(file == null ? null : index.relativize(file));
     }
 
     private static SourceInput readSourceInput(WorkspaceIndex index, Map<String, @Nullable Object> arguments)

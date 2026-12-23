@@ -3,6 +3,7 @@ package io.pickleflow.gherkin.model.vocabulary;
 import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
+import io.pickleflow.gherkin.model.step.FeatureDirectories;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
@@ -10,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -19,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * What a host tells the Gherkin libraries about a project, as plain data: its dialects, its tag types, its step
@@ -29,7 +32,10 @@ import java.util.Set;
  * @param tagTypes       the tag types, each found by any of its names (ignoring case)
  * @param stepTypes      the step definitions as plain data; may be empty
  * @param parameterTypes every parameter type step expressions may use, and how they write it; none are built in, but
- *                       the {@linkplain Builder builder} starts with {@link ParameterTypeSchema#defaults()}
+ *                       the {@linkplain Builder builder} starts with {@link ParameterTypeSchema#defaults()}. Two share
+ *                       a placeholder only when at least one is limited to some
+ *                       {@linkplain ParameterTypeSchema#featureDirectories() feature directories}: there, it is the
+ *                       one the placeholder names ({@link #forFeature})
  * @param docStringTypes the DocString content types the project uses ({@code json}, {@code sql}, ...); checking their
  *                       content is code, supplied apart
  * @param converters     the code turning a DocString, a DataTable or, by default, anything else into what step
@@ -99,8 +105,9 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
 
     /**
      * @throws NullPointerException     if a component but {@code origin} is {@code null}
-     * @throws IllegalArgumentException if two tag types share an id, two step types share an id, or two parameter types
-     *                                  share a placeholder
+     * @throws IllegalArgumentException if two tag types share an id, two step types share an id, two parameter types
+     *                                  applying everywhere share a placeholder, or two limited to some feature
+     *                                  directories share it and one of those directories
      */
     public GherkinVocabulary {
         Objects.requireNonNull(dialects, "dialects");
@@ -122,11 +129,79 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
             }
         }
         Set<String> placeholders = new HashSet<>();
+        Map<String, Map<String, ParameterTypeSchema>> limited = new HashMap<>();
         for (ParameterTypeSchema param : parameterTypes) {
-            if (!placeholders.add(param.placeholder())) {
-                throw new IllegalArgumentException("Duplicate parameter type placeholder: " + param.placeholder());
+            if (param.featureDirectories().isEmpty()) {
+                if (!placeholders.add(param.placeholder())) {
+                    throw new IllegalArgumentException("Duplicate parameter type placeholder: " + param.placeholder());
+                }
+                continue;
+            }
+            Map<String, ParameterTypeSchema> byDirectory =
+                    limited.computeIfAbsent(param.placeholder(), placeholder -> new HashMap<>());
+            for (String directory : param.featureDirectories()) {
+                if (byDirectory.putIfAbsent(directory, param) != null) {
+                    throw new IllegalArgumentException("Duplicate parameter type placeholder: " + param.placeholder()
+                            + ", for the features of directory '" + directory + "'");
+                }
             }
         }
+    }
+
+    /**
+     * The vocabulary as it applies to one feature file: the step types and parameter types whose
+     * {@linkplain StepType#featureDirectories() feature directories} hold it ({@link FeatureDirectories#holds}), and
+     * of the parameter types sharing a placeholder the one meant there: one limited to a directory
+     * {@linkplain FeatureDirectories#places known to hold the file} (the longest such directory first) before one
+     * limited to the root or read for a file whose place is not known, before one applying everywhere; the first of
+     * equals. What it holds then applies to
+     * one feature, every placeholder naming one parameter type.
+     *
+     * @param directory the feature file's directory, {@code /}-separated, relative to any root
+     *                  ({@link FeatureDirectories#directoryOf}); {@code null} when not known, as for a text with no
+     *                  file, which every step type then applies to
+     * @return the vocabulary for it; this one when nothing in it is limited to some directories
+     */
+    public GherkinVocabulary forFeature(@Nullable String directory) {
+        boolean limited = stepTypes.stream().anyMatch(step -> !step.featureDirectories().isEmpty())
+                || parameterTypes.stream().anyMatch(param -> !param.featureDirectories().isEmpty());
+        if (!limited) {
+            return this;
+        }
+        List<StepType> steps = stepTypes.stream()
+                .filter(step -> FeatureDirectories.holds(step.featureDirectories(), directory)).toList();
+        Map<String, ParameterTypeSchema> chosen = new LinkedHashMap<>();
+        for (ParameterTypeSchema param : parameterTypes) {
+            if (!FeatureDirectories.holds(param.featureDirectories(), directory)) {
+                continue;
+            }
+            ParameterTypeSchema before = chosen.get(param.placeholder());
+            if (before == null || precedence(param, directory) > precedence(before, directory)) {
+                chosen.put(param.placeholder(), param);
+            }
+        }
+        // in the vocabulary's order
+        List<ParameterTypeSchema> params = parameterTypes.stream()
+                .filter(param -> param.equals(chosen.get(param.placeholder()))).toList();
+        return new GherkinVocabulary(dialects, tagTypes, steps, params, docStringTypes, converters, origin);
+    }
+
+    /**
+     * @return how surely {@code param}, holding a feature file in {@code directory}, is the one meant there: 0 when it
+     *         applies everywhere, 1 when it is limited but not known to hold the file, and past that the length of its
+     *         longest directory known to hold it, the most specific
+     */
+    private static int precedence(ParameterTypeSchema param, @Nullable String directory) {
+        if (param.featureDirectories().isEmpty()) {
+            return 0;
+        }
+        int placed = 0;
+        for (String name : param.featureDirectories()) {
+            if (directory != null && FeatureDirectories.places(List.of(name), directory)) {
+                placed = Math.max(placed, name.length());
+            }
+        }
+        return placed == 0 ? 1 : 1 + placed;
     }
 
     /**
@@ -156,7 +231,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
      *
      * <p>Tag types are deduplicated by {@link TagType#id()} (first wins), while distinct ids sharing a tag name are
      * preserved so validators can diagnose ambiguity. Every other entry — dialects (per language code), step types
-     * (by id), custom parameter types overriding built-in defaults (by placeholder) and DocString types
+     * (by id), custom parameter types overriding built-in defaults (by placeholder, those limited to some feature
+     * directories by placeholder and directory) and DocString types
      * (case-insensitive) — also follows first-wins semantics.</p>
      *
      * @param vocabularies the vocabularies to merge, in precedence order
@@ -183,6 +259,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
             parameterTypes.put(def.placeholder(), def);
         }
         Set<String> customPlaceholders = new HashSet<>();
+        List<ParameterTypeSchema> limitedParameters = new ArrayList<>();
+        Map<String, Set<String>> limitedDirectories = new HashMap<>();
 
         List<String> docStringTypes = new ArrayList<>();
         Set<String> seenDocStringKeys = new HashSet<>();
@@ -213,7 +291,14 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
                 }
             }
             for (ParameterTypeSchema param : vocabulary.parameterTypes()) {
-                if (!param.equals(defaultParameters.get(param.placeholder()))
+                if (!param.featureDirectories().isEmpty()) {
+                    // limited: kept beside the others, unless one before is meant for one of its directories
+                    if (limitedDirectories.computeIfAbsent(param.placeholder(), placeholder -> new HashSet<>())
+                            .stream().noneMatch(param.featureDirectories()::contains)) {
+                        limitedDirectories.get(param.placeholder()).addAll(param.featureDirectories());
+                        limitedParameters.add(param);
+                    }
+                } else if (!param.equals(defaultParameters.get(param.placeholder()))
                         && customPlaceholders.add(param.placeholder())) {
                     parameterTypes.put(param.placeholder(), param);
                 }
@@ -230,7 +315,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
                 dialects,
                 tagTypes,
                 stepTypes,
-                List.copyOf(parameterTypes.values()),
+                Stream.concat(parameterTypes.values().stream(), limitedParameters.stream()).toList(),
                 docStringTypes,
                 List.copyOf(converters),
                 null);
@@ -306,7 +391,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
     }
 
     /**
-     * Returns the parameter type written {@code placeholder}, if there is one.
+     * Returns the parameter type written {@code placeholder}, if there is one: the first, when several limited to
+     * different feature directories share it ({@link #forFeature} tells the one meant for a feature file).
      *
      * @param placeholder how step patterns write it, such as {@code {int}}
      * @return matching parameter type, or empty
@@ -408,7 +494,9 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
         }
 
         /**
-         * Adds a parameter type, in place of the one with the same placeholder if there is one.
+         * Adds a parameter type, in place of the one with the same placeholder and the same
+         * {@linkplain ParameterTypeSchema#featureDirectories() feature directories} if there is one: one limited to
+         * some directories is added beside one applying everywhere, such as a default, which it stands for there.
          *
          * @param parameterType a further parameter type
          * @return this builder
@@ -416,7 +504,8 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
         public Builder parameterType(ParameterTypeSchema parameterType) {
             Objects.requireNonNull(parameterType, "parameterType");
             for (int i = 0; i < parameterTypes.size(); i++) {
-                if (parameterTypes.get(i).placeholder().equals(parameterType.placeholder())) {
+                if (parameterTypes.get(i).placeholder().equals(parameterType.placeholder())
+                        && parameterTypes.get(i).featureDirectories().equals(parameterType.featureDirectories())) {
                     parameterTypes.set(i, parameterType);
                     return this;
                 }
@@ -457,7 +546,7 @@ public record GherkinVocabulary(GherkinDialects dialects, List<TagType> tagTypes
         /**
          * @return the vocabulary
          * @throws IllegalArgumentException if two tag types share an id, two step types share an id, or two parameter
-         *                                  types share a placeholder
+         *                                  types share a placeholder where both apply
          */
         public GherkinVocabulary build() {
             return new GherkinVocabulary(dialects, tagTypes, stepTypes, parameterTypes, docStringTypes, converters,

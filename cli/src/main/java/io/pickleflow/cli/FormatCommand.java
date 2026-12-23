@@ -60,7 +60,7 @@ public final class FormatCommand implements Callable<Integer> {
 
         WorkspaceConfig config = PickleFlowCli.loadConfig(spec, false, false);
         WorkspaceIndex index = new WorkspaceIndex(config);
-        GherkinLanguage language = index.snapshot().language();
+        WorkspaceIndex.Snapshot snapshot = index.snapshot();
         List<Path> files = index.discoverFeatureFiles(paths);
 
         PrintWriter out = PickleFlowCli.out(spec);
@@ -68,6 +68,7 @@ public final class FormatCommand implements Callable<Integer> {
 
         for (Path file : files) {
             String original = Files.readString(file, StandardCharsets.UTF_8);
+            GherkinLanguage language = snapshot.language(index.relativize(file));
             SyntaxTree tree = language.parse(original);
             String formatted = language.format(tree);
             boolean changed = !formatted.equals(original);

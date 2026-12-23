@@ -333,14 +333,16 @@ public final class PickleFlowIndexer {
             if (glueRuns) {
                 long j0 = System.nanoTime();
                 if (!glue.localGlue().isEmpty() || !glue.localTags().isEmpty() || !files.isEmpty()) {
-                    GherkinVocabulary base = GlueExports.vocabulary(glue, backend, dialects, null, positions);
+                    List<String> featurePaths = files.stream().map(FeatureFinder.FeatureFile::path).toList();
+                    GherkinVocabulary base = GlueExports.vocabulary(glue, backend, dialects, null, featurePaths,
+                            positions);
                     fingerprint = IndexerJson.sha256(IndexerJson.write(Vocabularies.write(base)));
                     vocabulary = new GherkinVocabulary(base.dialects(), base.tagTypes(), base.stepTypes(),
                             base.parameterTypes(), base.docStringTypes(), base.converters(),
                             new GherkinVocabulary.Origin(PRODUCER, Instant.now().toString(), fingerprint));
                     writeJson(output.file(VOCABULARY), Vocabularies.write(vocabulary));
                     writeJson(output.file(BINDINGS), GlueExports.bindings(glue, backend, PRODUCER, fingerprint,
-                            files.stream().map(FeatureFinder.FeatureFile::path).toList(), positions).write());
+                            featurePaths, positions).write());
                 }
                 emitJsonNanos += System.nanoTime() - j0;
 

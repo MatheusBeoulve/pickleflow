@@ -97,17 +97,18 @@ final class WorkspaceScenarios {
 
     /**
      * @param index     the workspace
-     * @param language  the language its features are read in
+     * @param snapshot  the workspace as read, with the language each feature is read in
      * @param scopePath a feature file or directory, relative to the workspace root; {@code null} for every feature
      * @return its scenarios, in file and text order
      * @throws IOException if a feature file cannot be read
      */
-    static List<Scenario> of(WorkspaceIndex index, GherkinLanguage language, @Nullable String scopePath)
+    static List<Scenario> of(WorkspaceIndex index, WorkspaceIndex.Snapshot snapshot, @Nullable String scopePath)
             throws IOException {
         List<Scenario> scenarios = new ArrayList<>();
         for (Path file : index.discoverFeatureFiles(scopePath)) {
-            SyntaxTree tree = language.parse(Files.readString(file, StandardCharsets.UTF_8));
             String path = index.relativize(file);
+            GherkinLanguage language = snapshot.language(path);
+            SyntaxTree tree = language.parse(Files.readString(file, StandardCharsets.UTF_8));
             for (SyntaxNode feature : tree.root().nodes(NodeKind.FEATURE)) {
                 Lines featureLines = Lines.of(tree, feature);
                 for (SyntaxNode child : feature.nodes()) {

@@ -1,5 +1,6 @@
 package io.pickleflow.cli.mcp;
 
+import io.pickleflow.gherkin.model.step.FeatureDirectories;
 import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.query.QuerySyntaxException;
@@ -34,13 +35,13 @@ record BindingMatch(boolean applies, boolean placed, @Nullable String invalidQue
      * @return whether it applies
      */
     static BindingMatch of(Bindings.Binding binding, ScenarioExplanation.Targets targets, @Nullable String path) {
-        String directory = path == null ? null : path.contains("/") ? path.substring(0, path.lastIndexOf('/')) : "";
+        String directory = path == null ? null : FeatureDirectories.directoryOf(path);
         List<String> featureDirectories = binding.featureDirectories();
-        boolean placed = featureDirectories.isEmpty() || (directory != null && featureDirectories.stream()
-                .anyMatch(name -> !name.isEmpty() && (directory.equals(name) || directory.endsWith("/" + name))));
-        if (!placed && directory != null && !featureDirectories.contains("")) {
+        if (!FeatureDirectories.holds(featureDirectories, directory)) {
             return NONE;
         }
+        boolean placed = featureDirectories.isEmpty()
+                || (directory != null && FeatureDirectories.places(featureDirectories, directory));
         String invalid = null;
         if (!binding.tag().isEmpty()) {
             Selection tagged = selects("@" + binding.tag(), targets.scenario());

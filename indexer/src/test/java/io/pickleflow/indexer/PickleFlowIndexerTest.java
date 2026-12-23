@@ -1,18 +1,25 @@
 package io.pickleflow.indexer;
 
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
+import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
+import io.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import io.pickleflow.platform.api.Event;
 import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 class PickleFlowIndexerTest {
 
@@ -80,6 +87,72 @@ class PickleFlowIndexerTest {
                 "cart:2:500",
                 "add:tea:3.50:0.15:3",
                 "total:5");
+    }
+
+    @Test
+    void theVocabularyLimitsPackageGlueToItsPackagesFeatures() {
+        IndexerTestHarness harness = new IndexerTestHarness(dir);
+        for (String pkg : List.of("shop", "bank")) {
+            String type = pkg.equals("shop") ? "Cents" : "Money";
+            harness.source(pkg + ".package-info", """
+                            @Glue(visibility = Glue.Visibility.PACKAGE)
+                            package %s;
+
+                            import io.pickleflow.glue.annotation.api.Glue;
+                            """.formatted(pkg))
+                    .source(pkg + ".PaySteps", """
+                            package %1$s;
+
+                            import io.pickleflow.glue.annotation.api.*;
+
+                            public class PaySteps {
+                                public record %2$s(long value) {}
+
+                                @ParameterType(value = "{amount}", regexps = "[0-9]+")
+                                public %2$s amount(String raw) {
+                                    return new %2$s(Long.parseLong(raw));
+                                }
+
+                                @When("%1$s pays {amount}")
+                                public void pay(%2$s amount) {}
+                            }
+                            """.formatted(pkg, type))
+                    .feature(pkg + "/pay.feature", """
+                            Feature: Pay
+                              Scenario: Pay
+                                When %s pays 12
+                            """.formatted(pkg));
+        }
+        harness.source("common.CommonSteps", """
+                package common;
+
+                import io.pickleflow.glue.annotation.api.*;
+
+                public class CommonSteps {
+                    @Given("anything")
+                    public void anything() {}
+                }
+                """);
+
+        PickleFlowIndexer.Result indexed = harness.build();
+        assertThat(indexed.errors()).isEmpty();
+
+        Vocabularies.Reading reading = Vocabularies.read(JsonMapper.builder().build().readValue(
+                harness.outputDir().resolve(PickleFlowIndexer.VOCABULARY).toFile(), Map.class));
+        assertThat(reading.problems()).isEmpty();
+        GherkinVocabulary vocabulary = reading.vocabulary();
+        assertThat(vocabulary.stepTypes()).extracting(StepType::id, StepType::featureDirectories).containsOnly(
+                tuple("shop.PaySteps#pay", List.of("shop")),
+                tuple("bank.PaySteps#pay", List.of("bank")),
+                tuple("common.CommonSteps#anything", List.of()));
+        assertThat(vocabulary.parameterTypes()).filteredOn(type -> type.placeholder().equals("{amount}"))
+                .extracting(ParameterTypeSchema::type, ParameterTypeSchema::featureDirectories).containsOnly(
+                        tuple("Cents", List.of("shop")), tuple("Money", List.of("bank")));
+
+        GherkinVocabulary bank = vocabulary.forFeature("src/test/resources/bank");
+        assertThat(bank.stepTypes()).extracting(StepType::id)
+                .containsOnly("bank.PaySteps#pay", "common.CommonSteps#anything");
+        assertThat(bank.parameterType("{amount}")).get().extracting(ParameterTypeSchema::type).isEqualTo("Money");
     }
 
     @Test

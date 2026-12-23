@@ -15,7 +15,10 @@
       ],
       "argument": "NONE",
       "description": "",
-      "deprecatedReason": ""
+      "deprecatedReason": "",
+      "featureDirectories": [
+        "tck/reach/money"
+      ]
     },
     {
       "id": "tck.reach.notes.NoteSteps#kept",
@@ -158,7 +161,10 @@
       "valueGroup": 0,
       "escape": "",
       "type": "Money",
-      "description": ""
+      "description": "",
+      "featureDirectories": [
+        "tck/reach/money"
+      ]
     }
   ],
   "docStringTypes": [

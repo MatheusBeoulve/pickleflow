@@ -340,8 +340,15 @@ A project can declare its own parameter types in place of the defaults, written 
 | `type`        | The type the value should become, or `any` to leave it to a later stage, such as the step method's parameter | `any`         |
 | `description` | What it stands for, shown in hovers and completions                                                         | Empty         |
 | `example`     | A text it matches, as a step writes it: completions fill it in, and a value it rejects is told to look like it; it must match one of `regexps` | A sample read from `regexps` |
+| `featureDirectories` | The directories whose feature files alone it applies to (see below)                                  | Every feature file |
 
 A `parameterTypes` list is the whole set. The defaults apply only when the list is left out, so a vocabulary that lists only `$int` and `$quoted` has no `{int}`. When nothing closes a placeholder, as with `$name`, the name reads whole: `$intx` is a mistake, not `$int` followed by `x`.
+
+### Limited to some features
+
+A step type or a parameter type can apply to some feature files only, as glue visible to one package does. Its `featureDirectories` name the directories that hold them, relative to a features root, such as `shop` or `src/test/resources/shop`. A directory holds a feature file when it ends the file's directory: `shop` holds `features/shop/cart.feature` but not `features/shop/card/pay.feature` or `features/workshop/cart.feature`. The root itself is written `""`. Because it cannot be told apart from any other directory, it holds every feature file.
+
+Each feature file is read with the step types and parameter types that apply to it. Two parameter types may share a placeholder when at least one is limited, and no directory is listed by both. In a feature file, the placeholder names the one meant there. The parameter type whose directory is known to hold the file comes first, and among those the one whose directory is longest. Next comes one limited only to the root. Last comes one that applies everywhere. A text with no file applies every step type, and each placeholder names its first parameter type.
 
 ### Regular expressions
 

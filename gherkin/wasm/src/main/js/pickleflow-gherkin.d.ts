@@ -116,6 +116,8 @@ export interface StepTypeData {
   where?: string;
   table?: { names: string[]; transposed?: boolean };
   source?: SourceData;
+  /** The directories, relative to a features root, whose feature files alone it applies to; absent for every one. */
+  featureDirectories?: string[];
 }
 
 export interface ParameterTypeData {
@@ -132,6 +134,11 @@ export interface ParameterTypeData {
   description?: string;
   example?: string;
   source?: SourceData;
+  /**
+   * The directories, relative to a features root, whose feature files alone it applies to; absent for every one. Two
+   * parameter types share a placeholder only when at least one is limited, and no directory is listed by both.
+   */
+  featureDirectories?: string[];
 }
 
 export interface VocabularyReading {

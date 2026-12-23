@@ -3,6 +3,7 @@ package io.pickleflow.glue.rules;
 import io.pickleflow.gherkin.model.SourceLocation;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.pickleflow.gherkin.model.query.QueryText;
+import io.pickleflow.gherkin.model.step.FeatureDirectories;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
@@ -144,13 +145,18 @@ public final class GlueExports {
      * @param backend   what it was read with
      * @param dialects  the Gherkin dialects features are written in
      * @param origin    who made the vocabulary, or {@code null}
+     * @param featurePaths the paths of the project's features, such as {@code features/shop/cart.feature}: the
+     *                     directories package glue reaches, as {@link #bindings bindings} name them
      * @param positions where its sources are
-     * @return the vocabulary the glue gives features: its tags, steps, parameter types and converters
+     * @return the vocabulary the glue gives features: its tags, steps, parameter types and converters, the steps and
+     *         parameter types of package glue limited to the feature directories of its package
      */
     public static <C, M> GherkinVocabulary vocabulary(Glue<C, M> glue, GlueBackend<C, M, ?> backend,
                                                       GherkinDialects dialects,
                                                       GherkinVocabulary.@Nullable Origin origin,
+                                                      Collection<String> featurePaths,
                                                       Positions<C, M> positions) {
+        Map<String, Set<String>> directories = directoriesByPackage(featurePaths);
         Map<String, TagType> tags = new LinkedHashMap<>();
         for (TagDeclaration<C> tag : glue.tags()) {
             TagType type = tag.type();
@@ -165,7 +171,7 @@ public final class GlueExports {
             if (type.source() == null) {
                 type = type.withSource(positions.forMethod(step.owner(), step.method()));
             }
-            steps.putIfAbsent(type.id(), type);
+            steps.putIfAbsent(type.id(), type.withFeatureDirectories(directoriesFor(step.reach(), directories)));
         }
         GherkinVocabulary.Builder builder = GherkinVocabulary.builder()
                 .dialects(dialects)
@@ -180,7 +186,8 @@ public final class GlueExports {
                 if (parameterType.source() == null) {
                     parameterType = parameterType.withSource(positions.forMethod(converter.owner(), converter.method()));
                 }
-                builder.parameterType(parameterType);
+                builder.parameterType(
+                        parameterType.withFeatureDirectories(directoriesFor(converter.reach(), directories)));
                 continue;
             }
             GherkinVocabulary.Converter.Kind kind = switch (converter.kind()) {
@@ -252,13 +259,7 @@ public final class GlueExports {
     public static <C, M> Bindings bindings(Glue<C, M> glue, GlueBackend<C, M, ?> backend, String producer,
                                            String fingerprint, Collection<String> featurePaths,
                                            Positions<C, M> positions) {
-        Map<String, Set<String>> directories = new TreeMap<>();
-        for (String path : featurePaths) {
-            String normalized = path.replace('\\', '/');
-            int slash = normalized.lastIndexOf('/');
-            directories.computeIfAbsent(FeaturePaths.packageOf(normalized), k -> new TreeSet<>())
-                    .add(slash < 0 ? "" : normalized.substring(0, slash));
-        }
+        Map<String, Set<String>> directories = directoriesByPackage(featurePaths);
         Set<String> ids = new HashSet<>();
         List<Bindings.Binding> list = new ArrayList<>();
         for (Hook<C, M> around : glue.hooks()) {
@@ -316,6 +317,17 @@ public final class GlueExports {
                     .withSource(positions.bindingSource(configurer.implementation(), null)));
         }
         return new Bindings(producer, fingerprint, list);
+    }
+
+    /** The directories of the features, by the package each names. */
+    private static Map<String, Set<String>> directoriesByPackage(Collection<String> featurePaths) {
+        Map<String, Set<String>> directories = new TreeMap<>();
+        for (String path : featurePaths) {
+            String normalized = path.replace('\\', '/');
+            directories.computeIfAbsent(FeaturePaths.packageOf(normalized), k -> new TreeSet<>())
+                    .add(FeatureDirectories.directoryOf(normalized));
+        }
+        return directories;
     }
 
     /** The feature directories package glue reaches: those of its package's features, else its package's path. */

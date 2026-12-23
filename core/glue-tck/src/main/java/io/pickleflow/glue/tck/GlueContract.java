@@ -95,7 +95,7 @@ public final class GlueContract {
     public static <C, M> Map<String, String> exports(Glue<C, M> glue, GlueBackend<C, M, ?> backend) {
         GlueExports.Positions<C, M> positions = GlueExports.noPositions();
         Map<String, Object> vocabulary = new LinkedHashMap<>(Vocabularies.write(
-                GlueExports.vocabulary(glue, backend, GherkinDialects.standard(), null, positions)));
+                GlueExports.vocabulary(glue, backend, GherkinDialects.standard(), null, List.of(), positions)));
         vocabulary.remove("dialects");
         List<DiagnosticReport.Diagnostic> diagnostics = GlueExports.diagnostics(glue, backend, positions);
         Map<String, String> exports = new LinkedHashMap<>();

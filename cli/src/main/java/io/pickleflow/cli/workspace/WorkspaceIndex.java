@@ -52,6 +52,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 import java.util.function.LongSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -73,13 +74,13 @@ public final class WorkspaceIndex {
      * Immutable point-in-time view of the workspace vocabulary and language configuration.
      *
      * @param vocabulary        merged vocabulary
-     * @param language          configured Gherkin language
+     * @param languages         the configured Gherkin language of each feature file
      * @param problems          vocabulary reading problems
      * @param vocabularySources discovered or configured vocabulary JSON files
      */
     public record Snapshot(
             GherkinVocabulary vocabulary,
-            GherkinLanguage language,
+            FeatureLanguages languages,
             List<VocabularyProblem> problems,
             List<Path> vocabularySources,
             List<ProducerReport> reports,
@@ -92,12 +93,33 @@ public final class WorkspaceIndex {
          */
         public Snapshot {
             Objects.requireNonNull(vocabulary, "vocabulary");
-            Objects.requireNonNull(language, "language");
+            Objects.requireNonNull(languages, "languages");
             problems = List.copyOf(problems);
             vocabularySources = List.copyOf(vocabularySources);
             reports = List.copyOf(reports);
             catalogs = List.copyOf(catalogs);
             bindings = List.copyOf(bindings);
+        }
+
+        /**
+         * The language of a text whose file is not known: the step definitions and parameter types limited to some
+         * feature directories apply, as for a file whose place is not known. Its dialects and tag types are every
+         * file's.
+         *
+         * @return the configured Gherkin language
+         */
+        public GherkinLanguage language() {
+            return languages.anywhere();
+        }
+
+        /**
+         * @param path a feature file, relative to the workspace ({@link WorkspaceIndex#relativize}); {@code null}
+         *             when not known
+         * @return the configured Gherkin language it is read with: the step definitions and parameter types that
+         *         apply to its directory
+         */
+        public GherkinLanguage language(@Nullable String path) {
+            return languages.of(path);
         }
 
         /**
@@ -393,15 +415,19 @@ public final class WorkspaceIndex {
                 for (Path file : discoverReportFiles()) {
                     reports.add(readReport(file, config.workspaceRoot(), fingerprints));
                 }
-                GherkinLanguage.Builder languageBuilder = GherkinLanguage.builder().vocabulary(merged);
-                if (config.strictTags()) {
-                    languageBuilder.strictTags(false);
-                }
+                boolean strictTags = config.strictTags();
+                FeatureLanguages languages = new FeatureLanguages(merged, vocabulary -> {
+                    GherkinLanguage.Builder languageBuilder = GherkinLanguage.builder().vocabulary(vocabulary);
+                    if (strictTags) {
+                        languageBuilder.strictTags(false);
+                    }
+                    return languageBuilder.build();
+                });
                 List<ProducerBindings> bindings = new ArrayList<>();
                 for (Path file : discover(config.bindings(), "bindings.json", false)) {
                     bindings.add(readBindings(file, config.workspaceRoot(), fingerprints));
                 }
-                Snapshot snapshot = new Snapshot(merged, languageBuilder.build(), problems, vocabFiles, reports,
+                Snapshot snapshot = new Snapshot(merged, languages, problems, vocabFiles, reports,
                         catalogs(problems), bindings);
                 this.current = snapshot;
                 return snapshot;
@@ -1233,6 +1259,7 @@ public final class WorkspaceIndex {
         for (ParameterTypeSchema builtIn : ParameterTypeSchema.defaults()) {
             parameterTypes.put(builtIn.placeholder(), builtIn);
         }
+        List<ParameterTypeSchema> limitedParameterTypes = new ArrayList<>();
         Set<String> docStringTypes = new LinkedHashSet<>();
         Set<GherkinVocabulary.Converter> converters = new LinkedHashSet<>();
         GherkinVocabulary.Origin origin = null;
@@ -1250,7 +1277,14 @@ public final class WorkspaceIndex {
                 steps.putIfAbsent(step.id(), step);
             }
             for (ParameterTypeSchema param : vocab.parameterTypes()) {
-                parameterTypes.put(param.placeholder(), param);
+                if (param.featureDirectories().isEmpty()) {
+                    parameterTypes.put(param.placeholder(), param);
+                } else {
+                    // a later one limited to one of its directories stands for it there
+                    limitedParameterTypes.removeIf(before -> before.placeholder().equals(param.placeholder())
+                            && before.featureDirectories().stream().anyMatch(param.featureDirectories()::contains));
+                    limitedParameterTypes.add(param);
+                }
             }
             docStringTypes.addAll(vocab.docStringTypes());
             converters.addAll(vocab.converters());
@@ -1267,7 +1301,8 @@ public final class WorkspaceIndex {
                 .dialects(dialects)
                 .tagTypes(tags.values())
                 .stepTypes(steps.values())
-                .replaceParameterTypes(parameterTypes.values())
+                .replaceParameterTypes(Stream.concat(parameterTypes.values().stream(), limitedParameterTypes.stream())
+                        .toList())
                 .docStringTypes(docStringTypes)
                 .converters(converters)
                 .origin(origin)

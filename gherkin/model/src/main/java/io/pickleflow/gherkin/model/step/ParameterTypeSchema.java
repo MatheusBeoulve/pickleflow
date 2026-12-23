@@ -42,10 +42,13 @@ import java.util.regex.PatternSyntaxException;
  *                    from its regular expressions is shown instead
  * @param source      where it is declared, for going to it and for telling what a change to it affects; {@code null}
  *                    when not known, as for the {@link #defaults()}
+ * @param featureDirectories the directories whose feature files alone it applies to ({@link FeatureDirectories}),
+ *                    where it is the one its placeholder names; empty when it applies to every feature file
  * @since 0.1.0
  */
 public record ParameterTypeSchema(String placeholder, List<String> regexps, int valueGroup, String escape,
-                                  String type, String description, String example, @Nullable SourceLocation source) {
+                                  String type, String description, String example, @Nullable SourceLocation source,
+                                  List<String> featureDirectories) {
 
     /** The {@link #type()} of a value whose type a later stage decides, from the step's method say. */
     public static final String ANY = "any";
@@ -126,6 +129,26 @@ public record ParameterTypeSchema(String placeholder, List<String> regexps, int 
             throw new IllegalArgumentException("the example '" + example + "' of parameter type " + placeholder
                     + " matches none of its regexps");
         }
+        featureDirectories = FeatureDirectories.normalize(
+                Objects.requireNonNull(featureDirectories, "featureDirectories"));
+    }
+
+    /**
+     * A parameter type applying to every feature file.
+     *
+     * @param placeholder how a step pattern writes it
+     * @param regexps     the regular expressions its text matches, as alternatives
+     * @param valueGroup  which capturing group holds the value; 0 for the whole match
+     * @param escape      the character escaping the next one in the value, or {@code ""}
+     * @param type        the type its value is meant to become, or {@link #ANY}
+     * @param description what it stands for; may be empty
+     * @param example     a text it matches; empty when none is given
+     * @param source      where it is declared, or {@code null}
+     * @throws IllegalArgumentException as the canonical constructor does
+     */
+    public ParameterTypeSchema(String placeholder, List<String> regexps, int valueGroup, String escape, String type,
+                               String description, String example, @Nullable SourceLocation source) {
+        this(placeholder, regexps, valueGroup, escape, type, description, example, source, List.of());
     }
 
     /**
@@ -179,6 +202,16 @@ public record ParameterTypeSchema(String placeholder, List<String> regexps, int 
      * @return this parameter type declared there
      */
     public ParameterTypeSchema withSource(@Nullable SourceLocation source) {
-        return new ParameterTypeSchema(placeholder, regexps, valueGroup, escape, type, description, example, source);
+        return new ParameterTypeSchema(placeholder, regexps, valueGroup, escape, type, description, example, source,
+                featureDirectories);
+    }
+
+    /**
+     * @param featureDirectories the directories whose feature files alone it applies to; empty for every one
+     * @return this parameter type, applying there
+     */
+    public ParameterTypeSchema withFeatureDirectories(List<String> featureDirectories) {
+        return new ParameterTypeSchema(placeholder, regexps, valueGroup, escape, type, description, example, source,
+                featureDirectories);
     }
 }

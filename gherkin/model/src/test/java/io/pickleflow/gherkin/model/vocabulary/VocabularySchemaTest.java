@@ -64,13 +64,16 @@ class VocabularySchemaTest {
                 .withWhere("@web")
                 .withTable(new StepType.TableHeader(List.of("sku", "qty"), false))
                 .withSource(new SourceLocation("src/test/java/shop/PaySteps.java", new Location(42, 5),
-                        "PaySteps.pay"));
+                        "PaySteps.pay"))
+                .withFeatureDirectories(List.of("shop", ""));
         return GherkinVocabulary.builder()
                 .origin(new GherkinVocabulary.Origin("hand", "2026-12-18T00:00:00Z", "abc"))
                 .tagTypes(List.of(retry))
                 .stepTypes(List.of(pay, StepType.regex("shop.Steps#any", StepType.Kind.ANY, "^any (\\d+)$")
                         .withSource(SourceLocation.of("steps.py"))))
                 .replaceParameterTypes(ParameterTypeSchema.defaults())
+                .parameterType(new ParameterTypeSchema("{int}", List.of("\\d+"), 0, "", "Cents", "")
+                        .withFeatureDirectories(List.of("shop")))
                 .docStringTypes(List.of("json"))
                 .build();
     }
@@ -93,6 +96,8 @@ class VocabularySchemaTest {
                 SourceLocation.of("steps.py"));
         assertThat(reading.vocabulary().tagTypes()).singleElement().extracting(TagType::source)
                 .isEqualTo(new SourceLocation("src/test/java/shop/Retry.java", new Location(12, 1), "Retry"));
+        assertThat(reading.vocabulary().stepTypes()).isEqualTo(vocabulary.stepTypes());
+        assertThat(reading.vocabulary().parameterTypes()).isEqualTo(vocabulary.parameterTypes());
     }
 
     @Test

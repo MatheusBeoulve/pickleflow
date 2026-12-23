@@ -10,7 +10,10 @@
       "parameters": [],
       "argument": "NONE",
       "description": "",
-      "deprecatedReason": ""
+      "deprecatedReason": "",
+      "featureDirectories": [
+        "tck/steps"
+      ]
     },
     {
       "id": "tck.steps.PackageSteps#staticRuns",
@@ -20,7 +23,10 @@
       "parameters": [],
       "argument": "NONE",
       "description": "",
-      "deprecatedReason": ""
+      "deprecatedReason": "",
+      "featureDirectories": [
+        "tck/steps"
+      ]
     },
     {
       "id": "tck.steps.ShopSteps#add",

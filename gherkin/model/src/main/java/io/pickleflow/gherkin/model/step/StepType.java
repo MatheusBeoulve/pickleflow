@@ -25,11 +25,13 @@ import java.util.Objects;
  *                         {@link TableHeader#NONE} when unknown. Matching never reads it
  * @param source           where the definition is declared, for tools to show and follow; {@code null} when not
  *                         known. Matching never reads it
+ * @param featureDirectories the directories whose feature files alone it applies to ({@link FeatureDirectories});
+ *                         empty when it applies to every feature file
  * @since 0.1.0
  */
 public record StepType(String id, Kind kind, String pattern, PatternKind patternKind, List<Parameter> parameters,
                        Argument argument, String description, String deprecatedReason, String where,
-                       TableHeader table, @Nullable SourceLocation source) {
+                       TableHeader table, @Nullable SourceLocation source, List<String> featureDirectories) {
 
     /** Which Gherkin step keyword kind a step definition accepts. */
     public enum Kind {
@@ -216,6 +218,30 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
         Objects.requireNonNull(deprecatedReason, "deprecatedReason");
         where = Objects.requireNonNull(where, "where").strip();
         Objects.requireNonNull(table, "table");
+        featureDirectories = FeatureDirectories.normalize(
+                Objects.requireNonNull(featureDirectories, "featureDirectories"));
+    }
+
+    /**
+     * Creates a step definition schema applying to every feature file.
+     *
+     * @param id               unique step id
+     * @param kind             accepted keyword kind
+     * @param pattern          step pattern text
+     * @param patternKind      pattern syntax kind
+     * @param parameters       parameter metadata in capture order
+     * @param argument         expected trailing block argument
+     * @param description      human-readable description
+     * @param deprecatedReason deprecation notice, or empty string
+     * @param where            PickleFlow Query Language filter, or empty string for none
+     * @param table            the expected DataTable header, or {@link TableHeader#NONE}
+     * @param source           where it is declared, or {@code null} when not known
+     */
+    public StepType(String id, Kind kind, String pattern, PatternKind patternKind, List<Parameter> parameters,
+                    Argument argument, String description, String deprecatedReason, String where,
+                    TableHeader table, @Nullable SourceLocation source) {
+        this(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where, table,
+                source, List.of());
     }
 
     /**
@@ -283,7 +309,7 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
      */
     public StepType withWhere(String where) {
         return new StepType(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where,
-                table, source);
+                table, source, featureDirectories);
     }
 
     /**
@@ -294,7 +320,7 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
      */
     public StepType withTable(TableHeader table) {
         return new StepType(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where,
-                table, source);
+                table, source, featureDirectories);
     }
 
     /**
@@ -303,7 +329,16 @@ public record StepType(String id, Kind kind, String pattern, PatternKind pattern
      */
     public StepType withSource(@Nullable SourceLocation source) {
         return new StepType(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where,
-                table, source);
+                table, source, featureDirectories);
+    }
+
+    /**
+     * @param featureDirectories the directories whose feature files alone it applies to; empty for every one
+     * @return this step type, applying there
+     */
+    public StepType withFeatureDirectories(List<String> featureDirectories) {
+        return new StepType(id, kind, pattern, patternKind, parameters, argument, description, deprecatedReason, where,
+                table, source, featureDirectories);
     }
 
     /**

@@ -790,11 +790,16 @@ public final class GherkinLanguage {
          * Takes a vocabulary's dialects, tag types, step definitions, parameter types and DocString types, replacing
          * those set before; DocString languages are code, given with {@link #docStringLanguages(DocStringLanguages)}.
          *
+         * <p>A language reads the features of one place. A vocabulary holding definitions limited to some feature
+         * directories is read as for a feature whose place is not known ({@link GherkinVocabulary#forFeature} with
+         * {@code null}); give it {@code vocabulary.forFeature(directory)} to read the features of a directory.</p>
+         *
          * @param vocabulary what the host knows of the project
          * @return this builder
          */
         public Builder vocabulary(GherkinVocabulary vocabulary) {
             Objects.requireNonNull(vocabulary, "vocabulary");
+            vocabulary = vocabulary.forFeature(null);
             dialects(vocabulary.dialects()).tagTypes(vocabulary.tagTypes())
                     .stepTypes(vocabulary.stepTypes()).replaceParameterTypes(vocabulary.parameterTypes())
                     .docStringTypes(vocabulary.docStringTypes());

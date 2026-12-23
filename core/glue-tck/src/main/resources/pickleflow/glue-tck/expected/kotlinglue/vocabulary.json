@@ -75,7 +75,10 @@
       "parameters": [],
       "argument": "NONE",
       "description": "",
-      "deprecatedReason": ""
+      "deprecatedReason": "",
+      "featureDirectories": [
+        "tck/kotlinglue"
+      ]
     }
   ],
   "parameterTypes": [

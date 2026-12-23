@@ -84,7 +84,8 @@ public final class QueryCommand implements Callable<Integer> {
 
         WorkspaceConfig config = PickleFlowCli.loadConfig(spec, false, false);
         WorkspaceIndex index = new WorkspaceIndex(config);
-        GherkinLanguage language = index.snapshot().language();
+        WorkspaceIndex.Snapshot snapshot = index.snapshot();
+        GherkinLanguage language = snapshot.language();
         QueryExpression query;
         try {
             query = QueryExpressions.withTagAliases(Queries.parse(expression), language.tagTypes());
@@ -100,7 +101,7 @@ public final class QueryCommand implements Callable<Integer> {
         for (Path file : files) {
             String rel = index.relativize(file);
             String text = Files.readString(file, StandardCharsets.UTF_8);
-            SyntaxTree tree = language.parse(text);
+            SyntaxTree tree = snapshot.language(rel).parse(text);
             List<Feature> features;
             try {
                 features = GherkinParser.features(tree, file.toUri());

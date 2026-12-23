@@ -7,6 +7,7 @@ import io.pickleflow.gherkin.model.query.Queries;
 import io.pickleflow.gherkin.model.query.QueryExpression;
 import io.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.pickleflow.gherkin.model.query.QueryText;
+import io.pickleflow.gherkin.model.step.FeatureDirectories;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
@@ -86,7 +87,7 @@ final class AffectedScenarios {
     static Map<String, Object> call(WorkspaceIndex index, WorkspaceIndex.Snapshot snapshot,
                                     Map<String, @Nullable Object> arguments) throws IOException {
         List<Change> changes = changes(index, arguments.get("changes"));
-        List<WorkspaceScenarios.Scenario> scenarios = WorkspaceScenarios.of(index, snapshot.language(), null);
+        List<WorkspaceScenarios.Scenario> scenarios = WorkspaceScenarios.of(index, snapshot, null);
         IdentityHashMap<WorkspaceScenarios.Scenario, Set<Reason>> affected = new IdentityHashMap<>();
         List<Map<String, Object>> owners = new ArrayList<>();
         List<Map<String, Object>> unmapped = new ArrayList<>();
@@ -237,7 +238,8 @@ final class AffectedScenarios {
             if (source != null && source.at().line() > 0) {
                 Set<String> using = using(vocabulary, parameterType.placeholder());
                 all.add(new Declaration("parameterType", parameterType.placeholder(), source.uri(),
-                        source.at().line(), scenario -> runs(scenario, using)));
+                        source.at().line(), scenario -> runs(scenario, using)
+                        && meant(vocabulary, parameterType, scenario.path())));
             }
         }
         for (GherkinVocabulary.Converter converter : vocabulary.converters()) {
@@ -275,12 +277,19 @@ final class AffectedScenarios {
         return byFile;
     }
 
+    /** Whether {@code parameterType} is the one its placeholder names in the feature file at {@code path}. */
+    private static boolean meant(GherkinVocabulary vocabulary, ParameterTypeSchema parameterType, String path) {
+        return vocabulary.forFeature(FeatureDirectories.directoryOf(path)).parameterTypes().contains(parameterType);
+    }
+
     /** The ids of the step definitions whose patterns take the parameter type written {@code placeholder}. */
     private static Set<String> using(GherkinVocabulary vocabulary, String placeholder) {
         Set<String> ids = new HashSet<>();
+        // what a pattern captures is told by placeholders alone, whichever parameter type each names
+        List<ParameterTypeSchema> parameterTypes = vocabulary.forFeature(null).parameterTypes();
         for (StepType stepType : vocabulary.stepTypes()) {
             try {
-                if (StepMatcher.captures(stepType, vocabulary.parameterTypes()).contains(placeholder)) {
+                if (StepMatcher.captures(stepType, parameterTypes).contains(placeholder)) {
                     ids.add(stepType.id());
                 }
             } catch (IllegalArgumentException e) {

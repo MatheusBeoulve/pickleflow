@@ -185,6 +185,9 @@ public final class Vocabularies {
             data.put("table", table);
         }
         putSource(data, step.source());
+        if (!step.featureDirectories().isEmpty()) {
+            data.put("featureDirectories", step.featureDirectories());
+        }
         return data;
     }
 
@@ -218,6 +221,9 @@ public final class Vocabularies {
             data.put("example", parameter.example());
         }
         putSource(data, parameter.source());
+        if (!parameter.featureDirectories().isEmpty()) {
+            data.put("featureDirectories", parameter.featureDirectories());
+        }
         return data;
     }
 
@@ -334,8 +340,16 @@ public final class Vocabularies {
 
         /** Leaves out the step types whose pattern cannot compile with the parameter types, reporting each. */
         private GherkinVocabulary withoutInvalidSteps(GherkinVocabulary vocabulary) {
-            List<StepMatcher.InvalidStep> invalid = StepMatcher.of(vocabulary.stepTypes(), vocabulary.parameterTypes())
-                    .invalidSteps();
+            // each step read with the parameter types meant where it applies
+            Map<List<String>, List<StepType>> byPlace = new LinkedHashMap<>();
+            for (StepType step : vocabulary.stepTypes()) {
+                byPlace.computeIfAbsent(step.featureDirectories(), place -> new ArrayList<>()).add(step);
+            }
+            List<StepMatcher.InvalidStep> invalid = new ArrayList<>();
+            for (Map.Entry<List<String>, List<StepType>> place : byPlace.entrySet()) {
+                GherkinVocabulary there = vocabulary.forFeature(place.getKey().isEmpty() ? null : place.getKey().get(0));
+                invalid.addAll(StepMatcher.of(place.getValue(), there.parameterTypes()).invalidSteps());
+            }
             if (invalid.isEmpty()) {
                 return vocabulary;
             }
@@ -495,8 +509,26 @@ public final class Vocabularies {
             StepType.TableHeader table = data.get("table") == null ? StepType.TableHeader.NONE
                     : tableHeader(data.get("table"), path + ".table");
             SourceLocation source = source(data, path);
+            List<String> featureDirectories = featureDirectories(data, path);
             return build(path, () -> new StepType(id, kind, pattern, patternKind, parameters, argument, description,
-                    deprecatedReason, where, table, source));
+                    deprecatedReason, where, table, source, featureDirectories));
+        }
+
+        /** The optional {@code featureDirectories} of an entry: none when it applies to every feature file. */
+        private List<String> featureDirectories(Map<String, Object> data, String path) {
+            return data.containsKey("featureDirectories")
+                    ? each(list(data, "featureDirectories", path), path + ".featureDirectories",
+                    (item, where) -> optionalDirectory(item, where))
+                    : List.of();
+        }
+
+        /** A feature directory: text, which may be empty for the features root. */
+        private String optionalDirectory(@Nullable Object item, String path) {
+            if (!(item instanceof String directory)) {
+                problems.add(new VocabularyProblem(VocabularyProblem.Code.INVALID, path, "expected text"));
+                throw new Skip();
+            }
+            return directory;
         }
 
         /** The optional {@code source} of an entry; one that cannot be read is reported and left out. */
@@ -537,15 +569,22 @@ public final class Vocabularies {
         private List<ParameterTypeSchema> parameterTypes(List<?> items) {
             List<ParameterTypeSchema> params = new ArrayList<>();
             Set<String> placeholders = new HashSet<>();
+            Set<String> limited = new HashSet<>();
             for (int i = 0; i < items.size(); i++) {
                 String path = "parameterTypes[" + i + "]";
                 try {
                     ParameterTypeSchema param = parameterType(items.get(i), path);
-                    if (!placeholders.add(param.placeholder())) {
+                    // one per placeholder applies everywhere, and one per placeholder and feature directory
+                    boolean repeats = param.featureDirectories().isEmpty()
+                            ? !placeholders.add(param.placeholder())
+                            : param.featureDirectories().stream()
+                                    .anyMatch(directory -> limited.contains(param.placeholder() + "\n" + directory));
+                    if (repeats) {
                         problems.add(new VocabularyProblem(VocabularyProblem.Code.DUPLICATE, path,
                                 "parameter type " + param.placeholder() + " repeats an earlier parameter type"));
                         continue;
                     }
+                    param.featureDirectories().forEach(directory -> limited.add(param.placeholder() + "\n" + directory));
                     params.add(param);
                 } catch (Skip e) {
                     // reported; the parameter type is left out
@@ -564,8 +603,9 @@ public final class Vocabularies {
             String description = optionalText(data, "description", path, "");
             String example = optionalText(data, "example", path, "");
             SourceLocation source = source(data, path);
+            List<String> featureDirectories = featureDirectories(data, path);
             return build(path, () -> new ParameterTypeSchema(placeholder, regexps, valueGroup, escape, type,
-                    description, example, source));
+                    description, example, source, featureDirectories));
         }
 
         /** The converters; one that cannot be read, such as of a kind a later version adds, is reported. */
