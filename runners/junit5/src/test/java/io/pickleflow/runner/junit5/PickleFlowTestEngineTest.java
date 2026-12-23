@@ -18,6 +18,8 @@ import io.pickleflow.platform.api.Descriptor;
 import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.platform.api.FeatureLocation;
 import io.pickleflow.platform.api.Leaf;
+import io.pickleflow.platform.api.Event;
+import io.pickleflow.platform.api.EventListener;
 import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.ObserverDefinition;
 import io.pickleflow.platform.api.OnChildFailure;
@@ -30,6 +32,7 @@ import io.pickleflow.runner.core.ObjectContainerProvider;
 import io.pickleflow.runner.core.PickleFlowRuntime;
 import io.pickleflow.runtime.DefaultEngine;
 import io.pickleflow.runtime.Launcher;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.platform.engine.ConfigurationParameters;
@@ -69,8 +72,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.THROWABLE;
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
 import static org.junit.platform.engine.discovery.DiscoverySelectors.selectPackage;
 
@@ -779,6 +784,86 @@ class PickleFlowTestEngineTest {
         @Override
         public ObjectContainer create(Configuration configuration, ClassLoader loader) {
             return new TestContainer();
+        }
+    }
+
+    @Test
+    void reportsATeardownFailureCausedByAnEarlierReportedFailure() {
+        AtomicReference<@Nullable Throwable> firstAttempt = new AtomicReference<>();
+        Middleware retryOnce = execution -> {
+            try {
+                execution.proceed();
+            } catch (Throwable first) {
+                execution.proceed();
+            }
+        };
+        // The feature's retry runs the scenario again: its failed first run is reported, then its passing one
+        Leaf retried = scenario("f.feature:4", "Retried scenario", List.of(), lifetime -> {
+            if (firstAttempt.get() == null) {
+                AssertionError failure = new AssertionError("transient");
+                firstAttempt.set(failure);
+                throw failure;
+            }
+        });
+        Container feature = new Container(
+                new Descriptor("f.feature:1", Descriptor.Kind.FEATURE, "Checkout", "feature", null,
+                        Location.UNKNOWN, List.of()),
+                0, OnChildFailure.STOP, List.of(retryOnce), List.of(), List.of(), List.of(retried));
+
+        PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
+        Launcher launcher = Launcher.builder(new DefaultEngine(), new TestContainer())
+                .features(List.of(feature))
+                .listener(delegating)
+                .observer(lifetime -> new ClosingListener(() -> {
+                    throw new IllegalStateException("teardown failed", firstAttempt.get());
+                }))
+                .build();
+        TestDescriptor root = PickleFlowTestEngine.discover(
+                UniqueId.forEngine(PickleFlowTestEngine.ENGINE_ID), launcher, delegating);
+
+        RecordingListener recorded = new RecordingListener();
+        new PickleFlowTestEngine().execute(new ExecutionRequest(root, recorded, new EmptyConfig()));
+
+        assertThat(recorded.results.get("Retried scenario").getStatus())
+                .isEqualTo(TestExecutionResult.Status.SUCCESSFUL);
+        TestExecutionResult engineResult = recorded.results.get("PickleFlow");
+        assertThat(engineResult.getStatus()).isEqualTo(TestExecutionResult.Status.FAILED);
+        assertThat(engineResult.getThrowable()).get(THROWABLE)
+                .isInstanceOf(IllegalStateException.class).hasMessage("teardown failed");
+    }
+
+    @Test
+    void doesNotReportTheRunSummaryOfFailuresItsNodesReported() {
+        Leaf failed = scenario("f.feature:4", "Failing scenario", List.of(), l -> {
+            throw new AssertionError("boom");
+        });
+        Container feature = new Container(
+                new Descriptor("f.feature:1", Descriptor.Kind.FEATURE, "Checkout", "feature", null,
+                        Location.UNKNOWN, List.of()),
+                0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(failed));
+        PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
+        Launcher launcher = Launcher.builder(new DefaultEngine(), new TestContainer())
+                .features(List.of(feature))
+                .listener(delegating)
+                .build();
+        TestDescriptor root = PickleFlowTestEngine.discover(
+                UniqueId.forEngine(PickleFlowTestEngine.ENGINE_ID), launcher, delegating);
+
+        RecordingListener recorded = new RecordingListener();
+        new PickleFlowTestEngine().execute(new ExecutionRequest(root, recorded, new EmptyConfig()));
+
+        assertThat(recorded.results.get("Failing scenario").getStatus()).isEqualTo(TestExecutionResult.Status.FAILED);
+        assertThat(recorded.results.get("PickleFlow").getStatus()).isEqualTo(TestExecutionResult.Status.SUCCESSFUL);
+    }
+
+    /** An observer whose closing runs {@code onClose}. */
+    private record ClosingListener(Runnable onClose) implements EventListener, AutoCloseable {
+        @Override
+        public void on(Event event) {}
+
+        @Override
+        public void close() {
+            onClose.run();
         }
     }
 

@@ -16,6 +16,7 @@ import io.pickleflow.platform.api.Started;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.runner.core.PickleFlowRuntime;
 import io.pickleflow.runtime.Launcher;
+import io.pickleflow.runtime.NodesFailedError;
 import io.pickleflow.runtime.binding.FeaturePaths;
 import org.jspecify.annotations.Nullable;
 import org.junit.platform.engine.ConfigurationParameters;
@@ -337,11 +338,12 @@ public final class PickleFlowTestEngine implements TestEngine {
         if (!anyChildFailed || failure == null) {
             return failure != null ? failure : new AssertionError("PickleFlow run failed");
         }
-        Throwable cause = failure.getCause();
-        if (failure.getSuppressed().length > 0 || cause == null || !childFailures.contains(cause)) {
-            return failure;
+        // Only the run's summary of its nodes' failures, when they are all reported on their nodes, goes unreported
+        if (failure instanceof NodesFailedError && failure.getSuppressed().length == 0
+                && childFailures.contains(failure.getCause())) {
+            return null;
         }
-        return null;
+        return failure;
     }
 
     private static void collectActiveDescriptors(TestDescriptor descriptor,

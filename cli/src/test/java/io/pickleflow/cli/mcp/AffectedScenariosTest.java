@@ -5,6 +5,7 @@ import io.pickleflow.cli.workspace.WorkspaceIndex;
 import io.pickleflow.gherkin.model.query.Queries;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -190,5 +191,25 @@ class AffectedScenariosTest {
 
         assertThatIllegalArgumentException().isThrownBy(() -> affected(Map.of("path", "glue/steps.py", "lines",
                 List.of(Map.of("start", 4, "end", 2)))));
+    }
+
+    @Test
+    void rejectsLinesThatAreNoLineNumbers() {
+        for (Object line : List.of(0, -3, 2.5, 3_000_000_000L)) {
+            assertThatIllegalArgumentException().as("line %s", line).isThrownBy(() -> affected(Map.of(
+                    "path", "features/shop.feature", "lines", List.of(line))));
+            assertThatIllegalArgumentException().as("start %s", line).isThrownBy(() -> affected(Map.of(
+                    "path", "features/shop.feature", "lines", List.of(Map.of("start", line)))));
+        }
+        assertThatIllegalArgumentException().isThrownBy(() -> affected(Map.of(
+                "path", "features/shop.feature", "lines", List.of(Map.of("start", 1, "end", 0)))));
+    }
+
+    @Test
+    @Timeout(10)
+    void readsARangeToTheLastLineInOnlyTheLinesTheFileHas() throws IOException {
+        assertThat(names(affected(Map.of("path", "features/shop.feature", "lines",
+                List.of(Map.of("start", 11, "end", Integer.MAX_VALUE))))))
+                .containsExactly("On the desktop");
     }
 }

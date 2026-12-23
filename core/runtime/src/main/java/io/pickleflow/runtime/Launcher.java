@@ -509,7 +509,7 @@ public final class Launcher {
                             + (status == Status.FAILED ? "failed: " : ended.size() == 1 ? "is pending: " : "are pending: ")
                             + String.join(", ", names);
                     Throwable cause = ended.get(0).result().failure();
-                    Throwable failure = status == Status.FAILED ? new AssertionError(message, cause)
+                    Throwable failure = status == Status.FAILED ? new NodesFailedError(message, cause)
                             : new PendingException(message, cause);
                     return new Result(status, failure, run.duration());
                 }

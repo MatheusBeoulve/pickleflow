@@ -164,7 +164,9 @@ final class AffectedScenarios {
         List<String> text = inFile.getFirst().tree().text().lines().toList();
         int featureStart = inFile.getFirst().feature().start();
         for (WorkspaceScenarios.Lines lines : change.lines()) {
-            for (int line = lines.start(); line <= lines.end(); line++) {
+            // a line past the file's end has nothing in it, and stopping there keeps the count from overflowing
+            int last = Math.min(lines.end(), text.size());
+            for (int line = lines.start(); line <= last; line++) {
                 int at = line;
                 List<WorkspaceScenarios.Scenario> owning = inFile.stream()
                         .filter(scenario -> scenario.lines().contains(at)).toList();
@@ -366,15 +368,26 @@ final class AffectedScenarios {
 
     private static WorkspaceScenarios.Lines lines(@Nullable Object range) {
         if (range instanceof Number line) {
-            return new WorkspaceScenarios.Lines(line.intValue(), line.intValue());
+            int number = lineNumber(line, range);
+            return new WorkspaceScenarios.Lines(number, number);
         }
         if (range instanceof Map<?, ?> map && map.get("start") instanceof Number start) {
-            int end = map.get("end") instanceof Number last ? last.intValue() : start.intValue();
-            if (start.intValue() < 1 || end < start.intValue()) {
+            int first = lineNumber(start, map);
+            int end = map.get("end") instanceof Number last ? lineNumber(last, map) : first;
+            if (end < first) {
                 throw new IllegalArgumentException("Lines run from 'start' to 'end', 1-based: " + map);
             }
-            return new WorkspaceScenarios.Lines(start.intValue(), end);
+            return new WorkspaceScenarios.Lines(first, end);
         }
         throw new IllegalArgumentException("A line is a number or {start, end}: " + range);
+    }
+
+    /** @return {@code number} as a line number: a whole number from 1 */
+    private static int lineNumber(Number number, Object range) {
+        double value = number.doubleValue();
+        if (value < 1 || value > Integer.MAX_VALUE || value != Math.rint(value)) {
+            throw new IllegalArgumentException("A line is a whole number from 1: " + range);
+        }
+        return (int) value;
     }
 }
