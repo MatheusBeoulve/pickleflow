@@ -8,13 +8,11 @@ import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
 import com.intellij.psi.PsiClass;
-import com.intellij.psi.PsiCodeBlock;
 import com.intellij.psi.PsiConstantEvaluationHelper;
-import com.intellij.psi.PsiLiteralExpression;
+import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiLanguageInjectionHost;
+import com.intellij.psi.LiteralTextEscaper;
 import com.intellij.psi.PsiMethod;
-import com.intellij.psi.PsiNameValuePair;
-import com.intellij.psi.PsiStatement;
-import com.intellij.psi.util.PsiTreeUtil;
 import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
@@ -26,6 +24,13 @@ import io.pickleflow.glue.model.api.ConverterKind;
 import io.pickleflow.glue.model.api.Reach;
 import io.pickleflow.glue.model.api.Visibility;
 import io.pickleflow.glue.rules.Reaches;
+import org.jetbrains.uast.UAnnotation;
+import org.jetbrains.uast.UDeclaration;
+import org.jetbrains.uast.UElement;
+import org.jetbrains.uast.UFile;
+import org.jetbrains.uast.UMethod;
+import org.jetbrains.uast.UastContextKt;
+import org.jetbrains.uast.expressions.UInjectionHost;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -38,10 +43,12 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Resolves Java PSI string literals inside step pattern annotations ({@code @Step}, {@code @Given}, {@code @When},
- * {@code @Then}, etc.) and {@code @Where} tag query annotations.
+ * Resolves the strings written in step pattern annotations ({@code @Step}, {@code @Given}, {@code @When},
+ * {@code @Then}, etc.) and {@code @Where} tag query annotations, in any JVM language UAST reads (Java, Kotlin,
+ * Groovy): each a {@link UInjectionHost}, its value read, and mapped back to its source, by the language's own
+ * {@link LiteralTextEscaper}.
  */
-final class JavaAnnotationStrings {
+final class AnnotationStrings {
 
     private static final String WHERE = Where.class.getName();
 
@@ -133,147 +140,107 @@ final class JavaAnnotationStrings {
             String query,
             List<TagType> tagTypes) implements Target {}
 
-    private JavaAnnotationStrings() {}
+    private AnnotationStrings() {}
 
-    static @Nullable Target resolve(PsiLiteralExpression literal) {
-        AnnotationLiteral context = annotationLiteral(literal);
-        if (context == null) {
-            return null;
+    /**
+     * A string written as the {@code value} of an annotation: its value, as its language reads it, and the escaper
+     * mapping the value back to the host's text.
+     *
+     * @param host       the string as written, such as a Java literal or a Kotlin string template
+     * @param value      its value
+     * @param valueRange the part of {@code host}'s text the value is written in, inside its quotes
+     * @param escaper    its language's escaper
+     * @param annotation the annotation it is written in
+     * @param type       the annotation's type
+     */
+    record Literal(PsiLanguageInjectionHost host, String value, TextRange valueRange,
+                   LiteralTextEscaper<? extends PsiLanguageInjectionHost> escaper, UAnnotation annotation,
+                   PsiClass type) {
+
+        /**
+         * @return where {@code [start, end)} of the value is written, relative to the host; {@code null} when it is
+         *         empty or cannot be mapped
+         */
+        @Nullable TextRange sourceRange(int start, int end) {
+            int from = escaper.getOffsetInHost(start, valueRange);
+            int to = escaper.getOffsetInHost(end, valueRange);
+            return from >= 0 && to > from ? TextRange.create(from, to) : null;
         }
-        if (WHERE.equals(context.annClass().getQualifiedName())) {
-            PsiModuleGlue glue = JavaPsiGlueContributor.moduleGlue(context.project(),
-                    ModuleUtilCore.findModuleForPsiElement(context.annotation()));
-            return new WhereQueryTarget(context.text(), List.copyOf(glue.tagTypes().keySet()));
+
+        /** @return the offset in the value at which {@code hostOffset}, relative to the host, is: what precedes it */
+        int valueOffset(int hostOffset) {
+            int offset = 0;
+            while (offset < value.length() && escaper.getOffsetInHost(offset, valueRange) >= 0
+                    && escaper.getOffsetInHost(offset, valueRange) < hostOffset) {
+                offset++;
+            }
+            return offset;
         }
-        return stepPatternIfAnnotated(context);
     }
 
     /**
-     * @param literal a string literal
-     * @return its text when it is a step pattern, as written; {@code null} otherwise
+     * @param element an element of the sources
+     * @return the string {@code element} is, when it is written as an annotation's {@code value} (or one of its
+     *         values); {@code null} otherwise, or when it holds what its language does not read as text alone, such as
+     *         a Kotlin template's {@code $name}
      */
-    static @Nullable String stepPatternText(PsiLiteralExpression literal) {
-        AnnotationLiteral context = annotationLiteral(literal);
-        return context != null && JavaGlueDeclarations.isStepAnnotation(context.annClass()) ? context.text() : null;
-    }
-
-    /**
-     * Resolves {@code literal} only when it is a step pattern annotation's {@code value}, skipping {@code @Where} tag
-     * scanning.
-     */
-    static @Nullable StepPatternTarget resolveStepPattern(PsiLiteralExpression literal) {
-        AnnotationLiteral context = annotationLiteral(literal);
-        return context == null ? null : stepPatternIfAnnotated(context);
-    }
-
-    private record AnnotationLiteral(String text,
-                                     PsiAnnotation annotation,
-                                     PsiClass annClass,
-                                     Project project) {}
-
-    private static @Nullable AnnotationLiteral annotationLiteral(PsiLiteralExpression literal) {
-        if (literal.isTextBlock() || !(literal.getValue() instanceof String text)) {
+    static @Nullable Literal literal(PsiElement element) {
+        if (!(element instanceof PsiLanguageInjectionHost host) || !host.isValidHost()) {
+            return null; // what is no string, read without converting it
+        }
+        UInjectionHost string = UastContextKt.toUElement(element, UInjectionHost.class);
+        if (string == null || !string.isString()) {
             return null;
         }
-        PsiAnnotation annotation = PsiTreeUtil.getParentOfType(literal, PsiAnnotation.class, true,
-                PsiCodeBlock.class, PsiStatement.class);
+        UAnnotation annotation = null;
+        for (UElement parent = string.getUastParent(); parent != null; parent = parent.getUastParent()) {
+            if (parent instanceof UAnnotation found) {
+                annotation = found;
+                break;
+            }
+            if (parent instanceof UDeclaration || parent instanceof UFile) {
+                return null;
+            }
+        }
         if (annotation == null) {
             return null;
         }
-        PsiNameValuePair pair = PsiTreeUtil.getParentOfType(literal, PsiNameValuePair.class, true);
-        String attrName = pair != null && pair.getName() != null ? pair.getName() : "value";
-        if (!"value".equals(attrName)) {
+        PsiClass type = annotation.resolve();
+        if (type == null || GlueProblems.strings(annotation, "value").stream()
+                .noneMatch(written -> written.source().equals(element))) {
             return null;
         }
-        PsiClass annClass = annotation.resolveAnnotationType();
-        if (annClass == null) {
+        LiteralTextEscaper<? extends PsiLanguageInjectionHost> escaper = host.createLiteralTextEscaper();
+        TextRange valueRange = escaper.getRelevantTextRange();
+        StringBuilder value = new StringBuilder();
+        if (!escaper.decode(valueRange, value)) {
             return null;
         }
-        return new AnnotationLiteral(text, annotation, annClass, literal.getProject());
+        return new Literal(host, value.toString(), valueRange, escaper, annotation, type);
     }
 
-    private static @Nullable StepPatternTarget stepPatternIfAnnotated(AnnotationLiteral context) {
-        if (!JavaGlueDeclarations.isStepAnnotation(context.annClass())) {
+    /** @return what {@code literal} is: a step pattern or a {@code @Where} query; {@code null} when neither */
+    static @Nullable Target resolve(Literal literal) {
+        if (WHERE.equals(literal.type().getQualifiedName())) {
+            PsiModuleGlue glue = JavaPsiGlueContributor.moduleGlue(literal.host().getProject(),
+                    ModuleUtilCore.findModuleForPsiElement(literal.host()));
+            return new WhereQueryTarget(literal.value(), List.copyOf(glue.tagTypes().keySet()));
+        }
+        return resolveStepPattern(literal);
+    }
+
+    /** @return {@code literal} as a step pattern, when it is one; {@code null} otherwise */
+    static @Nullable StepPatternTarget resolveStepPattern(Literal literal) {
+        if (!JavaGlueDeclarations.isStepAnnotation(literal.type())) {
             return null;
         }
-        PsiMethod method = PsiTreeUtil.getParentOfType(context.annotation(), PsiMethod.class, true);
-        StepType.PatternKind kind = resolvePatternKind(context.annotation());
+        PsiMethod method = literal.annotation().getUastParent() instanceof UMethod annotated
+                ? annotated.getJavaPsi() : null;
+        PsiAnnotation javaAnnotation = literal.annotation().getJavaPsi();
+        StepType.PatternKind kind = javaAnnotation != null ? resolvePatternKind(javaAnnotation)
+                : StepType.PatternKind.EXPRESSION;
         int parameterCount = method != null ? method.getParameterList().getParametersCount() : -1;
-        return stepPattern(context.text(), kind, parameterCount, method, context.project());
-    }
-
-    /**
-     * Maps {@code [relStart, relEnd)} in the unescaped string value to a range relative to {@code literalText};
-     * {@code null} if empty.
-     */
-    static @Nullable TextRange mapRangeInLiteral(String literalText, int relStart, int relEnd) {
-        int start = sourceOffsetInLiteral(literalText, relStart);
-        int end = sourceOffsetInLiteral(literalText, relEnd);
-        return end > start ? TextRange.create(start, end) : null;
-    }
-
-    /**
-     * Maps a 0-based UTF-16 offset in the unescaped string value back to the UTF-16 offset inside the Java string
-     * literal source text {@code "..."}.
-     */
-    static int sourceOffsetInLiteral(String literalText, int valueOffset) {
-        if (!literalText.startsWith("\"")) {
-            return Math.min(valueOffset, literalText.length());
-        }
-        int src = 1;
-        int val = 0;
-        int maxSrc = literalText.endsWith("\"") ? literalText.length() - 1 : literalText.length();
-        while (src < maxSrc && val < valueOffset) {
-            char c = literalText.charAt(src);
-            if (c == '\\' && src + 1 < maxSrc) {
-                char esc = literalText.charAt(src + 1);
-                if (esc == 'u') {
-                    int u = src + 2;
-                    while (u < maxSrc && literalText.charAt(u) == 'u') {
-                        u++;
-                    }
-                    src = Math.min(maxSrc, u + 4);
-                } else {
-                    src += 2;
-                }
-            } else {
-                src++;
-            }
-            val++;
-        }
-        return Math.min(src, maxSrc);
-    }
-
-    /**
-     * Maps a UTF-16 offset in the Java string literal source text (including its opening quote) back to an offset in
-     * its unescaped value, so completion honours {@code \\n}, {@code \\uXXXX} and other escapes before the caret.
-     */
-    static int valueOffsetInLiteral(String literalText, int sourceOffset) {
-        if (!literalText.startsWith("\"")) {
-            return Math.max(0, Math.min(sourceOffset, literalText.length()));
-        }
-        int src = 1;
-        int val = 0;
-        int maxSrc = literalText.endsWith("\"") ? literalText.length() - 1 : literalText.length();
-        while (src < maxSrc && src < sourceOffset) {
-            char c = literalText.charAt(src);
-            if (c == '\\' && src + 1 < maxSrc) {
-                char esc = literalText.charAt(src + 1);
-                if (esc == 'u') {
-                    int u = src + 2;
-                    while (u < maxSrc && literalText.charAt(u) == 'u') {
-                        u++;
-                    }
-                    src = Math.min(maxSrc, u + 4);
-                } else {
-                    src += 2;
-                }
-            } else {
-                src++;
-            }
-            val++;
-        }
-        return val;
+        return stepPattern(literal.value(), kind, parameterCount, method, literal.host());
     }
 
     private static StepType.PatternKind resolvePatternKind(PsiAnnotation annotation) {
@@ -299,9 +266,9 @@ final class JavaAnnotationStrings {
                                                  StepType.PatternKind kind,
                                                  int parameterCount,
                                                  @Nullable PsiMethod method,
-                                                 Project project) {
-        Module module = method != null ? ModuleUtilCore.findModuleForPsiElement(method) : null;
-        PsiModuleGlue glue = JavaPsiGlueContributor.moduleGlue(project, module);
+                                                 PsiElement written) {
+        Module module = ModuleUtilCore.findModuleForPsiElement(written);
+        PsiModuleGlue glue = JavaPsiGlueContributor.moduleGlue(written.getProject(), module);
         PsiClass owner = method != null ? method.getContainingClass() : null;
         // a pattern of no class is served as library glue is: by every converter not limited to a package
         Reach stepReach = owner != null ? glue.reach(owner) : new Reach(Visibility.LIBRARY, "", null);

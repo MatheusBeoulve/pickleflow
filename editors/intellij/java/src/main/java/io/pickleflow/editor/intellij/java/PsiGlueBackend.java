@@ -21,6 +21,8 @@ import com.intellij.psi.PsiDirectory;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiEnumConstant;
 import com.intellij.psi.PsiField;
+import com.intellij.psi.PsiLanguageInjectionHost;
+import com.intellij.psi.PsiLiteral;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiMethod;
@@ -652,7 +654,10 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
         if (written instanceof PsiClassObjectAccessExpression classLiteral) {
             return jvm(classLiteral.getOperand().getType());
         }
-        PsiElement target = resolveReference(written);
+        // a string names no constant, field or class; its references are what editors contribute to its text, such as
+        // a step pattern's placeholders, which are read from the glue being read
+        PsiElement target = written instanceof PsiLiteral || written instanceof PsiLanguageInjectionHost ? null
+                : resolveReference(written);
         if (target instanceof PsiEnumConstant constant) {
             return constant.getName();
         }

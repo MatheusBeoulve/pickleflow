@@ -15,13 +15,9 @@ import com.intellij.platform.backend.documentation.DocumentationResult;
 import com.intellij.platform.backend.documentation.DocumentationTarget;
 import com.intellij.platform.backend.presentation.TargetPresentation;
 import com.intellij.pom.Navigatable;
-import com.intellij.psi.PsiAnnotation;
-import com.intellij.psi.PsiCodeBlock;
 import com.intellij.psi.PsiFile;
-import com.intellij.psi.PsiJavaFile;
-import com.intellij.psi.PsiLiteralExpression;
+import com.intellij.psi.PsiLanguageInjectionHost;
 import com.intellij.psi.PsiMethod;
-import com.intellij.psi.PsiStatement;
 import com.intellij.psi.SmartPointerManager;
 import com.intellij.psi.SmartPsiFileRange;
 import com.intellij.psi.presentation.java.SymbolPresentationUtil;
@@ -37,12 +33,12 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 
 /**
- * Documentation for a parameter placeholder (such as {@code {shopname}}) inside a Java step annotation pattern:
- * shows its type, description, accepted regular expressions, example, and a link to its {@code @ParameterType}
- * declaration.
+ * Documentation for a parameter placeholder (such as {@code {shopname}}) inside a step annotation pattern of any JVM
+ * language UAST reads: shows its type, description, accepted regular expressions, example, and a link to its
+ * {@code @ParameterType} declaration.
  */
 @SuppressWarnings("UnstableApiUsage") // experimental Platform docs APIs are the only ones; Plugin Verifier passes
-final class JavaStepPatternDocTarget implements DocumentationTarget {
+final class StepPatternDocTarget implements DocumentationTarget {
 
     private static final Pattern PARAGRAPHS = Pattern.compile("\\n\\s*\\n");
 
@@ -52,7 +48,7 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
     private final @Nullable PsiMethod method;
     private final @Nullable String outOfReachReason;
 
-    private JavaStepPatternDocTarget(PsiFile file,
+    private StepPatternDocTarget(PsiFile file,
                                      TextRange range,
                                      ParameterTypeSchema schema,
                                      @Nullable PsiMethod method,
@@ -65,25 +61,18 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
     }
 
     /** @return documentation for the parameter placeholder at {@code offset} in {@code file}, or {@code null} */
-    static @Nullable JavaStepPatternDocTarget at(PsiFile file, int offset) {
-        if (!(file instanceof PsiJavaFile) || !file.isValid() || offset < 0 || offset > file.getTextLength()) {
+    static @Nullable StepPatternDocTarget at(PsiFile file, int offset) {
+        if (!file.isValid() || offset < 0 || offset > file.getTextLength()
+                || !UastGlueDeclarations.readable(file)) {
             return null;
         }
-        PsiLiteralExpression literal = literalAt(file, offset);
-        if (literal == null || literal.isTextBlock()) {
+        AnnotationStrings.Literal literal = literalAt(file, offset);
+        AnnotationStrings.StepPatternTarget stepTarget =
+                literal != null ? AnnotationStrings.resolveStepPattern(literal) : null;
+        if (literal == null || stepTarget == null || stepTarget.patternKind() != StepType.PatternKind.EXPRESSION) {
             return null;
         }
-        if (PsiTreeUtil.getParentOfType(literal, PsiAnnotation.class, true,
-                PsiCodeBlock.class, PsiStatement.class) == null) {
-            return null;
-        }
-        JavaAnnotationStrings.StepPatternTarget stepTarget = JavaAnnotationStrings.resolveStepPattern(literal);
-        if (stepTarget == null || stepTarget.patternKind() != StepType.PatternKind.EXPRESSION) {
-            return null;
-        }
-        String literalText = literal.getText();
-        int literalStart = literal.getTextRange().getStartOffset();
-        Match matched = matchAt(stepTarget, literalText, literalStart, offset);
+        Match matched = matchAt(stepTarget, literal, offset);
         if (matched == null) {
             return null;
         }
@@ -92,21 +81,21 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
             return null;
         }
         PsiMethod method = stepTarget.findMethod(matched.placeholder());
-        JavaAnnotationStrings.OutOfReachParameter outOfReach = stepTarget.findOutOfReach(matched.placeholder());
-        return new JavaStepPatternDocTarget(file, matched.range(), schema, method,
+        AnnotationStrings.OutOfReachParameter outOfReach = stepTarget.findOutOfReach(matched.placeholder());
+        return new StepPatternDocTarget(file, matched.range(), schema, method,
                 outOfReach != null ? outOfReach.reason() : null);
     }
 
     private record Match(TextRange range, String placeholder) {}
 
-    private static @Nullable Match matchAt(JavaAnnotationStrings.StepPatternTarget stepTarget,
-                                           String literalText,
-                                           int literalStart,
+    private static @Nullable Match matchAt(AnnotationStrings.StepPatternTarget stepTarget,
+                                           AnnotationStrings.Literal literal,
                                            int offset) {
+        int literalStart = literal.host().getTextRange().getStartOffset();
         Match boundary = null;
         for (StepExpressionAnalysis.Highlight h : StepExpressionAnalysis.highlights(
                 stepTarget.pattern(), stepTarget.patternKind(), stepTarget.readWith())) {
-            TextRange rel = JavaAnnotationStrings.mapRangeInLiteral(literalText, h.offset(), h.end());
+            TextRange rel = literal.sourceRange(h.offset(), h.end());
             if (rel == null) {
                 continue;
             }
@@ -125,15 +114,14 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
         return boundary;
     }
 
-    private static @Nullable PsiLiteralExpression literalAt(PsiFile file, int offset) {
-        PsiLiteralExpression direct = PsiTreeUtil.getParentOfType(
-                file.findElementAt(offset), PsiLiteralExpression.class, false);
-        if (direct != null) {
-            return direct;
+    /** The annotation string at {@code offset}, or just before it, as the caret may be at its end. */
+    private static AnnotationStrings.@Nullable Literal literalAt(PsiFile file, int offset) {
+        PsiLanguageInjectionHost host = PsiTreeUtil.getParentOfType(file.findElementAt(offset),
+                PsiLanguageInjectionHost.class, false);
+        if (host == null && offset > 0) {
+            host = PsiTreeUtil.getParentOfType(file.findElementAt(offset - 1), PsiLanguageInjectionHost.class, false);
         }
-        return offset > 0
-                ? PsiTreeUtil.getParentOfType(file.findElementAt(offset - 1), PsiLiteralExpression.class, false)
-                : null;
+        return host != null ? AnnotationStrings.literal(host) : null;
     }
 
     PsiFile file() {
@@ -145,13 +133,13 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
     }
 
     @Override
-    public Pointer<JavaStepPatternDocTarget> createPointer() {
+    public Pointer<StepPatternDocTarget> createPointer() {
         SmartPsiFileRange pointerRange = SmartPointerManager.getInstance(file.getProject())
                 .createSmartPsiFileRangePointer(file, range);
         return pointer(pointerRange);
     }
 
-    private static Pointer<JavaStepPatternDocTarget> pointer(SmartPsiFileRange range) {
+    private static Pointer<StepPatternDocTarget> pointer(SmartPsiFileRange range) {
         return () -> {
             PsiFile current = range.getElement();
             Segment segment = range.getRange();
@@ -265,7 +253,7 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
         if (method != null && method.isValid()) {
             String presentable = SymbolPresentationUtil.getSymbolPresentableText(method);
             String container = SymbolPresentationUtil.getSymbolContainerText(method);
-            HtmlChunk link = HtmlChunk.link(JavaStepPatternDocLinks.parameterType(range.getStartOffset()),
+            HtmlChunk link = HtmlChunk.link(StepPatternDocLinks.parameterType(range.getStartOffset()),
                     HtmlChunk.tag("code").addText(presentable));
             HtmlChunk value = container == null || container.isBlank()
                     ? link
@@ -283,7 +271,7 @@ final class JavaStepPatternDocTarget implements DocumentationTarget {
 
     @Override
     public boolean equals(@Nullable Object other) {
-        return other instanceof JavaStepPatternDocTarget that
+        return other instanceof StepPatternDocTarget that
                 && file.equals(that.file)
                 && range.equals(that.range)
                 && schema.placeholder().equals(that.schema.placeholder());

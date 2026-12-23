@@ -27,15 +27,4 @@ class JavaPsiGlueUnitTest {
         assertThat(JavaStepCreator.methodName(List.of("default"))).isEqualTo("defaultStep");
         assertThat(JavaStepCreator.methodName(List.of())).isEqualTo("step");
     }
-
-    @Test
-    void mapsLiteralOffsetsAcrossEscapeSequences() {
-        String literal = "\"a\\nb\\u0041x\"";
-
-        assertThat(JavaAnnotationStrings.sourceOffsetInLiteral(literal, 1)).isEqualTo(2);
-        assertThat(JavaAnnotationStrings.sourceOffsetInLiteral(literal, 2)).isEqualTo(4);
-        assertThat(JavaAnnotationStrings.valueOffsetInLiteral(literal, 2)).isEqualTo(1);
-        assertThat(JavaAnnotationStrings.valueOffsetInLiteral(literal, 4)).isEqualTo(2);
-        assertThat(JavaAnnotationStrings.valueOffsetInLiteral(literal, 9)).isEqualTo(4);
-    }
 }

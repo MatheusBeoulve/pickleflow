@@ -111,7 +111,7 @@ public class PickleFlowStepPatternDocIntegrationTest extends LightJavaCodeInsigh
         String fileText = myFixture.getFile().getText();
         int stepLine = fileText.indexOf("@Step(");
         int offset = fileText.indexOf("coffee", stepLine) + 2;
-        assertNull(JavaStepPatternDocTarget.at(myFixture.getFile(), offset));
+        assertNull(StepPatternDocTarget.at(myFixture.getFile(), offset));
         PsiReference ref = myFixture.getFile().findReferenceAt(offset);
         assertTrue("plain text resolves nowhere", ref == null || ref.resolve() == null);
     }

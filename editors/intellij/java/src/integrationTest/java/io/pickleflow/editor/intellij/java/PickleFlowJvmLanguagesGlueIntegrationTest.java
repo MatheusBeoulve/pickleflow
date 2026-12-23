@@ -3,7 +3,9 @@ package io.pickleflow.editor.intellij.java;
 import com.intellij.codeInsight.daemon.GutterMark;
 import com.intellij.codeInsight.daemon.LineMarkerInfo;
 import com.intellij.codeInsight.daemon.impl.HighlightInfo;
+import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.lang.annotation.HighlightSeverity;
+import com.intellij.openapi.editor.DefaultLanguageHighlighterColors;
 import com.intellij.openapi.application.PathManager;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.roots.ContentEntry;
@@ -32,8 +34,10 @@ import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * What the editor sees of glue written in the JVM languages other than Java that the indexer reads, Kotlin and
@@ -474,6 +478,125 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
         assertTrue(hint.acceptsFile(myFixture.getFile()));
         assertTrue(name + " takes a hint", hint.acceptsElement(declaration));
         assertEquals(name + ": its Code Vision hint", label, hint.getHint(declaration, myFixture.getFile()));
+    }
+
+    public void testKotlinStepPatternsAreReadAsJavaOnesAre() {
+        myFixture.configureByText("LedgerSteps.kt", """
+                package ledger
+
+                import io.pickleflow.glue.annotation.api.Given
+                import io.pickleflow.glue.annotation.api.ParameterType
+
+                class LedgerSteps {
+                    @ParameterType(value = "{code}", regexps = ["[A-Z]+"])
+                    fun code(raw: String): String = raw
+
+                    @Given("I book \\"{code}\\" for {int}")
+                    fun book(code: String, count: Int) {}
+                }
+                """);
+
+        assertEquals("each placeholder highlighted as a parameter, past the escaped quotes",
+                List.of("{code}", "{int}"), parameterHighlights());
+        int offset = myFixture.getFile().getText().indexOf("{code}\\\"") + 2;
+        PsiReference reference = myFixture.getFile().findReferenceAt(offset);
+        assertNotNull("{code} leads to its parameter type", reference);
+        assertTrue(reference.resolve() instanceof PsiMethod method && "code".equals(method.getName()));
+        assertEquals("{code}", HoverDocs.at(myFixture, offset).title());
+    }
+
+    public void testKotlinStepPatternsAndQueriesComplete() {
+        myFixture.configureByText("LedgerSteps.kt", """
+                package ledger
+
+                import io.pickleflow.glue.annotation.api.Given
+
+                class LedgerSteps {
+                    @Given("I book {<caret>}")
+                    fun book(count: Int) {}
+                }
+                """);
+        assertTrue(lookups().contains("{int}"));
+
+        myFixture.addFileToProject("ledger/Audit.java", """
+                package ledger;
+                import io.pickleflow.gherkin.model.tag.Meta;
+                @Meta
+                public @interface Audit {}
+                """);
+        myFixture.configureByText("AuditSteps.kt", """
+                package ledger
+
+                import io.pickleflow.glue.annotation.api.Given
+                import io.pickleflow.glue.annotation.api.Where
+
+                class AuditSteps {
+                    @Where("@Au<caret>")
+                    @Given("audited")
+                    fun audited() {}
+                }
+                """);
+        assertNull("the one tag type it can be is completed at once", myFixture.completeBasic());
+        assertTrue(myFixture.getEditor().getDocument().getText().contains("@Where(\"@Audit\")"));
+    }
+
+    public void testKotlinQueriesShowWhereTheyCannotBeRead() {
+        myFixture.configureByText("AuditSteps.kt", """
+                package ledger
+
+                import io.pickleflow.glue.annotation.api.Given
+                import io.pickleflow.glue.annotation.api.Where
+
+                class AuditSteps {
+                    @Where("@a and")
+                    @Given("audited")
+                    fun audited() {}
+                }
+                """);
+
+        List<String> errors = errors();
+        assertEquals("once, inside the query, not on the method: " + errors, 1,
+                errors.stream().filter(error -> error.contains("Expected a term")).count());
+        assertTrue(errors.toString(), errors.stream().noneMatch(error -> error.startsWith("audited")));
+    }
+
+    public void testGroovyStepPatternsAreReadAsJavaOnesAre() {
+        myFixture.configureByText("TillSteps.groovy", """
+                package till
+
+                import io.pickleflow.glue.annotation.api.Given
+                import io.pickleflow.glue.annotation.api.ParameterType
+
+                class TillSteps {
+                    @ParameterType(value = "{code}", regexps = ["[A-Z]+"])
+                    String code(String raw) { raw }
+
+                    @Given("I ring up {code} for {int}")
+                    void ring(String code, int count) {}
+                }
+                """);
+
+        assertEquals(List.of("{code}", "{int}"), parameterHighlights());
+        PsiReference reference = myFixture.getFile().findReferenceAt(
+                myFixture.getFile().getText().indexOf("{code} for") + 2);
+        assertNotNull("{code} leads to its parameter type", reference);
+        assertTrue(reference.resolve() instanceof PsiMethod method && "code".equals(method.getName()));
+    }
+
+    /** The texts highlighted as parameters in the file open in the editor, in order. */
+    private List<String> parameterHighlights() {
+        return myFixture.doHighlighting().stream()
+                .filter(info -> DefaultLanguageHighlighterColors.PARAMETER.equals(info.forcedTextAttributesKey))
+                .sorted(Comparator.comparingInt(HighlightInfo::getStartOffset))
+                .map(HighlightInfo::getText)
+                .toList();
+    }
+
+    /** The lookup strings completion offers at the caret. */
+    private List<String> lookups() {
+        LookupElement[] found = myFixture.completeBasic();
+        assertNotNull("completion offered more than one item", found);
+        return Stream.of(found).map(LookupElement::getLookupString).toList();
     }
 
     /** The errors of the file open in the editor, each as {@code text: message}. */

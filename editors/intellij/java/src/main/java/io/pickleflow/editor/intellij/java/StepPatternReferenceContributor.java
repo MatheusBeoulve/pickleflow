@@ -1,59 +1,49 @@
 package io.pickleflow.editor.intellij.java;
 
 import com.intellij.openapi.util.TextRange;
-import com.intellij.patterns.PlatformPatterns;
-import com.intellij.psi.PsiAnnotation;
-import com.intellij.psi.PsiCodeBlock;
 import com.intellij.psi.PsiElement;
-import com.intellij.psi.PsiLiteralExpression;
+import com.intellij.psi.PsiLanguageInjectionHost;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.PsiReferenceBase;
 import com.intellij.psi.PsiReferenceContributor;
-import com.intellij.psi.PsiReferenceProvider;
 import com.intellij.psi.PsiReferenceRegistrar;
-import com.intellij.psi.PsiStatement;
-import com.intellij.psi.util.PsiTreeUtil;
+import com.intellij.psi.UastInjectionHostReferenceProvider;
+import com.intellij.psi.UastReferenceRegistrar;
+import com.intellij.patterns.uast.UastPatterns;
 import com.intellij.util.ProcessingContext;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.syntax.StepExpressionAnalysis;
+import org.jetbrains.uast.UExpression;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Registers soft references on placeholders (such as {@code {shopname}}) inside Java step pattern annotations
- * ({@code @Step}, {@code @Given}, {@code @When}, {@code @Then}, etc.) leading to the {@code @ParameterType} method
- * declaring each placeholder.
+ * Registers soft references on placeholders (such as {@code {shopname}}) inside step pattern annotations
+ * ({@code @Step}, {@code @Given}, {@code @When}, {@code @Then}, etc.) of any JVM language UAST reads (Java, Kotlin,
+ * Groovy), leading to the {@code @ParameterType} method declaring each placeholder.
  */
-public final class JavaStepPatternReferenceContributor extends PsiReferenceContributor {
+public final class StepPatternReferenceContributor extends PsiReferenceContributor {
 
     @Override
     public void registerReferenceProviders(PsiReferenceRegistrar registrar) {
-        registrar.registerReferenceProvider(
-                PlatformPatterns.psiElement(PsiLiteralExpression.class),
-                new StepPatternReferenceProvider());
+        UastReferenceRegistrar.registerUastReferenceProvider(registrar, UastPatterns.injectionHostUExpression(true),
+                new StepPatternReferenceProvider(), PsiReferenceRegistrar.DEFAULT_PRIORITY);
     }
 
-    private static final class StepPatternReferenceProvider extends PsiReferenceProvider {
+    private static final class StepPatternReferenceProvider extends UastInjectionHostReferenceProvider {
 
         @Override
-        public PsiReference[] getReferencesByElement(PsiElement element,
-                                                               ProcessingContext context) {
-            if (!(element instanceof PsiLiteralExpression literal) || literal.isTextBlock()
-                    || !(literal.getValue() instanceof String)) {
+        public PsiReference[] getReferencesForInjectionHost(UExpression expression, PsiLanguageInjectionHost host,
+                                                            ProcessingContext context) {
+            AnnotationStrings.Literal literal = AnnotationStrings.literal(host);
+            AnnotationStrings.StepPatternTarget target =
+                    literal != null ? AnnotationStrings.resolveStepPattern(literal) : null;
+            if (literal == null || target == null || target.patternKind() != StepType.PatternKind.EXPRESSION) {
                 return PsiReference.EMPTY_ARRAY;
             }
-            if (PsiTreeUtil.getParentOfType(literal, PsiAnnotation.class, true,
-                    PsiCodeBlock.class, PsiStatement.class) == null) {
-                return PsiReference.EMPTY_ARRAY;
-            }
-            JavaAnnotationStrings.StepPatternTarget target = JavaAnnotationStrings.resolveStepPattern(literal);
-            if (target == null || target.patternKind() != StepType.PatternKind.EXPRESSION) {
-                return PsiReference.EMPTY_ARRAY;
-            }
-            String literalText = literal.getText();
             List<PsiReference> refs = new ArrayList<>();
             for (StepExpressionAnalysis.Highlight h : StepExpressionAnalysis.highlights(
                     target.pattern(), target.patternKind(), target.readWith())) {
@@ -61,9 +51,9 @@ public final class JavaStepPatternReferenceContributor extends PsiReferenceContr
                 if (target.findMethod(placeholder) == null) {
                     continue;
                 }
-                TextRange range = JavaAnnotationStrings.mapRangeInLiteral(literalText, h.offset(), h.end());
+                TextRange range = literal.sourceRange(h.offset(), h.end());
                 if (range != null) {
-                    refs.add(new ParameterTypeReference(literal, range, placeholder));
+                    refs.add(new ParameterTypeReference(host, range, placeholder));
                 }
             }
             return refs.isEmpty() ? PsiReference.EMPTY_ARRAY : refs.toArray(PsiReference.EMPTY_ARRAY);
@@ -74,11 +64,11 @@ public final class JavaStepPatternReferenceContributor extends PsiReferenceContr
      * A placeholder in a step annotation pattern leading to its declaring {@code @ParameterType} method. Renaming the
      * method leaves the placeholder text as it is.
      */
-    private static final class ParameterTypeReference extends PsiReferenceBase<PsiLiteralExpression> {
+    private static final class ParameterTypeReference extends PsiReferenceBase<PsiElement> {
 
         private final String placeholder;
 
-        private ParameterTypeReference(PsiLiteralExpression element,
+        private ParameterTypeReference(PsiElement element,
                                        TextRange rangeInElement,
                                        String placeholder) {
             super(element, rangeInElement, true);
@@ -87,7 +77,9 @@ public final class JavaStepPatternReferenceContributor extends PsiReferenceContr
 
         @Override
         public @Nullable PsiElement resolve() {
-            JavaAnnotationStrings.StepPatternTarget target = JavaAnnotationStrings.resolveStepPattern(myElement);
+            AnnotationStrings.Literal literal = AnnotationStrings.literal(myElement);
+            AnnotationStrings.StepPatternTarget target =
+                    literal != null ? AnnotationStrings.resolveStepPattern(literal) : null;
             PsiMethod method = target != null ? target.findMethod(placeholder) : null;
             return method != null && method.isValid() ? method : null;
         }

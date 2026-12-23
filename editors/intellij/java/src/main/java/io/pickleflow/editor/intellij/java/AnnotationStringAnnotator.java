@@ -7,7 +7,6 @@ import com.intellij.openapi.editor.DefaultLanguageHighlighterColors;
 import com.intellij.openapi.editor.colors.TextAttributesKey;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.PsiElement;
-import com.intellij.psi.PsiLiteralExpression;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.QueryAnalysis;
 import io.pickleflow.gherkin.syntax.StepExpressionAnalysis;
@@ -15,30 +14,28 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Highlights the step expression patterns ({@code @Given("...")}) and tag query expressions ({@code @Where("...")})
- * of Java sources, and checks a query against the tag types the glue rules read: where its syntax is broken, which
- * tags and attributes no {@code @Meta} type declares. What the rules find wrong with glue is
+ * of JVM sources (Java, Kotlin, Groovy: any string UAST reads as a {@code UInjectionHost}), and checks a query
+ * against the tag types the glue rules read: where its syntax is broken, which tags and attributes no {@code @Meta}
+ * type declares. What the rules find wrong with glue is
  * {@link GlueProblemInspection}'s to show.
  */
-public final class JavaGlueAnnotationAnnotator implements Annotator {
+public final class AnnotationStringAnnotator implements Annotator {
 
     @Override
     public void annotate(PsiElement element, AnnotationHolder holder) {
-        if (!(element instanceof PsiLiteralExpression literal)) {
+        AnnotationStrings.Literal literal = AnnotationStrings.literal(element);
+        AnnotationStrings.Target target = literal != null ? AnnotationStrings.resolve(literal) : null;
+        if (literal == null || target == null) {
             return;
         }
-        JavaAnnotationStrings.Target target = JavaAnnotationStrings.resolve(literal);
-        if (target == null) {
-            return;
-        }
-        String literalText = literal.getText();
-        int literalStart = literal.getTextRange().getStartOffset();
+        int literalStart = element.getTextRange().getStartOffset();
 
-        if (target instanceof JavaAnnotationStrings.StepPatternTarget stepTarget) {
+        if (target instanceof AnnotationStrings.StepPatternTarget stepTarget) {
             // read with what serves the step and what its author meant, so every placeholder shows as one; what is
             // wrong with the pattern is the glue rules' to say (GlueProblemInspection)
             for (StepExpressionAnalysis.Highlight h : StepExpressionAnalysis.highlights(
                     stepTarget.pattern(), stepTarget.patternKind(), stepTarget.readWith())) {
-                TextRange range = mapRange(literalStart, literalText, h.offset(), h.end());
+                TextRange range = mapRange(literal, literalStart, h.offset(), h.end());
                 if (range != null) {
                     holder.newSilentAnnotation(HighlightSeverity.INFORMATION)
                             .range(range)
@@ -46,9 +43,9 @@ public final class JavaGlueAnnotationAnnotator implements Annotator {
                             .create();
                 }
             }
-        } else if (target instanceof JavaAnnotationStrings.WhereQueryTarget queryTarget) {
+        } else if (target instanceof AnnotationStrings.WhereQueryTarget queryTarget) {
             for (QueryAnalysis.Highlight h : QueryAnalysis.highlights(queryTarget.query())) {
-                TextRange range = mapRange(literalStart, literalText, h.offset(), h.end());
+                TextRange range = mapRange(literal, literalStart, h.offset(), h.end());
                 if (range != null) {
                     holder.newSilentAnnotation(HighlightSeverity.INFORMATION)
                             .range(range)
@@ -57,8 +54,8 @@ public final class JavaGlueAnnotationAnnotator implements Annotator {
                 }
             }
             for (QueryAnalysis.Issue issue : QueryAnalysis.validate(queryTarget.query(), queryTarget.tagTypes())) {
-                TextRange range = mapIssueRange(literal.getTextRange(), literalStart, literalText,
-                        issue.offset(), issue.end());
+                TextRange mapped = mapRange(literal, literalStart, issue.offset(), issue.end());
+                TextRange range = mapped != null ? mapped : element.getTextRange();
                 HighlightSeverity severity = issue.severity() == Diagnostic.Severity.WARNING
                         ? HighlightSeverity.WARNING
                         : HighlightSeverity.ERROR;
@@ -78,18 +75,9 @@ public final class JavaGlueAnnotationAnnotator implements Annotator {
         };
     }
 
-    private static @Nullable TextRange mapRange(int literalStart, String literalText, int relStart, int relEnd) {
-        int start = JavaAnnotationStrings.sourceOffsetInLiteral(literalText, relStart);
-        int end = JavaAnnotationStrings.sourceOffsetInLiteral(literalText, relEnd);
-        return end > start ? TextRange.create(literalStart + start, literalStart + end) : null;
-    }
-
-    private static TextRange mapIssueRange(TextRange fallback,
-                                           int literalStart,
-                                           String literalText,
-                                           int relStart,
-                                           int relEnd) {
-        TextRange mapped = mapRange(literalStart, literalText, relStart, relEnd);
-        return mapped != null ? mapped : fallback;
+    private static @Nullable TextRange mapRange(AnnotationStrings.Literal literal, int literalStart, int start,
+                                                int end) {
+        TextRange range = literal.sourceRange(start, end);
+        return range != null ? range.shiftRight(literalStart) : null;
     }
 }

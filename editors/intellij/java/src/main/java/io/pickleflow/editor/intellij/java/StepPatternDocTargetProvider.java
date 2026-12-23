@@ -7,14 +7,14 @@ import com.intellij.psi.PsiFile;
 import java.util.List;
 
 /**
- * Provides documentation targets for parameter placeholders (such as {@code {shopname}}) inside Java step pattern
+ * Provides documentation targets for parameter placeholders (such as {@code {shopname}}) inside step pattern
  * annotations ({@code @Step}, {@code @Given}, {@code @When}, {@code @Then}, etc.).
  */
-public final class JavaStepPatternDocTargetProvider implements DocumentationTargetProvider {
+public final class StepPatternDocTargetProvider implements DocumentationTargetProvider {
 
     @Override
     public List<? extends DocumentationTarget> documentationTargets(PsiFile file, int offset) {
-        JavaStepPatternDocTarget target = JavaStepPatternDocTarget.at(file, offset);
+        StepPatternDocTarget target = StepPatternDocTarget.at(file, offset);
         return target == null ? List.of() : List.of(target);
     }
 }

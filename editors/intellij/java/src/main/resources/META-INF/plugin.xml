@@ -124,18 +124,18 @@
         <definitionsScopedSearch
                 implementation="io.pickleflow.editor.intellij.java.JavaTagImplementationSearch"/>
         <annotator
-                language="JAVA"
-                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueAnnotationAnnotator"/>
+                language="UAST"
+                implementationClass="io.pickleflow.editor.intellij.java.AnnotationStringAnnotator"/>
         <completion.contributor
-                language="JAVA"
-                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueAnnotationCompletionContributor"/>
+                language="UAST"
+                implementationClass="io.pickleflow.editor.intellij.java.AnnotationStringCompletionContributor"/>
         <psi.referenceContributor
-                language="JAVA"
-                implementation="io.pickleflow.editor.intellij.java.JavaStepPatternReferenceContributor"/>
+                language="UAST"
+                implementation="io.pickleflow.editor.intellij.java.StepPatternReferenceContributor"/>
         <platform.backend.documentation.targetProvider
-                implementation="io.pickleflow.editor.intellij.java.JavaStepPatternDocTargetProvider"/>
+                implementation="io.pickleflow.editor.intellij.java.StepPatternDocTargetProvider"/>
         <platform.backend.documentation.linkHandler
-                implementation="io.pickleflow.editor.intellij.java.JavaStepPatternDocLinks"/>
+                implementation="io.pickleflow.editor.intellij.java.StepPatternDocLinks"/>
 
         <configurationType
                 implementation="io.pickleflow.editor.intellij.java.execution.PickleFlowRunConfigurationType"/>

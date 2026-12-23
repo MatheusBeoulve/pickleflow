@@ -1,7 +1,6 @@
 package io.pickleflow.editor.intellij.java;
 
 import com.intellij.codeInsight.intention.IntentionAction;
-import com.intellij.lang.java.JavaLanguage;
 import com.intellij.openapi.module.ModuleUtilCore;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.psi.PsiClass;
@@ -115,11 +114,9 @@ final class GlueProblems {
             List<At> at = new ArrayList<>();
             String query = problem.arguments().get(GlueReader.QUERY);
             if (query != null) {
-                List<PsiElement> literals = whereLiterals(method, query);
-                if (literals.stream().anyMatch(literal -> literal.getLanguage().is(JavaLanguage.INSTANCE))) {
-                    continue; // a Java query literal shows where it cannot be read itself (JavaGlueAnnotationAnnotator)
+                if (!whereLiterals(method, query).isEmpty()) {
+                    continue; // a query shows where it cannot be read itself (AnnotationStringAnnotator)
                 }
-                literals.forEach(literal -> at.add(At.whole(literal)));
             }
             String pattern = problem.arguments().get(GlueReader.PATTERN);
             if (pattern != null) {
@@ -190,11 +187,9 @@ final class GlueProblems {
             List<At> at = new ArrayList<>();
             String query = problem.arguments().get(GlueReader.QUERY);
             if (query != null) {
-                List<PsiElement> literals = whereLiterals(type, query);
-                if (literals.stream().anyMatch(literal -> literal.getLanguage().is(JavaLanguage.INSTANCE))) {
-                    continue;
+                if (!whereLiterals(type, query).isEmpty()) {
+                    continue; // a query shows where it cannot be read itself (AnnotationStringAnnotator)
                 }
-                literals.forEach(literal -> at.add(At.whole(literal)));
             }
             if (at.isEmpty()) {
                 at.add(At.whole(name));
@@ -212,13 +207,13 @@ final class GlueProblems {
     }
 
     /** A string written in an annotation: its value, and the element it is written as. */
-    private record Written(String value, PsiElement source) {}
+    record Written(String value, PsiElement source) {}
 
     /**
      * The strings the attribute {@code name} of {@code annotation} is written with, one for a string, each of an
      * array's ({@code {...}} in Java, {@code [...]} or {@code arrayOf(...)} in Kotlin, {@code [...]} in Groovy).
      */
-    private static List<Written> strings(UAnnotation annotation, String name) {
+    static List<Written> strings(UAnnotation annotation, String name) {
         List<Written> found = new ArrayList<>();
         for (UNamedExpression attribute : annotation.getAttributeValues()) {
             String attributeName = attribute.getName() != null ? attribute.getName() : "value";

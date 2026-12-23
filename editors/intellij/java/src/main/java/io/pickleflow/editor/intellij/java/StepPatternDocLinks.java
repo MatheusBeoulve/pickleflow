@@ -12,7 +12,7 @@ import org.jspecify.annotations.Nullable;
  * Resolves links inside step-pattern placeholder documentation to the declaring {@code @ParameterType} method's own
  * Java documentation.
  */
-public final class JavaStepPatternDocLinks implements DocumentationLinkHandler {
+public final class StepPatternDocLinks implements DocumentationLinkHandler {
 
     private static final String PREFIX = "pickleflow-java:param:";
 
@@ -23,7 +23,7 @@ public final class JavaStepPatternDocLinks implements DocumentationLinkHandler {
 
     @Override
     public @Nullable LinkResolveResult resolveLink(DocumentationTarget target, String url) {
-        if (!(target instanceof JavaStepPatternDocTarget from) || !url.startsWith(PREFIX)) {
+        if (!(target instanceof StepPatternDocTarget from) || !url.startsWith(PREFIX)) {
             return null;
         }
         PsiFile file = from.file();
@@ -36,7 +36,7 @@ public final class JavaStepPatternDocLinks implements DocumentationLinkHandler {
         } catch (NumberFormatException e) {
             return null;
         }
-        JavaStepPatternDocTarget found = JavaStepPatternDocTarget.at(file, offset);
+        StepPatternDocTarget found = StepPatternDocTarget.at(file, offset);
         PsiMethod method = found != null ? found.method() : null;
         if (method == null || !method.isValid()) {
             return null;
