@@ -48,6 +48,14 @@ final class SampleProject {
         return new SampleProject(target);
     }
 
+    /**
+     * A directory the sample builds of one tool keep their downloads in from one run to the next, so that they get
+     * from Maven Central only what changed: CI caches it.
+     */
+    static Path downloads(String tool) {
+        return Path.of(System.getProperty("pickleflow.downloads")).resolve(tool);
+    }
+
     Path dir() {
         return dir;
     }

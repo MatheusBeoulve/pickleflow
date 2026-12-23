@@ -158,6 +158,7 @@ class GradleConsumerErgonomicsTest {
     private static GradleRunner gradle(SampleProject project, String... arguments) {
         return GradleRunner.create()
                 .withProjectDir(project.dir().toFile())
+                .withTestKitDir(SampleProject.downloads("gradle").toFile())
                 .withArguments(arguments)
                 .forwardOutput();
     }

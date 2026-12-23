@@ -19,12 +19,14 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /** The sample projects, built with Maven and the published PickleFlow plugin as their teams would build them. */
 class MavenConsumerErgonomicsTest {
 
-    @TempDir
-    static Path localRepository;
+    private static final Path LOCAL_REPOSITORY = SampleProject.downloads("maven");
 
     @BeforeAll
-    static void mavenIsInstalled() {
+    static void mavenIsInstalled() throws IOException {
         assumeTrue(isMavenAvailable(), "Maven (mvn) is not installed on PATH");
+        // The local repository outlives the run, and Maven would keep the PickleFlow snapshots an earlier run copied
+        // there: this run's builds get the ones it published.
+        deleteRecursively(LOCAL_REPOSITORY.resolve("io/github/matheusbeoulve"));
     }
 
     @Test
@@ -73,7 +75,7 @@ class MavenConsumerErgonomicsTest {
 
     private static void mvn(SampleProject project, String goal) throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of(
-                "mvn", "--batch-mode", "-Dmaven.repo.local=" + localRepository, goal));
+                "mvn", "--batch-mode", "-Dmaven.repo.local=" + LOCAL_REPOSITORY, goal));
         Process process = new ProcessBuilder(command)
                 .directory(project.dir().toFile())
                 .redirectErrorStream(true)

@@ -83,7 +83,7 @@ public final class PickleFlowPlugin implements Plugin<Project> {
         // tasks.
         Provider<Set<Directory>> mainIndex = ext.getIndexMain().map(indexed -> indexed
                 ? Set.of(mainOut.get())
-                : Set.<Directory>of());
+                : Set.of());
 
         // The indexes are outputs of their source sets, so whatever reads a source set's output gets them and builds
         // them first: the classes tasks, the test task and an IDE's import of the project, whose runs see no Test task.

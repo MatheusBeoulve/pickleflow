@@ -52,6 +52,18 @@ jobs:
       - name: Run build-logic tests
         run: ./gradlew -p build-logic test --no-daemon --console=plain --stacktrace
 
+      # The consumer ITs' sample builds keep their Maven Central downloads here, outside what setup-gradle caches.
+      # PickleFlow's own snapshots come from this build's consumer repository and are not kept.
+      - name: Cache consumer IT downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/pickleflow-consumer-it/gradle/caches/modules-2
+            ~/.gradle/pickleflow-consumer-it/maven
+            !~/.gradle/pickleflow-consumer-it/maven/io/github/matheusbeoulve
+          key: consumer-it-downloads-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'integration-tests/consumer/src/test/projects/**/*.gradle.kts', 'integration-tests/consumer/src/test/projects/**/pom.xml', 'gradle/libs.versions.toml') }}
+          restore-keys: consumer-it-downloads-
+
       - name: Run Gradle check
         run: >
           ./gradlew check
