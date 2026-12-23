@@ -166,6 +166,10 @@ jobs:
 
       - name: Qodana Scan
         uses: JetBrains/qodana-action@190c8a80ad0bd07a33eab63aa7f0c2f36ce6c623 # v2026.3.4
+        # Qodana's cache is ~7.6 GB, saved under a new key on every commit: with it the repository passes GitHub's
+        # 10 GB cache limit, and the eviction takes the Gradle and consumer IT caches the other jobs need.
+        with:
+          use-caches: false
         env:
           QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }}
 
