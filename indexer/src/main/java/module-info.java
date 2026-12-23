@@ -1,4 +1,4 @@
-import io.pickleflow.indexer.BytecodeGlueSource;
+import io.pickleflow.glue.model.api.GlueDialect;
 import io.pickleflow.indexer.api.FeatureSource;
 
 /**
@@ -12,6 +12,8 @@ module io.pickleflow.indexer {
     requires transitive io.pickleflow.platform.api;
     requires transitive io.pickleflow.interchange;
     requires transitive io.pickleflow.indexer.api;
+    requires transitive io.pickleflow.glue.model.api;
+    requires io.pickleflow.glue.rules;
     requires io.pickleflow.gherkin;
     requires io.pickleflow.gherkin.jvm;
     requires io.pickleflow.runtime;
@@ -21,6 +23,6 @@ module io.pickleflow.indexer {
 
     exports io.pickleflow.indexer;
 
-    uses BytecodeGlueSource;
+    uses GlueDialect;
     uses FeatureSource;
 }

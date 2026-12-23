@@ -4,6 +4,7 @@ import com.intellij.codeInsight.hints.declarative.impl.DeclarativeInlayRenderer;
 import com.intellij.codeInsight.hints.declarative.impl.InlayPresentationEntry;
 import com.intellij.codeInsight.hints.declarative.impl.TextInlayPresentationEntry;
 import com.intellij.openapi.editor.Inlay;
+import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.utils.parameterInfo.MockCreateParameterInfoContext;
 import com.intellij.testFramework.utils.parameterInfo.MockParameterInfoUIContext;
 import com.intellij.testFramework.utils.parameterInfo.MockUpdateParameterInfoContext;
@@ -22,6 +23,11 @@ import java.util.List;
  * before each, either turned off from the Extended Gherkin settings page, and listed by Parameter Info.
  */
 public class PickleFlowStepArgumentDisplayIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    @Override
+    protected LightProjectDescriptor getProjectDescriptor() {
+        return PickleFlowTestProjects.WITH_JDK;
+    }
 
     private static final String FEATURE = """
             @smoke

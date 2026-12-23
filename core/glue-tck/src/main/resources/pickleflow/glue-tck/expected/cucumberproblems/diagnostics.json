@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "diagnostics": [
+    {
+      "code": "cucumber/CONVERTER_SIGNATURE_INVALID",
+      "severity": "ERROR",
+      "message": "tck.cucumberproblems.CukeProblemSteps#fromNumber: unsupported @DataTableType parameter type; expected DataTable, Map<String, String>, List<String>, or String"
+    },
+    {
+      "code": "cucumber/CONVERTER_SIGNATURE_INVALID",
+      "severity": "ERROR",
+      "message": "tck.cucumberproblems.CukeProblemSteps#fromTwo: a @DocStringType method takes a single String body"
+    },
+    {
+      "code": "cucumber/HOOK_SIGNATURE_INVALID",
+      "severity": "ERROR",
+      "message": "tck.cucumberproblems.CukeProblemSteps#notStatic: @BeforeAll method must be static",
+      "arguments": {
+        "annotation": "@BeforeAll"
+      }
+    },
+    {
+      "code": "cucumber/EXPRESSION_UNSUPPORTED",
+      "severity": "ERROR",
+      "message": "tck.cucumberproblems.CukeProblemSteps#optional: the step pattern 'a cucumber(s) with optional text' uses Cucumber Expression optional text, alternatives or escaping, which PickleFlow step expressions do not support; rewrite it as an anchored regular expression (^...$)",
+      "arguments": {
+        "pattern": "a cucumber(s) with optional text"
+      }
+    },
+    {
+      "code": "cucumber/CONVERTER_RETURNS_NOTHING",
+      "severity": "ERROR",
+      "message": "tck.cucumberproblems.CukeProblemSteps#returnsNothing: a converter returns what it converts into"
+    },
+    {
+      "code": "cucumber/PARAMETER_TYPE_INVALID",
+      "severity": "ERROR",
+      "message": "tck.cucumberproblems.CukeProblemSteps#tooFewGroups: @ParameterType regexp '(\\d)-(\\d)' needs at least 3 capturing groups",
+      "arguments": {
+        "regexp": "(\\d)-(\\d)"
+      }
+    },
+    {
+      "code": "cucumber/HOOK_SIGNATURE_INVALID",
+      "severity": "ERROR",
+      "message": "tck.cucumberproblems.CukeProblemSteps#wrongParameter: @After takes no parameters or a single io.cucumber.java.Scenario",
+      "arguments": {
+        "annotation": "@After"
+      }
+    },
+    {
+      "code": "jvm/TAG_EXPRESSION_INVALID",
+      "severity": "ERROR",
+      "message": "tck.cucumberproblems.CukeProblemSteps#badTagExpression: tag expression \"@a and\" cannot be read: Expected a term at position 6 in query '@a and'"
+    }
+  ]
+}

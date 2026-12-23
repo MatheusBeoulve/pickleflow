@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "diagnostics": [
+    {
+      "code": "jvm/WHERE_MEMBER_DEFAULT_MISSING",
+      "severity": "ERROR",
+      "message": "tck.filters.Slow#value: @Slow.value() overrides @Where.value() and must declare a default"
+    },
+    {
+      "code": "jvm/WHERE_INVALID",
+      "severity": "ERROR",
+      "message": "tck.filters.FilterSteps#broken: @Where(\"@a and\") cannot be read: Expected a term at position 6 in query '@a and'",
+      "arguments": {
+        "query": "@a and"
+      }
+    }
+  ]
+}

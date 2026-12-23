@@ -21,6 +21,7 @@ import com.intellij.psi.PsiNameIdentifierOwner;
 import com.intellij.psi.SmartPointerManager;
 import com.intellij.psi.SmartPsiElementPointer;
 import com.intellij.psi.util.PsiTreeUtil;
+import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 
@@ -34,6 +35,11 @@ import java.util.Map;
  * rows, worked out once for both, and each kind can be turned off on its own in both places.
  */
 public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    @Override
+    protected LightProjectDescriptor getProjectDescriptor() {
+        return PickleFlowTestProjects.WITH_JDK;
+    }
 
     private static final ExtensionPointName<DaemonBoundCodeVisionProvider> CODE_VISION =
             ExtensionPointName.create("com.intellij.codeInsight.daemonBoundCodeVisionProvider");
@@ -91,7 +97,7 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
                 @Given("the payload is:")
                 public void payload(Payload payload) {}
                 @Around(scope = "scenario")
-                public void timed() {}
+                public void timed(io.pickleflow.platform.api.Execution run) {}
             }
             """;
 
@@ -124,7 +130,9 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
                 """);
         myFixture.addClass("""
                 package demo;
-                public final class RetryPolicy implements io.pickleflow.platform.api.Middleware {}
+                public final class RetryPolicy implements io.pickleflow.platform.api.Middleware {
+                    public RetryPolicy(Smoke tag) {}
+                }
                 """);
         feature = myFixture.addFileToProject("cart.feature", FEATURE);
     }
@@ -227,7 +235,8 @@ public class PickleFlowGlueFeatureUsesIntegrationTest extends LightJavaCodeInsig
         assertEquals("the gutter icons worked theirs out, and the hint found its ready", marked,
                 GlueFeatureUses.computations());
 
-        edit(glue, "public void timed() {}", "public void timed() { int typed = 1; }");
+        edit(glue, "public void timed(io.pickleflow.platform.api.Execution run) {}",
+                "public void timed(io.pickleflow.platform.api.Execution run) { int typed = 1; }");
         assertEquals("2 feature steps", hint.getHint(declarationAtCaret(), glue));
         assertEquals("typing in a body keeps it", marked, GlueFeatureUses.computations());
 

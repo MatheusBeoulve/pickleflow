@@ -4,6 +4,7 @@ import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiMethod;
+import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.PsiTestUtil;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
@@ -18,6 +19,11 @@ import java.util.List;
  * class of the feature's package under a Java source root, never among resources.
  */
 public class JavaStepCreatorIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    @Override
+    protected LightProjectDescriptor getProjectDescriptor() {
+        return PickleFlowTestProjects.WITH_JDK;
+    }
 
     @Override
     protected void setUp() throws Exception {

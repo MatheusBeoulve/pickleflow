@@ -10,6 +10,7 @@ import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.search.searches.ReferencesSearch;
+import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.gherkin.syntax.StepSnippets;
@@ -24,6 +25,11 @@ import java.util.stream.Stream;
  * and cross-file {@code @Meta} rename.
  */
 public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    @Override
+    protected LightProjectDescriptor getProjectDescriptor() {
+        return PickleFlowTestProjects.WITH_JDK;
+    }
 
     @Override
     protected void setUp() throws Exception {
@@ -192,9 +198,10 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
         List<String> errors = myFixture.doHighlighting(HighlightSeverity.ERROR).stream()
                 .filter(info -> HighlightSeverity.ERROR.equals(info.getSeverity()))
                 .map(HighlightInfo::getDescription)
-                .filter(description -> description.startsWith("The example")).toList();
-        assertEquals("only the example its regexps do not match",
-                List.of("The example 'tea' of parameter type {sku} matches none of its regexps"), errors);
+                .filter(description -> description.contains("the example")).toList();
+        assertEquals("only the example its regexps do not match, as the glue rules report it",
+                List.of("CartSteps.sku: the example 'tea' of parameter type {sku} matches none of its regexps"),
+                errors);
 
         myFixture.configureByText("cart.feature", """
                 Feature: Cart
@@ -371,7 +378,9 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
         assertTrue(highlights.stream().anyMatch(h -> HighlightSeverity.ERROR.equals(h.getSeverity())
                 && h.getDescription() != null && h.getDescription().contains("Unknown parameter type")));
         assertTrue(highlights.stream().anyMatch(h -> HighlightSeverity.ERROR.equals(h.getSeverity())
-                && h.getDescription() != null && h.getDescription().contains("Pattern captures 1 argument")));
+                && h.getDescription() != null && h.getDescription().contains(
+                        "BadSteps.wrongCount: it takes 0 parameters, but \"I have {int} items\" captures 1: it should "
+                        + "take 1, or 2 with a table or DocString")));
         assertTrue(highlights.stream().anyMatch(h -> HighlightSeverity.WARNING.equals(h.getSeverity())
                 && h.getDescription() != null && h.getDescription().contains("No @Meta annotation declares @MissingTag")));
     }
@@ -490,6 +499,36 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
         assertFalse("highlighted: " + highlighted, highlighted.contains("(?:EUR|USD)"));
     }
 
+    public void testTheGlueRulesProblemsShowOnWhatTheyAreAbout() {
+        myFixture.configureByText("RuleSteps.java", """
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class RuleSteps {
+                    @Given("a hidden step")
+                    private void hidden() {}
+
+                    @Given("a thread named {word}")
+                    public void named(Thread thread) {}
+
+                    @Where("@a and")
+                    @Then("checked")
+                    public void checked() {}
+                }
+                """);
+
+        List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
+        assertTrue("a glue method the build cannot call, on its name: " + errors, errors.stream().anyMatch(h ->
+                "hidden".equals(h.getText()) && h.getDescription().startsWith("RuleSteps.hidden: ")
+                        && h.getDescription().contains("cannot be private")));
+        assertTrue("a parameter no converter gives, on its type: " + errors, errors.stream().anyMatch(h ->
+                "Thread".equals(h.getText()) && h.getDescription().equals("RuleSteps.named: parameter 'thread' is "
+                        + "java.lang.Thread, which {word} cannot become without a @DefaultConverter")));
+        assertEquals("a @Where query that cannot be read, once, where its literal cannot be read: " + errors, 1,
+                errors.stream().filter(h -> h.getDescription().contains("Expected a term")).count());
+        assertTrue("nothing on the method of that query: " + errors,
+                errors.stream().noneMatch(h -> "checked".equals(h.getText())));
+    }
+
     public void testJavaAnnotatorRejectsMoreThanOneParameterBeyondTheCaptures() {
         myFixture.configureByText("TooManySteps.java", """
                 package demo;
@@ -502,7 +541,9 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
 
         List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
         assertTrue("Expected a parameter count error, got " + errors, errors.stream().anyMatch(h ->
-                h.getDescription() != null && h.getDescription().contains("Pattern captures 1 argument")));
+                h.getDescription() != null && h.getDescription().contains("it takes 3 parameters, but \"I have {int} "
+                        + "items\" captures 1: it should take 1, or 2 with a table or DocString")
+                && "\"I have {int} items\"".equals(h.getText())));
     }
 
     public void testJavaCompletionInsideStepExpressionAndWhereQuery() {

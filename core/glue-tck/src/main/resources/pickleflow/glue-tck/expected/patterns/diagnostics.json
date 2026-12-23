@@ -1,0 +1,62 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "diagnostics": [
+    {
+      "code": "jvm/STEP_PATTERN_MISSING",
+      "severity": "ERROR",
+      "message": "tck.patterns.PatternSteps#blank: a step definition needs a pattern",
+      "arguments": {
+        "pattern": ""
+      }
+    },
+    {
+      "code": "jvm/STEP_PARAMETER_UNCONVERTIBLE",
+      "severity": "ERROR",
+      "message": "tck.patterns.PatternSteps#block: its last parameter, of type java.lang.Thread, is no capture of \"a thread is given\"; as a table or DocString it needs a @DataTableType, a @DocStringType or a @DefaultConverter, unless it is a DataTable or a DocString",
+      "arguments": {
+        "parameter": "thread"
+      }
+    },
+    {
+      "code": "jvm/STEP_PARAMETER_UNCONVERTIBLE",
+      "severity": "ERROR",
+      "message": "tck.patterns.PatternSteps#thread: parameter 'thread' is java.lang.Thread, which {} cannot become without a @DefaultConverter",
+      "arguments": {
+        "parameter": "thread"
+      }
+    },
+    {
+      "code": "jvm/STEP_PARAMETER_COUNT",
+      "severity": "ERROR",
+      "message": "tck.patterns.PatternSteps#tooFew: it takes 1 parameter, but \"{int} and {int} apples\" captures 2: it should take 2, or 3 with a table or DocString",
+      "arguments": {
+        "pattern": "{int} and {int} apples"
+      }
+    },
+    {
+      "code": "jvm/STEP_PARAMETER_UNCONVERTIBLE",
+      "severity": "ERROR",
+      "message": "tck.patterns.PatternSteps#transposedNote: @Transpose transposes a DataTable, not a DocString",
+      "arguments": {
+        "parameter": "note"
+      }
+    },
+    {
+      "code": "jvm/STEP_PARAMETER_UNCONVERTIBLE",
+      "severity": "ERROR",
+      "message": "tck.patterns.PatternSteps#transposedThread: its last parameter, of type java.lang.Thread, takes a transposed DataTable, which needs a @DataTableType or a @DefaultConverter",
+      "arguments": {
+        "parameter": "thread"
+      }
+    },
+    {
+      "code": "jvm/STEP_PATTERN_INVALID",
+      "severity": "ERROR",
+      "message": "tck.patterns.PatternSteps#unclosed: the pattern \"^(unclosed$\" cannot be read: Invalid regular expression '^(unclosed$': Unclosed group",
+      "arguments": {
+        "pattern": "^(unclosed$"
+      }
+    }
+  ]
+}

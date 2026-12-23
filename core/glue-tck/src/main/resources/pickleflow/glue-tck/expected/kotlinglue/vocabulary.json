@@ -1,0 +1,205 @@
+{
+  "format": 1,
+  "tagTypes": [],
+  "stepTypes": [
+    {
+      "id": "tck.kotlinglue.CartSteps#add",
+      "kind": "WHEN",
+      "pattern": "the book {isbn} is added",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "isbn",
+          "type": "String"
+        }
+      ],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.kotlinglue.CartSteps#cart",
+      "kind": "GIVEN",
+      "pattern": "a cart with {int} books",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "count",
+          "type": "int"
+        }
+      ],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.kotlinglue.CartSteps#checkout",
+      "kind": "THEN",
+      "pattern": "the cart is checked out",
+      "patternKind": "EXPRESSION",
+      "parameters": [],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.kotlinglue.CartSteps#holds",
+      "kind": "WHEN",
+      "pattern": "the cart holds:",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "table",
+          "type": "DataTable"
+        }
+      ],
+      "argument": "DATA_TABLE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.kotlinglue.CartSteps#open",
+      "kind": "THEN",
+      "pattern": "the shop is open",
+      "patternKind": "EXPRESSION",
+      "parameters": [],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.kotlinglue.WishSteps#granted",
+      "kind": "THEN",
+      "pattern": "the wish is granted",
+      "patternKind": "EXPRESSION",
+      "parameters": [],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    }
+  ],
+  "parameterTypes": [
+    {
+      "placeholder": "{int}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "int",
+      "description": ""
+    },
+    {
+      "placeholder": "{byte}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "byte",
+      "description": ""
+    },
+    {
+      "placeholder": "{short}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "short",
+      "description": ""
+    },
+    {
+      "placeholder": "{long}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "long",
+      "description": ""
+    },
+    {
+      "placeholder": "{biginteger}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "BigInteger",
+      "description": ""
+    },
+    {
+      "placeholder": "{float}",
+      "regexps": [
+        "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "float",
+      "description": ""
+    },
+    {
+      "placeholder": "{double}",
+      "regexps": [
+        "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "double",
+      "description": ""
+    },
+    {
+      "placeholder": "{bigdecimal}",
+      "regexps": [
+        "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "BigDecimal",
+      "description": ""
+    },
+    {
+      "placeholder": "{word}",
+      "regexps": [
+        "[^\\s]+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "String",
+      "description": ""
+    },
+    {
+      "placeholder": "{string}",
+      "regexps": [
+        "\"([^\"\\\\]*(?:\\\\.[^\"\\\\]*)*)\"",
+        "'([^'\\\\]*(?:\\\\.[^'\\\\]*)*)'"
+      ],
+      "valueGroup": 1,
+      "escape": "\\",
+      "type": "String",
+      "description": ""
+    },
+    {
+      "placeholder": "{}",
+      "regexps": [
+        ".*"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "any",
+      "description": ""
+    },
+    {
+      "placeholder": "{isbn}",
+      "regexps": [
+        "\\d{13}"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "String",
+      "description": ""
+    }
+  ],
+  "docStringTypes": []
+}

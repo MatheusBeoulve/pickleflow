@@ -1,0 +1,130 @@
+{
+  "format": 1,
+  "tagTypes": [],
+  "stepTypes": [
+    {
+      "id": "tck.cucumberproblems.CukeProblemSteps#optional",
+      "kind": "ANY",
+      "pattern": "a cucumber(s) with optional text",
+      "patternKind": "EXPRESSION",
+      "parameters": [],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    }
+  ],
+  "parameterTypes": [
+    {
+      "placeholder": "{int}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "int",
+      "description": ""
+    },
+    {
+      "placeholder": "{byte}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "byte",
+      "description": ""
+    },
+    {
+      "placeholder": "{short}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "short",
+      "description": ""
+    },
+    {
+      "placeholder": "{long}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "long",
+      "description": ""
+    },
+    {
+      "placeholder": "{biginteger}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "BigInteger",
+      "description": ""
+    },
+    {
+      "placeholder": "{float}",
+      "regexps": [
+        "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "float",
+      "description": ""
+    },
+    {
+      "placeholder": "{double}",
+      "regexps": [
+        "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "double",
+      "description": ""
+    },
+    {
+      "placeholder": "{bigdecimal}",
+      "regexps": [
+        "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "BigDecimal",
+      "description": ""
+    },
+    {
+      "placeholder": "{word}",
+      "regexps": [
+        "[^\\s]+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "String",
+      "description": ""
+    },
+    {
+      "placeholder": "{string}",
+      "regexps": [
+        "\"([^\"\\\\]*(?:\\\\.[^\"\\\\]*)*)\"",
+        "'([^'\\\\]*(?:\\\\.[^'\\\\]*)*)'"
+      ],
+      "valueGroup": 1,
+      "escape": "\\",
+      "type": "String",
+      "description": ""
+    },
+    {
+      "placeholder": "{}",
+      "regexps": [
+        ".*"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "any",
+      "description": ""
+    }
+  ],
+  "docStringTypes": []
+}

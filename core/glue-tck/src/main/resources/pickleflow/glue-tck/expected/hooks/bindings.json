@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "bindings": [
+    {
+      "kind": "observer",
+      "id": "tck.hooks.HookSteps#started",
+      "order": 2,
+      "observes": "Started"
+    }
+  ]
+}

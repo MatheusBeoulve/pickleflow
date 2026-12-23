@@ -1,0 +1,258 @@
+{
+  "format": 1,
+  "tagTypes": [],
+  "stepTypes": [
+    {
+      "id": "tck.cucumber.CukeSteps#carteira",
+      "kind": "ANY",
+      "pattern": "uma carteira",
+      "patternKind": "EXPRESSION",
+      "parameters": [],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.cucumber.CukeSteps#done",
+      "kind": "ANY",
+      "pattern": "^Cucumber completes in (\\d+) steps$",
+      "patternKind": "REGEX",
+      "parameters": [
+        {
+          "name": "steps",
+          "type": "int"
+        }
+      ],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.cucumber.CukeSteps#items",
+      "kind": "ANY",
+      "pattern": "the items are:",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "items",
+          "type": "List"
+        }
+      ],
+      "argument": "DATA_TABLE",
+      "description": "",
+      "deprecatedReason": "",
+      "table": {
+        "names": [
+          "sku"
+        ],
+        "transposed": false
+      }
+    },
+    {
+      "id": "tck.cucumber.CukeSteps#readNote",
+      "kind": "ANY",
+      "pattern": "the note reads:",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "note",
+          "type": "DocString"
+        }
+      ],
+      "argument": "DOC_STRING",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.cucumber.CukeSteps#rows",
+      "kind": "ANY",
+      "pattern": "rows are listed:",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "rows",
+          "type": "List"
+        }
+      ],
+      "argument": "DATA_TABLE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.cucumber.CukeSteps#scan",
+      "kind": "ANY",
+      "pattern": "items are scanned:",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "table",
+          "type": "DataTable"
+        }
+      ],
+      "argument": "DATA_TABLE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.cucumber.CukeSteps#wallet",
+      "kind": "ANY",
+      "pattern": "a Cucumber wallet with {money}",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "money",
+          "type": "Money"
+        }
+      ],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    }
+  ],
+  "parameterTypes": [
+    {
+      "placeholder": "{int}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "int",
+      "description": ""
+    },
+    {
+      "placeholder": "{byte}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "byte",
+      "description": ""
+    },
+    {
+      "placeholder": "{short}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "short",
+      "description": ""
+    },
+    {
+      "placeholder": "{long}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "long",
+      "description": ""
+    },
+    {
+      "placeholder": "{biginteger}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "BigInteger",
+      "description": ""
+    },
+    {
+      "placeholder": "{float}",
+      "regexps": [
+        "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "float",
+      "description": ""
+    },
+    {
+      "placeholder": "{double}",
+      "regexps": [
+        "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "double",
+      "description": ""
+    },
+    {
+      "placeholder": "{bigdecimal}",
+      "regexps": [
+        "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "BigDecimal",
+      "description": ""
+    },
+    {
+      "placeholder": "{word}",
+      "regexps": [
+        "[^\\s]+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "String",
+      "description": ""
+    },
+    {
+      "placeholder": "{string}",
+      "regexps": [
+        "\"([^\"\\\\]*(?:\\\\.[^\"\\\\]*)*)\"",
+        "'([^'\\\\]*(?:\\\\.[^'\\\\]*)*)'"
+      ],
+      "valueGroup": 1,
+      "escape": "\\",
+      "type": "String",
+      "description": ""
+    },
+    {
+      "placeholder": "{}",
+      "regexps": [
+        ".*"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "any",
+      "description": ""
+    },
+    {
+      "placeholder": "{money}",
+      "regexps": [
+        "([0-9]+)c"
+      ],
+      "valueGroup": 1,
+      "escape": "",
+      "type": "Money",
+      "description": ""
+    }
+  ],
+  "docStringTypes": [
+    "note"
+  ],
+  "converters": [
+    {
+      "kind": "DATA_TABLE",
+      "type": "List",
+      "steps": [
+        "tck.cucumber.CukeSteps#items"
+      ]
+    },
+    {
+      "kind": "DOC_STRING",
+      "contentType": "note",
+      "type": "Note",
+      "steps": []
+    },
+    {
+      "kind": "DEFAULT",
+      "type": "Object",
+      "steps": []
+    }
+  ]
+}

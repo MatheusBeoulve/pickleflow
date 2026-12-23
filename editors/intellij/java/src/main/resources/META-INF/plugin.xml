@@ -91,7 +91,7 @@
                 implementationClass="io.pickleflow.editor.intellij.java.JavaGlueAnnotationAnnotator"/>
         <annotator
                 language="JAVA"
-                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueReachAnnotator"/>
+                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueProblemAnnotator"/>
         <completion.contributor
                 language="JAVA"
                 implementationClass="io.pickleflow.editor.intellij.java.JavaGlueAnnotationCompletionContributor"/>

@@ -11,6 +11,7 @@ pickleflow {
 dependencies {
     api(platform(libs.junit.bom))
     api(project(":pickleflow-runner-core"))
+    implementation(project(":pickleflow-glue-rules"))
     api(libs.junit.platform.engine)
 
     compileOnly(libs.avaje.spi.service)

@@ -3,6 +3,7 @@ package io.pickleflow.runtime.binding;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.pickleflow.gherkin.syntax.Diagnostic;
 import io.pickleflow.gherkin.syntax.Problem;
+import io.pickleflow.glue.model.api.JvmProblem;
 
 import java.util.List;
 import java.util.Map;

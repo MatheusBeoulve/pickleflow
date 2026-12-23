@@ -8,11 +8,19 @@ pickleflow {
     javacLint.set("all,-processing,-requires-automatic,-requires-transitive-automatic")
 }
 
+val glueContractClasses: Configuration = configurations.create("glueContractClasses") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 dependencies {
     api(project(":pickleflow-gherkin-model"))
     api(project(":pickleflow-platform-api"))
     api(project(":pickleflow-interchange"))
     api(project(":pickleflow-indexer-api"))
+    api(project(":pickleflow-glue-model-api"))
+
+    implementation(project(":pickleflow-glue-rules"))
 
     implementation(project(":pickleflow-gherkin"))
     implementation(project(":pickleflow-gherkin-jvm"))
@@ -27,8 +35,24 @@ dependencies {
     testImplementation(libs.jakarta.json.api)
     testImplementation(libs.json.schema.validator)
     testRuntimeOnly(libs.parsson)
+
+    // The glue contract: the indexer reads each case's compiled glue as every other host reads it
+    testImplementation(project(":pickleflow-glue-tck"))
+    testImplementation(project(":pickleflow-cucumber-dialect"))
+    testImplementation(project(":pickleflow-annotation-api"))
+    testImplementation(platform(libs.cucumber.bom))
+    testImplementation(libs.cucumber.java)
+    testImplementation(libs.groovy)
+    glueContractClasses(project(path = ":pickleflow-glue-tck", configuration = "fixtureClasses"))
 }
 
 tasks.test {
     modularity.inferModulePath.set(false)
+    val classes = glueContractClasses
+    inputs.files(classes).withPropertyName("glueContractClasses")
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dpickleflow.glue.tck.classes=" + classes.files.joinToString(File.pathSeparator))
+    })
+    // -Ppickleflow.glue.tck.update=<the kit's src/main/resources> writes what the indexer reads as the contract
+    providers.gradleProperty("pickleflow.glue.tck.update").orNull?.let { systemProperty("pickleflow.glue.tck.update", it) }
 }

@@ -1,0 +1,10 @@
+{
+  "reaches": [
+    {
+      "kind": "step",
+      "id": "tck.badtags.BadTagSteps#flakyBrowser",
+      "visibility": "PROJECT",
+      "package": "tck.badtags"
+    }
+  ]
+}

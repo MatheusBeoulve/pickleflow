@@ -1,0 +1,10 @@
+{
+  "reaches": [
+    {
+      "kind": "step",
+      "id": "tck.filters.FilterSteps#composed",
+      "visibility": "PROJECT",
+      "package": "tck.filters"
+    }
+  ]
+}

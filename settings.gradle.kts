@@ -24,11 +24,15 @@ includeAt("pickleflow-bom", "bom")
 includeAt("pickleflow-annotation-api", "core/annotation-api")
 includeAt("pickleflow-platform-api", "core/platform-api")
 includeAt("pickleflow-glue-annotation-api", "core/glue-annotation-api")
+includeAt("pickleflow-glue-model-api", "core/glue-model-api")
+includeAt("pickleflow-glue-rules", "core/glue-rules")
+includeAt("pickleflow-glue-tck", "core/glue-tck")
 includeAt("pickleflow-runtime", "core/runtime")
 
 // Indexer & Cucumber SPI
 includeAt("pickleflow-indexer-api", "core/indexer-api")
 includeAt("pickleflow-indexer", "indexer")
+includeAt("pickleflow-cucumber-dialect", "cucumber/dialect")
 includeAt("pickleflow-cucumber", "cucumber")
 
 // Build tool plugins

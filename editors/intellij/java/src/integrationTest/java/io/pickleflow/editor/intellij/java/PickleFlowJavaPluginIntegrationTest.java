@@ -13,6 +13,7 @@ import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.util.PsiTreeUtil;
+import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.editor.intellij.gherkin.psi.ExtendedGherkinStepElement;
@@ -31,6 +32,11 @@ import java.util.List;
  * deprecation warnings, and Go to Definition.
  */
 public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    @Override
+    protected LightProjectDescriptor getProjectDescriptor() {
+        return PickleFlowTestProjects.WITH_JDK;
+    }
 
     @Override
     protected void setUp() throws Exception {
@@ -313,8 +319,7 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
                 public class ProjectGlue {}
                 """);
         // Same module: PROJECT-scoped visible to getModule()
-        assertTrue(JavaPsiStepReader.isVisible(hiddenExternal, facade, getModule(), null,
-                facade.getConstantEvaluationHelper()));
+        assertTrue(reaches(hiddenExternal, getModule(), null));
 
         myFixture.addFileToProject("libpkg/package-info.java", """
                 @Glue(visibility = Glue.Visibility.LIBRARY)
@@ -348,20 +353,13 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
                             }
                             return null;
                         });
-        assertFalse(JavaPsiStepReader.isVisible(hiddenExternal, facade, otherModule, null,
-                facade.getConstantEvaluationHelper()));
-        assertFalse(JavaPsiStepReader.isVisible(projectGlueExternal, facade, otherModule, null,
-                facade.getConstantEvaluationHelper()));
-        assertTrue(JavaPsiStepReader.isVisible(libraryExternal, facade, otherModule, null,
-                facade.getConstantEvaluationHelper()));
-        assertTrue(JavaPsiStepReader.isVisible(libraryExternal.findInnerClassByName("NestedInherited", false),
-                facade, otherModule, null, facade.getConstantEvaluationHelper()));
-        assertFalse(JavaPsiStepReader.isVisible(libraryExternal.findInnerClassByName("NestedProject", false),
-                facade, otherModule, null, facade.getConstantEvaluationHelper()));
-        assertTrue(JavaPsiStepReader.isVisible(pkgLibGlue, facade, otherModule, null,
-                facade.getConstantEvaluationHelper()));
-        assertFalse(JavaPsiStepReader.isVisible(pkgOverriddenToProject, facade, otherModule, null,
-                facade.getConstantEvaluationHelper()));
+        assertFalse(reaches(hiddenExternal, otherModule, null));
+        assertFalse(reaches(projectGlueExternal, otherModule, null));
+        assertTrue(reaches(libraryExternal, otherModule, null));
+        assertTrue(reaches(libraryExternal.findInnerClassByName("NestedInherited", false), otherModule, null));
+        assertFalse(reaches(libraryExternal.findInnerClassByName("NestedProject", false), otherModule, null));
+        assertTrue(reaches(pkgLibGlue, otherModule, null));
+        assertFalse(reaches(pkgOverriddenToProject, otherModule, null));
 
         // Private nested @Meta annotation is ignored (does not collide with public demo.Smoke)
         myFixture.addClass("""
@@ -420,8 +418,7 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
                 """);
 
         // PACKAGE glue is hidden across modules even if package name matches
-        assertFalse(JavaPsiStepReader.isVisible(pkgAGlue, facade, otherModule, "pkgA",
-                facade.getConstantEvaluationHelper()));
+        assertFalse(reaches(pkgAGlue, otherModule, "pkgA"));
 
         // pkgA/a.feature sees pkgA PACKAGE glue + @Smoke (no META_TAG_AMBIGUOUS, no STEP_AMBIGUOUS)
         PsiFile pkgAFeature = myFixture.addFileToProject("pkgA/a.feature", """
@@ -587,5 +584,12 @@ public class PickleFlowJavaPluginIntegrationTest extends LightJavaCodeInsightFix
             }
         }
         return null;
+    }
+
+    /** Whether glue of {@code owner} reaches a feature of {@code featureModule}, as the glue rules read its reach. */
+    private boolean reaches(PsiClass owner, com.intellij.openapi.module.@Nullable Module featureModule,
+                            @Nullable String featurePackage) {
+        return JavaPsiGlueContributor.moduleGlue(getProject(), getModule()).presentedReach(owner)
+                .reaches(featureModule, featurePackage);
     }
 }

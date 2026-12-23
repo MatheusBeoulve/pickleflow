@@ -1,0 +1,100 @@
+{
+  "reaches": [
+    {
+      "kind": "step",
+      "id": "tck.steps.PackageSteps#runs",
+      "visibility": "PACKAGE",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "step",
+      "id": "tck.steps.PackageSteps#staticRuns",
+      "visibility": "PACKAGE",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "step",
+      "id": "tck.steps.ShopSteps#add",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "step",
+      "id": "tck.steps.ShopSteps#audit",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "step",
+      "id": "tck.steps.ShopSteps#audit#2",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "step",
+      "id": "tck.steps.ShopSteps#basket",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "step",
+      "id": "tck.steps.ShopSteps#old",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "step",
+      "id": "tck.steps.ShopSteps#order",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "step",
+      "id": "tck.steps.ShopSteps#payload",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "step",
+      "id": "tck.steps.ShopSteps#stock",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "step",
+      "id": "tck.steps.ShopSteps#total",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.steps.ShopSteps#json",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.steps.ShopSteps#lines",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.steps.ShopSteps#sku",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "hook",
+      "id": "tck.steps.ShopSteps#aroundScenario",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
+      "kind": "observer",
+      "id": "tck.steps.ShopSteps#seen",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiMethod;
+import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueSnapshot;
 import io.pickleflow.gherkin.model.step.StepType;
@@ -19,6 +20,11 @@ import java.util.List;
  * What {@link JavaPsiGlueContributor} contributes from live Java PSI, and when it rescans it.
  */
 public class JavaPsiGlueIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    @Override
+    protected LightProjectDescriptor getProjectDescriptor() {
+        return PickleFlowTestProjects.WITH_JDK;
+    }
 
     private final JavaPsiGlueContributor contributor = new JavaPsiGlueContributor();
 

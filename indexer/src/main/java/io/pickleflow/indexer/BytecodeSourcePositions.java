@@ -2,8 +2,10 @@ package io.pickleflow.indexer;
 
 import io.pickleflow.gherkin.model.Location;
 import io.pickleflow.gherkin.model.SourceLocation;
+import io.pickleflow.glue.rules.GlueExports;
 import io.pickleflow.interchange.bindings.Bindings;
 import io.pickleflow.interchange.diagnostic.DiagnosticReport;
+import org.jboss.jandex.ClassInfo;
 import org.jboss.jandex.DotName;
 import org.jboss.jandex.MethodInfo;
 import org.jspecify.annotations.Nullable;
@@ -28,7 +30,7 @@ import java.util.Map;
  * ({@link ClassReader#SKIP_FRAMES}) so vocabulary entries, bindings, and glue diagnostics carry source locations across
  * Java, Kotlin, Groovy, and Scala without source parsing.
  */
-final class BytecodeSourcePositions {
+final class BytecodeSourcePositions implements GlueExports.Positions<ClassInfo, MethodInfo> {
 
     private final List<Path> classesDirs;
     private final JandexAnnotationModel.ClassBytesLookup fallback;
@@ -39,7 +41,9 @@ final class BytecodeSourcePositions {
         this.fallback = fallback;
     }
 
-    @Nullable SourceLocation forClass(DotName owner) {
+    @Override
+    public @Nullable SourceLocation forClass(ClassInfo type) {
+        DotName owner = type.name();
         ClassPositions pos = positions(owner);
         if (pos == null) {
             return null;
@@ -48,7 +52,9 @@ final class BytecodeSourcePositions {
         return new SourceLocation(pos.uri, at, simpleName(owner));
     }
 
-    @Nullable SourceLocation forMethod(DotName owner, MethodInfo method) {
+    @Override
+    public @Nullable SourceLocation forMethod(ClassInfo type, MethodInfo method) {
+        DotName owner = type.name();
         ClassPositions pos = positions(owner);
         if (pos == null) {
             return null;
@@ -58,7 +64,9 @@ final class BytecodeSourcePositions {
         return new SourceLocation(pos.uri, at, simpleName(owner) + "." + method.name());
     }
 
-    Bindings.@Nullable Source bindingSource(DotName owner, @Nullable MethodInfo method) {
+    @Override
+    public Bindings.@Nullable Source bindingSource(ClassInfo type, @Nullable MethodInfo method) {
+        DotName owner = type.name();
         ClassPositions pos = positions(owner);
         if (pos == null) {
             return null;
@@ -71,8 +79,9 @@ final class BytecodeSourcePositions {
         return new Bindings.Source(pos.uri, line, line > 0 ? 1 : 0, simpleName(owner));
     }
 
-    DiagnosticReport.@Nullable Location diagnosticLocation(DotName owner, @Nullable MethodInfo method) {
-        ClassPositions pos = positions(owner);
+    @Override
+    public DiagnosticReport.@Nullable Location diagnosticLocation(ClassInfo type, @Nullable MethodInfo method) {
+        ClassPositions pos = positions(type.name());
         if (pos == null) {
             return null;
         }

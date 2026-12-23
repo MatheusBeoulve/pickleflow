@@ -1,0 +1,34 @@
+{
+  "reaches": [
+    {
+      "kind": "step",
+      "id": "tck.groovyglue.WishlistSteps#empty",
+      "visibility": "PROJECT",
+      "package": "tck.groovyglue"
+    },
+    {
+      "kind": "step",
+      "id": "tck.groovyglue.WishlistSteps#note",
+      "visibility": "PROJECT",
+      "package": "tck.groovyglue"
+    },
+    {
+      "kind": "step",
+      "id": "tck.groovyglue.WishlistSteps#shared",
+      "visibility": "PROJECT",
+      "package": "tck.groovyglue"
+    },
+    {
+      "kind": "step",
+      "id": "tck.groovyglue.WishlistSteps#wishlist",
+      "visibility": "PROJECT",
+      "package": "tck.groovyglue"
+    },
+    {
+      "kind": "hook",
+      "id": "tck.groovyglue.WishlistSteps#around",
+      "visibility": "PROJECT",
+      "package": "tck.groovyglue"
+    }
+  ]
+}

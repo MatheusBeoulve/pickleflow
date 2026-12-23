@@ -194,6 +194,12 @@ final class PickleFlowApiStubs {
                     String value();
                 }
                 """);
+        fixture.addClass("""
+                package io.pickleflow.platform.api;
+                public interface Execution {
+                    void proceed() throws Throwable;
+                }
+                """);
     }
 
     /** Adds {@code Configurer} and {@code @ConfiguredBy}, which configure the lifetimes of the nodes they bind to. */

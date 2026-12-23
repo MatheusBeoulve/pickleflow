@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "bindings": [
+    {
+      "kind": "around",
+      "id": "tck.kotlinglue.CartSteps#around",
+      "scope": "feature",
+      "phase": "around"
+    }
+  ]
+}

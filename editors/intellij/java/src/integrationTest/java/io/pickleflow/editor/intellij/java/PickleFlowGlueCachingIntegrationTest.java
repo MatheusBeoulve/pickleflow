@@ -12,6 +12,7 @@ import com.intellij.psi.PsiManager;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiReference;
 import com.intellij.psi.search.GlobalSearchScope;
+import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 
@@ -25,6 +26,11 @@ import java.util.Objects;
  * change, and which feature files a search for usages analyzes. Each test counts the reads and analyses it causes.
  */
 public class PickleFlowGlueCachingIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    @Override
+    protected LightProjectDescriptor getProjectDescriptor() {
+        return PickleFlowTestProjects.WITH_JDK;
+    }
 
     private static final String CART_STEPS = """
             package demo;
@@ -52,7 +58,7 @@ public class PickleFlowGlueCachingIntegrationTest extends LightJavaCodeInsightFi
                 """);
         ExtendedGherkinLanguageService service = ExtendedGherkinLanguageService.getInstance(getProject());
         service.analyze(feature);
-        long reads = JavaPsiStepReader.moduleReads();
+        long reads = PsiModuleGlue.reads();
         long analyses = ExtendedGherkinLanguageService.analyses();
 
         long tracked = JavaGlueModificationTracker.getInstance(getProject()).getModificationCount();
@@ -61,15 +67,15 @@ public class PickleFlowGlueCachingIntegrationTest extends LightJavaCodeInsightFi
                 JavaGlueModificationTracker.getInstance(getProject()).getModificationCount());
         assertSame("the feature's analysis is kept", service.analyze(feature), service.analyze(feature));
         assertEquals("nor the feature analyzed again", analyses, ExtendedGherkinLanguageService.analyses());
-        assertEquals("nor the glue read again", reads, JavaPsiStepReader.moduleReads());
+        assertEquals("nor the glue read again", reads, PsiModuleGlue.reads());
 
         edit(feature, "Scenario: Ready", "Scenario: Ready now");
         service.analyze(feature);
-        assertEquals("editing a feature reads no glue", reads, JavaPsiStepReader.moduleReads());
+        assertEquals("editing a feature reads no glue", reads, PsiModuleGlue.reads());
 
         edit(glue.getContainingFile(), "the cart is ready", "the cart is full");
         service.analyze(feature);
-        assertEquals("a step's pattern is glue: it is read again", reads + 1, JavaPsiStepReader.moduleReads());
+        assertEquals("a step's pattern is glue: it is read again", reads + 1, PsiModuleGlue.reads());
         assertNull("and the feature no longer matches it",
                 Objects.requireNonNull(feature.findReferenceAt(feature.getText().indexOf("the cart"))).resolve());
     }
@@ -97,7 +103,7 @@ public class PickleFlowGlueCachingIntegrationTest extends LightJavaCodeInsightFi
                     Given the north door is open
                     Given the cart is ready
                 """);
-        long reads = JavaPsiStepReader.moduleReads();
+        long reads = PsiModuleGlue.reads();
 
         assertNotNull("package glue reaches its own package",
                 Objects.requireNonNull(north.findReferenceAt(north.getText().indexOf("north door"))).resolve());
@@ -107,7 +113,7 @@ public class PickleFlowGlueCachingIntegrationTest extends LightJavaCodeInsightFi
                 ExtendedGherkinLanguageService.getInstance(getProject()).analyze(south).unavailable()
                         .stepAt(ExtendedGherkinLanguageService.getInstance(getProject()).analyze(south).tree(),
                                 south.getText().indexOf("north door")).isPresent());
-        assertEquals("two packages, one read of the module's glue", reads + 1, JavaPsiStepReader.moduleReads());
+        assertEquals("two packages, one read of the module's glue", reads + 1, PsiModuleGlue.reads());
     }
 
     public void testFindingAStepsUsagesAnalyzesOnlyTheFeaturesHoldingItsWords() {
@@ -148,6 +154,34 @@ public class PickleFlowGlueCachingIntegrationTest extends LightJavaCodeInsightFi
         assertNull("too short to narrow anything", JavaGlueUsages.literalWord("I {verb} it"));
         assertEquals("a word is whole, as the word index holds it, letters beyond ASCII and all", "concluída",
                 JavaGlueUsages.literalWord("a ação concluída"));
+    }
+
+    public void testTheWordsLookedForAreTheGlueRulesReadingOfTheGlue() {
+        PsiClass tag = myFixture.addClass("""
+                package demo;
+                @io.pickleflow.gherkin.model.tag.Meta(value = "Vip", aliases = "Gold")
+                public @interface Customer {}
+                """);
+        PsiClass steps = myFixture.addClass("""
+                package demo;
+                import io.pickleflow.glue.annotation.api.*;
+                public class CheckoutSteps {
+                    @Given("I check out {int} carts")
+                    public void checkout(int carts) {}
+                    @Given(value = "^I pay (\\d+)$", patternKind = io.pickleflow.gherkin.model.step.StepType.PatternKind.REGEX)
+                    public void pay(int amount) {}
+                    public void helper() {}
+                }
+                """);
+
+        assertEquals("a tag type is written by its name and its aliases", List.of("Vip", "Gold"),
+                List.copyOf(JavaGlueUsages.words(tag)));
+        assertEquals("a step definition's pattern holds a word", List.of("check"),
+                List.copyOf(JavaGlueUsages.words(steps.findMethodsByName("checkout", false)[0])));
+        assertTrue("a regular expression may match without any word",
+                JavaGlueUsages.words(steps.findMethodsByName("pay", false)[0]).isEmpty());
+        assertTrue("a method the rules read as no step has none",
+                JavaGlueUsages.words(steps.findMethodsByName("helper", false)[0]).isEmpty());
     }
 
     public void testAJavaFileChangedOnDiskIsGlueChanged() throws IOException {

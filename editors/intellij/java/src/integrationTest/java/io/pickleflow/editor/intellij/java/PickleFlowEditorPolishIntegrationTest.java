@@ -7,6 +7,7 @@ import com.intellij.codeInsight.daemon.impl.HighlightInfo;
 import com.intellij.lang.java.JavaLanguage;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiFile;
+import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
@@ -21,6 +22,11 @@ import java.util.List;
  * of glue with their titles and counts, the hovers of columns and wrapped scenarios, and the unused converters.
  */
 public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    @Override
+    protected LightProjectDescriptor getProjectDescriptor() {
+        return PickleFlowTestProjects.WITH_JDK;
+    }
 
     @Override
     protected void setUp() throws Exception {
@@ -159,9 +165,9 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
                 public class Hooks {
                     @Around(scope = "scenario")
                     @Where("@db")
-                    public void inTransaction() {}
+                    public void inTransaction(io.pickleflow.platform.api.Execution run) {}
                     @Around(scope = "scenario", order = -1)
-                    public void timed() {}
+                    public void timed(io.pickleflow.platform.api.Execution run) {}
                 }
                 """);
         myFixture.configureByText("shop.feature", """
@@ -174,7 +180,7 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
         HoverDocs hover = HoverDocs.at(myFixture, myFixture.getCaretOffset());
 
         assertTrue(hover.text(), hover.text().contains("Wrapped by:\nHooks.timed\nHooks.inTransaction\n"));
-        assertEquals("a hook leads to its method's documentation", "timed()",
+        assertEquals("a hook leads to its method's documentation", "timed(Execution)",
                 hover.follow("Hooks.timed").title());
     }
 
@@ -184,11 +190,11 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
                 import io.pickleflow.glue.annotation.api.*;
                 public class Hooks {
                     @Around(scope = "scenario")
-                    public void timed() {}
+                    public void timed(io.pickleflow.platform.api.Execution run) {}
                     @Around(scope = "scenario")
-                    public void audit() {}
+                    public void audit(io.pickleflow.platform.api.Execution run) {}
                     @Around(scope = "scenario", order = -1)
-                    public void outermost() {}
+                    public void outermost(io.pickleflow.platform.api.Execution run) {}
                 }
                 """);
         myFixture.addClass("""
@@ -196,7 +202,7 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
                 import io.pickleflow.glue.annotation.api.*;
                 public class Early {
                     @Around(scope = "scenario")
-                    public void zeta() {}
+                    public void zeta(io.pickleflow.platform.api.Execution run) {}
                 }
                 """);
         myFixture.configureByText("shop.feature", """
@@ -207,8 +213,8 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
 
         String hover = HoverDocs.at(myFixture, myFixture.getCaretOffset()).text();
 
-        assertTrue("by order, then by class name, then as declared, as a run wraps: " + hover,
-                hover.contains("Wrapped by:\nHooks.outermost\nEarly.zeta\nHooks.timed\nHooks.audit\n"));
+        assertTrue("by order, then by class name, then by method name, as a run wraps: " + hover,
+                hover.contains("Wrapped by:\nHooks.outermost\nEarly.zeta\nHooks.audit\nHooks.timed\n"));
     }
 
     public void testAHoverListsTheConfigurersOfANodeBeforeItsHooks() {
@@ -271,7 +277,7 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
                 import io.pickleflow.glue.annotation.api.*;
                 public class Hooks {
                     @Around(scope = "scenario")
-                    public void timed() {}
+                    public void timed(io.pickleflow.platform.api.Execution run) {}
                 }
                 """);
         PsiFile feature = myFixture.configureByText("shop.feature", """
@@ -322,7 +328,7 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
                 import io.pickleflow.glue.annotation.api.*;
                 public class Hooks {
                     @Around(scope = "scenario")
-                    public void timed() {}
+                    public void timed(io.pickleflow.platform.api.Execution run) {}
                 }
                 """);
         PsiFile feature = myFixture.configureByText("shop.feature", """

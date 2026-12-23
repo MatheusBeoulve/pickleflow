@@ -1,0 +1,10 @@
+{
+  "reaches": [
+    {
+      "kind": "step",
+      "id": "tck.tags.TaggedSteps#database",
+      "visibility": "PROJECT",
+      "package": "tck.tags"
+    }
+  ]
+}

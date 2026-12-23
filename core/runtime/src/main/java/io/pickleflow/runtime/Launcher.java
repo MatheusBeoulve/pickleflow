@@ -30,7 +30,7 @@ import io.pickleflow.platform.api.Result;
 import io.pickleflow.platform.api.Status;
 import io.pickleflow.platform.api.TagDefinition;
 import io.pickleflow.runtime.binding.BuildProblem;
-import io.pickleflow.runtime.binding.FeaturePaths;
+import io.pickleflow.glue.rules.FeaturePaths;
 import io.pickleflow.runtime.binding.TreeBuilder;
 import org.jspecify.annotations.Nullable;
 

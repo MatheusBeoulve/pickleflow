@@ -264,7 +264,7 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
             if (normalized.startsWith("starters/")) {
                 return Layer.STARTER
             }
-            if (normalized == "core/runtime") {
+            if (normalized == "core/runtime" || normalized == "core/glue-rules") {
                 return Layer.CORE_IMPL
             }
             val domain = topLevelDomain(normalized)

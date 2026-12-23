@@ -12,14 +12,14 @@ import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiClassOwner;
-import com.intellij.psi.PsiConstantEvaluationHelper;
 import com.intellij.psi.PsiDirectory;
 import com.intellij.psi.PsiFile;
+import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiManager;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiNameHelper;
 import com.intellij.psi.search.GlobalSearchScope;
-import com.intellij.psi.search.searches.AnnotatedElementsSearch;
+import io.pickleflow.glue.model.api.GlueStep;
 import org.jspecify.annotations.Nullable;
 import org.jetbrains.jps.model.java.JavaSourceRootProperties;
 import org.jetbrains.jps.model.java.JavaSourceRootType;
@@ -34,8 +34,8 @@ import java.util.Set;
 /**
  * Where a new step definition for a feature can go, best first:
  * <ol>
- *   <li>the glue classes of the feature's module that already define steps and reach the feature, those of the
- *   feature's own package first;</li>
+ *   <li>the Java glue classes of the feature's module that already define steps and reach the feature, as the shared
+ *   glue rules read them, those of the feature's own package first;</li>
  *   <li>a class named after the feature ({@code cart.feature} gives {@code CartSteps}) in the feature's package, under
  *   a Java source root of the feature's module: a test root for a feature among tests, never a resource root, nor one
  *   of generated sources.</li>
@@ -94,37 +94,32 @@ final class JavaStepTargets {
         return PsiNameHelper.getInstance(project).isQualifiedName(resolved) ? resolved : "";
     }
 
-    /** The writable classes of {@code module} defining steps that reach its features of {@code featurePackage}. */
+    /**
+     * The writable Java classes of {@code module} defining PickleFlow steps that reach its features of
+     * {@code featurePackage}, as the shared glue rules read the module's steps and their reach; those refused for
+     * converters their reach does not cover included, as their class still reaches the feature.
+     */
     private static List<PsiClass> glueClasses(Module module, String featurePackage) {
-        Project project = module.getProject();
-        JavaPsiFacade facade = JavaPsiFacade.getInstance(project);
-        GlobalSearchScope withLibraries = GlobalSearchScope.moduleWithDependenciesAndLibrariesScope(module, true);
-        PsiClass step = facade.findClass(JavaPsiStepReader.STEP, withLibraries);
-        if (step == null) {
-            return List.of();
-        }
-        Set<PsiClass> carriers = new LinkedHashSet<>(JavaGlueMethods.discoverCarriers(step, withLibraries));
-        PsiClass stepList = facade.findClass(JavaPsiStepReader.STEP_LIST, withLibraries);
-        if (stepList != null) {
-            carriers.add(stepList);
-        }
-        PsiConstantEvaluationHelper eval = facade.getConstantEvaluationHelper();
-        GlobalSearchScope own = GlobalSearchScope.moduleScope(module);
+        PsiModuleGlue glue = JavaPsiGlueContributor.moduleGlue(module.getProject(), module);
+        List<GlueStep<PsiClass, PsiMethod>> steps = new ArrayList<>(glue.glue().steps());
+        steps.addAll(glue.glue().brokenSteps());
         Set<PsiClass> classes = new LinkedHashSet<>();
-        for (PsiClass carrier : carriers) {
-            for (PsiMethod method : AnnotatedElementsSearch.searchPsiMethods(carrier, own).findAll()) {
-                PsiClass owner = method.getContainingClass();
-                if (owner != null && owner.isWritable() && owner.getQualifiedName() != null
-                        && JavaGlueReach.of(owner, facade, eval).reaches(module, featurePackage)) {
-                    classes.add(owner);
-                }
+        for (GlueStep<PsiClass, PsiMethod> step : steps) {
+            PsiClass owner = step.owner();
+            // a class a Java method can be written into, of this module, defining PickleFlow steps (not Cucumber's)
+            if (owner.isWritable() && owner.getQualifiedName() != null
+                    && owner.getContainingFile() instanceof PsiJavaFile
+                    && module.equals(ModuleUtilCore.findModuleForPsiElement(owner))
+                    && JavaGlueDeclarations.isStepDefinition(step.method())
+                    && glue.reaches(step.reach(), featurePackage)) {
+                classes.add(owner);
             }
         }
         List<PsiClass> sorted = new ArrayList<>(classes);
         sorted.sort(Comparator
-                .comparing((PsiClass glue) -> !(glue.getContainingFile() instanceof PsiClassOwner file
+                .comparing((PsiClass owner) -> !(owner.getContainingFile() instanceof PsiClassOwner file
                         && featurePackage.equals(file.getPackageName())))
-                .thenComparing(glue -> Objects.requireNonNull(glue.getQualifiedName())));
+                .thenComparing(owner -> Objects.requireNonNull(owner.getQualifiedName())));
         return sorted;
     }
 

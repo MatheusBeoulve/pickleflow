@@ -17,7 +17,7 @@ import io.pickleflow.platform.api.Status;
 import io.pickleflow.runner.core.PickleFlowRuntime;
 import io.pickleflow.runtime.Launcher;
 import io.pickleflow.runtime.NodesFailedError;
-import io.pickleflow.runtime.binding.FeaturePaths;
+import io.pickleflow.glue.rules.FeaturePaths;
 import org.jspecify.annotations.Nullable;
 import org.junit.platform.engine.ConfigurationParameters;
 import org.junit.platform.engine.DiscoverySelector;

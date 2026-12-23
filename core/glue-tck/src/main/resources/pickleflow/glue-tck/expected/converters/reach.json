@@ -1,0 +1,40 @@
+{
+  "reaches": [
+    {
+      "kind": "step",
+      "id": "tck.converters.ConverterSteps#paint",
+      "visibility": "PROJECT",
+      "package": "tck.converters"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.converters.ConverterSteps#box",
+      "visibility": "PROJECT",
+      "package": "tck.converters"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.converters.ConverterSteps#colour",
+      "visibility": "PROJECT",
+      "package": "tck.converters"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.converters.ConverterSteps#convert",
+      "visibility": "PROJECT",
+      "package": "tck.converters"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.converters.ConverterSteps#otherToken",
+      "visibility": "PROJECT",
+      "package": "tck.converters"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.converters.ConverterSteps#otherXml",
+      "visibility": "PROJECT",
+      "package": "tck.converters"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 package io.pickleflow.editor.intellij.java;
 
+import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 
 import java.util.List;
@@ -10,6 +11,11 @@ import java.util.List;
  * documentation, and names it as the IDE names a symbol.
  */
 public class PickleFlowFeatureHoverIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    @Override
+    protected LightProjectDescriptor getProjectDescriptor() {
+        return PickleFlowTestProjects.WITH_JDK;
+    }
 
     private static final String FEATURE = """
             # extended: true
@@ -57,7 +63,7 @@ public class PickleFlowFeatureHoverIntegrationTest extends LightJavaCodeInsightF
                     @Given("I say {string}")
                     public void say(String message) {}
                     @DocStringType("json")
-                    public String json(io.pickleflow.gherkin.model.DocString body) { return ""; }
+                    public String json(String body) { return body; }
                     @Given("the payload:")
                     public void payload(String body) {}
                 }
@@ -205,7 +211,7 @@ public class PickleFlowFeatureHoverIntegrationTest extends LightJavaCodeInsightF
         assertEquals("items(DataTable)", tableHeader.title());
 
         HoverDocs docStringType = HoverDocs.at(myFixture, text.indexOf("json"));
-        assertEquals("json(DocString)", docStringType.title());
+        assertEquals("json(String)", docStringType.title());
     }
 
     private HoverDocs hover(String text, int delta) {

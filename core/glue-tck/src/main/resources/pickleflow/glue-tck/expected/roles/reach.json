@@ -1,0 +1,10 @@
+{
+  "reaches": [
+    {
+      "kind": "converter",
+      "id": "tck.roles.RoleSteps#code",
+      "visibility": "PROJECT",
+      "package": "tck.roles"
+    }
+  ]
+}

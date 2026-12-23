@@ -1,5 +1,5 @@
 /**
- * Cucumber-java compatibility {@link io.pickleflow.indexer.BytecodeGlueSource} and runtime adapters for PickleFlow.
+ * Cucumber-java compatibility: the runtime adapters Cucumber glue runs through.
  */
 @NullMarked
 package io.pickleflow.cucumber;

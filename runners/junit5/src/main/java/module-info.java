@@ -9,6 +9,7 @@ import org.junit.platform.engine.TestEngine;
 module io.pickleflow.runner.junit5 {
     requires transitive io.pickleflow.runner.core;
     requires transitive org.junit.platform.engine;
+    requires io.pickleflow.glue.rules;
     requires static io.avaje.spi;
 
     exports io.pickleflow.runner.junit5;

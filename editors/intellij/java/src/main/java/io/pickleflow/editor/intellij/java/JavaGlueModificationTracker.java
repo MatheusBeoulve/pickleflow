@@ -7,10 +7,10 @@ import com.intellij.openapi.components.Service;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.ModificationTracker;
 import com.intellij.openapi.util.SimpleModificationTracker;
+import com.intellij.psi.PsiClassOwner;
 import com.intellij.psi.PsiCodeBlock;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
-import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiManager;
 import com.intellij.psi.PsiTreeChangeAdapter;
 import com.intellij.psi.PsiTreeChangeEvent;
@@ -25,14 +25,16 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * Changes when Java code changes in a way that can change glue: anywhere but inside a method's or initializer's body.
- * Glue is read from declarations alone (annotations, their constant values, signatures, records, enums, packages), so
- * typing inside a body, which is most typing, leaves the glue and every feature's analysis cached.
+ * Changes when code that declares classes (Java, Kotlin, Groovy: any {@link PsiClassOwner} file) changes in a way that
+ * can change glue: anywhere but inside a method's or initializer's body, as far as the language's tree tells a body
+ * ({@link PsiCodeBlock}, Java's). Glue is read from declarations alone (annotations, their constant values,
+ * signatures, records, enums, packages), so typing inside a body, which is most typing, leaves the glue and every
+ * feature's analysis cached.
  *
- * <p>A change of another language's file counts not at all, nor adding or removing one; moving or renaming a Java file
- * or a directory, or changing the roots, counts. So does a change of a file whose tree is not loaded, as a checkout or
- * a generator makes, which tells neither the file nor what changed, and a Java file changed with no precise events,
- * as one is reloaded from disk.</p>
+ * <p>A change of a file declaring no classes counts not at all, nor adding or removing one; moving or renaming a
+ * source file or a directory, or changing the roots, counts. So does a change of a file whose tree is not loaded, as
+ * a checkout or a generator makes, which tells neither the file nor what changed, and a source file changed with no
+ * precise events, as one is reloaded from disk.</p>
  */
 @Service(Service.Level.PROJECT)
 public final class JavaGlueModificationTracker implements ModificationTracker, Disposable {
@@ -44,7 +46,7 @@ public final class JavaGlueModificationTracker implements ModificationTracker, D
     private final SimpleModificationTracker changes = new SimpleModificationTracker();
 
     /**
-     * The Java files whose precise changes were judged since their last summary, in the write action under way: a
+     * The source files whose precise changes were judged since their last summary, in the write action under way: a
      * summary of one of them adds nothing, while one of a file with no precise changes is all there is to judge. A
      * file's precise changes and their summary come in one write action, so the marks go when it ends: one left by
      * precise changes with no summary can hide no later summary, which then counts.
@@ -107,27 +109,32 @@ public final class JavaGlueModificationTracker implements ModificationTracker, D
         PsiFile file = event.getFile();
         if (event instanceof PsiTreeChangeEventImpl impl && impl.isGenericChange()) {
             // the summary sent after a file's precise changes, which were judged already; alone, the only news
-            if (file instanceof PsiJavaFile && !judged.remove(file)) {
+            if (declaresClasses(file) && !judged.remove(file)) {
                 changes.incModificationCount();
             }
             return;
         }
-        if (file instanceof PsiJavaFile) {
+        if (declaresClasses(file)) {
             judged.add(file);
         }
-        if (file == null ? touchesJava(event) : file instanceof PsiJavaFile && !withinBody(event)) {
+        if (file == null ? touchesCode(event) : declaresClasses(file) && !withinBody(event)) {
             changes.incModificationCount();
         }
     }
 
+    /** @return whether {@code file} is source code declaring classes, glue among them perhaps */
+    private static boolean declaresClasses(@Nullable PsiFile file) {
+        return file instanceof PsiClassOwner;
+    }
+
     /**
-     * @return whether a change no file holds, such as a file added to or removed from a directory, may change Java
-     *         code: it is not only of files of other languages
+     * @return whether a change no file holds, such as a file added to or removed from a directory, may change code
+     *         declaring classes: it is not only of files declaring none
      */
-    private static boolean touchesJava(PsiTreeChangeEvent event) {
+    private static boolean touchesCode(PsiTreeChangeEvent event) {
         PsiElement[] changed = changedElements(event);
         return changed.length == 0
-                || Arrays.stream(changed).anyMatch(element -> !(element instanceof PsiFile) || element instanceof PsiJavaFile);
+                || Arrays.stream(changed).anyMatch(element -> !(element instanceof PsiFile file) || declaresClasses(file));
     }
 
     private static PsiElement[] changedElements(PsiTreeChangeEvent event) {

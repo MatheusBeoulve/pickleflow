@@ -2,29 +2,17 @@ package io.pickleflow.editor.intellij.java;
 
 import com.intellij.openapi.externalSystem.util.ExternalSystemApiUtil;
 import com.intellij.openapi.module.Module;
-import com.intellij.openapi.module.ModuleUtilCore;
-import com.intellij.psi.JavaPsiFacade;
-import com.intellij.psi.PsiAnnotation;
-import com.intellij.psi.PsiClass;
-import com.intellij.psi.PsiClassOwner;
-import com.intellij.psi.PsiConstantEvaluationHelper;
-import com.intellij.psi.PsiDirectory;
-import com.intellij.psi.PsiElement;
-import com.intellij.psi.PsiFile;
-import com.intellij.psi.PsiJavaFile;
-import com.intellij.psi.PsiModifierList;
-import com.intellij.psi.PsiPackage;
-import com.intellij.psi.PsiPackageStatement;
-import com.intellij.psi.search.GlobalSearchScope;
 import io.pickleflow.glue.annotation.api.Glue;
+import io.pickleflow.glue.model.api.Reach;
+import io.pickleflow.glue.model.api.Visibility;
+import io.pickleflow.glue.rules.Reaches;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
 
 /**
- * Which features and which glue a glue class's methods reach, as its {@code @Glue} visibility says: the editor's
- * reading of the rules the processor applies when it compiles (its {@code GlueReader.Reach}). The two are kept in
- * agreement by the shared {@code fixtures/visibility} expectations, which both sides' tests check.
+ * A reach the shared glue rules decided ({@link io.pickleflow.glue.rules.Reaches#of}), as the editor words it: with
+ * the IntelliJ module its glue is in, so it can say why glue does not reach a feature and which visibility would.
  *
  * <ul>
  *   <li>{@code LIBRARY} glue reaches every feature and serves every glue of the build modules depending on its own.</li>
@@ -35,51 +23,18 @@ import java.util.Objects;
  *
  * @param visibility  the visibility in effect
  * @param packageName the glue class's package, empty for the default package
- * @param module      the build module the class is compiled in, or {@code null} for a library class
- * @param declaredBy  where the visibility in effect is written: a class, a {@code package-info.java}, or {@code null}
- *                    for the default {@code PROJECT}
+ * @param module      the module the class is compiled in, or {@code null} for a library class
  */
 record JavaGlueReach(Glue.Visibility visibility,
                      String packageName,
-                     @Nullable Module module,
-                     @Nullable PsiElement declaredBy) {
-
-    private static final String GLUE = Glue.class.getName();
+                     @Nullable Module module) {
 
     /** The reach of glue whose class is unknown, such as a method of no class: everything. */
-    static final JavaGlueReach EVERYWHERE = new JavaGlueReach(Glue.Visibility.LIBRARY, "", null, null);
+    static final JavaGlueReach EVERYWHERE = new JavaGlueReach(Glue.Visibility.LIBRARY, "", null);
 
     JavaGlueReach {
         Objects.requireNonNull(visibility, "visibility");
         Objects.requireNonNull(packageName, "packageName");
-    }
-
-    /**
-     * @param owner the class declaring glue methods, or {@code null}
-     * @return its reach: a nested class's {@code @Glue} overrides its enclosing class's, which overrides its
-     *         {@code package-info.java}'s, which overrides the default {@code PROJECT}
-     */
-    static JavaGlueReach of(@Nullable PsiClass owner,
-                                     JavaPsiFacade facade,
-                                     PsiConstantEvaluationHelper eval) {
-        if (owner == null) {
-            return EVERYWHERE;
-        }
-        String packageName = owner.getContainingFile() instanceof PsiClassOwner classOwner
-                ? classOwner.getPackageName()
-                : "";
-        Module module = ModuleUtilCore.findModuleForPsiElement(owner);
-        for (PsiClass current = owner; current != null; current = current.getContainingClass()) {
-            PsiAnnotation classGlue = current.getAnnotation(GLUE);
-            if (classGlue != null) {
-                return new JavaGlueReach(visibility(classGlue, eval), packageName, module, current);
-            }
-        }
-        PsiAnnotation packageGlue = packageGlue(owner, packageName, module, facade);
-        if (packageGlue != null) {
-            return new JavaGlueReach(visibility(packageGlue, eval), packageName, module, packageGlue);
-        }
-        return new JavaGlueReach(Glue.Visibility.PROJECT, packageName, module, null);
     }
 
     /**
@@ -125,22 +80,7 @@ record JavaGlueReach(Glue.Visibility visibility,
     }
 
     /**
-     * @param step the reach of a step definition using this converter
-     * @return whether this converter may serve it: whether it reaches every feature the step reaches
-     */
-    boolean covers(JavaGlueReach step) {
-        if (visibility == Glue.Visibility.LIBRARY) {
-            return true;
-        }
-        if (!sameBuildModule(step.module, module)) {
-            return false;
-        }
-        return visibility != Glue.Visibility.PACKAGE
-                || (step.visibility == Glue.Visibility.PACKAGE && packageName.equals(step.packageName));
-    }
-
-    /**
-     * @param step the reach of a step this converter does not {@linkplain #covers cover}
+     * @param step the reach of a step this converter does not cover ({@link io.pickleflow.glue.rules.Reaches#covers})
      * @return the visibility that would make this converter serve it
      */
     Glue.Visibility visibilityCovering(JavaGlueReach step) {
@@ -149,33 +89,10 @@ record JavaGlueReach(Glue.Visibility visibility,
                 : Glue.Visibility.LIBRARY;
     }
 
-    /**
-     * @param other the reach of another declaration
-     * @return whether some feature or glue is reached by both, so the two may not declare the same thing
-     */
-    boolean overlaps(JavaGlueReach other) {
-        if (visibility != Glue.Visibility.LIBRARY && other.visibility != Glue.Visibility.LIBRARY
-                && !sameBuildModule(module, other.module)) {
-            return false;
-        }
-        return visibility != Glue.Visibility.PACKAGE || other.visibility != Glue.Visibility.PACKAGE
-                || packageName.equals(other.packageName);
-    }
-
-    /**
-     * @return a rank for ordering glue closest first: package glue, then project glue, then library glue
-     */
-    int closeness() {
-        return switch (visibility) {
-            case PACKAGE -> 0;
-            case PROJECT -> 1;
-            case LIBRARY -> 2;
-        };
-    }
-
     /** @return the reach for a person, such as {@code PACKAGE glue in com.acme.payments} */
     String describe() {
-        return visibility + " glue in " + packageLabel(packageName);
+        return Reaches.describe(new Reach(Visibility.valueOf(visibility.name()),
+                packageName != null ? packageName : "", null));
     }
 
     private String moduleName() {
@@ -207,57 +124,4 @@ record JavaGlueReach(Glue.Visibility visibility,
         }
     }
 
-    private static @Nullable PsiAnnotation packageGlue(PsiClass owner,
-                                                       String packageName,
-                                                       @Nullable Module module,
-                                                       JavaPsiFacade facade) {
-        PsiFile file = owner.getContainingFile();
-        PsiDirectory dir = file != null ? file.getContainingDirectory() : null;
-        if (dir != null) {
-            PsiAnnotation glue = packageInfoGlue(dir);
-            if (glue != null) {
-                return glue;
-            }
-        }
-        if (packageName.isEmpty()) {
-            return null;
-        }
-        PsiPackage pkg = facade.findPackage(packageName);
-        if (pkg == null) {
-            return null;
-        }
-        if (module != null) {
-            for (PsiDirectory pkgDir : pkg.getDirectories(GlobalSearchScope.moduleScope(module))) {
-                PsiAnnotation glue = packageInfoGlue(pkgDir);
-                if (glue != null) {
-                    return glue;
-                }
-            }
-            return null;
-        }
-        PsiModifierList annotations = pkg.getAnnotationList();
-        return annotations != null ? annotations.findAnnotation(GLUE) : null;
-    }
-
-    private static @Nullable PsiAnnotation packageInfoGlue(PsiDirectory dir) {
-        if (!(dir.findFile("package-info.java") instanceof PsiJavaFile packageInfo)) {
-            return null;
-        }
-        PsiPackageStatement statement = packageInfo.getPackageStatement();
-        PsiModifierList annotations = statement != null ? statement.getAnnotationList() : null;
-        return annotations != null ? annotations.findAnnotation(GLUE) : null;
-    }
-
-    private static Glue.Visibility visibility(PsiAnnotation glue,
-                                                       PsiConstantEvaluationHelper eval) {
-        Object value = JavaPsiAnnotationHelper.evaluate(glue.findAttributeValue("visibility"), eval);
-        if (value instanceof String name) {
-            try {
-                return Glue.Visibility.valueOf(name);
-            } catch (IllegalArgumentException ignored) {
-                // while the source is being edited
-            }
-        }
-        return Glue.Visibility.PROJECT;
-    }
 }

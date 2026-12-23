@@ -52,6 +52,12 @@ val integrationProcessorClasspath: Configuration = configurations.create("integr
     isCanBeResolved = true
 }
 
+// The libraries the glue contract's cases are written against, for the editor's run of the contract.
+val glueContractLibraries: Configuration = configurations.create("glueContractLibraries") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 sourceSets {
     create("integrationTest") {
         resources.srcDir(project(":pickleflow-it-fixture-sources").file("src/main/resources"))
@@ -87,12 +93,32 @@ dependencies {
     implementation(project(":pickleflow-glue-annotation-api")) {
         isTransitive = false
     }
+    // The shared JVM glue rules, read over this plugin's PSI backend, with the Cucumber dialect so Cucumber glue shows
+    // up as the indexer reads it. Their own dependencies the Gherkin plugin ships (model, interchange, jspecify) are
+    // left to it, as above.
+    implementation(project(":pickleflow-glue-rules")) {
+        isTransitive = false
+    }
+    implementation(project(":pickleflow-glue-model-api")) {
+        isTransitive = false
+    }
+    implementation(project(":pickleflow-cucumber-dialect")) {
+        isTransitive = false
+    }
+    implementation(project(":pickleflow-platform-api")) {
+        isTransitive = false
+    }
+    implementation(project(":pickleflow-injection-api")) {
+        isTransitive = false
+    }
+    compileOnly(project(":pickleflow-interchange"))
 
     testImplementation(project(":pickleflow-gherkin-syntax"))
     testImplementation(project(":pickleflow-gherkin-model"))
     testImplementation(project(":pickleflow-gherkin-api"))
     testImplementation(project(":pickleflow-annotation-api"))
     testImplementation(libs.junit4)
+    testImplementation(project(":pickleflow-glue-tck"))
     testRuntimeOnly(libs.junit.vintage.engine)
 
     apiJars(project(":pickleflow-gherkin-syntax"))
@@ -110,6 +136,15 @@ dependencies {
 
     integrationRunnerClasspath(project(":pickleflow-starter-standalone"))
     integrationProcessorClasspath(project(":pickleflow-indexer"))
+
+    glueContractLibraries(project(":pickleflow-glue-annotation-api"))
+    glueContractLibraries(project(":pickleflow-annotation-api"))
+    glueContractLibraries(project(":pickleflow-indexer-api"))
+    glueContractLibraries(project(":pickleflow-platform-api"))
+    glueContractLibraries(project(":pickleflow-gherkin-model"))
+    glueContractLibraries(platform(libs.cucumber.bom))
+    glueContractLibraries(libs.cucumber.java)
+    glueContractLibraries(libs.groovy)
 }
 
 configurations.named("runtimeClasspath") {
@@ -258,6 +293,8 @@ class PickleFlowApiJarsArgumentProvider(
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     val executionItTestDir: File,
+    @Suppress("unused") // used by Gradle (@Classpath / @InputDirectory) or locally
+    @get:Classpath val contractJars: FileCollection,
     @Suppress("unused") // used by Gradle (@Input)
     @get:Input
     val jdkHome: Provider<String>
@@ -267,11 +304,18 @@ class PickleFlowApiJarsArgumentProvider(
         "-Dpickleflow.runner.jars=${runnerJars.files.joinToString(File.pathSeparator) { it.absolutePath }}",
         "-Dpickleflow.processor.jars=${processorJars.files.joinToString(File.pathSeparator) { it.absolutePath }}",
         "-Dpickleflow.execution.it.dir=${executionItTestDir.parentFile.parentFile.absolutePath}",
-        "-Dpickleflow.jdk.home=${jdkHome.get()}"
+        "-Dpickleflow.jdk.home=${jdkHome.get()}",
+        "-Dpickleflow.glue.contract.jars=${contractJars.files.joinToString(File.pathSeparator) { it.absolutePath }}"
     )
 }
 
 intellijPlatformTesting.testIde.register("integrationTest") {
+    // Glue written in the other JVM languages the indexer reads: the tests check what the editor sees of it. The
+    // plugin itself declares no dependency on them.
+    plugins {
+        bundledPlugin("org.jetbrains.kotlin")
+        bundledPlugin("org.intellij.groovy")
+    }
     task {
         val integrationTestSourceSet = sourceSets.getByName("integrationTest")
         testClassesDirs = integrationTestSourceSet.output.classesDirs
@@ -285,6 +329,7 @@ intellijPlatformTesting.testIde.register("integrationTest") {
                 integrationRunnerClasspath,
                 integrationProcessorClasspath,
                 project(":pickleflow-execution-it").file("src/test"),
+                glueContractLibraries,
                 jdkHome
             )
         )

@@ -1,0 +1,13 @@
+package tck.badtags;
+
+import io.pickleflow.gherkin.model.tag.Meta;
+import io.pickleflow.indexer.api.PolicyBy;
+
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+
+/** A tag whose policy cannot be made: POLICY_BY_CLASS_INVALID. */
+@Retention(RetentionPolicy.RUNTIME)
+@Meta
+@PolicyBy(AbstractPolicy.class)
+public @interface Flaky {}

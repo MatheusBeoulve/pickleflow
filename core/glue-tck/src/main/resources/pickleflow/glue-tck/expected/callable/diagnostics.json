@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "diagnostics": [
+    {
+      "code": "jvm/GLUE_METHOD_NOT_CALLABLE",
+      "severity": "ERROR",
+      "message": "tck.callable.CallableSteps#hidden: a step method cannot be private"
+    },
+    {
+      "code": "jvm/GLUE_METHOD_NOT_CALLABLE",
+      "severity": "ERROR",
+      "message": "tck.callable.CallableSteps$Hidden#inside: its class Hidden cannot be private"
+    },
+    {
+      "code": "jvm/GLUE_METHOD_NOT_CALLABLE",
+      "severity": "ERROR",
+      "message": "tck.callable.CallableSteps$Inner#inner: an instance step method must be in a concrete top-level or static nested class"
+    },
+    {
+      "code": "jvm/GLUE_METHOD_NOT_CALLABLE",
+      "severity": "ERROR",
+      "message": "tck.callable.CallableSteps$Partial#partial: an instance step method must be in a concrete top-level or static nested class"
+    }
+  ]
+}

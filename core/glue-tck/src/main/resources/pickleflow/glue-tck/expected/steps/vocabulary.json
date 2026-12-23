@@ -1,0 +1,310 @@
+{
+  "format": 1,
+  "tagTypes": [],
+  "stepTypes": [
+    {
+      "id": "tck.steps.PackageSteps#runs",
+      "kind": "THEN",
+      "pattern": "the package step runs",
+      "patternKind": "EXPRESSION",
+      "parameters": [],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.steps.PackageSteps#staticRuns",
+      "kind": "THEN",
+      "pattern": "the static step runs",
+      "patternKind": "EXPRESSION",
+      "parameters": [],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.steps.ShopSteps#add",
+      "kind": "WHEN",
+      "pattern": "{int} items are added",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "count",
+          "type": "int"
+        }
+      ],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.steps.ShopSteps#audit",
+      "kind": "ANY",
+      "pattern": "audit {string}",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "message",
+          "type": "String"
+        }
+      ],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.steps.ShopSteps#audit#2",
+      "kind": "ANY",
+      "pattern": "log {string}",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "message",
+          "type": "String"
+        }
+      ],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.steps.ShopSteps#basket",
+      "kind": "WHEN",
+      "pattern": "the basket is:",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "table",
+          "type": "DataTable"
+        }
+      ],
+      "argument": "DATA_TABLE",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.steps.ShopSteps#old",
+      "kind": "GIVEN",
+      "pattern": "an old step",
+      "patternKind": "EXPRESSION",
+      "parameters": [],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": "Deprecated"
+    },
+    {
+      "id": "tck.steps.ShopSteps#order",
+      "kind": "WHEN",
+      "pattern": "the order lines are:",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "lines",
+          "type": "List"
+        }
+      ],
+      "argument": "DATA_TABLE",
+      "description": "",
+      "deprecatedReason": "",
+      "table": {
+        "names": [
+          "sku",
+          "quantity"
+        ],
+        "transposed": true
+      }
+    },
+    {
+      "id": "tck.steps.ShopSteps#payload",
+      "kind": "THEN",
+      "pattern": "the payload is:",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "payload",
+          "type": "Payload"
+        }
+      ],
+      "argument": "DOC_STRING",
+      "description": "",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.steps.ShopSteps#stock",
+      "kind": "GIVEN",
+      "pattern": "a stocked item {sku}",
+      "patternKind": "EXPRESSION",
+      "parameters": [
+        {
+          "name": "sku",
+          "type": "String"
+        }
+      ],
+      "argument": "NONE",
+      "description": "Stocks an item",
+      "deprecatedReason": ""
+    },
+    {
+      "id": "tck.steps.ShopSteps#total",
+      "kind": "THEN",
+      "pattern": "^the total is (\\d+)\\.(\\d{2})$",
+      "patternKind": "REGEX",
+      "parameters": [
+        {
+          "name": "units",
+          "type": "int"
+        },
+        {
+          "name": "cents",
+          "type": "int"
+        }
+      ],
+      "argument": "NONE",
+      "description": "",
+      "deprecatedReason": ""
+    }
+  ],
+  "parameterTypes": [
+    {
+      "placeholder": "{int}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "int",
+      "description": ""
+    },
+    {
+      "placeholder": "{byte}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "byte",
+      "description": ""
+    },
+    {
+      "placeholder": "{short}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "short",
+      "description": ""
+    },
+    {
+      "placeholder": "{long}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "long",
+      "description": ""
+    },
+    {
+      "placeholder": "{biginteger}",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "BigInteger",
+      "description": ""
+    },
+    {
+      "placeholder": "{float}",
+      "regexps": [
+        "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "float",
+      "description": ""
+    },
+    {
+      "placeholder": "{double}",
+      "regexps": [
+        "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "double",
+      "description": ""
+    },
+    {
+      "placeholder": "{bigdecimal}",
+      "regexps": [
+        "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "BigDecimal",
+      "description": ""
+    },
+    {
+      "placeholder": "{word}",
+      "regexps": [
+        "[^\\s]+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "String",
+      "description": ""
+    },
+    {
+      "placeholder": "{string}",
+      "regexps": [
+        "\"([^\"\\\\]*(?:\\\\.[^\"\\\\]*)*)\"",
+        "'([^'\\\\]*(?:\\\\.[^'\\\\]*)*)'"
+      ],
+      "valueGroup": 1,
+      "escape": "\\",
+      "type": "String",
+      "description": ""
+    },
+    {
+      "placeholder": "{}",
+      "regexps": [
+        ".*"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "any",
+      "description": ""
+    },
+    {
+      "placeholder": "{sku}",
+      "regexps": [
+        "SKU-\\d+"
+      ],
+      "valueGroup": 0,
+      "escape": "",
+      "type": "String",
+      "description": "A catalog SKU"
+    }
+  ],
+  "docStringTypes": [
+    "json"
+  ],
+  "converters": [
+    {
+      "kind": "DOC_STRING",
+      "contentType": "json",
+      "type": "Payload",
+      "steps": [
+        "tck.steps.ShopSteps#payload"
+      ]
+    },
+    {
+      "kind": "DATA_TABLE",
+      "type": "List",
+      "steps": [
+        "tck.steps.ShopSteps#order"
+      ]
+    }
+  ]
+}

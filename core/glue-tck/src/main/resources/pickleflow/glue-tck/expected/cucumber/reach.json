@@ -1,0 +1,100 @@
+{
+  "reaches": [
+    {
+      "kind": "step",
+      "id": "tck.cucumber.CukeSteps#carteira",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "step",
+      "id": "tck.cucumber.CukeSteps#done",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "step",
+      "id": "tck.cucumber.CukeSteps#items",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "step",
+      "id": "tck.cucumber.CukeSteps#readNote",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "step",
+      "id": "tck.cucumber.CukeSteps#rows",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "step",
+      "id": "tck.cucumber.CukeSteps#scan",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "step",
+      "id": "tck.cucumber.CukeSteps#wallet",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.cucumber.CukeSteps#item",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.cucumber.CukeSteps#money",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.cucumber.CukeSteps#note",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.cucumber.CukeSteps#transform",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "hook",
+      "id": "tck.cucumber.CukeSteps#after",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "hook",
+      "id": "tck.cucumber.CukeSteps#afterAll",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "hook",
+      "id": "tck.cucumber.CukeSteps#before",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "hook",
+      "id": "tck.cucumber.CukeSteps#beforeAll",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    },
+    {
+      "kind": "hook",
+      "id": "tck.cucumber.CukeSteps#plainBefore",
+      "visibility": "PROJECT",
+      "package": "tck.cucumber"
+    }
+  ]
+}

@@ -14,18 +14,28 @@ import com.intellij.psi.PsiLiteralExpression;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiNameValuePair;
 import com.intellij.psi.PsiStatement;
-import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.util.PsiTreeUtil;
 import io.pickleflow.gherkin.model.annotation.ComposedAnnotations;
 import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.gherkin.syntax.StepExpressionAnalysis;
 import io.pickleflow.glue.annotation.api.Where;
+import io.pickleflow.glue.model.api.Converter;
+import io.pickleflow.glue.model.api.ConverterKind;
+import io.pickleflow.glue.model.api.Reach;
+import io.pickleflow.glue.model.api.Visibility;
+import io.pickleflow.glue.rules.Reaches;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /**
  * Resolves Java PSI string literals inside step pattern annotations ({@code @Step}, {@code @Given}, {@code @When},
@@ -131,10 +141,20 @@ final class JavaAnnotationStrings {
             return null;
         }
         if (WHERE.equals(context.annClass().getQualifiedName())) {
-            List<TagType> tagTypes = JavaPsiMetaTagReader.scan(context.project(), context.scope()).tagTypes();
-            return new WhereQueryTarget(context.text(), tagTypes);
+            PsiModuleGlue glue = JavaPsiGlueContributor.moduleGlue(context.project(),
+                    ModuleUtilCore.findModuleForPsiElement(context.annotation()));
+            return new WhereQueryTarget(context.text(), List.copyOf(glue.tagTypes().keySet()));
         }
         return stepPatternIfAnnotated(context);
+    }
+
+    /**
+     * @param literal a string literal
+     * @return its text when it is a step pattern, as written; {@code null} otherwise
+     */
+    static @Nullable String stepPatternText(PsiLiteralExpression literal) {
+        AnnotationLiteral context = annotationLiteral(literal);
+        return context != null && JavaGlueDeclarations.isStepAnnotation(context.annClass()) ? context.text() : null;
     }
 
     /**
@@ -149,8 +169,7 @@ final class JavaAnnotationStrings {
     private record AnnotationLiteral(String text,
                                      PsiAnnotation annotation,
                                      PsiClass annClass,
-                                     Project project,
-                                     GlobalSearchScope scope) {}
+                                     Project project) {}
 
     private static @Nullable AnnotationLiteral annotationLiteral(PsiLiteralExpression literal) {
         if (literal.isTextBlock() || !(literal.getValue() instanceof String text)) {
@@ -170,7 +189,7 @@ final class JavaAnnotationStrings {
         if (annClass == null) {
             return null;
         }
-        return new AnnotationLiteral(text, annotation, annClass, literal.getProject(), searchScope(literal));
+        return new AnnotationLiteral(text, annotation, annClass, literal.getProject());
     }
 
     private static @Nullable StepPatternTarget stepPatternIfAnnotated(AnnotationLiteral context) {
@@ -180,7 +199,7 @@ final class JavaAnnotationStrings {
         PsiMethod method = PsiTreeUtil.getParentOfType(context.annotation(), PsiMethod.class, true);
         StepType.PatternKind kind = resolvePatternKind(context.annotation());
         int parameterCount = method != null ? method.getParameterList().getParametersCount() : -1;
-        return stepPattern(context.text(), kind, parameterCount, method, context.project(), context.scope());
+        return stepPattern(context.text(), kind, parameterCount, method, context.project());
     }
 
     /**
@@ -257,13 +276,6 @@ final class JavaAnnotationStrings {
         return val;
     }
 
-    static GlobalSearchScope searchScope(PsiLiteralExpression literal) {
-        Module module = ModuleUtilCore.findModuleForPsiElement(literal);
-        return module != null
-                ? GlobalSearchScope.moduleWithDependenciesAndLibrariesScope(module, true)
-                : GlobalSearchScope.allScope(literal.getProject());
-    }
-
     private static StepType.PatternKind resolvePatternKind(PsiAnnotation annotation) {
         Project project = annotation.getProject();
         PsiConstantEvaluationHelper eval = JavaPsiFacade.getInstance(project).getConstantEvaluationHelper();
@@ -278,46 +290,74 @@ final class JavaAnnotationStrings {
         return StepType.PatternKind.EXPRESSION;
     }
 
+    /**
+     * A step pattern as the shared glue rules read its step: read with the parameter types serving the step's reach,
+     * the built-in ones and those of converters whose reach covers it ({@link Reaches#covers}), and showing those its
+     * placeholders name that only converters not serving it declare.
+     */
     private static StepPatternTarget stepPattern(String pattern,
                                                  StepType.PatternKind kind,
                                                  int parameterCount,
                                                  @Nullable PsiMethod method,
-                                                 Project project,
-                                                 GlobalSearchScope scope) {
-        JavaPsiFacade facade = JavaPsiFacade.getInstance(project);
-        PsiConstantEvaluationHelper eval = facade.getConstantEvaluationHelper();
+                                                 Project project) {
         Module module = method != null ? ModuleUtilCore.findModuleForPsiElement(method) : null;
-        List<JavaPsiConverterReader.Converter> converters = module != null
-                ? JavaPsiConverterReader.readConverters(module)
-                : JavaPsiConverterReader.readConverters(facade, scope, eval);
-        JavaGlueReach stepReach = JavaGlueReach.of(method != null ? method.getContainingClass() : null, facade, eval);
-        JavaPsiConverterReader.Converters servingConverters = JavaPsiConverterReader.Converters.of(converters,
-                converter -> converter.reach().covers(stepReach));
-        List<ParameterTypeSchema> serving = servingConverters.parameterTypes();
+        PsiModuleGlue glue = JavaPsiGlueContributor.moduleGlue(project, module);
+        PsiClass owner = method != null ? method.getContainingClass() : null;
+        // a pattern of no class is served as library glue is: by every converter not limited to a package
+        Reach stepReach = owner != null ? glue.reach(owner) : new Reach(Visibility.LIBRARY, "", null);
+        JavaGlueReach presentedStep = owner != null ? glue.presentedReach(owner) : JavaGlueReach.EVERYWHERE;
+        Map<String, ParameterTypeSchema> serving = new LinkedHashMap<>();
+        for (ParameterTypeSchema builtIn : ParameterTypeSchema.defaults()) {
+            serving.put(builtIn.placeholder(), builtIn);
+        }
+        Map<String, PsiMethod> servingMethods = new HashMap<>();
+        List<Converter<PsiClass, PsiMethod>> parameterTypes = new ArrayList<>();
+        for (Converter<PsiClass, PsiMethod> converter : glue.glue().converters()) {
+            ParameterTypeSchema schema = converter.parameterType();
+            if (converter.kind() != ConverterKind.PARAMETER_TYPE || schema == null) {
+                continue;
+            }
+            parameterTypes.add(converter);
+            if (Reaches.covers(converter.reach(), stepReach)
+                    && servingMethods.putIfAbsent(schema.placeholder(), converter.method()) == null) {
+                serving.put(schema.placeholder(), schema);
+            }
+        }
         List<OutOfReachParameter> outOfReach = new ArrayList<>();
         if (kind == StepType.PatternKind.EXPRESSION) {
-            for (String placeholder : JavaPsiStepReader.placeholders(pattern, converters)) {
-                if (serving.stream().anyMatch(type -> type.placeholder().equals(placeholder))) {
+            for (String placeholder : placeholders(pattern, parameterTypes)) {
+                if (serving.containsKey(placeholder)) {
                     continue;
                 }
-                for (JavaPsiConverterReader.Converter converter : converters) {
-                    ParameterTypeSchema schema = converter.parameterType();
-                    if (schema == null || !schema.placeholder().equals(placeholder)) {
-                        continue;
+                for (Converter<PsiClass, PsiMethod> converter : parameterTypes) {
+                    ParameterTypeSchema schema = Objects.requireNonNull(converter.parameterType());
+                    if (schema.placeholder().equals(placeholder)) {
+                        outOfReach.add(new OutOfReachParameter(schema, converter.method(),
+                                placeholder + " is converted by " + glue.cannotServe(converter, presentedStep),
+                                glue.fix(converter, presentedStep)));
+                        break;
                     }
-                    PsiClass owner = converter.method().getContainingClass();
-                    IntentionAction fix = owner != null && converter.reach().module() != null
-                            ? JavaGlueVisibilityFix.of(owner, converter.reach().visibilityCovering(stepReach))
-                            : null;
-                    outOfReach.add(new OutOfReachParameter(schema, converter.method(),
-                            placeholder + " is converted by " + converter.label() + ", which "
-                                    + JavaPsiConverterReader.cannotServe(converter, stepReach),
-                            fix));
-                    break;
                 }
             }
         }
-        return new StepPatternTarget(pattern, kind, parameterCount, serving,
-                Map.copyOf(servingConverters.parameterTypeMethods()), List.copyOf(outOfReach));
+        return new StepPatternTarget(pattern, kind, parameterCount, List.copyOf(serving.values()),
+                Map.copyOf(servingMethods), List.copyOf(outOfReach));
+    }
+
+    /**
+     * The placeholders of a step expression, each once, in order, read with every parameter type, those not serving
+     * the step included, as {@link io.pickleflow.gherkin.model.step.StepMatcher} would read them.
+     */
+    private static List<String> placeholders(String pattern, List<Converter<PsiClass, PsiMethod>> parameterTypes) {
+        List<ParameterTypeSchema> known = new ArrayList<>(ParameterTypeSchema.defaults());
+        for (Converter<PsiClass, PsiMethod> converter : parameterTypes) {
+            known.add(Objects.requireNonNull(converter.parameterType()));
+        }
+        Set<String> placeholders = new LinkedHashSet<>();
+        for (StepExpressionAnalysis.Highlight highlight : StepExpressionAnalysis.highlights(pattern,
+                StepType.PatternKind.EXPRESSION, known)) {
+            placeholders.add(pattern.substring(highlight.offset(), highlight.end()));
+        }
+        return List.copyOf(placeholders);
     }
 }

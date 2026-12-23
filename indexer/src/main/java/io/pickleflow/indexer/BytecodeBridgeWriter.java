@@ -1,12 +1,19 @@
 package io.pickleflow.indexer;
 
-import io.pickleflow.indexer.JandexGlueReader.Conversion;
-import io.pickleflow.indexer.JandexGlueReader.Converter;
-import io.pickleflow.indexer.JandexGlueReader.DocConversion;
-import io.pickleflow.indexer.JandexGlueReader.GlueAround;
-import io.pickleflow.indexer.JandexGlueReader.GlueObserver;
-import io.pickleflow.indexer.JandexGlueReader.GlueStep;
-import io.pickleflow.indexer.JandexGlueReader.TableConversion;
+import io.pickleflow.glue.model.api.Conversion;
+import io.pickleflow.glue.model.api.Converter;
+import io.pickleflow.glue.model.api.ConverterKind;
+import io.pickleflow.glue.model.api.DataTableInput;
+import io.pickleflow.glue.model.api.DocConversion;
+import io.pickleflow.glue.model.api.GlueStep;
+import io.pickleflow.glue.model.api.Hook;
+import io.pickleflow.glue.model.api.HookParameter;
+import io.pickleflow.glue.model.api.HookPhase;
+import io.pickleflow.glue.model.api.Observer;
+import io.pickleflow.glue.model.api.TableConversion;
+import io.pickleflow.glue.model.api.TypeAdapter;
+import io.pickleflow.glue.rules.GlueQueries;
+import io.pickleflow.glue.rules.GlueReader;
 import org.jboss.jandex.ClassInfo;
 import org.jboss.jandex.MethodInfo;
 import org.jboss.jandex.Type;
@@ -56,7 +63,7 @@ final class BytecodeBridgeWriter {
         return "HOOK_" + bridgeMethod;
     }
 
-    private static String typesField(GlueStep step) {
+    private static String typesField(GlueStep<ClassInfo, MethodInfo> step) {
         return step.bridgeMethod().toUpperCase(Locale.ROOT) + "_TYPES";
     }
 
@@ -64,8 +71,9 @@ final class BytecodeBridgeWriter {
         return "PATTERN_" + bridgeMethod;
     }
 
-    static byte[] write(ClassInfo owner, List<GlueStep> steps, List<Converter> converters,
-                        List<GlueAround> arounds, List<GlueObserver> observers,
+    static byte[] write(ClassInfo owner, List<GlueStep<ClassInfo, MethodInfo>> steps,
+                        List<Converter<ClassInfo, MethodInfo>> converters,
+                        List<Hook<ClassInfo, MethodInfo>> arounds, List<Observer<ClassInfo, MethodInfo>> observers,
                         JandexAnnotationModel.ClassBytesLookup lookup) {
         String ownerInternal = AsmTypes.internalName(owner.name());
         String bridgeBinary = AsmTypes.bridgeBinaryName(owner.name().toString());
@@ -78,12 +86,12 @@ final class BytecodeBridgeWriter {
         cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
                 "GLUE", "Ljava/lang/Class;", null, null).visitEnd();
 
-        List<Converter> multiGroupPatterns = new ArrayList<>();
-        List<GlueAround> runArounds = new ArrayList<>();
-        List<GlueStep> typedSteps = new ArrayList<>();
+        List<Converter<ClassInfo, MethodInfo>> multiGroupPatterns = new ArrayList<>();
+        List<Hook<ClassInfo, MethodInfo>> runArounds = new ArrayList<>();
+        List<GlueStep<ClassInfo, MethodInfo>> typedSteps = new ArrayList<>();
 
-        for (Converter converter : converters) {
-            if (converter.kind() == JandexGlueReader.ConverterKind.PARAMETER_TYPE
+        for (Converter<ClassInfo, MethodInfo> converter : converters) {
+            if (converter.kind() == ConverterKind.PARAMETER_TYPE
                     && converter.method().parametersCount() > 1) {
                 cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
                         patternField(converter.bridgeMethod()), "Ljava/util/regex/Pattern;", null, null).visitEnd();
@@ -91,21 +99,21 @@ final class BytecodeBridgeWriter {
             }
             emitConverter(cw, bridgeInternal, ownerInternal, converter, lookup);
         }
-        for (GlueAround around : arounds) {
+        for (Hook<ClassInfo, MethodInfo> around : arounds) {
             emitAround(cw, ownerInternal, around);
-            if (around.scope().equals(JandexGlueReader.RUN)) {
+            if (around.scope().equals(GlueReader.RUN)) {
                 cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
                         hookField(around.bridgeMethod()), MIDDLEWARE_DESC, null, null).visitEnd();
                 runArounds.add(around);
             }
         }
-        for (GlueObserver observer : observers) {
+        for (Observer<ClassInfo, MethodInfo> observer : observers) {
             emitObserver(cw, bridgeInternal, ownerInternal, observer);
             cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
                     hookField(observer.bridgeMethod()), "Ljava/util/function/Function;", null, null).visitEnd();
         }
-        for (GlueStep step : steps) {
-            if (step.needsParameterTypes()) {
+        for (GlueStep<ClassInfo, MethodInfo> step : steps) {
+            if (GlueQueries.needsParameterTypes(step)) {
                 cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
                         typesField(step), "[Ljava/lang/reflect/Type;", null, null).visitEnd();
                 typedSteps.add(step);
@@ -141,14 +149,16 @@ final class BytecodeBridgeWriter {
     }
 
     private static void emitClinit(ClassWriter cw, String bridgeInternal, String ownerInternal,
-                                   List<Converter> multiGroupPatterns, List<GlueAround> runArounds,
-                                   List<GlueObserver> observers, List<GlueStep> typedSteps) {
+                                   List<Converter<ClassInfo, MethodInfo>> multiGroupPatterns,
+                                   List<Hook<ClassInfo, MethodInfo>> runArounds,
+                                   List<Observer<ClassInfo, MethodInfo>> observers,
+                                   List<GlueStep<ClassInfo, MethodInfo>> typedSteps) {
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
         mv.visitCode();
         mv.visitLdcInsn(org.objectweb.asm.Type.getObjectType(ownerInternal));
         mv.visitFieldInsn(Opcodes.PUTSTATIC, bridgeInternal, "GLUE", "Ljava/lang/Class;");
 
-        for (Converter converter : multiGroupPatterns) {
+        for (Converter<ClassInfo, MethodInfo> converter : multiGroupPatterns) {
             String regexp = Objects.requireNonNull(converter.parameterType()).regexps().get(0);
             mv.visitLdcInsn(regexp);
             mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/regex/Pattern", "compile",
@@ -157,7 +167,7 @@ final class BytecodeBridgeWriter {
                     "Ljava/util/regex/Pattern;");
         }
 
-        for (GlueAround around : runArounds) {
+        for (Hook<ClassInfo, MethodInfo> around : runArounds) {
             mv.visitInvokeDynamicInsn("execute", "()" + MIDDLEWARE_DESC, AsmTypes.LAMBDA_METAFACTORY,
                     org.objectweb.asm.Type.getType("(" + EXECUTION_DESC + ")V"),
                     new Handle(Opcodes.H_INVOKESTATIC, bridgeInternal, around.bridgeMethod(),
@@ -166,7 +176,7 @@ final class BytecodeBridgeWriter {
             mv.visitFieldInsn(Opcodes.PUTSTATIC, bridgeInternal, hookField(around.bridgeMethod()), MIDDLEWARE_DESC);
         }
 
-        for (GlueObserver observer : observers) {
+        for (Observer<ClassInfo, MethodInfo> observer : observers) {
             mv.visitInvokeDynamicInsn("apply", "()Ljava/util/function/Function;", AsmTypes.LAMBDA_METAFACTORY,
                     org.objectweb.asm.Type.getType("(Ljava/lang/Object;)Ljava/lang/Object;"),
                     new Handle(Opcodes.H_INVOKESTATIC, bridgeInternal, observer.bridgeMethod() + "_factory",
@@ -176,7 +186,7 @@ final class BytecodeBridgeWriter {
                     "Ljava/util/function/Function;");
         }
 
-        for (GlueStep step : typedSteps) {
+        for (GlueStep<ClassInfo, MethodInfo> step : typedSteps) {
             mv.visitLdcInsn(org.objectweb.asm.Type.getObjectType(ownerInternal));
             mv.visitLdcInsn(step.method().name());
             List<Type> params = step.method().parameterTypes();
@@ -228,7 +238,7 @@ final class BytecodeBridgeWriter {
         mv.visitEnd();
     }
 
-    private static void emitAround(ClassWriter cw, String ownerInternal, GlueAround around) {
+    private static void emitAround(ClassWriter cw, String ownerInternal, Hook<ClassInfo, MethodInfo> around) {
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, around.bridgeMethod(),
                 "(" + EXECUTION_DESC + ")V", null, new String[]{"java/lang/Throwable"});
         mv.visitCode();
@@ -240,7 +250,7 @@ final class BytecodeBridgeWriter {
                 mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, EXECUTION, "proceed", "()V", true);
             }
             case AFTER -> {
-                boolean capturesFailure = around.parameter() instanceof BytecodeGlueSource.HookParameter.Adapted adapted
+                boolean capturesFailure = around.parameter() instanceof HookParameter.Adapted adapted
                         && adapted.receivesFailure();
                 if (capturesFailure) {
                     mv.visitInsn(Opcodes.ACONST_NULL);
@@ -304,11 +314,11 @@ final class BytecodeBridgeWriter {
         mv.visitEnd();
     }
 
-    private static void emitHookInvocation(MethodVisitor mv, String ownerInternal, GlueAround around,
+    private static void emitHookInvocation(MethodVisitor mv, String ownerInternal, Hook<ClassInfo, MethodInfo> around,
                                            int failureSlot) {
         MethodInfo method = around.method();
         String methodDesc = methodDescriptor(method);
-        if (!around.isStatic()) {
+        if (!around.staticMethod()) {
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, EXECUTION, "lifetime", "()" + LIFETIME_DESC, true);
             mv.visitLdcInsn(org.objectweb.asm.Type.getObjectType(ownerInternal));
@@ -316,13 +326,13 @@ final class BytecodeBridgeWriter {
                     "(Ljava/lang/Class;)Ljava/lang/Object;", true);
             mv.visitTypeInsn(Opcodes.CHECKCAST, ownerInternal);
         }
-        if (around.phase() == BytecodeGlueSource.HookPhase.AROUND) {
+        if (around.phase() == HookPhase.AROUND) {
             mv.visitVarInsn(Opcodes.ALOAD, 0);
         } else {
             switch (around.parameter()) {
-                case BytecodeGlueSource.HookParameter.None ignored -> { }
-                case BytecodeGlueSource.HookParameter.ExecutionParameter ignored -> mv.visitVarInsn(Opcodes.ALOAD, 0);
-                case BytecodeGlueSource.HookParameter.Adapted adapted -> {
+                case HookParameter.None ignored -> { }
+                case HookParameter.ExecutionParameter ignored -> mv.visitVarInsn(Opcodes.ALOAD, 0);
+                case HookParameter.Adapted adapted -> {
                     String adapterInternal = AsmTypes.internalName(adapted.adapterClass());
                     String paramDesc = AsmTypes.descriptor(method.parameterType(0));
                     mv.visitVarInsn(Opcodes.ALOAD, 0);
@@ -337,7 +347,7 @@ final class BytecodeBridgeWriter {
                 }
             }
         }
-        mv.visitMethodInsn(around.isStatic() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
+        mv.visitMethodInsn(around.staticMethod() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
                 ownerInternal, method.name(), methodDesc, false);
         Type returnType = method.returnType();
         if (returnType.kind() != Type.Kind.VOID) {
@@ -346,9 +356,9 @@ final class BytecodeBridgeWriter {
     }
 
     private static void emitObserver(ClassWriter cw, String bridgeInternal, String ownerInternal,
-                                     GlueObserver observer) {
+                                     Observer<ClassInfo, MethodInfo> observer) {
         String methodDesc = methodDescriptor(observer.method());
-        String eventInternal = AsmTypes.erasedInternal(observer.event());
+        String eventInternal = AsmTypes.erasedInternal(JandexTypes.jandex(observer.event()));
         boolean untyped = eventInternal.equals("java/lang/Object") || eventInternal.equals(EVENT);
 
         // Factory: Lifetime -> EventListener
@@ -356,7 +366,7 @@ final class BytecodeBridgeWriter {
                 observer.bridgeMethod() + "_factory",
                 "(" + LIFETIME_DESC + ")" + EVENT_LISTENER_DESC, null, null);
         fm.visitCode();
-        if (observer.isStatic()) {
+        if (observer.staticMethod()) {
             fm.visitInvokeDynamicInsn("on", "()" + EVENT_LISTENER_DESC, AsmTypes.LAMBDA_METAFACTORY,
                     org.objectweb.asm.Type.getType("(" + EVENT_DESC + ")V"),
                     new Handle(Opcodes.H_INVOKESTATIC, bridgeInternal, observer.bridgeMethod() + "_on",
@@ -380,12 +390,12 @@ final class BytecodeBridgeWriter {
         fm.visitEnd();
 
         // Dispatch method: ([Owner,] Event) -> void
-        String onDesc = observer.isStatic() ? "(" + EVENT_DESC + ")V"
+        String onDesc = observer.staticMethod() ? "(" + EVENT_DESC + ")V"
                 : "(L" + ownerInternal + ";" + EVENT_DESC + ")V";
         MethodVisitor om = cw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC,
                 observer.bridgeMethod() + "_on", onDesc, null, null);
         om.visitCode();
-        int eventSlot = observer.isStatic() ? 0 : 1;
+        int eventSlot = observer.staticMethod() ? 0 : 1;
         Label tryStart = new Label();
         Label tryEnd = new Label();
         Label rethrow = new Label();
@@ -397,23 +407,23 @@ final class BytecodeBridgeWriter {
 
         om.visitLabel(tryStart);
         if (untyped) {
-            if (!observer.isStatic()) {
+            if (!observer.staticMethod()) {
                 om.visitVarInsn(Opcodes.ALOAD, 0);
             }
             om.visitVarInsn(Opcodes.ALOAD, eventSlot);
-            om.visitMethodInsn(observer.isStatic() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
+            om.visitMethodInsn(observer.staticMethod() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
                     ownerInternal, observer.method().name(), methodDesc, false);
         } else {
             Label skip = new Label();
             om.visitVarInsn(Opcodes.ALOAD, eventSlot);
             om.visitTypeInsn(Opcodes.INSTANCEOF, eventInternal);
             om.visitJumpInsn(Opcodes.IFEQ, skip);
-            if (!observer.isStatic()) {
+            if (!observer.staticMethod()) {
                 om.visitVarInsn(Opcodes.ALOAD, 0);
             }
             om.visitVarInsn(Opcodes.ALOAD, eventSlot);
             om.visitTypeInsn(Opcodes.CHECKCAST, eventInternal);
-            om.visitMethodInsn(observer.isStatic() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
+            om.visitMethodInsn(observer.staticMethod() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
                     ownerInternal, observer.method().name(), methodDesc, false);
             om.visitLabel(skip);
         }
@@ -439,8 +449,9 @@ final class BytecodeBridgeWriter {
     }
 
     private static void emitConverter(ClassWriter cw, String bridgeInternal, String ownerInternal,
-                                      Converter converter, JandexAnnotationModel.ClassBytesLookup lookup) {
-        Type retType = converter.type();
+                                      Converter<ClassInfo, MethodInfo> converter,
+                                      JandexAnnotationModel.ClassBytesLookup lookup) {
+        Type retType = JandexTypes.jandex(converter.type());
         String retDesc = AsmTypes.descriptor(retType);
         MethodInfo method = converter.method();
         String methodDesc = methodDescriptor(method);
@@ -452,19 +463,19 @@ final class BytecodeBridgeWriter {
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, converter.bridgeMethod(),
                 bridgeDesc, null, new String[]{"java/lang/Throwable"});
         mv.visitCode();
-        if (converter.kind() == JandexGlueReader.ConverterKind.DATA_TABLE_TYPE) {
+        if (converter.kind() == ConverterKind.DATA_TABLE_TYPE) {
             emitDataTableConverter(mv, ownerInternal, converter, method, methodDesc);
             mv.visitMaxs(0, 0);
             mv.visitEnd();
             return;
         }
-        if (converter.kind() == JandexGlueReader.ConverterKind.DEFAULT && converter.defaultAdapter() != null) {
-            BytecodeGlueSource.TypeAdapter adapter = converter.defaultAdapter();
+        if (converter.kind() == ConverterKind.DEFAULT && converter.defaultAdapter() != null) {
+            TypeAdapter adapter = converter.defaultAdapter();
             String adapterInternal = AsmTypes.internalName(adapter.adapterClass());
             DefaultAdapterSig sig = resolveDefaultAdapter(adapter, lookup);
             String samInternal = sig.samInternal();
             String samMethodDesc = sig.samMethodDesc();
-            if (converter.isStatic()) {
+            if (converter.staticMethod()) {
                 mv.visitInvokeDynamicInsn(sig.samMethodName(), "()L" + samInternal + ";", AsmTypes.LAMBDA_METAFACTORY,
                         org.objectweb.asm.Type.getType(samMethodDesc),
                         new Handle(Opcodes.H_INVOKESTATIC, ownerInternal, method.name(), methodDesc, false),
@@ -491,14 +502,14 @@ final class BytecodeBridgeWriter {
             mv.visitEnd();
             return;
         }
-        if (!converter.isStatic()) {
+        if (!converter.staticMethod()) {
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitLdcInsn(org.objectweb.asm.Type.getObjectType(ownerInternal));
             mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, LIFETIME, "getInstance",
                     "(Ljava/lang/Class;)Ljava/lang/Object;", true);
             mv.visitTypeInsn(Opcodes.CHECKCAST, ownerInternal);
         }
-        if (converter.kind() == JandexGlueReader.ConverterKind.PARAMETER_TYPE) {
+        if (converter.kind() == ConverterKind.PARAMETER_TYPE) {
             if (method.parametersCount() > 1) {
                 mv.visitFieldInsn(Opcodes.GETSTATIC, bridgeInternal, patternField(converter.bridgeMethod()),
                         "Ljava/util/regex/Pattern;");
@@ -529,48 +540,49 @@ final class BytecodeBridgeWriter {
             } else {
                 mv.visitVarInsn(Opcodes.ALOAD, 1);
             }
-        } else if (converter.kind() == JandexGlueReader.ConverterKind.DOC_STRING_TYPE) {
+        } else if (converter.kind() == ConverterKind.DOC_STRING_TYPE) {
             mv.visitVarInsn(Opcodes.ALOAD, 1);
         } else {
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitVarInsn(Opcodes.ALOAD, 2);
         }
-        mv.visitMethodInsn(converter.isStatic() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
+        mv.visitMethodInsn(converter.staticMethod() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
                 ownerInternal, method.name(), methodDesc, false);
         mv.visitInsn(AsmTypes.returnOpcode(retType));
         mv.visitMaxs(0, 0);
         mv.visitEnd();
     }
 
-    private static void emitDataTableConverter(MethodVisitor mv, String ownerInternal, Converter converter,
+    private static void emitDataTableConverter(MethodVisitor mv, String ownerInternal,
+                                               Converter<ClassInfo, MethodInfo> converter,
                                                MethodInfo method, String methodDesc) {
-        Type retType = converter.type();
+        Type retType = JandexTypes.jandex(converter.type());
         switch (converter.dataTableInput()) {
-            case BytecodeGlueSource.DataTableInput.PickleFlowTable ignored -> {
-                emitReceiverIfInstance(mv, ownerInternal, converter.isStatic());
+            case DataTableInput.PickleFlowTable ignored -> {
+                emitReceiverIfInstance(mv, ownerInternal, converter.staticMethod());
                 mv.visitVarInsn(Opcodes.ALOAD, 1);
-                mv.visitMethodInsn(converter.isStatic() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
+                mv.visitMethodInsn(converter.staticMethod() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
                         ownerInternal, method.name(), methodDesc, false);
                 mv.visitInsn(AsmTypes.returnOpcode(retType));
             }
-            case BytecodeGlueSource.DataTableInput.AdaptedTable adapted -> {
-                emitReceiverIfInstance(mv, ownerInternal, converter.isStatic());
+            case DataTableInput.AdaptedTable adapted -> {
+                emitReceiverIfInstance(mv, ownerInternal, converter.staticMethod());
                 String adapterInternal = AsmTypes.internalName(adapted.adapter().adapterClass());
                 String paramDesc = AsmTypes.descriptor(method.parameterType(0));
                 mv.visitVarInsn(Opcodes.ALOAD, 1);
                 mv.visitMethodInsn(Opcodes.INVOKESTATIC, adapterInternal, adapted.adapter().adapterMethod(),
                         "(" + DATA_TABLE_DESC + ")" + paramDesc, false);
-                mv.visitMethodInsn(converter.isStatic() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
+                mv.visitMethodInsn(converter.staticMethod() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
                         ownerInternal, method.name(), methodDesc, false);
                 mv.visitInsn(AsmTypes.returnOpcode(retType));
             }
-            case BytecodeGlueSource.DataTableInput.EntryMap ignored ->
+            case DataTableInput.EntryMap ignored ->
                     emitMappedTableConverter(mv, ownerInternal, converter, method, methodDesc, "asMaps",
                             "java/util/Map");
-            case BytecodeGlueSource.DataTableInput.RowList ignored ->
+            case DataTableInput.RowList ignored ->
                     emitMappedTableConverter(mv, ownerInternal, converter, method, methodDesc, "asLists",
                             "java/util/List");
-            case BytecodeGlueSource.DataTableInput.CellList ignored ->
+            case DataTableInput.CellList ignored ->
                     emitCellListConverter(mv, ownerInternal, converter, method, methodDesc);
         }
     }
@@ -585,7 +597,8 @@ final class BytecodeBridgeWriter {
         }
     }
 
-    private static void emitMappedTableConverter(MethodVisitor mv, String ownerInternal, Converter converter,
+    private static void emitMappedTableConverter(MethodVisitor mv, String ownerInternal,
+                                                 Converter<ClassInfo, MethodInfo> converter,
                                                  MethodInfo method, String methodDesc, String tableMethod,
                                                  String rowInternal) {
         mv.visitTypeInsn(Opcodes.NEW, "java/util/ArrayList");
@@ -594,7 +607,7 @@ final class BytecodeBridgeWriter {
         mv.visitVarInsn(Opcodes.ASTORE, 2);
         int iterSlot = 3;
         int instSlot = -1;
-        if (!converter.isStatic()) {
+        if (!converter.staticMethod()) {
             instSlot = iterSlot++;
             emitReceiverIfInstance(mv, ownerInternal, false);
             mv.visitVarInsn(Opcodes.ASTORE, instSlot);
@@ -610,13 +623,13 @@ final class BytecodeBridgeWriter {
         mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/Iterator", "hasNext", "()Z", true);
         mv.visitJumpInsn(Opcodes.IFEQ, end);
         mv.visitVarInsn(Opcodes.ALOAD, 2);
-        if (!converter.isStatic()) {
+        if (!converter.staticMethod()) {
             mv.visitVarInsn(Opcodes.ALOAD, instSlot);
         }
         mv.visitVarInsn(Opcodes.ALOAD, iterSlot);
         mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/Iterator", "next", "()Ljava/lang/Object;", true);
         mv.visitTypeInsn(Opcodes.CHECKCAST, rowInternal);
-        mv.visitMethodInsn(converter.isStatic() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
+        mv.visitMethodInsn(converter.staticMethod() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
                 ownerInternal, method.name(), methodDesc, false);
         AsmTypes.emitBoxIfPrimitive(mv, method.returnType());
         mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/List", "add", "(Ljava/lang/Object;)Z", true);
@@ -629,7 +642,8 @@ final class BytecodeBridgeWriter {
         mv.visitInsn(Opcodes.ARETURN);
     }
 
-    private static void emitCellListConverter(MethodVisitor mv, String ownerInternal, Converter converter,
+    private static void emitCellListConverter(MethodVisitor mv, String ownerInternal,
+                                              Converter<ClassInfo, MethodInfo> converter,
                                               MethodInfo method, String methodDesc) {
         mv.visitTypeInsn(Opcodes.NEW, "java/util/ArrayList");
         mv.visitInsn(Opcodes.DUP);
@@ -637,7 +651,7 @@ final class BytecodeBridgeWriter {
         mv.visitVarInsn(Opcodes.ASTORE, 2);
         int nextSlot = 3;
         int instSlot = -1;
-        if (!converter.isStatic()) {
+        if (!converter.staticMethod()) {
             instSlot = nextSlot++;
             emitReceiverIfInstance(mv, ownerInternal, false);
             mv.visitVarInsn(Opcodes.ASTORE, instSlot);
@@ -666,13 +680,13 @@ final class BytecodeBridgeWriter {
         mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/Iterator", "hasNext", "()Z", true);
         mv.visitJumpInsn(Opcodes.IFEQ, innerEnd);
         mv.visitVarInsn(Opcodes.ALOAD, 2);
-        if (!converter.isStatic()) {
+        if (!converter.staticMethod()) {
             mv.visitVarInsn(Opcodes.ALOAD, instSlot);
         }
         mv.visitVarInsn(Opcodes.ALOAD, cellIter);
         mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/Iterator", "next", "()Ljava/lang/Object;", true);
         mv.visitTypeInsn(Opcodes.CHECKCAST, "java/lang/String");
-        mv.visitMethodInsn(converter.isStatic() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
+        mv.visitMethodInsn(converter.staticMethod() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
                 ownerInternal, method.name(), methodDesc, false);
         AsmTypes.emitBoxIfPrimitive(mv, method.returnType());
         mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/List", "add", "(Ljava/lang/Object;)Z", true);
@@ -690,7 +704,7 @@ final class BytecodeBridgeWriter {
     private record DefaultAdapterSig(String adapterMethodDesc, String samInternal,
                                      String samMethodName, String samMethodDesc) {}
 
-    private static DefaultAdapterSig resolveDefaultAdapter(BytecodeGlueSource.TypeAdapter adapter,
+    private static DefaultAdapterSig resolveDefaultAdapter(TypeAdapter adapter,
                                                            JandexAnnotationModel.ClassBytesLookup lookup) {
         String adapterInternal = AsmTypes.internalName(adapter.adapterClass());
         String adapterDesc = findMethodDesc(adapterInternal, adapter.adapterMethod(), 3, lookup);
@@ -795,7 +809,8 @@ final class BytecodeBridgeWriter {
         return groups;
     }
 
-    private static void emitStep(ClassWriter cw, String bridgeInternal, String ownerInternal, GlueStep step,
+    private static void emitStep(ClassWriter cw, String bridgeInternal, String ownerInternal,
+                                 GlueStep<ClassInfo, MethodInfo> step,
                                  @Nullable String blockInternal) {
         int captureCount = step.conversions().size();
         StringBuilder desc = new StringBuilder("(").append(LIFETIME_DESC);
@@ -817,7 +832,7 @@ final class BytecodeBridgeWriter {
         // Precompute DocString converted argument if needed
         int docConvertedSlot = -1;
         if (DOC_STRING.equals(blockInternal)) {
-            DocConversion doc = step.docString();
+            DocConversion<ClassInfo, MethodInfo> doc = step.docString();
             if (doc != null && !doc.asIs() && doc.adapter() == null) {
                 Type targetType = step.method().parameterType(captureCount);
                 docConvertedSlot = nextTemp;
@@ -828,7 +843,7 @@ final class BytecodeBridgeWriter {
             }
         }
 
-        if (!step.isStatic()) {
+        if (!step.staticMethod()) {
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitLdcInsn(org.objectweb.asm.Type.getObjectType(ownerInternal));
             mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, LIFETIME, "getInstance",
@@ -838,22 +853,23 @@ final class BytecodeBridgeWriter {
 
         List<Type> params = step.method().parameterTypes();
         for (int i = 0; i < captureCount; i++) {
-            Conversion conversion = step.conversions().get(i);
+            Conversion<ClassInfo, MethodInfo> conversion = step.conversions().get(i);
             Type target = params.get(i);
             int slot = 1 + i;
             switch (conversion) {
-                case Conversion.Raw ignored -> mv.visitVarInsn(Opcodes.ALOAD, slot);
-                case Conversion.Parsed parsed -> emitParsed(mv, parsed.call(), target, slot);
-                case Conversion.Converted converted -> {
-                    Converter conv = converted.converter();
+                case Conversion.Raw<ClassInfo, MethodInfo> ignored -> mv.visitVarInsn(Opcodes.ALOAD, slot);
+                case Conversion.Parsed<ClassInfo, MethodInfo> parsed -> emitParsed(mv, parsed.call(), target, slot);
+                case Conversion.Converted<ClassInfo, MethodInfo> converted -> {
+                    Converter<ClassInfo, MethodInfo> conv = converted.converter();
                     String convBridge = AsmTypes.internalName(AsmTypes.bridgeBinaryName(conv.owner().name().toString()));
                     mv.visitVarInsn(Opcodes.ALOAD, 0);
                     mv.visitVarInsn(Opcodes.ALOAD, slot);
                     mv.visitMethodInsn(Opcodes.INVOKESTATIC, convBridge, conv.bridgeMethod(),
-                            "(" + LIFETIME_DESC + STRING_DESC + ")" + AsmTypes.descriptor(conv.type()), false);
-                    emitAdaptReturn(mv, conv.type(), target);
+                            "(" + LIFETIME_DESC + STRING_DESC + ")"
+                                    + AsmTypes.descriptor(JandexTypes.jandex(conv.type())), false);
+                    emitAdaptReturn(mv, JandexTypes.jandex(conv.type()), target);
                 }
-                case Conversion.Defaulted defaulted -> {
+                case Conversion.Defaulted<ClassInfo, MethodInfo> defaulted -> {
                     mv.visitVarInsn(Opcodes.ALOAD, slot);
                     emitDefaultCall(mv, bridgeInternal, step, defaulted.converter(), defaulted.parameter(), target);
                 }
@@ -863,33 +879,34 @@ final class BytecodeBridgeWriter {
         if (blockInternal != null) {
             Type target = params.get(captureCount);
             if (DATA_TABLE.equals(blockInternal)) {
-                TableConversion table = step.table();
+                TableConversion<ClassInfo, MethodInfo> table = step.table();
                 mv.visitVarInsn(Opcodes.ALOAD, blockSlot);
                 if (table != null && table.transpose()) {
                     mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, DATA_TABLE, "transpose",
                             "()" + DATA_TABLE_DESC, false);
                 }
-                Converter conv = table != null ? table.converter() : null;
-                Converter def = table != null ? table.defaultConverter() : null;
+                Converter<ClassInfo, MethodInfo> conv = table != null ? table.converter() : null;
+                Converter<ClassInfo, MethodInfo> def = table != null ? table.defaultConverter() : null;
                 if (conv != null) {
                     mv.visitVarInsn(Opcodes.ASTORE, nextTemp);
                     String convBridge = AsmTypes.internalName(AsmTypes.bridgeBinaryName(conv.owner().name().toString()));
                     mv.visitVarInsn(Opcodes.ALOAD, 0);
                     mv.visitVarInsn(Opcodes.ALOAD, nextTemp);
                     mv.visitMethodInsn(Opcodes.INVOKESTATIC, convBridge, conv.bridgeMethod(),
-                            "(" + LIFETIME_DESC + DATA_TABLE_DESC + ")" + AsmTypes.descriptor(conv.type()), false);
-                    emitAdaptReturn(mv, conv.type(), target);
+                            "(" + LIFETIME_DESC + DATA_TABLE_DESC + ")"
+                                    + AsmTypes.descriptor(JandexTypes.jandex(conv.type())), false);
+                    emitAdaptReturn(mv, JandexTypes.jandex(conv.type()), target);
                 } else if (def != null) {
                     emitDefaultCall(mv, bridgeInternal, step, def, captureCount, target);
                 } else if (table != null && table.adapter() != null) {
-                    BytecodeGlueSource.TypeAdapter adapter = table.adapter();
+                    TypeAdapter adapter = table.adapter();
                     mv.visitMethodInsn(Opcodes.INVOKESTATIC, AsmTypes.internalName(adapter.adapterClass()),
                             adapter.adapterMethod(), "(" + DATA_TABLE_DESC + ")" + AsmTypes.descriptor(target), false);
                 }
             } else {
-                DocConversion doc = step.docString();
+                DocConversion<ClassInfo, MethodInfo> doc = step.docString();
                 if (doc != null && doc.adapter() != null) {
-                    BytecodeGlueSource.TypeAdapter adapter = doc.adapter();
+                    TypeAdapter adapter = doc.adapter();
                     mv.visitVarInsn(Opcodes.ALOAD, blockSlot);
                     mv.visitMethodInsn(Opcodes.INVOKESTATIC, AsmTypes.internalName(adapter.adapterClass()),
                             adapter.adapterMethod(), "(L" + DOC_STRING + ";)" + AsmTypes.descriptor(target), false);
@@ -901,7 +918,7 @@ final class BytecodeBridgeWriter {
             }
         }
 
-        mv.visitMethodInsn(step.isStatic() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
+        mv.visitMethodInsn(step.staticMethod() ? Opcodes.INVOKESTATIC : Opcodes.INVOKEVIRTUAL,
                 ownerInternal, step.method().name(), methodDescriptor(step.method()), false);
         // Handle non-void step return values cleanly (discard)
         Type returnType = step.method().returnType();
@@ -913,8 +930,10 @@ final class BytecodeBridgeWriter {
         mv.visitEnd();
     }
 
-    private static void emitDocStringConversion(MethodVisitor mv, String bridgeInternal, GlueStep step,
-                                                DocConversion doc, Type target, int docSlot, int ctSlot, int outSlot) {
+    private static void emitDocStringConversion(MethodVisitor mv, String bridgeInternal,
+                                                GlueStep<ClassInfo, MethodInfo> step,
+                                                DocConversion<ClassInfo, MethodInfo> doc, Type target, int docSlot,
+                                                int ctSlot, int outSlot) {
         int lastIndex = step.conversions().size();
         if (doc.converters().isEmpty()) {
             mv.visitVarInsn(Opcodes.ALOAD, docSlot);
@@ -938,7 +957,7 @@ final class BytecodeBridgeWriter {
         mv.visitVarInsn(Opcodes.ASTORE, ctSlot);
 
         Label end = new Label();
-        for (Converter converter : doc.converters()) {
+        for (Converter<ClassInfo, MethodInfo> converter : doc.converters()) {
             Label match = new Label();
             Label next = new Label();
             if (converter.contentTypes().isEmpty()) {
@@ -961,8 +980,9 @@ final class BytecodeBridgeWriter {
             mv.visitVarInsn(Opcodes.ALOAD, docSlot);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, DOC_STRING, "content", "()Ljava/lang/String;", false);
             mv.visitMethodInsn(Opcodes.INVOKESTATIC, convBridge, converter.bridgeMethod(),
-                    "(" + LIFETIME_DESC + STRING_DESC + ")" + AsmTypes.descriptor(converter.type()), false);
-            emitAdaptReturn(mv, converter.type(), target);
+                    "(" + LIFETIME_DESC + STRING_DESC + ")"
+                            + AsmTypes.descriptor(JandexTypes.jandex(converter.type())), false);
+            emitAdaptReturn(mv, JandexTypes.jandex(converter.type()), target);
             mv.visitVarInsn(storeOpcode(target), outSlot);
             mv.visitJumpInsn(Opcodes.GOTO, end);
             mv.visitLabel(next);
@@ -982,8 +1002,8 @@ final class BytecodeBridgeWriter {
         mv.visitLabel(end);
     }
 
-    private static void emitDefaultCall(MethodVisitor mv, String bridgeInternal, GlueStep step,
-                                        Converter converter, int paramIndex, Type target) {
+    private static void emitDefaultCall(MethodVisitor mv, String bridgeInternal, GlueStep<ClassInfo, MethodInfo> step,
+                                        Converter<ClassInfo, MethodInfo> converter, int paramIndex, Type target) {
         // Stack currently has: from
         String convBridge = AsmTypes.internalName(AsmTypes.bridgeBinaryName(converter.owner().name().toString()));
         mv.visitVarInsn(Opcodes.ALOAD, 0);
@@ -992,8 +1012,9 @@ final class BytecodeBridgeWriter {
         AsmTypes.emitInt(mv, paramIndex);
         mv.visitInsn(Opcodes.AALOAD);
         mv.visitMethodInsn(Opcodes.INVOKESTATIC, convBridge, converter.bridgeMethod(),
-                "(" + LIFETIME_DESC + OBJECT_DESC + TYPE_DESC + ")" + AsmTypes.descriptor(converter.type()), false);
-        emitBoxAndCast(mv, converter.type(), target);
+                "(" + LIFETIME_DESC + OBJECT_DESC + TYPE_DESC + ")"
+                        + AsmTypes.descriptor(JandexTypes.jandex(converter.type())), false);
+        emitBoxAndCast(mv, JandexTypes.jandex(converter.type()), target);
     }
 
     private static void emitParsed(MethodVisitor mv, String call, Type target, int slot) {

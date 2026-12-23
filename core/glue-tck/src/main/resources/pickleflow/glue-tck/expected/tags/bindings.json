@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "bindings": [
+    {
+      "kind": "configurer",
+      "id": "Database:tck.tags.DatabaseConfigurer",
+      "tag": "Database"
+    },
+    {
+      "kind": "lock",
+      "id": "Database:lock",
+      "tag": "Database",
+      "resource": "database",
+      "access": "write",
+      "accessAttribute": "access"
+    },
+    {
+      "kind": "pool",
+      "id": "Database:pool",
+      "tag": "Database",
+      "resource": "databases",
+      "size": 2
+    },
+    {
+      "kind": "policy",
+      "id": "Retry:tck.tags.RetryPolicy",
+      "tag": "Retry",
+      "order": 3
+    },
+    {
+      "kind": "configurer",
+      "id": "tck.tags.DatabaseConfigurer",
+      "order": 1
+    }
+  ]
+}

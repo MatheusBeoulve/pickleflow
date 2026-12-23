@@ -16,6 +16,7 @@ import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiManager;
 import com.intellij.psi.search.GlobalSearchScope;
+import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import io.pickleflow.editor.intellij.java.execution.PickleFlowConsoleProperties;
 import io.pickleflow.editor.intellij.java.execution.PickleFlowRerunFailedTestsAction;
@@ -37,6 +38,11 @@ import java.util.Map;
  * source navigation, and configuration validation in IntelliJ IDEA.
  */
 public class PickleFlowExecutionIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    @Override
+    protected LightProjectDescriptor getProjectDescriptor() {
+        return PickleFlowTestProjects.WITH_JDK;
+    }
 
     private void addPickleFlowMainStub() {
         myFixture.addClass("""

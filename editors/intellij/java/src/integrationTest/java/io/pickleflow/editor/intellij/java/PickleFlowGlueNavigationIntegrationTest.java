@@ -29,6 +29,7 @@ import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiNamedElement;
 import com.intellij.psi.PsiReference;
+import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.CodeInsightTestUtil;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import com.intellij.usageView.UsageInfo;
@@ -51,6 +52,11 @@ import java.util.TreeMap;
  * the caret where a person would and asserts where they land, not only what a reference resolves to.
  */
 public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    @Override
+    protected LightProjectDescriptor getProjectDescriptor() {
+        return PickleFlowTestProjects.WITH_JDK;
+    }
 
     private static final String CART_STEPS = """
             package demo;
@@ -550,7 +556,9 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 """);
         myFixture.addClass("""
                 package demo;
-                public final class RetryPolicy implements io.pickleflow.platform.api.Middleware {}
+                public final class RetryPolicy implements io.pickleflow.platform.api.Middleware {
+                    public RetryPolicy(Retry tag) {}
+                }
                 """);
         PsiFile feature = myFixture.configureByText("retry.feature", """
                 # extended: true
@@ -592,7 +600,9 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         }
         myFixture.addClass("""
                 package demo;
-                public final class RetryPolicy implements io.pickleflow.platform.api.Middleware {}
+                public final class RetryPolicy implements io.pickleflow.platform.api.Middleware {
+                    public RetryPolicy(Stored tag) {}
+                }
                 """);
         myFixture.addClass("""
                 package demo;
@@ -652,17 +662,17 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 public class Hooks {
                     @Around(scope = "scenario")
                     @Where("@db")
-                    public void inTransaction() {}
+                    public void inTransaction(io.pickleflow.platform.api.Execution run) {}
                     @Around(scope = "scenario", order = -1)
-                    public void timed() {}
+                    public void timed(io.pickleflow.platform.api.Execution run) {}
                     @Around(scope = "feature")
-                    public void browser() {}
+                    public void browser(io.pickleflow.platform.api.Execution run) {}
                     @Around(scope = "rule")
                     @Where("@slow")
-                    public void slowRules() {}
+                    public void slowRules(io.pickleflow.platform.api.Execution run) {}
                     @Around(scope = "rule")
                     @Where("@db")
-                    public void storedRules() {}
+                    public void storedRules(io.pickleflow.platform.api.Execution run) {}
                 }
                 """);
         myFixture.configureByText("shop.feature", """
@@ -718,16 +728,16 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 import io.pickleflow.glue.annotation.api.*;
                 public class Hooks {
                     @AroundScenario
-                    public void composed() {}
+                    public void composed(io.pickleflow.platform.api.Execution run) {}
                     @Smoke
                     @Around(scope = "scenario")
-                    public void smokeOnly() {}
+                    public void smokeOnly(io.pickleflow.platform.api.Execution run) {}
                     @Around(scope = "scenario")
                     @Around(scope = "feature")
-                    public void twice() {}
+                    public void twice(io.pickleflow.platform.api.Execution run) {}
                     @Around(scope = "scenario")
                     @Where("@db AND")
-                    public void broken() {}
+                    public void broken(io.pickleflow.platform.api.Execution run) {}
                 }
                 """);
         myFixture.addClass("""
@@ -736,7 +746,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 @Glue(visibility = Glue.Visibility.PACKAGE)
                 public class OtherHooks {
                     @Around(scope = "scenario")
-                    public void elsewhere() {}
+                    public void elsewhere(io.pickleflow.platform.api.Execution run) {}
                 }
                 """);
         myFixture.configureByText("shop.feature", """
@@ -838,14 +848,14 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 public class Hooks {
                     @Around(scope = "scenario")
                     @Where("@db")
-                    public void <caret>inTransaction() {}
+                    public void <caret>inTransaction(io.pickleflow.platform.api.Execution run) {}
                     @Around(scope = "feature")
-                    public void browser() {}
+                    public void browser(io.pickleflow.platform.api.Execution run) {}
                     @Around(scope = "scenario")
                     @Where("@nothing")
-                    public void never() {}
+                    public void never(io.pickleflow.platform.api.Execution run) {}
                     @Around(scope = "run")
-                    public void wholeRun() {}
+                    public void wholeRun(io.pickleflow.platform.api.Execution run) {}
                 }
                 """);
         PsiClass hooks = ((PsiJavaFile) myFixture.getFile()).getClasses()[0];
@@ -902,7 +912,9 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 """);
         myFixture.configureByText("RetryPolicy.java", """
                 package demo;
-                public final class <caret>RetryPolicy implements io.pickleflow.platform.api.Middleware {}
+                public final class <caret>RetryPolicy implements io.pickleflow.platform.api.Middleware {
+                    public RetryPolicy(Retry tag) {}
+                }
                 """);
 
         assertEquals(List.of("retry.feature:@Retry", "retry.feature:@Retry"), gutterTargetsAtCaret());

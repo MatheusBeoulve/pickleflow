@@ -24,6 +24,8 @@ import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.tag.TagValues;
 import io.pickleflow.gherkin.syntax.Problem;
 import io.pickleflow.gherkin.syntax.StepProblems;
+import io.pickleflow.glue.model.api.JvmProblem;
+import io.pickleflow.glue.rules.FeaturePaths;
 import io.pickleflow.injection.api.Lifetime;
 import io.pickleflow.platform.api.Action;
 import io.pickleflow.platform.api.Around;

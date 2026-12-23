@@ -22,7 +22,7 @@ PickleFlow is a modular BDD specification and execution platform for Java 21+, K
 
 - **Extended Gherkin & Standard Compatibility** — Opt into # extended: true per feature or keep plain standard Gherkin (# extended: false). Supports multi-feature files, DocString language injections (json, xml, sql), and pluggable localized dialects (en, es, pt).
 - **Typed @Meta Tag Schemas & Queries** — Model tags as Java @Meta annotations with typed attributes, defaults, @AliasFor aliases, nested { ... } objects, repeatable/required constraints, strict-tag validation, and boolean tag queries (@Smoke AND @Retry(maxAttempts >= 2)).
-- **Jandex + ASM Bytecode Indexing** — Indexes compiled .class files from Java, Kotlin, Groovy, and Scala directly with Jandex and ASM—no javac annotation processing, no kapt, and no second compile pass. Includes a Cucumber compatibility BytecodeGlueSource SPI.
+- **Jandex + ASM Bytecode Indexing** — Indexes compiled .class files from Java, Kotlin, Groovy, and Scala directly with Jandex and ASM—no javac annotation processing, no kapt, and no second compile pass. Includes a Cucumber glue dialect, read by the same shared glue rules.
 - **Scoped Framework & DI Integrations** — Use @ConfiguredBy tags to replace the active execution Lifetime (ConfigurationScope.replaceLifetime / Execution.proceed(Lifetime)) and delegate directly to Spring Boot Test (@SpringBootTest, @WebMvcTest, @DataJpaTest, @DirtiesContext) via SpringTestConfigurer or Micronaut via MicronautContextConfigurer—backed by reference-counted leases safe for parallel scenarios. Includes Guice standalone, programmatic Spring Boot bootstrapping (SpringApplicationCustomizer), and TestNG starters.
 - **IntelliJ IDEA Gherkin & Java Plugins** — Dedicated IntelliJ plugins provide syntax highlighting, completions, inspections, quick fixes, DocString language injection, Java glue navigation, and gutter runs showing passing and skipped scenarios in the test tree—verified against IntelliJ 2024.3 and 2025.2.
 - **TeaVM WebAssembly GC Gherkin Engine** — The portable Gherkin core compiles to a compact WebAssembly GC ES module with TypeScript definitions for browser editors, Node.js tooling, live diagnostics, formatting, and AST querying.
@@ -260,19 +260,22 @@ Drop-in dependencies and bill of materials for quick adoption.
 
 ### Core, Indexer & Build Plugins
 
-Public glue APIs, runtime engine, polyglot Jandex+ASM indexer, build plugins, and Cucumber SPI.
+Public glue APIs, the shared glue rules, runtime engine, polyglot Jandex+ASM indexer, build plugins, and Cucumber compatibility.
 
 | Artifact | Path | Responsibility |
 |---|---|---|
 | `pickleflow-annotation-api` | [`core/annotation-api/`](core/annotation-api) | Core shared annotations |
 | `pickleflow-platform-api` | [`core/platform-api/`](core/platform-api) | SPI contracts for runners, containers, descriptors, and execution |
 | `pickleflow-glue-annotation-api` | [`core/glue-annotation-api/`](core/glue-annotation-api) | User-facing @Given, @When, @Then, hook, and parameter annotations |
+| `pickleflow-glue-model-api` | [`core/glue-model-api/`](core/glue-model-api) | The glue model every host reads glue into, the backend contract hosts read code through, and the GlueDialect SPI |
+| `pickleflow-glue-rules` | [`core/glue-rules/`](core/glue-rules) | The one implementation of the JVM glue rules, and glue written out in the interchange formats |
 | `pickleflow-runtime` | [`core/runtime/`](core/runtime) | Core execution engine, lifecycle hooks, policies, and scenario scopes |
 | `pickleflow-indexer-api` | [`core/indexer-api/`](core/indexer-api) | Tag behavior annotations (@PolicyBy, @ConfiguredBy, @Group, @SharedResource) and FeatureSource SPI |
 | `pickleflow-indexer` | [`indexer/`](indexer) | Polyglot Jandex+ASM bytecode indexer for Java, Kotlin, Groovy, and Scala (no APT/kapt) |
 | `pickleflow-gradle-plugin` | [`plugins/gradle/`](plugins/gradle) | Gradle plugin running PickleFlow's polyglot Jandex+ASM indexer with WorkerExecutor isolation |
 | `pickleflow-maven-plugin` | [`plugins/maven/`](plugins/maven) | Maven plugin running PickleFlow's polyglot Jandex+ASM indexer (index & index-main goals) |
-| `pickleflow-cucumber` | [`cucumber/`](cucumber) | Cucumber compatibility BytecodeGlueSource SPI and runtime adapters for io.cucumber.java |
+| `pickleflow-cucumber-dialect` | [`cucumber/dialect/`](cucumber/dialect) | The Cucumber glue dialect: io.cucumber.java glue read as PickleFlow glue over any backend |
+| `pickleflow-cucumber` | [`cucumber/`](cucumber) | Runtime adapters io.cucumber.java glue runs through, with the Cucumber glue dialect |
 
 ### Gherkin Toolkit, Dialects & WebAssembly
 

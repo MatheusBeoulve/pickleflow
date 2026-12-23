@@ -1,0 +1,478 @@
+package io.pickleflow.editor.intellij.java;
+
+import com.intellij.codeInsight.daemon.impl.HighlightInfo;
+import com.intellij.lang.annotation.HighlightSeverity;
+import com.intellij.openapi.application.PathManager;
+import com.intellij.openapi.module.Module;
+import com.intellij.openapi.roots.ContentEntry;
+import com.intellij.openapi.roots.ModifiableRootModel;
+import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.psi.JavaPsiFacade;
+import com.intellij.psi.PsiClass;
+import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiFile;
+import com.intellij.psi.PsiMethod;
+import com.intellij.psi.PsiReference;
+import com.intellij.psi.search.GlobalSearchScope;
+import com.intellij.testFramework.LightProjectDescriptor;
+import com.intellij.testFramework.PsiTestUtil;
+import com.intellij.testFramework.fixtures.DefaultLightProjectDescriptor;
+import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
+import io.pickleflow.editor.intellij.gherkin.ExtendedGherkinLanguageService;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueSnapshot;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinHook;
+import io.pickleflow.editor.intellij.gherkin.api.GherkinUnavailableStep;
+import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
+import io.pickleflow.gherkin.model.step.StepType;
+import org.jspecify.annotations.Nullable;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Collectors;
+
+/**
+ * What the editor sees of glue written in the JVM languages other than Java that the indexer reads, Kotlin and
+ * Groovy, alone and mixed with Java: the same glue the {@code polyglot-*} integration tests bind when they build. A
+ * feature the build binds must bind in the editor too, its steps leading to the Kotlin or Groovy methods.
+ */
+public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    /** The Java project on the running JDK, with the Kotlin standard library a Kotlin project has. */
+    private static final LightProjectDescriptor WITH_KOTLIN_STDLIB =
+            new DefaultLightProjectDescriptor(PickleFlowTestProjects::jdk) {
+        @Override
+        public void configureModule(Module module, ModifiableRootModel model, ContentEntry contentEntry) {
+            super.configureModule(module, model, contentEntry);
+            Path lib = Path.of(PathManager.getHomePath(), "plugins", "Kotlin", "kotlinc", "lib");
+            if (!Files.isRegularFile(lib.resolve("kotlin-stdlib.jar"))) {
+                throw new IllegalStateException("no Kotlin standard library in the test IDE at " + lib);
+            }
+            PsiTestUtil.addLibrary(model, "kotlin-stdlib", lib.toString(), "kotlin-stdlib.jar");
+        }
+    };
+
+    private final JavaPsiGlueContributor contributor = new JavaPsiGlueContributor();
+
+    @Override
+    protected LightProjectDescriptor getProjectDescriptor() {
+        return WITH_KOTLIN_STDLIB;
+    }
+
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        myFixture.enableInspections(FeatureInspections.all());
+        PickleFlowApiStubs.add(myFixture);
+    }
+
+    // ---- Kotlin ----
+
+    public void testKotlinClassStepsAreGlue() {
+        addKotlinGiftCards();
+        GherkinGlueSnapshot glue = glueOf(giftCardFeature());
+
+        assertEquals(List.of("I pay with gift card {giftcard}", "I write on the gift card:",
+                        "the gift card reads {string}", "these gift cards were sold:"),
+                patterns(glue));
+        assertTrue("the Kotlin @ParameterType is a placeholder",
+                placeholders(glue).contains("{giftcard}"));
+    }
+
+    public void testKotlinClassStepsBindTheFeature() {
+        addKotlinGiftCards();
+        PsiFile feature = giftCardFeature();
+
+        assertNoProblems(feature);
+        assertResolvesInto(feature, "I pay with gift card", "GiftCardSteps.kt");
+        assertResolvesInto(feature, "the gift card reads", "GiftCardSteps.kt");
+    }
+
+    public void testKotlinObjectGlueIsGlue() {
+        myFixture.addFileToProject("demo/FraudChecks.kt", """
+                package demo
+
+                import io.pickleflow.glue.annotation.api.Around
+                import io.pickleflow.glue.annotation.api.Then
+                import io.pickleflow.glue.annotation.api.Where
+                import io.pickleflow.platform.api.Execution
+
+                /** A Kotlin object, its glue methods static. */
+                object FraudChecks {
+                    @JvmStatic
+                    @Around(scope = "scenario")
+                    @Where("@fraud-check")
+                    fun checkForFraud(scenario: Execution) {
+                        scenario.proceed()
+                    }
+
+                    @JvmStatic
+                    @Then("the payment was checked for fraud")
+                    fun checkedForFraud() {}
+                }
+                """);
+        PsiFile feature = myFixture.configureByText("fraud.feature", """
+                Feature: Fraud
+                  Scenario: Checked
+                    Then the payment was checked for fraud
+                """);
+
+        assertEquals(List.of("the payment was checked for fraud"), patterns(glueOf(feature)));
+        assertNoProblems(feature);
+        assertResolvesInto(feature, "the payment was checked", "FraudChecks.kt");
+        assertTrue("the object's around is a hook", hookLabels(feature).stream()
+                .anyMatch(label -> label.contains("checkForFraud")));
+    }
+
+    public void testKotlinGlueVisibilityLimitsItsReach() {
+        myFixture.addFileToProject("shop/ShopSteps.kt", """
+                package shop
+
+                import io.pickleflow.glue.annotation.api.Glue
+                import io.pickleflow.glue.annotation.api.Given
+
+                @Glue(visibility = Glue.Visibility.PACKAGE)
+                class ShopSteps {
+                    @Given("a shop")
+                    fun shop() {}
+                }
+                """);
+        PsiFile inShop = myFixture.addFileToProject("shop/shop.feature", """
+                Feature: Shop
+                  Scenario: Open
+                    Given a shop
+                """);
+        PsiFile elsewhere = myFixture.addFileToProject("other/other.feature", """
+                Feature: Other
+                  Scenario: Open
+                    Given a shop
+                """);
+
+        assertEquals("PACKAGE glue reaches its package's features", List.of("a shop"), patterns(glueOf(inShop)));
+        GherkinGlueSnapshot other = glueOf(elsewhere);
+        assertEquals("PACKAGE glue reaches no other package's features", List.of(), patterns(other));
+        assertEquals("and the editor says why", List.of("a shop"),
+                other.unavailableSteps().stream().map(GherkinUnavailableStep::stepType).map(StepType::pattern)
+                        .toList());
+    }
+
+    public void testJavaGlueVisibilityLimitsItsReach() {
+        // the Kotlin test's control: the same glue in Java
+        myFixture.addClass("""
+                package shop;
+                import io.pickleflow.glue.annotation.api.*;
+                @Glue(visibility = Glue.Visibility.PACKAGE)
+                public class ShopSteps {
+                    @Given("a shop")
+                    public void shop() {}
+                }
+                """);
+        PsiFile inShop = myFixture.addFileToProject("shop/shop.feature", """
+                Feature: Shop
+                  Scenario: Open
+                    Given a shop
+                """);
+        PsiFile elsewhere = myFixture.addFileToProject("other/other.feature", """
+                Feature: Other
+                  Scenario: Open
+                    Given a shop
+                """);
+
+        assertEquals(List.of("a shop"), patterns(glueOf(inShop)));
+        assertEquals(List.of(), patterns(glueOf(elsewhere)));
+    }
+
+    // ---- Groovy ----
+
+    public void testGroovyGlueIsGroovyCodeTheIdeKnows() {
+        // the Groovy tests' precondition: the IDE reads the file as Groovy, its class and annotations resolve
+        addGroovyWishlist();
+        VirtualFile source = myFixture.findFileInTempDir("demo/WishlistSteps.groovy");
+        assertNotNull(source);
+        PsiFile file = getPsiManager().findFile(source);
+        assertNotNull(file);
+        assertEquals("Groovy", file.getLanguage().getID());
+        PsiClass steps = JavaPsiFacade.getInstance(getProject())
+                .findClass("demo.WishlistSteps", GlobalSearchScope.projectScope(getProject()));
+        assertNotNull("the Groovy class is a PsiClass", steps);
+        PsiMethod wishlist = steps.findMethodsByName("myWishlist", false)[0];
+        assertNotNull("its @Given resolves", wishlist.getAnnotation("io.pickleflow.glue.annotation.api.Given"));
+    }
+
+    public void testGroovyClassStepsAreGlue() {
+        addGroovyWishlist();
+        GherkinGlueSnapshot glue = glueOf(wishlistFeature());
+
+        assertEquals(List.of("I share it with:", "my wishlist is:", "price alerts are on",
+                "{int} books are on my wishlist"), patterns(glue));
+    }
+
+    public void testGroovyClassStepsBindTheFeature() {
+        addGroovyWishlist();
+        PsiFile feature = wishlistFeature();
+
+        assertNoProblems(feature);
+        assertResolvesInto(feature, "my wishlist is", "WishlistSteps.groovy");
+        assertResolvesInto(feature, "books are on my wishlist", "WishlistSteps.groovy");
+    }
+
+    public void testGroovyHooksAreGlue() {
+        addGroovyWishlist();
+        PsiFile feature = wishlistFeature();
+
+        assertTrue("the Groovy around is a hook", hookLabels(feature).stream()
+                .anyMatch(label -> label.contains("collectNotifications")));
+    }
+
+    // ---- Java, Kotlin and Groovy in one project ----
+
+    public void testMixedLanguagesServeEachOther() {
+        myFixture.addClass("""
+                package shipping;
+                import io.pickleflow.glue.annotation.api.*;
+                public class Regions {
+                    public enum Region { NORTH, SOUTH }
+                    @ParameterType(value = "{region}", regexps = "north|south")
+                    public Region region(String name) { return Region.valueOf(name.toUpperCase()); }
+                }
+                """);
+        myFixture.addFileToProject("shipping/ShippingSteps.kt", """
+                package shipping
+
+                import io.pickleflow.glue.annotation.api.Given
+                import io.pickleflow.glue.annotation.api.ParameterType
+
+                enum class Carrier { POST, COURIER }
+
+                class ShippingSteps {
+                    @ParameterType(value = "{carrier}", regexps = ["post|courier"])
+                    fun carrier(name: String) = Carrier.valueOf(name.uppercase())
+
+                    @Given("I live in {region}")
+                    fun liveIn(region: Regions.Region) {}
+                }
+                """);
+        myFixture.addFileToProject("shipping/CarrierSteps.groovy", """
+                package shipping
+
+                import io.pickleflow.glue.annotation.api.When
+
+                class CarrierSteps {
+                    @When('I choose {carrier} for {region}')
+                    void choose(Carrier carrier, Regions.Region region) {}
+                }
+                """);
+        PsiFile feature = myFixture.addFileToProject("shipping/shipping.feature", """
+                Feature: Shipping
+                  Scenario: Choose a carrier
+                    Given I live in north
+                    When I choose courier for south
+                """);
+        myFixture.configureFromExistingVirtualFile(feature.getVirtualFile());
+
+        GherkinGlueSnapshot glue = glueOf(feature);
+        assertEquals(List.of("I choose {carrier} for {region}", "I live in {region}"), patterns(glue));
+        assertTrue("the Java and the Kotlin parameter types are placeholders",
+                placeholders(glue).containsAll(List.of("{region}", "{carrier}")));
+        assertNoProblems(feature);
+        assertResolvesInto(feature, "I live in", "ShippingSteps.kt");
+        assertResolvesInto(feature, "I choose", "CarrierSteps.groovy");
+    }
+
+    // ---- fixtures ----
+
+    private void addKotlinGiftCards() {
+        myFixture.addFileToProject("demo/GiftCardSteps.kt", """
+                package demo
+
+                import io.pickleflow.gherkin.model.DataTable
+                import io.pickleflow.glue.annotation.api.DataTableType
+                import io.pickleflow.glue.annotation.api.DocStringType
+                import io.pickleflow.glue.annotation.api.Given
+                import io.pickleflow.glue.annotation.api.ParameterType
+                import io.pickleflow.glue.annotation.api.Then
+                import io.pickleflow.glue.annotation.api.When
+
+                data class GiftCardCode(val value: String)
+                data class GiftCard(val code: String)
+                data class GiftMessage(val text: String)
+
+                class GiftCardSteps {
+                    @ParameterType(value = "{giftcard}", regexps = ["GC-\\\\d{4}-\\\\d{4}"], example = "GC-1234-5678")
+                    fun giftCardCode(code: String) = GiftCardCode(code)
+
+                    @DataTableType
+                    fun giftCards(table: DataTable): List<GiftCard> = emptyList()
+
+                    @DocStringType("text")
+                    fun giftMessage(text: String) = GiftMessage(text.trim())
+
+                    @Given("these gift cards were sold:")
+                    fun giftCardsSold(sold: List<GiftCard>) {}
+
+                    @When("I pay with gift card {giftcard}")
+                    fun payWith(code: GiftCardCode) {}
+
+                    @When("I write on the gift card:")
+                    fun write(written: GiftMessage) {}
+
+                    @Then("the gift card reads {string}")
+                    fun reads(expected: String) {}
+
+                    // compiled with a synthetic balanceOf$default: no glue
+                    private fun balanceOf(code: GiftCardCode, fallback: String? = null): String =
+                        fallback ?: code.value
+                }
+                """);
+    }
+
+    private PsiFile giftCardFeature() {
+        return myFixture.configureByText("giftcards.feature", """
+                Feature: Gift cards
+                  Scenario: Paying with a gift card
+                    Given these gift cards were sold:
+                      | code         |
+                      | GC-1234-5678 |
+                    When I pay with gift card GC-1234-5678
+                    And I write on the gift card:
+                      ""\"text
+                      Happy birthday
+                      ""\"
+                    Then the gift card reads "Happy birthday"
+                """);
+    }
+
+    private void addGroovyWishlist() {
+        myFixture.addFileToProject("demo/WishlistSteps.groovy", """
+                package demo
+
+                import io.pickleflow.gherkin.model.DataTable
+                import io.pickleflow.glue.annotation.api.DataTableType
+                import io.pickleflow.glue.annotation.api.DocStringType
+                import io.pickleflow.glue.annotation.api.Given
+                import io.pickleflow.glue.annotation.api.Then
+                import io.pickleflow.glue.annotation.api.When
+
+                class WishlistSteps {
+
+                    static class Wish {
+                        String title
+                    }
+
+                    static class Sharing {
+                        Map<String, String> settings
+                    }
+
+                    @DataTableType
+                    List<Wish> wishes(DataTable table) {
+                        []
+                    }
+
+                    @DocStringType(['yaml', 'yml'])
+                    Sharing sharing(String yaml) {
+                        new Sharing(settings: [:])
+                    }
+
+                    @Given('my wishlist is:')
+                    void myWishlist(List<Wish> wished) {}
+
+                    @When('I share it with:')
+                    void share(Sharing sharing) {}
+
+                    @Then('{int} books are on my wishlist')
+                    void count(int books) {}
+                }
+                """);
+        myFixture.addFileToProject("demo/WishlistNotifications.groovy", """
+                package demo
+
+                import io.pickleflow.glue.annotation.api.Around
+                import io.pickleflow.glue.annotation.api.Then
+                import io.pickleflow.glue.annotation.api.Where
+                import io.pickleflow.platform.api.Execution
+
+                class WishlistNotifications {
+
+                    @Around(scope = 'scenario')
+                    @Where('@notifies')
+                    void collectNotifications(Execution scenario) throws Throwable {
+                        scenario.proceed()
+                    }
+
+                    @Then('price alerts are on')
+                    void priceAlertsAreOn() {}
+                }
+                """);
+    }
+
+    private PsiFile wishlistFeature() {
+        return myFixture.configureByText("wishlists.feature", """
+                Feature: Wishlists
+                  Scenario: Sharing a wishlist
+                    Given my wishlist is:
+                      | title  |
+                      | Dune   |
+                      | Emma   |
+                    When I share it with:
+                      ""\"yaml
+                      public: true
+                      ""\"
+                    Then 2 books are on my wishlist
+                    And price alerts are on
+                """);
+    }
+
+    // ---- assertions ----
+
+    private GherkinGlueSnapshot glueOf(PsiFile feature) {
+        return contributor.contribute(getProject(), feature);
+    }
+
+    private static List<String> patterns(GherkinGlueSnapshot glue) {
+        return glue.vocabulary().stepTypes().stream().map(StepType::pattern).sorted().toList();
+    }
+
+    private static List<String> placeholders(GherkinGlueSnapshot glue) {
+        return glue.vocabulary().parameterTypes().stream().map(ParameterTypeSchema::placeholder).toList();
+    }
+
+    private List<String> hookLabels(PsiFile feature) {
+        return ExtendedGherkinLanguageService.getInstance(getProject()).analyze(feature).glue().hooks().stream()
+                .map(GherkinHook::label)
+                .toList();
+    }
+
+    /** The feature, open in the editor, has no warning or error: each of its steps binds. */
+    private void assertNoProblems(PsiFile feature) {
+        if (!feature.equals(myFixture.getFile())) {
+            myFixture.configureFromExistingVirtualFile(feature.getVirtualFile());
+        }
+        List<HighlightInfo> problems = myFixture.doHighlighting().stream()
+                .filter(info -> info.getSeverity().compareTo(HighlightSeverity.WARNING) >= 0)
+                .toList();
+        assertTrue("problems in " + feature.getName() + ":\n" + problems.stream()
+                        .map(info -> "  " + info.getSeverity() + " at '"
+                                + feature.getText().substring(info.getStartOffset(), info.getEndOffset()) + "': "
+                                + info.getDescription())
+                        .collect(Collectors.joining("\n")),
+                problems.isEmpty());
+    }
+
+    /** The step whose text starts at {@code stepText} leads to a method declared in {@code fileName}. */
+    private static void assertResolvesInto(PsiFile feature, String stepText, String fileName) {
+        int offset = feature.getText().indexOf(stepText);
+        assertTrue("no step '" + stepText + "'", offset >= 0);
+        PsiReference reference = feature.findReferenceAt(offset);
+        assertNotNull("step '" + stepText + "' has no reference", reference);
+        PsiElement target = reference.resolve();
+        assertNotNull("step '" + stepText + "' resolves to nothing", target);
+        PsiFile declaredIn = navigationFile(target);
+        assertEquals("step '" + stepText + "' leads into", fileName,
+                declaredIn != null ? declaredIn.getName() : null);
+    }
+
+    private static @Nullable PsiFile navigationFile(PsiElement target) {
+        PsiElement navigation = target.getNavigationElement();
+        return navigation != null ? navigation.getContainingFile() : target.getContainingFile();
+    }
+}

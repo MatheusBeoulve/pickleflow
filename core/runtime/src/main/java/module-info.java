@@ -10,13 +10,15 @@ module io.pickleflow.runtime {
     requires transitive io.pickleflow.platform.api;
     requires transitive io.pickleflow.gherkin.api;
     requires io.pickleflow.gherkin;
+    requires io.pickleflow.glue.model.api;
+    requires io.pickleflow.glue.rules;
     // the dialects on the class path; generated tag definitions bind tags with its TagBinder
     requires transitive io.pickleflow.gherkin.jvm;
 
     exports io.pickleflow.runtime;
     // internal: how features bind to glue, shared with the indexer so it checks features as a run binds them, and
     // with the JUnit engine so package / package-name selectors and filters use the same feature-to-package mapping
-    exports io.pickleflow.runtime.binding to io.pickleflow.indexer, io.pickleflow.runner.junit5;
+    exports io.pickleflow.runtime.binding to io.pickleflow.indexer;
 
     uses ExecutableSpecification;
 }

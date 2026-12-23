@@ -80,7 +80,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
         badge: "Polyglot",
         title: "Jandex + ASM Bytecode Indexing",
         summary:
-          "Indexes compiled .class files from Java, Kotlin, Groovy, and Scala directly with Jandex and ASM—no javac annotation processing, no kapt, and no second compile pass. Includes a Cucumber compatibility BytecodeGlueSource SPI."
+          "Indexes compiled .class files from Java, Kotlin, Groovy, and Scala directly with Jandex and ASM—no javac annotation processing, no kapt, and no second compile pass. Includes a Cucumber glue dialect, read by the same shared glue rules."
       },
       {
         id: "scoped-frameworks",
@@ -123,17 +123,20 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
       },
       {
         name: "Core, Indexer & Build Plugins",
-        description: "Public glue APIs, runtime engine, polyglot Jandex+ASM indexer, build plugins, and Cucumber SPI.",
+        description: "Public glue APIs, the shared glue rules, runtime engine, polyglot Jandex+ASM indexer, build plugins, and Cucumber compatibility.",
         modules: [
           { artifact: "pickleflow-annotation-api", path: "core/annotation-api", role: "Core shared annotations" },
           { artifact: "pickleflow-platform-api", path: "core/platform-api", role: "SPI contracts for runners, containers, descriptors, and execution" },
           { artifact: "pickleflow-glue-annotation-api", path: "core/glue-annotation-api", role: "User-facing @Given, @When, @Then, hook, and parameter annotations" },
+          { artifact: "pickleflow-glue-model-api", path: "core/glue-model-api", role: "The glue model every host reads glue into, the backend contract hosts read code through, and the GlueDialect SPI" },
+          { artifact: "pickleflow-glue-rules", path: "core/glue-rules", role: "The one implementation of the JVM glue rules, and glue written out in the interchange formats" },
           { artifact: "pickleflow-runtime", path: "core/runtime", role: "Core execution engine, lifecycle hooks, policies, and scenario scopes" },
           { artifact: "pickleflow-indexer-api", path: "core/indexer-api", role: "Tag behavior annotations (@PolicyBy, @ConfiguredBy, @Group, @SharedResource) and FeatureSource SPI" },
           { artifact: "pickleflow-indexer", path: "indexer", role: "Polyglot Jandex+ASM bytecode indexer for Java, Kotlin, Groovy, and Scala (no APT/kapt)" },
           { artifact: "pickleflow-gradle-plugin", path: "plugins/gradle", role: "Gradle plugin running PickleFlow's polyglot Jandex+ASM indexer with WorkerExecutor isolation" },
           { artifact: "pickleflow-maven-plugin", path: "plugins/maven", role: "Maven plugin running PickleFlow's polyglot Jandex+ASM indexer (index & index-main goals)" },
-          { artifact: "pickleflow-cucumber", path: "cucumber", role: "Cucumber compatibility BytecodeGlueSource SPI and runtime adapters for io.cucumber.java" }
+          { artifact: "pickleflow-cucumber-dialect", path: "cucumber/dialect", role: "The Cucumber glue dialect: io.cucumber.java glue read as PickleFlow glue over any backend" },
+          { artifact: "pickleflow-cucumber", path: "cucumber", role: "Runtime adapters io.cucumber.java glue runs through, with the Cucumber glue dialect" }
         ]
       },
       {

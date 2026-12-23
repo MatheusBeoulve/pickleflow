@@ -1,0 +1,52 @@
+{
+  "reaches": [
+    {
+      "kind": "step",
+      "id": "tck.kotlinglue.CartSteps#add",
+      "visibility": "PROJECT",
+      "package": "tck.kotlinglue"
+    },
+    {
+      "kind": "step",
+      "id": "tck.kotlinglue.CartSteps#cart",
+      "visibility": "PROJECT",
+      "package": "tck.kotlinglue"
+    },
+    {
+      "kind": "step",
+      "id": "tck.kotlinglue.CartSteps#checkout",
+      "visibility": "PROJECT",
+      "package": "tck.kotlinglue"
+    },
+    {
+      "kind": "step",
+      "id": "tck.kotlinglue.CartSteps#holds",
+      "visibility": "PROJECT",
+      "package": "tck.kotlinglue"
+    },
+    {
+      "kind": "step",
+      "id": "tck.kotlinglue.CartSteps#open",
+      "visibility": "PROJECT",
+      "package": "tck.kotlinglue"
+    },
+    {
+      "kind": "step",
+      "id": "tck.kotlinglue.WishSteps#granted",
+      "visibility": "PACKAGE",
+      "package": "tck.kotlinglue"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.kotlinglue.CartSteps#isbn",
+      "visibility": "PROJECT",
+      "package": "tck.kotlinglue"
+    },
+    {
+      "kind": "hook",
+      "id": "tck.kotlinglue.CartSteps#around",
+      "visibility": "PROJECT",
+      "package": "tck.kotlinglue"
+    }
+  ]
+}

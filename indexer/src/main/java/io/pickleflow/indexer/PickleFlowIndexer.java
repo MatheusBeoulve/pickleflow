@@ -4,8 +4,6 @@ import io.pickleflow.gherkin.jvm.ClasspathDialects;
 import io.pickleflow.gherkin.model.Feature;
 import io.pickleflow.gherkin.model.GherkinException;
 import io.pickleflow.gherkin.model.dialect.GherkinDialects;
-import io.pickleflow.gherkin.model.query.QueryText;
-import io.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.pickleflow.gherkin.model.step.StepMatcher;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.MetaTagViolation;
@@ -21,7 +19,22 @@ import io.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.pickleflow.gherkin.syntax.GherkinSyntaxParser;
 import io.pickleflow.gherkin.syntax.SyntaxTree;
 import io.pickleflow.gherkin.syntax.interchange.InterchangeDiagnostics;
-import io.pickleflow.interchange.bindings.Bindings;
+import io.pickleflow.glue.model.api.Configurer;
+import io.pickleflow.glue.model.api.Converter;
+import io.pickleflow.glue.model.api.ConverterKind;
+import io.pickleflow.glue.model.api.Glue;
+import io.pickleflow.glue.model.api.GlueDialect;
+import io.pickleflow.glue.model.api.GlueStep;
+import io.pickleflow.glue.model.api.Hook;
+import io.pickleflow.glue.model.api.JvmProblem;
+import io.pickleflow.glue.model.api.Observer;
+import io.pickleflow.glue.model.api.TagDeclaration;
+import io.pickleflow.glue.rules.FeaturePaths;
+import io.pickleflow.glue.rules.GlueExports;
+import io.pickleflow.glue.rules.GlueQueries;
+import io.pickleflow.glue.rules.GlueReader;
+import io.pickleflow.glue.rules.JvmProblems;
+import io.pickleflow.glue.rules.Reaches;
 import io.pickleflow.interchange.catalog.CodeCatalog;
 import io.pickleflow.interchange.catalog.CodeCatalogs;
 import io.pickleflow.interchange.diagnostic.DiagnosticReport;
@@ -30,16 +43,14 @@ import io.pickleflow.platform.api.AroundDefinition;
 import io.pickleflow.platform.api.ExecutableSpecification;
 import io.pickleflow.platform.api.Execution;
 import io.pickleflow.platform.api.FeatureLocation;
-import io.pickleflow.platform.api.GlueFilter;
 import io.pickleflow.platform.api.Middleware;
 import io.pickleflow.platform.api.ParameterTypeDefinition;
 import io.pickleflow.platform.api.StepAction;
 import io.pickleflow.platform.api.StepDefinition;
 import io.pickleflow.platform.api.TagDefinition;
 import io.pickleflow.runtime.binding.BuildProblem;
-import io.pickleflow.runtime.binding.FeaturePaths;
-import io.pickleflow.runtime.binding.JvmProblem;
 import io.pickleflow.runtime.binding.TreeBuilder;
+import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.ClassInfo;
 import org.jboss.jandex.CompositeIndex;
 import org.jboss.jandex.DotName;
@@ -48,6 +59,7 @@ import org.jboss.jandex.IndexReader;
 import org.jboss.jandex.IndexView;
 import org.jboss.jandex.IndexWriter;
 import org.jboss.jandex.Indexer;
+import org.jboss.jandex.MethodInfo;
 import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.ClassTooLargeException;
 import org.objectweb.asm.MethodTooLargeException;
@@ -70,16 +82,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.Set;
-import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -94,7 +102,8 @@ import java.util.stream.Stream;
  * <ol>
  *     <li>Indexes local classes with Jandex and writes {@code META-INF/jandex.idx} + project marker;</li>
  *     <li>Merges dependency {@code META-INF/jandex.idx} files via {@link CompositeIndex};</li>
- *     <li>Discovers glue, converters, hooks, observers, and {@code @Meta} tags through {@link JandexGlueReader};</li>
+ *     <li>Discovers glue, converters, hooks, observers, and {@code @Meta} tags through the shared {@link GlueReader}
+ *     over a {@link JandexGlueBackend};</li>
  *     <li>Emits direct bridge, tag implementation, and specification {@code .class} bytecode via ASM;</li>
  *     <li>Validates {@code .feature} files in parallel with a shared {@link StepMatcher};</li>
  *     <li>Streams {@code vocabulary.json}, {@code bindings.json}, {@code diagnostics.json}, and code catalogs.</li>
@@ -134,7 +143,7 @@ public final class PickleFlowIndexer {
      *                          find the features among the class path resources instead
      * @param classpathPrefixes optional classpath prefixes when auto-discovering features
      * @param parallel          whether to parse and check feature files in parallel
-     * @param glueSources       optional additional {@link BytecodeGlueSource}s beyond {@link ServiceLoader}
+     * @param dialects          optional additional {@link GlueDialect}s beyond {@link ServiceLoader}
      * @param featureUris       optional non-file feature URIs handled by {@link FeatureSource} SPI
      * @param resourceDirs      the source directories the build copies to the class path, such as
      *                          {@code src/test/resources}: where features are found when {@code featureDirs} is empty.
@@ -144,7 +153,7 @@ public final class PickleFlowIndexer {
      */
     public record Options(String project, List<Path> classesDirs, Path outputDir, List<Path> classpath,
                           List<Path> featureDirs, List<String> classpathPrefixes, boolean parallel,
-                          List<BytecodeGlueSource> glueSources, List<String> featureUris,
+                          List<GlueDialect> dialects, List<String> featureUris,
                           List<Path> resourceDirs, boolean library) {
 
         /** Validates and defensively copies lists. */
@@ -155,7 +164,7 @@ public final class PickleFlowIndexer {
             classpath = List.copyOf(Objects.requireNonNull(classpath, "classpath"));
             featureDirs = List.copyOf(Objects.requireNonNull(featureDirs, "featureDirs"));
             classpathPrefixes = List.copyOf(Objects.requireNonNull(classpathPrefixes, "classpathPrefixes"));
-            glueSources = List.copyOf(Objects.requireNonNull(glueSources, "glueSources"));
+            dialects = List.copyOf(Objects.requireNonNull(dialects, "dialects"));
             featureUris = List.copyOf(Objects.requireNonNull(featureUris, "featureUris"));
             resourceDirs = List.copyOf(Objects.requireNonNull(resourceDirs, "resourceDirs"));
         }
@@ -163,17 +172,17 @@ public final class PickleFlowIndexer {
         /** Options for the tests of a project, with its resource directories guessed from {@code classesDirs}. */
         public Options(String project, List<Path> classesDirs, Path outputDir, List<Path> classpath,
                        List<Path> featureDirs, List<String> classpathPrefixes, boolean parallel,
-                       List<BytecodeGlueSource> glueSources, List<String> featureUris) {
+                       List<GlueDialect> dialects, List<String> featureUris) {
             this(project, classesDirs, outputDir, classpath, featureDirs, classpathPrefixes, parallel,
-                    glueSources, featureUris, List.of(), false);
+                    dialects, featureUris, List.of(), false);
         }
 
         /** Convenience constructor without {@code featureUris}. */
         public Options(String project, List<Path> classesDirs, Path outputDir, List<Path> classpath,
                        List<Path> featureDirs, List<String> classpathPrefixes, boolean parallel,
-                       List<BytecodeGlueSource> glueSources) {
+                       List<GlueDialect> dialects) {
             this(project, classesDirs, outputDir, classpath, featureDirs, classpathPrefixes, parallel,
-                    glueSources, List.of());
+                    dialects, List.of());
         }
 
         /**
@@ -198,7 +207,7 @@ public final class PickleFlowIndexer {
          */
         public Options withResourceDirs(List<Path> dirs) {
             return new Options(project, classesDirs, outputDir, classpath, featureDirs, classpathPrefixes, parallel,
-                    glueSources, featureUris, dirs, library);
+                    dialects, featureUris, dirs, library);
         }
 
         /**
@@ -207,7 +216,7 @@ public final class PickleFlowIndexer {
          */
         public Options asLibrary() {
             return new Options(project, classesDirs, outputDir, classpath, featureDirs, classpathPrefixes, parallel,
-                    glueSources, featureUris, resourceDirs, true);
+                    dialects, featureUris, resourceDirs, true);
         }
     }
 
@@ -274,10 +283,9 @@ public final class PickleFlowIndexer {
         }
         long t1 = System.nanoTime();
 
-        List<BytecodeGlueSource> sources = new ArrayList<>(loadGlueSources());
-        sources.addAll(options.glueSources());
-        JandexGlueReader.Glue glue;
-        JandexGlueReader reader;
+        List<GlueDialect> available = new ArrayList<>(loadGlueDialects());
+        available.addAll(options.dialects());
+        Glue<ClassInfo, MethodInfo> glue;
         GherkinDialects dialects;
         List<FeatureFinder.FeatureFile> files;
         FeatureFinder.Found found;
@@ -291,18 +299,15 @@ public final class PickleFlowIndexer {
         String specClassName = null;
 
         try (ClasspathLookup lookup = new ClasspathLookup(options.classpath(), warnings)) {
-            reader = new JandexGlueReader(composite, externalProjects, options.project(), sources, lookup::open);
-            glue = reader.read(localClassNames);
+            JandexGlueBackend backend = new JandexGlueBackend(composite,
+                    new JandexAnnotationModel(composite, lookup::open), localClassNames, externalProjects,
+                    options.project());
+            GlueReader<ClassInfo, MethodInfo, AnnotationInstance> reader = new GlueReader<>(backend, available);
+            glue = reader.read();
             BytecodeSourcePositions positions = new BytecodeSourcePositions(options.classesDirs(), lookup::open);
-            for (JandexGlueReader.Problem problem : reader.problems()) {
-                String msg = problem.owner() == null ? problem.message()
-                        : problem.owner().name() + (problem.method() == null ? "" : "#" + problem.method().name())
-                                + ": " + problem.message();
-                errors.add(msg);
-                DiagnosticReport.Location loc = problem.owner() == null ? null
-                        : positions.diagnosticLocation(problem.owner().name(), problem.method());
-                diagnostics.add(new DiagnosticReport.Diagnostic(problem.diagnosticCode(),
-                        DiagnosticReport.Severity.ERROR, msg, loc, problem.arguments(), List.of(), problem.lists()));
+            for (DiagnosticReport.Diagnostic diagnostic : GlueExports.diagnostics(glue, backend, positions)) {
+                (diagnostic.severity() == DiagnosticReport.Severity.ERROR ? errors : warnings).add(diagnostic.message());
+                diagnostics.add(diagnostic);
             }
             t2 = System.nanoTime();
 
@@ -323,16 +328,19 @@ public final class PickleFlowIndexer {
             dialects = files.isEmpty() ? GherkinDialects.standard()
                     : loadDialects(files, options.classpath(), errors, warnings);
 
-            if (!reader.failed()) {
+            boolean glueRuns = glue.problems().stream()
+                    .noneMatch(problem -> problem.problem().severity() == DiagnosticReport.Severity.ERROR);
+            if (glueRuns) {
                 long j0 = System.nanoTime();
                 if (!glue.localGlue().isEmpty() || !glue.localTags().isEmpty() || !files.isEmpty()) {
-                    GherkinVocabulary base = buildVocabulary(glue, dialects, null, positions);
+                    GherkinVocabulary base = GlueExports.vocabulary(glue, backend, dialects, null, positions);
                     fingerprint = IndexerJson.sha256(IndexerJson.write(Vocabularies.write(base)));
                     vocabulary = new GherkinVocabulary(base.dialects(), base.tagTypes(), base.stepTypes(),
                             base.parameterTypes(), base.docStringTypes(), base.converters(),
                             new GherkinVocabulary.Origin(PRODUCER, Instant.now().toString(), fingerprint));
                     writeJson(output.file(VOCABULARY), Vocabularies.write(vocabulary));
-                    writeJson(output.file(BINDINGS), buildBindings(glue, fingerprint, files, positions).write());
+                    writeJson(output.file(BINDINGS), GlueExports.bindings(glue, backend, PRODUCER, fingerprint,
+                            files.stream().map(FeatureFinder.FeatureFile::path).toList(), positions).write());
                 }
                 emitJsonNanos += System.nanoTime() - j0;
 
@@ -340,7 +348,7 @@ public final class PickleFlowIndexer {
                 boolean clean = true;
                 if (!files.isEmpty()) {
                     GherkinVocabulary declared = vocabulary != null ? vocabulary : GherkinVocabulary.builder().build();
-                    clean = checkFeatures(files, glue, dialects, declared, options.parallel(),
+                    clean = checkFeatures(files, glue, options.project(), dialects, declared, options.parallel(),
                             errors, warnings, diagnostics);
                 }
                 checkNanos = System.nanoTime() - c0;
@@ -349,15 +357,15 @@ public final class PickleFlowIndexer {
                 emittedClasses += writeBridges(output, glue, lookup::open);
 
                 Map<DotName, TagType> tagTypeMap = new HashMap<>();
-                for (JandexGlueReader.TagDeclaration tag : glue.tags()) {
+                for (TagDeclaration<ClassInfo> tag : glue.tags()) {
                     collectTagTypes(tag.type(), tagTypeMap);
                 }
                 BytecodeTagWriter tagWriter = new BytecodeTagWriter(composite, tagTypeMap::get);
-                for (JandexGlueReader.TagDeclaration tag : glue.tags()) {
+                for (TagDeclaration<ClassInfo> tag : glue.tags()) {
                     boolean madeFromTag = tag.policy() != null
-                            || tag.configurers().stream().anyMatch(JandexGlueReader.Configurer::takesTag);
-                    if (madeFromTag && localClassNames.contains(tag.info().name())) {
-                        tagWriter.need(tag.info().name());
+                            || tag.configurers().stream().anyMatch(Configurer::takesTag);
+                    if (madeFromTag && localClassNames.contains(tag.declaration().name())) {
+                        tagWriter.need(tag.declaration().name());
                     }
                 }
 
@@ -387,7 +395,7 @@ public final class PickleFlowIndexer {
         }
 
         long j1 = System.nanoTime();
-        writeDiagnosticsAndCatalogs(output, fingerprint, diagnostics, sources);
+        writeDiagnosticsAndCatalogs(output, fingerprint, diagnostics, available);
         emitJsonNanos += System.nanoTime() - j1;
 
         Stats stats = new Stats(localClassNames.size(), glue.localGlue().size(), glue.steps().size(),
@@ -543,7 +551,7 @@ public final class PickleFlowIndexer {
      * for one class to hold.
      */
     private static byte @Nullable [] specification(String name, List<FeatureLocation> locations,
-                                                   JandexGlueReader.Glue glue, BytecodeTagWriter tagWriter,
+                                                   Glue<ClassInfo, MethodInfo> glue, BytecodeTagWriter tagWriter,
                                                    List<String> errors,
                                                    List<DiagnosticReport.Diagnostic> diagnostics) {
         try {
@@ -558,22 +566,22 @@ public final class PickleFlowIndexer {
         }
     }
 
-    private static int writeBridges(GeneratedOutput output, JandexGlueReader.Glue glue,
+    private static int writeBridges(GeneratedOutput output, Glue<ClassInfo, MethodInfo> glue,
                                     JandexAnnotationModel.ClassBytesLookup lookup) {
-        Map<DotName, List<JandexGlueReader.GlueStep>> stepsByOwner = new HashMap<>();
-        for (JandexGlueReader.GlueStep step : glue.steps()) {
+        Map<DotName, List<GlueStep<ClassInfo, MethodInfo>>> stepsByOwner = new HashMap<>();
+        for (GlueStep<ClassInfo, MethodInfo> step : glue.steps()) {
             stepsByOwner.computeIfAbsent(step.owner().name(), k -> new ArrayList<>()).add(step);
         }
-        Map<DotName, List<JandexGlueReader.Converter>> convsByOwner = new HashMap<>();
-        for (JandexGlueReader.Converter conv : glue.converters()) {
+        Map<DotName, List<Converter<ClassInfo, MethodInfo>>> convsByOwner = new HashMap<>();
+        for (Converter<ClassInfo, MethodInfo> conv : glue.converters()) {
             convsByOwner.computeIfAbsent(conv.owner().name(), k -> new ArrayList<>()).add(conv);
         }
-        Map<DotName, List<JandexGlueReader.GlueAround>> aroundsByOwner = new HashMap<>();
-        for (JandexGlueReader.GlueAround around : glue.arounds()) {
+        Map<DotName, List<Hook<ClassInfo, MethodInfo>>> aroundsByOwner = new HashMap<>();
+        for (Hook<ClassInfo, MethodInfo> around : glue.hooks()) {
             aroundsByOwner.computeIfAbsent(around.owner().name(), k -> new ArrayList<>()).add(around);
         }
-        Map<DotName, List<JandexGlueReader.GlueObserver>> observersByOwner = new HashMap<>();
-        for (JandexGlueReader.GlueObserver observer : glue.observers()) {
+        Map<DotName, List<Observer<ClassInfo, MethodInfo>>> observersByOwner = new HashMap<>();
+        for (Observer<ClassInfo, MethodInfo> observer : glue.observers()) {
             observersByOwner.computeIfAbsent(observer.owner().name(), k -> new ArrayList<>()).add(observer);
         }
         int count = 0;
@@ -594,15 +602,16 @@ public final class PickleFlowIndexer {
     private record FileResult(boolean clean, List<String> errors, List<String> warnings,
                               List<DiagnosticReport.Diagnostic> diagnostics) {}
 
-    private static boolean checkFeatures(List<FeatureFinder.FeatureFile> files, JandexGlueReader.Glue glue,
-                                         GherkinDialects dialects, GherkinVocabulary declared, boolean parallel,
+    private static boolean checkFeatures(List<FeatureFinder.FeatureFile> files, Glue<ClassInfo, MethodInfo> glue,
+                                         String project, GherkinDialects dialects, GherkinVocabulary declared,
+                                         boolean parallel,
                                          List<String> errors, List<String> warnings,
                                          List<DiagnosticReport.Diagnostic> diagnostics) {
         TreeBuilder builder = new TreeBuilder(validationSteps(glue.steps()), parameterTypes(glue),
                 validationArounds(glue), validationTags(glue.tags()));
         Map<String, GherkinLanguage> languages = new ConcurrentHashMap<>();
         List<FileResult> results = (parallel && files.size() > 1 ? files.parallelStream() : files.stream())
-                .map(file -> checkOneFile(file, glue, dialects, declared, builder, languages))
+                .map(file -> checkOneFile(file, glue, project, dialects, declared, builder, languages))
                 .toList();
         boolean clean = true;
         for (FileResult result : results) {
@@ -614,8 +623,8 @@ public final class PickleFlowIndexer {
         return clean;
     }
 
-    private static FileResult checkOneFile(FeatureFinder.FeatureFile file, JandexGlueReader.Glue glue,
-                                           GherkinDialects dialects, GherkinVocabulary declared,
+    private static FileResult checkOneFile(FeatureFinder.FeatureFile file, Glue<ClassInfo, MethodInfo> glue,
+                                           String project, GherkinDialects dialects, GherkinVocabulary declared,
                                            TreeBuilder builder, Map<String, GherkinLanguage> languages) {
         List<String> fileErrors = new ArrayList<>();
         List<String> fileWarnings = new ArrayList<>();
@@ -623,16 +632,16 @@ public final class PickleFlowIndexer {
         String featurePackage = FeaturePaths.packageOf(file.path());
         GherkinLanguage language = languages.computeIfAbsent(featurePackage, pkg -> {
             List<StepType> reaching = glue.steps().stream()
-                    .filter(s -> s.reach().reaches(pkg))
-                    .map(JandexGlueReader.GlueStep::stepType)
+                    .filter(s -> Reaches.reaches(s.reach(), project, pkg))
+                    .map(GlueStep::stepType)
                     .toList();
             return GherkinLanguage.builder()
                     .vocabulary(GherkinVocabulary.builder()
                             .dialects(dialects)
                             .stepTypes(reaching)
-                            .tagTypes(glue.tags().stream().map(JandexGlueReader.TagDeclaration::type).toList())
-                            .replaceParameterTypes(glue.parameterTypes(pkg))
-                            .docStringTypes(glue.docStringTypes(pkg))
+                            .tagTypes(glue.tags().stream().map(TagDeclaration::type).toList())
+                            .replaceParameterTypes(GlueQueries.parameterTypes(glue, project, pkg))
+                            .docStringTypes(GlueQueries.docStringTypes(glue, project, pkg))
                             .build())
                     .stepMatcher(builder.matcher(pkg))
                     .build();
@@ -671,7 +680,7 @@ public final class PickleFlowIndexer {
         } else {
             features = file.features();
             MetaTagValidator validator = MetaTagValidator.of(glue.tags().stream()
-                    .map(JandexGlueReader.TagDeclaration::type)
+                    .map(TagDeclaration::type)
                     .toList());
             boolean clean = true;
             for (MetaTagViolation violation : validator.validate(features)) {
@@ -846,189 +855,6 @@ public final class PickleFlowIndexer {
         }
     }
 
-    private static GherkinVocabulary buildVocabulary(JandexGlueReader.Glue glue, GherkinDialects dialects,
-                                                     GherkinVocabulary.@Nullable Origin origin,
-                                                     BytecodeSourcePositions positions) {
-        Map<String, TagType> tags = new LinkedHashMap<>();
-        for (JandexGlueReader.TagDeclaration tag : glue.tags()) {
-            TagType type = tag.type();
-            if (type.source() == null) {
-                type = type.withSource(positions.forClass(tag.info().name()));
-            }
-            tags.putIfAbsent(type.id(), type);
-        }
-        Map<String, StepType> steps = new LinkedHashMap<>();
-        for (JandexGlueReader.GlueStep step : glue.steps()) {
-            StepType type = step.stepType();
-            if (type.source() == null) {
-                type = type.withSource(positions.forMethod(step.owner().name(), step.method()));
-            }
-            steps.putIfAbsent(type.id(), type);
-        }
-        GherkinVocabulary.Builder builder = GherkinVocabulary.builder()
-                .dialects(dialects)
-                .tagTypes(tags.values())
-                .stepTypes(steps.values());
-        Map<JandexGlueReader.Converter, Set<String>> served = servedByConverter(glue.steps());
-        Set<String> docStringTypes = new LinkedHashSet<>();
-        List<GherkinVocabulary.Converter> converters = new ArrayList<>();
-        for (JandexGlueReader.Converter converter : glue.converters()) {
-            ParameterTypeSchema pt = converter.parameterType();
-            if (converter.kind() == JandexGlueReader.ConverterKind.PARAMETER_TYPE && pt != null) {
-                if (pt.source() == null) {
-                    pt = pt.withSource(positions.forMethod(converter.owner().name(), converter.method()));
-                }
-                builder.parameterType(pt);
-                continue;
-            }
-            GherkinVocabulary.Converter.Kind kind = switch (converter.kind()) {
-                case DOC_STRING_TYPE -> GherkinVocabulary.Converter.Kind.DOC_STRING;
-                case DATA_TABLE_TYPE -> GherkinVocabulary.Converter.Kind.DATA_TABLE;
-                case DEFAULT, PARAMETER_TYPE -> GherkinVocabulary.Converter.Kind.DEFAULT;
-            };
-            if (converter.kind() == JandexGlueReader.ConverterKind.DOC_STRING_TYPE) {
-                docStringTypes.addAll(converter.contentTypes());
-            }
-            converters.add(new GherkinVocabulary.Converter(kind, String.join(",", converter.contentTypes()),
-                    JandexAnnotationModel.simpleType(converter.type()),
-                    List.copyOf(served.getOrDefault(converter, Set.of())),
-                    positions.forMethod(converter.owner().name(), converter.method())));
-        }
-        return builder.docStringTypes(docStringTypes).converters(converters).origin(origin).build();
-    }
-
-    private static Map<JandexGlueReader.Converter, Set<String>> servedByConverter(
-            List<JandexGlueReader.GlueStep> steps) {
-        Map<JandexGlueReader.Converter, Set<String>> served = new HashMap<>();
-        for (JandexGlueReader.GlueStep step : steps) {
-            String id = step.stepType().id();
-            for (JandexGlueReader.Conversion conv : step.conversions()) {
-                JandexGlueReader.Converter through = switch (conv) {
-                    case JandexGlueReader.Conversion.Converted c -> c.converter();
-                    case JandexGlueReader.Conversion.Defaulted d -> d.converter();
-                    default -> null;
-                };
-                if (through != null) {
-                    served.computeIfAbsent(through, k -> new LinkedHashSet<>()).add(id);
-                }
-            }
-            JandexGlueReader.TableConversion table = step.table();
-            if (table != null) {
-                if (table.converter() != null) {
-                    served.computeIfAbsent(table.converter(), k -> new LinkedHashSet<>()).add(id);
-                }
-                if (table.defaultConverter() != null) {
-                    served.computeIfAbsent(table.defaultConverter(), k -> new LinkedHashSet<>()).add(id);
-                }
-            }
-            JandexGlueReader.DocConversion doc = step.docString();
-            if (doc != null) {
-                for (JandexGlueReader.Converter c : doc.converters()) {
-                    served.computeIfAbsent(c, k -> new LinkedHashSet<>()).add(id);
-                }
-                if (doc.defaultConverter() != null) {
-                    served.computeIfAbsent(doc.defaultConverter(), k -> new LinkedHashSet<>()).add(id);
-                }
-            }
-        }
-        return served;
-    }
-
-    private static Bindings buildBindings(JandexGlueReader.Glue glue, String fingerprint,
-                                          List<FeatureFinder.FeatureFile> files,
-                                          BytecodeSourcePositions positions) {
-        Map<String, Set<String>> dirs = new TreeMap<>();
-        for (FeatureFinder.FeatureFile file : files) {
-            String normalized = file.path().replace('\\', '/');
-            int slash = normalized.lastIndexOf('/');
-            dirs.computeIfAbsent(FeaturePaths.packageOf(normalized), k -> new TreeSet<>())
-                    .add(slash < 0 ? "" : normalized.substring(0, slash));
-        }
-        Set<String> ids = new HashSet<>();
-        List<Bindings.Binding> list = new ArrayList<>();
-        for (JandexGlueReader.GlueAround around : glue.arounds()) {
-            list.add(Bindings.Binding.of(Bindings.Kind.AROUND,
-                            uniqueId(ids, around.owner().name() + "#" + around.method().name()))
-                    .withScope(around.scope(), around.phase().name().toLowerCase(Locale.ROOT))
-                    .withWhere(where(around.filter()))
-                    .withOrder(around.order())
-                    .withFeatureDirectories(dirsFor(around.reach(), dirs))
-                    .withSource(positions.bindingSource(around.owner().name(), around.method())));
-        }
-        for (JandexGlueReader.GlueObserver observer : glue.observers()) {
-            list.add(Bindings.Binding.of(Bindings.Kind.OBSERVER,
-                            uniqueId(ids, observer.owner().name() + "#" + observer.method().name()))
-                    .withObserves(JandexAnnotationModel.simpleType(observer.event()))
-                    .withOrder(observer.order())
-                    .withFeatureDirectories(dirsFor(observer.reach(), dirs))
-                    .withSource(positions.bindingSource(observer.owner().name(), observer.method())));
-        }
-        for (JandexGlueReader.TagDeclaration tag : glue.tags()) {
-            String name = tag.type().name();
-            Bindings.Source tagSource = positions.bindingSource(tag.info().name(), null);
-            if (tag.policy() != null) {
-                list.add(Bindings.Binding.of(Bindings.Kind.POLICY,
-                                uniqueId(ids, name + ":" + tag.policy().middleware().name()))
-                        .withTag(name).withWhere(where(tag.policy().filter())).withOrder(tag.policy().order())
-                        .withSource(positions.bindingSource(tag.policy().middleware().name(), null)));
-            }
-            for (JandexGlueReader.Configurer cfg : tag.configurers()) {
-                list.add(Bindings.Binding.of(Bindings.Kind.CONFIGURER,
-                                uniqueId(ids, name + ":" + cfg.implementation().name()))
-                        .withTag(name).withWhere(where(cfg.filter())).withOrder(cfg.order())
-                        .withSource(positions.bindingSource(cfg.implementation().name(), null)));
-            }
-            if (tag.resource() != null) {
-                list.add(Bindings.Binding.of(Bindings.Kind.LOCK, uniqueId(ids, name + ":lock"))
-                        .withTag(name)
-                        .withResource(tag.resource().name(), tag.resource().access().name().toLowerCase(Locale.ROOT), 0)
-                        .withAccessAttribute(tag.resource().accessAttribute())
-                        .withSource(tagSource));
-            }
-            if (tag.pool() != null) {
-                list.add(Bindings.Binding.of(Bindings.Kind.POOL, uniqueId(ids, name + ":pool"))
-                        .withTag(name).withResource(tag.pool().name(), "", tag.pool().size())
-                        .withSource(tagSource));
-            }
-        }
-        for (JandexGlueReader.Configurer cfg : glue.configurers()) {
-            list.add(Bindings.Binding.of(Bindings.Kind.CONFIGURER, uniqueId(ids, cfg.implementation().name().toString()))
-                    .withTag("").withWhere(where(cfg.filter())).withOrder(cfg.order())
-                    .withSource(positions.bindingSource(cfg.implementation().name(), null)));
-        }
-        return new Bindings(PRODUCER, fingerprint, list);
-    }
-
-    private static List<String> dirsFor(JandexGlueReader.Reach reach, Map<String, Set<String>> dirs) {
-        if (!reach.visibility().equals("PACKAGE")) {
-            return List.of();
-        }
-        Set<String> found = dirs.get(reach.packageName());
-        return found != null ? List.copyOf(found) : List.of(reach.packageName().replace('.', '/'));
-    }
-
-    private static String uniqueId(Set<String> ids, String base) {
-        String id = base;
-        for (int i = 2; !ids.add(id); i++) {
-            id = base + "#" + i;
-        }
-        return id;
-    }
-
-    private static String where(GlueFilter filter) {
-        List<String> parts = new ArrayList<>();
-        for (String query : filter.queries()) {
-            String p = QueryText.parenthesize(query);
-            if (!p.isEmpty()) {
-                parts.add(p);
-            }
-        }
-        for (GlueFilter.TagCondition c : filter.conditions()) {
-            parts.add(QueryText.tagQuery(c.type(), c.attributes()));
-        }
-        return parts.isEmpty() ? "" : QueryText.andAll(parts);
-    }
-
     private static void collectTagTypes(TagType type, Map<DotName, TagType> byName) {
         DotName key = DotName.createSimple(type.id());
         if (byName.putIfAbsent(key, type) == null) {
@@ -1041,31 +867,31 @@ public final class PickleFlowIndexer {
         }
     }
 
-    private static List<StepDefinition> validationSteps(List<JandexGlueReader.GlueStep> steps) {
+    private static List<StepDefinition> validationSteps(List<GlueStep<ClassInfo, MethodInfo>> steps) {
         return steps.stream()
-                .map(s -> new StepDefinition(s.stepType(), s.filter(), s.reach().featurePackage(),
-                        s.docStringTypes(), NO_STEP, List.of()))
+                .map(s -> new StepDefinition(s.stepType(), s.filter(), Reaches.featurePackage(s.reach()),
+                        GlueQueries.docStringTypes(s), NO_STEP, List.of()))
                 .toList();
     }
 
-    private static List<ParameterTypeDefinition> parameterTypes(JandexGlueReader.Glue glue) {
+    private static List<ParameterTypeDefinition> parameterTypes(Glue<ClassInfo, MethodInfo> glue) {
         List<ParameterTypeDefinition> list = new ArrayList<>();
-        for (JandexGlueReader.Converter c : glue.converters()) {
-            if (c.kind() == JandexGlueReader.ConverterKind.PARAMETER_TYPE && c.parameterType() != null) {
-                list.add(new ParameterTypeDefinition(c.parameterType(), c.reach().featurePackage()));
+        for (Converter<ClassInfo, MethodInfo> c : glue.converters()) {
+            if (c.kind() == ConverterKind.PARAMETER_TYPE && c.parameterType() != null) {
+                list.add(new ParameterTypeDefinition(c.parameterType(), Reaches.featurePackage(c.reach())));
             }
         }
         return list;
     }
 
-    private static List<AroundDefinition> validationArounds(JandexGlueReader.Glue glue) {
-        return glue.arounds().stream()
-                .map(a -> new AroundDefinition(a.displayName(), a.scope(), a.order(), a.filter(),
-                        a.reach().featurePackage(), NO_MIDDLEWARE, List.of()))
+    private static List<AroundDefinition> validationArounds(Glue<ClassInfo, MethodInfo> glue) {
+        return glue.hooks().stream()
+                .map(a -> new AroundDefinition(a.owner().simpleName() + "." + a.method().name(), a.scope(), a.order(),
+                        a.filter(), Reaches.featurePackage(a.reach()), NO_MIDDLEWARE, List.of()))
                 .toList();
     }
 
-    private static List<TagDefinition> validationTags(List<JandexGlueReader.TagDeclaration> tags) {
+    private static List<TagDefinition> validationTags(List<TagDeclaration<ClassInfo>> tags) {
         return tags.stream()
                 .map(tag -> new TagDefinition(tag.type(), tag.resource(), tag.pool(),
                         tag.policy() == null ? null : new TagDefinition.Policy(tag.policy().order(),
@@ -1084,12 +910,12 @@ public final class PickleFlowIndexer {
 
     private static void writeDiagnosticsAndCatalogs(GeneratedOutput output, String fingerprint,
                                                     List<DiagnosticReport.Diagnostic> diagnostics,
-                                                    List<BytecodeGlueSource> sources) {
+                                                    List<GlueDialect> dialects) {
         writeJson(output.file(DIAGNOSTICS),
                 DiagnosticReports.write(new DiagnosticReport(PRODUCER, fingerprint, diagnostics)));
-        List<CodeCatalog> catalogs = new ArrayList<>(List.of(JvmProblem.catalog(), InterchangeDiagnostics.catalog()));
-        for (BytecodeGlueSource source : sources) {
-            CodeCatalog catalog = source.problemCodes();
+        List<CodeCatalog> catalogs = new ArrayList<>(List.of(JvmProblems.catalog(), InterchangeDiagnostics.catalog()));
+        for (GlueDialect dialect : dialects) {
+            CodeCatalog catalog = dialect.problemCodes();
             if (catalog != null) {
                 catalogs.add(catalog);
             }
@@ -1131,8 +957,8 @@ public final class PickleFlowIndexer {
         }
     }
 
-    private static List<BytecodeGlueSource> loadGlueSources() {
-        return ServiceLoader.load(BytecodeGlueSource.class, PickleFlowIndexer.class.getClassLoader())
+    private static List<GlueDialect> loadGlueDialects() {
+        return ServiceLoader.load(GlueDialect.class, PickleFlowIndexer.class.getClassLoader())
                 .stream()
                 .map(ServiceLoader.Provider::get)
                 .toList();

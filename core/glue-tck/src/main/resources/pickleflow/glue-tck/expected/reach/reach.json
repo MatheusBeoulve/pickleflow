@@ -1,0 +1,46 @@
+{
+  "reaches": [
+    {
+      "kind": "step",
+      "id": "tck.reach.money.MoneyTypes#wallet",
+      "visibility": "PACKAGE",
+      "package": "tck.reach.money"
+    },
+    {
+      "kind": "step",
+      "id": "tck.reach.notes.NoteSteps#kept",
+      "visibility": "LIBRARY",
+      "package": "tck.reach.notes"
+    },
+    {
+      "kind": "step",
+      "id": "tck.reach.shop.ShopSteps#open",
+      "visibility": "PROJECT",
+      "package": "tck.reach.shop"
+    },
+    {
+      "kind": "broken step",
+      "id": "tck.reach.shop.ShopSteps#price",
+      "visibility": "PROJECT",
+      "package": "tck.reach.shop"
+    },
+    {
+      "kind": "broken step",
+      "id": "tck.reach.shop.ShopSteps#receipt",
+      "visibility": "PROJECT",
+      "package": "tck.reach.shop"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.reach.money.MoneyTypes#money",
+      "visibility": "PACKAGE",
+      "package": "tck.reach.money"
+    },
+    {
+      "kind": "converter",
+      "id": "tck.reach.money.MoneyTypes#receipt",
+      "visibility": "PACKAGE",
+      "package": "tck.reach.money"
+    }
+  ]
+}

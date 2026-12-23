@@ -4,6 +4,7 @@ import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiReference;
+import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 
 /**
@@ -12,6 +13,11 @@ import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
  * Ctrl+Click / Go to Declaration without breaking method renames.
  */
 public class PickleFlowStepPatternDocIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    @Override
+    protected LightProjectDescriptor getProjectDescriptor() {
+        return PickleFlowTestProjects.WITH_JDK;
+    }
 
     private static final String SHOP_STEPS = """
             package demo;

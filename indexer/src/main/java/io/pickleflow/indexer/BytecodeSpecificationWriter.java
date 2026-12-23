@@ -8,15 +8,24 @@ import io.pickleflow.gherkin.model.tag.AttributeType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagAttribute;
 import io.pickleflow.gherkin.model.tag.TagType;
-import io.pickleflow.indexer.JandexGlueReader.Glue;
-import io.pickleflow.indexer.JandexGlueReader.GlueAround;
-import io.pickleflow.indexer.JandexGlueReader.GlueObserver;
-import io.pickleflow.indexer.JandexGlueReader.GlueStep;
-import io.pickleflow.indexer.JandexGlueReader.TagDeclaration;
+import io.pickleflow.glue.model.api.Block;
+import io.pickleflow.glue.model.api.Configurer;
+import io.pickleflow.glue.model.api.Converter;
+import io.pickleflow.glue.model.api.ConverterKind;
+import io.pickleflow.glue.model.api.Glue;
+import io.pickleflow.glue.model.api.GlueStep;
+import io.pickleflow.glue.model.api.Hook;
+import io.pickleflow.glue.model.api.Observer;
+import io.pickleflow.glue.model.api.Policy;
+import io.pickleflow.glue.model.api.TagDeclaration;
+import io.pickleflow.glue.rules.GlueQueries;
+import io.pickleflow.glue.rules.GlueReader;
+import io.pickleflow.glue.rules.Reaches;
 import io.pickleflow.platform.api.FeatureLocation;
 import io.pickleflow.platform.api.GlueFilter;
 import io.pickleflow.platform.api.TagDefinition;
 import org.jboss.jandex.ClassInfo;
+import org.jboss.jandex.MethodInfo;
 import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
@@ -84,7 +93,8 @@ final class BytecodeSpecificationWriter {
         return PACKAGE + ".s" + hash(key.toString()) + ".SpecificationTest";
     }
 
-    static byte[] write(String binaryName, List<FeatureLocation> locations, Glue glue, BytecodeTagWriter tags) {
+    static byte[] write(String binaryName, List<FeatureLocation> locations, Glue<ClassInfo, MethodInfo> glue,
+                        BytecodeTagWriter tags) {
         String internal = AsmTypes.internalName(binaryName);
         ClassWriter cw = AsmTypes.frameWriter();
         cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
@@ -103,46 +113,46 @@ final class BytecodeSpecificationWriter {
         emitChunked(cw, internal, "features", locations.size(),
                 (mv, idx) -> emitFeatureLocation(mv, locations.get(idx), models));
 
-        List<GlueStep> steps = glue.steps();
+        List<GlueStep<ClassInfo, MethodInfo>> steps = glue.steps();
         for (int i = 0; i < steps.size(); i++) {
             emitStepAdapter(cw, "step_" + i, steps.get(i));
         }
         emitChunked(cw, internal, "steps", steps.size(), (mv, idx) -> emitStepDefinition(mv, internal, idx, steps.get(idx)));
 
-        List<JandexGlueReader.Converter> paramTypes = new ArrayList<>();
-        for (JandexGlueReader.Converter converter : glue.converters()) {
-            if (converter.kind() == JandexGlueReader.ConverterKind.PARAMETER_TYPE && converter.parameterType() != null) {
+        List<Converter<ClassInfo, MethodInfo>> paramTypes = new ArrayList<>();
+        for (Converter<ClassInfo, MethodInfo> converter : glue.converters()) {
+            if (converter.kind() == ConverterKind.PARAMETER_TYPE && converter.parameterType() != null) {
                 paramTypes.add(converter);
             }
         }
         emitChunked(cw, internal, "parameterTypes", paramTypes.size(), (mv, idx) -> {
-            JandexGlueReader.Converter c = paramTypes.get(idx);
+            Converter<ClassInfo, MethodInfo> c = paramTypes.get(idx);
             mv.visitTypeInsn(Opcodes.NEW, "io/pickleflow/platform/api/ParameterTypeDefinition");
             mv.visitInsn(Opcodes.DUP);
             emitParameterTypeSchema(mv, Objects.requireNonNull(c.parameterType()));
-            emitNullableString(mv, c.reach().featurePackage());
+            emitNullableString(mv, Reaches.featurePackage(c.reach()));
             mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "io/pickleflow/platform/api/ParameterTypeDefinition", "<init>",
                     "(Lio/pickleflow/gherkin/model/step/ParameterTypeSchema;Ljava/lang/String;)V", false);
         });
 
-        List<GlueAround> arounds = glue.arounds();
+        List<Hook<ClassInfo, MethodInfo>> arounds = glue.hooks();
         emitChunked(cw, internal, "arounds", arounds.size(), (mv, idx) -> emitAroundDefinition(mv, arounds.get(idx)));
 
-        List<GlueObserver> observers = glue.observers();
+        List<Observer<ClassInfo, MethodInfo>> observers = glue.observers();
         emitChunked(cw, internal, "observers", observers.size(),
                 (mv, idx) -> emitObserverDefinition(mv, observers.get(idx)));
 
-        List<TagDeclaration> tagList = glue.tags();
+        List<TagDeclaration<ClassInfo>> tagList = glue.tags();
         for (int i = 0; i < tagList.size(); i++) {
-            TagDeclaration tag = tagList.get(i);
+            TagDeclaration<ClassInfo> tag = tagList.get(i);
             if (tag.policy() != null) {
-                tags.need(tag.info().name());
+                tags.need(tag.declaration().name());
                 emitPolicyFactory(cw, "policy_" + i, tag);
             }
             for (int c = 0; c < tag.configurers().size(); c++) {
-                JandexGlueReader.Configurer cfg = tag.configurers().get(c);
+                Configurer<ClassInfo> cfg = tag.configurers().get(c);
                 if (cfg.takesTag()) {
-                    tags.need(tag.info().name());
+                    tags.need(tag.declaration().name());
                 }
                 emitTagConfigurerFactory(cw, "tagCfg_" + i + "_" + c, tag, cfg);
             }
@@ -150,7 +160,7 @@ final class BytecodeSpecificationWriter {
         emitChunked(cw, internal, "tags", tagList.size(),
                 (mv, idx) -> emitTagDefinition(mv, internal, idx, tagList.get(idx)));
 
-        List<JandexGlueReader.Configurer> configurers = glue.configurers();
+        List<Configurer<ClassInfo>> configurers = glue.configurers();
         for (int i = 0; i < configurers.size(); i++) {
             emitQueryConfigurerSupplier(cw, "cfg_" + i, configurers.get(i));
         }
@@ -234,7 +244,7 @@ final class BytecodeSpecificationWriter {
         mv.visitVarInsn(Opcodes.ALOAD, 1);
     }
 
-    private static void emitStepAdapter(ClassWriter cw, String name, GlueStep step) {
+    private static void emitStepAdapter(ClassWriter cw, String name, GlueStep<ClassInfo, MethodInfo> step) {
         String bridgeInternal = AsmTypes.internalName(AsmTypes.bridgeBinaryName(step.owner().name().toString()));
         int captureCount = step.conversions().size();
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, name,
@@ -246,7 +256,7 @@ final class BytecodeSpecificationWriter {
             baseDesc.append(STRING_DESC);
         }
 
-        if (step.block() == JandexGlueReader.Block.ANY) {
+        if (step.block() == Block.ANY) {
             Label notTable = new Label();
             mv.visitVarInsn(Opcodes.ALOAD, 2);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, DATA_TABLE);
@@ -299,24 +309,25 @@ final class BytecodeSpecificationWriter {
         }
     }
 
-    private static void emitStepDefinition(MethodVisitor mv, String specInternal, int index, GlueStep step) {
+    private static void emitStepDefinition(MethodVisitor mv, String specInternal, int index,
+                                           GlueStep<ClassInfo, MethodInfo> step) {
         mv.visitTypeInsn(Opcodes.NEW, "io/pickleflow/platform/api/StepDefinition");
         mv.visitInsn(Opcodes.DUP);
         emitStepType(mv, step.stepType());
         emitGlueFilter(mv, step.filter());
-        emitNullableString(mv, step.reach().featurePackage());
-        emitNullableStringList(mv, step.docStringTypes());
+        emitNullableString(mv, Reaches.featurePackage(step.reach()));
+        emitNullableStringList(mv, GlueQueries.docStringTypes(step));
         mv.visitInvokeDynamicInsn("run", "()" + STEP_ACTION_DESC, AsmTypes.LAMBDA_METAFACTORY,
                 org.objectweb.asm.Type.getType("(" + LIFETIME_DESC + LIST_DESC + OBJECT_DESC + ")V"),
                 new Handle(Opcodes.H_INVOKESTATIC, specInternal, "step_" + index,
                         "(" + LIFETIME_DESC + LIST_DESC + OBJECT_DESC + ")V", false),
                 org.objectweb.asm.Type.getType("(" + LIFETIME_DESC + LIST_DESC + OBJECT_DESC + ")V"));
         Set<ClassInfo> glue = new LinkedHashSet<>();
-        if (!step.isStatic()) {
+        if (!step.staticMethod()) {
             glue.add(step.owner());
         }
-        for (JandexGlueReader.Converter converter : step.converters()) {
-            if (!converter.isStatic()) {
+        for (Converter<ClassInfo, MethodInfo> converter : GlueQueries.converters(step)) {
+            if (!converter.staticMethod()) {
                 glue.add(converter.owner());
             }
         }
@@ -326,16 +337,16 @@ final class BytecodeSpecificationWriter {
                         + "Ljava/util/List;" + STEP_ACTION_DESC + "Ljava/util/List;)V", false);
     }
 
-    private static void emitAroundDefinition(MethodVisitor mv, GlueAround around) {
+    private static void emitAroundDefinition(MethodVisitor mv, Hook<ClassInfo, MethodInfo> around) {
         String bridgeInternal = AsmTypes.internalName(AsmTypes.bridgeBinaryName(around.owner().name().toString()));
         mv.visitTypeInsn(Opcodes.NEW, "io/pickleflow/platform/api/AroundDefinition");
         mv.visitInsn(Opcodes.DUP);
-        mv.visitLdcInsn(around.displayName());
+        mv.visitLdcInsn(around.owner().simpleName() + "." + around.method().name());
         mv.visitLdcInsn(around.scope());
         AsmTypes.emitInt(mv, around.order());
         emitGlueFilter(mv, around.filter());
-        emitNullableString(mv, around.reach().featurePackage());
-        if (around.scope().equals(JandexGlueReader.RUN)) {
+        emitNullableString(mv, Reaches.featurePackage(around.reach()));
+        if (around.scope().equals(GlueReader.RUN)) {
             mv.visitFieldInsn(Opcodes.GETSTATIC, bridgeInternal, BytecodeBridgeWriter.hookField(around.bridgeMethod()),
                     MIDDLEWARE_DESC);
         } else {
@@ -345,33 +356,33 @@ final class BytecodeSpecificationWriter {
                             "(" + EXECUTION_DESC + ")V", false),
                     org.objectweb.asm.Type.getType("(" + EXECUTION_DESC + ")V"));
         }
-        emitGlueList(mv, around.isStatic() ? Set.of() : Set.of(around.owner()));
+        emitGlueList(mv, around.staticMethod() ? Set.of() : Set.of(around.owner()));
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "io/pickleflow/platform/api/AroundDefinition", "<init>",
                 "(Ljava/lang/String;Ljava/lang/String;I" + GLUE_FILTER_DESC + "Ljava/lang/String;"
                         + MIDDLEWARE_DESC + "Ljava/util/List;)V", false);
     }
 
-    private static void emitObserverDefinition(MethodVisitor mv, GlueObserver observer) {
+    private static void emitObserverDefinition(MethodVisitor mv, Observer<ClassInfo, MethodInfo> observer) {
         String bridgeInternal = AsmTypes.internalName(AsmTypes.bridgeBinaryName(observer.owner().name().toString()));
         mv.visitTypeInsn(Opcodes.NEW, "io/pickleflow/platform/api/ObserverDefinition");
         mv.visitInsn(Opcodes.DUP);
         AsmTypes.emitInt(mv, observer.order());
-        emitNullableString(mv, observer.reach().featurePackage());
+        emitNullableString(mv, Reaches.featurePackage(observer.reach()));
         mv.visitFieldInsn(Opcodes.GETSTATIC, bridgeInternal, BytecodeBridgeWriter.hookField(observer.bridgeMethod()),
                 "Ljava/util/function/Function;");
-        emitGlueList(mv, observer.isStatic() ? Set.of() : Set.of(observer.owner()));
+        emitGlueList(mv, observer.staticMethod() ? Set.of() : Set.of(observer.owner()));
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "io/pickleflow/platform/api/ObserverDefinition", "<init>",
                 "(ILjava/lang/String;Ljava/util/function/Function;Ljava/util/List;)V", false);
     }
 
-    private static void emitPolicyFactory(ClassWriter cw, String name, TagDeclaration tag) {
-        JandexGlueReader.Policy policy = tag.policy();
+    private static void emitPolicyFactory(ClassWriter cw, String name, TagDeclaration<ClassInfo> tag) {
+        Policy<ClassInfo> policy = tag.policy();
         if (policy == null) {
             return;
         }
         String middlewareInternal = AsmTypes.internalName(policy.middleware().name());
-        String annInternal = AsmTypes.internalName(tag.info().name());
-        String tagImplInternal = AsmTypes.internalName(AsmTypes.tagImplBinaryName(tag.info().name().toString()));
+        String annInternal = AsmTypes.internalName(tag.declaration().name());
+        String tagImplInternal = AsmTypes.internalName(AsmTypes.tagImplBinaryName(tag.declaration().name().toString()));
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, name,
                 "(" + TAG_TYPE_DESC + TAG_DESC + ")" + MIDDLEWARE_DESC, null, null);
         mv.visitCode();
@@ -388,11 +399,11 @@ final class BytecodeSpecificationWriter {
         mv.visitEnd();
     }
 
-    private static void emitTagConfigurerFactory(ClassWriter cw, String name, TagDeclaration tag,
-                                                 JandexGlueReader.Configurer cfg) {
+    private static void emitTagConfigurerFactory(ClassWriter cw, String name, TagDeclaration<ClassInfo> tag,
+                                                 Configurer<ClassInfo> cfg) {
         String implInternal = AsmTypes.internalName(cfg.implementation().name());
-        String annInternal = AsmTypes.internalName(tag.info().name());
-        String tagImplInternal = AsmTypes.internalName(AsmTypes.tagImplBinaryName(tag.info().name().toString()));
+        String annInternal = AsmTypes.internalName(tag.declaration().name());
+        String tagImplInternal = AsmTypes.internalName(AsmTypes.tagImplBinaryName(tag.declaration().name().toString()));
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, name,
                 "(" + TAG_TYPE_DESC + TAG_DESC + ")Lio/pickleflow/platform/api/Configurer;", null, null);
         mv.visitCode();
@@ -414,7 +425,7 @@ final class BytecodeSpecificationWriter {
         mv.visitEnd();
     }
 
-    private static void emitTagDefinition(MethodVisitor mv, String specInternal, int idx, TagDeclaration tag) {
+    private static void emitTagDefinition(MethodVisitor mv, String specInternal, int idx, TagDeclaration<ClassInfo> tag) {
         emitTagType(mv, tag.type());
         mv.visitVarInsn(Opcodes.ASTORE, 2);
 
@@ -448,7 +459,7 @@ final class BytecodeSpecificationWriter {
         if (tag.policy() == null) {
             mv.visitInsn(Opcodes.ACONST_NULL);
         } else {
-            JandexGlueReader.Policy policy = tag.policy();
+            Policy<ClassInfo> policy = tag.policy();
             mv.visitTypeInsn(Opcodes.NEW, "io/pickleflow/platform/api/TagDefinition$Policy");
             mv.visitInsn(Opcodes.DUP);
             AsmTypes.emitInt(mv, policy.order());
@@ -469,7 +480,7 @@ final class BytecodeSpecificationWriter {
             AsmTypes.emitInt(mv, tag.configurers().size());
             mv.visitTypeInsn(Opcodes.ANEWARRAY, "io/pickleflow/platform/api/TagDefinition$ConfigurerBinding");
             for (int c = 0; c < tag.configurers().size(); c++) {
-                JandexGlueReader.Configurer cfg = tag.configurers().get(c);
+                Configurer<ClassInfo> cfg = tag.configurers().get(c);
                 mv.visitInsn(Opcodes.DUP);
                 AsmTypes.emitInt(mv, c);
                 mv.visitTypeInsn(Opcodes.NEW, "io/pickleflow/platform/api/TagDefinition$ConfigurerBinding");
@@ -497,7 +508,7 @@ final class BytecodeSpecificationWriter {
                         + "Lio/pickleflow/platform/api/TagDefinition$Policy;Ljava/util/List;)V", false);
     }
 
-    private static void emitQueryConfigurerSupplier(ClassWriter cw, String name, JandexGlueReader.Configurer cfg) {
+    private static void emitQueryConfigurerSupplier(ClassWriter cw, String name, Configurer<ClassInfo> cfg) {
         String implInternal = AsmTypes.internalName(cfg.implementation().name());
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, name,
                 "()Lio/pickleflow/platform/api/Configurer;", null, null);
@@ -511,7 +522,7 @@ final class BytecodeSpecificationWriter {
     }
 
     private static void emitConfigurerDefinition(MethodVisitor mv, String specInternal, int idx,
-                                                 JandexGlueReader.Configurer cfg) {
+                                                 Configurer<ClassInfo> cfg) {
         mv.visitTypeInsn(Opcodes.NEW, "io/pickleflow/platform/api/ConfigurerDefinition");
         mv.visitInsn(Opcodes.DUP);
         AsmTypes.emitInt(mv, cfg.order());

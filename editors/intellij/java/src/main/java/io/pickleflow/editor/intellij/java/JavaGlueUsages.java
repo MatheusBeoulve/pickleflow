@@ -1,10 +1,9 @@
 package io.pickleflow.editor.intellij.java;
 
 import com.intellij.openapi.application.ReadAction;
-import com.intellij.psi.JavaPsiFacade;
+import com.intellij.openapi.module.ModuleUtilCore;
 import com.intellij.psi.PsiAnnotation;
 import com.intellij.psi.PsiClass;
-import com.intellij.psi.PsiConstantEvaluationHelper;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiEnumConstant;
 import com.intellij.psi.PsiMethod;
@@ -18,12 +17,13 @@ import io.pickleflow.editor.intellij.gherkin.api.GherkinFeatureUsages;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinUse;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinWrapped;
 import io.pickleflow.gherkin.model.step.StepType;
+import io.pickleflow.glue.model.api.GlueStep;
+import io.pickleflow.glue.model.api.TagDeclaration;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -32,6 +32,8 @@ import java.util.regex.Pattern;
  * Finds the feature files' references to glue, looking only in the files that hold a word every referring feature
  * holds: a literal word of a step definition's pattern, a tag type's name, an enum constant's name. A parameter type
  * or a converter is referred to by values and arguments, which hold no such word, so every feature file is looked in.
+ * What the glue is (a method's patterns, a tag type's names, a tag's policy) is the shared glue rules' reading of the
+ * module declaring it ({@link PsiModuleGlue}).
  */
 final class JavaGlueUsages {
 
@@ -101,7 +103,8 @@ final class JavaGlueUsages {
 
     /**
      * @param policy a class
-     * @return the {@code @Meta} tag types whose {@code @PolicyBy} names it: none when it is no middleware
+     * @return the {@code @Meta} tag types whose policy it is, as the glue rules read each tag type: the classes a
+     *         {@code @PolicyBy} naming it is written on are only where to look
      */
     static List<PsiClass> tagTypesOfPolicy(PsiClass policy) {
         if (!isMiddleware(policy)) {
@@ -111,11 +114,13 @@ final class JavaGlueUsages {
         for (PsiReference reference : ReferencesSearch.search(policy,
                 GlobalSearchScope.projectScope(policy.getProject())).findAll()) {
             PsiAnnotation annotation = PsiTreeUtil.getParentOfType(reference.getElement(), PsiAnnotation.class);
-            PsiClass tagType = annotation != null && JavaTagImplementationSearch.POLICY_BY.equals(annotation.getQualifiedName())
+            PsiClass candidate = annotation != null
+                    && JavaTagImplementationSearch.POLICY_BY.equals(annotation.getQualifiedName())
                     ? PsiTreeUtil.getParentOfType(annotation, PsiClass.class)
                     : null;
-            if (tagType != null && JavaGlueDeclarations.isMetaAnnotation(tagType)) {
-                tagTypes.add(tagType);
+            TagDeclaration<PsiClass> tag = candidate == null ? null : moduleGlue(candidate).tag(candidate);
+            if (tag != null && tag.policy() != null && tag.policy().middleware().isEquivalentTo(policy)) {
+                tagTypes.add(candidate);
             }
         }
         return List.copyOf(tagTypes);
@@ -126,29 +131,30 @@ final class JavaGlueUsages {
         if (target instanceof PsiEnumConstant constant) {
             return List.of(constant.getName());
         }
-        if (target instanceof PsiClass psiClass && JavaGlueDeclarations.isMetaAnnotation(psiClass)) {
+        if (target instanceof PsiClass psiClass && psiClass.isAnnotationType()) {
             return tagNames(psiClass);
         }
         if (target instanceof PsiMethod method) {
-            if (JavaGlueDeclarations.isMetaAttribute(method) && method.getContainingClass() != null) {
-                return tagNames(method.getContainingClass());
+            PsiClass owner = method.getContainingClass();
+            if (owner != null && owner.isAnnotationType()) {
+                return tagNames(owner);
             }
-            if (JavaGlueDeclarations.isStepDefinition(method)) {
-                return patternWords(method);
-            }
+            return patternWords(method);
         }
         return List.of();
     }
 
-    /** One word of each pattern the method binds; none when a pattern has none, as it may match without one. */
+    /**
+     * One word of each pattern the method binds, as the glue rules read its step definitions, those refused for their
+     * converters included, as features still refer to them; none when a pattern has none, as it may match without
+     * one, or when the method is no step definition the rules read.
+     */
     private static Collection<String> patternWords(PsiMethod method) {
-        PsiConstantEvaluationHelper eval = JavaPsiFacade.getInstance(method.getProject()).getConstantEvaluationHelper();
         Set<String> words = new LinkedHashSet<>();
-        for (Map<String, Object> binding : JavaPsiStepReader.stepBindings(method, new JavaPsiAnnotationModel(eval))) {
-            String pattern = JavaPsiAnnotationHelper.stringOrEmpty(binding.get("value"));
-            String word = JavaPsiStepReader.parsePatternKind(binding.get("patternKind")) == StepType.PatternKind.REGEX
+        for (GlueStep<PsiClass, PsiMethod> step : moduleGlue(method).steps(method)) {
+            String word = step.stepType().patternKind() == StepType.PatternKind.REGEX
                     ? null
-                    : literalWord(pattern);
+                    : literalWord(step.stepType().pattern());
             if (word == null) {
                 return List.of();
             }
@@ -194,27 +200,17 @@ final class JavaGlueUsages {
         return longest;
     }
 
-    /** The names a tag type is written by: its own, an explicit one, and its aliases; none when not readable. */
+    /**
+     * The names a tag type is written by, its name and its aliases, as the glue rules read it, composed {@code @Meta}
+     * included; none when it is no tag type the rules read.
+     */
     private static Collection<String> tagNames(PsiClass tagType) {
-        PsiAnnotation meta = tagType.getAnnotation(JavaPsiMetaTagReader.META);
-        if (meta == null || tagType.getName() == null) {
-            // composed with @Meta through another annotation, whose names are not read here
-            return List.of();
-        }
-        PsiConstantEvaluationHelper eval = JavaPsiFacade.getInstance(tagType.getProject()).getConstantEvaluationHelper();
-        Set<String> names = new LinkedHashSet<>();
-        names.add(tagType.getName());
-        String explicit = JavaPsiAnnotationHelper.stringOrEmpty(
-                JavaPsiAnnotationHelper.evaluate(meta.findAttributeValue("value"), eval));
-        if (!explicit.isBlank()) {
-            names.add(explicit.strip());
-        }
-        for (String alias : JavaPsiAnnotationHelper.asStringList(
-                JavaPsiAnnotationHelper.evaluate(meta.findAttributeValue("aliases"), eval))) {
-            if (!alias.isBlank()) {
-                names.add(alias.strip());
-            }
-        }
-        return names;
+        TagDeclaration<PsiClass> tag = moduleGlue(tagType).tag(tagType);
+        return tag == null ? List.of() : tag.type().names();
+    }
+
+    private static PsiModuleGlue moduleGlue(PsiElement element) {
+        return JavaPsiGlueContributor.moduleGlue(element.getProject(),
+                ModuleUtilCore.findModuleForPsiElement(element));
     }
 }

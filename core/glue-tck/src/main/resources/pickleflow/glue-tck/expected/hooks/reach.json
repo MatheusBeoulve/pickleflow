@@ -1,0 +1,10 @@
+{
+  "reaches": [
+    {
+      "kind": "observer",
+      "id": "tck.hooks.HookSteps#started",
+      "visibility": "PROJECT",
+      "package": "tck.hooks"
+    }
+  ]
+}

@@ -206,8 +206,8 @@ public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {
                 .filter(info -> HighlightSeverity.ERROR.equals(info.getSeverity()))
                 .toList();
         assertThat(overlap).extracting(HighlightInfo::getDescription).containsExactly(
-                "parameter type {code} is declared twice, also by BookTypes.code (PROJECT glue in package books), "
-                        + "whose reach overlaps this PACKAGE glue in package ledger");
+                "LedgerTypes.code: parameter type {code} is declared twice, also by BookTypes.code (PROJECT glue in "
+                        + "package books), whose reach overlaps this PACKAGE glue in package ledger");
 
         List<HighlightInfo> table = highlights("broken/java/books/BookSteps.java").stream()
                 .filter(info -> HighlightSeverity.ERROR.equals(info.getSeverity()))

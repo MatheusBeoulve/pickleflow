@@ -17,6 +17,8 @@ dependencies {
         api(project(":pickleflow-annotation-api"))
         api(project(":pickleflow-platform-api"))
         api(project(":pickleflow-glue-annotation-api"))
+        api(project(":pickleflow-glue-model-api"))
+        api(project(":pickleflow-glue-rules"))
         api(project(":pickleflow-runtime"))
 
         // Indexer & Build Plugins
@@ -24,6 +26,7 @@ dependencies {
         api(project(":pickleflow-indexer"))
         api(project(":pickleflow-gradle-plugin"))
         api(project(":pickleflow-maven-plugin"))
+        api(project(":pickleflow-cucumber-dialect"))
         api(project(":pickleflow-cucumber"))
 
         // Gherkin toolkit & dialects

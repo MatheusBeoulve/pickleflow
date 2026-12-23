@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "diagnostics": [
+    {
+      "code": "jvm/STEP_PARAMETER_UNCONVERTIBLE",
+      "severity": "ERROR",
+      "message": "tck.reach.shop.ShopSteps#price: it needs MoneyTypes.money (package glue of tck.reach.money), which reaches none of the features it reaches"
+    },
+    {
+      "code": "jvm/STEP_PARAMETER_UNCONVERTIBLE",
+      "severity": "ERROR",
+      "message": "tck.reach.shop.ShopSteps#receipt: it needs MoneyTypes.receipt (package glue of tck.reach.money), which reaches none of the features it reaches"
+    }
+  ]
+}

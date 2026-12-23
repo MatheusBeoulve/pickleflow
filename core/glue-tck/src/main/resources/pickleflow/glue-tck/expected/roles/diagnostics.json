@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "diagnostics": [
+    {
+      "code": "jvm/CONVERTER_ROLES",
+      "severity": "ERROR",
+      "message": "tck.roles.CucumberRoleSteps#color: a method converts one way: it cannot declare multiple converter annotations"
+    },
+    {
+      "code": "jvm/CONVERTER_ROLES",
+      "severity": "ERROR",
+      "message": "tck.roles.RoleSteps#name: a method converts one way: it cannot be more than one of @ParameterType, @DataTableType, @DocStringType and @DefaultConverter"
+    },
+    {
+      "code": "jvm/GLUE_METHOD_ROLES",
+      "severity": "ERROR",
+      "message": "tck.roles.RoleSteps#code: a glue method is a converter, a step, an around or an observer, not more than one"
+    }
+  ]
+}

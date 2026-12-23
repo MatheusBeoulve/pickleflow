@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "bindings": [
+    {
+      "kind": "around",
+      "id": "tck.cucumber.CukeSteps#after",
+      "where": "(@cuke)",
+      "scope": "scenario",
+      "phase": "after",
+      "order": 20
+    },
+    {
+      "kind": "around",
+      "id": "tck.cucumber.CukeSteps#afterAll",
+      "scope": "run",
+      "phase": "after",
+      "order": 5
+    },
+    {
+      "kind": "around",
+      "id": "tck.cucumber.CukeSteps#before",
+      "where": "(@cuke)",
+      "scope": "scenario",
+      "phase": "before",
+      "order": 10000
+    },
+    {
+      "kind": "around",
+      "id": "tck.cucumber.CukeSteps#beforeAll",
+      "scope": "run",
+      "phase": "before",
+      "order": 10000
+    },
+    {
+      "kind": "around",
+      "id": "tck.cucumber.CukeSteps#plainBefore",
+      "scope": "scenario",
+      "phase": "before",
+      "order": 10000
+    }
+  ]
+}

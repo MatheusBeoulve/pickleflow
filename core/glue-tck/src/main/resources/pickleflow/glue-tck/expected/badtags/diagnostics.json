@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "diagnostics": [
+    {
+      "code": "jvm/CONFIGURED_BY_CLASS_INVALID",
+      "severity": "ERROR",
+      "message": "tck.badtags.Browser: @ConfiguredBy(PrivateConfigurer.class) needs a public, concrete Configurer class"
+    },
+    {
+      "code": "jvm/TAG_POOL_INVALID",
+      "severity": "ERROR",
+      "message": "tck.badtags.Browser: @Browser is a pool of 0 permits; @Group(strategy = POOL) needs a positive concurrency"
+    },
+    {
+      "code": "jvm/POLICY_BY_CLASS_INVALID",
+      "severity": "ERROR",
+      "message": "tck.badtags.Flaky: @PolicyBy(AbstractPolicy.class) needs a public, concrete Middleware class with a public constructor taking a @Flaky"
+    },
+    {
+      "code": "jvm/META_UNREADABLE",
+      "severity": "ERROR",
+      "message": "tck.badtags.Unreadable: its @Meta cannot be read: @Unreadable is required on every feature but may annotate none of them, nor what encloses them"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "diagnostics": [
+    {
+      "code": "jvm/FILTER_NOT_APPLICABLE",
+      "severity": "ERROR",
+      "message": "tck.hooks.HookSteps#filteredRun: a run around wraps the whole run: @Where does not apply to it"
+    },
+    {
+      "code": "jvm/HOOK_PARAMETERS_INVALID",
+      "severity": "ERROR",
+      "message": "tck.hooks.HookSteps#noExecution: an around method takes the wrapped run, an io.pickleflow.platform.api.Execution"
+    },
+    {
+      "code": "jvm/HOOK_SCOPE_UNKNOWN",
+      "severity": "ERROR",
+      "message": "tck.hooks.HookSteps#unknownScope: no node opens the scope 'suite'; the scopes are run, feature, rule and scenario"
+    },
+    {
+      "code": "jvm/FILTER_NOT_APPLICABLE",
+      "severity": "ERROR",
+      "message": "tck.hooks.HookSteps#filteredObserver: an observer sees the whole run: @Where does not apply to it"
+    },
+    {
+      "code": "jvm/OBSERVER_PARAMETER_INVALID",
+      "severity": "ERROR",
+      "message": "tck.hooks.HookSteps#notAnEvent: an observer method takes the event it observes: an io.pickleflow.platform.api.Event, or a type of one"
+    }
+  ]
+}

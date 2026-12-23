@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "diagnostics": [
+    {
+      "code": "jvm/CONVERTER_SIGNATURE_INVALID",
+      "severity": "ERROR",
+      "message": "tck.converters.ConverterSteps#broken: parameter type {broken} has an invalid regexp '(': Unclosed group"
+    },
+    {
+      "code": "jvm/CONVERTER_SIGNATURE_INVALID",
+      "severity": "ERROR",
+      "message": "tck.converters.ConverterSteps#colour: the example 'green' of parameter type {colour} matches none of its regexps",
+      "arguments": {
+        "attribute": "example"
+      }
+    },
+    {
+      "code": "jvm/CONVERTER_SIGNATURE_INVALID",
+      "severity": "ERROR",
+      "message": "tck.converters.ConverterSteps#docFromNumber: a @DocStringType method takes the DocString's body, a String"
+    },
+    {
+      "code": "jvm/CONVERTER_SIGNATURE_INVALID",
+      "severity": "ERROR",
+      "message": "tck.converters.ConverterSteps#nothing: a converter returns what it converts into"
+    },
+    {
+      "code": "jvm/CONVERTER_SIGNATURE_INVALID",
+      "severity": "ERROR",
+      "message": "tck.converters.ConverterSteps#number: a @ParameterType method takes the captured value, a String"
+    },
+    {
+      "code": "jvm/CONVERTER_DUPLICATE",
+      "severity": "ERROR",
+      "message": "tck.converters.ConverterSteps#otherBox: two @DataTableType methods convert into tck.converters.ConverterSteps.Box, also ConverterSteps.box (PROJECT glue in package tck.converters), whose reach overlaps this PROJECT glue in package tck.converters"
+    },
+    {
+      "code": "jvm/CONVERTER_DUPLICATE",
+      "severity": "ERROR",
+      "message": "tck.converters.ConverterSteps#otherConvert: there is one @DefaultConverter, ConverterSteps.convert (PROJECT glue in package tck.converters), whose reach overlaps this PROJECT glue in package tck.converters"
+    },
+    {
+      "code": "jvm/CONVERTER_SIGNATURE_INVALID",
+      "severity": "ERROR",
+      "message": "tck.converters.ConverterSteps#tableFromText: a @DataTableType method takes the DataTable"
+    },
+    {
+      "code": "jvm/CONVERTER_DUPLICATE",
+      "severity": "ERROR",
+      "message": "tck.converters.ConverterSteps#token: parameter type {token} is declared twice, also by ConverterSteps.otherToken (PROJECT glue in package tck.converters), whose reach overlaps this PROJECT glue in package tck.converters"
+    },
+    {
+      "code": "jvm/CONVERTER_SIGNATURE_INVALID",
+      "severity": "ERROR",
+      "message": "tck.converters.ConverterSteps#wrongDefault: a @DefaultConverter method takes what it converts, an Object, and the java.lang.reflect.Type wanted"
+    },
+    {
+      "code": "jvm/CONVERTER_DUPLICATE",
+      "severity": "ERROR",
+      "message": "tck.converters.ConverterSteps#xml: two @DocStringType methods convert the same content type into tck.converters.ConverterSteps.Box, also ConverterSteps.otherXml (PROJECT glue in package tck.converters), whose reach overlaps this PROJECT glue in package tck.converters"
+    }
+  ]
+}

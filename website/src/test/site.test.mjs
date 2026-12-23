@@ -128,6 +128,7 @@ test("project.mjs moduleGroups cover all published library modules in settings.g
   const nonPublished = new Set([
     "pickleflow-gherkin-wasm-integration-test",
     "pickleflow-it-fixture-sources",
+    "pickleflow-glue-tck",
     "pickleflow-execution-it",
     "pickleflow-standalone-it",
     "pickleflow-spring-boot-it",
