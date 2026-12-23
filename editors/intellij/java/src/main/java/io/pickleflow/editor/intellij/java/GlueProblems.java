@@ -181,19 +181,11 @@ final class GlueProblems {
         String label = javaClass.getName() != null ? javaClass.getName() : "";
         Collected collected = new Collected();
         for (GlueProblem<PsiClass, PsiMethod> problem : moduleGlue(source).problems(javaClass)) {
-            List<At> at = new ArrayList<>();
             String query = problem.arguments().get(GlueReader.QUERY);
-            if (query != null) {
-                if (!whereLiterals(type, query).isEmpty()) {
-                    continue; // a query shows where it cannot be read itself (AnnotationStringAnnotator)
-                }
+            if (query != null && !whereLiterals(type, query).isEmpty()) {
+                continue; // a query shows where it cannot be read itself (AnnotationStringAnnotator)
             }
-            if (at.isEmpty()) {
-                at.add(At.whole(name));
-            }
-            for (At target : at) {
-                collected.add(problem, label, target);
-            }
+            collected.add(problem, label, At.whole(name));
         }
         return collected.shown;
     }

@@ -252,6 +252,7 @@ intellijPlatform {
             listOf(
                 "io.pickleflow.annotation",
                 "io.pickleflow.gherkin",
+                "io.pickleflow.interchange",
                 "io.pickleflow.editor.intellij.gherkin"
             )
         )

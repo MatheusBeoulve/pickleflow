@@ -186,7 +186,7 @@ public abstract class AbstractTestNGPickleFlowTests {
         Thread thread = coordinator;
         coordinator = null;
         if (thread != null) {
-            if (thread.isAlive()) {
+            if (thread.isAlive() && outcomes.values().stream().anyMatch(future -> !future.isDone())) {
                 // Cancel the engine cleanly if TestNG stopped or skipped before all scenarios finished.
                 thread.interrupt();
             }
