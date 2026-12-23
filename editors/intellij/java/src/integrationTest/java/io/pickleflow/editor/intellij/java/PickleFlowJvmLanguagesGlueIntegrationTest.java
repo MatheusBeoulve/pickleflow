@@ -224,6 +224,199 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
                 .anyMatch(label -> label.contains("collectNotifications")));
     }
 
+    // ---- the glue rules' problems, in the file they are about ----
+
+    public void testKotlinGlueProblemsShowWhereTheyAre() {
+        myFixture.configureByText("LedgerSteps.kt", """
+                package demo
+
+                import io.pickleflow.glue.annotation.api.Given
+                import io.pickleflow.glue.annotation.api.ParameterType
+
+                class LedgerSteps {
+                    @Given("I book {int} and {int} entries")
+                    fun book(count: Int) {}
+
+                    @Given("a hidden ledger")
+                    private fun hidden() {}
+
+                    @Given("a ledger named {word}")
+                    fun named(ledger: Thread) {}
+
+                    @ParameterType(value = "{code}", regexps = ["[A-Z]+"], example = "lower")
+                    fun code(raw: String): String = raw
+                }
+                """);
+
+        List<String> errors = errors();
+        assertContainsElements(errors,
+                "\"I book {int} and {int} entries\": LedgerSteps.book: it takes 1 parameter, but \"I book {int} and "
+                        + "{int} entries\" captures 2: it should take 2, or 3 with a table or DocString",
+                "Thread: LedgerSteps.named: parameter 'ledger' is java.lang.Thread, which {word} cannot become without "
+                        + "a @DefaultConverter",
+                "\"lower\": LedgerSteps.code: the example 'lower' of parameter type {code} matches none of its "
+                        + "regexps");
+        assertTrue("a private function the build cannot call, on its name: " + errors, errors.stream()
+                .anyMatch(error -> error.startsWith("hidden: LedgerSteps.hidden: ")));
+    }
+
+    public void testGroovyGlueProblemsShowWhereTheyAre() {
+        myFixture.configureByText("TillSteps.groovy", """
+                package demo
+
+                import io.pickleflow.glue.annotation.api.Given
+
+                class TillSteps {
+                    @Given("I ring up {int} and {int} items")
+                    void ring(int count) {}
+
+                    @Given("a till named {word}")
+                    void named(Thread till) {}
+                }
+                """);
+
+        assertContainsElements(errors(),
+                "\"I ring up {int} and {int} items\": TillSteps.ring: it takes 1 parameter, but \"I ring up {int} and "
+                        + "{int} items\" captures 2: it should take 2, or 3 with a table or DocString",
+                "Thread: TillSteps.named: parameter 'till' is java.lang.Thread, which {word} cannot become without a "
+                        + "@DefaultConverter");
+    }
+
+    public void testKotlinStepsShowConvertersThatCannotServeThemOnTheirPlaceholders() {
+        myFixture.addFileToProject("ledger/package-info.java", """
+                @Glue(visibility = Glue.Visibility.PACKAGE)
+                package ledger;
+                import io.pickleflow.glue.annotation.api.Glue;
+                """);
+        myFixture.addFileToProject("ledger/LedgerTypes.java", """
+                package ledger;
+                import io.pickleflow.glue.annotation.api.ParameterType;
+                public class LedgerTypes {
+                    @ParameterType(value = "{amount}", regexps = "\\\\d+")
+                    public Integer amount(String raw) { return Integer.valueOf(raw); }
+                }
+                """);
+        myFixture.addFileToProject("ledger/ledger.feature", """
+                Feature: Ledger
+                  Scenario: Book
+                    Given I book 5
+                """);
+        PsiFile steps = myFixture.addFileToProject("ledger/LedgerSteps.kt", """
+                package ledger
+
+                import io.pickleflow.glue.annotation.api.Given
+                import io.pickleflow.glue.annotation.api.Glue
+
+                @Glue(visibility = Glue.Visibility.PROJECT)
+                class LedgerSteps {
+                    @Given("I book {amount}")
+                    fun book(amount: Int) {}
+                }
+                """);
+        myFixture.configureFromExistingVirtualFile(steps.getVirtualFile());
+
+        List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
+        assertTrue("on the placeholder, with the edit widening the converter: " + errors, errors.stream()
+                .anyMatch(error -> "{amount}".equals(error.getText())
+                        && error.getDescription().equals("{amount} is converted by LedgerTypes.amount, which is "
+                        + "PACKAGE glue in package ledger and cannot serve PROJECT glue in package ledger")));
+        myFixture.getEditor().getCaretModel().moveToOffset(myFixture.getFile().getText().indexOf("{amount}") + 1);
+        assertNotNull(myFixture.findSingleIntention("Set @Glue(visibility = PROJECT) on LedgerTypes"));
+    }
+
+    public void testKotlinStepsNoFeatureUsesAreReportedWithSafeDelete() {
+        myFixture.enableInspections(new UnusedStepDefinitionInspection());
+        myFixture.addFileToProject("ledger.feature", """
+                Feature: Ledger
+                  Scenario: Open
+                    Given the ledger is open
+                """);
+        myFixture.configureByText("LedgerSteps.kt", """
+                package ledger
+
+                import io.pickleflow.glue.annotation.api.Given
+                import io.pickleflow.glue.annotation.api.When
+
+                class LedgerSteps {
+                    @Given("the ledger is open")
+                    fun open() {}
+
+                    @When("the ledger is closed")
+                    fun <caret>close() {}
+                }
+                """);
+
+        List<String> unused = myFixture.doHighlighting().stream()
+                .filter(info -> PickleFlowJavaBundle.message("inspection.unused.step.definition.problem")
+                        .equals(info.getDescription()))
+                .map(HighlightInfo::getText)
+                .toList();
+        assertEquals(List.of("close"), unused);
+        assertTrue(myFixture.getAvailableIntentions().stream()
+                .anyMatch(action -> action.getText().startsWith("Safe delete")));
+    }
+
+    public void testGroovyStepsNoFeatureUsesAreReported() {
+        myFixture.enableInspections(new UnusedStepDefinitionInspection());
+        myFixture.addFileToProject("till.feature", """
+                Feature: Till
+                  Scenario: Open
+                    Given the till is open
+                """);
+        myFixture.configureByText("TillSteps.groovy", """
+                package till
+
+                import io.pickleflow.glue.annotation.api.Given
+                import io.pickleflow.glue.annotation.api.When
+
+                class TillSteps {
+                    @Given("the till is open")
+                    void open() {}
+
+                    @When("the till is closed")
+                    void close() {}
+                }
+                """);
+
+        List<String> unused = myFixture.doHighlighting().stream()
+                .filter(info -> PickleFlowJavaBundle.message("inspection.unused.step.definition.problem")
+                        .equals(info.getDescription()))
+                .map(HighlightInfo::getText)
+                .toList();
+        assertEquals(List.of("close"), unused);
+    }
+
+    public void testKotlinPackageGlueWithoutFeaturesIsWarned() {
+        myFixture.addFileToProject("shop/cart.feature", """
+                Feature: Cart
+                  Scenario: Fill
+                    Given the cart is ready
+                """);
+        myFixture.configureByText("LedgerSteps.kt", """
+                package ledger
+
+                import io.pickleflow.glue.annotation.api.Given
+                import io.pickleflow.glue.annotation.api.Glue
+
+                @Glue(visibility = Glue.Visibility.PACKAGE)
+                class LedgerSteps {
+                    @Given("the ledger is open")
+                    fun open() {}
+                }
+                """);
+
+        assertTrue(myFixture.doHighlighting(HighlightSeverity.WARNING).stream()
+                .anyMatch(info -> PickleFlowJavaBundle.message("glue.package.without.features", "ledger")
+                        .equals(info.getDescription())));
+    }
+
+    /** The errors of the file open in the editor, each as {@code text: message}. */
+    private List<String> errors() {
+        return myFixture.doHighlighting(HighlightSeverity.ERROR).stream()
+                .map(info -> info.getText() + ": " + info.getDescription())
+                .toList();
+    }
+
     // ---- Java, Kotlin and Groovy in one project ----
 
     public void testMixedLanguagesServeEachOther() {

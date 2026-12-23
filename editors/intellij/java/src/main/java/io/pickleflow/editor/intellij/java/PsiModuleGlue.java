@@ -151,6 +151,20 @@ final class PsiModuleGlue {
     }
 
     /**
+     * Whether two elements are one declaration: equivalent, or written as one, such as two light methods the IDE
+     * makes of one Kotlin function, which it may make anew each time it is asked.
+     */
+    private static boolean sameDeclaration(PsiElement read, PsiElement asked) {
+        if (read.isEquivalentTo(asked)) {
+            return true;
+        }
+        PsiElement readSource = read.getNavigationElement();
+        PsiElement askedSource = asked.getNavigationElement();
+        return readSource != null && askedSource != null
+                && read.getManager().areElementsEquivalent(readSource, askedSource);
+    }
+
+    /**
      * @param owner a class
      * @return the reach of what it declares, as the rules decide it, whether it declares glue or not
      */
@@ -173,7 +187,7 @@ final class PsiModuleGlue {
     List<GlueProblem<PsiClass, PsiMethod>> problems(PsiMethod method) {
         List<GlueProblem<PsiClass, PsiMethod>> found = new ArrayList<>();
         for (GlueProblem<PsiClass, PsiMethod> problem : glue.problems()) {
-            if (problem.method() != null && problem.method().isEquivalentTo(method)) {
+            if (problem.method() != null && sameDeclaration(problem.method(), method)) {
                 found.add(problem);
             }
         }
@@ -187,7 +201,7 @@ final class PsiModuleGlue {
     List<GlueProblem<PsiClass, PsiMethod>> problems(PsiClass owner) {
         List<GlueProblem<PsiClass, PsiMethod>> found = new ArrayList<>();
         for (GlueProblem<PsiClass, PsiMethod> problem : glue.problems()) {
-            if (problem.method() == null && problem.owner() != null && problem.owner().isEquivalentTo(owner)) {
+            if (problem.method() == null && problem.owner() != null && sameDeclaration(problem.owner(), owner)) {
                 found.add(problem);
             }
         }
@@ -201,7 +215,7 @@ final class PsiModuleGlue {
     List<GlueStep<PsiClass, PsiMethod>> steps(PsiMethod method) {
         List<GlueStep<PsiClass, PsiMethod>> found = new ArrayList<>();
         for (GlueStep<PsiClass, PsiMethod> step : glue.steps()) {
-            if (step.method().isEquivalentTo(method)) {
+            if (sameDeclaration(step.method(), method)) {
                 found.add(step);
             }
         }
@@ -215,7 +229,7 @@ final class PsiModuleGlue {
      */
     @Nullable TagDeclaration<PsiClass> tag(PsiClass type) {
         for (TagDeclaration<PsiClass> tag : glue.tags()) {
-            if (tag.declaration().isEquivalentTo(type)) {
+            if (sameDeclaration(tag.declaration(), type)) {
                 return tag;
             }
         }
@@ -238,7 +252,7 @@ final class PsiModuleGlue {
     List<GlueStep<PsiClass, PsiMethod>> brokenSteps(PsiMethod method) {
         List<GlueStep<PsiClass, PsiMethod>> found = new ArrayList<>();
         for (GlueStep<PsiClass, PsiMethod> step : glue.brokenSteps()) {
-            if (step.method().isEquivalentTo(method)) {
+            if (sameDeclaration(step.method(), method)) {
                 found.add(step);
             }
         }
@@ -251,7 +265,7 @@ final class PsiModuleGlue {
      */
     @Nullable Converter<PsiClass, PsiMethod> converter(PsiMethod method) {
         for (Converter<PsiClass, PsiMethod> converter : glue.converters()) {
-            if (converter.method().isEquivalentTo(method)) {
+            if (sameDeclaration(converter.method(), method)) {
                 return converter;
             }
         }

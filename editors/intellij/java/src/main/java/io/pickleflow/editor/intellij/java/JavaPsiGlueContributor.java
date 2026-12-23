@@ -33,6 +33,7 @@ import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueContributor;
 import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueSnapshot;
 import io.pickleflow.gherkin.model.tag.TagType;
 import io.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
+import io.pickleflow.glue.rules.FeaturePaths;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -80,53 +81,44 @@ public final class JavaPsiGlueContributor implements GherkinGlueContributor {
         return () -> java.getModificationCount() + roots.getModificationCount() + indexing.getModificationCount();
     }
 
+    /**
+     * The package of a feature file, as the build names it ({@link FeaturePaths}): its directory's, relative to its
+     * source or resource root, each name made an identifier as the build makes it (a directory {@code new} is the
+     * package {@code new_}).
+     */
     static String resolveFeaturePackage(Project project, PsiFile original) {
+        String directory = directory(project, original);
+        return directory.isEmpty() ? "" : FeaturePaths.packageOf(directory + "/" + original.getName());
+    }
+
+    /** The feature file's directory, relative to its root, as {@code a/b}; empty at a root, or when unknown. */
+    private static String directory(Project project, PsiFile original) {
         PsiDirectory dir = original.getContainingDirectory();
         if (dir != null) {
             PsiPackage pkg = JavaDirectoryService.getInstance().getPackage(dir);
             if (pkg != null && !pkg.getQualifiedName().isEmpty()) {
-                return pkg.getQualifiedName();
+                return pkg.getQualifiedName().replace('.', '/');
             }
             String byDir = PackageIndex.getInstance(project).getPackageNameByDirectory(dir.getVirtualFile());
             if (byDir != null && !byDir.isEmpty()) {
-                return byDir;
+                return byDir.replace('.', '/');
             }
         }
         VirtualFile vfile = original.getVirtualFile();
         if (vfile != null && vfile.getParent() != null) {
             String byDir = PackageIndex.getInstance(project).getPackageNameByDirectory(vfile.getParent());
             if (byDir != null && !byDir.isEmpty()) {
-                return byDir;
+                return byDir.replace('.', '/');
             }
             VirtualFile sourceRoot = ProjectFileIndex.getInstance(project).getSourceRootForFile(vfile);
             if (sourceRoot != null && !sourceRoot.equals(vfile.getParent())) {
-                String rel = VfsUtilCore.getRelativePath(vfile.getParent(), sourceRoot, '/');
-                if (rel != null && !rel.isEmpty()) {
-                    return toJavaPackage(rel);
+                String relative = VfsUtilCore.getRelativePath(vfile.getParent(), sourceRoot, '/');
+                if (relative != null) {
+                    return relative;
                 }
             }
         }
         return "";
-    }
-
-    private static String toJavaPackage(String relativeDir) {
-        StringBuilder out = new StringBuilder();
-        for (String segment : relativeDir.split("/", -1)) {
-            if (segment.isEmpty()) {
-                continue;
-            }
-            if (!out.isEmpty()) {
-                out.append('.');
-            }
-            for (int i = 0; i < segment.length(); i++) {
-                char c = segment.charAt(i);
-                if (i == 0 && !Character.isJavaIdentifierStart(c)) {
-                    out.append('_');
-                }
-                out.append(Character.isJavaIdentifierPart(c) ? c : '_');
-            }
-        }
-        return out.toString();
     }
 
     /**

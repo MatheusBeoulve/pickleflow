@@ -13,6 +13,7 @@ import io.pickleflow.editor.intellij.gherkin.api.GherkinGlueSnapshot;
 import io.pickleflow.gherkin.model.step.StepType;
 import io.pickleflow.gherkin.model.tag.MetaTarget;
 import io.pickleflow.gherkin.model.tag.TagType;
+import io.pickleflow.glue.rules.FeaturePaths;
 
 import java.util.List;
 
@@ -41,6 +42,19 @@ public class JavaPsiGlueIntegrationTest extends LightJavaCodeInsightFixtureTestC
                     public void empty() {}
                 }
                 """);
+    }
+
+    public void testAFeaturePackageIsNamedAsTheBuildNamesIt() {
+        PsiFile keyword = myFixture.addFileToProject("new/orders.feature", "Feature: Orders\n");
+        PsiFile dashed = myFixture.addFileToProject("-drafts/2026/notes.feature", "Feature: Notes\n");
+        PsiFile root = myFixture.addFileToProject("root.feature", "Feature: Root\n");
+
+        assertEquals(FeaturePaths.packageOf("new/orders.feature"),
+                JavaPsiGlueContributor.resolveFeaturePackage(getProject(), keyword));
+        assertEquals("new_", JavaPsiGlueContributor.resolveFeaturePackage(getProject(), keyword));
+        assertEquals(FeaturePaths.packageOf("-drafts/2026/notes.feature"),
+                JavaPsiGlueContributor.resolveFeaturePackage(getProject(), dashed));
+        assertEquals("", JavaPsiGlueContributor.resolveFeaturePackage(getProject(), root));
     }
 
     public void testTypingInAFeatureKeepsTheGlue() {

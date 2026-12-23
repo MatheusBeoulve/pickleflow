@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  * Highlights the step expression patterns ({@code @Given("...")}) and tag query expressions ({@code @Where("...")})
  * of Java sources, and checks a query against the tag types the glue rules read: where its syntax is broken, which
  * tags and attributes no {@code @Meta} type declares. What the rules find wrong with glue is
- * {@link JavaGlueProblemAnnotator}'s to show.
+ * {@link GlueProblemInspection}'s to show.
  */
 public final class JavaGlueAnnotationAnnotator implements Annotator {
 
@@ -35,7 +35,7 @@ public final class JavaGlueAnnotationAnnotator implements Annotator {
 
         if (target instanceof JavaAnnotationStrings.StepPatternTarget stepTarget) {
             // read with what serves the step and what its author meant, so every placeholder shows as one; what is
-            // wrong with the pattern is the glue rules' to say (JavaGlueProblemAnnotator)
+            // wrong with the pattern is the glue rules' to say (GlueProblemInspection)
             for (StepExpressionAnalysis.Highlight h : StepExpressionAnalysis.highlights(
                     stepTarget.pattern(), stepTarget.patternKind(), stepTarget.readWith())) {
                 TextRange range = mapRange(literalStart, literalText, h.offset(), h.end());

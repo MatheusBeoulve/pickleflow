@@ -55,27 +55,64 @@
                 implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Group$Hooks"/>
         <config.codeVisionGroupSettingProvider
                 implementation="io.pickleflow.editor.intellij.java.JavaGlueCodeVisionProvider$Group$Configurers"/>
-        <localInspection language="JAVA" shortName="PickleFlowUnusedStepDefinition"
+        <!-- Glue problems, as the build reports them, each family one inspection's; read through UAST, so in every
+             JVM language the IDE has (Java, Kotlin, Groovy) -->
+        <localInspection language="UAST" shortName="PickleFlowGlueSteps"
+                         bundle="messages.PickleFlowJavaBundle"
+                         groupKey="inspection.group" key="inspection.glue.steps"
+                         enabledByDefault="true" level="ERROR"
+                         implementationClass="io.pickleflow.editor.intellij.java.GlueProblemInspection$Steps"/>
+        <localInspection language="UAST" shortName="PickleFlowGlueConverters"
+                         bundle="messages.PickleFlowJavaBundle"
+                         groupKey="inspection.group" key="inspection.glue.converters"
+                         enabledByDefault="true" level="ERROR"
+                         implementationClass="io.pickleflow.editor.intellij.java.GlueProblemInspection$Converters"/>
+        <localInspection language="UAST" shortName="PickleFlowGlueHooks"
+                         bundle="messages.PickleFlowJavaBundle"
+                         groupKey="inspection.group" key="inspection.glue.hooks"
+                         enabledByDefault="true" level="ERROR"
+                         implementationClass="io.pickleflow.editor.intellij.java.GlueProblemInspection$Hooks"/>
+        <localInspection language="UAST" shortName="PickleFlowGlueFilters"
+                         bundle="messages.PickleFlowJavaBundle"
+                         groupKey="inspection.group" key="inspection.glue.filters"
+                         enabledByDefault="true" level="ERROR"
+                         implementationClass="io.pickleflow.editor.intellij.java.GlueProblemInspection$Filters"/>
+        <localInspection language="UAST" shortName="PickleFlowGlueTags"
+                         bundle="messages.PickleFlowJavaBundle"
+                         groupKey="inspection.group" key="inspection.glue.tags"
+                         enabledByDefault="true" level="ERROR"
+                         implementationClass="io.pickleflow.editor.intellij.java.GlueProblemInspection$Tags"/>
+        <localInspection language="UAST" shortName="PickleFlowGlueDeclarations"
+                         bundle="messages.PickleFlowJavaBundle"
+                         groupKey="inspection.group" key="inspection.glue.declarations"
+                         enabledByDefault="true" level="ERROR"
+                         implementationClass="io.pickleflow.editor.intellij.java.GlueProblemInspection$Declarations"/>
+        <localInspection language="UAST" shortName="PickleFlowPackageGlueWithoutFeatures"
+                         bundle="messages.PickleFlowJavaBundle"
+                         groupKey="inspection.group" key="inspection.package.glue.without.features"
+                         enabledByDefault="true" level="WARNING"
+                         implementationClass="io.pickleflow.editor.intellij.java.PackageGlueWithoutFeaturesInspection"/>
+        <localInspection language="UAST" shortName="PickleFlowUnusedStepDefinition"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.unused.step.definition"
                          enabledByDefault="true" level="WARNING"
                          implementationClass="io.pickleflow.editor.intellij.java.UnusedStepDefinitionInspection"/>
-        <localInspection language="JAVA" shortName="PickleFlowUnusedParameterType"
+        <localInspection language="UAST" shortName="PickleFlowUnusedParameterType"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.unused.parameter.type"
                          enabledByDefault="true" level="WARNING"
                          implementationClass="io.pickleflow.editor.intellij.java.UnusedParameterTypeInspection"/>
-        <localInspection language="JAVA" shortName="PickleFlowUnusedHook"
+        <localInspection language="UAST" shortName="PickleFlowUnusedHook"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.unused.hook"
                          enabledByDefault="true" level="WARNING"
                          implementationClass="io.pickleflow.editor.intellij.java.UnusedHookInspection"/>
-        <localInspection language="JAVA" shortName="PickleFlowUnusedConfigurer"
+        <localInspection language="UAST" shortName="PickleFlowUnusedConfigurer"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.unused.configurer"
                          enabledByDefault="true" level="WARNING"
                          implementationClass="io.pickleflow.editor.intellij.java.UnusedConfigurerInspection"/>
-        <localInspection language="JAVA" shortName="PickleFlowUnusedConverter"
+        <localInspection language="UAST" shortName="PickleFlowUnusedConverter"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.unused.converter"
                          enabledByDefault="true" level="WARNING"
@@ -89,9 +126,6 @@
         <annotator
                 language="JAVA"
                 implementationClass="io.pickleflow.editor.intellij.java.JavaGlueAnnotationAnnotator"/>
-        <annotator
-                language="JAVA"
-                implementationClass="io.pickleflow.editor.intellij.java.JavaGlueProblemAnnotator"/>
         <completion.contributor
                 language="JAVA"
                 implementationClass="io.pickleflow.editor.intellij.java.JavaGlueAnnotationCompletionContributor"/>

@@ -311,7 +311,7 @@ class PickleFlowApiJarsArgumentProvider(
 
 intellijPlatformTesting.testIde.register("integrationTest") {
     // Glue written in the other JVM languages the indexer reads: the tests check what the editor sees of it. The
-    // plugin itself declares no dependency on them.
+    // plugin declares no dependency on them: it reads their glue through UAST, which they provide.
     plugins {
         bundledPlugin("org.jetbrains.kotlin")
         bundledPlugin("org.intellij.groovy")
