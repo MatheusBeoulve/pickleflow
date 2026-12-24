@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "description": "Without a parallelism, features run one after another: no two scenarios ever meet.",
+  "features": [
+    "serial-by-default.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "The first of two serial features",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "The first feature's scenario",
+            "status": "FAILED",
+            "failure": "only 1 of 2 scenarios met at nowhere",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"nowhere\"",
+                "status": "FAILED",
+                "failure": "only 1 of 2 scenarios met at nowhere"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "FEATURE",
+        "name": "The second of two serial features",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "The second feature's scenario",
+            "status": "FAILED",
+            "failure": "only 1 of 2 scenarios met at nowhere",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"nowhere\"",
+                "status": "FAILED",
+                "failure": "only 1 of 2 scenarios met at nowhere"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

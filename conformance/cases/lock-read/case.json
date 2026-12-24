@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "description": "Scenarios reading one resource run side by side.",
+  "features": [
+    "lock-read.feature"
+  ],
+  "parallelism": 2,
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "The first reader",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "The first reader's scenario",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"the readers\"",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "FEATURE",
+        "name": "The second reader",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "The second reader's scenario",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"the readers\"",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

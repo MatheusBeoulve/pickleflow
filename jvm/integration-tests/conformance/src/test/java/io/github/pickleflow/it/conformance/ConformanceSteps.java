@@ -11,6 +11,7 @@ import io.github.pickleflow.platform.api.PendingException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The conformance kit's glue, in Java: the steps and arounds {@code conformance/README.md} defines. One instance serves
@@ -19,6 +20,16 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ConformanceSteps {
 
     private static final Map<String, Integer> FAILURES = new ConcurrentHashMap<>();
+
+    /** How long scenarios wait for one another at a meeting, in milliseconds. */
+    private static final long MEETING_WAIT = 2_000;
+
+    /** How long a scenario uses a thing, in milliseconds. */
+    private static final long USE = 200;
+
+    private static final Map<String, Meeting> MEETINGS = new ConcurrentHashMap<>();
+
+    private static final Map<String, AtomicInteger> USERS = new ConcurrentHashMap<>();
 
     private int sum;
     private String text = "";
@@ -106,9 +117,58 @@ public class ConformanceSteps {
         throw new AssertionError("the around failed");
     }
 
-    /** Forgets the failures counted by name, as a new run starts. */
+    @Step("{int} scenarios meet at {string}")
+    public void meet(int scenarios, String place) throws InterruptedException {
+        MEETINGS.computeIfAbsent(place, name -> new Meeting()).meet(scenarios, place);
+    }
+
+    @Step("{string} is used by at most {int} at once")
+    public void use(String thing, int most) throws InterruptedException {
+        AtomicInteger users = USERS.computeIfAbsent(thing, name -> new AtomicInteger());
+        int now = users.incrementAndGet();
+        try {
+            if (now > most) {
+                throw new AssertionError(thing + " was used by " + now + " at once");
+            }
+            Thread.sleep(USE);
+        } finally {
+            users.decrementAndGet();
+        }
+    }
+
+    /** Forgets the failures counted by name, the meetings and the users, as a new run starts. */
     static void newRun() {
         FAILURES.clear();
+        MEETINGS.clear();
+        USERS.clear();
+    }
+
+    /** Where scenarios wait for one another: every {@code scenarios} arriving together make one meeting. */
+    private static final class Meeting {
+
+        private int waiting;
+        private int held;
+
+        synchronized void meet(int scenarios, String place) throws InterruptedException {
+            int meeting = held;
+            waiting++;
+            if (waiting == scenarios) {
+                waiting = 0;
+                held++;
+                notifyAll();
+                return;
+            }
+            long deadline = System.nanoTime() + MEETING_WAIT * 1_000_000;
+            while (held == meeting) {
+                long left = deadline - System.nanoTime();
+                if (left <= 0) {
+                    int met = waiting;
+                    waiting--;
+                    throw new AssertionError("only " + met + " of " + scenarios + " scenarios met at " + place);
+                }
+                wait(left / 1_000_000 + 1);
+            }
+        }
     }
 
     @Step("the table has {int} rows")

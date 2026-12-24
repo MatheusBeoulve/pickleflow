@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "description": "With a parallelism of 2, two features run at once.",
+  "features": [
+    "parallel-features.feature"
+  ],
+  "parallelism": 2,
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "The first of two features",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "The first feature's scenario",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"the start\"",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "FEATURE",
+        "name": "The second of two features",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "The second feature's scenario",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"the start\"",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

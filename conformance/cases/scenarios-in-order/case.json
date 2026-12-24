@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "description": "A feature's scenarios run one after another in their order, however parallel the run.",
+  "features": [
+    "scenarios-in-order.feature"
+  ],
+  "parallelism": 2,
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Scenarios in order",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "The first scenario",
+            "status": "FAILED",
+            "failure": "only 1 of 2 scenarios met at the middle",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"the middle\"",
+                "status": "FAILED",
+                "failure": "only 1 of 2 scenarios met at the middle"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "The second scenario",
+            "status": "FAILED",
+            "failure": "only 1 of 2 scenarios met at the middle",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"the middle\"",
+                "status": "FAILED",
+                "failure": "only 1 of 2 scenarios met at the middle"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

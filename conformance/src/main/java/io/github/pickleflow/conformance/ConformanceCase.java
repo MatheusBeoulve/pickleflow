@@ -17,18 +17,19 @@ import java.util.Objects;
  * @param description what it checks
  * @param features    its feature files, relative to its folder
  * @param query       the query in the PickleFlow query language choosing what of them runs; {@code null} runs it all
+ * @param parallelism how many features may run at once, at least 1
  * @param run         the run it expects
  * @since 0.1.0
  */
 public record ConformanceCase(String name, String description, List<String> features, @Nullable String query,
-                              ExpectedNode run) {
+                              int parallelism, ExpectedNode run) {
 
     /** The version of the case format. */
     public static final int FORMAT = 1;
 
     /**
      * @throws NullPointerException     if a component is {@code null}
-     * @throws IllegalArgumentException if it has no feature file or its run is not the run
+     * @throws IllegalArgumentException if it has no feature file, its parallelism is below 1 or its run is not the run
      */
     public ConformanceCase {
         Objects.requireNonNull(name, "name");
@@ -36,6 +37,9 @@ public record ConformanceCase(String name, String description, List<String> feat
         features = List.copyOf(features);
         if (features.isEmpty()) {
             throw new IllegalArgumentException("case '" + name + "' has no feature file");
+        }
+        if (parallelism < 1) {
+            throw new IllegalArgumentException("case '" + name + "' has a parallelism of " + parallelism);
         }
         Objects.requireNonNull(run, "run");
         if (run.kind() != Kind.RUN) {
@@ -59,7 +63,9 @@ public record ConformanceCase(String name, String description, List<String> feat
             features.add(text(feature, "a feature"));
         }
         return new ConformanceCase(name, text(json.get("description"), "description"), features,
-                json.get("query") == null ? null : text(json.get("query"), "query"), node(json.get("run"), 0));
+                json.get("query") == null ? null : text(json.get("query"), "query"),
+                json.get("parallelism") == null ? 1 : number(json.get("parallelism"), "parallelism"),
+                node(json.get("run"), 0));
     }
 
     private static ExpectedNode node(@Nullable Object data, int depth) {
@@ -97,6 +103,13 @@ public record ConformanceCase(String name, String description, List<String> feat
             return items;
         }
         throw new IllegalArgumentException(what + " is an array");
+    }
+
+    private static int number(@Nullable Object data, String what) {
+        if (data instanceof Number number && number.doubleValue() == number.intValue()) {
+            return number.intValue();
+        }
+        throw new IllegalArgumentException(what + " is a whole number");
     }
 
     private static String text(@Nullable Object data, String what) {

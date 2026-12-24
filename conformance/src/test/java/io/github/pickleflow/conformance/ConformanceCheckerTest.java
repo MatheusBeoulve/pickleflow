@@ -120,6 +120,21 @@ class ConformanceCheckerTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void aCaseRunsOneFeatureAtOnceUnlessItSaysHowMany() {
+        Map<String, Object> run = Map.of("kind", "RUN", "status", "PASSED");
+        assertThat(ConformanceCase.read("x", Map.of("format", 1, "description", "d", "features", List.of("x.feature"),
+                "run", run)).parallelism()).isEqualTo(1);
+        assertThat(ConformanceCase.read("x", Map.of("format", 1, "description", "d", "features", List.of("x.feature"),
+                "parallelism", 4, "run", run)).parallelism()).isEqualTo(4);
+        assertThatThrownBy(() -> ConformanceCase.read("x", Map.of("format", 1, "description", "d",
+                "features", List.of("x.feature"), "parallelism", 0, "run", run)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ConformanceCase.read("x", Map.of("format", 1, "description", "d",
+                "features", List.of("x.feature"), "parallelism", 1.5, "run", run)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private static @Nullable Object json(String resource) throws IOException {
         try (InputStream in = Objects.requireNonNull(
                 ConformanceCheckerTest.class.getClassLoader().getResourceAsStream(resource), resource);

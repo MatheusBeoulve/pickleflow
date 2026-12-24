@@ -1,0 +1,110 @@
+{
+  "format": 1,
+  "description": "A pool of 2 lets two of its members run at once, never more, however parallel the run.",
+  "features": [
+    "pool.feature"
+  ],
+  "parallelism": 4,
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Browser feature 1",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Browser scenario 1",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"the browsers\"",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then \"the browsers\" is used by at most 2 at once",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "FEATURE",
+        "name": "Browser feature 2",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Browser scenario 2",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"the browsers\"",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then \"the browsers\" is used by at most 2 at once",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "FEATURE",
+        "name": "Browser feature 3",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Browser scenario 3",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"the browsers\"",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then \"the browsers\" is used by at most 2 at once",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "FEATURE",
+        "name": "Browser feature 4",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Browser scenario 4",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"the browsers\"",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then \"the browsers\" is used by at most 2 at once",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

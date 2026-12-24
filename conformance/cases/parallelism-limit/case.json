@@ -1,0 +1,110 @@
+{
+  "format": 1,
+  "description": "With a parallelism of 2, four features run two at a time, never more.",
+  "features": [
+    "parallelism-limit.feature"
+  ],
+  "parallelism": 2,
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Feature 1 of four",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Scenario of feature 1",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"pairs\"",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then \"the slots\" is used by at most 2 at once",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "FEATURE",
+        "name": "Feature 2 of four",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Scenario of feature 2",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"pairs\"",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then \"the slots\" is used by at most 2 at once",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "FEATURE",
+        "name": "Feature 3 of four",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Scenario of feature 3",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"pairs\"",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then \"the slots\" is used by at most 2 at once",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "FEATURE",
+        "name": "Feature 4 of four",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Scenario of feature 4",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 2 scenarios meet at \"pairs\"",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then \"the slots\" is used by at most 2 at once",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

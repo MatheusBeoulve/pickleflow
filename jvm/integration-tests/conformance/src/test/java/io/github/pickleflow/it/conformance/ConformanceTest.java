@@ -57,7 +57,7 @@ class ConformanceTest {
         List<RunEvent> events = new CopyOnWriteArrayList<>();
         InterchangeEvents listener = new InterchangeEvents(events::add);
         Map<String, String> settings = new HashMap<>();
-        settings.put(PickleFlowRuntime.PARALLELISM_KEY, "1");
+        settings.put(PickleFlowRuntime.PARALLELISM_KEY, Integer.toString(conformanceCase.parallelism()));
         if (conformanceCase.query() != null) {
             settings.put(PickleFlowRuntime.QUERY_KEY, conformanceCase.query());
         }
