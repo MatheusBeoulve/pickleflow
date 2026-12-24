@@ -4,7 +4,7 @@ import { Language, featureEditor, formatCommand, queryEditor, refresh } from "./
 import { simulateRun } from "./run.mjs";
 
 /** Where the simulated run reads its feature and writes its results and events, as a project would. */
-const FEATURE_PATH = "features/checkout.feature";
+const FEATURE_PATH = "features/checking-out.feature";
 const PROJECT = "file:///project/";
 
 const tagType = (name, description, targets, attributes) => ({
@@ -26,14 +26,11 @@ const VOCABULARY = {
     }
   ],
   tagTypes: [
-    tagType("Owner", "Team or person owning this specification", ["FEATURE", "RULE", "SCENARIO", "EXAMPLES"], [
-      attribute("value", { kind: "STRING", array: false, name: "String", constants: [] }, null)
+    tagType("Owner", "The team that owns this specification", ["FEATURE", "SCENARIO"], [
+      attribute("team", { kind: "STRING", array: false, name: "String", constants: [] }, null)
     ]),
     tagType("Retry", "Runs a failing scenario again, up to maxAttempts times", ["SCENARIO"], [
-      attribute("maxAttempts", { kind: "INT", array: false, name: "int", constants: [] }, 2)
-    ]),
-    tagType("Severity", "How important the specification is", ["FEATURE", "RULE", "SCENARIO"], [
-      attribute("value", { kind: "ENUM", array: false, name: "SeverityLevel", constants: ["LOW", "MEDIUM", "HIGH", "CRITICAL"] }, "MEDIUM")
+      attribute("maxAttempts", { kind: "INT", array: false, name: "int", constants: [] }, 3)
     ])
   ],
   docStringTypes: ["json", "sql", "xml"]

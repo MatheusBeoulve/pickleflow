@@ -51,6 +51,9 @@ ${rows}`;
   <p>${badgeLine}</p>
 </div>
 
+> [!WARNING]
+> **${project.status.title}.** ${project.status.text}
+
 ---
 
 ## Overview
@@ -114,19 +117,43 @@ ${project.quickStart.gradleMicronaut}
 
 Prefer TestNG? Use \`pickleflow-starter-standalone-testng\` or \`pickleflow-starter-spring-boot-testng\`.
 
-### 2. Write an Extended Gherkin Specification
+### 2. Write the Spec
+
+\`src/test/resources/features/checking-out.feature\`: what the bookstore's checkout should do, in plain sentences.
 
 \`\`\`gherkin
 ${project.quickStart.featureExample}
 \`\`\`
 
-### 3. Define Glue Steps & Typed \`@Meta\` Tags
+### 3. Wire the Steps to Your Code
+
+Each step is an annotated method; \`{int}\`, \`{string}\` and \`{bigdecimal}\` turn the matching words into arguments.
 
 \`\`\`java
-${project.quickStart.javaExample}
+${project.quickStart.stepsExample}
 \`\`\`
 
-### 4. Scoped Framework Contexts (\`@ConfiguredBy\`)
+### 4. Govern with Typed Tags
+
+The platform team defines what every spec must declare. \`@Owner\` is required on each feature: leave it out, or write \`@Owner(teem = "payments")\`, and the editor and \`pickleflow validate\` report it.
+
+\`\`\`java
+${project.quickStart.ownerExample}
+\`\`\`
+
+A tag can also change how a scenario runs. \`@Retry(maxAttempts = 3)\` runs a failing scenario again, through the policy it names:
+
+\`\`\`java
+${project.quickStart.retryExample}
+\`\`\`
+
+\`\`\`java
+${project.quickStart.retryPolicyExample}
+\`\`\`
+
+Run it with \`./gradlew test\` or \`mvn test\`: each scenario is a JUnit test.
+
+### 5. Scoped Framework Contexts (\`@ConfiguredBy\`)
 
 \`ConfigurationScope.replaceLifetime(Lifetime)\` and \`Execution.proceed(Lifetime)\` let a \`@ConfiguredBy\` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. Both \`SpringTestConfigurer\` and \`MicronautContextConfigurer\` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's \`Configuration\`.
 

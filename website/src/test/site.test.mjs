@@ -151,7 +151,7 @@ test("the playground's reports write every report of a simulated run of its feat
   const reporting = await loadReporting();
   const kinds = [...html.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(kinds.filter((k) => k in OUTCOMES), Object.keys(OUTCOMES), "the page offers every outcome");
-  const options = { path: "features/checkout.feature", uri: "file:///project/src/test/resources/features/checkout.feature" };
+  const options = { path: "features/checking-out.feature", uri: "file:///project/src/test/resources/features/checking-out.feature" };
   const summary = (outcome) => reporting.render("console", simulateRun(session, source, { ...options, outcome }));
 
   for (const outcome of Object.keys(OUTCOMES)) {
@@ -161,9 +161,11 @@ test("the playground's reports write every report of a simulated run of its feat
       assert.notEqual(reporting.render(kind, events, { tree: choice === "teamcity-tree" }), "", `${choice} of ${outcome}`);
     }
   }
-  assert.match(summary("pass"), /PickleFlow Run: PickleFlow \[PASSED\][\s\S]*Scenario: Pay with card \[PASSED\]/);
-  assert.match(summary("flaky"), /Scenario: Pay with card \[PASSED\]/, "@Retry runs it again after its failed attempt");
-  assert.match(summary("fail"), /Pay with card \[FAILED\]: expected the order succeeds \(simulated failure, attempt 3\)/);
+  const retried = "Paying while the payment provider wakes up";
+  assert.match(summary("pass"), new RegExp(`PickleFlow Run: PickleFlow \\[PASSED\\][\\s\\S]*Scenario: ${retried} \\[PASSED\\]`));
+  assert.match(summary("flaky"), new RegExp(`Scenario: ${retried} \\[PASSED\\]`), "@Retry runs it again after its failed attempt");
+  assert.match(summary("flaky"), /Scenario: The cart adds up the copies \[FAILED\]/, "a scenario without @Retry has one attempt");
+  assert.match(summary("fail"), new RegExp(`${retried} \\[FAILED\\]: expected my order of 21\\.00 is confirmed \\(simulated failure, attempt 3\\)`));
   assert.match(reporting.render("console", simulateRun(session, "Feature: x\n  Scenario a\n    Given b\n", options)),
-    /features\/checkout\.feature \[FAILED\]: features\/checkout\.feature cannot be read: line 3/);
+    /features\/checking-out\.feature \[FAILED\]: features\/checking-out\.feature cannot be read: line 3/);
 });

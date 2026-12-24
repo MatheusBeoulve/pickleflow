@@ -23,7 +23,7 @@ function maxAttempts(tags) {
   const retry = tags.find((tag) => tag.name === "@Retry");
   if (!retry) return 1;
   const value = retry.attributes?.maxAttempts;
-  return Number.isInteger(value) && value > 0 ? value : 2;
+  return Number.isInteger(value) && value > 0 ? value : 3;
 }
 
 /**

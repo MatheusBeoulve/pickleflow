@@ -12,6 +12,9 @@
     <a href="#editor--wasm-tooling"><img src="https://img.shields.io/badge/Gherkin-WebAssembly%20GC-6600CC?style=flat-square" alt="WebAssembly GC" /></a></p>
 </div>
 
+> [!WARNING]
+> **Still in development.** PickleFlow isn't released yet. The first alpha is planned for February 2027; until then, APIs, syntax and artifacts may change without notice.
+
 ---
 
 ## Overview
@@ -160,93 +163,203 @@ dependencies {
 
 Prefer TestNG? Use `pickleflow-starter-standalone-testng` or `pickleflow-starter-spring-boot-testng`.
 
-### 2. Write an Extended Gherkin Specification
+### 2. Write the Spec
+
+`src/test/resources/features/checking-out.feature`: what the bookstore's checkout should do, in plain sentences.
 
 ```gherkin
 # extended: true
-# language: en
-Feature: Standalone Checkout
+@Owner(team = "payments")
+Feature: Checking out
 
-  @Retry(max = 2)
-  Scenario: Apply configured discount and recover on retry
-    Given the environment is "standalone"
-    And the scenario name is "Apply configured discount and recover on retry"
-    When a flaky gateway succeeds on attempt 2
-    Then the configured discount is 15 percent
+  Background:
+    Given the catalog has these books:
+      | title      | price | stock |
+      | Dune       | 12.99 | 5     |
+      | The Hobbit | 10.50 | 3     |
+
+  @smoke
+  Scenario Outline: The cart adds up the copies
+    When I add <copies> copies of "Dune" to my cart
+    Then my cart total is <total>
+
+    Examples:
+      | copies | total |
+      | 1      | 12.99 |
+      | 3      | 38.97 |
+
+  @Retry(maxAttempts = 3)
+  Scenario: Paying while the payment provider wakes up
+    When I add 2 copies of "The Hobbit" to my cart
+    And I check out
+    Then my order of 21.00 is confirmed
 ```
 
-### 3. Define Glue Steps & Typed `@Meta` Tags
+### 3. Wire the Steps to Your Code
+
+Each step is an annotated method; `{int}`, `{string}` and `{bigdecimal}` turn the matching words into arguments.
 
 ```java
-package io.example.checkout;
+package com.example.bookstore;
 
-import io.github.pickleflow.gherkin.annotation.api.Meta;
-import io.github.pickleflow.gherkin.model.tag.MetaTarget;
+import io.github.pickleflow.gherkin.model.DataTable;
 import io.github.pickleflow.glue.annotation.api.Given;
 import io.github.pickleflow.glue.annotation.api.Then;
 import io.github.pickleflow.glue.annotation.api.When;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
+import java.math.BigDecimal;
 
-@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
-@Retention(RetentionPolicy.RUNTIME)
-public @interface Retry {
-    int max() default 2;
-}
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class CheckoutSteps {
-    @Given("the environment is {string}")
-    public void environmentIs(String env) { /* ... */ }
 
-    @When("a flaky gateway succeeds on attempt {int}")
-    public void flakyGateway(int attempt) { /* ... */ }
+    private final Bookstore store = new Bookstore();
 
-    @Then("the configured discount is {int} percent")
-    public void discountIs(int percent) { /* ... */ }
+    @Given("the catalog has these books:")
+    public void catalogHas(DataTable books) {
+        for (var row : books.asMaps()) {
+            store.stock(row.get("title"), new BigDecimal(row.get("price")),
+                    Integer.parseInt(row.get("stock")));
+        }
+    }
+
+    @When("I add {int} copies of {string} to my cart")
+    public void addCopies(int copies, String title) {
+        store.addToCart(title, copies);
+    }
+
+    @When("I check out")
+    public void checkOut() {
+        store.checkOut();
+    }
+
+    @Then("my cart total is {bigdecimal}")
+    public void cartTotalIs(BigDecimal total) {
+        assertEquals(total, store.cartTotal());
+    }
+
+    @Then("my order of {bigdecimal} is confirmed")
+    public void orderIsConfirmed(BigDecimal total) {
+        assertEquals(total, store.lastOrder().total());
+    }
 }
 ```
 
-### 4. Scoped Framework Contexts (`@ConfiguredBy`)
+### 4. Govern with Typed Tags
+
+The platform team defines what every spec must declare. `@Owner` is required on each feature: leave it out, or write `@Owner(teem = "payments")`, and the editor and `pickleflow validate` report it.
+
+```java
+package com.example.bookstore;
+
+import io.github.pickleflow.gherkin.annotation.api.Meta;
+import io.github.pickleflow.gherkin.model.tag.MetaTarget;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+
+// Defined once by the platform team: every feature must say which team owns it
+@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO},
+        required = MetaTarget.FEATURE,
+        description = "The team that owns this specification")
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Owner {
+    String team();
+}
+```
+
+A tag can also change how a scenario runs. `@Retry(maxAttempts = 3)` runs a failing scenario again, through the policy it names:
+
+```java
+package com.example.bookstore;
+
+import io.github.pickleflow.gherkin.annotation.api.Meta;
+import io.github.pickleflow.gherkin.model.tag.MetaTarget;
+import io.github.pickleflow.platform.api.PolicyBy;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+
+// A tag with behavior: RetryPolicy runs a failing scenario again
+@Meta(targets = MetaTarget.SCENARIO,
+        description = "Runs a failing scenario again, up to maxAttempts times")
+@PolicyBy(RetryPolicy.class)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Retry {
+    int maxAttempts() default 3;
+}
+```
+
+```java
+package com.example.bookstore;
+
+import io.github.pickleflow.platform.api.Execution;
+import io.github.pickleflow.platform.api.Middleware;
+
+public final class RetryPolicy implements Middleware {
+
+    private final int maxAttempts;
+
+    public RetryPolicy(Retry retry) {
+        this.maxAttempts = retry.maxAttempts();
+    }
+
+    @Override
+    public void execute(Execution scenario) throws Throwable {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                scenario.proceed();
+                return;
+            } catch (AssertionError failure) {
+                if (attempt >= maxAttempts) {
+                    throw failure;
+                }
+            }
+        }
+    }
+}
+```
+
+Run it with `./gradlew test` or `mvn test`: each scenario is a JUnit test.
+
+### 5. Scoped Framework Contexts (`@ConfiguredBy`)
 
 `ConfigurationScope.replaceLifetime(Lifetime)` and `Execution.proceed(Lifetime)` let a `@ConfiguredBy` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. Both `SpringTestConfigurer` and `MicronautContextConfigurer` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's `Configuration`.
 
 **Spring Boot Test (`pickleflow-starter-spring-boot-test`)**
 
 ```java
-@SpringBootTest(classes = ShopConfig.class, properties = "shop.greeting=hello")
-public static class ShopSpringSpec {}
+@SpringBootTest(classes = BookstoreConfig.class, properties = "bookstore.currency=EUR")
+public static class BookstoreSpringSpec {}
 
-public static final class ShopSpringConfigurer implements Configurer {
+public static final class BookstoreSpringConfigurer implements Configurer {
     @Override
     public void configure(ConfigurationScope scope) {
-        SpringTestConfigurer.of(ShopSpringSpec.class).configure(scope);
+        SpringTestConfigurer.of(BookstoreSpringSpec.class).configure(scope);
     }
 }
 
 @Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
-@ConfiguredBy(ShopSpringConfigurer.class)
+@ConfiguredBy(BookstoreSpringConfigurer.class)
 @Retention(RetentionPolicy.RUNTIME)
-public @interface WithShopSpring {}
+public @interface WithBookstoreSpring {}
 ```
 
 **Micronaut (`pickleflow-starter-micronaut-junit5`)**
 
 ```java
-public static final class ShopMicronautConfigurer implements Configurer {
+public static final class BookstoreMicronautConfigurer implements Configurer {
     @Override
     public void configure(ConfigurationScope scope) {
         MicronautContextConfigurer.builder()
-                .environments("shop")
-                .property("shop.greeting", "hello")
+                .environments("bookstore")
+                .property("bookstore.currency", "EUR")
                 .build()
                 .configure(scope);
     }
 }
 
 @Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
-@ConfiguredBy(ShopMicronautConfigurer.class)
+@ConfiguredBy(BookstoreMicronautConfigurer.class)
 @Retention(RetentionPolicy.RUNTIME)
-public @interface WithShopMicronaut {}
+public @interface WithBookstoreMicronaut {}
 ```
 
 ---

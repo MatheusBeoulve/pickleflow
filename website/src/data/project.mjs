@@ -2,12 +2,264 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
   const repoUrl = "https://github.com/MatheusBeoulve/pickleflow";
   const ciWorkflowUrl = `${repoUrl}/actions/workflows/ci.yml`;
 
+  // The one example the README, the website's hero and its playground all show: a bookstore's checkout
+  const example = {
+    feature: `# extended: true
+@Owner(team = "payments")
+Feature: Checking out
+
+  Background:
+    Given the catalog has these books:
+      | title      | price | stock |
+      | Dune       | 12.99 | 5     |
+      | The Hobbit | 10.50 | 3     |
+
+  @smoke
+  Scenario Outline: The cart adds up the copies
+    When I add <copies> copies of "Dune" to my cart
+    Then my cart total is <total>
+
+    Examples:
+      | copies | total |
+      | 1      | 12.99 |
+      | 3      | 38.97 |
+
+  @Retry(maxAttempts = 3)
+  Scenario: Paying while the payment provider wakes up
+    When I add 2 copies of "The Hobbit" to my cart
+    And I check out
+    Then my order of 21.00 is confirmed`,
+    query: "@smoke or @Retry(maxAttempts >= 2)",
+    steps: {
+      java: `package com.example.bookstore;
+
+import io.github.pickleflow.gherkin.model.DataTable;
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.When;
+import java.math.BigDecimal;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+public class CheckoutSteps {
+
+    private final Bookstore store = new Bookstore();
+
+    @Given("the catalog has these books:")
+    public void catalogHas(DataTable books) {
+        for (var row : books.asMaps()) {
+            store.stock(row.get("title"), new BigDecimal(row.get("price")),
+                    Integer.parseInt(row.get("stock")));
+        }
+    }
+
+    @When("I add {int} copies of {string} to my cart")
+    public void addCopies(int copies, String title) {
+        store.addToCart(title, copies);
+    }
+
+    @When("I check out")
+    public void checkOut() {
+        store.checkOut();
+    }
+
+    @Then("my cart total is {bigdecimal}")
+    public void cartTotalIs(BigDecimal total) {
+        assertEquals(total, store.cartTotal());
+    }
+
+    @Then("my order of {bigdecimal} is confirmed")
+    public void orderIsConfirmed(BigDecimal total) {
+        assertEquals(total, store.lastOrder().total());
+    }
+}`,
+      kotlin: `package com.example.bookstore
+
+import io.github.pickleflow.gherkin.model.DataTable
+import io.github.pickleflow.glue.annotation.api.Given
+import io.github.pickleflow.glue.annotation.api.Then
+import io.github.pickleflow.glue.annotation.api.When
+import java.math.BigDecimal
+import org.junit.jupiter.api.Assertions.assertEquals
+
+class CheckoutSteps {
+
+    private val store = Bookstore()
+
+    @Given("the catalog has these books:")
+    fun catalogHas(books: DataTable) {
+        for (row in books.asMaps()) {
+            store.stock(row.getValue("title"), BigDecimal(row.getValue("price")),
+                row.getValue("stock").toInt())
+        }
+    }
+
+    @When("I add {int} copies of {string} to my cart")
+    fun addCopies(copies: Int, title: String) = store.addToCart(title, copies)
+
+    @When("I check out")
+    fun checkOut() = store.checkOut()
+
+    @Then("my cart total is {bigdecimal}")
+    fun cartTotalIs(total: BigDecimal) = assertEquals(total, store.cartTotal())
+
+    @Then("my order of {bigdecimal} is confirmed")
+    fun orderIsConfirmed(total: BigDecimal) = assertEquals(total, store.lastOrder().total)
+}`,
+      groovy: `package com.example.bookstore
+
+import io.github.pickleflow.gherkin.model.DataTable
+import io.github.pickleflow.glue.annotation.api.Given
+import io.github.pickleflow.glue.annotation.api.Then
+import io.github.pickleflow.glue.annotation.api.When
+
+class CheckoutSteps {
+
+    private final Bookstore store = new Bookstore()
+
+    @Given('the catalog has these books:')
+    void catalogHas(DataTable books) {
+        books.asMaps().each { row ->
+            store.stock(row.title, new BigDecimal(row.price), row.stock as int)
+        }
+    }
+
+    @When('I add {int} copies of {string} to my cart')
+    void addCopies(int copies, String title) {
+        store.addToCart(title, copies)
+    }
+
+    @When('I check out')
+    void checkOut() {
+        store.checkOut()
+    }
+
+    @Then('my cart total is {bigdecimal}')
+    void cartTotalIs(BigDecimal total) {
+        assert store.cartTotal() == total
+    }
+
+    @Then('my order of {bigdecimal} is confirmed')
+    void orderIsConfirmed(BigDecimal total) {
+        assert store.lastOrder().total == total
+    }
+}`,
+      cucumber: `package com.example.bookstore;
+
+import io.cucumber.datatable.DataTable;
+import io.cucumber.java.en.Given;
+import io.cucumber.java.en.Then;
+import io.cucumber.java.en.When;
+import java.math.BigDecimal;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+// Unchanged Cucumber glue: PickleFlow runs it as it is
+public class CheckoutSteps {
+
+    private final Bookstore store = new Bookstore();
+
+    @Given("the catalog has these books:")
+    public void catalogHas(DataTable books) {
+        for (var row : books.asMaps()) {
+            store.stock(row.get("title"), new BigDecimal(row.get("price")),
+                    Integer.parseInt(row.get("stock")));
+        }
+    }
+
+    @When("I add {int} copies of {string} to my cart")
+    public void addCopies(int copies, String title) {
+        store.addToCart(title, copies);
+    }
+
+    @When("I check out")
+    public void checkOut() {
+        store.checkOut();
+    }
+
+    @Then("my cart total is {bigdecimal}")
+    public void cartTotalIs(BigDecimal total) {
+        assertEquals(total, store.cartTotal());
+    }
+
+    @Then("my order of {bigdecimal} is confirmed")
+    public void orderIsConfirmed(BigDecimal total) {
+        assertEquals(total, store.lastOrder().total());
+    }
+}`
+    },
+    owner: `package com.example.bookstore;
+
+import io.github.pickleflow.gherkin.annotation.api.Meta;
+import io.github.pickleflow.gherkin.model.tag.MetaTarget;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+
+// Defined once by the platform team: every feature must say which team owns it
+@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO},
+        required = MetaTarget.FEATURE,
+        description = "The team that owns this specification")
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Owner {
+    String team();
+}`,
+    retry: `package com.example.bookstore;
+
+import io.github.pickleflow.gherkin.annotation.api.Meta;
+import io.github.pickleflow.gherkin.model.tag.MetaTarget;
+import io.github.pickleflow.platform.api.PolicyBy;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+
+// A tag with behavior: RetryPolicy runs a failing scenario again
+@Meta(targets = MetaTarget.SCENARIO,
+        description = "Runs a failing scenario again, up to maxAttempts times")
+@PolicyBy(RetryPolicy.class)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Retry {
+    int maxAttempts() default 3;
+}`,
+    retryPolicy: `package com.example.bookstore;
+
+import io.github.pickleflow.platform.api.Execution;
+import io.github.pickleflow.platform.api.Middleware;
+
+public final class RetryPolicy implements Middleware {
+
+    private final int maxAttempts;
+
+    public RetryPolicy(Retry retry) {
+        this.maxAttempts = retry.maxAttempts();
+    }
+
+    @Override
+    public void execute(Execution scenario) throws Throwable {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                scenario.proceed();
+                return;
+            } catch (AssertionError failure) {
+                if (attempt >= maxAttempts) {
+                    throw failure;
+                }
+            }
+        }
+    }
+}`
+  };
+
+
   return {
     name: "PickleFlow",
+    example,
     tagline: "Specs your software has to pass.",
     description:
       "PickleFlow is an open-source platform for spec-driven development where the spec actually runs: behavior written in Gherkin, checked against your code on every run, governed by typed tags, and open to your AI assistant through an MCP server.",
     siteUrl: "https://matheusbeoulve.github.io/pickleflow/",
+    status: {
+      title: "Still in development",
+      text: "PickleFlow isn't released yet. The first alpha is planned for February 2027; until then, APIs, syntax and artifacts may change without notice."
+    },
     // The pitch both the README and the website tell: only what PickleFlow does today
     pitch: {
       problem:
@@ -302,71 +554,40 @@ dependencies {
     testImplementation("${group}:pickleflow-starter-micronaut-junit5")
     testAnnotationProcessor("io.micronaut:micronaut-inject-java")
 }`,
-      springTestConfiguredByExample: `@SpringBootTest(classes = ShopConfig.class, properties = "shop.greeting=hello")
-public static class ShopSpringSpec {}
+      springTestConfiguredByExample: `@SpringBootTest(classes = BookstoreConfig.class, properties = "bookstore.currency=EUR")
+public static class BookstoreSpringSpec {}
 
-public static final class ShopSpringConfigurer implements Configurer {
+public static final class BookstoreSpringConfigurer implements Configurer {
     @Override
     public void configure(ConfigurationScope scope) {
-        SpringTestConfigurer.of(ShopSpringSpec.class).configure(scope);
+        SpringTestConfigurer.of(BookstoreSpringSpec.class).configure(scope);
     }
 }
 
 @Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
-@ConfiguredBy(ShopSpringConfigurer.class)
+@ConfiguredBy(BookstoreSpringConfigurer.class)
 @Retention(RetentionPolicy.RUNTIME)
-public @interface WithShopSpring {}`,
-      micronautConfiguredByExample: `public static final class ShopMicronautConfigurer implements Configurer {
+public @interface WithBookstoreSpring {}`,
+      micronautConfiguredByExample: `public static final class BookstoreMicronautConfigurer implements Configurer {
     @Override
     public void configure(ConfigurationScope scope) {
         MicronautContextConfigurer.builder()
-                .environments("shop")
-                .property("shop.greeting", "hello")
+                .environments("bookstore")
+                .property("bookstore.currency", "EUR")
                 .build()
                 .configure(scope);
     }
 }
 
 @Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
-@ConfiguredBy(ShopMicronautConfigurer.class)
+@ConfiguredBy(BookstoreMicronautConfigurer.class)
 @Retention(RetentionPolicy.RUNTIME)
-public @interface WithShopMicronaut {}`,
-      featureExample: `# extended: true
-# language: en
-Feature: Standalone Checkout
-
-  @Retry(max = 2)
-  Scenario: Apply configured discount and recover on retry
-    Given the environment is "standalone"
-    And the scenario name is "Apply configured discount and recover on retry"
-    When a flaky gateway succeeds on attempt 2
-    Then the configured discount is 15 percent`,
-      javaExample: `package io.example.checkout;
-
-import io.github.pickleflow.gherkin.annotation.api.Meta;
-import io.github.pickleflow.gherkin.model.tag.MetaTarget;
-import io.github.pickleflow.glue.annotation.api.Given;
-import io.github.pickleflow.glue.annotation.api.Then;
-import io.github.pickleflow.glue.annotation.api.When;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-
-@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
-@Retention(RetentionPolicy.RUNTIME)
-public @interface Retry {
-    int max() default 2;
-}
-
-public class CheckoutSteps {
-    @Given("the environment is {string}")
-    public void environmentIs(String env) { /* ... */ }
-
-    @When("a flaky gateway succeeds on attempt {int}")
-    public void flakyGateway(int attempt) { /* ... */ }
-
-    @Then("the configured discount is {int} percent")
-    public void discountIs(int percent) { /* ... */ }
-}`
+public @interface WithBookstoreMicronaut {}`,
+      featureExample: example.feature,
+      stepsExample: example.steps.java,
+      ownerExample: example.owner,
+      retryExample: example.retry,
+      retryPolicyExample: example.retryPolicy
     },
     ci: {
       workflowFile: ".github/workflows/ci.yml",
@@ -438,60 +659,10 @@ public class CheckoutSteps {
       lead:
         "Write behavior in plain Gherkin, wire it to your code, and check it on every run. Typed tags keep every team's specs consistent, and your AI assistant works from the same specs through an MCP server.",
       example: [
-        {
-          id: "feature",
-          file: "checkout.feature",
-          language: "gherkin",
-          code: `# extended: true
-@Owner(team = "payments")
-Feature: Checkout
-
-  @Retry(maxAttempts = 3)
-  Scenario: Pay by card
-    Given a cart with 2 books
-    When the customer pays by card
-    Then the order is confirmed`
-        },
-        {
-          id: "owner",
-          file: "Owner.java",
-          language: "java",
-          code: `// Defined once by the platform team:
-// every feature must say who owns it
-@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO},
-      required = MetaTarget.FEATURE)
-@Retention(RetentionPolicy.RUNTIME)
-public @interface Owner {
-    String team();
-}`
-        },
-        {
-          id: "steps",
-          file: "CheckoutSteps.java",
-          language: "java",
-          code: `public class CheckoutSteps {
-
-    @Given("a cart with {int} books")
-    public void cartWithBooks(int books) { /* ... */ }
-
-    @When("the customer pays by card")
-    public void payByCard() { /* ... */ }
-
-    @Then("the order is confirmed")
-    public void orderConfirmed() { /* ... */ }
-}`
-        },
-        {
-          id: "tag",
-          file: "Retry.java",
-          language: "java",
-          code: `@Meta(targets = MetaTarget.SCENARIO)
-@PolicyBy(RetryPolicy.class)
-@Retention(RetentionPolicy.RUNTIME)
-public @interface Retry {
-    int maxAttempts() default 3;
-}`
-        }
+        { id: "feature", file: "checking-out.feature", language: "gherkin", code: example.feature },
+        { id: "steps", file: "CheckoutSteps.java", language: "java", code: example.steps.java },
+        { id: "owner", file: "Owner.java", language: "java", code: example.owner },
+        { id: "tag", file: "Retry.java", language: "java", code: example.retry }
       ],
       run: "./gradlew test"
     },

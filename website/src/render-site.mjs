@@ -253,170 +253,26 @@ function codeTabs({ label, tabs, className = "" }) {
         </div>`;
 }
 
-const PLAYGROUND_SOURCE = `# extended: true
-@Owner("payments-team")
-Feature: Checkout by card
-
-  @smoke @Retry(maxAttempts = 3)
-  @Severity(HIGH)
-  Scenario Outline: Pay with <method>
-    Given a cart for "guest" using <method>
-      | sku | qty |
-      | A|1|
-    When the order is submitted
-    Then the order succeeds
-
-    Examples:
-      | method |
-      | card |`;
-
-const PLAYGROUND_SOURCES = [
-  {
-    id: "pg-src-java",
-    label: "Java",
-    file: "CheckoutSteps.java",
-    language: "java",
-    code: `package checkout;
-
-import io.github.pickleflow.gherkin.model.DataTable;
-import io.github.pickleflow.gherkin.annotation.api.Meta;
-import io.github.pickleflow.gherkin.model.tag.MetaTarget;
-import io.github.pickleflow.glue.annotation.api.*;
-import io.github.pickleflow.platform.api.PolicyBy;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-
-@Meta(targets = {MetaTarget.SCENARIO})
-@PolicyBy(RetryPolicy.class)
-@Retention(RetentionPolicy.RUNTIME)
-@interface Retry {
-    int maxAttempts() default 2;
+/** The glue behind the playground's feature, in each language a project may write it in. */
+function playgroundSources(project) {
+  const steps = project.example.steps;
+  return [
+    { id: "pg-src-java", label: "Java", language: "java", code: steps.java },
+    { id: "pg-src-kotlin", label: "Kotlin", language: "kotlin", code: steps.kotlin },
+    { id: "pg-src-groovy", label: "Groovy", language: "groovy", code: steps.groovy },
+    { id: "pg-src-cucumber", label: "Cucumber", language: "java", code: steps.cucumber },
+    { id: "pg-src-tags", label: "Owner & Retry", language: "java", code: `${project.example.owner}\n\n${project.example.retry}` },
+    { id: "pg-src-gradle", label: "build.gradle.kts", language: "kotlin", code: project.quickStart.gradleStandalone }
+  ];
 }
 
-class CheckoutSteps {
-    @Given("a cart for {string} using {word}")
-    void cart(String customer, String method, DataTable items) {
-        // items is aligned and validated alongside the feature file
-    }
-
-    @When("the order is submitted")
-    void submit() { /* ... */ }
-
-    @Then("the order succeeds")
-    void succeeds() { /* ... */ }
-}`
-  },
-  {
-    id: "pg-src-kotlin",
-    label: "Kotlin",
-    file: "CheckoutSteps.kt",
-    language: "kotlin",
-    code: `package checkout
-
-import io.github.pickleflow.gherkin.model.DataTable
-import io.github.pickleflow.gherkin.annotation.api.Meta
-import io.github.pickleflow.gherkin.model.tag.MetaTarget
-import io.github.pickleflow.glue.annotation.api.*
-
-enum class SeverityLevel { LOW, MEDIUM, HIGH, CRITICAL }
-
-@Meta(targets = [MetaTarget.FEATURE, MetaTarget.RULE, MetaTarget.SCENARIO])
-annotation class Severity(val value: SeverityLevel = SeverityLevel.MEDIUM)
-
-class CheckoutSteps {
-    @Given("a cart for {string} using {word}")
-    fun cart(customer: String, method: String, items: DataTable) {
-        val rows = items.asMaps()
-    }
-
-    @When("the order is submitted")
-    fun submit() = Unit
-
-    @Then("the order succeeds")
-    fun succeeds() = Unit
-}`
-  },
-  {
-    id: "pg-src-groovy",
-    label: "Groovy",
-    file: "CheckoutSteps.groovy",
-    language: "groovy",
-    code: `package checkout
-
-import io.github.pickleflow.gherkin.model.DataTable
-import io.github.pickleflow.glue.annotation.api.*
-
-class CheckoutSteps {
-    @DataTableType
-    List<Map<String, String>> toItems(DataTable table) {
-        table.asMaps().collect { row -> [sku: row['sku'], qty: row['qty']] }
-    }
-
-    @Given('a cart for {string} using {word}')
-    void cart(String customer, String method, List<Map<String, String>> items) {
-        assert customer && method && items.size() > 0
-    }
-
-    @When('the order is submitted')
-    void submit() { /* ... */ }
-
-    @Then('the order succeeds')
-    void succeeds() { /* ... */ }
-}`
-  },
-  {
-    id: "pg-src-cucumber",
-    label: "Cucumber SPI",
-    file: "CucumberCheckoutSteps.java",
-    language: "java",
-    code: `package checkout;
-
-import io.cucumber.datatable.DataTable;
-import io.cucumber.java.Before;
-import io.cucumber.java.Scenario;
-import io.cucumber.java.en.*;
-
-public class CucumberCheckoutSteps {
-    @Before("@smoke")
-    public void setup(Scenario scenario) { /* ... */ }
-
-    @Given("a cart for {string} using {word}")
-    public void cart(String customer, String method, DataTable items) {
-        // Adapted automatically via CucumberAdapters
-    }
-
-    @When("the order is submitted")
-    public void submit() { /* ... */ }
-
-    @Then("the order succeeds")
-    public void succeeds() { /* ... */ }
-}`
-  },
-  {
-    id: "pg-src-gradle",
-    label: "build.gradle.kts",
-    file: "build.gradle.kts",
-    language: "kotlin",
-    code: `plugins {
-    kotlin("jvm") version "2.5.0"
-    groovy
-    id("io.github.pickleflow") version "${"$"}{version}"
-}
-
-dependencies {
-    testImplementation(platform("io.github.pickleflow:pickleflow-bom:${"$"}{version}"))
-    testImplementation("io.github.pickleflow:pickleflow-starter-standalone-junit5")
-    testImplementation("org.apache.groovy:groovy:4.0.32")
-}`
-  }
-];
-
-function renderPlaygroundSources() {
-  const buttons = PLAYGROUND_SOURCES.map(
+function renderPlaygroundSources(project) {
+  const sources = playgroundSources(project);
+  const buttons = sources.map(
     (src, index) =>
       `<button class="tab-btn${index === 0 ? " is-active" : ""}" type="button" role="tab" id="tab-${src.id}" aria-controls="panel-${src.id}" aria-selected="${index === 0}" tabindex="${index === 0 ? 0 : -1}" data-tab="${src.id}">${escapeHtml(src.label)}</button>`
   ).join("\n              ");
-  const panels = PLAYGROUND_SOURCES.map(
+  const panels = sources.map(
     (src, index) =>
       `<div class="tab-panel${index === 0 ? " is-active" : ""}" role="tabpanel" id="panel-${src.id}" aria-labelledby="tab-${src.id}" data-panel="${src.id}"${index === 0 ? "" : " hidden"}>
               ${codeBlock(src.code, src.language)}
@@ -482,6 +338,7 @@ export function renderHomePage(project) {
     <section class="hero">
       <div class="container hero-grid">
         <div class="hero-copy">
+          <p class="status-banner" role="note"><strong>${escapeHtml(project.status.title)}.</strong> ${escapeHtml(project.status.text)}</p>
           <h1>${escapeHtml(site.headline)}</h1>
           <p class="lead">${escapeHtml(site.lead)}</p>
           <div class="actions">
@@ -521,7 +378,7 @@ export function renderHomePage(project) {
           </li>
           <li>
             <h3>Write features and steps</h3>
-            <p>Features go in <code>src/test/resources/features</code>; steps are annotated methods, as above.</p>
+            <p>Specs go in <code>src/test/resources/features</code>; steps are annotated methods, as in the example above.</p>
           </li>
           <li>
             <h3>Run</h3>
@@ -540,16 +397,16 @@ export function renderHomePage(project) {
           <div class="pg-toolbar">
             <button id="pgFormatBtn" class="btn btn-secondary btn-sm" type="button" title="Format (Shift+Alt+F)" data-mac-title="Format (Shift+Option+F)">Format</button>
             <label class="switch"><input type="checkbox" id="pgStrictTags" /> <span>Strict tags</span></label>
-            <label class="pg-query"><span>Query</span><input id="pgQueryInput" type="text" value="@smoke and @Retry(maxAttempts &gt;= 2)" spellcheck="false" autocomplete="off" /></label>
+            <label class="pg-query"><span>Query</span><input id="pgQueryInput" type="text" value="${escapeHtml(project.example.query)}" spellcheck="false" autocomplete="off" /></label>
             <span id="pgStatus" class="pg-status" role="status">Loading…</span>
           </div>
           <div class="pg-grid">
             <div class="pg-pane pg-main">
               <div class="pg-file">
-                <label class="pg-file-name" for="pgSourceInput">checkout.feature</label>
+                <label class="pg-file-name" for="pgSourceInput">checking-out.feature</label>
                 <span id="pgPosition" class="pg-position" aria-live="off"></span>
               </div>
-              <textarea id="pgSourceInput" class="pg-fallback" spellcheck="false" autocomplete="off">${escapeHtml(PLAYGROUND_SOURCE)}</textarea>
+              <textarea id="pgSourceInput" class="pg-fallback" spellcheck="false" autocomplete="off">${escapeHtml(project.example.feature)}</textarea>
               <p class="pg-keys"><span><kbd>Ctrl</kbd>+<kbd>Space</kbd> complete</span> · <span><kbd>Tab</kbd> next table cell</span> · <span><kbd>Shift</kbd>+<kbd data-mac="Option">Alt</kbd>+<kbd>F</kbd> format</span> · <span><kbd data-mac="Cmd">Ctrl</kbd>+<kbd>.</kbd> quick fix</span> · <span><kbd>F8</kbd> next problem</span></p>
             </div>
             <div class="pg-pane pg-side" data-tabs>
@@ -589,7 +446,7 @@ export function renderHomePage(project) {
               </div>
             </div>
           </div>
-          ${renderPlaygroundSources()}
+          ${renderPlaygroundSources(project)}
         </div>
       </div>
     </section>
