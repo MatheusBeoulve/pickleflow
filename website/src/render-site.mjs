@@ -347,7 +347,7 @@ export function renderHomePage(project) {
           </div>
           <ul class="works-with" aria-label="Works with">${worksWith}</ul>
         </div>
-        <div class="hero-example">
+        <div class="hero-example" id="example">
           ${example}
         </div>
       </div>
@@ -370,20 +370,35 @@ export function renderHomePage(project) {
     <section id="get-started" class="section section-alt">
       <div class="container">
         <h2 class="section-title">Get started</h2>
-        <p class="section-lead">Java ${escapeHtml(project.javaVersion)}+. Coming from Cucumber? <a href="cucumber-migration.html">Your glue runs as is</a>.</p>
+        <p class="section-lead">Five steps from an empty project to a governed spec that runs. Java ${escapeHtml(project.javaVersion)}+. Coming from Cucumber? <a href="cucumber-migration.html">Your glue runs as is</a>.</p>
         <ol class="steps">
           <li>
             <h3>Add PickleFlow</h3>
             ${install}
           </li>
           <li>
-            <h3>Write features and steps</h3>
-            <p>Specs go in <code>src/test/resources/features</code>; steps are annotated methods, as in the example above.</p>
+            <h3>Write the spec</h3>
+            <p>Save <a href="#example" data-open-tab="example-feature">checking-out.feature</a> in <code>src/test/resources/features</code>. It's plain sentences in the words your team already uses, so product people, engineers and testers can all review it.</p>
+          </li>
+          <li>
+            <h3>Wire the steps to your code</h3>
+            <p>Each step is an annotated method, like <a href="#example" data-open-tab="example-steps">CheckoutSteps.java</a>: <code>{int}</code>, <code>{string}</code> and <code>{bigdecimal}</code> turn the matching words into arguments. The <a href="#playground">playground</a> shows the same steps in Kotlin, Groovy and unchanged Cucumber glue.</p>
+          </li>
+          <li>
+            <h3>Govern with typed tags</h3>
+            <p>Tags are annotations your platform team defines once. <a href="#example" data-open-tab="example-owner">Owner.java</a> makes <code>@Owner(team)</code> required on every feature: leave it out, or misspell an attribute, and the IntelliJ plugin and <code>pickleflow validate</code> report it. <a href="#example" data-open-tab="example-tag">Retry.java</a> shows a tag that changes how a scenario runs.</p>
           </li>
           <li>
             <h3>Run</h3>
-            ${codeBlock(site.run, "text")}
-            <p>Each scenario is a JUnit test.</p>
+            ${codeTabs({
+              label: "Run with",
+              tabs: [
+                { id: "run-gradle", label: "Gradle", code: site.run, language: "text" },
+                { id: "run-maven", label: "Maven", code: "mvn test", language: "text" }
+              ]
+            })}
+            <p>Each scenario is a JUnit test. To run only some of them, put a query in <code>src/test/resources/junit-platform.properties</code>:</p>
+            ${codeBlock(`pickleflow.query=${project.example.query}`, "text")}
           </li>
         </ol>
       </div>

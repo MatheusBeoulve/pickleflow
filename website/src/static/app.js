@@ -81,6 +81,13 @@ for (const tabRoot of document.querySelectorAll("[data-tabs]")) {
   });
 }
 
+// A link to one file of a tabbed example opens that file's tab as it scrolls there
+for (const link of document.querySelectorAll("[data-open-tab]")) {
+  link.addEventListener("click", () => {
+    document.querySelector(`[data-tab="${link.dataset.openTab}"]`)?.click();
+  });
+}
+
 // Copy buttons
 for (const btn of document.querySelectorAll("[data-copy]")) {
   btn.addEventListener("click", async () => {
