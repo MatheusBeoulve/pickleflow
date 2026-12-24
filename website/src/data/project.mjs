@@ -348,44 +348,44 @@ public final class RetryPolicy implements Middleware {
       {
         id: "extended-gherkin",
         badge: "Syntax",
-        title: "Extended Gherkin & Standard Compatibility",
+        title: "Extended Gherkin, standard underneath",
         summary:
-          "Opt into # extended: true per feature or keep plain standard Gherkin (# extended: false). Supports multi-feature files, DocString language injections (json, xml, sql), and pluggable localized dialects (en, es, pt)."
+          "Existing feature files run unchanged. Add `# extended: true` to a file for tags with attributes, several features per file and DocStrings that name their content (json, xml, sql). English is built in; Spanish and Portuguese come as dialect jars, and a project can add its own."
       },
       {
         id: "typed-tags",
-        badge: "Schemas",
-        title: "Typed @Meta Tag Schemas & Queries",
+        badge: "Governance",
+        title: "Typed tags your platform team governs",
         summary:
-          "Model tags as Java @Meta annotations with typed attributes, defaults, @AliasFor aliases, nested { ... } objects, repeatable/required constraints, strict-tag validation, and boolean tag queries (@Smoke AND @Retry(maxAttempts >= 2))."
+          "A tag is an `@Meta` annotation: typed attributes, defaults, aliases and translations, nested objects, and where it may appear. `required` makes a tag mandatory, like the bookstore's `@Owner(team)` on every feature; strict tags reject the ones nobody declared. A tag can also change how scenarios run: `@Retry` through a policy, a shared resource through a lock."
+      },
+      {
+        id: "queries",
+        badge: "Queries",
+        title: "Select scenarios by what their tags say",
+        summary:
+          "Queries compare typed values, names and files: `@smoke or @Retry(maxAttempts >= 2)`, `@Owner(team = \"payments\") and not is:outline`, `file:**/checkout/**`. The same language filters a run, the CLI and the MCP server."
       },
       {
         id: "indexer",
         badge: "Polyglot",
-        title: "Jandex + ASM Bytecode Indexing",
+        title: "Glue in any JVM language, read from bytecode",
         summary:
-          "Indexes compiled .class files from Java, Kotlin, Groovy, and Scala directly with Jandex and ASM—no javac annotation processing, no kapt, and no second compile pass. Includes a Cucumber glue dialect, read by the same shared glue rules."
+          "Steps in Java, Kotlin, Groovy or Scala are indexed from compiled classes with Jandex and ASM: no annotation processing, no kapt, no second compile. Cucumber glue is read by the same rules, so most Cucumber-JVM suites run as they are."
       },
       {
-        id: "scoped-frameworks",
-        badge: "DI & Scopes",
-        title: "Scoped Framework & DI Integrations",
+        id: "runners",
+        badge: "Runners",
+        title: "Runs where your tests already run",
         summary:
-          "Use @ConfiguredBy tags to replace the active execution Lifetime (ConfigurationScope.replaceLifetime / Execution.proceed(Lifetime)) and delegate directly to Spring Boot Test (@SpringBootTest, @WebMvcTest, @DataJpaTest, @DirtiesContext) via SpringTestConfigurer or Micronaut via MicronautContextConfigurer—backed by reference-counted leases safe for parallel scenarios. Includes Guice standalone, programmatic Spring Boot bootstrapping (SpringApplicationCustomizer), and TestNG starters."
+          "Each scenario is a JUnit Platform or TestNG test. Starters wire Guice, Spring Boot, Spring Boot Test or Micronaut; an `@ConfiguredBy` tag gives a feature, rule or scenario its own framework context, shared safely across parallel scenarios. Reports cover the console, JUnit XML, JSON results and events, and TeamCity."
       },
       {
-        id: "ide",
+        id: "tooling",
         badge: "Tooling",
-        title: "IntelliJ IDEA Gherkin & Java Plugins",
+        title: "Editor, command line and AI assistant",
         summary:
-          "Dedicated IntelliJ plugins provide syntax highlighting, completions, inspections, quick fixes, DocString language injection, Java glue navigation, and gutter runs showing passing and skipped scenarios in the test tree—verified against IntelliJ 2024.3 and 2025.2."
-      },
-      {
-        id: "wasm",
-        badge: "Portable",
-        title: "TeaVM WebAssembly GC Gherkin Engine",
-        summary:
-          "The portable Gherkin core compiles to a compact WebAssembly GC ES module with TypeScript definitions for browser editors, Node.js tooling, live diagnostics, formatting, and AST querying."
+          "IntelliJ IDEA plugins highlight, complete, inspect and fix specs, navigate to glue, and run scenarios from the gutter. The `pickleflow` CLI validates, formats and queries a workspace, and `pickleflow mcp` serves it to AI assistants. The parser and the reports also ship as WebAssembly modules for browsers and Node.js."
       }
     ],
     moduleGroups: [
