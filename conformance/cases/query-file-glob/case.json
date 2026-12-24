@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "description": "A file: glob matches the whole path, * crossing /, so **/billing/** keeps every file under billing, however deep, wherever the features root is.",
+  "features": [
+    "billing/eu/vat.feature",
+    "billing/invoice.feature",
+    "checkout/cart.feature",
+    "notes.feature"
+  ],
+  "query": "file:**/billing/**",
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Vat",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "In vat",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "FEATURE",
+        "name": "Invoice",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "In invoice",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

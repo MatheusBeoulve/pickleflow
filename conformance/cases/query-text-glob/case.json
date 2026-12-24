@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "description": "Free text with * is a glob over the whole name, ignoring case: pay* keeps the names starting with it, not a repayment.",
+  "features": [
+    "query-text-glob.feature"
+  ],
+  "query": "pay*",
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Checkout",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Pay by card",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "FEATURE",
+        "name": "Billing",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Pay the invoice",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

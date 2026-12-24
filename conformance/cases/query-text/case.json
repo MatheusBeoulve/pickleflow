@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "description": "Free text keeps the scenarios whose name, or whose feature's name, holds it, ignoring case: PAY keeps a repayment too.",
+  "features": [
+    "query-text.feature"
+  ],
+  "query": "PAY",
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Checkout",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Pay by card",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "Ask for a repayment",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "FEATURE",
+        "name": "Billing",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Pay the invoice",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

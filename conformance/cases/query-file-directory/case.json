@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "description": "file: holding a directory keeps the files under it: their path holds it.",
+  "features": [
+    "billing/eu/vat.feature",
+    "billing/invoice.feature",
+    "checkout/cart.feature",
+    "notes.feature"
+  ],
+  "query": "file:eu/",
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Vat",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "In vat",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

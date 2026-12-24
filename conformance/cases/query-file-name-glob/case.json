@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "description": "A file: glob also matches the file's name alone, ignoring case.",
+  "features": [
+    "billing/eu/vat.feature",
+    "billing/invoice.feature",
+    "checkout/cart.feature",
+    "notes.feature"
+  ],
+  "query": "file:V*.feature",
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Vat",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "In vat",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

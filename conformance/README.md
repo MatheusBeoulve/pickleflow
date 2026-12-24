@@ -78,7 +78,11 @@ The `dialect` case is in Portuguese (`pt`): a host runs it with that dialect ava
 
 `query`, when there is one, is a [query](../docs/extended-gherkin.md#querying-specifications) choosing what of the
 features runs: the host runs only the scenarios it matches, and leaves out the rules, outlines, examples and features
-left holding none. Without it, everything runs.
+left holding none. Without it, everything runs. A host may name a file by a longer path than `<case>/<file>`, so the
+kit's `file:` patterns match a file's name, text within the case's folder, or a glob starting with `*`, never what comes
+before the folder.
+
+A run case's files run in the order of their paths, compared as plain text, and a file's features in their order.
 
 `parallelism`, 1 when there is none, is how many features may run at once. A feature's scenarios run one after another,
 in their order, whatever it is.

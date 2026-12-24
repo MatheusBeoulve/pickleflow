@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "description": "file: without * or ? keeps the files whose name or path holds it, ignoring case.",
+  "features": [
+    "billing/eu/vat.feature",
+    "billing/invoice.feature",
+    "checkout/cart.feature",
+    "notes.feature"
+  ],
+  "query": "file:invoice.feature",
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Invoice",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "In invoice",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

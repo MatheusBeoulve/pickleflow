@@ -385,9 +385,11 @@ Because tags are typed, specifications can be selected by their metadata, for ex
 | `@tag(attr.path = value)`                 | Nested fields along a dotted attribute path (including across arrays of objects)                  |
 | `@tag({ ... })`, `@tag(attr = { ... })`   | A `{ ... }` object (or element of an array of objects) matching a single-object boolean predicate |
 | `feature:`, `rule:`, `scenario:`, `step:` | Element names (quoted, or with `*` wildcards)                                                     |
-| `file:`                                   | File paths (globs)                                                                                |
+| `file:`                                   | The feature's file: its name, its path or its URI                                                 |
 | `is:outline`, `is:scenario`               | The kind of scenario                                                                              |
-| Bare words, `"quoted text"`               | Free-text search                                                                                  |
+| Bare words, `"quoted text"`               | Free text: the scenario's name or its feature's                                                   |
+
+A name, text or file pattern ignores case. Without `*` or `?` it matches what holds it, so `pay` matches `Ask for a repayment`; with them it is a glob matching the whole of it, `*` standing for any run of characters, `/` included, and `?` for one, so `pay*` matches `Pay by card` only, and `file:**/billing/**` every file under a `billing` directory.
 
 Operators: `AND` / `and` / `&&`, `OR` / `or` / `||`, `NOT` / `not` / `!`, parentheses, and an implicit `AND` between adjacent terms. Inside `@Tag(...)` and `{ ... }`, the same boolean operators work and `,` is shorthand for `AND`; wrap groups in `(...)` rather than mixing `,` and `OR` at the same level.
 
