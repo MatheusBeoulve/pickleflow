@@ -1,4 +1,4 @@
-package io.github.pickleflow.compat.cucumber;
+package io.github.pickleflow.compat.cucumber.runtime;
 
 import io.cucumber.core.backend.Status;
 import io.cucumber.core.backend.TestCaseState;

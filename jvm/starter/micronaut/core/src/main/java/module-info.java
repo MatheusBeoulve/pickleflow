@@ -8,7 +8,7 @@ import io.github.pickleflow.starter.micronaut.MicronautObjectContainerProvider;
  * Shared runner-agnostic Micronaut PickleFlow starter wiring Micronaut Environment, ApplicationContext lifetimes, and
  * reporters.
  */
-module io.github.pickleflow.starter.micronaut.core {
+module io.github.pickleflow.starter.micronaut {
     requires transitive io.github.pickleflow.glue.annotation.api;
     requires transitive io.github.pickleflow.platform.runtime;
     requires transitive io.github.pickleflow.runner;

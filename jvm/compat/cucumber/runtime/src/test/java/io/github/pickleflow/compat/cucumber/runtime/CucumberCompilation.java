@@ -1,4 +1,4 @@
-package io.github.pickleflow.compat.cucumber;
+package io.github.pickleflow.compat.cucumber.runtime;
 
 import io.github.pickleflow.indexer.PickleFlowIndexer;
 import io.github.pickleflow.injection.api.Lifetime;

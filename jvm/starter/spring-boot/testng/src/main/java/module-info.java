@@ -3,6 +3,6 @@
  * reporters.
  */
 module io.github.pickleflow.starter.springboot.testng {
-    requires transitive io.github.pickleflow.starter.springboot.core;
+    requires transitive io.github.pickleflow.starter.springboot;
     requires transitive io.github.pickleflow.runner.testng;
 }

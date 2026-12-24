@@ -3,7 +3,7 @@
  * {@code Scenario}, {@code DataTable} and {@code DocString} types, and its default transformers), with the Cucumber
  * glue dialect, {@code io.github.pickleflow.compat.cucumber.glue}, that reads that glue.
  */
-module io.github.pickleflow.compat.cucumber {
+module io.github.pickleflow.compat.cucumber.runtime {
     requires transitive io.github.pickleflow.compat.cucumber.glue;
     requires io.github.pickleflow.gherkin.model;
     requires io.github.pickleflow.platform.api;
@@ -13,5 +13,5 @@ module io.github.pickleflow.compat.cucumber {
     requires static io.cucumber.datatable;
     requires static io.cucumber.docstring;
 
-    exports io.github.pickleflow.compat.cucumber;
+    exports io.github.pickleflow.compat.cucumber.runtime;
 }

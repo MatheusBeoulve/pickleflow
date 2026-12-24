@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-description = "The execution tree of Extended Gherkin specifications and the contract of the engine that runs it."
+description = "The execution tree of Extended Gherkin specifications, the contract of the engine that runs it, and what tags do to it."
 
 dependencies {
     api(project(":pickleflow-gherkin-model"))

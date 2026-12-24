@@ -1,4 +1,4 @@
-package io.github.pickleflow.compat.cucumber;
+package io.github.pickleflow.compat.cucumber.runtime;
 
 import io.github.pickleflow.compat.cucumber.glue.CucumberGlueDialect;
 import io.github.pickleflow.glue.model.api.GlueDialect;

@@ -8,7 +8,7 @@ import io.github.pickleflow.starter.standalone.StandaloneObjectContainerProvider
 /**
  * Shared runner-agnostic standalone PickleFlow starter wiring SmallRye Config, Guice 7, and reporters.
  */
-module io.github.pickleflow.starter.standalone.core {
+module io.github.pickleflow.starter.standalone {
     requires transitive io.github.pickleflow.glue.annotation.api;
     requires transitive io.github.pickleflow.platform.runtime;
     requires transitive io.github.pickleflow.runner;

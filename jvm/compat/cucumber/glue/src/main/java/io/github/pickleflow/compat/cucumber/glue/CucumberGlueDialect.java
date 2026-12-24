@@ -92,7 +92,7 @@ public final class CucumberGlueDialect implements GlueDialect {
             DEFAULT_DATA_TABLE_CELL_TRANSFORMER);
 
     /** The runtime adapters of {@code pickleflow-compat-cucumber-runtime}, which the generated code calls. */
-    private static final String ADAPTERS_CLASS = "io.github.pickleflow.compat.cucumber.CucumberAdapters";
+    private static final String ADAPTERS_CLASS = "io.github.pickleflow.compat.cucumber.runtime.CucumberAdapters";
     private static final TypeAdapter DATA_TABLE_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toDataTable");
     private static final TypeAdapter DOC_STRING_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toDocString");
     private static final TypeAdapter STRING_MAP_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toStringMap");

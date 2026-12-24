@@ -1,4 +1,4 @@
-package io.github.pickleflow.compat.cucumber;
+package io.github.pickleflow.compat.cucumber.runtime;
 
 import io.github.pickleflow.platform.api.Event;
 import io.github.pickleflow.platform.api.Result;
