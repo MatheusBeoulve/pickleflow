@@ -1,0 +1,30 @@
+
+##teamcity[testSuiteStarted nodeId='features/cart.feature:1' parentNodeId='0' name='Cart' locationHint='pickleflow://features/cart.feature:1' flowId='features/cart.feature:1']
+
+##teamcity[testStarted nodeId='features/cart.feature:4' parentNodeId='features/cart.feature:1' name='Paying' captureStandardOutput='false' locationHint='pickleflow://features/cart.feature:4' flowId='features/cart.feature:1']
+
+##teamcity[testFinished nodeId='features/cart.feature:4' parentNodeId='features/cart.feature:1' name='Paying' duration='14' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteStarted nodeId='features/cart.feature:9' parentNodeId='features/cart.feature:1' name='Refunds' locationHint='pickleflow://features/cart.feature:9' flowId='features/cart.feature:1']
+
+##teamcity[testStarted nodeId='features/cart.feature:11' parentNodeId='features/cart.feature:9' name='Refunding' captureStandardOutput='false' locationHint='pickleflow://features/cart.feature:11' flowId='features/cart.feature:1']
+
+##teamcity[testFailed nodeId='features/cart.feature:11' parentNodeId='features/cart.feature:9' name='Refunding' message='expected refund <€10> & "done"|nbut was none' details='java.lang.AssertionError: expected refund <€10> & "done"|nbut was none|n	at Steps.refunded(Steps.java:20)' flowId='features/cart.feature:1']
+
+##teamcity[testFinished nodeId='features/cart.feature:11' parentNodeId='features/cart.feature:9' name='Refunding' duration='7' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteFinished nodeId='features/cart.feature:9' parentNodeId='features/cart.feature:1' name='Refunds' duration='9' flowId='features/cart.feature:1']
+
+##teamcity[testStarted nodeId='features/cart.feature:15' parentNodeId='features/cart.feature:1' name='Gift cards' captureStandardOutput='false' locationHint='pickleflow://features/cart.feature:15' flowId='features/cart.feature:1']
+
+##teamcity[testIgnored nodeId='features/cart.feature:15' parentNodeId='features/cart.feature:1' name='Gift cards' message='not ready' flowId='features/cart.feature:1']
+
+##teamcity[testFinished nodeId='features/cart.feature:15' parentNodeId='features/cart.feature:1' name='Gift cards' duration='2' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteFinished nodeId='features/cart.feature:1' parentNodeId='0' name='Cart' duration='1234' flowId='features/cart.feature:1']
+
+##teamcity[testStarted nodeId='features/broken.feature' parentNodeId='0' name='broken.feature' captureStandardOutput='false' locationHint='pickleflow://features/broken.feature' flowId='features/broken.feature']
+
+##teamcity[testFailed nodeId='features/broken.feature' parentNodeId='0' name='broken.feature' message='broken.feature cannot be read' details='java.lang.IllegalStateException: broken.feature cannot be read' flowId='features/broken.feature']
+
+##teamcity[testFinished nodeId='features/broken.feature' parentNodeId='0' name='broken.feature' duration='0' flowId='features/broken.feature']

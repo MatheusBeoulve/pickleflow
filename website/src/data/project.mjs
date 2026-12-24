@@ -136,7 +136,8 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-gherkin-dialect-pt", path: "gherkin/dialect/pt", role: "Portuguese localized Gherkin dialect pack" },
           { artifact: "pickleflow-interchange", path: "interchange", role: "Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools" },
           { artifact: "pickleflow-reporting-api", path: "reporting/api", role: "What a report is: a listener of a run's interchange events" },
-          { artifact: "pickleflow-reporting", path: "reporting/core", role: "The reports, each a listener of a run's interchange events writing where its host says: console, JUnit XML, results and events (interchange JSON), TeamCity service messages" }
+          { artifact: "pickleflow-reporting", path: "reporting/core", role: "The reports, each a listener of a run's interchange events writing where its host says: console, JUnit XML, results and events (interchange JSON), TeamCity service messages" },
+          { artifact: "pickleflow-reporting-wasm", path: "reporting/wasm", role: "The reports as a TeaVM WebAssembly GC module, ES facade, and TypeScript types, for a host of any language to write them from a run's events (the distribution is the `wasm` classifier ZIP)" }
         ]
       },
       {

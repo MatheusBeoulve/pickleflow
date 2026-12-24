@@ -14,6 +14,8 @@ exclude:
       - gherkin/wasm/src/main/js/
       - gherkin/wasm/src/test/js/
       - gherkin/wasm/src/integrationTest/js/
+      - reporting/wasm/src/main/js/
+      - reporting/wasm/src/test/js/
       - website/
   # JSpecify @NullMarked + NullAway (compile-time, -Werror) own nullness outside the IntelliJ plugins;
   # IntelliJ's NullableProblems misreads unannotated test implementations and suggests JetBrains annotations.

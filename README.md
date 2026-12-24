@@ -276,6 +276,7 @@ Language-neutral: zero-reflection portable parser, AST, formatter, query engine,
 | `pickleflow-interchange` | [`interchange/`](interchange) | Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools |
 | `pickleflow-reporting-api` | [`reporting/api/`](reporting/api) | What a report is: a listener of a run's interchange events |
 | `pickleflow-reporting` | [`reporting/core/`](reporting/core) | The reports, each a listener of a run's interchange events writing where its host says: console, JUnit XML, results and events (interchange JSON), TeamCity service messages |
+| `pickleflow-reporting-wasm` | [`reporting/wasm/`](reporting/wasm) | The reports as a TeaVM WebAssembly GC module, ES facade, and TypeScript types, for a host of any language to write them from a run's events (the distribution is the `wasm` classifier ZIP) |
 
 ### JVM Glue, Platform & Indexer
 
@@ -364,6 +365,7 @@ The `cucumber-compatibility` job publishes PickleFlow to Maven Local and runs up
 
 - **IntelliJ IDEA Plugins** (`tools/intellij-gherkin`, `jvm/tools/intellij-java`): Extended Gherkin editing, live tag schema inspections, quick fixes, DocString language injections, and Java glue navigation. Install locally with `./gradlew installLocalPlugins`.
 - **WebAssembly GC Module** (`gherkin/wasm`): Compiles the portable Gherkin parser, analyzer, formatter, and query engine via TeaVM WasmGC into an ES module (`pickleflow-gherkin.mjs` + `pickleflow-gherkin.wasm`) with TypeScript definitions.
+- **WebAssembly Reports** (`reporting/wasm`): Compiles PickleFlow's reports via TeaVM WasmGC into an ES module (`pickleflow-reporting.mjs` + `pickleflow-reporting.wasm`) with TypeScript definitions: a host of any language tells it a run's events and gets the console summary, JUnit XML, results, events, or TeamCity messages the JVM writes.
 
 ---
 

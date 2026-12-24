@@ -1,0 +1,64 @@
+
+##teamcity[testSuiteStarted nodeId='0/Hooks.server' parentNodeId='0' name='Hooks.server' metainfo='around']
+
+##teamcity[testSuiteStarted nodeId='features/cart.feature:1' parentNodeId='0/Hooks.server' name='Cart' locationHint='pickleflow://features/cart.feature:1' metainfo='feature' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteStarted nodeId='features/cart.feature:4' parentNodeId='features/cart.feature:1' name='Paying' locationHint='pickleflow://features/cart.feature:4' metainfo='scenario' flowId='features/cart.feature:1']
+
+##teamcity[testStarted nodeId='features/cart.feature:5' parentNodeId='features/cart.feature:4' name='When the shopper pays' captureStandardOutput='false' locationHint='pickleflow://features/cart.feature:5' metainfo='step' flowId='features/cart.feature:1']
+
+##teamcity[testFinished nodeId='features/cart.feature:5' parentNodeId='features/cart.feature:4' name='When the shopper pays' duration='3' flowId='features/cart.feature:1']
+
+##teamcity[testStarted nodeId='features/cart.feature:6' parentNodeId='features/cart.feature:4' name='Then it is paid' captureStandardOutput='false' locationHint='pickleflow://features/cart.feature:6' metainfo='step' flowId='features/cart.feature:1']
+
+##teamcity[testIgnored nodeId='features/cart.feature:6' parentNodeId='features/cart.feature:4' name='Then it is paid' message='Retried after: expected paid but was declined' flowId='features/cart.feature:1']
+
+##teamcity[testFinished nodeId='features/cart.feature:6' parentNodeId='features/cart.feature:4' name='Then it is paid' duration='4' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteStarted nodeId='features/cart.feature:4#attempt2' parentNodeId='features/cart.feature:4' name='Attempt 2' metainfo='attempt' flowId='features/cart.feature:1']
+
+##teamcity[testStarted nodeId='features/cart.feature:5#2' parentNodeId='features/cart.feature:4#attempt2' name='When the shopper pays' captureStandardOutput='false' locationHint='pickleflow://features/cart.feature:5' metainfo='step' flowId='features/cart.feature:1']
+
+##teamcity[testFinished nodeId='features/cart.feature:5#2' parentNodeId='features/cart.feature:4#attempt2' name='When the shopper pays' duration='3' flowId='features/cart.feature:1']
+
+##teamcity[testStarted nodeId='features/cart.feature:6#2' parentNodeId='features/cart.feature:4#attempt2' name='Then it is paid' captureStandardOutput='false' locationHint='pickleflow://features/cart.feature:6' metainfo='step' flowId='features/cart.feature:1']
+
+##teamcity[testFinished nodeId='features/cart.feature:6#2' parentNodeId='features/cart.feature:4#attempt2' name='Then it is paid' duration='2' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteFinished nodeId='features/cart.feature:4#attempt2' parentNodeId='features/cart.feature:4' name='Attempt 2' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteFinished nodeId='features/cart.feature:4' parentNodeId='features/cart.feature:1' name='Paying' duration='14' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteStarted nodeId='features/cart.feature:9' parentNodeId='features/cart.feature:1' name='Refunds' locationHint='pickleflow://features/cart.feature:9' metainfo='rule' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteStarted nodeId='features/cart.feature:11' parentNodeId='features/cart.feature:9' name='Refunding' locationHint='pickleflow://features/cart.feature:11' metainfo='scenario' flowId='features/cart.feature:1']
+
+##teamcity[testStarted nodeId='features/cart.feature:12' parentNodeId='features/cart.feature:11' name='Then it is refunded' captureStandardOutput='false' locationHint='pickleflow://features/cart.feature:12' metainfo='step' flowId='features/cart.feature:1']
+
+##teamcity[testFailed nodeId='features/cart.feature:12' parentNodeId='features/cart.feature:11' name='Then it is refunded' message='expected refund <€10> & "done"|nbut was none' details='java.lang.AssertionError: expected refund <€10> & "done"|nbut was none|n	at Steps.refunded(Steps.java:20)' duration='5' flowId='features/cart.feature:1']
+
+##teamcity[testFinished nodeId='features/cart.feature:12' parentNodeId='features/cart.feature:11' name='Then it is refunded' duration='5' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteFinished nodeId='features/cart.feature:11' parentNodeId='features/cart.feature:9' name='Refunding' duration='7' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteFinished nodeId='features/cart.feature:9' parentNodeId='features/cart.feature:1' name='Refunds' duration='9' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteStarted nodeId='features/cart.feature:15' parentNodeId='features/cart.feature:1' name='Gift cards' locationHint='pickleflow://features/cart.feature:15' metainfo='scenario' flowId='features/cart.feature:1']
+
+##teamcity[testStarted nodeId='features/cart.feature:16' parentNodeId='features/cart.feature:15' name='Given a gift card' captureStandardOutput='false' locationHint='pickleflow://features/cart.feature:16' metainfo='step' flowId='features/cart.feature:1']
+
+##teamcity[testIgnored nodeId='features/cart.feature:16' parentNodeId='features/cart.feature:15' name='Given a gift card' message='not ready' flowId='features/cart.feature:1']
+
+##teamcity[testFinished nodeId='features/cart.feature:16' parentNodeId='features/cart.feature:15' name='Given a gift card' duration='1' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteFinished nodeId='features/cart.feature:15' parentNodeId='features/cart.feature:1' name='Gift cards' duration='2' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteFinished nodeId='features/cart.feature:1' parentNodeId='0/Hooks.server' name='Cart' duration='1234' flowId='features/cart.feature:1']
+
+##teamcity[testStarted nodeId='features/broken.feature' parentNodeId='0/Hooks.server' name='broken.feature' captureStandardOutput='false' locationHint='pickleflow://features/broken.feature' metainfo='feature' flowId='features/broken.feature']
+
+##teamcity[testFailed nodeId='features/broken.feature' parentNodeId='0/Hooks.server' name='broken.feature' message='broken.feature cannot be read' details='java.lang.IllegalStateException: broken.feature cannot be read' duration='0' flowId='features/broken.feature']
+
+##teamcity[testFinished nodeId='features/broken.feature' parentNodeId='0/Hooks.server' name='broken.feature' duration='0' flowId='features/broken.feature']
+
+##teamcity[testSuiteFinished nodeId='0/Hooks.server' parentNodeId='0' name='Hooks.server' duration='1500']

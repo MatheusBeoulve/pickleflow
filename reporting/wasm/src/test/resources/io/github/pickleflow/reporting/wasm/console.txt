@@ -1,0 +1,16 @@
+
+PickleFlow Run: PickleFlow [FAILED] (1501 ms)
+  Feature: Cart [FAILED]
+    Scenario: Paying [PASSED] (14 ms)
+    Scenario: Refunding [FAILED] (7 ms)
+    Scenario: Gift cards [PENDING] (2 ms)
+    Scenario: Never [SKIPPED] (0 ms)
+  Feature: broken.feature [FAILED]
+
+Summary: 5 scenario(s) — 1 passed, 2 failed, 1 pending, 1 skipped
+
+Failures / Pending:
+  - Refunding [FAILED]: expected refund <€10> & "done"
+but was none
+  - Gift cards [PENDING]: not ready
+  - broken.feature [FAILED]: broken.feature cannot be read

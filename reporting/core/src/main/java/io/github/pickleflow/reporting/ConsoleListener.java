@@ -26,7 +26,8 @@ import java.util.Optional;
  */
 public final class ConsoleListener implements RunListener {
 
-    private static final String NL = System.lineSeparator();
+    /** Lines end the same on every host. */
+    private static final String NL = "\n";
 
     private final Appendable out;
     private final RunRecord run = new RunRecord();

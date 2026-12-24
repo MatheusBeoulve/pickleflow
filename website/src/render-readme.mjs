@@ -163,6 +163,7 @@ ${qualityBullets}
 
 - **IntelliJ IDEA Plugins** (\`tools/intellij-gherkin\`, \`jvm/tools/intellij-java\`): Extended Gherkin editing, live tag schema inspections, quick fixes, DocString language injections, and Java glue navigation. Install locally with \`./gradlew installLocalPlugins\`.
 - **WebAssembly GC Module** (\`gherkin/wasm\`): Compiles the portable Gherkin parser, analyzer, formatter, and query engine via TeaVM WasmGC into an ES module (\`pickleflow-gherkin.mjs\` + \`pickleflow-gherkin.wasm\`) with TypeScript definitions.
+- **WebAssembly Reports** (\`reporting/wasm\`): Compiles PickleFlow's reports via TeaVM WasmGC into an ES module (\`pickleflow-reporting.mjs\` + \`pickleflow-reporting.wasm\`) with TypeScript definitions: a host of any language tells it a run's events and gets the console summary, JUnit XML, results, events, or TeamCity messages the JVM writes.
 
 ---
 

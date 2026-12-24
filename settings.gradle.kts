@@ -98,6 +98,7 @@ module("gherkin/dialect/pt", Layer.LIBRARY)
 // Reporting: every report written from a run's interchange events
 module("reporting/api", Layer.CONTRACT)
 module("reporting/core", Layer.LIBRARY)
+module("reporting/wasm", Layer.LIBRARY)
 
 // Conformance: cases every host must run alike, and their checker
 module("conformance", Layer.TEST_KIT)

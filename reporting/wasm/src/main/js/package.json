@@ -1,0 +1,20 @@
+{
+  "name": "@pickleflow/reporting-wasm",
+  "version": "0.1.0",
+  "description": "WebAssembly GC build of PickleFlow's reports: console summary, JUnit XML, results, events and TeamCity messages, written from a run's events by a host of any language.",
+  "type": "module",
+  "main": "./pickleflow-reporting.mjs",
+  "types": "./pickleflow-reporting.d.ts",
+  "exports": {
+    ".": {
+      "types": "./pickleflow-reporting.d.ts",
+      "import": "./pickleflow-reporting.mjs"
+    }
+  },
+  "files": [
+    "pickleflow-reporting.mjs",
+    "pickleflow-reporting.d.ts",
+    "pickleflow-reporting.wasm",
+    "wasm-gc-module-runtime.min.js"
+  ]
+}

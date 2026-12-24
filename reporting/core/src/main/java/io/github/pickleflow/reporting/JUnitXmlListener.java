@@ -10,7 +10,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -160,8 +159,11 @@ public final class JUnitXmlListener implements RunListener {
         return run.completed(node.id()).map(done -> done.outcome().duration()).orElse(Duration.ZERO);
     }
 
-    private static String seconds(Duration duration) {
-        return String.format(Locale.ROOT, "%.3f", duration.toNanos() / 1_000_000_000.0);
+    /** {@code duration} in seconds, to the millisecond, rounded half up. */
+    static String seconds(Duration duration) {
+        long millis = (duration.toNanos() + 500_000) / 1_000_000;
+        long fraction = millis % 1000;
+        return millis / 1000 + "." + (fraction < 100 ? "0" : "") + (fraction < 10 ? "0" : "") + fraction;
     }
 
     /** {@code value} as the value of an attribute, its line breaks and tabs kept. */
