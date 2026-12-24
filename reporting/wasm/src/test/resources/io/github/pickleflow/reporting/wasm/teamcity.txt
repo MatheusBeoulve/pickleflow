@@ -21,6 +21,18 @@
 
 ##teamcity[testFinished nodeId='features/cart.feature:15' parentNodeId='features/cart.feature:1' name='Gift cards' duration='2' flowId='features/cart.feature:1']
 
+##teamcity[testSuiteStarted nodeId='features/cart.feature:22' parentNodeId='features/cart.feature:1' name='Pay with <method>' locationHint='pickleflow://features/cart.feature:22' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteStarted nodeId='features/cart.feature:25' parentNodeId='features/cart.feature:22' name='Examples' locationHint='pickleflow://features/cart.feature:25' flowId='features/cart.feature:1']
+
+##teamcity[testStarted nodeId='features/cart.feature:27' parentNodeId='features/cart.feature:25' name='Pay with voucher' captureStandardOutput='false' locationHint='pickleflow://features/cart.feature:27' flowId='features/cart.feature:1']
+
+##teamcity[testFinished nodeId='features/cart.feature:27' parentNodeId='features/cart.feature:25' name='Pay with voucher' duration='3' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteFinished nodeId='features/cart.feature:25' parentNodeId='features/cart.feature:22' name='Examples' duration='4' flowId='features/cart.feature:1']
+
+##teamcity[testSuiteFinished nodeId='features/cart.feature:22' parentNodeId='features/cart.feature:1' name='Pay with <method>' duration='5' flowId='features/cart.feature:1']
+
 ##teamcity[testSuiteFinished nodeId='features/cart.feature:1' parentNodeId='0' name='Cart' duration='1234' flowId='features/cart.feature:1']
 
 ##teamcity[testStarted nodeId='features/broken.feature' parentNodeId='0' name='broken.feature' captureStandardOutput='false' locationHint='pickleflow://features/broken.feature' flowId='features/broken.feature']

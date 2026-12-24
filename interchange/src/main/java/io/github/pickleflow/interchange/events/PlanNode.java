@@ -47,9 +47,13 @@ public record PlanNode(String id, Kind kind, String name, boolean leaf, String p
     }
 
     /**
-     * @return its name, or its id when it has none
+     * @return its name; when it has none, {@code Examples} for an {@code Examples} table, as the feature file shows it
+     *         untitled, and its id for anything else
      */
     public String displayName() {
-        return name.isBlank() ? id : name;
+        if (!name.isBlank()) {
+            return name;
+        }
+        return kind == Kind.EXAMPLES ? "Examples" : id;
     }
 }

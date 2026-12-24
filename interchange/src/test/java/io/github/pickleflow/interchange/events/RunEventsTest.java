@@ -100,4 +100,17 @@ class RunEventsTest {
         assertThat(RUN.displayName()).isEqualTo("run");
         assertThat(FEATURE.displayName()).isEqualTo("Cart");
     }
+
+    @Test
+    void anUntitledExamplesTableIsNamedExamplesAndAnyOtherUnnamedNodeByItsId() {
+        PlanNode untitled = new PlanNode("cart.feature:14", Kind.EXAMPLES, " ", false, "cart.feature", null, 14, 5,
+                List.of(), false, List.of());
+        PlanNode titled = new PlanNode("cart.feature:20", Kind.EXAMPLES, "Cards", false, "cart.feature", null, 20, 5,
+                List.of(), false, List.of());
+        PlanNode rule = new PlanNode("cart.feature:9", Kind.RULE, "", false, "cart.feature", null, 9, 3, List.of(),
+                false, List.of());
+        assertThat(untitled.displayName()).isEqualTo("Examples");
+        assertThat(titled.displayName()).isEqualTo("Cards");
+        assertThat(rule.displayName()).isEqualTo("cart.feature:9");
+    }
 }

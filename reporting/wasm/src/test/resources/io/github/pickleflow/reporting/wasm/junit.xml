@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <testsuites>
-<testsuite name="Cart" tests="4" failures="1" errors="0" skipped="2" time="1.234">
+<testsuite name="Cart" tests="5" failures="1" errors="0" skipped="2" time="1.234">
 <testcase classname="Cart" name="Paying" time="0.014"></testcase>
 <testcase classname="Cart" name="Refunding" time="0.007"><failure type="java.lang.AssertionError" message="expected refund &lt;€10&gt; &amp; &quot;done&quot;&#10;but was none">java.lang.AssertionError: expected refund &lt;€10&gt; &amp; "done"
 but was none
 	at Steps.refunded(Steps.java:20)</failure></testcase>
 <testcase classname="Cart" name="Gift cards" time="0.002"><skipped message="pending: not ready"/></testcase>
 <testcase classname="Cart" name="Never" time="0.000"><skipped message="skipped"/></testcase>
+<testcase classname="Cart" name="Pay with voucher" time="0.003"></testcase>
 </testsuite>
 <testsuite name="broken.feature" tests="1" failures="1" errors="0" skipped="0" time="0.000">
 <testcase classname="broken.feature" name="broken.feature" time="0.000"><failure type="java.lang.IllegalStateException" message="broken.feature cannot be read">java.lang.IllegalStateException: broken.feature cannot be read</failure></testcase>
