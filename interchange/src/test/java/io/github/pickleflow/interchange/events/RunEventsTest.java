@@ -9,6 +9,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -90,6 +92,33 @@ class RunEventsTest {
                 problem -> assertThat(problem).startsWith("line 3: attempt must be positive"),
                 problem -> assertThat(problem).startsWith("line 5: not events of format 1"),
                 problem -> assertThat(problem).startsWith("line 6: at is not a UTC date-time"));
+    }
+
+    @Test
+    void aDurationPastAnIntOfMillisecondsReadsBackAndOnlyWholeOnesFromZeroAreTaken() throws IOException {
+        Outcome month = new Outcome(Status.PASSED, Duration.ofDays(30), null);
+        NodeCompleted completed = new NodeCompleted("run", 1, month, AT);
+        Object parsed = JSON.readValue(JsonLine.write(RunEvents.write(completed)), Object.class);
+
+        assertThat(RunEvents.read(List.of(parsed)).events()).containsExactly(completed);
+        assertThat(durationRead(Long.MAX_VALUE)).isEqualTo(Duration.ofMillis(Long.MAX_VALUE));
+        assertThat(durationRead(3e9)).isEqualTo(Duration.ofMinutes(50_000));
+        assertThat(durationRead(new BigDecimal("5.000"))).isEqualTo(Duration.ofMillis(5));
+        for (Object refused : List.<Object>of(-1, 1.5, BigInteger.ONE.shiftLeft(63), 1e19, Double.NaN, "5")) {
+            assertThat(RunEvents.read(List.of(completedIn(refused))).problems()).as("%s", refused)
+                    .singleElement().asString().contains("durationMs is a whole number of milliseconds from 0");
+        }
+    }
+
+    private static Duration durationRead(Object durationMs) {
+        RunEvents.Reading reading = RunEvents.read(List.of(completedIn(durationMs)));
+        assertThat(reading.problems()).isEmpty();
+        return ((NodeCompleted) reading.events().getFirst()).outcome().duration();
+    }
+
+    private static Map<String, Object> completedIn(Object durationMs) {
+        return Map.of("event", "nodeCompleted", "node", "run", "attempts", 1, "at", "2026-12-23T10:00:00Z",
+                "outcome", Map.of("status", "PASSED", "durationMs", durationMs));
     }
 
     @Test

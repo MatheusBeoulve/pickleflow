@@ -2,6 +2,8 @@ package io.github.pickleflow.interchange.events;
 
 import org.jspecify.annotations.Nullable;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -25,6 +27,8 @@ public final class RunEvents {
 
     /** The classpath resource of the events' JSON schema. */
     public static final String SCHEMA = "/io/github/pickleflow/interchange/events/events.schema.json";
+
+    private static final BigDecimal LONG_MAX = BigDecimal.valueOf(Long.MAX_VALUE);
 
     private RunEvents() {}
 
@@ -234,7 +238,7 @@ public final class RunEvents {
             throw new IllegalArgumentException("unknown status " + outcome.get("status"), e);
         }
         Object failure = outcome.get("failure");
-        return new Outcome(status, Duration.ofMillis(position(outcome.get("durationMs"), "durationMs")),
+        return new Outcome(status, Duration.ofMillis(millis(outcome.get("durationMs"), "durationMs")),
                 failure == null ? null : failure(failure, 0));
     }
 
@@ -319,6 +323,31 @@ public final class RunEvents {
 
     private static int position(@Nullable Object data, String what) {
         return data == null ? 0 : count(data, what);
+    }
+
+    /**
+     * A duration in milliseconds: a whole number from 0, as long as {@link Duration#toMillis()} writes, read exactly,
+     * so a number past a {@code long} is refused rather than cut short.
+     */
+    private static long millis(@Nullable Object data, String what) {
+        if (data == null) {
+            return 0;
+        }
+        BigDecimal exact = switch (data) {
+            case Integer number -> BigDecimal.valueOf(number);
+            case Long number -> BigDecimal.valueOf(number);
+            case Short number -> BigDecimal.valueOf(number);
+            case Byte number -> BigDecimal.valueOf(number);
+            case BigInteger number -> new BigDecimal(number);
+            case BigDecimal number -> number;
+            case Number number when Double.isFinite(number.doubleValue()) -> new BigDecimal(number.doubleValue());
+            default -> null;
+        };
+        if (exact != null && exact.signum() >= 0 && exact.compareTo(LONG_MAX) <= 0
+                && exact.stripTrailingZeros().scale() <= 0) {
+            return exact.longValueExact();
+        }
+        throw new IllegalArgumentException(what + " is a whole number of milliseconds from 0");
     }
 
     private static long whole(@Nullable Object data, String what) {
