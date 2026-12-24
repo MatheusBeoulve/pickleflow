@@ -44,9 +44,11 @@ class ValidationConformanceTest {
                 .containsExactlyInAnyOrderElementsOf(validation.vocabularyProblems());
         List<ExpectedDiagnostic> found = new ArrayList<>();
         for (String feature : conformanceCase.features()) {
-            // The case's folder is the features root: the file is read with what applies to its directory
-            GherkinLanguage.Builder builder = GherkinLanguage.builder()
-                    .vocabulary(vocabulary.vocabulary().forFeature(FeatureDirectories.directoryOf(feature)));
+            // The case's folder is the features root: a file is read with what applies to its directory, and a text
+            // with no file with the vocabulary as a whole, which the builder reads as for a file whose place is unknown
+            GherkinLanguage.Builder builder = GherkinLanguage.builder().vocabulary(validation.noFile()
+                    ? vocabulary.vocabulary()
+                    : vocabulary.vocabulary().forFeature(FeatureDirectories.directoryOf(feature)));
             Validation.StrictTags strict = validation.strictTags();
             if (strict != null) {
                 builder.strictTags(strict.allowFlags(), Diagnostic.Severity.valueOf(strict.severity()));

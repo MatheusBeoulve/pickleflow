@@ -130,14 +130,17 @@ class ConformanceCheckerTest {
                 "diagnostics", List.of(Map.of("code", "gherkin/META_TAG_UNKNOWN", "severity", "WARNING", "line", 5,
                         "column", 3, "arguments", Map.of("tag", "smoke", "types", List.of("A", "B"))))));
         assertThat(read.run()).isNull();
-        assertThat(read.validation()).isEqualTo(new Validation("vocabulary.json",
+        assertThat(read.validation()).isEqualTo(new Validation("vocabulary.json", false,
                 new Validation.StrictTags("WARNING", true),
                 List.of(new Validation.VocabularyProblem("INVALID", "stepTypes[0].pattern")),
                 List.of(new ExpectedDiagnostic("x.feature", "gherkin/META_TAG_UNKNOWN",
                 "WARNING", 5, 3, Map.of("tag", "smoke", "types", List.of("A", "B"))))));
         assertThat(ConformanceCase.read("x", Map.of("format", 1, "description", "d", "features", List.of("x.feature"),
                 "vocabulary", "vocabulary.json", "diagnostics", List.of())).validation())
-                .isEqualTo(new Validation("vocabulary.json", null, List.of(), List.of()));
+                .isEqualTo(new Validation("vocabulary.json", false, null, List.of(), List.of()));
+        assertThat(Objects.requireNonNull(ConformanceCase.read("x", Map.of("format", 1, "description", "d",
+                "features", List.of("x.feature"), "vocabulary", "vocabulary.json", "noFile", true,
+                "diagnostics", List.of())).validation()).noFile()).isTrue();
     }
 
     @Test

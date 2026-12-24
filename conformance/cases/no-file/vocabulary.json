@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "parameterTypes": [
+    {
+      "placeholder": "{amount}",
+      "regexps": [
+        "\\d+"
+      ],
+      "type": "any"
+    },
+    {
+      "placeholder": "{amount}",
+      "regexps": [
+        "\\d+ EUR"
+      ],
+      "type": "any",
+      "featureDirectories": [
+        "shop"
+      ]
+    },
+    {
+      "placeholder": "{amount}",
+      "regexps": [
+        "\\d+ €"
+      ],
+      "type": "any",
+      "featureDirectories": [
+        "shop/eu"
+      ]
+    }
+  ],
+  "stepTypes": [
+    {
+      "id": "pay",
+      "kind": "GIVEN",
+      "pattern": "I pay",
+      "featureDirectories": [
+        "shop"
+      ]
+    },
+    {
+      "id": "ship",
+      "kind": "GIVEN",
+      "pattern": "I ship"
+    },
+    {
+      "id": "log",
+      "kind": "GIVEN",
+      "pattern": "I log",
+      "featureDirectories": [
+        ""
+      ]
+    },
+    {
+      "id": "refund",
+      "kind": "GIVEN",
+      "pattern": "I refund",
+      "featureDirectories": [
+        "billing"
+      ]
+    },
+    {
+      "id": "price",
+      "kind": "THEN",
+      "pattern": "it costs {amount}"
+    }
+  ]
+}

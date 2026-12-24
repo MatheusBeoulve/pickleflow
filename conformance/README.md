@@ -114,6 +114,8 @@ Instead of a `run`, a validation case gives a vocabulary, how strict tags are, a
 * `features` names its files, read as Gherkin reads them with nothing else known: no glue, so no step types. A path
   is relative to the case's folder, which is the features root: a file is read with the step types and parameter
   types that apply to its directory, as their `featureDirectories` say.
+* `noFile`, when `true`, has the files read as texts with no file, whose directory is not known, as an editor reads
+  unsaved text.
 * `vocabulary` is a file of the case's folder in the [vocabulary](../docs/interchange-formats.md#vocabulary) format,
   giving the tag types, step types and parameter types.
 * `vocabularyProblems` are all the problems of reading the vocabulary, each with its `code` and the `path` of the
@@ -135,4 +137,5 @@ case writes it, to start a new case from; `diagnosticDifferences` compares diagn
 parallelism as `pickleflow.parallelism` and the query as `pickleflow.query`. `pickleflow-gherkin-syntax` checks the
 validation cases there, and `integration-tests/gherkin-wasm` checks them against the WebAssembly build in Node. A host
 that cannot tell its Gherkin which directory a text comes from, as the WebAssembly build reads every text as one with no
-file, skips the cases whose vocabulary limits an entry to some directories.
+file, skips the cases whose vocabulary limits an entry to some directories, unless they read their files as texts with
+no file.

@@ -35,7 +35,7 @@ export async function checkConformance(runtime, cases) {
     }
     const vocabulary = JSON.parse(await readFile(path.join(folder, kase.vocabulary), "utf8"));
     // A session reads its text as one with no file, so it cannot be told what applies to a file's directory
-    if ([...(vocabulary.stepTypes ?? []), ...(vocabulary.parameterTypes ?? [])]
+    if (!kase.noFile && [...(vocabulary.stepTypes ?? []), ...(vocabulary.parameterTypes ?? [])]
       .some(entry => entry.featureDirectories !== undefined)) {
       continue;
     }

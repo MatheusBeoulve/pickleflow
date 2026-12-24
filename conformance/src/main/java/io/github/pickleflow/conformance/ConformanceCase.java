@@ -115,7 +115,11 @@ public record ConformanceCase(String name, String description, List<String> feat
             problems.add(new Validation.VocabularyProblem(text(problem.get("code"), "code"),
                     text(problem.get("path"), "path")));
         }
-        return new Validation(text(json.get("vocabulary"), "vocabulary"), strictTags, problems, diagnostics);
+        if (json.get("noFile") != null && !(json.get("noFile") instanceof Boolean)) {
+            throw new IllegalArgumentException("noFile is true or false");
+        }
+        return new Validation(text(json.get("vocabulary"), "vocabulary"), Boolean.TRUE.equals(json.get("noFile")),
+                strictTags, problems, diagnostics);
     }
 
     private static Object argument(@Nullable Object value) {

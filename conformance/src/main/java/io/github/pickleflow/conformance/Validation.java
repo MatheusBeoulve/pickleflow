@@ -9,14 +9,16 @@ import java.util.Objects;
  * What a validation case checks: the diagnostics a host must find in its feature files, read with a vocabulary.
  *
  * @param vocabulary  the vocabulary file, relative to the case's folder, in the interchange vocabulary format
+ * @param noFile      whether its feature files are read as texts with no file, whose directory is not known, rather
+ *                    than as the files at their paths
  * @param strictTags  how strict tags are, or {@code null} when they are off
  * @param vocabularyProblems the problems expected of reading the vocabulary, all of them; each entry with one is
  *                           left out of it
  * @param diagnostics the diagnostics expected, all of them, in the order of where they start
  * @since 0.1.0
  */
-public record Validation(String vocabulary, @Nullable StrictTags strictTags, List<VocabularyProblem> vocabularyProblems,
-                         List<ExpectedDiagnostic> diagnostics) {
+public record Validation(String vocabulary, boolean noFile, @Nullable StrictTags strictTags,
+                         List<VocabularyProblem> vocabularyProblems, List<ExpectedDiagnostic> diagnostics) {
 
     /**
      * @throws NullPointerException if {@code vocabulary}, {@code vocabularyProblems} or {@code diagnostics} is

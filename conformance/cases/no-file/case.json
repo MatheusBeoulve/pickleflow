@@ -1,0 +1,31 @@
+{
+  "format": 1,
+  "description": "A text with no file, its directory unknown, is read with every step type, and each placeholder names the first of its parameter types limited to directories, or else the one applying everywhere: here shop's, so 3 EUR stands and 3 € and 3 do not.",
+  "features": [
+    "text.feature"
+  ],
+  "vocabulary": "vocabulary.json",
+  "noFile": true,
+  "diagnostics": [
+    {
+      "code": "gherkin/STEP_ARGUMENT_INVALID",
+      "severity": "WARNING",
+      "line": 11,
+      "column": 18,
+      "arguments": {
+        "parameterType": "{amount}",
+        "value": "3 €"
+      }
+    },
+    {
+      "code": "gherkin/STEP_ARGUMENT_INVALID",
+      "severity": "WARNING",
+      "line": 12,
+      "column": 18,
+      "arguments": {
+        "parameterType": "{amount}",
+        "value": "3"
+      }
+    }
+  ]
+}
