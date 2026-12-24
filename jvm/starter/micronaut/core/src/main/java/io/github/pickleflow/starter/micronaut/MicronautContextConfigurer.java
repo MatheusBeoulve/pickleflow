@@ -22,6 +22,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -31,6 +32,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 
 /**
  * {@link Configurer} that binds a scoped Micronaut {@link ApplicationContext} to a PickleFlow scope via
@@ -40,7 +43,8 @@ import java.util.TreeMap;
  * across parallel scopes using reference-counted leases. Setting {@link Builder#rebuildContext(boolean)} evicts any
  * existing cached entry (closing it once in-flight scopes finish) and starts a dedicated fresh context closed when the
  * scope ends. Setting {@link Builder#dirtyAfter(boolean)} evicts the cached entry so subsequent scopes start fresh
- * without disturbing concurrent readers.</p>
+ * without disturbing concurrent readers. Contexts of different keys start in parallel; scopes needing a context of
+ * the same key while it starts wait for it and share it.</p>
  *
  * <p>{@link Configuration} resolves from the scoped Micronaut {@code Environment} first, falling back to the
  * runner's {@link Configuration} for keys not defined in Micronaut.</p>
@@ -49,6 +53,13 @@ public final class MicronautContextConfigurer implements Configurer {
 
     private static final Object CACHE_LOCK = new Object();
     private static final Map<ContextKey, ContextLease> CONTEXT_CACHE = new LinkedHashMap<>();
+    /**
+     * The contexts being started, outside {@link #CACHE_LOCK}, to be cached: a scope needing one of them waits for it
+     * instead of starting its own, while contexts of other keys start alongside.
+     */
+    private static final Map<ContextKey, CompletableFuture<Void>> STARTING = new HashMap<>();
+    /** Counts {@link #clearCache()} calls, so a context that was starting while the cache cleared is not cached. */
+    private static long cacheGeneration;
 
     private final List<String> environments;
     private final Map<String, Object> properties;
@@ -93,6 +104,7 @@ public final class MicronautContextConfigurer implements Configurer {
         synchronized (CACHE_LOCK) {
             evicted = new ArrayList<>(CONTEXT_CACHE.values());
             CONTEXT_CACHE.clear();
+            cacheGeneration++;
             for (ContextLease lease : evicted) {
                 lease.dirtyOnIdle = true;
             }
@@ -183,24 +195,84 @@ public final class MicronautContextConfigurer implements Configurer {
             isolated.dirtyOnIdle = true;
             return isolated;
         }
-        synchronized (CACHE_LOCK) {
-            ContextLease existing = CONTEXT_CACHE.get(key);
-            if (existing != null && !existing.dirtyOnIdle && existing.context.isRunning()) {
-                existing.activeCount++;
-                if (dirtyAfter) {
-                    existing.dirtyOnIdle = true;
-                    CONTEXT_CACHE.remove(key);
+        while (true) {
+            CompletableFuture<Void> pending;
+            CompletableFuture<Void> announced = null;
+            long generation;
+            synchronized (CACHE_LOCK) {
+                ContextLease existing = CONTEXT_CACHE.get(key);
+                if (existing != null && !existing.dirtyOnIdle && existing.context.isRunning()) {
+                    existing.activeCount++;
+                    if (dirtyAfter) {
+                        existing.dirtyOnIdle = true;
+                        CONTEXT_CACHE.remove(key);
+                    }
+                    return existing;
                 }
-                return existing;
+                pending = STARTING.get(key);
+                if (pending == null && !dirtyAfter) {
+                    announced = new CompletableFuture<>();
+                    STARTING.put(key, announced);
+                }
+                generation = cacheGeneration;
             }
-            ApplicationContext started = startContext(loader);
-            ContextLease created = new ContextLease(dirtyAfter ? null : key, started);
+            if (pending != null) {
+                // the context this scope would share is starting: take it once it is cached, or start one if not
+                awaitStart(pending);
+                continue;
+            }
+            return startLease(loader, announced, generation);
+        }
+    }
+
+    /**
+     * Starts a context outside {@link #CACHE_LOCK}, then leases it, caching it unless it is to close after this scope
+     * or the cache was cleared while it started.
+     *
+     * @param announced  how others needing this context wait for it, if they are to share it
+     * @param generation {@link #cacheGeneration} when the start was decided
+     */
+    private ContextLease startLease(ClassLoader loader, @Nullable CompletableFuture<Void> announced,
+                                    long generation) {
+        ApplicationContext started;
+        try {
+            started = startContext(loader);
+        } catch (RuntimeException | Error e) {
+            finishStart(announced);
+            throw e;
+        }
+        synchronized (CACHE_LOCK) {
+            boolean cached = !dirtyAfter && generation == cacheGeneration;
+            ContextLease created = new ContextLease(cached ? key : null, started);
             created.activeCount = 1;
-            created.dirtyOnIdle = dirtyAfter;
-            if (!dirtyAfter) {
+            created.dirtyOnIdle = !cached;
+            if (cached) {
                 CONTEXT_CACHE.put(key, created);
             }
+            finishStart(announced);
             return created;
+        }
+    }
+
+    /** Ends an announced start, cached or failed, so those waiting for it look again. */
+    private void finishStart(@Nullable CompletableFuture<Void> announced) {
+        if (announced == null) {
+            return;
+        }
+        synchronized (CACHE_LOCK) {
+            STARTING.remove(key, announced);
+        }
+        announced.complete(null);
+    }
+
+    private static void awaitStart(CompletableFuture<Void> pending) {
+        try {
+            pending.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted waiting for a Micronaut context to start", e);
+        } catch (ExecutionException e) {
+            throw new IllegalStateException("A start waited for completes normally", e);
         }
     }
 

@@ -38,7 +38,10 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -577,6 +580,131 @@ class MicronautContextConfigurerTest {
 
         holderRoot.close();
         assertThat(ctx.isRunning()).isFalse();
+    }
+
+    @Test
+    void aContextStartsWhileOneOfAnotherKeyIsStarting() throws Exception {
+        CountDownLatch slowStarting = new CountDownLatch(1);
+        CountDownLatch slowMayFinish = new CountDownLatch(1);
+        MicronautContextConfigurer slow = MicronautContextConfigurer.builder()
+                .property("scope.greeting", "slow-start")
+                .customizer((builder, loader, overrides) -> {
+                    slowStarting.countDown();
+                    await(slowMayFinish);
+                })
+                .build();
+        MicronautContextConfigurer quick = MicronautContextConfigurer.builder()
+                .property("scope.greeting", "quick-start")
+                .build();
+        Lifetime slowRoot = newRootLifetime();
+        Lifetime quickRoot = newRootLifetime();
+
+        CompletableFuture<Void> slowConfigured = inThread(() -> slow.configure(scenarioScope(slowRoot, held -> { })));
+        try {
+            assertThat(slowStarting.await(10, TimeUnit.SECONDS)).isTrue();
+            // the slow start holds no lock the quick one waits on
+            inThread(() -> quick.configure(scenarioScope(quickRoot, held -> { }))).get(10, TimeUnit.SECONDS);
+            assertThat(slowConfigured).isNotDone();
+        } finally {
+            slowMayFinish.countDown();
+        }
+        slowConfigured.get(10, TimeUnit.SECONDS);
+        slowRoot.close();
+        quickRoot.close();
+    }
+
+    @Test
+    void scopesNeedingAContextWhileItStartsShareThatStart() throws Exception {
+        AtomicInteger starts = new AtomicInteger();
+        CountDownLatch starting = new CountDownLatch(1);
+        CountDownLatch mayFinish = new CountDownLatch(1);
+        MicronautContextConfigurer shared = MicronautContextConfigurer.builder()
+                .property("scope.greeting", "shared-start")
+                .customizer((builder, loader, overrides) -> {
+                    starts.incrementAndGet();
+                    starting.countDown();
+                    await(mayFinish);
+                })
+                .build();
+        Lifetime firstRoot = newRootLifetime();
+        Lifetime secondRoot = newRootLifetime();
+        AtomicReference<@Nullable Lifetime> first = new AtomicReference<>();
+        AtomicReference<@Nullable Lifetime> second = new AtomicReference<>();
+
+        CompletableFuture<Void> firstConfigured = inThread(() -> shared.configure(scenarioScope(firstRoot, first::set)));
+        CompletableFuture<Void> secondConfigured;
+        try {
+            assertThat(starting.await(10, TimeUnit.SECONDS)).isTrue();
+            secondConfigured = inThread(() -> shared.configure(scenarioScope(secondRoot, second::set)));
+        } finally {
+            mayFinish.countDown();
+        }
+        firstConfigured.get(10, TimeUnit.SECONDS);
+        secondConfigured.get(10, TimeUnit.SECONDS);
+
+        assertThat(starts).hasValue(1);
+        assertThat(Objects.requireNonNull(second.get()).getInstance(ApplicationContext.class))
+                .isSameAs(Objects.requireNonNull(first.get()).getInstance(ApplicationContext.class));
+        firstRoot.close();
+        secondRoot.close();
+    }
+
+    @Test
+    void aContextStartedWhileTheCacheClearsClosesWithItsScope() throws Exception {
+        CountDownLatch starting = new CountDownLatch(1);
+        CountDownLatch mayFinish = new CountDownLatch(1);
+        MicronautContextConfigurer configurer = MicronautContextConfigurer.builder()
+                .property("scope.greeting", "cleared-while-starting")
+                .customizer((builder, loader, overrides) -> {
+                    starting.countDown();
+                    await(mayFinish);
+                })
+                .build();
+        Lifetime root = newRootLifetime();
+        AtomicReference<@Nullable Lifetime> held = new AtomicReference<>();
+
+        CompletableFuture<Void> configured = inThread(() -> configurer.configure(scenarioScope(root, held::set)));
+        try {
+            assertThat(starting.await(10, TimeUnit.SECONDS)).isTrue();
+            MicronautContextConfigurer.clearCache();
+        } finally {
+            mayFinish.countDown();
+        }
+        configured.get(10, TimeUnit.SECONDS);
+        ApplicationContext ctx = Objects.requireNonNull(held.get()).getInstance(ApplicationContext.class);
+        assertThat(ctx.isRunning()).isTrue();
+
+        // not cached, as the cache was cleared while it started: it closes when its last scope does
+        root.close();
+        assertThat(ctx.isRunning()).isFalse();
+    }
+
+    /** Runs {@code work} on a new thread with this thread's context class loader, as an engine worker has it. */
+    private static CompletableFuture<Void> inThread(Runnable work) {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        Thread thread = new Thread(() -> {
+            try {
+                work.run();
+                done.complete(null);
+            } catch (Throwable e) {
+                done.completeExceptionally(e);
+            }
+        });
+        thread.setContextClassLoader(Thread.currentThread().getContextClassLoader());
+        thread.setDaemon(true);
+        thread.start();
+        return done;
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("timed out waiting for the test to go on");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     private static ConfigurationScope scenarioScope(Lifetime lifetime) {
