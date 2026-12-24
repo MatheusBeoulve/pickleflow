@@ -46,9 +46,14 @@ The `dialect` case is in Portuguese (`pt`): a host runs it with that dialect ava
   "format": 1,
   "description": "What it checks.",
   "features": ["failing-step.feature"],
+  "query": "@smoke and not @wip",
   "run": { "kind": "RUN", "status": "PASSED", "children": [ ... ] }
 }
 ```
+
+`query`, when there is one, is a [query](../docs/extended-gherkin.md#querying-specifications) choosing what of the
+features runs: the host runs only the scenarios it matches, and leaves out the rules, outlines, examples and features
+left holding none. Without it, everything runs.
 
 `run` is the run's tree, each node with:
 
@@ -63,7 +68,9 @@ The `dialect` case is in Portuguese (`pt`): a host runs it with that dialect ava
 
 ## Running it
 
-A host runs each case alone, its feature files at the paths `<case>/<file>`, one scenario at a time, and compares the
-run with the case. `io.github.pickleflow.conformance.Conformance` does the comparing on the JVM: `observed` makes the
-run's tree from its events, `differences` tells how it differs from the case's, and `write` gives a run's tree as a
-case writes it, to start a new case from. The JVM's run is `jvm/integration-tests/conformance`.
+A host runs each case alone, its feature files at the paths `<case>/<file>`, one scenario at a time, with the case's
+query if it has one, and compares the run with the case. `io.github.pickleflow.conformance.Conformance` does the
+comparing on the JVM: `observed` makes the run's tree from its events, `differences` tells how it differs from the
+case's, and `write` gives a run's tree as a case writes it, to start a new case from. The JVM's run is
+`jvm/integration-tests/conformance`, which runs each case through the runner, as a JVM user's run goes, giving it the
+query as `pickleflow.query`.

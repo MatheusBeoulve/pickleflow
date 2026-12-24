@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "description": "and, or, not and parentheses combine terms.",
+  "features": [
+    "query-boolean.feature"
+  ],
+  "query": "(@red or @blue) and not @wip",
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Query with and, or and not",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Red",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "Blue",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

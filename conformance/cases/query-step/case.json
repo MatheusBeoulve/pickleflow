@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "description": "step: keeps the scenarios with a step of that text, whatever its keyword.",
+  "features": [
+    "query-step.feature"
+  ],
+  "query": "step:\"5 is added\"",
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Query by step",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Adds five",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 5 is added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the sum is 5",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

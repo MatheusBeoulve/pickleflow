@@ -7,8 +7,8 @@ import io.github.pickleflow.injection.guice.GuiceObjectContainer;
 import io.github.pickleflow.interchange.events.RunEvent;
 import io.github.pickleflow.interchange.results.JsonLine;
 import io.github.pickleflow.platform.interchange.InterchangeEvents;
-import io.github.pickleflow.platform.runtime.DefaultEngine;
-import io.github.pickleflow.platform.runtime.Launcher;
+import io.github.pickleflow.platform.api.Node;
+import io.github.pickleflow.runner.PickleFlowRuntime;
 import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonNumber;
@@ -22,8 +22,9 @@ import org.junit.jupiter.api.TestFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.time.Clock;
+import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,9 +56,15 @@ class ConformanceTest {
         ConformanceSteps.newRun();
         List<RunEvent> events = new CopyOnWriteArrayList<>();
         InterchangeEvents listener = new InterchangeEvents(events::add);
-        Launcher.builder(new DefaultEngine(1, Clock.systemUTC()), new GuiceObjectContainer())
-                .discover(ConformanceTest.class.getClassLoader())
-                .files(file -> files.contains(file.path()))
+        Map<String, String> settings = new HashMap<>();
+        settings.put(PickleFlowRuntime.PARALLELISM_KEY, "1");
+        if (conformanceCase.query() != null) {
+            settings.put(PickleFlowRuntime.QUERY_KEY, conformanceCase.query());
+        }
+        PickleFlowRuntime.builder(ConformanceTest.class.getClassLoader())
+                .overrides(settings)
+                .objects(new GuiceObjectContainer())
+                .select(node -> inOneOf(node, files))
                 .listener(listener)
                 .build()
                 .run();
@@ -66,6 +73,12 @@ class ConformanceTest {
         assertThat(Conformance.differences(conformanceCase.run(), observed))
                 .as("the run was %s", JsonLine.write(Conformance.write(observed)))
                 .isEmpty();
+    }
+
+    /** Whether {@code node} comes from one of the case's {@code files}: a class path feature's URI is classpath:path. */
+    private static boolean inOneOf(Node node, List<String> files) {
+        URI uri = node.descriptor().uri();
+        return uri != null && files.contains(uri.getSchemeSpecificPart());
     }
 
     private static Object json(String resource) {

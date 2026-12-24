@@ -1,0 +1,110 @@
+{
+  "format": 1,
+  "description": "A tag term keeps the scenarios carrying the tag, matched ignoring case, whether on the scenario, its rule or its examples; the rest is left out of the run, and a kept scenario still runs its background.",
+  "features": [
+    "query-tag.feature"
+  ],
+  "query": "@smoke",
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Query by tag",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A scenario with the tag",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 1 is added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the sum is 1",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "A scenario with the tag in other case",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 1 is added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the sum is 1",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "OUTLINE",
+            "name": "Rows <n>",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "EXAMPLES",
+                "name": "Tagged",
+                "status": "PASSED",
+                "children": [
+                  {
+                    "kind": "SCENARIO",
+                    "name": "Rows 1",
+                    "status": "PASSED",
+                    "children": [
+                      {
+                        "kind": "STEP",
+                        "name": "Given 1 is added",
+                        "status": "PASSED"
+                      },
+                      {
+                        "kind": "STEP",
+                        "name": "Then the sum is 1",
+                        "status": "PASSED"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "RULE",
+            "name": "A rule with the tag",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "SCENARIO",
+                "name": "A scenario under the rule",
+                "status": "PASSED",
+                "children": [
+                  {
+                    "kind": "STEP",
+                    "name": "Given 1 is added",
+                    "status": "PASSED"
+                  },
+                  {
+                    "kind": "STEP",
+                    "name": "Then the sum is 1",
+                    "status": "PASSED"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

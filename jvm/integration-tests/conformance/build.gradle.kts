@@ -5,14 +5,14 @@ plugins {
     id("pickleflow.index")
 }
 
-description = "The JVM's run of the conformance kit: its glue in Java, each case run through the runtime (never published)."
+description = "The JVM's run of the conformance kit: its glue in Java, each case run through the runner (never published)."
 
 dependencies {
     testImplementation(project(":pickleflow-conformance"))
     testImplementation(project(":pickleflow-glue-annotation-api"))
     testImplementation(project(":pickleflow-gherkin-annotation-api"))
     testImplementation(project(":pickleflow-platform-api"))
-    testImplementation(project(":pickleflow-platform-runtime"))
+    testImplementation(project(":pickleflow-runner"))
     testImplementation(project(":pickleflow-injection-guice"))
     testImplementation(project(":pickleflow-platform-interchange"))
     testImplementation(libs.jakarta.json.api)

@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "description": "is:outline keeps the rows of outlines and leaves plain scenarios out.",
+  "features": [
+    "query-kind.feature"
+  ],
+  "query": "is:outline",
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Query by kind",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "OUTLINE",
+            "name": "An outline row <n>",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "EXAMPLES",
+                "name": "",
+                "status": "PASSED",
+                "children": [
+                  {
+                    "kind": "SCENARIO",
+                    "name": "An outline row 1",
+                    "status": "PASSED",
+                    "children": [
+                      {
+                        "kind": "STEP",
+                        "name": "Given 1 is added",
+                        "status": "PASSED"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "SCENARIO",
+                    "name": "An outline row 2",
+                    "status": "PASSED",
+                    "children": [
+                      {
+                        "kind": "STEP",
+                        "name": "Given 2 is added",
+                        "status": "PASSED"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

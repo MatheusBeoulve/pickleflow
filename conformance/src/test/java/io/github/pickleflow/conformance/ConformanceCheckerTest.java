@@ -108,6 +108,18 @@ class ConformanceCheckerTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void aCaseReadsItsQueryIfItHasOne() {
+        Map<String, Object> run = Map.of("kind", "RUN", "status", "PASSED");
+        assertThat(ConformanceCase.read("x", Map.of("format", 1, "description", "d", "features", List.of("x.feature"),
+                "query", "@smoke", "run", run)).query()).isEqualTo("@smoke");
+        assertThat(ConformanceCase.read("x", Map.of("format", 1, "description", "d", "features", List.of("x.feature"),
+                "run", run)).query()).isNull();
+        assertThatThrownBy(() -> ConformanceCase.read("x", Map.of("format", 1, "description", "d",
+                "features", List.of("x.feature"), "query", 1, "run", run)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private static @Nullable Object json(String resource) throws IOException {
         try (InputStream in = Objects.requireNonNull(
                 ConformanceCheckerTest.class.getClassLoader().getResourceAsStream(resource), resource);

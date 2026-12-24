@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "description": "feature: and scenario: match names, * standing for any text; terms side by side must all match.",
+  "features": [
+    "query-names.feature"
+  ],
+  "query": "feature:Checkout scenario:Pay*",
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Checkout",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Pay by card",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

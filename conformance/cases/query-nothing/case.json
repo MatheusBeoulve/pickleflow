@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "description": "A query that keeps nothing runs nothing: the run has no feature, and passes.",
+  "features": [
+    "query-nothing.feature"
+  ],
+  "query": "@absent",
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED"
+  }
+}

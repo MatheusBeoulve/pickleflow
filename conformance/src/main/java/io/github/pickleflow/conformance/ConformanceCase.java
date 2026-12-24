@@ -16,10 +16,12 @@ import java.util.Objects;
  * @param name        the case's folder name
  * @param description what it checks
  * @param features    its feature files, relative to its folder
+ * @param query       the query in the PickleFlow query language choosing what of them runs; {@code null} runs it all
  * @param run         the run it expects
  * @since 0.1.0
  */
-public record ConformanceCase(String name, String description, List<String> features, ExpectedNode run) {
+public record ConformanceCase(String name, String description, List<String> features, @Nullable String query,
+                              ExpectedNode run) {
 
     /** The version of the case format. */
     public static final int FORMAT = 1;
@@ -57,7 +59,7 @@ public record ConformanceCase(String name, String description, List<String> feat
             features.add(text(feature, "a feature"));
         }
         return new ConformanceCase(name, text(json.get("description"), "description"), features,
-                node(json.get("run"), 0));
+                json.get("query") == null ? null : text(json.get("query"), "query"), node(json.get("run"), 0));
     }
 
     private static ExpectedNode node(@Nullable Object data, int depth) {

@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "description": "A feature's tags are its scenarios' tags: a tag on a feature keeps all of it, and a feature with nothing kept is left out.",
+  "features": [
+    "query-inherited.feature"
+  ],
+  "query": "@billing",
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "The tagged feature",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A scenario of the tagged feature",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
