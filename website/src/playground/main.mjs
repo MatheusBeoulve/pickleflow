@@ -1,6 +1,11 @@
 // Mounts the playground: loaded by app.js when the playground comes near the screen.
 import { EditorView } from "@codemirror/view";
 import { Language, featureEditor, formatCommand, queryEditor, refresh } from "./playground.mjs";
+import { simulateRun } from "./run.mjs";
+
+/** Where the simulated run reads its feature and writes its results and events, as a project would. */
+const FEATURE_PATH = "features/checkout.feature";
+const PROJECT = "file:///project/";
 
 const tagType = (name, description, targets, attributes) => ({
   name, aliases: [], description, targets, repeatable: false, deprecatedReason: "", attributes
@@ -74,7 +79,11 @@ export async function mount(root) {
     problemCount: el("pgProblemCount"),
     matches: el("pgQueryList"),
     matchCount: el("pgQueryCount"),
-    position: el("pgPosition")
+    position: el("pgPosition"),
+    reportTab: el("tab-pg-reports"),
+    reportKind: el("pgReportKind"),
+    reportOutcome: el("pgReportOutcome"),
+    report: el("pgReportOutput")
   };
   const setStatus = (message, state) => {
     ui.status.textContent = message;
@@ -128,6 +137,52 @@ export async function mount(root) {
     );
   };
 
+  // The reports load when their tab is first opened: the parser alone serves the other tabs.
+  let reporting = null;
+  let reportsLoading = false;
+  let reportTimer = 0;
+  const writeReport = () => {
+    if (!reporting || !language.session || !feature) return;
+    const choice = ui.reportKind.value;
+    const kind = choice === "teamcity-tree" ? "teamcity" : choice;
+    try {
+      const events = simulateRun(language.session, feature.state.doc.toString(), {
+        outcome: ui.reportOutcome.value,
+        path: FEATURE_PATH,
+        uri: PROJECT + "src/test/resources/" + FEATURE_PATH
+      });
+      const file = kind === "results" || kind === "events" ? `${PROJECT}build/pickleflow/${kind}.ndjson` : null;
+      ui.report.textContent = reporting.render(kind, events, { tree: choice === "teamcity-tree", file }).trim();
+    } catch (err) {
+      ui.report.textContent = "The report could not be written: " + err.message;
+    }
+  };
+  const showReport = () => {
+    clearTimeout(reportTimer);
+    reportTimer = setTimeout(writeReport, 120);
+  };
+  const openReports = async () => {
+    if (reportsLoading) return;
+    reportsLoading = true;
+    try {
+      reporting = await loadReports();
+      writeReport();
+    } catch (err) {
+      ui.report.textContent = "The reports need a browser with WebAssembly GC (Chrome 119+, Firefox 120+, Safari 18.2+), and the page served over HTTP.";
+      console.info("PickleFlow reports unavailable:", err);
+    }
+  };
+  const loadReports = async () => {
+    ui.report.textContent = "Loading the reports…";
+    // left to the browser, like the parser: served next to this bundle, not bundled into it
+    const { loadReporting } = await import(["./wasm", "pickleflow-reporting.mjs"].join("/"));
+    return loadReporting();
+  };
+  ui.reportTab.addEventListener("click", openReports);
+  ui.reportTab.addEventListener("focus", openReports);
+  ui.reportKind.addEventListener("change", writeReport);
+  ui.reportOutcome.addEventListener("change", writeReport);
+
   const showPosition = (view) => {
     const head = view.state.selection.main.head;
     const line = view.state.doc.lineAt(head);
@@ -146,6 +201,7 @@ export async function mount(root) {
     onChange: (view) => {
       showPosition(view);
       showMatches();
+      showReport();
     }
   });
   showPosition(feature);
@@ -165,6 +221,7 @@ export async function mount(root) {
     refresh(feature);
     refresh(query);
     showMatches();
+    showReport();
   };
 
   try {

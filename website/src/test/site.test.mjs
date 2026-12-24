@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { renderMarkdown } from "../markdown.mjs";
 import { createProjectData } from "../data/project.mjs";
+import { OUTCOMES, simulateRun } from "../playground/run.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const websiteRoot = path.resolve(__dirname, "../..");
@@ -37,7 +38,9 @@ test("static bundle contains all expected site, asset, and wasm files", () => {
     "assets/favicon.svg",
     "wasm/pickleflow-gherkin.wasm",
     "wasm/pickleflow-gherkin.mjs",
-    "wasm/wasm-gc-module-runtime.min.js"
+    "wasm/wasm-gc-module-runtime.min.js",
+    "wasm/pickleflow-reporting.wasm",
+    "wasm/pickleflow-reporting.mjs"
   ];
 
   for (const rel of expectedFiles) {
@@ -135,4 +138,32 @@ test("project.mjs moduleGroups list every module in settings.gradle.kts, tests a
 test("markdown table rows unescape escaped pipes", () => {
   const { html } = renderMarkdown("| A | B |\n|---|---|\n| x\\|y | z |");
   assert.match(html, /<td>x\|y<\/td>/);
+});
+
+test("the playground's reports write every report of a simulated run of its feature, in every outcome", async () => {
+  const html = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
+  const source = html.match(/<textarea id="pgSourceInput"[^>]*>([\s\S]*?)<\/textarea>/)[1]
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  const served = (file) => import(pathToFileURL(path.join(distDir, "wasm", file)).href);
+  const { loadPickleFlow } = await served("pickleflow-gherkin.mjs");
+  const { loadReporting } = await served("pickleflow-reporting.mjs");
+  const session = (await loadPickleFlow()).create(null, { strictTags: false });
+  const reporting = await loadReporting();
+  const kinds = [...html.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(kinds.filter((k) => k in OUTCOMES), Object.keys(OUTCOMES), "the page offers every outcome");
+  const options = { path: "features/checkout.feature", uri: "file:///project/src/test/resources/features/checkout.feature" };
+  const summary = (outcome) => reporting.render("console", simulateRun(session, source, { ...options, outcome }));
+
+  for (const outcome of Object.keys(OUTCOMES)) {
+    const events = simulateRun(session, source, { ...options, outcome });
+    for (const choice of kinds.filter((k) => !(k in OUTCOMES))) {
+      const kind = choice === "teamcity-tree" ? "teamcity" : choice;
+      assert.notEqual(reporting.render(kind, events, { tree: choice === "teamcity-tree" }), "", `${choice} of ${outcome}`);
+    }
+  }
+  assert.match(summary("pass"), /PickleFlow Run: PickleFlow \[PASSED\][\s\S]*Scenario: Pay with card \[PASSED\]/);
+  assert.match(summary("flaky"), /Scenario: Pay with card \[PASSED\]/, "@Retry runs it again after its failed attempt");
+  assert.match(summary("fail"), /Pay with card \[FAILED\]: expected the order succeeds \(simulated failure, attempt 3\)/);
+  assert.match(reporting.render("console", simulateRun(session, "Feature: x\n  Scenario a\n    Given b\n", options)),
+    /features\/checkout\.feature \[FAILED\]: features\/checkout\.feature cannot be read: line 3/);
 });

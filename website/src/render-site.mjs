@@ -548,12 +548,36 @@ export function renderHomePage(project) {
               <div class="tab-bar pg-tabs" role="tablist" aria-label="Analysis">
                 <button class="tab-btn is-active" type="button" role="tab" id="tab-pg-problems" aria-controls="panel-pg-problems" aria-selected="true" tabindex="0" data-tab="pg-problems">Problems <span id="pgProblemCount" class="count">0</span></button>
                 <button class="tab-btn" type="button" role="tab" id="tab-pg-query" aria-controls="panel-pg-query" aria-selected="false" tabindex="-1" data-tab="pg-query">Query matches <span id="pgQueryCount" class="count">0</span></button>
+                <button class="tab-btn" type="button" role="tab" id="tab-pg-reports" aria-controls="panel-pg-reports" aria-selected="false" tabindex="-1" data-tab="pg-reports">Reports</button>
               </div>
               <div class="tab-panel is-active" role="tabpanel" id="panel-pg-problems" aria-labelledby="tab-pg-problems" data-panel="pg-problems">
                 <ul id="pgDiagList" class="pg-list"><li class="pg-empty">Loading the parser…</li></ul>
               </div>
               <div class="tab-panel" role="tabpanel" id="panel-pg-query" aria-labelledby="tab-pg-query" data-panel="pg-query" hidden>
                 <ul id="pgQueryList" class="pg-list"></ul>
+              </div>
+              <div class="tab-panel" role="tabpanel" id="panel-pg-reports" aria-labelledby="tab-pg-reports" data-panel="pg-reports" hidden>
+                <div class="pg-report-controls">
+                  <label><span>Report</span>
+                    <select id="pgReportKind">
+                      <option value="console">Console</option>
+                      <option value="junit-xml">JUnit XML</option>
+                      <option value="results">Results (JSON)</option>
+                      <option value="events">Events (JSON)</option>
+                      <option value="teamcity">TeamCity</option>
+                      <option value="teamcity-tree">TeamCity, IDE tree</option>
+                    </select>
+                  </label>
+                  <label><span>Run</span>
+                    <select id="pgReportOutcome">
+                      <option value="pass">Every step passes</option>
+                      <option value="flaky">First attempts fail</option>
+                      <option value="fail" selected>Last steps fail</option>
+                    </select>
+                  </label>
+                </div>
+                <pre id="pgReportOutput" class="pg-report" tabindex="0" aria-label="Report">Open this tab to load the reports.</pre>
+                <p class="pg-report-note">A simulated run of this feature, written by the reports PickleFlow's runner writes, in WebAssembly. A <code>@Retry</code> scenario runs again after a failed attempt.</p>
               </div>
             </div>
           </div>

@@ -371,7 +371,7 @@ The `cucumber-compatibility` job publishes PickleFlow to Maven Local and runs up
 
 ## Website & README Generation
 
-The [`website/`](website) module (`:pickleflow-website`) builds a static website bundle styled with the **Violet Cloud** palette (`#6600CC` / `#4B0096`), embeds the live Extended Gherkin WasmGC playground in a CodeMirror editor (bundled with esbuild from npm dev dependencies; the published site is static files), and generates this `README.md` from a single source of truth (`website/src/data/project.mjs`).
+The [`website/`](website) module (`:pickleflow-website`) builds a static website bundle styled with the **Violet Cloud** palette (`#6600CC` / `#4B0096`), embeds the live Extended Gherkin WasmGC playground in a CodeMirror editor, with the WebAssembly reports of a simulated run of its feature (bundled with esbuild from npm dev dependencies; the published site is static files), and generates this `README.md` from a single source of truth (`website/src/data/project.mjs`).
 
 ```bash
 # Full library, Wasm & website verification

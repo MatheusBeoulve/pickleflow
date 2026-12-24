@@ -26,8 +26,14 @@ val wasmBundle = configurations.create("wasmBundle") {
     isCanBeResolved = true
 }
 
+val reportingWasmBundle = configurations.create("reportingWasmBundle") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
 dependencies {
     wasmBundle(project(":pickleflow-gherkin-wasm", configuration = "wasmBundle"))
+    reportingWasmBundle(project(":pickleflow-reporting-wasm", configuration = "wasmBundle"))
 }
 
 val siteCoreDir = layout.buildDirectory.dir("site-core")
@@ -51,7 +57,7 @@ val npmCi = tasks.register<Exec>("npmCi") {
 
 val bundlePlayground = tasks.register<Exec>("bundlePlayground") {
     group = "build"
-    description = "Bundles the playground editor (CodeMirror over the WebAssembly Gherkin session) with esbuild."
+    description = "Bundles the playground editor (CodeMirror over the WebAssembly Gherkin session, and the reports of a simulated run) with esbuild."
     dependsOn(npmCi)
     workingDir = projectDir
     inputs.dir(layout.projectDirectory.dir("src/playground")).withPathSensitivity(PathSensitivity.RELATIVE)
@@ -109,6 +115,11 @@ val assembleSite = tasks.register<Sync>("assembleSite") {
     from(wasmBundle) {
         into("wasm")
         exclude("sample.html")
+    }
+    // the reports beside the parser: the TeaVM runtime script they share is the same file, served once
+    from(reportingWasmBundle) {
+        into("wasm")
+        include("pickleflow-reporting.mjs", "pickleflow-reporting.wasm")
     }
 }
 

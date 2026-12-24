@@ -28,6 +28,11 @@ configurations.named("annotationProcessor") {
     exclude(group = "org.teavm", module = "teavm-extension-annotation-processor")
 }
 
+val wasmBundle: Configuration = configurations.create("wasmBundle") {
+    isCanBeConsumed = true
+    isCanBeResolved = false
+}
+
 val wasmRuntime: Configuration = configurations.create("wasmRuntime") {
     isCanBeConsumed = false
     isCanBeResolved = true
@@ -81,6 +86,12 @@ val assembleWasmBundle: TaskProvider<Sync> = tasks.register<Sync>("assembleWasmB
             path = name
         }
         includeEmptyDirs = false
+    }
+}
+
+artifacts {
+    add(wasmBundle.name, layout.buildDirectory.dir("wasm")) {
+        builtBy(assembleWasmBundle)
     }
 }
 

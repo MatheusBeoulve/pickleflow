@@ -956,6 +956,58 @@ kbd {
   overflow: auto;
 }
 
+.pg-report-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 4px 0 8px;
+}
+
+.pg-report-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.pg-report-controls select {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+.pg-report-controls select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.pg-report {
+  flex: 1;
+  height: 380px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--code-border);
+  border-radius: var(--radius-sm);
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  line-height: 1.55;
+  white-space: pre;
+  overflow: auto;
+}
+
+.pg-report-note {
+  margin: 8px 0 0;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}
+
 .pg-item + .pg-item {
   margin-top: 6px;
 }
@@ -1344,6 +1396,10 @@ tr:last-child td {
   }
 
   .pg-list {
+    height: 240px;
+  }
+
+  .pg-report {
     height: 240px;
   }
 
