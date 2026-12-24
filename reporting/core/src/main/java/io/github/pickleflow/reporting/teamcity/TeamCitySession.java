@@ -82,8 +82,8 @@ final class TeamCitySession implements ReportSession {
             if (startedIds.add(nodeId)) {
                 emitStart(isTest, nodeId, parentId, name, locationHint);
             }
-        } else if (event instanceof NodeCompleted completed) {
-            Outcome result = completed.outcome();
+        } else {
+            Outcome result = ((NodeCompleted) event).outcome();
             if (isTest) {
                 completeTest(nodeId, parentId, name, locationHint, result);
             } else {

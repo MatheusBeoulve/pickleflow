@@ -93,9 +93,14 @@ public record ConformanceCase(String name, String description, List<String> feat
             Map<String, Object> arguments = new LinkedHashMap<>();
             object(diagnostic.get("arguments") == null ? Map.of() : diagnostic.get("arguments"), "arguments")
                     .forEach((key, value) -> arguments.put(text(key, "an argument's name"), argument(value)));
-            String file = diagnostic.get("file") != null ? text(diagnostic.get("file"), "file")
-                    : features.size() == 1 ? features.getFirst()
-                    : text(null, "file, as the case has several features,");
+            String file;
+            if (diagnostic.get("file") != null) {
+                file = text(diagnostic.get("file"), "file");
+            } else if (features.size() == 1) {
+                file = features.getFirst();
+            } else {
+                throw new IllegalArgumentException("a diagnostic of a case with several features names its file");
+            }
             diagnostics.add(new ExpectedDiagnostic(file, text(diagnostic.get("code"), "code"),
                     text(diagnostic.get("severity"), "severity"), number(diagnostic.get("line"), "line"),
                     number(diagnostic.get("column"), "column"), arguments));

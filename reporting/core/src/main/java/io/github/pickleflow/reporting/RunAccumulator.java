@@ -127,8 +127,7 @@ public final class RunAccumulator {
             Map<Status, Integer> leafCounts = emptyCounts();
             leafCounts.merge(reportedStatus, 1, Integer::sum);
             if (featureFailure != null) {
-                failures.add(new RunSnapshot.FailureSnapshot(
-                        featureName, reportedStatus, featureFailure.message(), featureFailure));
+                failures.add(featureFailureSnapshot(featureName, reportedStatus, featureFailure));
             }
             return new RunSnapshot.FeatureSnapshot(
                     node, featureName, reportedStatus, featureDuration, true, featureFailure,
@@ -141,8 +140,7 @@ public final class RunAccumulator {
         boolean childContainerFailed = collectScenarios(node, featureName, scenarios, featureCounts, failures);
 
         if (featureFailure != null && !alreadyRecorded(featureFailure, failures, failuresBefore)) {
-            failures.add(new RunSnapshot.FailureSnapshot(
-                    featureName, reportedStatus, featureFailure.message(), featureFailure));
+            failures.add(featureFailureSnapshot(featureName, reportedStatus, featureFailure));
         }
 
         Status effectiveFeatureStatus = childContainerFailed
@@ -151,6 +149,12 @@ public final class RunAccumulator {
         return new RunSnapshot.FeatureSnapshot(
                 node, featureName, effectiveFeatureStatus, featureDuration, false, featureFailure,
                 toCounts(featureCounts), scenarios);
+    }
+
+    /** The failure of a feature's own work, such as its arounds, as the report lists it. */
+    private static RunSnapshot.FailureSnapshot featureFailureSnapshot(String featureName, Status status,
+                                                                      Failure failure) {
+        return new RunSnapshot.FailureSnapshot(featureName, status, failure.message(), failure);
     }
 
     private static boolean alreadyRecorded(Failure failure, List<RunSnapshot.FailureSnapshot> failures, int fromIndex) {

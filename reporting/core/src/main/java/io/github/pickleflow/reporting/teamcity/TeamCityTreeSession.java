@@ -80,12 +80,11 @@ final class TeamCityTreeSession implements ReportSession {
 
     @Override
     public void on(RunEvent event) {
-        if (event instanceof Plan plan) {
-            indexTree(plan.root(), ROOT_NODE_ID);
-            runRoot = plan.root();
-            return;
-        }
         switch (event) {
+            case Plan plan -> {
+                indexTree(plan.root(), ROOT_NODE_ID);
+                runRoot = plan.root();
+            }
             case NodeStarted started -> node(started.node()).ifPresent(node -> started(node, started.attempt()));
             case AroundStarted started -> node(started.node()).ifPresent(node -> aroundStarted(node, started.around()));
             case AroundFinished finished -> node(finished.node())
@@ -94,9 +93,6 @@ final class TeamCityTreeSession implements ReportSession {
                     .ifPresent(node -> completed(node, completed.outcome()));
             case NodeFinished ignored -> {
                 // an attempt's outcome is known from its steps, and the node's from NodeCompleted
-            }
-            case Plan ignored -> {
-                // indexed above
             }
         }
     }
