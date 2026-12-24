@@ -1,6 +1,6 @@
 # Extended Gherkin
 
-PickleFlow reads standard Gherkin unchanged and adds a typed, expressive layer on top of it. This page describes what the extended layer adds to the language. Its examples follow the bookstore checkout of the [README](../README.md): readers add books to a cart and pay for them.
+PickleFlow reads standard Gherkin unchanged and adds a typed, expressive layer on top of it. This page describes what the extended layer adds to the language. Its examples follow the bookstore checkout of the [README](https://github.com/MatheusBeoulve/pickleflow#readme): readers add books to a cart and pay for them.
 
 * [File header](#file-header)
 * [Extended tags](#extended-tags)

@@ -17,7 +17,7 @@ The `pickleflow-compat-cucumber-runtime` module bridges `io.cucumber.java` annot
 * **Cucumber types**: `io.cucumber.java.Scenario`, `io.cucumber.datatable.DataTable`, and `io.cucumber.docstring.DocString` step/hook parameters.
 * **Standard Gherkin**: all existing `.feature` files run unchanged without adding `# extended: true`.
 
-For example, the bookstore checkout of the [README](../README.md) runs with its Cucumber glue as it is:
+For example, the bookstore checkout of the [README](https://github.com/MatheusBeoulve/pickleflow#readme) runs with its Cucumber glue as it is:
 
 ```gherkin
 Feature: Checking out
