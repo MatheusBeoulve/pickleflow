@@ -14,6 +14,13 @@ class GherkinSyntaxParserTest {
     private final GherkinSyntaxParser parser = new GherkinSyntaxParser(TestDialects.all());
 
     @Test
+    void theLanguagesAreReadPastAByteOrderMark() {
+        assertThat(GherkinSyntaxParser.languages("\uFEFF# language: es\nCaracterística: Pagar\n"))
+                .containsExactly("es");
+        assertThat(GherkinSyntaxParser.languages("\uFEFF\n# language: pt\n")).containsExactly("pt");
+    }
+
+    @Test
     void buildsTheTreeOfAValidText() {
         SyntaxTree tree = parser.parse("""
                 @smoke

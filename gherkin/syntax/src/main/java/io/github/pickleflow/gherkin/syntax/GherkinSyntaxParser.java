@@ -66,7 +66,8 @@ public final class GherkinSyntaxParser {
         Objects.requireNonNull(text, "text");
         Set<String> languages = new LinkedHashSet<>();
         int length = text.length();
-        int lineStart = 0;
+        // a byte order mark opens the first line, as the lexer reads it
+        int lineStart = length > 0 && text.charAt(0) == '\uFEFF' ? 1 : 0;
         while (lineStart < length) {
             int lineEnd = lineStart;
             while (lineEnd < length && text.charAt(lineEnd) != '\n' && text.charAt(lineEnd) != '\r') {
