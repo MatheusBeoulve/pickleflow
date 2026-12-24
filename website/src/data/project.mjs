@@ -4,9 +4,41 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
 
   return {
     name: "PickleFlow",
-    tagline: "Typed Extended Gherkin, polyglot Jandex+ASM bytecode indexing, and modular BDD execution for the JVM.",
+    tagline: "Specs your software has to pass.",
     description:
-      "PickleFlow is a modular BDD specification and execution platform for Java 21+, Kotlin, and Groovy. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, polyglot Jandex+ASM bytecode indexing (no annotation processing or kapt), scoped DI & framework integrations (Guice, Spring Boot, Spring Boot Test, Micronaut), JUnit Platform and TestNG execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.",
+      "PickleFlow is an open-source platform for spec-driven development where the spec actually runs: behavior written in Gherkin, checked against your code on every run, governed by typed tags, and open to your AI assistant through an MCP server.",
+    siteUrl: "https://matheusbeoulve.github.io/pickleflow/",
+    // The pitch both the README and the website tell: only what PickleFlow does today
+    pitch: {
+      problem:
+        "Most specs go stale the day the code ships. Requirements live in one place, the code in another, and nothing checks whether they still agree. As AI writes more of the code, that gap grows faster than anyone can review it.",
+      answer:
+        "PickleFlow is an open-source platform for spec-driven development where the spec actually runs. You write behavior in Gherkin: plain sentences that product people, engineers and testers can all read. PickleFlow wires those sentences to your code and runs them on the test platform you already use. When something stops behaving as agreed, a scenario fails and tells you exactly which behavior broke. The spec stops being a document someone has to trust. It becomes something that's always proven.",
+      pillars: [
+        {
+          title: "Governance without gatekeeping",
+          text:
+            "Extended Gherkin gives tags real meaning. Your platform team defines once what a good scenario has to declare: who owns it, how it may retry, which resources it locks, which tags are required and where. These aren't conventions on a wiki page. The editor flags a missing owner or a wrong value as people type, and the same rules run in your pipeline. Change a rule in one place, and every team works to it from then on."
+        },
+        {
+          title: "Every team keeps its own language",
+          text:
+            "Because tags are typed, a team can build its own version of the shared ones, with its own names, its own defaults and its own vocabulary for the part of the business it owns. It still answers to the same rules. Platform teams get consistency, and delivery teams keep their pace."
+        },
+        {
+          title: "An assistant that knows your project, not just your prompt",
+          text:
+            "PickleFlow's MCP server gives AI assistants a direct view of your workspace: the steps already wired to code, the tags and their rules, the scenarios and their results. Your assistant can draft a scenario that reuses real steps and passes your rules, find the scenarios a change affects, spot steps nobody uses, audit the workspace and run the specs to show where things stand. It's held to the same checks as everyone else, and it sees the same picture as your editor, your reports and your command line."
+        },
+        {
+          title: "Coming from Cucumber?",
+          text:
+            "Most Cucumber-JVM suites run on PickleFlow unchanged, with the same feature files and the same step definitions. The switch takes about five minutes, and you can adopt the rest at your own pace."
+        }
+      ],
+      closing: "Write what it should do. Prove that it does. Keep proving it.",
+      worksWith: ["Java, Kotlin and Groovy", "JUnit 5 and TestNG", "Spring Boot, Micronaut and Guice", "IntelliJ IDEA"]
+    },
     version,
     group,
     javaVersion,
@@ -402,21 +434,16 @@ public class CheckoutSteps {
     ],
     // What the website shows; the README keeps the fuller reference above.
     site: {
-      headline: "Gherkin for the JVM, checked as you build.",
+      headline: "Specs your software has to pass.",
       lead:
-        "Run .feature files on the JUnit Platform from Java, Kotlin or Groovy. Steps and tags are checked against your compiled code, so mistakes fail the build, not the test run.",
-      highlights: [
-        { title: "Plain Gherkin", text: "Runs as written. Add `# extended: true` for typed tags." },
-        { title: "Typed tags", text: "A tag is an annotation; the build checks its attributes." },
-        { title: "No annotation processing", text: "Glue is read from bytecode. No `kapt`." },
-        { title: "Fits your stack", text: "JUnit, TestNG or the CLI; Spring Boot, Micronaut; IntelliJ." }
-      ],
+        "Write behavior in plain Gherkin, wire it to your code, and check it on every run. Typed tags keep every team's specs consistent, and your AI assistant works from the same specs through an MCP server.",
       example: [
         {
           id: "feature",
           file: "checkout.feature",
           language: "gherkin",
           code: `# extended: true
+@Owner(team = "payments")
 Feature: Checkout
 
   @Retry(maxAttempts = 3)
@@ -424,6 +451,19 @@ Feature: Checkout
     Given a cart with 2 books
     When the customer pays by card
     Then the order is confirmed`
+        },
+        {
+          id: "owner",
+          file: "Owner.java",
+          language: "java",
+          code: `// Defined once by the platform team:
+// every feature must say who owns it
+@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO},
+      required = MetaTarget.FEATURE)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Owner {
+    String team();
+}`
         },
         {
           id: "steps",

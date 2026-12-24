@@ -3,6 +3,11 @@ export function renderReadme(project) {
     .map((b) => `<a href="${b.linkUrl}"><img src="${b.imageUrl}" alt="${b.alt}" /></a>`)
     .join("\n    ");
 
+  const pitch = project.pitch;
+  const pillarParagraphs = pitch.pillars
+    .map((p) => `**${p.title}${/[?!.]$/.test(p.title) ? "" : "."}** ${p.text}`)
+    .join("\n\n");
+
   const featureBullets = project.features
     .map((f) => `- **${f.title}** — ${f.summary}`)
     .join("\n");
@@ -50,9 +55,17 @@ ${rows}`;
 
 ## Overview
 
-${project.description}
+${pitch.problem}
 
-### Key Features
+${pitch.answer}
+
+${pillarParagraphs}
+
+**${pitch.closing}**
+
+Works with ${pitch.worksWith.join(" · ")}. [Try it in your browser →](${project.siteUrl}#playground) · ${project.license}
+
+### What's Inside
 
 ${featureBullets}
 

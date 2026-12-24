@@ -440,14 +440,16 @@ function renderPlaygroundSources() {
 export function renderHomePage(project) {
   const site = project.site;
 
-  const highlights = site.highlights
+  const pitch = project.pitch;
+  const pillars = pitch.pillars
     .map(
-      (h) => `<article class="card highlight">
-            <h3>${escapeHtml(h.title)}</h3>
-            <p>${inline(h.text)}</p>
+      (p) => `<article class="card highlight">
+            <h3>${escapeHtml(p.title)}</h3>
+            <p>${inline(p.text)}</p>
           </article>`
     )
     .join("\n          ");
+  const worksWith = pitch.worksWith.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
 
   const docs = project.docs
     .filter((doc) => !doc.repoPath.includes("agent-instructions"))
@@ -484,8 +486,9 @@ export function renderHomePage(project) {
           <p class="lead">${escapeHtml(site.lead)}</p>
           <div class="actions">
             <a class="btn btn-primary" href="#get-started">Get started</a>
-            <a class="btn btn-secondary" href="#playground">Try it</a>
+            <a class="btn btn-secondary" href="#playground">Try it in your browser</a>
           </div>
+          <ul class="works-with" aria-label="Works with">${worksWith}</ul>
         </div>
         <div class="hero-example">
           ${example}
@@ -495,10 +498,15 @@ export function renderHomePage(project) {
 
     <section id="why" class="section">
       <div class="container">
-        <h2 class="visually-hidden">Why ${escapeHtml(project.name)}</h2>
-        <div class="highlight-grid">
-          ${highlights}
+        <div class="pitch">
+          <h2 class="section-title">Specs that can't quietly go stale</h2>
+          <p class="section-lead">${escapeHtml(pitch.problem)}</p>
+          <p class="section-lead">${escapeHtml(pitch.answer)}</p>
         </div>
+        <div class="highlight-grid pillar-grid">
+          ${pillars}
+        </div>
+        <p class="closing">${escapeHtml(pitch.closing)}</p>
       </div>
     </section>
 
@@ -597,8 +605,8 @@ export function renderHomePage(project) {
   `;
 
   return renderLayout({
-    title: `${project.name}: Gherkin for Java, checked as you compile`,
-    description: site.lead,
+    title: `${project.name}: ${project.tagline.replace(/\.$/, "")}`,
+    description: project.description,
     activePage: "home",
     project,
     bodyHtml

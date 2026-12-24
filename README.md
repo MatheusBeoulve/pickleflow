@@ -3,7 +3,7 @@
 <div align="center">
   <img src="docs/assets/logo-horizontal.svg" alt="PickleFlow for Java" width="460" />
 
-  <p><strong>Typed Extended Gherkin, polyglot Jandex+ASM bytecode indexing, and modular BDD execution for the JVM.</strong></p>
+  <p><strong>Specs your software has to pass.</strong></p>
 
   <p><a href="https://github.com/MatheusBeoulve/pickleflow/actions/workflows/ci.yml"><img src="https://github.com/MatheusBeoulve/pickleflow/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" /></a>
     <a href="#requirements"><img src="https://img.shields.io/badge/Java-21-6600CC?style=flat-square" alt="Java 21" /></a>
@@ -16,9 +16,23 @@
 
 ## Overview
 
-PickleFlow is a modular BDD specification and execution platform for Java 21+, Kotlin, and Groovy. It reads standard Gherkin unchanged while adding typed @Meta tag schemas, polyglot Jandex+ASM bytecode indexing (no annotation processing or kapt), scoped DI & framework integrations (Guice, Spring Boot, Spring Boot Test, Micronaut), JUnit Platform and TestNG execution, IntelliJ IDEA plugins, and a portable WebAssembly GC parser.
+Most specs go stale the day the code ships. Requirements live in one place, the code in another, and nothing checks whether they still agree. As AI writes more of the code, that gap grows faster than anyone can review it.
 
-### Key Features
+PickleFlow is an open-source platform for spec-driven development where the spec actually runs. You write behavior in Gherkin: plain sentences that product people, engineers and testers can all read. PickleFlow wires those sentences to your code and runs them on the test platform you already use. When something stops behaving as agreed, a scenario fails and tells you exactly which behavior broke. The spec stops being a document someone has to trust. It becomes something that's always proven.
+
+**Governance without gatekeeping.** Extended Gherkin gives tags real meaning. Your platform team defines once what a good scenario has to declare: who owns it, how it may retry, which resources it locks, which tags are required and where. These aren't conventions on a wiki page. The editor flags a missing owner or a wrong value as people type, and the same rules run in your pipeline. Change a rule in one place, and every team works to it from then on.
+
+**Every team keeps its own language.** Because tags are typed, a team can build its own version of the shared ones, with its own names, its own defaults and its own vocabulary for the part of the business it owns. It still answers to the same rules. Platform teams get consistency, and delivery teams keep their pace.
+
+**An assistant that knows your project, not just your prompt.** PickleFlow's MCP server gives AI assistants a direct view of your workspace: the steps already wired to code, the tags and their rules, the scenarios and their results. Your assistant can draft a scenario that reuses real steps and passes your rules, find the scenarios a change affects, spot steps nobody uses, audit the workspace and run the specs to show where things stand. It's held to the same checks as everyone else, and it sees the same picture as your editor, your reports and your command line.
+
+**Coming from Cucumber?** Most Cucumber-JVM suites run on PickleFlow unchanged, with the same feature files and the same step definitions. The switch takes about five minutes, and you can adopt the rest at your own pace.
+
+**Write what it should do. Prove that it does. Keep proving it.**
+
+Works with Java, Kotlin and Groovy · JUnit 5 and TestNG · Spring Boot, Micronaut and Guice · IntelliJ IDEA. [Try it in your browser →](https://matheusbeoulve.github.io/pickleflow/#playground) · Apache-2.0
+
+### What's Inside
 
 - **Extended Gherkin & Standard Compatibility** — Opt into # extended: true per feature or keep plain standard Gherkin (# extended: false). Supports multi-feature files, DocString language injections (json, xml, sql), and pluggable localized dialects (en, es, pt).
 - **Typed @Meta Tag Schemas & Queries** — Model tags as Java @Meta annotations with typed attributes, defaults, @AliasFor aliases, nested { ... } objects, repeatable/required constraints, strict-tag validation, and boolean tag queries (@Smoke AND @Retry(maxAttempts >= 2)).
