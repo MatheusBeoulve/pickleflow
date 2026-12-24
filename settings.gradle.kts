@@ -104,6 +104,9 @@ module("reporting/results", Layer.LIBRARY)
 module("reporting/teamcity", Layer.LIBRARY)
 module("reporting/events", Layer.LIBRARY)
 
+// Conformance: cases every host must run alike, and their checker
+module("conformance", Layer.TEST_KIT)
+
 // Tools
 module("tools/cli", Layer.TOOL)
 module("tools/intellij-gherkin", Layer.TOOL, published = false)
@@ -179,6 +182,7 @@ module("jvm/tools/intellij-java", Layer.TOOL, published = false)
 module("jvm/integration-tests/fixtures", Layer.INTEGRATION_TEST)
 module("jvm/integration-tests/bookstore-testkit", Layer.INTEGRATION_TEST)
 module("jvm/integration-tests/execution", Layer.INTEGRATION_TEST)
+module("jvm/integration-tests/conformance", Layer.INTEGRATION_TEST)
 module("jvm/integration-tests/standalone", Layer.INTEGRATION_TEST)
 module("jvm/integration-tests/spring-boot", Layer.INTEGRATION_TEST)
 module("jvm/integration-tests/micronaut", Layer.INTEGRATION_TEST)

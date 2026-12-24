@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "description": "A rule's background runs after the feature's, only for the rule's scenarios.",
+  "features": [
+    "rule.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Rule",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Outside the rule only the feature's background runs",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 1 is added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the sum is 1",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "RULE",
+            "name": "A rule's background runs after the feature's",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "SCENARIO",
+                "name": "Inside the rule both backgrounds run",
+                "status": "PASSED",
+                "children": [
+                  {
+                    "kind": "STEP",
+                    "name": "Given 1 is added",
+                    "status": "PASSED"
+                  },
+                  {
+                    "kind": "STEP",
+                    "name": "Given 10 is added",
+                    "status": "PASSED"
+                  },
+                  {
+                    "kind": "STEP",
+                    "name": "Then the sum is 11",
+                    "status": "PASSED"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

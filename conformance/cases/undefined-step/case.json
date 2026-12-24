@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "description": "A step no glue defines runs as pending; the steps after it are skipped.",
+  "features": [
+    "undefined-step.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Undefined step",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A step no glue defines runs as pending",
+            "status": "PENDING",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "When a step that no glue defines",
+                "status": "PENDING"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then a step that passes",
+                "status": "SKIPPED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

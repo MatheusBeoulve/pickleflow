@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "description": "A doc string and a data table reach their steps.",
+  "features": [
+    "step-arguments.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Step arguments",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A doc string reaches its step",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given the text:",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the text has 3 lines",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "A data table reaches its step",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given the table:",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the table has 3 rows",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "A count that does not match fails with its message",
+            "status": "FAILED",
+            "failure": "expected 2 rows but the table has 1",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given the table:",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the table has 2 rows",
+                "status": "FAILED",
+                "failure": "expected 2 rows but the table has 1"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

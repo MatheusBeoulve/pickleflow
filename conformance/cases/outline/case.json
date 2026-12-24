@@ -1,0 +1,80 @@
+{
+  "format": 1,
+  "description": "An outline runs a scenario per examples row, its placeholders filled in; one row failing fails only that row.",
+  "features": [
+    "outline.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Scenario outline",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "OUTLINE",
+            "name": "Adding <a> and <b>",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "EXAMPLES",
+                "name": "Sums",
+                "status": "PASSED",
+                "children": [
+                  {
+                    "kind": "SCENARIO",
+                    "name": "Adding 1 and 2",
+                    "status": "PASSED",
+                    "children": [
+                      {
+                        "kind": "STEP",
+                        "name": "Given 1 is added",
+                        "status": "PASSED"
+                      },
+                      {
+                        "kind": "STEP",
+                        "name": "And 2 is added",
+                        "status": "PASSED"
+                      },
+                      {
+                        "kind": "STEP",
+                        "name": "Then the sum is 3",
+                        "status": "PASSED"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "SCENARIO",
+                    "name": "Adding 2 and 2",
+                    "status": "FAILED",
+                    "failure": "expected the sum to be 5 but was 4",
+                    "children": [
+                      {
+                        "kind": "STEP",
+                        "name": "Given 2 is added",
+                        "status": "PASSED"
+                      },
+                      {
+                        "kind": "STEP",
+                        "name": "And 2 is added",
+                        "status": "PASSED"
+                      },
+                      {
+                        "kind": "STEP",
+                        "name": "Then the sum is 5",
+                        "status": "FAILED",
+                        "failure": "expected the sum to be 5 but was 4"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

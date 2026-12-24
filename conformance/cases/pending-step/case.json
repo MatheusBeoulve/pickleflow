@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "description": "A pending step makes its scenario pending; the steps after it are skipped.",
+  "features": [
+    "pending-step.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Pending step",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A step is pending and the steps after it do not run",
+            "status": "PENDING",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "When a step that is pending",
+                "status": "PENDING"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then a step that passes",
+                "status": "SKIPPED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

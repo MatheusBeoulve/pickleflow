@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "description": "A failing step fails its scenario with its message; the steps after it are skipped; the feature and the run report only their own work, so they pass.",
+  "features": [
+    "failing-step.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Failing step",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A step fails and the steps after it do not run",
+            "status": "FAILED",
+            "failure": "boom",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "When a step that fails with \"boom\"",
+                "status": "FAILED",
+                "failure": "boom"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then a step that passes",
+                "status": "SKIPPED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "description": "A scenario failing does not stop the next one from running.",
+  "features": [
+    "failure-isolation.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Failure isolation",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "The first scenario fails",
+            "status": "FAILED",
+            "failure": "first broke",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that fails with \"first broke\"",
+                "status": "FAILED",
+                "failure": "first broke"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "The second scenario still runs",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

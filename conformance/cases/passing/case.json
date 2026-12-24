@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "description": "A scenario whose steps all pass passes.",
+  "features": [
+    "passing.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Passing",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Every step passes",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "When a step that passes",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+import net.ltgt.gradle.errorprone.errorprone
+
+plugins {
+    id("pickleflow.java-conventions")
+    id("pickleflow.index")
+}
+
+description = "The JVM's run of the conformance kit: its glue in Java, each case run through the runtime (never published)."
+
+dependencies {
+    testImplementation(project(":pickleflow-conformance"))
+    testImplementation(project(":pickleflow-glue-annotation-api"))
+    testImplementation(project(":pickleflow-platform-api"))
+    testImplementation(project(":pickleflow-platform-runtime"))
+    testImplementation(project(":pickleflow-injection-guice"))
+    testImplementation(project(":pickleflow-reporting-jvm"))
+    testImplementation(libs.jakarta.json.api)
+    testRuntimeOnly(libs.parsson)
+}
+
+// The cases' feature files, at the class path paths <case>/<file>, as every host reads them.
+sourceSets.named("test") {
+    resources.srcDir(rootProject.file("conformance/cases"))
+}
+
+tasks.named<JavaCompile>("compileTestJava").configure {
+    options.errorprone.enabled.set(false)
+}

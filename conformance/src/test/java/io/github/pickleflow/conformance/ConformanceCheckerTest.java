@@ -1,0 +1,138 @@
+package io.github.pickleflow.conformance;
+
+import io.github.pickleflow.interchange.events.Kind;
+import io.github.pickleflow.interchange.events.NodeCompleted;
+import io.github.pickleflow.interchange.events.Plan;
+import io.github.pickleflow.interchange.events.PlanNode;
+import io.github.pickleflow.interchange.events.RunEvent;
+import io.github.pickleflow.interchange.events.Status;
+import jakarta.json.Json;
+import jakarta.json.JsonArray;
+import jakarta.json.JsonNumber;
+import jakarta.json.JsonObject;
+import jakarta.json.JsonReader;
+import jakarta.json.JsonString;
+import jakarta.json.JsonValue;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import static io.github.pickleflow.interchange.events.testing.RunEventsBuilder.AT;
+import static io.github.pickleflow.interchange.events.testing.RunEventsBuilder.container;
+import static io.github.pickleflow.interchange.events.testing.RunEventsBuilder.failure;
+import static io.github.pickleflow.interchange.events.testing.RunEventsBuilder.outcome;
+import static io.github.pickleflow.interchange.events.testing.RunEventsBuilder.passed;
+import static io.github.pickleflow.interchange.events.testing.RunEventsBuilder.run;
+import static io.github.pickleflow.interchange.events.testing.RunEventsBuilder.step;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class ConformanceCheckerTest {
+
+    private static final PlanNode FIRST = step("a.feature:4", "Given a step that passes", 4);
+    private static final PlanNode SECOND = step("a.feature:5", "Then a step that fails with \"boom\"", 5);
+    private static final PlanNode SCENARIO = container(Kind.SCENARIO, "a.feature:3", "S", 3, List.of(FIRST, SECOND));
+    private static final PlanNode FEATURE = container(Kind.FEATURE, "a.feature", "F", 1, List.of(SCENARIO));
+
+    private static final List<RunEvent> EVENTS = List.of(
+            new Plan("test", run(List.of(FEATURE)), AT),
+            new NodeCompleted("a.feature:4", 1, passed(1), AT),
+            new NodeCompleted("a.feature:3", 1, outcome(Status.FAILED, failure("boom"), 2), AT),
+            new NodeCompleted("a.feature", 1, passed(3), AT),
+            new NodeCompleted("run", 1, passed(3), AT));
+
+    private static ExpectedNode node(Kind kind, @Nullable String name, Status status, @Nullable String failure,
+                                     ExpectedNode... children) {
+        return new ExpectedNode(kind, name, status, null, failure, List.of(children));
+    }
+
+    private static ExpectedNode expected(Status second, String failure) {
+        return node(Kind.RUN, null, Status.PASSED, null,
+                node(Kind.FEATURE, "F", Status.PASSED, null,
+                        node(Kind.SCENARIO, "S", Status.FAILED, failure,
+                                node(Kind.STEP, "Given a step that passes", Status.PASSED, null),
+                                node(Kind.STEP, "Then a step that fails with \"boom\"", second, null))));
+    }
+
+    @Test
+    void aRunConformsWhenItsNodesEndAsExpectedAndANodeThatNeverCompletedIsSkipped() {
+        ExpectedNode observed = Conformance.observed(EVENTS);
+
+        assertThat(Conformance.differences(expected(Status.SKIPPED, "boom"), observed)).isEmpty();
+        assertThat(observed.children().get(0).children().get(0).attempts()).isEqualTo(1);
+        assertThat(Conformance.write(observed)).containsEntry("kind", "RUN").containsEntry("status", "PASSED");
+    }
+
+    @Test
+    void tellsOfEachDifferenceWithWhereItIs() {
+        ExpectedNode observed = Conformance.observed(EVENTS);
+
+        assertThat(Conformance.differences(expected(Status.FAILED, "bang"), observed)).containsExactly(
+                "run > FEATURE 'F' > SCENARIO 'S': expected the failure 'bang' but was 'boom'",
+                "run > FEATURE 'F' > SCENARIO 'S' > STEP 'Then a step that fails with \"boom\"': expected FAILED but"
+                        + " was SKIPPED");
+
+        ExpectedNode renamed = node(Kind.RUN, null, Status.PASSED, null,
+                node(Kind.FEATURE, "G", Status.PASSED, null), node(Kind.FEATURE, "H", Status.PASSED, null));
+        assertThat(Conformance.differences(renamed, observed)).containsExactly(
+                "run > FEATURE 'G': expected the name 'G' but was 'F'",
+                "run > FEATURE 'G': did not expect SCENARIO 'S'",
+                "run: expected FEATURE 'H', which the run lacks");
+
+        ExpectedNode wrongKind = node(Kind.RUN, null, Status.PASSED, null, node(Kind.RULE, null, Status.PASSED, null));
+        assertThat(Conformance.differences(wrongKind, observed))
+                .containsExactly("run > RULE: expected a RULE but was a FEATURE");
+        assertThatThrownBy(() -> Conformance.observed(List.of())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void everyListedCaseReads() throws IOException {
+        List<?> names = (List<?>) json(Conformance.INDEX);
+        assertThat(names).isNotEmpty();
+        for (Object name : names) {
+            ConformanceCase read = ConformanceCase.read((String) name, json(Conformance.CASES + name + "/case.json"));
+            assertThat(read.description()).isNotBlank();
+            for (String feature : read.features()) {
+                assertThat(ConformanceCheckerTest.class.getClassLoader()
+                        .getResource(Conformance.CASES + name + "/" + feature)).as(feature).isNotNull();
+            }
+        }
+        assertThatThrownBy(() -> ConformanceCase.read("x", Map.of("format", 2)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static @Nullable Object json(String resource) throws IOException {
+        try (InputStream in = Objects.requireNonNull(
+                ConformanceCheckerTest.class.getClassLoader().getResourceAsStream(resource), resource);
+             JsonReader reader = Json.createReader(in)) {
+            return plain(reader.readValue());
+        }
+    }
+
+    private static @Nullable Object plain(JsonValue value) {
+        return switch (value.getValueType()) {
+            case OBJECT -> {
+                Map<String, @Nullable Object> map = new LinkedHashMap<>();
+                ((JsonObject) value).forEach((key, item) -> map.put(key, plain(item)));
+                yield map;
+            }
+            case ARRAY -> {
+                List<@Nullable Object> list = new ArrayList<>();
+                ((JsonArray) value).forEach(item -> list.add(plain(item)));
+                yield list;
+            }
+            case STRING -> ((JsonString) value).getString();
+            case NUMBER -> ((JsonNumber) value).numberValue();
+            case TRUE -> true;
+            case FALSE -> false;
+            case NULL -> null;
+        };
+    }
+}
