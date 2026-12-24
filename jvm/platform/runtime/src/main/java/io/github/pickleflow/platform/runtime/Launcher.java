@@ -353,6 +353,18 @@ public final class Launcher {
     }
 
     /**
+     * Gives back what was handed to this launcher's {@link ObjectContainer} to close with the run, such as an
+     * application context booted while assembling it, without running anything: for a launcher that will not
+     * {@linkplain #run() run}, as when nothing is selected. Opens the run's lifetime and closes it; no glue is
+     * registered, no observer made, no around or hook runs.
+     *
+     * @throws RuntimeException closing the lifetime failed
+     */
+    public void release() {
+        objects.open(scope).close();
+    }
+
+    /**
      * Registers the glue, opens the run's lifetime, makes the observers from it, runs the plan, closes any
      * {@link AutoCloseable} observers, and closes the lifetime. An exception closing an observer or the lifetime fails
      * a run that would have passed or been skipped, and is otherwise added as suppressed to the run's failure.

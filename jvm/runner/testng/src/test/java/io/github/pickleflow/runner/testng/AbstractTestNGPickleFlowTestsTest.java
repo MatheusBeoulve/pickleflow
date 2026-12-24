@@ -234,14 +234,29 @@ class AbstractTestNGPickleFlowTestsTest {
     }
 
     public static final class EmptySuite extends AbstractTestNGPickleFlowTests {
+        /** How often the run's lifetime closed, giving back what assembling the launcher took. */
+        static final AtomicInteger RUN_CLOSES = new AtomicInteger();
+
         public EmptySuite() {}
 
         @Override
         protected Launcher buildLauncher(ClassLoader loader, Map<String, String> overrides, EventListener listener) {
+            ObjectContainer countingCloses = new TestObjectContainer() {
+                @Override
+                public Lifetime open(String scope) {
+                    return new TestLifetime() {
+                        @Override
+                        public void close() {
+                            super.close();
+                            RUN_CLOSES.incrementAndGet();
+                        }
+                    };
+                }
+            };
             return PickleFlowRuntime.builder(loader)
                     .discover(false)
                     .configuration(mapConfig(overrides))
-                    .objects(new TestObjectContainer())
+                    .objects(countingCloses)
                     .listener(listener)
                     .build();
         }
@@ -343,10 +358,13 @@ class AbstractTestNGPickleFlowTestsTest {
         TestNG emptyNg = new TestNG(false);
         emptyNg.setXmlSuites(List.of(emptyXml));
         emptyNg.addListener(emptyAdapter);
+        EmptySuite.RUN_CLOSES.set(0);
         emptyNg.run();
         assertThat(emptyAdapter.getPassedTests()).isEmpty();
         assertThat(emptyAdapter.getFailedTests()).isEmpty();
         assertThat(emptyAdapter.getConfigurationFailures()).isEmpty();
+        // nothing ran, yet the launcher gave back what assembling it took, such as a booted application context
+        assertThat(EmptySuite.RUN_CLOSES).hasValue(1);
 
         XmlSuite closeXml = new XmlSuite();
         closeXml.setName("CloseFail");
@@ -468,7 +486,7 @@ class AbstractTestNGPickleFlowTestsTest {
         };
     }
 
-    private static final class TestObjectContainer implements ObjectContainer {
+    private static class TestObjectContainer implements ObjectContainer {
         @Override
         public void addClass(Class<?> glueClass) {}
 

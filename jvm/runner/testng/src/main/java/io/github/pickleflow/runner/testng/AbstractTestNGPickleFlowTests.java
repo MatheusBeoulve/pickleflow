@@ -110,6 +110,8 @@ public abstract class AbstractTestNGPickleFlowTests {
         Launcher launcher = buildLauncher(loader, overrides, listener);
         collectScenarios(launcher.plan(), "", scenarios, outcomes);
         if (scenarios.isEmpty()) {
+            // nothing runs, so the launcher gives back what assembling it took, such as a booted application context
+            launcher.release();
             return;
         }
 

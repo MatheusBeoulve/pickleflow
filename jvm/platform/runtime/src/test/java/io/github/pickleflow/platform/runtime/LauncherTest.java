@@ -120,6 +120,26 @@ class LauncherTest {
     }
 
     @Test
+    void releasingClosesTheRunLifetimeWithoutRegisteringGlueOrRunningAnything() {
+        List<Event> events = new ArrayList<>();
+        Around around = new Around("around", execution -> {
+            objects.note("around");
+            execution.proceed();
+        });
+
+        Launcher.builder(engine, objects)
+                .features(List.of(feature("checkout", "pay")))
+                .glue(CheckoutSteps.class)
+                .around(around)
+                .listener(events::add)
+                .build()
+                .release();
+
+        assertThat(objects.log()).containsExactly("open run", "close run");
+        assertThat(events).isEmpty();
+    }
+
+    @Test
     void observersAreMadeFromTheRunLifetimeAndSeeTheWholeRun() {
         AtomicReference<@Nullable Report> report = new AtomicReference<>();
 
