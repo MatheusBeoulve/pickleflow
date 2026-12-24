@@ -3,6 +3,7 @@ package io.github.pickleflow.gherkin.wasm;
 import io.github.pickleflow.gherkin.model.Word;
 import io.github.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import org.jspecify.annotations.Nullable;
+import org.teavm.jso.JSBody;
 import org.teavm.jso.JSObject;
 import org.teavm.jso.core.JSArray;
 import org.teavm.jso.core.JSBoolean;
@@ -167,12 +168,24 @@ final class JsData {
         return array;
     }
 
-    /** @return {@code map} as a JS object */
+    /** @return {@code map} as a JS object, each key its own property */
     static JSObject toJsObject(Map<?, ?> map) {
         JSMapLike<@Nullable JSObject> object = JSObjects.create();
-        map.forEach((key, entry) -> object.set(String.valueOf(key), toJs(entry)));
+        map.forEach((key, entry) -> {
+            String name = String.valueOf(key);
+            if (name.equals("__proto__")) {
+                // assigned, it would set the object's prototype instead, as a column or attribute so named asks
+                defineProperty(object, name, toJs(entry));
+            } else {
+                object.set(name, toJs(entry));
+            }
+        });
         return object;
     }
+
+    @JSBody(params = {"object", "name", "value"}, script = "Object.defineProperty(object, name, "
+            + "{value: value, writable: true, enumerable: true, configurable: true});")
+    private static native void defineProperty(JSObject object, String name, @Nullable JSObject value);
 
     /** @return {@code map} as a JS object, or {@code null} */
     static @Nullable JSObject toJsObjectOrNull(@Nullable Map<?, ?> map) {

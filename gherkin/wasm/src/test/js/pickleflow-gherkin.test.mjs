@@ -388,6 +388,21 @@ test("parses model, expands outlines, and filters scenarios by query", () => {
   assert.equal(matched.length, 1);
   assert.equal(matched[0].name, "Pay <kind> in prod");
 
+  const protoSource = [
+    "Feature: Pollution",
+    "  Scenario Outline: Row <__proto__>",
+    "    Given <__proto__>",
+    "",
+    "    Examples:",
+    "      | __proto__ |",
+    "      | card      |"
+  ].join("\n") + "\n";
+  const values = session.expand(protoSource)[0].scenarios[0].exampleRow.values;
+  assert.ok(Object.hasOwn(values, "__proto__"), "a column named __proto__ is a property of the row");
+  assert.equal(values["__proto__"], "card");
+  assert.equal(Object.getPrototypeOf(values), Object.prototype);
+  assert.deepEqual(Object.keys(values), ["__proto__"]);
+
   assert.throws(() => session.parse("Scenario: No feature keyword\n  Given bad\n"));
   assert.throws(() => session.query(source, "(@unclosed"));
 
