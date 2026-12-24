@@ -10,12 +10,14 @@ description = "The JVM's run of the conformance kit: its glue in Java, each case
 dependencies {
     testImplementation(project(":pickleflow-conformance"))
     testImplementation(project(":pickleflow-glue-annotation-api"))
+    testImplementation(project(":pickleflow-gherkin-annotation-api"))
     testImplementation(project(":pickleflow-platform-api"))
     testImplementation(project(":pickleflow-platform-runtime"))
     testImplementation(project(":pickleflow-injection-guice"))
     testImplementation(project(":pickleflow-platform-interchange"))
     testImplementation(libs.jakarta.json.api)
     testRuntimeOnly(libs.parsson)
+    testRuntimeOnly(project(":pickleflow-gherkin-dialect-pt"))
 }
 
 // The cases' feature files, at the class path paths <case>/<file>, as every host reads them.

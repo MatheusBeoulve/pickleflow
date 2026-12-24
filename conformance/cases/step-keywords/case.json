@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "description": "And, But and * are steps like any other, written with their own keyword.",
+  "features": [
+    "step-keywords.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Step keywords",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "And, But and * run like the step before them",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 1 is added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "And 2 is added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "But 3 is added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "* the sum is 6",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

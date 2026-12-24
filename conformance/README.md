@@ -6,8 +6,8 @@ host must make of them with the kit's glue; a host runs each case, tells of the 
 
 ## The glue
 
-A host implements these steps once, in its own language. Each scenario starts with a sum of 0, an empty text and an
-empty table. A step matches whatever keyword it is written with.
+A host implements these steps, arounds and tag once, in its own language. Each scenario starts with a sum of 0, an
+empty text and an empty table. A step matches whatever keyword it is written with.
 
 | Step                                 | What it does                                                                   |
 |--------------------------------------|--------------------------------------------------------------------------------|
@@ -20,8 +20,22 @@ empty table. A step matches whatever keyword it is written with.
 | `the text has {int} lines`           | Fails with `expected <n> lines but the text has <lines>` unless it has `n`.    |
 | `the table:` with a data table       | Keeps the table.                                                               |
 | `the table has {int} rows`           | Fails with `expected <n> rows but the table has <rows>` unless it has `n`.     |
+| `the text is {string}`               | Fails with `expected the text to be <s> but was <text>` unless the text is `s`. |
+| `row {int} column {int} of the table is {string}` | Fails with `expected row <r> column <c> to be <s> but was <cell>` unless that cell, counted from 1, is `s`. |
+| `a step that fails the first {int} times for {string}` | Counts its runs by name over the whole run, and fails with `<name> failed on try <k>` on its `k`th run while `k` is at most `n`. |
 
 A step no glue defines runs as pending.
+
+| Around, on scenarios tagged | What it does                                                    |
+|-----------------------------|-----------------------------------------------------------------|
+| `@seeded`                   | Sets the sum to 10, then runs the scenario.                     |
+| `@around-fails`             | Fails with `the around failed`, without running the scenario.   |
+
+| Tag                         | What it does                                                    |
+|-----------------------------|-----------------------------------------------------------------|
+| `@Retry(attempts = n)`      | On a feature, rule or scenario: a scenario under it that fails runs again, until an attempt passes or it has run `n` times in all; a pending one is not retried. |
+
+The `dialect` case is in Portuguese (`pt`): a host runs it with that dialect available.
 
 ## A case
 

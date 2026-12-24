@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "description": "A # language: header makes the file use that dialect's keywords; steps keep their own words, and names show the dialect's keywords.",
+  "features": [
+    "dialect.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Dialeto",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Os passos usam as palavras-chave do dialeto",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Dado 1 is added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Quando 2 is added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "E a step that passes",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Mas a step that passes",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Então the sum is 3",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

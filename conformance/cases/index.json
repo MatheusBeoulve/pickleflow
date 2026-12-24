@@ -1,1 +1,1 @@
-["passing", "failing-step", "pending-step", "undefined-step", "failure-isolation", "background", "outline", "rule", "step-arguments"]
+["passing", "failing-step", "pending-step", "undefined-step", "failure-isolation", "background", "outline", "rule", "step-arguments", "background-failure", "step-keywords", "outline-examples", "table-escapes", "doc-string-variants", "empty-scenario", "rule-outline", "multiple-features", "dialect", "retry", "retry-inherited", "arounds"]

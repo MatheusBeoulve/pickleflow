@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "description": "A failing background step fails each scenario it runs before, which skips the scenario's own steps; each scenario runs the background again.",
+  "features": [
+    "background-failure.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Background failure",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A failing background step fails its scenario",
+            "status": "FAILED",
+            "failure": "background broke",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that fails with \"background broke\"",
+                "status": "FAILED",
+                "failure": "background broke"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then a step that passes",
+                "status": "SKIPPED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "The next scenario runs the background again",
+            "status": "FAILED",
+            "failure": "background broke",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that fails with \"background broke\"",
+                "status": "FAILED",
+                "failure": "background broke"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then a step that passes",
+                "status": "SKIPPED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

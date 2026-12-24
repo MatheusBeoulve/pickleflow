@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "description": "A feature's @Retry applies to every scenario under it, in rules too.",
+  "features": [
+    "retry-inherited.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Retry inherited",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A scenario takes the feature's retry",
+            "status": "PASSED",
+            "attempts": 2,
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that fails the first 1 times for \"inherited\"",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "RULE",
+            "name": "A rule's scenarios take it too",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "SCENARIO",
+                "name": "A scenario in a rule takes the feature's retry",
+                "status": "PASSED",
+                "attempts": 2,
+                "children": [
+                  {
+                    "kind": "STEP",
+                    "name": "Given a step that fails the first 1 times for \"inherited in a rule\"",
+                    "status": "PASSED"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

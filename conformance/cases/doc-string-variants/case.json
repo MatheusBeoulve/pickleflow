@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "description": "A ``` doc string reads like a \"\"\" one, its content type is not content, and its lines lose the indentation of its opening delimiter only.",
+  "features": [
+    "doc-string-variants.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Doc string variants",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A backtick doc string with a content type keeps only its content",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given the text:",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the text is \"{\\\"ok\\\": true}\"",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "A doc string's indentation is removed up to its delimiter",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given the text:",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the text is \"  indented\"",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

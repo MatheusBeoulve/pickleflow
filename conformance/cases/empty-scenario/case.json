@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "description": "A scenario without steps passes, and the scenario after it still runs.",
+  "features": [
+    "empty-scenario.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Empty scenario",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A scenario without steps",
+            "status": "PASSED"
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "The scenario after it",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

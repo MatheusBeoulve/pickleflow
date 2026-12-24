@@ -52,6 +52,7 @@ class ConformanceTest {
         List<String> files = conformanceCase.features().stream()
                 .map(feature -> conformanceCase.name() + "/" + feature)
                 .toList();
+        ConformanceSteps.newRun();
         List<RunEvent> events = new CopyOnWriteArrayList<>();
         InterchangeEvents listener = new InterchangeEvents(events::add);
         Launcher.builder(new DefaultEngine(1, Clock.systemUTC()), new GuiceObjectContainer())

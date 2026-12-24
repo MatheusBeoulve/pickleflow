@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "description": "A scenario around runs before its scenario's steps and shares its state; one that fails fails the scenario, whose steps never run; an around filtered by a tag runs only where the tag is.",
+  "features": [
+    "arounds.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Arounds",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "An around runs before the scenario's steps, with the scenario's state",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Then the sum is 10",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "A failing around fails its scenario before its steps",
+            "status": "FAILED",
+            "failure": "the around failed",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Then a step that passes",
+                "status": "SKIPPED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "Arounds run only on the scenarios their tags select",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Then the sum is 0",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

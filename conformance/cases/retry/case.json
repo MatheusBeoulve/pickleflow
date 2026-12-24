@@ -1,0 +1,63 @@
+{
+  "format": 1,
+  "description": "@Retry(attempts = n) runs a failing scenario again up to n times in all: it passes as soon as an attempt passes, or fails with its last attempt's failure; untagged scenarios run once.",
+  "features": [
+    "retry.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Retry",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A scenario that fails twice passes on its third attempt",
+            "status": "PASSED",
+            "attempts": 3,
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that fails the first 2 times for \"third time lucky\"",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "A scenario that runs out of attempts fails with its last failure",
+            "status": "FAILED",
+            "failure": "never failed on try 2",
+            "attempts": 2,
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that fails the first 5 times for \"never\"",
+                "status": "FAILED",
+                "failure": "never failed on try 2"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "Without the tag a scenario runs once",
+            "status": "FAILED",
+            "failure": "once failed on try 1",
+            "attempts": 1,
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that fails the first 1 times for \"once\"",
+                "status": "FAILED",
+                "failure": "once failed on try 1"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

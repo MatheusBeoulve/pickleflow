@@ -1,0 +1,85 @@
+{
+  "format": 1,
+  "description": "An outline inside a rule runs the rule's background before each of its rows.",
+  "features": [
+    "rule-outline.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Rule outline",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "RULE",
+            "name": "An outline in a rule runs the rule's background in each row",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "OUTLINE",
+                "name": "Adding <n>",
+                "status": "PASSED",
+                "children": [
+                  {
+                    "kind": "EXAMPLES",
+                    "name": "",
+                    "status": "PASSED",
+                    "children": [
+                      {
+                        "kind": "SCENARIO",
+                        "name": "Adding 1",
+                        "status": "PASSED",
+                        "children": [
+                          {
+                            "kind": "STEP",
+                            "name": "Given 10 is added",
+                            "status": "PASSED"
+                          },
+                          {
+                            "kind": "STEP",
+                            "name": "When 1 is added",
+                            "status": "PASSED"
+                          },
+                          {
+                            "kind": "STEP",
+                            "name": "Then the sum is 11",
+                            "status": "PASSED"
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "SCENARIO",
+                        "name": "Adding 2",
+                        "status": "PASSED",
+                        "children": [
+                          {
+                            "kind": "STEP",
+                            "name": "Given 10 is added",
+                            "status": "PASSED"
+                          },
+                          {
+                            "kind": "STEP",
+                            "name": "When 2 is added",
+                            "status": "PASSED"
+                          },
+                          {
+                            "kind": "STEP",
+                            "name": "Then the sum is 12",
+                            "status": "PASSED"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
