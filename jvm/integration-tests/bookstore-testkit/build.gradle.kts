@@ -13,6 +13,5 @@ pickleflowIndex {
 
 dependencies {
     api(project(":pickleflow-glue-annotation-api"))
-    api(project(":pickleflow-indexer-api"))
     api(project(":pickleflow-platform-api"))
 }

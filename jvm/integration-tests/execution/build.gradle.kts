@@ -9,7 +9,6 @@ description = "End-to-end compilation, execution, and cross-tooling fixture alig
 
 dependencies {
     implementation(project(":pickleflow-glue-annotation-api"))
-    implementation(project(":pickleflow-indexer-api"))
     implementation(project(":pickleflow-platform-api"))
     implementation(project(":pickleflow-platform-runtime"))
     implementation(project(":pickleflow-gherkin"))

@@ -24,10 +24,6 @@
         </dependency>
         <dependency>
             <groupId>io.github.pickleflow</groupId>
-            <artifactId>pickleflow-indexer-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.github.pickleflow</groupId>
             <artifactId>pickleflow-platform-api</artifactId>
         </dependency>
     </dependencies>

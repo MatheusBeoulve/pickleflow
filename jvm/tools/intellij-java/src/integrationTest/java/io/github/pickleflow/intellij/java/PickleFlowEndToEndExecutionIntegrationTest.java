@@ -104,7 +104,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
 
             import io.github.pickleflow.gherkin.annotation.api.Meta;
             import io.github.pickleflow.gherkin.model.tag.MetaTarget;
-            import io.github.pickleflow.indexer.api.PolicyBy;
+            import io.github.pickleflow.glue.annotation.api.PolicyBy;
 
             import java.lang.annotation.Retention;
             import java.lang.annotation.RetentionPolicy;

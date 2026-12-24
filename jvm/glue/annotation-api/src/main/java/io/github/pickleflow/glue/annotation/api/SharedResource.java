@@ -1,4 +1,4 @@
-package io.github.pickleflow.indexer.api;
+package io.github.pickleflow.glue.annotation.api;
 
 import io.github.pickleflow.platform.api.Lock;
 

@@ -1,4 +1,4 @@
-package io.github.pickleflow.indexer.api;
+package io.github.pickleflow.glue.annotation.api;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;

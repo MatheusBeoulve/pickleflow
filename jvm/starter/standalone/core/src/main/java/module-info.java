@@ -10,7 +10,6 @@ import io.github.pickleflow.starter.standalone.StandaloneObjectContainerProvider
  */
 module io.github.pickleflow.starter.standalone.core {
     requires transitive io.github.pickleflow.glue.annotation.api;
-    requires transitive io.github.pickleflow.indexer.api;
     requires transitive io.github.pickleflow.platform.runtime;
     requires transitive io.github.pickleflow.runner;
     requires transitive io.github.pickleflow.injection.guice;

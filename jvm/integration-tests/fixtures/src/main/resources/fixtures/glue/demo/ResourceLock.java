@@ -1,7 +1,7 @@
 package demo;
 
 import io.github.pickleflow.gherkin.annotation.api.Meta;
-import io.github.pickleflow.indexer.api.SharedResource;
+import io.github.pickleflow.glue.annotation.api.SharedResource;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;

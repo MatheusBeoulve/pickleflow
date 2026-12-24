@@ -14,7 +14,6 @@ pickleflowIndex {
 
 dependencies {
     implementation(project(":pickleflow-glue-annotation-api"))
-    implementation(project(":pickleflow-indexer-api"))
     implementation(project(":pickleflow-platform-api"))
 
     testImplementation(project(":pickleflow-bookstore-testkit-it"))

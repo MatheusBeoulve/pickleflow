@@ -334,7 +334,7 @@ class PickleFlowIndexerTest {
                         package tags;
 
                         import io.github.pickleflow.gherkin.annotation.api.Meta;
-                        import io.github.pickleflow.indexer.api.*;
+                        import io.github.pickleflow.glue.annotation.api.*;
                         import java.lang.annotation.*;
 
                         @Retention(RetentionPolicy.RUNTIME)
@@ -422,7 +422,7 @@ class PickleFlowIndexerTest {
                         package tags;
 
                         import io.github.pickleflow.gherkin.annotation.api.Meta;
-                        import io.github.pickleflow.indexer.api.*;
+                        import io.github.pickleflow.glue.annotation.api.*;
                         import java.lang.annotation.*;
 
                         @Retention(RetentionPolicy.RUNTIME)

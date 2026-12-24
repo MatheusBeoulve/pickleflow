@@ -24,7 +24,6 @@ dependencies {
     "fixturesImplementation"(libs.jspecify)
     "fixturesImplementation"(project(":pickleflow-glue-annotation-api"))
     "fixturesImplementation"(project(":pickleflow-annotation-api"))
-    "fixturesImplementation"(project(":pickleflow-indexer-api"))
     "fixturesImplementation"(project(":pickleflow-platform-api"))
     "fixturesImplementation"(project(":pickleflow-gherkin-model"))
     "fixturesImplementation"(platform(libs.cucumber.bom))

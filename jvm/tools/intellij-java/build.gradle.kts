@@ -153,7 +153,6 @@ dependencies {
     glueContractLibraries(project(":pickleflow-glue-annotation-api"))
     glueContractLibraries(project(":pickleflow-annotation-api"))
     glueContractLibraries(project(":pickleflow-gherkin-annotation-api"))
-    glueContractLibraries(project(":pickleflow-indexer-api"))
     glueContractLibraries(project(":pickleflow-platform-api"))
     glueContractLibraries(project(":pickleflow-gherkin-model"))
     glueContractLibraries(platform(libs.cucumber.bom))

@@ -14,6 +14,5 @@ dependencies {
     api(project(":loans"))
     api(platform("io.github.pickleflow:pickleflow-bom:@pickleflow.version@"))
     api("io.github.pickleflow:pickleflow-glue-annotation-api")
-    api("io.github.pickleflow:pickleflow-indexer-api")
     api("io.github.pickleflow:pickleflow-platform-api")
 }

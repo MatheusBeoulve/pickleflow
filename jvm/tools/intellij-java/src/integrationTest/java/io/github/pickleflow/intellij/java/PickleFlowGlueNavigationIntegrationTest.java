@@ -532,7 +532,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 public interface Middleware {}
                 """);
         myFixture.addClass("""
-                package io.github.pickleflow.indexer.api;
+                package io.github.pickleflow.glue.annotation.api;
                 import java.lang.annotation.*;
                 @Retention(RetentionPolicy.CLASS)
                 @Target(ElementType.ANNOTATION_TYPE)
@@ -543,7 +543,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         myFixture.addClass("""
                 package demo;
                 import io.github.pickleflow.gherkin.annotation.api.Meta;
-                import io.github.pickleflow.indexer.api.PolicyBy;
+                import io.github.pickleflow.glue.annotation.api.PolicyBy;
                 @Meta
                 @PolicyBy(RetryPolicy.class)
                 public @interface Retry {}
@@ -584,7 +584,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 public interface Middleware {}
                 """);
         myFixture.addClass("""
-                package io.github.pickleflow.indexer.api;
+                package io.github.pickleflow.glue.annotation.api;
                 import java.lang.annotation.*;
                 @Retention(RetentionPolicy.CLASS)
                 @Target(ElementType.ANNOTATION_TYPE)
@@ -606,14 +606,14 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 """);
         myFixture.addClass("""
                 package demo;
-                import io.github.pickleflow.indexer.api.ConfiguredBy;
+                import io.github.pickleflow.glue.annotation.api.ConfiguredBy;
                 @ConfiguredBy(SeedConfigurer.class)
                 public @interface WithSeed {}
                 """);
         myFixture.addClass("""
                 package demo;
                 import io.github.pickleflow.gherkin.annotation.api.Meta;
-                import io.github.pickleflow.indexer.api.*;
+                import io.github.pickleflow.glue.annotation.api.*;
                 @Meta
                 @PolicyBy(RetryPolicy.class)
                 @ConfiguredBy(ContextConfigurer.class)
@@ -624,7 +624,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         myFixture.addClass("""
                 package demo;
                 import io.github.pickleflow.gherkin.annotation.api.Meta;
-                import io.github.pickleflow.indexer.api.ConfiguredBy;
+                import io.github.pickleflow.glue.annotation.api.ConfiguredBy;
                 @Meta
                 @ConfiguredBy(ContextConfigurer.class)
                 public @interface Spring {}
@@ -780,7 +780,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         myFixture.addClass("""
                 package demo;
                 import io.github.pickleflow.gherkin.annotation.api.Meta;
-                import io.github.pickleflow.indexer.api.ConfiguredBy;
+                import io.github.pickleflow.glue.annotation.api.ConfiguredBy;
                 @Meta
                 @ConfiguredBy(UsedConfigurer.class)
                 public @interface Db {}
@@ -788,7 +788,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         myFixture.addClass("""
                 package demo;
                 import io.github.pickleflow.gherkin.annotation.api.Meta;
-                import io.github.pickleflow.indexer.api.ConfiguredBy;
+                import io.github.pickleflow.glue.annotation.api.ConfiguredBy;
                 @Meta
                 @ConfiguredBy(UntaggedOnlyConfigurer.class)
                 public @interface Unwritten {}
@@ -796,7 +796,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         myFixture.addClass("""
                 package demo;
                 import io.github.pickleflow.glue.annotation.api.Where;
-                import io.github.pickleflow.indexer.api.ConfiguredBy;
+                import io.github.pickleflow.glue.annotation.api.ConfiguredBy;
                 @Where("@Unwritten")
                 @ConfiguredBy(QueryNoneConfigurer.class)
                 public class NoScenarios {}
@@ -886,7 +886,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
                 public interface Middleware {}
                 """);
         myFixture.addClass("""
-                package io.github.pickleflow.indexer.api;
+                package io.github.pickleflow.glue.annotation.api;
                 import java.lang.annotation.*;
                 @Retention(RetentionPolicy.CLASS)
                 @Target(ElementType.ANNOTATION_TYPE)
@@ -897,7 +897,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         myFixture.addClass("""
                 package demo;
                 import io.github.pickleflow.gherkin.annotation.api.Meta;
-                import io.github.pickleflow.indexer.api.PolicyBy;
+                import io.github.pickleflow.glue.annotation.api.PolicyBy;
                 @Meta
                 @PolicyBy(RetryPolicy.class)
                 public @interface Retry {}
@@ -927,7 +927,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         myFixture.addClass("""
                 package demo;
                 import io.github.pickleflow.gherkin.annotation.api.Meta;
-                import io.github.pickleflow.indexer.api.ConfiguredBy;
+                import io.github.pickleflow.glue.annotation.api.ConfiguredBy;
                 @Meta
                 @ConfiguredBy(StoreConfigurer.class)
                 public @interface Db {}
@@ -935,7 +935,7 @@ public class PickleFlowGlueNavigationIntegrationTest extends LightJavaCodeInsigh
         myFixture.addClass("""
                 package demo;
                 import io.github.pickleflow.glue.annotation.api.Where;
-                import io.github.pickleflow.indexer.api.ConfiguredBy;
+                import io.github.pickleflow.glue.annotation.api.ConfiguredBy;
                 @Where("@Slow")
                 @ConfiguredBy(StoreConfigurer.class)
                 public class SlowScenarios {}
