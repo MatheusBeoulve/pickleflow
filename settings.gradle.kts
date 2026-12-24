@@ -20,7 +20,7 @@ enum class Layer(val publishedByDefault: Boolean) {
     CONTRACT(true),
     /** An implementation PickleFlow itself builds on: contracts and libraries. */
     LIBRARY(true),
-    /** One contract implemented over a third-party framework (Spring, Guice, SmallRye, a report format): contracts. */
+    /** One contract implemented over a third-party framework (Spring, Guice, SmallRye, Micronaut): contracts. */
     ADAPTER(true),
     /** Runs specifications on a test framework: contracts, libraries and runners. */
     RUNNER(true),
