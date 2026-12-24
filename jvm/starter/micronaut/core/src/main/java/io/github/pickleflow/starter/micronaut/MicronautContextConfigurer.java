@@ -122,17 +122,27 @@ public final class MicronautContextConfigurer implements Configurer {
 
         Lifetime rootFallback = unwrapRootFallback(original);
         ContextLease lease = acquireLease(loader);
+        Lifetime micronautDelegate = null;
+        MicronautScopedLifetime scoped = null;
         try {
             Configuration scopedConfig = buildScopedConfiguration(lease.context, rootFallback);
             MicronautObjectContainer container = new MicronautObjectContainer(lease.context, false);
-            Lifetime micronautDelegate = container.open(scopeName);
-            MicronautScopedLifetime scoped = new MicronautScopedLifetime(
+            micronautDelegate = container.open(scopeName);
+            scoped = new MicronautScopedLifetime(
                     scopedConfig, micronautDelegate, rootFallback, original, null, scopeName, lease);
             original.onClose(scoped);
             scope.replaceLifetime(scoped);
         } catch (RuntimeException | Error e) {
             try {
-                releaseLease(lease);
+                if (scoped != null) {
+                    // releases the lease once: closing it again, as the original lifetime may, does nothing
+                    scoped.close();
+                } else {
+                    if (micronautDelegate != null) {
+                        micronautDelegate.close();
+                    }
+                    releaseLease(lease);
+                }
             } catch (RuntimeException | Error closing) {
                 e.addSuppressed(closing);
             }

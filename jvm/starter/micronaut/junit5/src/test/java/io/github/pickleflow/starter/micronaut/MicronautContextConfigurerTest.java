@@ -35,11 +35,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -552,7 +554,38 @@ class MicronautContextConfigurerTest {
         assertThat(ctx.get().isRunning()).isFalse();
     }
 
+    @Test
+    void aConfigureFailingAfterItsLifetimeIsHandedOverReleasesTheContextOnce() {
+        MicronautContextConfigurer configurer = MicronautContextConfigurer.builder()
+                .property("scope.greeting", "failed-replace")
+                .build();
+        Lifetime holderRoot = newRootLifetime();
+        AtomicReference<@Nullable Lifetime> held = new AtomicReference<>();
+        configurer.configure(scenarioScope(holderRoot, held::set));
+        ApplicationContext ctx = Objects.requireNonNull(held.get()).getInstance(ApplicationContext.class);
+
+        Lifetime failingRoot = newRootLifetime();
+        assertThatThrownBy(() -> configurer.configure(scenarioScope(failingRoot, replacement -> {
+            throw new IllegalStateException("replacing failed");
+        }))).hasMessage("replacing failed");
+        // closes the failed scope's lifetime a second time, which must not release its lease again
+        failingRoot.close();
+
+        // the holder's lease keeps the context running; a double release would have let clearCache() close it
+        MicronautContextConfigurer.clearCache();
+        assertThat(ctx.isRunning()).isTrue();
+
+        holderRoot.close();
+        assertThat(ctx.isRunning()).isFalse();
+    }
+
     private static ConfigurationScope scenarioScope(Lifetime lifetime) {
+        return scenarioScope(lifetime, replacement -> {
+            throw new AssertionError("a failed configure() must not replace the lifetime");
+        });
+    }
+
+    private static ConfigurationScope scenarioScope(Lifetime lifetime, Consumer<Lifetime> onReplace) {
         Node node = new Leaf(new Descriptor("direct:1", Descriptor.Kind.SCENARIO, "direct", "scenario", null,
                 new Location(1, 1), List.of()), List.of(), List.of(), List.of(), lt -> {});
         return new ConfigurationScope() {
@@ -578,7 +611,7 @@ class MicronautContextConfigurerTest {
 
             @Override
             public void replaceLifetime(Lifetime replacement) {
-                throw new AssertionError("a failed configure() must not replace the lifetime");
+                onReplace.accept(replacement);
             }
         };
     }

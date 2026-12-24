@@ -200,17 +200,31 @@ public final class SpringTestConfigurer implements Configurer {
             }
         }
 
+        Lifetime springDelegate = null;
+        SpringTestLifetime scoped = null;
         try {
             Lifetime rootFallback = unwrapRootFallback(original);
             Configuration scopedConfig = buildScopedConfiguration(context, rootFallback);
-            Lifetime springDelegate = container.open(scopeName);
-            SpringTestLifetime scoped = new SpringTestLifetime(
+            springDelegate = container.open(scopeName);
+            scoped = new SpringTestLifetime(
                     context, scopedConfig, springDelegate, rootFallback, original, null, testClass, scopeName,
                     manager, lease);
             original.onClose(scoped);
             scope.replaceLifetime(scoped);
         } catch (RuntimeException | Error e) {
-            releaseLease(lease, manager);
+            try {
+                if (scoped != null) {
+                    // releases the lease once: closing it again, as the original lifetime may, does nothing
+                    scoped.close();
+                } else {
+                    if (springDelegate != null) {
+                        springDelegate.close();
+                    }
+                    releaseLease(lease, manager);
+                }
+            } catch (RuntimeException | Error closing) {
+                e.addSuppressed(closing);
+            }
             throw e;
         }
     }
