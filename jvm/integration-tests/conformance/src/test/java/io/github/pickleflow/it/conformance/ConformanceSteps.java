@@ -2,13 +2,17 @@ package io.github.pickleflow.it.conformance;
 
 import io.github.pickleflow.gherkin.model.DataTable;
 import io.github.pickleflow.gherkin.model.DocString;
+import io.github.pickleflow.gherkin.model.step.StepType;
 import io.github.pickleflow.glue.annotation.api.Around;
+import io.github.pickleflow.glue.annotation.api.ParameterType;
 import io.github.pickleflow.glue.annotation.api.Step;
 import io.github.pickleflow.glue.annotation.api.Where;
 import io.github.pickleflow.platform.api.Execution;
 import io.github.pickleflow.platform.api.PendingException;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -115,6 +119,68 @@ public class ConformanceSteps {
     @Where("@around-fails")
     public void aroundFails(Execution scenario) {
         throw new AssertionError("the around failed");
+    }
+
+    @Step("the word {word} is kept")
+    public void keepWord(String word) {
+        text = word;
+    }
+
+    @Step("the quote {string} is kept")
+    public void keepQuote(String quote) {
+        text = quote;
+    }
+
+    @Step("everything after the colon is kept: {}")
+    public void keepRest(String rest) {
+        text = rest;
+    }
+
+    @Step("{double} is {int} hundredths")
+    public void hundredths(double number, int hundredths) {
+        long found = Math.round(number * 100);
+        if (found != hundredths) {
+            throw new AssertionError("expected " + hundredths + " hundredths but was " + found);
+        }
+    }
+
+    @Step(value = "^the numbers (\\d+) and (\\d+) are added$", patternKind = StepType.PatternKind.REGEX)
+    public void addBoth(int first, int second) {
+        sum += first + second;
+    }
+
+    @Step(value = "^the date ((\\d+)-(\\d+)) is kept$", patternKind = StepType.PatternKind.REGEX)
+    public void keepDate(String date) {
+        text = date;
+    }
+
+    @Step(value = "^I have (\\d+) coin(s)?$", patternKind = StepType.PatternKind.REGEX)
+    public void coins(int coins, @Nullable String plural) {
+        text = coins + "/" + (plural == null ? "none" : plural);
+    }
+
+    @ParameterType(value = "{color}", regexps = "red|green|blue")
+    public String color(String color) {
+        return color.toUpperCase(Locale.ROOT);
+    }
+
+    @ParameterType(value = "{sku}", regexps = "SKU-(\\w+)", valueGroup = 1)
+    public String sku(String code) {
+        return code;
+    }
+
+    @Step("the color {color} is kept")
+    public void keepColor(String color) {
+        text = color;
+    }
+
+    @Step("the product {sku} is kept")
+    public void keepProduct(String code) {
+        text = code;
+    }
+
+    @Step("cucumber(s) are written as is")
+    public void literal() {
     }
 
     @Step("{int} scenarios meet at {string}")

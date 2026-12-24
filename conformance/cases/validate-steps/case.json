@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "description": "Without parameterTypes the defaults apply. A step no definition matches is unimplemented, at its text; one a definition nearly matches but for a value its placeholder refuses has an invalid argument, at the value. In an outline a placeholder matches an outline parameter and each row's value is checked too, and a step only matching filled in is checked per row; a row's problem is at the step's text, with the row's text.",
+  "features": [
+    "validate-steps.feature"
+  ],
+  "vocabulary": "vocabulary.json",
+  "diagnostics": [
+    {
+      "code": "gherkin/STEP_UNIMPLEMENTED",
+      "severity": "WARNING",
+      "line": 4,
+      "column": 11,
+      "arguments": {
+        "text": "nothing matches this step"
+      }
+    },
+    {
+      "code": "gherkin/STEP_ARGUMENT_INVALID",
+      "severity": "WARNING",
+      "line": 7,
+      "column": 17,
+      "arguments": {
+        "text": "I add many items",
+        "parameterType": "{int}",
+        "value": "many"
+      }
+    },
+    {
+      "code": "gherkin/STEP_ARGUMENT_INVALID",
+      "severity": "WARNING",
+      "line": 10,
+      "column": 11,
+      "arguments": {
+        "text": "I add many items",
+        "parameterType": "{int}",
+        "value": "many"
+      }
+    },
+    {
+      "code": "gherkin/STEP_UNIMPLEMENTED",
+      "severity": "WARNING",
+      "line": 11,
+      "column": 9,
+      "arguments": {
+        "text": "I have many coins"
+      }
+    }
+  ]
+}

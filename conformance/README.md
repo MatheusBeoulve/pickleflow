@@ -23,9 +23,28 @@ empty text and an empty table. A step matches whatever keyword it is written wit
 | `the table has {int} rows`           | Fails with `expected <n> rows but the table has <rows>` unless it has `n`.     |
 | `the text is {string}`               | Fails with `expected the text to be <s> but was <text>` unless the text is `s`. |
 | `row {int} column {int} of the table is {string}` | Fails with `expected row <r> column <c> to be <s> but was <cell>` unless that cell, counted from 1, is `s`. |
+| `the word {word} is kept`, `the quote {string} is kept`, `everything after the colon is kept: {}` | Keeps the value as the text. |
+| `{double} is {int} hundredths`       | Fails with `expected <n> hundredths but was <h>` unless the number, times 100 and rounded, is `n`. |
+| `the color {color} is kept`, `the product {sku} is kept` | Keeps the value as the text. |
+| `cucumber(s) are written as is`      | Passes.                                                                        |
 | `{int} scenarios meet at {string}`   | Waits until `n` scenarios are at the named place together, which makes one meeting there; fails with `only <k> of <n> scenarios met at <place>` if 2 seconds pass first. |
 | `{string} is used by at most {int} at once` | Uses the named thing for 200 milliseconds; fails with `<thing> was used by <k> at once` if it starts while `n` others use it. |
 | `a step that fails the first {int} times for {string}` | Counts its runs by name over the whole run, and fails with `<name> failed on try <k>` on its `k`th run while `k` is at most `n`. |
+
+Three steps are regular expressions, each group passing an argument:
+
+| Regular expression                    | What it does                                                                  |
+|---------------------------------------|-------------------------------------------------------------------------------|
+| `^the numbers (\d+) and (\d+) are added$` | Adds both numbers to the sum.                                           |
+| `^the date ((\d+)-(\d+)) is kept$`    | Keeps its one argument, the whole date, as the text.                          |
+| `^I have (\d+) coin(s)?$`             | Keeps `<n>/<s>` as the text, `<s>` being the second argument or `none` when it has no value. |
+
+The glue declares two parameter types besides the default ones:
+
+| Placeholder | Regular expressions | Value group | Value                                   |
+|-------------|---------------------|-------------|-----------------------------------------|
+| `{color}`   | `red\|green\|blue`  | 0           | The text in upper case, such as `RED`   |
+| `{sku}`     | `SKU-(\w+)`         | 1           | The text of the group, such as `tea`    |
 
 A step no glue defines runs as pending.
 
@@ -95,6 +114,8 @@ Instead of a `run`, a validation case gives a vocabulary, how strict tags are, a
 * `features` names one file, read as Gherkin reads it with nothing else known: no glue, so no step types.
 * `vocabulary` is a file of the case's folder in the [vocabulary](../docs/interchange-formats.md#vocabulary) format,
   giving the tag types.
+* `vocabularyProblems` are all the problems of reading the vocabulary, each with its `code` and the `path` of the
+  entry, such as `stepTypes[2].pattern`; without it, the vocabulary has none.
 * `strictTags`, when there is one, turns strict tags on, at `severity` (`ERROR` or `WARNING`); with `allowFlags`, a
   tag no tag type declares still stands when it has no value or attributes. Without it, strict tags are off.
 * `diagnostics` are all the file's, each with its `code`, `severity`, and the `line` and `column` it starts at, from 1,

@@ -1,0 +1,137 @@
+{
+  "format": 1,
+  "description": "The default placeholders: whole numbers, words, strings in either quotes with their escapes dropped, any text, and decimals.",
+  "features": [
+    "parameter-defaults.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Default parameter types",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Whole numbers may be negative",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given -3 is added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "And 5 is added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the sum is 2",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "A word is text without whitespace",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given the word Lamp-XL is kept",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the text is \"Lamp-XL\"",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "A string's value is the text inside its quotes, without its escapes",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given the quote \"Lamp \\\"XL\\\"\" is kept",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the text is 'Lamp \"XL\"'",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "A string may be in single quotes",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given the quote 'it\\'s' is kept",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the text is \"it's\"",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "The anonymous placeholder takes any text",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given everything after the colon is kept: a b {c}",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the text is \"a b {c}\"",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "Decimals may be negative, start with a point or have an exponent",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Then 1.5 is 150 hundredths",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "And -2.25 is -225 hundredths",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "And .5 is 50 hundredths",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "And 1e3 is 100000 hundredths",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

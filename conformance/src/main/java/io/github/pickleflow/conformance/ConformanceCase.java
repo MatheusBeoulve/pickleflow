@@ -101,7 +101,13 @@ public record ConformanceCase(String name, String description, List<String> feat
             strictTags = new Validation.StrictTags(text(strict.get("severity"), "severity"),
                     Boolean.TRUE.equals(strict.get("allowFlags")));
         }
-        return new Validation(text(json.get("vocabulary"), "vocabulary"), strictTags, diagnostics);
+        List<Validation.VocabularyProblem> problems = new ArrayList<>();
+        for (Object item : list(json.get("vocabularyProblems"), "vocabularyProblems")) {
+            Map<?, ?> problem = object(item, "a vocabulary problem");
+            problems.add(new Validation.VocabularyProblem(text(problem.get("code"), "code"),
+                    text(problem.get("path"), "path")));
+        }
+        return new Validation(text(json.get("vocabulary"), "vocabulary"), strictTags, problems, diagnostics);
     }
 
     private static Object argument(@Nullable Object value) {

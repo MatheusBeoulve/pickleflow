@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "parameterTypes": [
+    {
+      "placeholder": "$int",
+      "regexps": [
+        "-?\\d+"
+      ],
+      "type": "int"
+    },
+    {
+      "placeholder": "$quoted",
+      "regexps": [
+        "\"((?:[^\"\\\\]|\\\\.)*)\""
+      ],
+      "valueGroup": 1,
+      "escape": "\\",
+      "type": "any"
+    }
+  ],
+  "stepTypes": [
+    {
+      "id": "cart.add",
+      "kind": "GIVEN",
+      "pattern": "I add $int items named $quoted"
+    },
+    {
+      "id": "coins.literal",
+      "kind": "GIVEN",
+      "pattern": "I have {int} coins"
+    },
+    {
+      "id": "coins.undeclared",
+      "kind": "GIVEN",
+      "pattern": "I have $long coins"
+    },
+    {
+      "id": "coins.mistyped",
+      "kind": "GIVEN",
+      "pattern": "I have $intx coins"
+    }
+  ]
+}

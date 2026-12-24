@@ -1,0 +1,71 @@
+{
+  "format": 1,
+  "description": "The glue's own parameter types: their glue makes the value from the value group's text, and a text none matches leaves the step undefined.",
+  "features": [
+    "parameter-custom.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "The glue's own parameter types",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A parameter type's glue turns its text into the value",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given the color red is kept",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the text is \"RED\"",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "A parameter type's value group is the text it passes",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given the product SKU-tea is kept",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the text is \"tea\"",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "A text its parameter type does not match leaves the step undefined",
+            "status": "PENDING",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given the color purple is kept",
+                "status": "PENDING"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the text is \"PURPLE\"",
+                "status": "SKIPPED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "description": "A regular expression passes one argument per outermost group; an optional group that takes no part passes no value.",
+  "features": [
+    "parameter-regex.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Regular expression steps",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Each outermost group passes one argument",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given the numbers 2 and 3 are added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the sum is 5",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "A group inside another is part of it",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given the date 12-25 is kept",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the text is \"12-25\"",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "An optional group that takes part passes its text",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given I have 2 coins",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the text is \"2/s\"",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "An optional group that takes no part still passes its argument, with no value",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given I have 1 coin",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the text is \"1/none\"",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

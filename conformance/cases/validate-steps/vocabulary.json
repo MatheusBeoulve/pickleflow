@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "stepTypes": [
+    {
+      "id": "cart.add",
+      "kind": "GIVEN",
+      "pattern": "I add {int} items"
+    },
+    {
+      "id": "coins",
+      "kind": "GIVEN",
+      "pattern": "^I have (\\d+) coins$",
+      "patternKind": "REGEX"
+    }
+  ]
+}

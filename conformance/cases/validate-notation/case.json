@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "description": "A vocabulary's parameter types are the whole set, written as it likes: a step pattern naming one it lacks, or mistyping one, is a problem of the vocabulary and left out, and text shaped like a placeholder of no notation it uses is plain text.",
+  "features": [
+    "validate-notation.feature"
+  ],
+  "vocabulary": "vocabulary.json",
+  "vocabularyProblems": [
+    {
+      "code": "INVALID",
+      "path": "stepTypes[2].pattern"
+    },
+    {
+      "code": "INVALID",
+      "path": "stepTypes[3].pattern"
+    }
+  ],
+  "diagnostics": [
+    {
+      "code": "gherkin/STEP_UNIMPLEMENTED",
+      "severity": "WARNING",
+      "line": 8,
+      "column": 9,
+      "arguments": {
+        "text": "I have 3 coins"
+      }
+    }
+  ]
+}

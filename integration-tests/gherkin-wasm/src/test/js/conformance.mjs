@@ -35,8 +35,11 @@ export async function checkConformance(runtime, cases) {
     }
     const vocabulary = JSON.parse(await readFile(path.join(folder, kase.vocabulary), "utf8"));
     const reading = runtime.readVocabulary(vocabulary);
-    if (reading.problems.length) {
-      throw new Error(`${name}: the vocabulary has problems: ${JSON.stringify(reading.problems)}`);
+    const problems = reading.problems.map(problem => `${problem.code} at ${problem.path}`).sort();
+    const expectedProblems = (kase.vocabularyProblems ?? []).map(problem => `${problem.code} at ${problem.path}`).sort();
+    if (JSON.stringify(problems) !== JSON.stringify(expectedProblems)) {
+      throw new Error(`${name}: expected the vocabulary's problems ${JSON.stringify(expectedProblems)} but they were `
+        + JSON.stringify(problems));
     }
     const options = kase.strictTags
       ? { strictTags: true, allowFlags: kase.strictTags.allowFlags === true, strictTagsSeverity: kase.strictTags.severity }

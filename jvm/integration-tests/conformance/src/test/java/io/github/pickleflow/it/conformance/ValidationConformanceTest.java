@@ -37,7 +37,10 @@ class ValidationConformanceTest {
         Validation validation = Objects.requireNonNull(conformanceCase.validation());
         String folder = Conformance.CASES + conformanceCase.name() + "/";
         Vocabularies.Reading vocabulary = Vocabularies.read(CaseFiles.json(folder + validation.vocabulary()));
-        assertThat(vocabulary.problems()).as("the vocabulary's problems").isEmpty();
+        assertThat(vocabulary.problems())
+                .as("the vocabulary's problems")
+                .map(problem -> new Validation.VocabularyProblem(problem.code().name(), problem.path()))
+                .containsExactlyInAnyOrderElementsOf(validation.vocabularyProblems());
         GherkinLanguage.Builder builder = GherkinLanguage.builder().vocabulary(vocabulary.vocabulary());
         Validation.StrictTags strict = validation.strictTags();
         if (strict != null) {

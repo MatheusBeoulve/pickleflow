@@ -10,17 +10,39 @@ import java.util.Objects;
  *
  * @param vocabulary  the vocabulary file, relative to the case's folder, in the interchange vocabulary format
  * @param strictTags  how strict tags are, or {@code null} when they are off
+ * @param vocabularyProblems the problems expected of reading the vocabulary, all of them; each entry with one is
+ *                           left out of it
  * @param diagnostics the diagnostics expected, all of them, in the order of where they start
  * @since 0.1.0
  */
-public record Validation(String vocabulary, @Nullable StrictTags strictTags, List<ExpectedDiagnostic> diagnostics) {
+public record Validation(String vocabulary, @Nullable StrictTags strictTags, List<VocabularyProblem> vocabularyProblems,
+                         List<ExpectedDiagnostic> diagnostics) {
 
     /**
-     * @throws NullPointerException if {@code vocabulary} or {@code diagnostics} is {@code null}
+     * @throws NullPointerException if {@code vocabulary}, {@code vocabularyProblems} or {@code diagnostics} is
+     *                              {@code null}
      */
     public Validation {
         Objects.requireNonNull(vocabulary, "vocabulary");
+        vocabularyProblems = List.copyOf(vocabularyProblems);
         diagnostics = List.copyOf(diagnostics);
+    }
+
+    /**
+     * A problem of reading a vocabulary, as the vocabulary format's readers report it.
+     *
+     * @param code what is wrong, such as {@code INVALID} or {@code DUPLICATE}
+     * @param path where, such as {@code stepTypes[1].pattern}
+     */
+    public record VocabularyProblem(String code, String path) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public VocabularyProblem {
+            Objects.requireNonNull(code, "code");
+            Objects.requireNonNull(path, "path");
+        }
     }
 
     /**

@@ -1,0 +1,136 @@
+{
+  "format": 1,
+  "description": "In an outline, a step expression's placeholders match before the rows fill them in, and a regular expression matches each filled-in row.",
+  "features": [
+    "parameter-outline.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Placeholders in outlines",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "OUTLINE",
+            "name": "A step expression's placeholders match outline parameters, row <n>",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "EXAMPLES",
+                "name": "",
+                "status": "PASSED",
+                "children": [
+                  {
+                    "kind": "SCENARIO",
+                    "name": "A step expression's placeholders match outline parameters, row 1",
+                    "status": "PASSED",
+                    "children": [
+                      {
+                        "kind": "STEP",
+                        "name": "Given the word one is kept",
+                        "status": "PASSED"
+                      },
+                      {
+                        "kind": "STEP",
+                        "name": "And 1 is added",
+                        "status": "PASSED"
+                      },
+                      {
+                        "kind": "STEP",
+                        "name": "Then the text is \"one\"",
+                        "status": "PASSED"
+                      },
+                      {
+                        "kind": "STEP",
+                        "name": "And the sum is 1",
+                        "status": "PASSED"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "SCENARIO",
+                    "name": "A step expression's placeholders match outline parameters, row -2",
+                    "status": "PASSED",
+                    "children": [
+                      {
+                        "kind": "STEP",
+                        "name": "Given the word two is kept",
+                        "status": "PASSED"
+                      },
+                      {
+                        "kind": "STEP",
+                        "name": "And -2 is added",
+                        "status": "PASSED"
+                      },
+                      {
+                        "kind": "STEP",
+                        "name": "Then the text is \"two\"",
+                        "status": "PASSED"
+                      },
+                      {
+                        "kind": "STEP",
+                        "name": "And the sum is -2",
+                        "status": "PASSED"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "OUTLINE",
+            "name": "A regular expression matches each filled-in row, <count> coins",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "EXAMPLES",
+                "name": "",
+                "status": "PASSED",
+                "children": [
+                  {
+                    "kind": "SCENARIO",
+                    "name": "A regular expression matches each filled-in row, 3 coins",
+                    "status": "PASSED",
+                    "children": [
+                      {
+                        "kind": "STEP",
+                        "name": "Given I have 3 coins",
+                        "status": "PASSED"
+                      },
+                      {
+                        "kind": "STEP",
+                        "name": "Then the text is \"3/s\"",
+                        "status": "PASSED"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "SCENARIO",
+                    "name": "A regular expression matches each filled-in row, 4 coins",
+                    "status": "PASSED",
+                    "children": [
+                      {
+                        "kind": "STEP",
+                        "name": "Given I have 4 coins",
+                        "status": "PASSED"
+                      },
+                      {
+                        "kind": "STEP",
+                        "name": "Then the text is \"4/s\"",
+                        "status": "PASSED"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

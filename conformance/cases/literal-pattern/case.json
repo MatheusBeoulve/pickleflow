@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "description": "A step expression has no optional text: outside its placeholders, it matches its own text only.",
+  "features": [
+    "literal-pattern.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Literal step expressions",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "Parentheses in a step expression are plain text",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given cucumber(s) are written as is",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "So they mark no optional text",
+            "status": "PENDING",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given cucumbers are written as is",
+                "status": "PENDING"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
