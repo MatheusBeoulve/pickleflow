@@ -64,8 +64,8 @@ import java.util.stream.Stream;
 
 /**
  * End-to-end integration test executing a real compiled PickleFlow project through the IntelliJ plugin's gutter
- * marker, run configuration producer, {@link PickleFlowRunProfileState}, bundled TeamCity reporter jar, and
- * {@code SMTestRunner} test tree.
+ * marker, run configuration producer, {@link PickleFlowRunProfileState}, the TeamCity reporter the project's runner
+ * carries, and {@code SMTestRunner} test tree.
  */
 public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
 
@@ -236,8 +236,6 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
                 List<Path> runnerJars = splitPaths("pickleflow.runner.jars");
                 int idx = 0;
                 for (Path jar : runnerJars) {
-                    assertFalse("User project must not require pickleflow-reporting-teamcity: " + jar,
-                            jar.getFileName().toString().startsWith("pickleflow-reporting-teamcity"));
                     PsiTestUtil.addLibrary(
                             model,
                             "pickleflow-runner-" + idx++,
@@ -260,9 +258,6 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
     }
 
     public void testRunsFeatureFromGutterIntoSMTestRunnerTree() throws Exception {
-        Path bundledJar = PickleFlowRunSupport.findTeamCityReporterJar();
-        assertNotNull("Bundled pickleflow-reporting-teamcity jar must be present in plugin sandbox", bundledJar);
-
         myFixture.addFileToProject("test-java/sample/SkipMe.java", SKIP_ME_SOURCE);
         myFixture.addFileToProject("test-java/sample/SkipPolicy.java", SKIP_POLICY_SOURCE);
         myFixture.addFileToProject("test-java/sample/CartSteps.java", GLUE_SOURCE);

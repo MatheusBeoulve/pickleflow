@@ -136,12 +136,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-gherkin-dialect-pt", path: "gherkin/dialect/pt", role: "Portuguese localized Gherkin dialect pack" },
           { artifact: "pickleflow-interchange", path: "interchange", role: "Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools" },
           { artifact: "pickleflow-reporting-api", path: "reporting/api", role: "Reporting SPI: reporters, and the sessions that write a run's report from its interchange events" },
-          { artifact: "pickleflow-reporting", path: "reporting/core", role: "A run's tree and snapshot from its events, and which reporters a run writes" },
-          { artifact: "pickleflow-reporting-console", path: "reporting/console", role: "Structured console reporter" },
-          { artifact: "pickleflow-reporting-junit-xml", path: "reporting/junit-xml", role: "JUnit XML report writer" },
-          { artifact: "pickleflow-reporting-results", path: "reporting/results", role: "Run results as newline-delimited JSON in the interchange format" },
-          { artifact: "pickleflow-reporting-teamcity", path: "reporting/teamcity", role: "TeamCity service-message reporter" },
-          { artifact: "pickleflow-reporting-events", path: "reporting/events", role: "A run's events as newline-delimited JSON in the interchange events format" }
+          { artifact: "pickleflow-reporting", path: "reporting/core", role: "The reporters, written from a run's interchange events: console, JUnit XML, results and events (interchange JSON), TeamCity service messages" }
         ]
       },
       {

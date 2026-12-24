@@ -2,7 +2,6 @@ package io.github.pickleflow.intellij.java.execution;
 
 import com.intellij.execution.Location;
 import com.intellij.execution.PsiLocation;
-import com.intellij.openapi.application.PathManager;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.project.DumbService;
@@ -27,8 +26,6 @@ import io.github.pickleflow.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.github.pickleflow.intellij.gherkin.psi.ExtendedGherkinPsi;
 import org.jspecify.annotations.Nullable;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 
 /**
@@ -40,11 +37,8 @@ public final class PickleFlowRunSupport {
     /** Fully qualified main class launched in the user project's test JVM. */
     public static final String MAIN_CLASS = "io.github.pickleflow.runner.PickleFlowMain";
 
-    /** Protocol prefix emitted by {@code pickleflow-reporting-teamcity} for test location hints. */
+    /** Protocol prefix the TeamCity reporter of {@code pickleflow-reporting} writes test location hints with. */
     public static final String LOCATION_PROTOCOL = "pickleflow";
-
-    /** Helper jar filename packaged under {@code lib/rt/} of the {@code io.github.pickleflow.java} plugin. */
-    private static final String TEAMCITY_JAR_NAME = "pickleflow-reporting-teamcity.jar";
 
     private PickleFlowRunSupport() {}
 
@@ -158,42 +152,6 @@ public final class PickleFlowRunSupport {
                 || type.equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.SCENARIO_KEYWORD))
                 || type.equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.SCENARIO_OUTLINE_KEYWORD))
                 || type.equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.EXAMPLES_KEYWORD));
-    }
-
-    /**
-     * Resolves the packaged {@code pickleflow-reporting-teamcity.jar} shipped in {@code lib/rt/} next to this plugin's
-     * jar, or {@code null} if not found.
-     */
-    public static @Nullable Path findTeamCityReporterJar() {
-        String ownJar = PathManager.getJarPathForClass(PickleFlowRunSupport.class);
-        if (ownJar == null) {
-            return null;
-        }
-        Path jarPath = Path.of(ownJar);
-        Path parent = jarPath.getParent();
-        if (parent == null) {
-            return null;
-        }
-        Path candidate = parent.resolve("rt").resolve(TEAMCITY_JAR_NAME);
-        if (Files.isRegularFile(candidate)) {
-            return candidate;
-        }
-        // Fallback when running directly from a Gradle sandbox where version suffix may be present.
-        Path rtDir = parent.resolve("rt");
-        if (Files.isDirectory(rtDir)) {
-            try (var stream = Files.list(rtDir)) {
-                return stream
-                        .filter(p -> {
-                            String name = p.getFileName().toString();
-                            return name.startsWith("pickleflow-reporting-teamcity") && name.endsWith(".jar");
-                        })
-                        .findFirst()
-                        .orElse(null);
-            } catch (Exception ignored) {
-                return null;
-            }
-        }
-        return null;
     }
 
     /**

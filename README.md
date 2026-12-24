@@ -275,12 +275,7 @@ Language-neutral: zero-reflection portable parser, AST, formatter, query engine,
 | `pickleflow-gherkin-dialect-pt` | [`gherkin/dialect/pt/`](gherkin/dialect/pt) | Portuguese localized Gherkin dialect pack |
 | `pickleflow-interchange` | [`interchange/`](interchange) | Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools |
 | `pickleflow-reporting-api` | [`reporting/api/`](reporting/api) | Reporting SPI: reporters, and the sessions that write a run's report from its interchange events |
-| `pickleflow-reporting` | [`reporting/core/`](reporting/core) | A run's tree and snapshot from its events, and which reporters a run writes |
-| `pickleflow-reporting-console` | [`reporting/console/`](reporting/console) | Structured console reporter |
-| `pickleflow-reporting-junit-xml` | [`reporting/junit-xml/`](reporting/junit-xml) | JUnit XML report writer |
-| `pickleflow-reporting-results` | [`reporting/results/`](reporting/results) | Run results as newline-delimited JSON in the interchange format |
-| `pickleflow-reporting-teamcity` | [`reporting/teamcity/`](reporting/teamcity) | TeamCity service-message reporter |
-| `pickleflow-reporting-events` | [`reporting/events/`](reporting/events) | A run's events as newline-delimited JSON in the interchange events format |
+| `pickleflow-reporting` | [`reporting/core/`](reporting/core) | The reporters, written from a run's interchange events: console, JUnit XML, results and events (interchange JSON), TeamCity service messages |
 
 ### JVM Glue, Platform & Indexer
 

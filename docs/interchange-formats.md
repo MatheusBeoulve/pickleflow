@@ -241,7 +241,7 @@ gets every report.
   as closing what it ran in. `type` and `trace` are as the producer's language names and prints them.
 * A reader ignores fields and events it does not know.
 
-On the JVM, `pickleflow-reporting-events` writes it, to the file `pickleflow.reporting.events.file` names, else to the
+On the JVM, the events reporter of `pickleflow-reporting` writes it, to the file `pickleflow.reporting.events.file` names, else to the
 one `PICKLEFLOW_EVENTS_FILE` does (`-` for standard output); written to a file, a `uri` is relative to it.
 
 ## Run results
@@ -267,7 +267,7 @@ far, each whole, and no `finished` line.
 A runner learns where to write from the `PICKLEFLOW_RESULTS` environment variable, which the CLI sets for a runner
 command, also given to the command as the `{results}` placeholder. The CLI reads the file after the run, places what it
 names relative to the workspace root (a `classpath:` place as the workspace's feature file it names), and the MCP tool
-`pickleflow_run_scenarios` answers with it. On the JVM, `pickleflow-reporting-results` writes it, to the file
+`pickleflow_run_scenarios` answers with it. On the JVM, the results reporter of `pickleflow-reporting` writes it, to the file
 `pickleflow.reporting.results.file` names, else to the one `PICKLEFLOW_RESULTS` does.
 
 ## SARIF

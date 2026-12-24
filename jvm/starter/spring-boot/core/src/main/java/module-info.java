@@ -14,9 +14,7 @@ module io.github.pickleflow.starter.springboot.core {
     requires transitive io.github.pickleflow.runner;
     requires transitive io.github.pickleflow.injection.spring;
     requires transitive io.github.pickleflow.config.spring;
-    requires transitive io.github.pickleflow.reporting.console;
-    requires transitive io.github.pickleflow.reporting.junitxml;
-    requires transitive io.github.pickleflow.reporting.results;
+    requires transitive io.github.pickleflow.reporting;
     requires transitive spring.boot;
     requires transitive spring.boot.autoconfigure;
     requires static io.avaje.spi;

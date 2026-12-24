@@ -10,8 +10,7 @@ description = "End-to-end verification of pickleflow-starter-standalone-junit5 r
 dependencies {
     testImplementation(project(":pickleflow-bookstore-testkit-it"))
     testImplementation(project(":pickleflow-starter-standalone-junit5"))
-    testImplementation(project(":pickleflow-reporting-teamcity"))
-    testImplementation(project(":pickleflow-reporting-events"))
+    testImplementation(project(":pickleflow-reporting"))
     testImplementation(project(":pickleflow-fixtures-it"))
     testImplementation(project(":pickleflow-gherkin-dialect-es"))
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))

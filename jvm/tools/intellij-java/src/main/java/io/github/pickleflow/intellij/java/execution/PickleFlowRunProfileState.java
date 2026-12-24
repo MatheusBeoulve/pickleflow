@@ -16,12 +16,11 @@ import com.intellij.execution.util.JavaParametersUtil;
 import com.intellij.openapi.module.Module;
 import org.jspecify.annotations.Nullable;
 
-import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Launches {@code io.github.pickleflow.runner.PickleFlowMain} with the module's test classpath, appends the plugin's
- * packaged {@code pickleflow-reporting-teamcity.jar}, and attaches an SMTestRunner console.
+ * Launches {@code io.github.pickleflow.runner.PickleFlowMain} with the module's test classpath, switches on the TeamCity
+ * reporter the runner carries in {@code pickleflow-reporting}, and attaches an SMTestRunner console.
  */
 public final class PickleFlowRunProfileState extends JavaCommandLineState {
 
@@ -57,13 +56,6 @@ public final class PickleFlowRunProfileState extends JavaCommandLineState {
                 : null;
         JavaParametersUtil.configureModule(module, params, JavaParameters.JDK_AND_CLASSES_AND_TESTS, jrePath);
         JavaParametersUtil.configureConfiguration(params, configuration);
-
-        Path teamCityJar = PickleFlowRunSupport.findTeamCityReporterJar();
-        if (teamCityJar == null) {
-            throw new ExecutionException(
-                    "Could not locate bundled pickleflow-reporting-teamcity.jar in the PickleFlow: Java plugin.");
-        }
-        params.getClassPath().add(teamCityJar.toFile());
 
         params.setMainClass(PickleFlowRunSupport.MAIN_CLASS);
         params.getVMParametersList().add("-Dpickleflow.reporting.teamcity.enabled=true");

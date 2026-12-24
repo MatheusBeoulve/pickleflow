@@ -14,9 +14,7 @@ module io.github.pickleflow.starter.micronaut.core {
     requires transitive io.github.pickleflow.runner;
     requires transitive io.github.pickleflow.injection.micronaut;
     requires transitive io.github.pickleflow.config.micronaut;
-    requires transitive io.github.pickleflow.reporting.console;
-    requires transitive io.github.pickleflow.reporting.junitxml;
-    requires transitive io.github.pickleflow.reporting.results;
+    requires transitive io.github.pickleflow.reporting;
     requires transitive io.micronaut.micronaut_core;
     requires transitive io.micronaut.micronaut_inject;
     requires static io.avaje.spi;

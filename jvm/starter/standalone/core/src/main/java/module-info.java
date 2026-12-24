@@ -14,9 +14,7 @@ module io.github.pickleflow.starter.standalone.core {
     requires transitive io.github.pickleflow.runner;
     requires transitive io.github.pickleflow.injection.guice;
     requires transitive io.github.pickleflow.config.smallrye;
-    requires transitive io.github.pickleflow.reporting.console;
-    requires transitive io.github.pickleflow.reporting.junitxml;
-    requires transitive io.github.pickleflow.reporting.results;
+    requires transitive io.github.pickleflow.reporting;
     requires static io.avaje.spi;
 
     exports io.github.pickleflow.starter.standalone;

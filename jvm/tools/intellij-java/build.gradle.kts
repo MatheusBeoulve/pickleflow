@@ -34,13 +34,6 @@ val apiJars: Configuration = configurations.create("apiJars") {
     isTransitive = false
 }
 
-// Shipped as a runtime helper jar in lib/rt/ and appended to launched test JVMs so user projects need no extra dep.
-val teamcityReporterJar: Configuration = configurations.create("teamcityReporterJar") {
-    isCanBeConsumed = false
-    isCanBeResolved = true
-    isTransitive = false
-}
-
 // Used solely by integrationTest to compile and execute a real standalone PickleFlow project end-to-end.
 val integrationRunnerClasspath: Configuration = configurations.create("integrationRunnerClasspath") {
     isCanBeConsumed = false
@@ -145,7 +138,6 @@ dependencies {
     apiJars(project(":pickleflow-gherkin-dialect-es"))
     apiJars(project(":pickleflow-gherkin-dialect-pt"))
 
-    teamcityReporterJar(project(":pickleflow-reporting-teamcity"))
 
     integrationRunnerClasspath(project(":pickleflow-starter-standalone-junit5"))
     integrationIndexerClasspath(project(":pickleflow-indexer"))
@@ -178,12 +170,6 @@ val verifyNoJarSharedWithGherkinPlugin: TaskProvider<Task> = tasks.register("ver
             "The Java plugin ships jars the Gherkin plugin it depends on ships too, which the IDE would load " +
                 "twice: $shared"
         }
-    }
-}
-
-tasks.withType<PrepareSandboxTask>().configureEach {
-    from(teamcityReporterJar) {
-        into(pluginName.map { "$it/lib/rt" })
     }
 }
 

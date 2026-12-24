@@ -98,11 +98,6 @@ module("gherkin/dialect/pt", Layer.LIBRARY)
 // Reporting: every report written from a run's interchange events
 module("reporting/api", Layer.CONTRACT)
 module("reporting/core", Layer.LIBRARY)
-module("reporting/console", Layer.LIBRARY)
-module("reporting/junit-xml", Layer.LIBRARY)
-module("reporting/results", Layer.LIBRARY)
-module("reporting/teamcity", Layer.LIBRARY)
-module("reporting/events", Layer.LIBRARY)
 
 // Conformance: cases every host must run alike, and their checker
 module("conformance", Layer.TEST_KIT)

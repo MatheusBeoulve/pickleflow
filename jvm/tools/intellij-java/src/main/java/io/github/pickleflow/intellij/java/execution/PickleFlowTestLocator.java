@@ -9,8 +9,8 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 
 /**
- * Resolves {@code pickleflow://<resourcePath>[:<line>]} hints emitted by {@code pickleflow-reporting-teamcity} back to
- * editable source-root {@code .feature} files.
+ * Resolves {@code pickleflow://<resourcePath>[:<line>]} hints emitted by the TeamCity reporter of
+ * {@code pickleflow-reporting} back to editable source-root {@code .feature} files.
  */
 public final class PickleFlowTestLocator implements SMTestLocator {
 

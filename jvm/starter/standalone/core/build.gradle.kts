@@ -14,9 +14,7 @@ dependencies {
     api(project(":pickleflow-runner"))
     api(project(":pickleflow-injection-guice"))
     api(project(":pickleflow-config-smallrye"))
-    api(project(":pickleflow-reporting-console"))
-    api(project(":pickleflow-reporting-junit-xml"))
-    api(project(":pickleflow-reporting-results"))
+    api(project(":pickleflow-reporting"))
 
     compileOnly(libs.avaje.spi.service)
     annotationProcessor(libs.avaje.spi.service)

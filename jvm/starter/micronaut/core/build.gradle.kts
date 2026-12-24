@@ -14,9 +14,7 @@ dependencies {
     api(project(":pickleflow-runner"))
     api(project(":pickleflow-injection-micronaut"))
     api(project(":pickleflow-config-micronaut"))
-    api(project(":pickleflow-reporting-console"))
-    api(project(":pickleflow-reporting-junit-xml"))
-    api(project(":pickleflow-reporting-results"))
+    api(project(":pickleflow-reporting"))
     api(libs.micronaut.inject)
 
     compileOnly(libs.avaje.spi.service)
