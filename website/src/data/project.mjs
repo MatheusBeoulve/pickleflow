@@ -587,7 +587,19 @@ public @interface WithBookstoreMicronaut {}`,
       stepsExample: example.steps.java,
       ownerExample: example.owner,
       retryExample: example.retry,
-      retryPolicyExample: example.retryPolicy
+      retryPolicyExample: example.retryPolicy,
+      // The command line and MCP server: built from source until the first release attaches its zip
+      cliBuild: `./gradlew :pickleflow-cli:installDist
+# the command is now tools/cli/build/install/pickleflow-cli/bin/pickleflow`,
+      mcpClaudeCode: "claude mcp add pickleflow -- pickleflow -C /path/to/your/project mcp",
+      mcpConfig: `{
+  "mcpServers": {
+    "pickleflow": {
+      "command": "pickleflow",
+      "args": ["-C", "/path/to/your/project", "mcp"]
+    }
+  }
+}`
     },
     ci: {
       workflowFile: ".github/workflows/ci.yml",

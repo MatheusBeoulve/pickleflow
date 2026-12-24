@@ -124,7 +124,7 @@ jobs:
             -Pversion="${RELEASE_VERSION}" \
             -PprojectVersion="${RELEASE_VERSION}" \
             --max-workers=2 --no-daemon --console=plain --stacktrace
-          ./gradlew check :pickleflow-website:packageSite \
+          ./gradlew check :pickleflow-website:packageSite :pickleflow-cli:distZip \
             -Pversion="${RELEASE_VERSION}" \
             -PprojectVersion="${RELEASE_VERSION}" \
             -x :pickleflow-intellij-gherkin:check \
@@ -152,6 +152,12 @@ jobs:
         with:
           name: pickleflow-website-${{ needs.validate.outputs.version }}
           path: website/build/distributions/pickleflow-website-*.zip
+
+      - name: Upload command-line and MCP server archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pickleflow-cli-${{ needs.validate.outputs.version }}
+          path: tools/cli/build/distributions/pickleflow-cli-*.zip
 
   publish-maven-central:
     name: Maven Central Bundle & Publish

@@ -32,6 +32,7 @@ kotlin = "2.5.0"
 groovy = "4.0.32"
 picocli = "4.7.7"
 mcpSdk = "2.2.1"
+slf4j = "2.0.20"
 mavenPluginApi = "3.9.9"
 mavenCore = "3.9.9"
 mavenPluginAnnotations = "3.15.1"
@@ -82,6 +83,8 @@ groovy = { module = "org.apache.groovy:groovy", version.ref = "groovy" }
 picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
 mcp-bom = { module = "io.modelcontextprotocol.sdk:mcp-bom", version.ref = "mcpSdk" }
 mcp-sdk = { module = "io.modelcontextprotocol.sdk:mcp" }
+slf4j-bom = { module = "org.slf4j:slf4j-bom", version.ref = "slf4j" }
+slf4j-simple = { module = "org.slf4j:slf4j-simple" }
 maven-plugin-api = { module = "org.apache.maven:maven-plugin-api", version.ref = "mavenPluginApi" }
 maven-core = { module = "org.apache.maven:maven-core", version.ref = "mavenCore" }
 maven-plugin-annotations = { module = "org.apache.maven.plugin-tools:maven-plugin-annotations", version.ref = "mavenPluginAnnotations" }

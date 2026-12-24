@@ -370,7 +370,7 @@ export function renderHomePage(project) {
     <section id="get-started" class="section section-alt">
       <div class="container">
         <h2 class="section-title">Get started</h2>
-        <p class="section-lead">Five steps from an empty project to a governed spec that runs. Java ${escapeHtml(project.javaVersion)}+. Coming from Cucumber? <a href="cucumber-migration.html">Your glue runs as is</a>.</p>
+        <p class="section-lead">Six steps from an empty project to a governed spec that runs, with your AI assistant in the loop. Java ${escapeHtml(project.javaVersion)}+. Coming from Cucumber? <a href="cucumber-migration.html">Your glue runs as is</a>.</p>
         <ol class="steps">
           <li>
             <h3>Add PickleFlow</h3>
@@ -399,6 +399,20 @@ export function renderHomePage(project) {
             })}
             <p>Each scenario is a JUnit test. To run only some of them, put a query in <code>src/test/resources/junit-platform.properties</code>:</p>
             ${codeBlock(`pickleflow.query=${project.example.query}`, "text")}
+          </li>
+          <li>
+            <h3>Connect your AI assistant</h3>
+            <p>The <code>pickleflow</code> command line serves your project to AI assistants as an MCP server. It needs Java ${escapeHtml(project.javaVersion)}+. Each GitHub release will carry it as a zip to unzip and put on your <code>PATH</code>; until the first release, build it from the repository:</p>
+            ${codeBlock(project.quickStart.cliBuild, "text")}
+            <p>Then register it, pointing <code>-C</code> at your project:</p>
+            ${codeTabs({
+              label: "MCP client",
+              tabs: [
+                { id: "mcp-claude-code", label: "Claude Code", code: project.quickStart.mcpClaudeCode, language: "text" },
+                { id: "mcp-json", label: "JSON config", code: project.quickStart.mcpConfig, language: "text" }
+              ]
+            })}
+            <p>It sees your feature files, and the steps and tags of your last build.</p>
           </li>
         </ol>
       </div>

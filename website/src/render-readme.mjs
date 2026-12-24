@@ -169,6 +169,28 @@ ${project.quickStart.springTestConfiguredByExample}
 ${project.quickStart.micronautConfiguredByExample}
 \`\`\`
 
+### 6. Connect Your AI Assistant
+
+The \`pickleflow\` command line validates, formats and queries a project, and \`pickleflow mcp\` serves it to AI assistants over the Model Context Protocol. It needs Java ${project.javaVersion}+. Every GitHub release will carry it as \`pickleflow-cli-<version>.zip\`: unzip it and put its \`bin\` directory on your \`PATH\`. Until the first release, build it from this repository:
+
+\`\`\`bash
+${project.quickStart.cliBuild}
+\`\`\`
+
+Then register it with your assistant, pointing \`-C\` at your project. With Claude Code:
+
+\`\`\`bash
+${project.quickStart.mcpClaudeCode}
+\`\`\`
+
+With a client configured in JSON:
+
+\`\`\`json
+${project.quickStart.mcpConfig}
+\`\`\`
+
+The assistant sees the project's feature files, and the steps and tags of its last build: run \`./gradlew test\` or \`mvn test\` once first. [Interchange Formats](docs/interchange-formats.md) describes \`pickleflow.json\`, for projects that keep their vocabularies elsewhere.
+
 ---
 
 ## Architecture & Modules
