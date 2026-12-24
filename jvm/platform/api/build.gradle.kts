@@ -7,4 +7,6 @@ description = "The execution tree of Extended Gherkin specifications and the con
 dependencies {
     api(project(":pickleflow-gherkin-model"))
     api(project(":pickleflow-injection-api"))
+
+    testImplementation(project(":pickleflow-gherkin-annotation-api"))
 }

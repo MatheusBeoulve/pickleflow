@@ -1,7 +1,7 @@
 package com.example.bookstore.testkit.tags;
 
 import io.github.pickleflow.gherkin.annotation.api.Meta;
-import io.github.pickleflow.glue.annotation.api.ConfiguredBy;
+import io.github.pickleflow.platform.api.ConfiguredBy;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;

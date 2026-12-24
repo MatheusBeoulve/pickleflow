@@ -1,10 +1,7 @@
-package io.github.pickleflow.glue.annotation.api;
+package io.github.pickleflow.platform.api;
 
 import io.github.pickleflow.gherkin.annotation.api.Meta;
 import io.github.pickleflow.gherkin.model.tag.MetaTarget;
-import io.github.pickleflow.platform.api.Execution;
-import io.github.pickleflow.platform.api.Lock;
-import io.github.pickleflow.platform.api.Middleware;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.Annotation;

@@ -23,8 +23,8 @@ import java.util.Set;
  */
 final class JavaPsiConfigurerReader {
 
-    /** {@code io.github.pickleflow.glue.annotation.api.ConfiguredBy}, named as the plugin does not depend on its module. */
-    static final String CONFIGURED_BY = "io.github.pickleflow.glue.annotation.api.ConfiguredBy";
+    /** {@code io.github.pickleflow.platform.api.ConfiguredBy}, named as the plugin does not depend on its module. */
+    static final String CONFIGURED_BY = "io.github.pickleflow.platform.api.ConfiguredBy";
     private static final String CONFIGURED_BY_LIST = CONFIGURED_BY + ".List";
     /** {@code io.github.pickleflow.platform.api.Configurer}, named as the plugin does not depend on its module. */
     private static final String CONFIGURER = "io.github.pickleflow.platform.api.Configurer";

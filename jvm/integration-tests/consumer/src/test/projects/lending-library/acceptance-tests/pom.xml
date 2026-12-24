@@ -15,7 +15,7 @@
     <dependencies>
         <dependency>
             <groupId>io.github.pickleflow</groupId>
-            <artifactId>pickleflow-glue-annotation-api</artifactId>
+            <artifactId>pickleflow-gherkin-annotation-api</artifactId>
         </dependency>
         <dependency>
             <groupId>io.github.pickleflow</groupId>

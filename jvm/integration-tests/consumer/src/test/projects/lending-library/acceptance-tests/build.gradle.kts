@@ -5,7 +5,7 @@ plugins {
 
 dependencies {
     implementation(platform("io.github.pickleflow:pickleflow-bom:@pickleflow.version@"))
-    implementation("io.github.pickleflow:pickleflow-glue-annotation-api")
+    implementation("io.github.pickleflow:pickleflow-gherkin-annotation-api")
     implementation("io.github.pickleflow:pickleflow-platform-api")
 
     testImplementation(project(":loans-testkit"))

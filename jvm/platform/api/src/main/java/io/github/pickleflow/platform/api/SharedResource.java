@@ -1,6 +1,4 @@
-package io.github.pickleflow.glue.annotation.api;
-
-import io.github.pickleflow.platform.api.Lock;
+package io.github.pickleflow.platform.api;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
@@ -9,7 +7,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Makes a {@link io.github.pickleflow.gherkin.annotation.api.Meta @Meta} tag annotation name a shared resource: the
+ * Makes a {@code @Meta} tag annotation name a shared resource: the
  * element carrying the tag (feature, rule, scenario outline, examples or scenario) holds a {@link Lock} on the resource
  * while it runs, so elements reading it run side by side and an element writing it runs alone.
  *

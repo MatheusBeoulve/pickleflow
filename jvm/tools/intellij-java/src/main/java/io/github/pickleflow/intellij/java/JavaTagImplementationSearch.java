@@ -16,8 +16,8 @@ import com.intellij.util.Processor;
 public final class JavaTagImplementationSearch
         extends QueryExecutorBase<PsiElement, DefinitionsScopedSearch.SearchParameters> {
 
-    /** {@code io.github.pickleflow.glue.annotation.api.PolicyBy}, named as the plugin does not depend on its module. */
-    static final String POLICY_BY = "io.github.pickleflow.glue.annotation.api.PolicyBy";
+    /** {@code io.github.pickleflow.platform.api.PolicyBy}, named as the plugin does not depend on its module. */
+    static final String POLICY_BY = "io.github.pickleflow.platform.api.PolicyBy";
 
     public JavaTagImplementationSearch() {
         super(true);

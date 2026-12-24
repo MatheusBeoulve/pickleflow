@@ -286,10 +286,10 @@ Public glue APIs, the shared glue rules, the execution tree and runtime engine, 
 | `pickleflow-annotation-api` | [`jvm/annotation-api/`](jvm/annotation-api) | @AliasFor and the composed-annotation model every JVM annotation reader implements |
 | `pickleflow-gherkin-annotation-api` | [`jvm/gherkin/annotation-api/`](jvm/gherkin/annotation-api) | @Meta, the annotation JVM code declares Gherkin tag types with |
 | `pickleflow-gherkin-tags` | [`jvm/gherkin/tags/`](jvm/gherkin/tags) | Gherkin tag types read from @Meta-annotated JVM classes |
-| `pickleflow-glue-annotation-api` | [`jvm/glue/annotation-api/`](jvm/glue/annotation-api) | User-facing @Given, @When, @Then, hook, and parameter annotations, and tag behaviors (@PolicyBy, @ConfiguredBy, @Group, @SharedResource) |
+| `pickleflow-glue-annotation-api` | [`jvm/glue/annotation-api/`](jvm/glue/annotation-api) | User-facing @Given, @When, @Then, hook, and parameter annotations |
 | `pickleflow-glue-model-api` | [`jvm/glue/model-api/`](jvm/glue/model-api) | The glue model every host reads glue into, the backend contract hosts read code through, and the GlueDialect SPI |
 | `pickleflow-glue-rules` | [`jvm/glue/rules/`](jvm/glue/rules) | The one implementation of the JVM glue rules, and glue written out in the interchange formats |
-| `pickleflow-platform-api` | [`jvm/platform/api/`](jvm/platform/api) | SPI contracts for runners, containers, descriptors, and execution |
+| `pickleflow-platform-api` | [`jvm/platform/api/`](jvm/platform/api) | SPI contracts for runners, containers, descriptors, and execution, and tag behaviors (@PolicyBy, @ConfiguredBy, @Group, @SharedResource) |
 | `pickleflow-platform-tree` | [`jvm/platform/tree/`](jvm/platform/tree) | Builds the execution tree from parsed features and bound glue, for the runtime and the indexer alike |
 | `pickleflow-platform-runtime` | [`jvm/platform/runtime/`](jvm/platform/runtime) | Core execution engine, lifecycle hooks, policies, and scenario scopes |
 | `pickleflow-indexer-api` | [`jvm/indexer/api/`](jvm/indexer/api) | FeatureSource, the indexer's extension point for features it does not read itself |

@@ -107,13 +107,13 @@ public final class GlueReader<C, M, A> {
     /** {@code @Transpose}. */
     public static final String TRANSPOSE = "io.github.pickleflow.glue.annotation.api.Transpose";
     /** {@code @PolicyBy}. */
-    public static final String POLICY_BY = "io.github.pickleflow.glue.annotation.api.PolicyBy";
+    public static final String POLICY_BY = "io.github.pickleflow.platform.api.PolicyBy";
     /** {@code @ConfiguredBy}. */
-    public static final String CONFIGURED_BY = "io.github.pickleflow.glue.annotation.api.ConfiguredBy";
+    public static final String CONFIGURED_BY = "io.github.pickleflow.platform.api.ConfiguredBy";
     /** {@code @SharedResource}. */
-    public static final String SHARED_RESOURCE = "io.github.pickleflow.glue.annotation.api.SharedResource";
+    public static final String SHARED_RESOURCE = "io.github.pickleflow.platform.api.SharedResource";
     /** {@code @Group}. */
-    public static final String GROUP = "io.github.pickleflow.glue.annotation.api.Group";
+    public static final String GROUP = "io.github.pickleflow.platform.api.Group";
     /** {@code @Meta}. */
     public static final String META = "io.github.pickleflow.gherkin.annotation.api.Meta";
     /** The run an around wraps. */

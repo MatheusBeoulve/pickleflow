@@ -210,7 +210,7 @@ final class PickleFlowApiStubs {
                 public interface Configurer {}
                 """);
         fixture.addClass("""
-                package io.github.pickleflow.glue.annotation.api;
+                package io.github.pickleflow.platform.api;
                 import java.lang.annotation.*;
                 @Retention(RetentionPolicy.CLASS)
                 @Target({ElementType.ANNOTATION_TYPE, ElementType.TYPE, ElementType.METHOD})

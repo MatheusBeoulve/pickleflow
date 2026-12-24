@@ -1,4 +1,4 @@
-package io.github.pickleflow.glue.annotation.api;
+package io.github.pickleflow.platform.api;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
@@ -7,10 +7,10 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Makes a {@link io.github.pickleflow.gherkin.annotation.api.Meta @Meta} tag annotation an execution group (such as a
+ * Makes a {@code @Meta} tag annotation an execution group (such as a
  * browser pool): the elements carrying the tag share a limited pool, named by {@link #value()} or else by the tag's
  * {@code value} attribute (or else the tag's name). The element carrying the tag (feature, rule, scenario outline,
- * examples or scenario) holds one of the pool's {@link io.github.pickleflow.platform.api.Permit permits} while it runs;
+ * examples or scenario) holds one of the pool's {@link Permit permits} while it runs;
  * how parallel the run is stays a configuration choice, the group only limits it.
  *
  * <pre>{@code

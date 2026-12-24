@@ -282,7 +282,7 @@ import io.github.pickleflow.gherkin.model.DataTable;
 import io.github.pickleflow.gherkin.annotation.api.Meta;
 import io.github.pickleflow.gherkin.model.tag.MetaTarget;
 import io.github.pickleflow.glue.annotation.api.*;
-import io.github.pickleflow.glue.annotation.api.PolicyBy;
+import io.github.pickleflow.platform.api.PolicyBy;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 

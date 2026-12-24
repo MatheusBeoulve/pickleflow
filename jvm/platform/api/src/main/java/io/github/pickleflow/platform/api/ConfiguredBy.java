@@ -1,6 +1,4 @@
-package io.github.pickleflow.glue.annotation.api;
-
-import io.github.pickleflow.platform.api.Configurer;
+package io.github.pickleflow.platform.api;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
@@ -12,9 +10,9 @@ import java.lang.annotation.Target;
 /**
  * Gives a {@code @Meta} tag annotation a configuration applied to the lifetimes of the nodes carrying the tag.
  *
- * <p>The named class is a public, concrete {@link io.github.pickleflow.platform.api.Configurer} with a public constructor
+ * <p>The named class is a public, concrete {@link Configurer} with a public constructor
  * taking the tag annotation, or a public no-argument constructor. The configurer runs at the start of each matching
- * scope, before its arounds and children, with the scope's {@link io.github.pickleflow.platform.api.ConfigurationScope}. It
+ * scope, before its arounds and children, with the scope's {@link ConfigurationScope}. It
  * may use the scope's lifetime to register objects, for example a {@code Configuration} or an application context,
  * and hands what it opens to the lifetime's {@code onClose} to have it closed when the scope ends. The scope's
  * descendants see what it registers. A configurer is made once for each scope it applies to, when the run builds
