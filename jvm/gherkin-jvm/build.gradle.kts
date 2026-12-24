@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-description = "Extended Gherkin for glue written on the JVM: @Meta tag types read from reflection, class files and compiler elements, tag binding, and typed queries."
+description = "Extended Gherkin for glue written on the JVM: @Meta tag types read from reflection and class files, tag binding, and typed queries."
 
 dependencies {
     api(project(":pickleflow-gherkin-api"))

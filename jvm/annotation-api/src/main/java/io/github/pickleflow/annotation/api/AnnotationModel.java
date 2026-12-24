@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Backend adapter over an annotation representation (reflection, class files, compiler elements, or IDE PSI).
+ * Backend adapter over an annotation representation (reflection, class files, Jandex, or IDE PSI).
  *
  * @param <T> annotation type handle
  * @param <U> annotation usage handle

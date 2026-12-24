@@ -26,7 +26,7 @@ import java.util.function.Function;
 
 /**
  * Reads {@link TagType}s from a Jandex {@link IndexView} using the shared {@link TagTypeReader} rules, matching
- * {@code ElementTagTypes} and {@code ClassFileTagTypes} across all JVM languages.
+ * {@code ClassFileTagTypes} across all JVM languages.
  */
 final class JandexTagTypes {
 

@@ -16,8 +16,8 @@ import java.util.Objects;
 import java.util.function.Function;
 
 /**
- * Reads {@link Meta @Meta} tag schemas from any {@link TagAnnotationModel} (reflection, ClassGraph class files,
- * {@code javax.lang.model} elements, or IDE PSI), delegating annotation composition and {@code @AliasFor} resolution to
+ * Reads {@link Meta @Meta} tag schemas from any {@link TagAnnotationModel} (reflection, ClassGraph class files, Jandex or
+ * IDE PSI), delegating annotation composition and {@code @AliasFor} resolution to
  * {@link ComposedAnnotations}.
  *
  * @since 0.1.0
