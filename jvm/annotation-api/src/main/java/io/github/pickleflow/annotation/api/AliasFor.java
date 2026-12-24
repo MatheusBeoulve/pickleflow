@@ -20,9 +20,11 @@ import java.lang.annotation.Target;
  * }
  * }</pre>
  *
- * <p>Read as merged, {@code @Timeout.seconds} resolves to the value of {@code @Slow.limit}: 120 for {@code @Slow}, 60
- * for {@code @Slow(limit = 60)}. The attribute closest to the annotated element wins, and the alias target must be
- * reachable through the meta-annotation hierarchy of the declaring annotation, with a compatible return type.</p>
+ * <p>Read as merged, {@code @Timeout.seconds} resolves to the value of {@code @Slow.limit} when it is not its default:
+ * 60 for {@code @Slow(limit = 60)}. Left at its default, the attribute preserves the meta-annotation's value: 30 for
+ * {@code @Slow}, and for {@code @Slow(limit = 120)} too, as a value equal to the default reads the same as one left
+ * out. The attribute closest to the annotated element wins, and the alias target must be reachable through the
+ * meta-annotation hierarchy of the declaring annotation, with a compatible return type.</p>
  *
  * <p><b>Aliases within one annotation:</b> omit {@link #annotation()} to declare two attributes of the same
  * annotation as interchangeable:</p>
