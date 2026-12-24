@@ -217,7 +217,17 @@ public final class PickleFlowTestEngine implements TestEngine {
         collectActiveDescriptors(engineDescriptor, activeTestNodeIds, activeByNodeId, nodeIdByDescriptor);
         if (activeTestNodeIds.isEmpty()) {
             listener.executionStarted(root);
-            listener.executionFinished(root, TestExecutionResult.successful());
+            TestExecutionResult result = TestExecutionResult.successful();
+            Launcher prebuilt = engineDescriptor.prebuiltLauncher();
+            if (prebuilt != null) {
+                // filtered down to nothing, the launcher handed over at discovery gives back what assembling it took
+                try {
+                    prebuilt.release();
+                } catch (RuntimeException | Error e) {
+                    result = TestExecutionResult.failed(e);
+                }
+            }
+            listener.executionFinished(root, result);
             return;
         }
 
@@ -405,6 +415,8 @@ public final class PickleFlowTestEngine implements TestEngine {
                                                              DelegatingListener delegatingListener) {
         Container plan = launcher.plan();
         if (plan.children().isEmpty()) {
+            // nothing will run it, so it gives back what assembling it took, such as a booted application context
+            launcher.release();
             return new EngineDescriptor(uniqueId, "PickleFlow");
         }
         PickleFlowEngineDescriptor engine = new PickleFlowEngineDescriptor(

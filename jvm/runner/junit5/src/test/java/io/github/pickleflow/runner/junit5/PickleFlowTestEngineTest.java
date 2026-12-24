@@ -661,6 +661,55 @@ class PickleFlowTestEngineTest {
                 .isEqualTo(TestExecutionResult.Status.SUCCESSFUL);
     }
 
+    @Test
+    void aPrebuiltLauncherThatWillNotRunGivesBackWhatAssemblingItTook() {
+        PickleFlowTestEngine engine = new PickleFlowTestEngine();
+        UniqueId rootId = UniqueId.forEngine(PickleFlowTestEngine.ENGINE_ID);
+        AtomicInteger runCloses = new AtomicInteger();
+        ObjectContainer counting = new ObjectContainer() {
+            @Override
+            public void addClass(Class<?> glueClass) {}
+
+            @Override
+            public <T> void addInstance(Class<T> type, T instance) {}
+
+            @Override
+            public Lifetime open(String scope) {
+                return new TestLifetime() {
+                    @Override
+                    public void close() {
+                        super.close();
+                        runCloses.incrementAndGet();
+                    }
+                };
+            }
+        };
+
+        // nothing planned: discovery drops the launcher, so it releases it
+        PickleFlowTestEngine.discover(rootId, Launcher.builder(new DefaultEngine(), counting).build(),
+                new PickleFlowTestEngine.DelegatingListener());
+        assertThat(runCloses).hasValue(1);
+
+        // planned, then filtered out after discovery: execution has nothing to run, so it releases it
+        PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
+        Leaf feature = new Leaf(
+                new Descriptor("checkout.feature:1", Descriptor.Kind.FEATURE, "Checkout", "feature",
+                        null, Location.UNKNOWN, List.of()),
+                List.of(), List.of(), List.of(), lifetime -> { });
+        Launcher launcher = Launcher.builder(new DefaultEngine(), counting)
+                .features(List.of(feature))
+                .listener(delegating)
+                .build();
+        TestDescriptor root = PickleFlowTestEngine.discover(rootId, launcher, delegating);
+        List.copyOf(root.getChildren()).forEach(TestDescriptor::removeFromHierarchy);
+        RecordingListener recorded = new RecordingListener();
+        engine.execute(new ExecutionRequest(root, recorded, new EmptyConfig()));
+
+        assertThat(runCloses).hasValue(2);
+        assertThat(recorded.results.values()).extracting(TestExecutionResult::getStatus)
+                .containsOnly(TestExecutionResult.Status.SUCCESSFUL);
+    }
+
     /** Explicit ExecutableSpecification used by selector discovery tests. */
     public static final class TestSpec implements ExecutableSpecification {
         private static volatile List<FeatureLocation> locations = List.of();
