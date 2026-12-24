@@ -260,7 +260,7 @@ Drop-in dependencies and bill of materials for quick adoption: each stack's star
 
 ### Gherkin Toolkit, Interchange, Reporting & WebAssembly
 
-Language-neutral: zero-reflection portable parser, AST, formatter, query engine, dialects, the interchange formats every producer and tool shares, the reporters that write every report from a run's interchange events, and the WasmGC distribution.
+Language-neutral: zero-reflection portable parser, AST, formatter, query engine, dialects, the interchange formats every producer and tool shares, the reports, each a listener of a run's interchange events, and the WasmGC distribution.
 
 | Artifact | Path | Responsibility |
 |---|---|---|
@@ -274,8 +274,8 @@ Language-neutral: zero-reflection portable parser, AST, formatter, query engine,
 | `pickleflow-gherkin-dialect-es` | [`gherkin/dialect/es/`](gherkin/dialect/es) | Spanish localized Gherkin dialect pack |
 | `pickleflow-gherkin-dialect-pt` | [`gherkin/dialect/pt/`](gherkin/dialect/pt) | Portuguese localized Gherkin dialect pack |
 | `pickleflow-interchange` | [`interchange/`](interchange) | Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools |
-| `pickleflow-reporting-api` | [`reporting/api/`](reporting/api) | Reporting SPI: reporters, and the sessions that write a run's report from its interchange events |
-| `pickleflow-reporting` | [`reporting/core/`](reporting/core) | The reporters, written from a run's interchange events: console, JUnit XML, results and events (interchange JSON), TeamCity service messages |
+| `pickleflow-reporting-api` | [`reporting/api/`](reporting/api) | What a report is: a listener of a run's interchange events |
+| `pickleflow-reporting` | [`reporting/core/`](reporting/core) | The reports, each a listener of a run's interchange events writing where its host says: console, JUnit XML, results and events (interchange JSON), TeamCity service messages |
 
 ### JVM Glue, Platform & Indexer
 

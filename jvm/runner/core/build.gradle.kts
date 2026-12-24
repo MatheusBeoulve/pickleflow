@@ -14,7 +14,6 @@ dependencies {
     api(project(":pickleflow-injection-api"))
     implementation(project(":pickleflow-gherkin"))
     implementation(project(":pickleflow-interchange"))
-    implementation(project(":pickleflow-reporting-api"))
     implementation(project(":pickleflow-reporting"))
     implementation(project(":pickleflow-platform-interchange"))
 

@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-description = "Reporting SPI: reporters, and the sessions that write a run's report from its language-neutral events."
+description = "What a report is: a listener of a run's language-neutral events."
 
 dependencies {
     api(project(":pickleflow-interchange"))

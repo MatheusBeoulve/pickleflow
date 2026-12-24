@@ -1,8 +1,7 @@
 package io.github.pickleflow.it.standalone;
 
-import io.github.pickleflow.reporting.events.EventsReporter;
-import io.github.pickleflow.reporting.teamcity.TeamCityReporter;
 import io.github.pickleflow.runner.PickleFlowMain;
+import io.github.pickleflow.runner.ReportingKeys;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -42,7 +41,7 @@ class PickleFlowMainReportersIntegrationTest {
                     .contains("\"kind\":\"RUN\"", "Retried With Lock", "Concurrent Reader");
             assertThat(discoverErr.toString(StandardCharsets.UTF_8)).isEmpty();
 
-            String tcOutput = runWithTeamCity(loader, "--set", EventsReporter.FILE_KEY + "=" + eventsFile);
+            String tcOutput = runWithTeamCity(loader, "--set", ReportingKeys.EVENTS_FILE_KEY + "=" + eventsFile);
             assertThat(tcOutput)
                     .contains("##teamcity[testSuiteStarted")
                     .contains("Hooks Policies And Constraints")
@@ -56,7 +55,7 @@ class PickleFlowMainReportersIntegrationTest {
             // the flaky step counts its attempts in a static: a fresh loader retries it again
             try (URLClassLoader ideLoader = StandaloneSharedFixturesTest.isolatedLoaderForIntegration(classesDir)) {
                 assertStepsAndAroundsAreNodesOfTheTree(
-                        runWithTeamCity(ideLoader, "--set", TeamCityReporter.STEPS_KEY + "=true"));
+                        runWithTeamCity(ideLoader, "--set", ReportingKeys.TEAMCITY_STEPS_KEY + "=true"));
             }
 
             List<String> eventLines = Files.readAllLines(eventsFile, StandardCharsets.UTF_8);
@@ -94,7 +93,7 @@ class PickleFlowMainReportersIntegrationTest {
                 "--parallelism", "2",
                 "--set", "pickleflow.reporting.console.enabled=false",
                 "--set", "pickleflow.reporting.junit-xml.enabled=false",
-                "--set", TeamCityReporter.ENABLED_KEY + "=true"));
+                "--set", ReportingKeys.enabledKey(ReportingKeys.TEAMCITY) + "=true"));
         args.addAll(List.of(extraArgs));
         PrintStream originalOut = System.out;
         ByteArrayOutputStream teamCityOut = new ByteArrayOutputStream();
@@ -138,10 +137,14 @@ class PickleFlowMainReportersIntegrationTest {
                 .doesNotStartWith("ShopHooks.")
                 .doesNotStartWith("Attempt "));
         assertThat(messages).noneMatch(message -> message.type().equals("testIgnored"));
+        assertThat(messages).as("each in the flow of its feature, which runs beside others")
+                .filteredOn(message -> !message.get("nodeId").equals("0"))
+                .allSatisfy(message -> assertThat(message.get("flowId"))
+                        .startsWith("features/hooks-policies-and-constraints.feature"));
     }
 
     /**
-     * With {@link TeamCityReporter#STEPS_KEY}, as an IDE runs it, steps and arounds are nodes of the tree: each node's
+     * With {@link ReportingKeys#TEAMCITY_STEPS_KEY}, as an IDE runs it, steps and arounds are nodes of the tree: each node's
      * parent was started before it and everything started finishes; the scenarios' arounds hold their steps, the
      * rule's and feature's arounds what they wrap, and the retried scenario shows its failed first attempt as ignored
      * and its second under {@code Attempt 2}.

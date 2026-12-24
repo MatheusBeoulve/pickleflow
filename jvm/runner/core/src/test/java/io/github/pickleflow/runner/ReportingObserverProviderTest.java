@@ -1,273 +1,285 @@
 package io.github.pickleflow.runner;
 
 import io.github.pickleflow.config.api.Configuration;
+import io.github.pickleflow.gherkin.model.Location;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.interchange.events.RunEvent;
+import io.github.pickleflow.platform.api.Completed;
+import io.github.pickleflow.platform.api.Container;
+import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.EventListener;
-import io.github.pickleflow.reporting.api.ReportSession;
-import io.github.pickleflow.reporting.api.ReportSettings;
-import io.github.pickleflow.reporting.api.Reporter;
+import io.github.pickleflow.platform.api.Leaf;
+import io.github.pickleflow.platform.api.OnChildFailure;
+import io.github.pickleflow.platform.api.Result;
+import io.github.pickleflow.platform.api.Started;
+import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.reporting.api.RunListener;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.ServiceLoader;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ReportingObserverProviderTest {
 
-    /** The ids of the reporters whose sessions were opened, in order. */
-    private static final List<String> OPENED = new CopyOnWriteArrayList<>();
+    /** What the class path's test reports were told of, each instance's own list. */
+    private static final List<List<RunEvent>> TOLD = new CopyOnWriteArrayList<>();
+
+    private final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+    private final Map<String, String> environment = new HashMap<>();
+    private final ReportingObserverProvider provider = new ReportingObserverProvider(environment::get,
+            () -> new PrintStream(stdout, true, StandardCharsets.UTF_8));
+    private final ClassLoader loader = ReportingObserverProviderTest.class.getClassLoader();
 
     @Test
-    void serviceLoaderProvidesObserverProvider() {
-        List<ObserverProvider> providers = ServiceLoader.load(ObserverProvider.class).stream()
-                .map(ServiceLoader.Provider::get)
-                .toList();
-
-        assertThat(providers).anyMatch(ReportingObserverProvider.class::isInstance);
+    void isTheRunnersObserverProvider() {
+        assertThat(ServiceLoader.load(ObserverProvider.class).stream().map(ServiceLoader.Provider::type))
+                .contains(ReportingObserverProvider.class);
     }
 
     @Test
-    void discoversOrdersAndFiltersReportersByPrecedence(@TempDir Path tempDir) throws Exception {
-        Path services = tempDir.resolve("META-INF/services");
-        Files.createDirectories(services);
-        Files.writeString(services.resolve(Reporter.class.getName()),
-                SecondReporter.class.getName() + "\n"
-                        + FirstReporter.class.getName() + "\n"
-                        + DisabledByDefaultReporter.class.getName() + "\n");
+    void writesOnlyTheConsoleSummaryByDefault() {
+        assertThat(ids(Map.of())).containsExactly(ReportingKeys.CONSOLE);
+    }
 
-        ReportingObserverProvider provider = new ReportingObserverProvider();
-        assertThat(provider.order()).isEqualTo(0);
-        Lifetime lifetime = new EmptyLifetime();
+    @Test
+    void writesJUnitXmlWhenItsDirectoryIsNamedOrItIsTurnedOn(@TempDir Path dir) throws Exception {
+        assertThat(ids(Map.of(ReportingKeys.JUNIT_XML_OUTPUT_DIR_KEY, dir.toString())))
+                .containsExactly(ReportingKeys.CONSOLE, ReportingKeys.JUNIT_XML);
+        assertThat(ids(Map.of(ReportingKeys.OUTPUT_DIR_KEY, dir.toString()))).as("the shared directory alone")
+                .containsExactly(ReportingKeys.CONSOLE);
 
-        try (URLClassLoader loader = new URLClassLoader(
-                new URL[]{tempDir.toUri().toURL()}, ReportingObserverProviderTest.class.getClassLoader())) {
+        run(Map.of(ReportingKeys.enabledKey(ReportingKeys.JUNIT_XML), "true", ReportingKeys.OUTPUT_DIR_KEY,
+                dir.resolve("shared").toString(), ReportingKeys.JUNIT_XML_FILE_NAME_KEY, "custom.xml"));
+        assertThat(dir.resolve("shared/custom.xml")).content().contains("<testsuite name=\"Cart\"");
+        assertThat(dir.resolve("shared/" + ReportingKeys.JUNIT_XML_DEFAULT_FILE_NAME)).doesNotExist();
 
-            // Default: FirstReporter & SecondReporter enabled; DisabledByDefaultReporter disabled
-            List<String> defaultIds = openedIds(provider.observers(config(Map.of()), loader), lifetime);
-            assertThat(defaultIds).containsExactly("first", "second");
-
-            // Allowlist enables only named reporters; per-id overrides take highest precedence
-            List<String> allowlistIds = openedIds(provider.observers(
-                    config(Map.of(Reporter.ENABLED_KEY, "optin,second")), loader), lifetime);
-            assertThat(allowlistIds).containsExactly("second", "optin");
-
-            // Denylist excludes named reporter even if allowlisted
-            List<String> denylistIds = openedIds(provider.observers(config(Map.of(
-                    Reporter.ENABLED_KEY, "first,second",
-                    Reporter.DISABLED_KEY, "second")), loader), lifetime);
-            assertThat(denylistIds).containsExactly("first");
-
-            // Per-reporter flag overrides both allowlist and denylist
-            List<String> explicitIds = openedIds(provider.observers(config(Map.of(
-                    Reporter.DISABLED_KEY, "first",
-                    "pickleflow.reporting.first.enabled", "true",
-                    "pickleflow.reporting.second.enabled", "false",
-                    "pickleflow.reporting.optin.enabled", "true")), loader), lifetime);
-            assertThat(explicitIds).containsExactly("first", "optin");
+        run(Map.of(ReportingKeys.JUNIT_XML_OUTPUT_DIR_KEY, dir.resolve("own").toString(),
+                ReportingKeys.OUTPUT_DIR_KEY, dir.resolve("shared").toString()));
+        assertThat(dir.resolve("own/" + ReportingKeys.JUNIT_XML_DEFAULT_FILE_NAME)).exists();
+        try (var files = Files.list(dir.resolve("own"))) {
+            assertThat(files).as("no file left half written").hasSize(1);
         }
     }
 
     @Test
-    void supportsListPropertiesWithCommasAndRethrowsRuntimeExceptions(@TempDir Path tempDir) throws Exception {
-        Path services = tempDir.resolve("META-INF/services");
-        Files.createDirectories(services);
-        Files.writeString(services.resolve(Reporter.class.getName()),
-                FirstReporter.class.getName() + "\n" + RuntimeFailingReporter.class.getName() + "\n");
+    void writesTheResultsToTheFileASettingOrTheEnvironmentNames(@TempDir Path dir) throws Exception {
+        assertThat(ids(Map.of(ReportingKeys.RESULTS_FILE_KEY, "r.ndjson"))).contains(ReportingKeys.RESULTS);
+        assertThat(ids(Map.of(ReportingKeys.RESULTS_ENVIRONMENT, "r.ndjson"))).contains(ReportingKeys.RESULTS);
+        assertThat(ids(Map.of(ReportingKeys.RESULTS_FILE_KEY, "  "))).doesNotContain(ReportingKeys.RESULTS);
 
-        Configuration listConfig = new Configuration() {
+        Path file = dir.resolve("from-env/results.ndjson");
+        environment.put(ReportingKeys.RESULTS_ENVIRONMENT, file.toString());
+        assertThat(ids(Map.of())).contains(ReportingKeys.RESULTS);
+        run(Map.of(ReportingKeys.enabledKey(ReportingKeys.CONSOLE), "false"));
+        assertThat(Files.readAllLines(file)).hasSize(3).first().asString().contains("\"event\":\"started\"");
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).isEmpty();
+
+        environment.clear();
+        assertThatThrownBy(() -> ids(Map.of(ReportingKeys.enabledKey(ReportingKeys.RESULTS), "on")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("no results file: set pickleflow.reporting.results.file or PICKLEFLOW_RESULTS");
+    }
+
+    @Test
+    void writesTheEventsToTheFileNamedElseToStandardOutput(@TempDir Path dir) throws Exception {
+        assertThat(ids(Map.of())).doesNotContain(ReportingKeys.EVENTS);
+        Path file = dir.resolve("events.ndjson");
+        run(Map.of(ReportingKeys.EVENTS_FILE_KEY, file.toString(), ReportingKeys.DISABLED_KEY, "console"));
+        assertThat(Files.readAllLines(file)).hasSize(7).first().asString().contains("\"event\":\"plan\"");
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).isEmpty();
+
+        run(Map.of(ReportingKeys.EVENTS_FILE_KEY, "-", ReportingKeys.DISABLED_KEY, "console"));
+        assertThat(stdout.toString(StandardCharsets.UTF_8).lines()).hasSize(7);
+
+        stdout.reset();
+        run(Map.of(ReportingKeys.enabledKey(ReportingKeys.EVENTS), "yes", ReportingKeys.DISABLED_KEY, "console"));
+        assertThat(stdout.toString(StandardCharsets.UTF_8).lines()).as("on, and no file named").hasSize(7);
+
+        environment.put(ReportingKeys.EVENTS_ENVIRONMENT, "  ");
+        assertThat(ids(Map.of(ReportingKeys.EVENTS_FILE_KEY, " "))).as("blank").doesNotContain(ReportingKeys.EVENTS);
+        environment.put(ReportingKeys.EVENTS_ENVIRONMENT, file.toString());
+        assertThat(ids(Map.of(ReportingKeys.EVENTS_FILE_KEY, " "))).as("blank setting, the environment's file")
+                .contains(ReportingKeys.EVENTS);
+    }
+
+    @Test
+    void writesTeamCityMessagesWhenTurnedOnAsTestsOrAsTheTree() throws Exception {
+        assertThat(ids(Map.of())).doesNotContain(ReportingKeys.TEAMCITY);
+        run(Map.of(ReportingKeys.ENABLED_KEY, "teamcity"));
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).contains("##teamcity[testStarted nodeId='cart.feature:3'")
+                .doesNotContain("metainfo=").doesNotContain("PickleFlow Run:");
+
+        stdout.reset();
+        run(Map.of(ReportingKeys.ENABLED_KEY, "teamcity", ReportingKeys.TEAMCITY_STEPS_KEY, "true"));
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).contains("metainfo='scenario'");
+    }
+
+    @Test
+    void choosesByEachReportsSettingThenTheDisabledThenTheEnabledOnes() {
+        assertThat(ids(Map.of(ReportingKeys.ENABLED_KEY, " teamcity , , junit-xml"))).as("only those named")
+                .containsExactly(ReportingKeys.JUNIT_XML, ReportingKeys.TEAMCITY);
+        assertThat(ids(Map.of(ReportingKeys.ENABLED_KEY, "console,teamcity", ReportingKeys.DISABLED_KEY, "teamcity")))
+                .containsExactly(ReportingKeys.CONSOLE);
+        assertThat(ids(Map.of(ReportingKeys.DISABLED_KEY, "console", ReportingKeys.enabledKey("console"), "Y",
+                ReportingKeys.enabledKey("teamcity"), "1"))).as("each report's own setting first")
+                .containsExactly(ReportingKeys.CONSOLE, ReportingKeys.TEAMCITY);
+        assertThat(ids(Map.of(ReportingKeys.enabledKey("console"), "off"))).isEmpty();
+        assertThatThrownBy(() -> ids(Map.of(ReportingKeys.enabledKey("console"), "maybe")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("pickleflow.reporting.console.enabled is true or false, not 'maybe'");
+
+        Configuration listed = new Configuration() {
             @Override
-            public <T> Optional<T> get(String key, Class<T> clazz) {
+            public <T> Optional<T> get(String key, Class<T> type) {
                 return Optional.empty();
             }
 
             @Override
-            public <T> List<T> getList(String key, Class<T> elementType) {
-                if (Reporter.ENABLED_KEY.equals(key) && elementType == String.class) {
-                    return List.of(elementType.cast(" first , , "), elementType.cast("runtime-fail"));
-                }
-                return List.of();
+            public <T> List<T> getList(String key, Class<T> type) {
+                return ReportingKeys.ENABLED_KEY.equals(key) ? List.of(type.cast(" teamcity , "),
+                        type.cast("console")) : List.of();
             }
         };
+        assertThat(provider.reports(listed, loader)).extracting(RunReports.Report::id)
+                .containsExactly(ReportingKeys.CONSOLE, ReportingKeys.TEAMCITY);
+    }
 
-        ReportingObserverProvider provider = new ReportingObserverProvider();
-        try (URLClassLoader loader = new URLClassLoader(
-                new URL[]{tempDir.toUri().toURL()}, ReportingObserverProviderTest.class.getClassLoader())) {
-            List<Function<Lifetime, EventListener>> observers = provider.observers(listConfig, loader);
-            assertThat(observers).hasSize(2);
-            OPENED.clear();
-            assertThat(observers.get(0).apply(new EmptyLifetime())).isNotNull();
-            assertThat(OPENED).containsExactly("first");
-            assertThatThrownBy(() -> observers.get(1).apply(new EmptyLifetime()))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("boom-runtime");
+    @Test
+    void choosesWithTheConfigurationOfTheRunsLifetime() {
+        EventListener observer = provider.observers(config(Map.of()), loader).getFirst()
+                .apply(new ConfiguredLifetime(config(Map.of(ReportingKeys.enabledKey("console"), "false"))));
+        assertThat(observer).as("nothing to write").isNull();
+    }
+
+    @Test
+    void writesTheClassPathsReportsMadeAnewForEachRunUnlessTheSettingsSayNot(@TempDir Path dir) throws Exception {
+        Path services = Files.createDirectories(dir.resolve("META-INF/services"));
+        Files.writeString(services.resolve(RunListener.class.getName()), Telling.class.getName() + "\n");
+        try (URLClassLoader withReports = new URLClassLoader(new URL[] {dir.toUri().toURL()}, loader)) {
+            TOLD.clear();
+            assertThat(provider.reports(config(Map.of()), withReports)).extracting(RunReports.Report::id)
+                    .containsExactly(ReportingKeys.CONSOLE, Telling.class.getName());
+            TOLD.clear();
+            run(Map.of(), withReports);
+            run(Map.of(), withReports);
+            assertThat(TOLD).as("one instance a run").hasSize(2)
+                    .allSatisfy(told -> assertThat(told).hasSize(7));
+            assertThat(provider.reports(config(Map.of(ReportingKeys.DISABLED_KEY, Telling.class.getName())),
+                    withReports)).extracting(RunReports.Report::id).containsExactly(ReportingKeys.CONSOLE);
         }
     }
 
-    private static List<String> openedIds(List<Function<Lifetime, EventListener>> factories, Lifetime lifetime) {
-        OPENED.clear();
-        for (Function<Lifetime, EventListener> factory : factories) {
-            assertThat(factory.apply(lifetime)).isNotNull();
+    /** A report of the class path's, recording what it is told. */
+    public static final class Telling implements RunListener {
+
+        private final List<RunEvent> told = new CopyOnWriteArrayList<>();
+
+        /** Made by {@link ServiceLoader}. */
+        public Telling() {
+            TOLD.add(told);
         }
-        return List.copyOf(OPENED);
+
+        @Override
+        public void on(RunEvent event) {
+            told.add(event);
+        }
+
+        @Override
+        public void close() {
+        }
+    }
+
+    private List<String> ids(Map<String, String> settings) {
+        return provider.reports(config(settings), loader).stream().map(RunReports.Report::id).toList();
+    }
+
+    private void run(Map<String, String> settings) throws Exception {
+        run(settings, loader);
+    }
+
+    /** Tells the reports of a run with {@code settings} of a run of one feature of one passing scenario. */
+    private void run(Map<String, String> settings, ClassLoader reports) throws Exception {
+        Leaf scenario = new Leaf(new Descriptor("cart.feature:3", Descriptor.Kind.SCENARIO, "Paying", "Scenario",
+                null, new Location(3, 3), List.of()), List.of(), List.of(), List.of(), lifetime -> { });
+        Container feature = new Container(new Descriptor("cart.feature:1", Descriptor.Kind.FEATURE, "Cart",
+                "Feature", null, new Location(1, 1), List.of()), 0, OnChildFailure.CONTINUE, List.of(), List.of(),
+                List.of(), List.of(scenario));
+        Container run = new Container(new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null,
+                Location.UNKNOWN, List.of()), 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(),
+                List.of(feature));
+        Instant now = Instant.parse("2026-12-24T10:00:00Z");
+        Result passed = new Result(Status.PASSED, null, Duration.ofMillis(1));
+        EventListener observer = provider.observers(config(settings), reports).getFirst()
+                .apply(new ConfiguredLifetime(null));
+        assertThat(observer).isInstanceOf(AutoCloseable.class);
+        observer.on(new Started(run, 1, now));
+        observer.on(new Started(feature, 1, now));
+        observer.on(new Started(scenario, 1, now));
+        observer.on(new Completed(scenario, 1, passed, now));
+        observer.on(new Completed(feature, 1, passed, now));
+        observer.on(new Completed(run, 1, passed, now));
+        ((AutoCloseable) observer).close();
     }
 
     private static Configuration config(Map<String, String> values) {
         return new Configuration() {
             @Override
-            public <T> Optional<T> get(String key, Class<T> clazz) {
-                return Optional.ofNullable(values.get(key)).map(clazz::cast);
+            public <T> Optional<T> get(String key, Class<T> type) {
+                return Optional.ofNullable(values.get(key)).map(type::cast);
             }
 
             @Override
-            public <T> List<T> getList(String key, Class<T> elementType) {
+            public <T> List<T> getList(String key, Class<T> type) {
                 return List.of();
             }
         };
     }
 
-    private static ReportSession recording(String id) {
-        OPENED.add(id);
-        return new ReportSession() {
-            @Override
-            public void on(RunEvent event) {
-            }
+    /** A run's lifetime holding only its configuration, if any. */
+    private record ConfiguredLifetime(@Nullable Configuration configuration) implements Lifetime {
 
-            @Override
-            public void close() {
-            }
-        };
-    }
-
-    /** First ordered reporter. */
-    public static final class FirstReporter implements Reporter {
-        @Override
-        public String id() {
-            return "first";
-        }
-
-        @Override
-        public int order() {
-            return -5;
-        }
-
-        @Override
-        public boolean enabled(ReportSettings settings) {
-            return true;
-        }
-
-        @Override
-        public ReportSession open(ReportSettings settings) {
-            return recording(id());
-        }
-    }
-
-    /** Second ordered reporter. */
-    public static final class SecondReporter implements Reporter {
-        @Override
-        public String id() {
-            return "second";
-        }
-
-        @Override
-        public int order() {
-            return 5;
-        }
-
-        @Override
-        public boolean enabled(ReportSettings settings) {
-            return true;
-        }
-
-        @Override
-        public ReportSession open(ReportSettings settings) {
-            return recording(id());
-        }
-    }
-
-    /** Reporter disabled by default. */
-    public static final class DisabledByDefaultReporter implements Reporter {
-        @Override
-        public String id() {
-            return "optin";
-        }
-
-        @Override
-        public int order() {
-            return 10;
-        }
-
-        @Override
-        public boolean enabled(ReportSettings settings) {
-            return false;
-        }
-
-        @Override
-        public ReportSession open(ReportSettings settings) {
-            return recording(id());
-        }
-    }
-
-    /** Reporter failing on open with a RuntimeException. */
-    public static final class RuntimeFailingReporter implements Reporter {
-        @Override
-        public String id() {
-            return "runtime-fail";
-        }
-
-        @Override
-        public int order() {
-            return 0;
-        }
-
-        @Override
-        public boolean enabled(ReportSettings settings) {
-            return true;
-        }
-
-        @Override
-        public ReportSession open(ReportSettings settings) {
-            throw new IllegalArgumentException("boom-runtime");
-        }
-    }
-
-    private static final class EmptyLifetime implements Lifetime {
         @Override
         public <T> T getInstance(Class<T> type) {
-            throw new NoSuchElementException(type.getName());
+            return findInstance(type).orElseThrow(() -> new NoSuchElementException(type.getName()));
+        }
+
+        @Override
+        public <T> Optional<T> findInstance(Class<T> type) {
+            return type == Configuration.class ? Optional.ofNullable(configuration).map(type::cast) : Optional.empty();
         }
 
         @Override
         public <T> void addInstance(Class<T> type, T instance) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
-        public void onClose(AutoCloseable resource) {}
-
-        @Override
-        public <T> Optional<T> findInstance(Class<T> type) {
-            try {
-                return Optional.of(getInstance(type));
-            } catch (NoSuchElementException e) {
-                return Optional.empty();
-            }
+        public void onClose(AutoCloseable resource) {
+            throw new UnsupportedOperationException();
         }
 
         @Override
         public Lifetime open(String scope) {
-            return this;
+            throw new UnsupportedOperationException();
         }
 
         @Override

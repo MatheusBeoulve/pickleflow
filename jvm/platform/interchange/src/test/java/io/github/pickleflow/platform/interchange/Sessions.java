@@ -1,96 +1,101 @@
 package io.github.pickleflow.platform.interchange;
 
-import io.github.pickleflow.config.api.Configuration;
-import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.platform.api.Event;
 import io.github.pickleflow.platform.api.EventListener;
-import io.github.pickleflow.reporting.RunAccumulator;
-import io.github.pickleflow.reporting.RunSnapshot;
-import io.github.pickleflow.reporting.api.ReportSession;
-import io.github.pickleflow.reporting.api.ReportSettings;
-import io.github.pickleflow.reporting.api.Reporter;
-import io.github.pickleflow.reporting.events.EventsReporter;
-import io.github.pickleflow.reporting.teamcity.TeamCityReporter;
+import io.github.pickleflow.reporting.ConsoleListener;
+import io.github.pickleflow.reporting.EventsListener;
+import io.github.pickleflow.reporting.JUnitXmlListener;
+import io.github.pickleflow.reporting.ResultsListener;
+import io.github.pickleflow.reporting.TeamCityListener;
+import io.github.pickleflow.reporting.api.RunListener;
+import org.jspecify.annotations.Nullable;
 
-import java.io.PrintStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.io.Writer;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.function.BiFunction;
 
-/** Reporters' sessions, told of a JVM run's events through {@link InterchangeEvents}, as a runner tells them. */
+/** Reports, told of a JVM run's events through {@link InterchangeEvents}, as a runner tells them. */
 final class Sessions {
 
     private Sessions() {
     }
 
-    /** As the runner opens a reporter's session: with the configuration of the run's lifetime. */
-    static Report open(Reporter reporter, Lifetime lifetime) {
-        ReportSettings settings = lifetime.findInstance(Configuration.class)
-                .map(Sessions::settings)
-                .orElse(settings(Map.of()));
-        return new Report(reporter.open(settings));
+    static Report console(Appendable out) {
+        return new Report(new ConsoleListener(out), null);
     }
 
-    static Report teamCity(PrintStream out) {
-        return new Report(new TeamCityReporter(out).open(settings(Map.of())));
+    static Report teamCity(Appendable out) {
+        return new Report(new TeamCityListener(out, false), null);
     }
 
-    static Report teamCityTree(PrintStream out) {
-        return new Report(new TeamCityReporter(out).open(settings(Map.of(TeamCityReporter.STEPS_KEY, "true"))));
+    static Report teamCityTree(Appendable out) {
+        return new Report(new TeamCityListener(out, true), null);
     }
 
-    static Report events(PrintStream out) {
-        return new Report(new EventsReporter(out, name -> null).open(settings(Map.of(EventsReporter.FILE_KEY, "-"))));
+    static Report events(Appendable out) {
+        return new Report(new EventsListener(out, null), null);
     }
 
     static Report events(Path file) {
-        return new Report(new EventsReporter(System.out, name -> null).open(
-                settings(Map.of(EventsReporter.FILE_KEY, file.toString()))));
+        return toFile(file, EventsListener::new);
     }
 
-    /** As the runner reads a reporter's settings: from the run's configuration. */
-    static ReportSettings settings(Configuration configuration) {
-        return new ReportSettings() {
-            @Override
-            public Optional<String> get(String key) {
-                return configuration.get(key, String.class);
-            }
-
-            @Override
-            public List<String> list(String key) {
-                return configuration.getList(key, String.class);
-            }
-        };
+    static Report results(Path file) {
+        return toFile(file, ResultsListener::new);
     }
 
-    static ReportSettings settings(Map<String, String> values) {
-        return new ReportSettings() {
-            @Override
-            public Optional<String> get(String key) {
-                return Optional.ofNullable(values.get(key));
-            }
-
-            @Override
-            public List<String> list(String key) {
-                return List.of();
-            }
-        };
+    static Report junitXml(Path file) {
+        return toFile(file, (out, uri) -> new JUnitXmlListener(out));
     }
 
-    static Recorder recorder() {
-        return new Recorder();
+    /** A report written to {@code file}, which it is told it writes, closed after it. */
+    private static Report toFile(Path file, BiFunction<Appendable, @Nullable URI, RunListener> report) {
+        try {
+            Path absolute = file.toAbsolutePath().normalize();
+            Files.createDirectories(absolute.getParent());
+            Writer writer = Files.newBufferedWriter(absolute, StandardCharsets.UTF_8);
+            return new Report(report.apply(new Flushing(writer), absolute.toUri()), writer);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
-    /** A reporter's session, told of a JVM run's events as the runner tells it, and closed with the run. */
+    /** Writes to a file, each write out at once, as the runner's outputs do. */
+    private record Flushing(Writer writer) implements Appendable {
+
+        @Override
+        public Appendable append(CharSequence text) throws IOException {
+            writer.append(text).flush();
+            return this;
+        }
+
+        @Override
+        public Appendable append(CharSequence text, int start, int end) throws IOException {
+            return append(text.subSequence(start, end));
+        }
+
+        @Override
+        public Appendable append(char c) throws IOException {
+            return append(String.valueOf(c));
+        }
+    }
+
+    /** A report, told of a JVM run's events as the runner tells it, and closed with the run. */
     static final class Report implements EventListener, AutoCloseable {
 
-        private final ReportSession session;
+        private final RunListener listener;
+        private final @Nullable Writer writer;
         private final InterchangeEvents events;
 
-        Report(ReportSession session) {
-            this.session = session;
-            this.events = new InterchangeEvents(session::on);
+        Report(RunListener listener, @Nullable Writer writer) {
+            this.listener = listener;
+            this.writer = writer;
+            this.events = new InterchangeEvents(listener::on);
         }
 
         @Override
@@ -99,23 +104,11 @@ final class Sessions {
         }
 
         @Override
-        public void close() {
-            session.close();
-        }
-    }
-
-    /** A {@link RunAccumulator}, told of a JVM run's events. */
-    static final class Recorder {
-
-        private final RunAccumulator accumulator = new RunAccumulator();
-        private final InterchangeEvents events = new InterchangeEvents(accumulator::record);
-
-        void record(Event event) {
-            events.on(event);
-        }
-
-        Optional<RunSnapshot> snapshot() {
-            return accumulator.snapshot();
+        public void close() throws IOException {
+            listener.close();
+            if (writer != null) {
+                writer.close();
+            }
         }
     }
 }

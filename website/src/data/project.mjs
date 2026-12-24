@@ -123,7 +123,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
       },
       {
         name: "Gherkin Toolkit, Interchange, Reporting & WebAssembly",
-        description: "Language-neutral: zero-reflection portable parser, AST, formatter, query engine, dialects, the interchange formats every producer and tool shares, the reporters that write every report from a run's interchange events, and the WasmGC distribution.",
+        description: "Language-neutral: zero-reflection portable parser, AST, formatter, query engine, dialects, the interchange formats every producer and tool shares, the reports, each a listener of a run's interchange events, and the WasmGC distribution.",
         modules: [
           { artifact: "pickleflow-gherkin-model", path: "gherkin/model", role: "Immutable Gherkin AST, tag type, and vocabulary model" },
           { artifact: "pickleflow-gherkin-api", path: "gherkin/api", role: "Parser, analyzer, formatter, and query public interfaces" },
@@ -135,8 +135,8 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-gherkin-dialect-es", path: "gherkin/dialect/es", role: "Spanish localized Gherkin dialect pack" },
           { artifact: "pickleflow-gherkin-dialect-pt", path: "gherkin/dialect/pt", role: "Portuguese localized Gherkin dialect pack" },
           { artifact: "pickleflow-interchange", path: "interchange", role: "Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools" },
-          { artifact: "pickleflow-reporting-api", path: "reporting/api", role: "Reporting SPI: reporters, and the sessions that write a run's report from its interchange events" },
-          { artifact: "pickleflow-reporting", path: "reporting/core", role: "The reporters, written from a run's interchange events: console, JUnit XML, results and events (interchange JSON), TeamCity service messages" }
+          { artifact: "pickleflow-reporting-api", path: "reporting/api", role: "What a report is: a listener of a run's interchange events" },
+          { artifact: "pickleflow-reporting", path: "reporting/core", role: "The reports, each a listener of a run's interchange events writing where its host says: console, JUnit XML, results and events (interchange JSON), TeamCity service messages" }
         ]
       },
       {

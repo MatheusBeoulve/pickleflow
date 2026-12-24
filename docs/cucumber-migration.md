@@ -201,4 +201,4 @@ Once your suite passes on PickleFlow, you can adopt Extended Gherkin features on
   capture group, or through a default parameter transformer.
 * `io.cucumber.java.Scenario` hooks expose the scenario status (`getStatus()`, `isFailed()`): `@Before` sees
   `UNDEFINED`, and `@After` sees the real outcome. Scenario attachments and `log(...)` are currently not forwarded to
-  PickleFlow's reporters.
+  PickleFlow's reports.

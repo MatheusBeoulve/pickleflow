@@ -8,9 +8,7 @@ dependencies {
     api(project(":pickleflow-platform-api"))
     api(project(":pickleflow-interchange"))
 
-    testImplementation(project(":pickleflow-reporting-api"))
     testImplementation(project(":pickleflow-reporting"))
-    testImplementation(project(":pickleflow-config-api"))
     testImplementation(project(":pickleflow-injection-api"))
     testImplementation(testFixtures(project(":pickleflow-injection-api")))
     testImplementation(libs.json.schema.validator)

@@ -3,8 +3,8 @@ package io.github.pickleflow.it.springboot;
 import io.github.pickleflow.indexer.PickleFlowIndexer;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Status;
-import io.github.pickleflow.reporting.junitxml.JUnitXmlReporter;
 import io.github.pickleflow.runner.PickleFlowRuntime;
+import io.github.pickleflow.runner.ReportingKeys;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -76,7 +76,7 @@ class SpringBootSharedFixturesTest {
             Result result = PickleFlowRuntime.builder(loader)
                     .overrides(Map.of(
                             PickleFlowRuntime.PARALLELISM_KEY, "4",
-                            JUnitXmlReporter.OUTPUT_DIR_KEY, xmlDir.toString()
+                            ReportingKeys.JUNIT_XML_OUTPUT_DIR_KEY, xmlDir.toString()
                     ))
                     .build()
                     .run();

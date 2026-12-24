@@ -26,9 +26,9 @@ import java.util.ServiceLoader;
  * Protocol-agnostic command-line entrypoint for discovering and executing PickleFlow specifications from IDEs, CI
  * scripts, and external tools.
  *
- * <p>Output formatting is intentionally delegated to {@link io.github.pickleflow.reporting.api.Reporter} implementations
- * enabled through configuration overrides (for example {@code -Dpickleflow.reporting.teamcity.enabled=true} for
- * IntelliJ or {@code -Dpickleflow.reporting.events.enabled=true} for editors and other tools).</p>
+ * <p>What a run writes is its reports', which configuration overrides choose, as {@link ReportingKeys} says (for
+ * example {@code -Dpickleflow.reporting.teamcity.enabled=true} for IntelliJ or
+ * {@code -Dpickleflow.reporting.events.enabled=true} for editors and other tools).</p>
  */
 public final class PickleFlowMain {
 

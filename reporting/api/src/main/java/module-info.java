@@ -1,5 +1,5 @@
 /**
- * Reporting SPI: reporters, and the sessions that write a run's report from its language-neutral events.
+ * What a report is: a listener of a run's language-neutral events.
  */
 module io.github.pickleflow.reporting.api {
     requires transitive io.github.pickleflow.interchange;
