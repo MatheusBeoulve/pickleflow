@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "tagTypes": [
+    {
+      "name": "Owner",
+      "aliases": [
+        "Maintainer"
+      ],
+      "description": "The team owning it",
+      "targets": [
+        "FEATURE",
+        "SCENARIO"
+      ],
+      "repeatable": false,
+      "deprecatedReason": "",
+      "attributes": [
+        {
+          "name": "team",
+          "type": {
+            "kind": "STRING",
+            "array": false,
+            "name": "String",
+            "constants": []
+          },
+          "aliases": []
+        }
+      ],
+      "required": [
+        "FEATURE"
+      ]
+    },
+    {
+      "name": "Retry",
+      "aliases": [],
+      "description": "Runs a failing scenario again",
+      "targets": [
+        "FEATURE",
+        "RULE",
+        "SCENARIO"
+      ],
+      "repeatable": false,
+      "deprecatedReason": "",
+      "attributes": [
+        {
+          "name": "attempts",
+          "type": {
+            "kind": "INT",
+            "array": false,
+            "name": "int",
+            "constants": []
+          },
+          "default": 3,
+          "aliases": []
+        }
+      ]
+    }
+  ]
+}

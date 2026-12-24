@@ -121,6 +121,55 @@ class ConformanceCheckerTest {
     }
 
     @Test
+    void aValidationCaseReadsItsVocabularyStrictnessAndDiagnostics() {
+        ConformanceCase read = ConformanceCase.read("x", Map.of("format", 1, "description", "d",
+                "features", List.of("x.feature"), "vocabulary", "vocabulary.json",
+                "strictTags", Map.of("severity", "WARNING", "allowFlags", true),
+                "diagnostics", List.of(Map.of("code", "gherkin/META_TAG_UNKNOWN", "severity", "WARNING", "line", 5,
+                        "column", 3, "arguments", Map.of("tag", "smoke", "types", List.of("A", "B"))))));
+        assertThat(read.run()).isNull();
+        assertThat(read.validation()).isEqualTo(new Validation("vocabulary.json",
+                new Validation.StrictTags("WARNING", true), List.of(new ExpectedDiagnostic("gherkin/META_TAG_UNKNOWN",
+                "WARNING", 5, 3, Map.of("tag", "smoke", "types", List.of("A", "B"))))));
+        assertThat(ConformanceCase.read("x", Map.of("format", 1, "description", "d", "features", List.of("x.feature"),
+                "vocabulary", "vocabulary.json", "diagnostics", List.of())).validation())
+                .isEqualTo(new Validation("vocabulary.json", null, List.of()));
+    }
+
+    @Test
+    void aCaseIsEitherARunOrAValidation() {
+        Map<String, Object> run = Map.of("kind", "RUN", "status", "PASSED");
+        assertThatThrownBy(() -> ConformanceCase.read("x", Map.of("format", 1, "description", "d",
+                "features", List.of("x.feature"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ConformanceCase.read("x", Map.of("format", 1, "description", "d",
+                "features", List.of("x.feature"), "run", run, "vocabulary", "v.json", "diagnostics", List.of())))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ConformanceCase.read("x", Map.of("format", 1, "description", "d",
+                "features", List.of("a.feature", "b.feature"), "vocabulary", "v.json", "diagnostics", List.of())))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ConformanceCase.read("x", Map.of("format", 1, "description", "d",
+                "features", List.of("x.feature"), "vocabulary", "v.json", "strictTags", Map.of("severity", "INFO"),
+                "diagnostics", List.of())))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void diagnosticsDifferWhenOneIsMissingOrExtraAndAgreeOnTheArgumentsACaseGives() {
+        ExpectedDiagnostic unknown = new ExpectedDiagnostic("gherkin/META_TAG_UNKNOWN", "ERROR", 5, 3,
+                Map.of("tag", "smoke"));
+        ExpectedDiagnostic found = new ExpectedDiagnostic("gherkin/META_TAG_UNKNOWN", "ERROR", 5, 3,
+                Map.of("tag", "smoke", "more", "x"));
+        assertThat(Conformance.diagnosticDifferences(List.of(unknown), List.of(found))).isEmpty();
+        assertThat(Conformance.diagnosticDifferences(List.of(unknown), List.of()))
+                .containsExactly("expected ERROR gherkin/META_TAG_UNKNOWN at 5:3 {tag=smoke}, which the host did not find");
+        ExpectedDiagnostic warning = new ExpectedDiagnostic("gherkin/META_TAG_UNKNOWN", "WARNING", 5, 3, Map.of());
+        assertThat(Conformance.diagnosticDifferences(List.of(), List.of(warning)))
+                .containsExactly("did not expect WARNING gherkin/META_TAG_UNKNOWN at 5:3");
+        assertThat(Conformance.diagnosticDifferences(List.of(unknown), List.of(warning))).hasSize(2);
+    }
+
+    @Test
     void aCaseRunsOneFeatureAtOnceUnlessItSaysHowMany() {
         Map<String, Object> run = Map.of("kind", "RUN", "status", "PASSED");
         assertThat(ConformanceCase.read("x", Map.of("format", 1, "description", "d", "features", List.of("x.feature"),

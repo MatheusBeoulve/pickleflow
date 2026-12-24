@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "description": "A declared tag matches by its name or an alias, in any case; an undeclared one is reported wherever it is, on a rule, an outline or an examples table.",
+  "features": [
+    "strict-names.feature"
+  ],
+  "vocabulary": "vocabulary.json",
+  "strictTags": {
+    "severity": "ERROR"
+  },
+  "diagnostics": [
+    {
+      "code": "gherkin/META_TAG_UNKNOWN",
+      "severity": "ERROR",
+      "line": 9,
+      "column": 3,
+      "arguments": {
+        "tag": "draft"
+      }
+    },
+    {
+      "code": "gherkin/META_TAG_UNKNOWN",
+      "severity": "ERROR",
+      "line": 12,
+      "column": 5,
+      "arguments": {
+        "tag": "wip"
+      }
+    },
+    {
+      "code": "gherkin/META_TAG_UNKNOWN",
+      "severity": "ERROR",
+      "line": 16,
+      "column": 7,
+      "arguments": {
+        "tag": "later"
+      }
+    }
+  ]
+}

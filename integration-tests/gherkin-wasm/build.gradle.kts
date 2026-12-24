@@ -10,7 +10,7 @@ plugins {
 }
 
 group = "io.github.pickleflow"
-description = "WebAssembly integration test (Node and headless Chrome); never published."
+description = "WebAssembly integration test (Node and headless Chrome), with the conformance kit's validation cases in Node; never published."
 
 val wasmBundle: Configuration = configurations.create("wasmBundle") {
     isCanBeConsumed = false
@@ -24,6 +24,9 @@ dependencies {
 val wasmItSkip: Boolean = providers.gradleProperty("wasmItSkip").map { it.toBoolean() }.getOrElse(false)
 val wasmItBrowserSkip: Boolean = providers.gradleProperty("wasmItBrowserSkip").map { it.toBoolean() }.getOrElse(wasmItSkip)
 
+// The conformance kit's cases: Node checks its validation cases against the bundle.
+val conformanceCases: File = rootProject.file("conformance/cases")
+
 val nodeStamp: Provider<RegularFile> = layout.buildDirectory.file("reports/wasm-it/node.stamp")
 val browserStamp: Provider<RegularFile> = layout.buildDirectory.file("reports/wasm-it/browser.stamp")
 
@@ -32,11 +35,12 @@ val runInNode: TaskProvider<Exec> = tasks.register<Exec>("runInNode") {
     workingDir = projectDir
     inputs.files(wasmBundle).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("src/test/js").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(conformanceCases).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.file(nodeStamp)
     outputs.cacheIf { true }
     executable = "node"
     doFirst {
-        args("src/test/js/run-node.mjs", wasmBundle.singleFile.absolutePath)
+        args("src/test/js/run-node.mjs", wasmBundle.singleFile.absolutePath, conformanceCases.absolutePath)
     }
     doLast {
         val stamp = nodeStamp.get().asFile

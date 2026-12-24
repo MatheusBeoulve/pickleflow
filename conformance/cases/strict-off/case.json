@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "description": "Without strict tags, a tag no tag type declares is no problem; an attribute its declared tag does not declare is still an error, at the tag.",
+  "features": [
+    "strict-off.feature"
+  ],
+  "vocabulary": "vocabulary.json",
+  "diagnostics": [
+    {
+      "code": "gherkin/META_TAG_UNKNOWN_ATTRIBUTE",
+      "severity": "ERROR",
+      "line": 2,
+      "column": 1,
+      "arguments": {
+        "tag": "Owner",
+        "attribute": "lead"
+      }
+    }
+  ]
+}

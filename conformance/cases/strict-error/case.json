@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "description": "With strict tags as errors, every tag no tag type declares is an error, as is an attribute its declared tag does not declare, each at where its tag starts.",
+  "features": [
+    "strict-error.feature"
+  ],
+  "vocabulary": "vocabulary.json",
+  "strictTags": {
+    "severity": "ERROR"
+  },
+  "diagnostics": [
+    {
+      "code": "gherkin/META_TAG_UNKNOWN_ATTRIBUTE",
+      "severity": "ERROR",
+      "line": 2,
+      "column": 1,
+      "arguments": {
+        "tag": "Owner",
+        "attribute": "lead"
+      }
+    },
+    {
+      "code": "gherkin/META_TAG_UNKNOWN",
+      "severity": "ERROR",
+      "line": 5,
+      "column": 3,
+      "arguments": {
+        "tag": "smoke"
+      }
+    },
+    {
+      "code": "gherkin/META_TAG_UNKNOWN",
+      "severity": "ERROR",
+      "line": 9,
+      "column": 3,
+      "arguments": {
+        "tag": "Unknown"
+      }
+    }
+  ]
+}

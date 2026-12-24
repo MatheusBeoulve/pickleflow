@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "description": "With strict tags as warnings, undeclared tags and undeclared attributes are warnings instead.",
+  "features": [
+    "strict-warning.feature"
+  ],
+  "vocabulary": "vocabulary.json",
+  "strictTags": {
+    "severity": "WARNING"
+  },
+  "diagnostics": [
+    {
+      "code": "gherkin/META_TAG_UNKNOWN_ATTRIBUTE",
+      "severity": "WARNING",
+      "line": 2,
+      "column": 1,
+      "arguments": {
+        "tag": "Owner",
+        "attribute": "lead"
+      }
+    },
+    {
+      "code": "gherkin/META_TAG_UNKNOWN",
+      "severity": "WARNING",
+      "line": 5,
+      "column": 3,
+      "arguments": {
+        "tag": "smoke"
+      }
+    },
+    {
+      "code": "gherkin/META_TAG_UNKNOWN",
+      "severity": "WARNING",
+      "line": 9,
+      "column": 3,
+      "arguments": {
+        "tag": "Unknown"
+      }
+    }
+  ]
+}

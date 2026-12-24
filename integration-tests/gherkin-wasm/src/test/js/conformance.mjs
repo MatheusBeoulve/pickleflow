@@ -1,0 +1,66 @@
+// The conformance kit's validation cases, checked against the WebAssembly build: each case's feature file, read with
+// its vocabulary and strict tags, must give exactly the diagnostics it expects (conformance/README.md).
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+function describe(diagnostic) {
+  const args = Object.keys(diagnostic.arguments ?? {}).length ? " " + JSON.stringify(diagnostic.arguments) : "";
+  return `${diagnostic.severity} ${diagnostic.code} at ${diagnostic.line}:${diagnostic.column}${args}`;
+}
+
+function sameArgument(want, seen) {
+  return JSON.stringify(want) === JSON.stringify(seen);
+}
+
+function matches(want, seen) {
+  return want.code === seen.code && want.severity === seen.severity && want.line === seen.line
+    && want.column === seen.column
+    && Object.entries(want.arguments ?? {}).every(([name, value]) => sameArgument(value, seen.arguments[name]));
+}
+
+/**
+ * @param runtime what loadPickleFlow() returned
+ * @param cases   the kit's cases folder
+ * @returns {Promise<string[]>} the validation cases checked
+ * @throws {Error} telling how the first case that does not conform differs
+ */
+export async function checkConformance(runtime, cases) {
+  const names = JSON.parse(await readFile(path.join(cases, "index.json"), "utf8"));
+  const checked = [];
+  for (const name of names) {
+    const folder = path.join(cases, name);
+    const kase = JSON.parse(await readFile(path.join(folder, "case.json"), "utf8"));
+    if (!kase.diagnostics) {
+      continue;
+    }
+    const vocabulary = JSON.parse(await readFile(path.join(folder, kase.vocabulary), "utf8"));
+    const reading = runtime.readVocabulary(vocabulary);
+    if (reading.problems.length) {
+      throw new Error(`${name}: the vocabulary has problems: ${JSON.stringify(reading.problems)}`);
+    }
+    const options = kase.strictTags
+      ? { strictTags: true, allowFlags: kase.strictTags.allowFlags === true, strictTagsSeverity: kase.strictTags.severity }
+      : {};
+    const text = await readFile(path.join(folder, kase.features[0]), "utf8");
+    const found = runtime.create(vocabulary, options).diagnostics(text)
+      .map(diagnostic => ({ ...diagnostic, code: "gherkin/" + diagnostic.code }));
+    const unmatched = [...found];
+    const differences = [];
+    for (const want of kase.diagnostics) {
+      const at = unmatched.findIndex(seen => matches(want, seen));
+      if (at < 0) {
+        differences.push(`expected ${describe(want)}, which the host did not find`);
+      } else {
+        unmatched.splice(at, 1);
+      }
+    }
+    for (const extra of unmatched) {
+      differences.push(`did not expect ${describe(extra)}`);
+    }
+    if (differences.length) {
+      throw new Error(`${name} does not conform:\n  ${differences.join("\n  ")}`);
+    }
+    checked.push(name);
+  }
+  return checked;
+}

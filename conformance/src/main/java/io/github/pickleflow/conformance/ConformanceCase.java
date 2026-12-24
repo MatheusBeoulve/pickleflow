@@ -5,31 +5,36 @@ import io.github.pickleflow.interchange.events.Status;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 /**
- * A conformance case: feature files, and the run each host must make of them with the kit's glue, as its
- * {@code case.json} gives them.
+ * A conformance case, as its {@code case.json} gives it: a run case is feature files and the run each host must make
+ * of them with the kit's glue; a validation case is a feature file and the diagnostics each host must find in it.
  *
  * @param name        the case's folder name
  * @param description what it checks
  * @param features    its feature files, relative to its folder
  * @param query       the query in the PickleFlow query language choosing what of them runs; {@code null} runs it all
  * @param parallelism how many features may run at once, at least 1
- * @param run         the run it expects
+ * @param run         the run it expects, for a run case
+ * @param validation  what it checks, for a validation case
  * @since 0.1.0
  */
 public record ConformanceCase(String name, String description, List<String> features, @Nullable String query,
-                              int parallelism, ExpectedNode run) {
+                              int parallelism, @Nullable ExpectedNode run,
+                              @Nullable Validation validation) {
 
     /** The version of the case format. */
     public static final int FORMAT = 1;
 
     /**
      * @throws NullPointerException     if a component is {@code null}
-     * @throws IllegalArgumentException if it has no feature file, its parallelism is below 1 or its run is not the run
+     * @throws IllegalArgumentException if it has no feature file, its parallelism is below 1, it is neither or both a run
+     *                                  case and a validation case, its run is not the run, or it validates more than
+     *                                  one feature file
      */
     public ConformanceCase {
         Objects.requireNonNull(name, "name");
@@ -41,8 +46,13 @@ public record ConformanceCase(String name, String description, List<String> feat
         if (parallelism < 1) {
             throw new IllegalArgumentException("case '" + name + "' has a parallelism of " + parallelism);
         }
-        Objects.requireNonNull(run, "run");
-        if (run.kind() != Kind.RUN) {
+        if ((run == null) == (validation == null)) {
+            throw new IllegalArgumentException("case '" + name + "' needs either a run or diagnostics");
+        }
+        if (validation != null && features.size() != 1) {
+            throw new IllegalArgumentException("case '" + name + "' validates more than one feature file");
+        }
+        if (run != null && run.kind() != Kind.RUN) {
             throw new IllegalArgumentException("case '" + name + "' expects a " + run.kind() + ", not the run");
         }
     }
@@ -65,7 +75,44 @@ public record ConformanceCase(String name, String description, List<String> feat
         return new ConformanceCase(name, text(json.get("description"), "description"), features,
                 json.get("query") == null ? null : text(json.get("query"), "query"),
                 json.get("parallelism") == null ? 1 : number(json.get("parallelism"), "parallelism"),
-                node(json.get("run"), 0));
+                json.get("run") == null ? null : node(json.get("run"), 0), validation(json));
+    }
+
+    private static @Nullable Validation validation(Map<?, ?> json) {
+        if (json.get("diagnostics") == null) {
+            return null;
+        }
+        List<ExpectedDiagnostic> diagnostics = new ArrayList<>();
+        for (Object item : list(json.get("diagnostics"), "diagnostics")) {
+            Map<?, ?> diagnostic = object(item, "a diagnostic");
+            Map<String, Object> arguments = new LinkedHashMap<>();
+            object(diagnostic.get("arguments") == null ? Map.of() : diagnostic.get("arguments"), "arguments")
+                    .forEach((key, value) -> arguments.put(text(key, "an argument's name"), argument(value)));
+            diagnostics.add(new ExpectedDiagnostic(text(diagnostic.get("code"), "code"),
+                    text(diagnostic.get("severity"), "severity"), number(diagnostic.get("line"), "line"),
+                    number(diagnostic.get("column"), "column"), arguments));
+        }
+        Validation.StrictTags strictTags = null;
+        if (json.get("strictTags") != null) {
+            Map<?, ?> strict = object(json.get("strictTags"), "strictTags");
+            if (strict.get("allowFlags") != null && !(strict.get("allowFlags") instanceof Boolean)) {
+                throw new IllegalArgumentException("allowFlags is true or false");
+            }
+            strictTags = new Validation.StrictTags(text(strict.get("severity"), "severity"),
+                    Boolean.TRUE.equals(strict.get("allowFlags")));
+        }
+        return new Validation(text(json.get("vocabulary"), "vocabulary"), strictTags, diagnostics);
+    }
+
+    private static Object argument(@Nullable Object value) {
+        if (value instanceof List<?> items) {
+            List<String> texts = new ArrayList<>();
+            for (Object item : items) {
+                texts.add(text(item, "an argument's item"));
+            }
+            return List.copyOf(texts);
+        }
+        return text(value, "an argument");
     }
 
     private static ExpectedNode node(@Nullable Object data, int depth) {

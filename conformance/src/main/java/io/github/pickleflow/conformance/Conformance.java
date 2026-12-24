@@ -113,6 +113,41 @@ public final class Conformance {
     }
 
     /**
+     * @param expected the diagnostics a validation case expects
+     * @param observed the diagnostics a host found, in the order of where they start
+     * @return how they differ; empty when the host conforms. The arguments a case gives must be there, the others
+     *         are not checked
+     */
+    public static List<String> diagnosticDifferences(List<ExpectedDiagnostic> expected,
+                                                     List<ExpectedDiagnostic> observed) {
+        List<String> differences = new ArrayList<>();
+        List<ExpectedDiagnostic> unmatched = new ArrayList<>(observed);
+        for (ExpectedDiagnostic want : expected) {
+            ExpectedDiagnostic found = unmatched.stream().filter(seen -> matches(want, seen)).findFirst().orElse(null);
+            if (found == null) {
+                differences.add("expected " + describe(want) + ", which the host did not find");
+            } else {
+                unmatched.remove(found);
+            }
+        }
+        for (ExpectedDiagnostic extra : unmatched) {
+            differences.add("did not expect " + describe(extra));
+        }
+        return differences;
+    }
+
+    private static boolean matches(ExpectedDiagnostic want, ExpectedDiagnostic seen) {
+        return want.code().equals(seen.code()) && want.severity().equals(seen.severity())
+                && want.line() == seen.line() && want.column() == seen.column()
+                && seen.arguments().entrySet().containsAll(want.arguments().entrySet());
+    }
+
+    private static String describe(ExpectedDiagnostic diagnostic) {
+        return diagnostic.severity() + " " + diagnostic.code() + " at " + diagnostic.line() + ":" + diagnostic.column()
+                + (diagnostic.arguments().isEmpty() ? "" : " " + diagnostic.arguments());
+    }
+
+    /**
      * @param node a run, as a case expects it or a run made it
      * @return it as a case's {@code run} writes it, plain data, such as to start a new case from a run
      */

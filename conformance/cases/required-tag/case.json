@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "description": "A tag required on features is an error at each feature missing it, whether or not strict tags are on.",
+  "features": [
+    "required-tag.feature"
+  ],
+  "vocabulary": "vocabulary.json",
+  "diagnostics": [
+    {
+      "code": "gherkin/META_TAG_MISSING",
+      "severity": "ERROR",
+      "line": 8,
+      "column": 1,
+      "arguments": {
+        "tag": "Owner",
+        "target": "FEATURE"
+      }
+    }
+  ]
+}

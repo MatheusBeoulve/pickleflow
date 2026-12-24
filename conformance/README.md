@@ -1,8 +1,9 @@
 # Conformance kit
 
-Cases every PickleFlow host must run alike, whatever language its glue is in. A case is feature files and the run a
-host must make of them with the kit's glue; a host runs each case, tells of the run as
-[interchange run events](../docs/interchange-formats.md#run-events), and checks them against the case.
+Cases every PickleFlow host must run or read alike, whatever language its glue is in. A run case is feature files and
+the run a host must make of them with the kit's glue; a host runs each case, tells of the run as
+[interchange run events](../docs/interchange-formats.md#run-events), and checks them against the case. A validation
+case is a feature file and the [diagnostics](../docs/interchange-formats.md#diagnostics) its Gherkin must find in it.
 
 ## The glue
 
@@ -74,11 +75,38 @@ in their order, whatever it is.
 * `failure`, when checked: the message of the node's failure, as the kit's glue gives it.
 * `attempts`, when checked: how many times the node ran.
 
+## A validation case
+
+Instead of a `run`, a validation case gives a vocabulary, how strict tags are, and the diagnostics expected:
+
+```json
+{
+  "format": 1,
+  "description": "What it checks.",
+  "features": ["strict-error.feature"],
+  "vocabulary": "vocabulary.json",
+  "strictTags": { "severity": "ERROR", "allowFlags": false },
+  "diagnostics": [
+    { "code": "gherkin/META_TAG_UNKNOWN", "severity": "ERROR", "line": 5, "column": 3, "arguments": { "tag": "smoke" } }
+  ]
+}
+```
+
+* `features` names one file, read as Gherkin reads it with nothing else known: no glue, so no step types.
+* `vocabulary` is a file of the case's folder in the [vocabulary](../docs/interchange-formats.md#vocabulary) format,
+  giving the tag types.
+* `strictTags`, when there is one, turns strict tags on, at `severity` (`ERROR` or `WARNING`); with `allowFlags`, a
+  tag no tag type declares still stands when it has no value or attributes. Without it, strict tags are off.
+* `diagnostics` are all the file's, each with its `code`, `severity`, and the `line` and `column` it starts at, from 1,
+  in UTF-16 code units; `arguments` lists those its code documents that are checked, the others not.
+
 ## Running it
 
-A host runs each case alone, its feature files at the paths `<case>/<file>`, with the case's parallelism and query, and
-compares the run with the case. `io.github.pickleflow.conformance.Conformance` does the comparing on the JVM: `observed`
-makes the run's tree from its events, `differences` tells how it differs from the case's, and `write` gives a run's tree
-as a case writes it, to start a new case from. The JVM's run is `jvm/integration-tests/conformance`, which runs each
-case through the runner, as a JVM user's run goes, giving it the parallelism as `pickleflow.parallelism` and the query
-as `pickleflow.query`.
+A host runs each run case alone, its feature files at the paths `<case>/<file>`, with the case's parallelism and query,
+and compares the run with the case; it reads each validation case's file with its vocabulary and strict tags, and
+compares the diagnostics. `io.github.pickleflow.conformance.Conformance` does the comparing on the JVM: `observed` makes
+the run's tree from its events, `differences` tells how it differs from the case's, and `write` gives a run's tree as a
+case writes it, to start a new case from; `diagnosticDifferences` compares diagnostics. The JVM's run is
+`jvm/integration-tests/conformance`, which runs each case through the runner, as a JVM user's run goes, giving it the
+parallelism as `pickleflow.parallelism` and the query as `pickleflow.query`. `pickleflow-gherkin-syntax` checks the
+validation cases there, and `integration-tests/gherkin-wasm` checks them against the WebAssembly build in Node.

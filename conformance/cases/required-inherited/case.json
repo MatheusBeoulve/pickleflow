@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "description": "A tag required on scenarios is satisfied by the scenario's feature carrying it; a scenario with it on neither is an error.",
+  "features": [
+    "required-inherited.feature"
+  ],
+  "vocabulary": "vocabulary.json",
+  "diagnostics": [
+    {
+      "code": "gherkin/META_TAG_MISSING",
+      "severity": "ERROR",
+      "line": 14,
+      "column": 3,
+      "arguments": {
+        "tag": "Owner",
+        "target": "SCENARIO"
+      }
+    }
+  ]
+}
