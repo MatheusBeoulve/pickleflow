@@ -159,11 +159,25 @@ public final class JUnitXmlListener implements RunListener {
         return run.completed(node.id()).map(done -> done.outcome().duration()).orElse(Duration.ZERO);
     }
 
-    /** {@code duration} in seconds, to the millisecond, rounded half up. */
+    /**
+     * {@code duration} in seconds, to the millisecond, rounded half up: from its seconds and nanoseconds, as an
+     * outcome read from events may last longer than nanoseconds count in a {@code long}.
+     *
+     * @throws IllegalArgumentException if {@code duration} is negative, as no outcome's is
+     */
     static String seconds(Duration duration) {
-        long millis = (duration.toNanos() + 500_000) / 1_000_000;
-        long fraction = millis % 1000;
-        return millis / 1000 + "." + (fraction < 100 ? "0" : "") + (fraction < 10 ? "0" : "") + fraction;
+        if (duration.isNegative()) {
+            throw new IllegalArgumentException("duration cannot be negative: " + duration);
+        }
+        long whole = duration.getSeconds();
+        int fraction = (duration.getNano() + 500_000) / 1_000_000;
+        if (fraction == 1000) {
+            whole++;
+            fraction = 0;
+        }
+        // unsigned, so the longest duration's seconds, rounded up past Long.MAX_VALUE, still print right
+        return Long.toUnsignedString(whole) + "." + (fraction < 100 ? "0" : "") + (fraction < 10 ? "0" : "")
+                + fraction;
     }
 
     /** {@code value} as the value of an attribute, its line breaks and tabs kept. */
