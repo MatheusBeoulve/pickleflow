@@ -1,5 +1,5 @@
 /**
- * Pure Extended Gherkin data model, schemas, dialects, value syntax, the query language, and portable vocabulary
+ * Pure Extended Gherkin data model, schemas, dialects, the query language, and portable vocabulary
  * codec with zero framework dependencies.
  */
 module io.github.pickleflow.gherkin.model {

@@ -67,7 +67,7 @@ import java.util.function.Supplier;
 
 /**
  * Builds the execution tree of feature files from the glue of their compilation, as the runtime does when a run starts
- * and the processor does to report, when compiling, what would not run.
+ * and the indexer does to report, when building, what would not run.
  *
  * <p>A feature, rule and scenario open the lifetimes of the scopes {@code feature}, {@code rule} and {@code scenario};
  * an outline holds one container per Examples table, which holds one scenario per row; a background's steps run first

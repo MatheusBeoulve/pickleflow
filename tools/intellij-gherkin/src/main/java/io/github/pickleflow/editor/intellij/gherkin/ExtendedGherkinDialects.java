@@ -27,7 +27,7 @@ import java.util.Map;
 /**
  * The Gherkin dialects of a project: English, built in, and those the dialect files of its libraries and sources hold
  * ({@code pickleflow/dialects/<code>/dialect.json}, such as {@code pickleflow-gherkin-dialect-pt}'s), as the
- * processor and the runtime find them on the class path. While indexing, English only.
+ * indexer and the runtime find them on the class path. While indexing, English only.
  */
 @Service(Service.Level.PROJECT)
 public final class ExtendedGherkinDialects {

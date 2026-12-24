@@ -3,7 +3,7 @@ plugins {
     `java-test-fixtures`
 }
 
-description = "Pure Extended Gherkin data model, schemas, dialects, value syntax, query language, and portable vocabulary codec."
+description = "Pure Extended Gherkin data model, schemas, dialects, query language, and portable vocabulary codec."
 
 dependencies {
     testImplementation(libs.json.schema.validator)

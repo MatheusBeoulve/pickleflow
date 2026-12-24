@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * The processor's half of the {@code @Glue} visibility contract in {@code fixtures/visibility/expectations.txt}; the
+ * The indexer's half of the {@code @Glue} visibility contract in {@code fixtures/visibility/expectations.txt}; the
  * IntelliJ plugins' half reads the same file in {@code VisibilityAlignmentIntegrationTest}.
  */
 class VisibilityAlignmentTest {
@@ -40,7 +40,7 @@ class VisibilityAlignmentTest {
     Path tempRoot;
 
     @Test
-    void processorAgreesWithTheSharedVisibilityExpectations() throws Exception {
+    void indexerAgreesWithTheSharedVisibilityExpectations() throws Exception {
         Path fixtures = fixturesRoot();
         List<Expectation> expectations = Expectation.read(fixtures.resolve("expectations.txt"));
 
@@ -61,7 +61,7 @@ class VisibilityAlignmentTest {
                 }
             }
             Assertions.assertThat(diagnostics.get(compilation).glueErrorFiles())
-                    .as("files the processor reports glue errors on in %s: %s", compilation,
+                    .as("files the indexer reports glue errors on in %s: %s", compilation,
                             compiled.get(compilation).allMessages())
                     .containsExactlyInAnyOrderElementsOf(expectedErrorFiles);
             Assertions.assertThat(compiled.get(compilation).succeeded())
@@ -71,7 +71,7 @@ class VisibilityAlignmentTest {
 
         for (Expectation expectation : expectations) {
             if (expectation.line() < 0 || !compiled.get(expectation.compilation()).succeeded()) {
-                // the processor checks no feature of a compilation whose glue does not compile
+                // the indexer checks no feature of a compilation whose glue does not compile
                 continue;
             }
             List<String> codes = diagnostics.get(expectation.compilation()).codesAt(expectation.path(),
@@ -161,7 +161,7 @@ class VisibilityAlignmentTest {
         }
     }
 
-    /** What the processor reported for a compilation, read back from its messages. */
+    /** What the indexer reported for a compilation, read back from its messages. */
     private record Diagnostics(Map<String, List<String>> featureCodes, Set<String> glueErrorFiles) {
 
         static Diagnostics of(SharedFixturesAlignmentTest.CompilationResult result) {

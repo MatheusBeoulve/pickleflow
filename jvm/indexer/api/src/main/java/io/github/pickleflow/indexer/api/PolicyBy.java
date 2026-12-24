@@ -11,7 +11,7 @@ import java.lang.annotation.Target;
 /**
  * Gives a {@link io.github.pickleflow.gherkin.annotation.api.Meta @Meta} tag annotation its behavior, such as {@code @Retry} or
  * {@code @Timeout}: a policy wrapping, from outside, every scenario carrying the tag directly or by inheritance (a tag
- * on a feature, rule or examples reaches the scenarios in it). The processor constructs the named {@link Middleware} with the tag
+ * on a feature, rule or examples reaches the scenarios in it). The indexer constructs the named {@link Middleware} with the tag
  * as an instance of its annotation, generated so that no reflection is needed, and puts it in the scenario's
  * {@link io.github.pickleflow.platform.api.Node#policies() policies}; the middleware finds anything else it needs through the
  * {@link io.github.pickleflow.platform.api.Execution#lifetime() lifetime} it runs in, its scenario's parent's.

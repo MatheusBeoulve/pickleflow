@@ -6,16 +6,16 @@ import java.net.URI;
 import java.util.List;
 
 /**
- * An extension point of the processor: reads the features at locations of a scheme the processor does not read
- * itself, such as {@code jira:PROJ-42} or files of another format, so it can build from them. The processor reads
+ * An extension point of the indexer: reads the features at locations of a scheme the indexer does not read itself,
+ * such as {@code jira:PROJ-42} or files of another format, so it can build from them. The indexer reads
  * {@code classpath:}, {@code file:} and plain paths itself; it asks the sources for any other URI its
- * {@code pickleflow.features} option lists, the first accepting it reading it.
+ * {@code featureUris} setting lists, the first accepting it reading it.
  *
  * <p>A source is found with {@link java.util.ServiceLoader}, so it is listed in
- * {@code META-INF/services/io.github.pickleflow.indexer.api.FeatureSource} of a jar on the annotation processor path. One
- * URI is one feature file to the processor: its scheme-specific part names the generated specification, as a resource
+ * {@code META-INF/services/io.github.pickleflow.indexer.api.FeatureSource} of a jar on the indexer's class path. One
+ * URI is one feature file to the indexer: its scheme-specific part names the generated specification, as a resource
  * path would ({@code acme:features/shop} gives {@code features.ShopSpecification}) and starts its nodes' ids. The
- * features have no text, so the processor checks their tags on the model and warns of the steps no definition matches,
+ * features have no text, so the indexer checks their tags on the model and warns of the steps no definition matches,
  * and cannot check, when the specification runs, that they are still what they were.</p>
  *
  * @since 0.1.0

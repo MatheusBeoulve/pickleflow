@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-description = "Compile-time contract for building a PickleFlow processor: tag behavior annotations and processor extension points."
+description = "Build-time contract of the PickleFlow indexer: tag behavior annotations and its feature source extension point."
 
 dependencies {
     api(project(":pickleflow-gherkin-model"))

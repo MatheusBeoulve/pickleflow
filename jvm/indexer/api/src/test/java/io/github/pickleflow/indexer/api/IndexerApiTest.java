@@ -71,7 +71,7 @@ class IndexerApiTest {
         for (Class<?> tag : List.of(Retry.class, Browser.class, ResourceLock.class)) {
             for (Annotation annotation : tag.getAnnotations()) {
                 assertThat(annotation.annotationType().getPackageName())
-                        .as("processor-api annotation visible at runtime on %s", tag)
+                        .as("indexer-api annotation visible at runtime on %s", tag)
                         .isNotEqualTo(IndexerApiTest.class.getPackageName());
             }
         }

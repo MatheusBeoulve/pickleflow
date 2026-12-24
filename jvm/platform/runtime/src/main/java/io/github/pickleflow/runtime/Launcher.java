@@ -596,7 +596,7 @@ public final class Launcher {
         }
 
         /**
-         * Adds the specifications {@link ServiceLoader} finds with {@code classLoader}, as the processor lists them,
+         * Adds the specifications {@link ServiceLoader} finds with {@code classLoader}, as the indexer lists them,
          * whose class path features and dialects are then read through {@code classLoader}.
          *
          * @param classLoader where to look

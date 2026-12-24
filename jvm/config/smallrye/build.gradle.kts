@@ -16,6 +16,8 @@ dependencies {
     annotationProcessor(libs.avaje.spi.service)
 }
 
+// No module-info: SmallRye Config's jars have no module names to require, so this names itself and stays on the class
+// path with them.
 tasks.jar {
     manifest {
         attributes("Automatic-Module-Name" to "io.github.pickleflow.config.smallrye")

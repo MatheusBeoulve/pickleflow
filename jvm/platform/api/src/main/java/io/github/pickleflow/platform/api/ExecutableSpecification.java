@@ -3,7 +3,7 @@ package io.github.pickleflow.platform.api;
 import java.util.List;
 
 /**
- * The features of one compilation and the glue they bind to, as the processor generates it: one implementation per
+ * The features of one compilation and the glue they bind to, as the indexer generates it: one implementation per
  * compilation holding features, listed for {@link java.util.ServiceLoader}. The runtime reads the features where
  * {@link #features()} says when a run starts, as they are then, binds their steps, hooks and tags to the glue, and
  * puts the features it keeps under the run's {@link Descriptor.Kind#RUN RUN} node.

@@ -7,14 +7,14 @@ That's why the module has only `src/main/resources`, even for its `.java` files.
 
 | Suite | What it does with the fixtures |
 |---|---|
-| `pickleflow-execution-it` (`SharedFixturesAlignmentTest`, `VisibilityAlignmentTest`) | Compiles the glue and features itself, running javac with the PickleFlow processor in a temporary directory, checks what the processor reports, and runs the result in its own class loader. |
+| `pickleflow-execution-it` (`SharedFixturesAlignmentTest`, `VisibilityAlignmentTest`) | Compiles the glue and features itself, running javac and then the PickleFlow indexer in a temporary directory, checks what they report, and runs the result in its own class loader. |
 | `pickleflow-intellij-java` (`PickleFlowFixturesIntegrationTest`, `VisibilityAlignmentIntegrationTest`) | Opens them in a headless IDE as a user's sources, and checks highlighting, problems, navigation and fixes. It adds this module's `src/main/resources` as a resource folder; it does not depend on the module. |
 
-Both suites check the same fixtures, so the processor, the runtime and the editor must agree on them.
+Both suites check the same fixtures, so the indexer, the runtime and the editor must agree on them.
 
 ## Why the `.java` files are not sources
 
-- **The tests compile them, and need to.** The processor must run while the tests watch, so they can check what it
+- **The tests compile them, and need to.** The indexer must run while the tests watch, so they can check what it
   reports. Classes compiled by the build would also sit on the test class path, where the runtime could discover them
   alongside the ones a test compiles.
 - **Some are meant to be wrong.** The `failing/` and `warnings/` features, the deprecated annotations and

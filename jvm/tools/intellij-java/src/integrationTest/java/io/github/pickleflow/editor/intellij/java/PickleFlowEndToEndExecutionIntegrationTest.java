@@ -530,7 +530,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
         Path javac = Path.of(jdkHome, "bin", isWindows() ? "javac.exe" : "javac");
         assertTrue("Expected javac at " + javac, Files.isExecutable(javac));
 
-        List<Path> indexerJars = splitPaths("pickleflow.processor.jars");
+        List<Path> indexerJars = splitPaths("pickleflow.indexer.jars");
         String classpath = joinPaths(runnerJars);
         ProcessBuilder pb = new ProcessBuilder(
                 javac.toString(),

@@ -8,5 +8,5 @@
 - When adding dependencies, check if they provide a BOM (bill of materials); prefer importing it via `platform(...)` and letting the BOM manage versions.
 - In Gradle, keep all dependency and plugin versions centralized in `gradle/libs.versions.toml` rather than hardcoding versions in `build.gradle.kts` files.
 - All PickleFlow modules share the single Maven groupId `io.github.pickleflow` (configured by convention in `pickleflow.java-conventions`).
-- Target Java 21 with JPMS (`module-info.java`), JSpecify `@NullMarked` (enforced by NullAway), ErrorProne (`-Werror`), Checkstyle (0 warnings/errors), and Javadoc (`-Xwerror`).
+- Target Java 21 with JPMS (`module-info.java`; a library over dependencies without module names, such as `jvm/config/smallrye`, sets an `Automatic-Module-Name` instead), JSpecify `@NullMarked` (enforced by NullAway), ErrorProne (`-Werror`), Checkstyle (0 warnings/errors), and Javadoc (`-Xwerror`).
 - In `.feature` files, prefer PickleFlow Extended Gherkin syntax (`# extended: true`) unless specifically testing plain standard Gherkin (`# extended: false`).

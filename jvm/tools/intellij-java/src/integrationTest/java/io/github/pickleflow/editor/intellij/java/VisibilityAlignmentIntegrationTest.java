@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The IntelliJ plugins' half of the {@code @Glue} visibility contract in {@code fixtures/visibility/expectations.txt}:
  * the same three compilations as {@code pickleflow-execution-it}'s {@code VisibilityAlignmentTest} gives the
- * processor, here as three modules ({@code app} depending on {@code lib}), must show what the processor reports, line
+ * indexer, here as three modules ({@code app} depending on {@code lib}), must show what the indexer reports, line
  * by line. Also checks what the editor adds on top: the fixes, completion of unavailable glue, hover, and ranking.
  */
 public class VisibilityAlignmentIntegrationTest extends UsefulTestCase {

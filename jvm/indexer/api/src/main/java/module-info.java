@@ -1,5 +1,5 @@
 /**
- * Compile-time contract for building a PickleFlow indexer: tag behavior annotations and feature extension points.
+ * Compile-time contract for building a PickleFlow indexer: tag behavior annotations and the feature source extension point.
  * The glue annotations live in {@code io.github.pickleflow.glue.annotation.api}; tag policies are
  * {@link io.github.pickleflow.platform.api.Middleware}s of the execution tree.
  */

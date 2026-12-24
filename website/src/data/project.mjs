@@ -76,7 +76,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           "Model tags as Java @Meta annotations with typed attributes, defaults, @AliasFor aliases, nested { ... } objects, repeatable/required constraints, strict-tag validation, and boolean tag queries (@Smoke AND @Retry(maxAttempts >= 2))."
       },
       {
-        id: "processor",
+        id: "indexer",
         badge: "Polyglot",
         title: "Jandex + ASM Bytecode Indexing",
         summary:
@@ -349,7 +349,7 @@ public class CheckoutSteps {
           name: "Build & Check",
           environment: "Ubuntu · Java 21 (Temurin) · Node.js 24 · Google Chrome",
           summary:
-            "Runs ./gradlew check (excluding IntelliJ checks) across all library, processor, Gherkin, WasmGC browser/Node IT, starter, integration-test, and website modules; uploads JaCoCo aggregated coverage, test reports on failure, and the static website bundle artifact."
+            "Runs ./gradlew check (excluding IntelliJ checks) across all library, indexer, Gherkin, WasmGC browser/Node IT, starter, integration-test, and website modules; uploads JaCoCo aggregated coverage, test reports on failure, and the static website bundle artifact."
         },
         {
           id: "intellij-plugins",
@@ -383,7 +383,7 @@ public class CheckoutSteps {
         "JSpecify @NullMarked enforced at compile time by NullAway + ErrorProne (-Werror)",
         "Checkstyle 10.26.1 with zero warnings/errors and Javadoc -Xwerror",
         "No internal third-party implementation APIs (verifyNoInternalThirdPartyApis)",
-        "JaCoCo 0.8.14 aggregated coverage across core, processor, Gherkin, config, injection, reporting, runners, and starters"
+        "JaCoCo 0.8.14 aggregated coverage across platform, indexer, Gherkin, config, injection, reporting, runners, and starters"
       ]
     },
     commands: [

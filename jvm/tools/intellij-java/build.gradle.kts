@@ -47,7 +47,7 @@ val integrationRunnerClasspath: Configuration = configurations.create("integrati
     isCanBeResolved = true
 }
 
-val integrationProcessorClasspath: Configuration = configurations.create("integrationProcessorClasspath") {
+val integrationIndexerClasspath: Configuration = configurations.create("integrationIndexerClasspath") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
@@ -148,7 +148,7 @@ dependencies {
     teamcityReporterJar(project(":pickleflow-reporting-teamcity"))
 
     integrationRunnerClasspath(project(":pickleflow-starter-standalone-junit5"))
-    integrationProcessorClasspath(project(":pickleflow-indexer"))
+    integrationIndexerClasspath(project(":pickleflow-indexer"))
 
     glueContractLibraries(project(":pickleflow-glue-annotation-api"))
     glueContractLibraries(project(":pickleflow-annotation-api"))
@@ -305,7 +305,7 @@ class PickleFlowApiJarsArgumentProvider(
     @Suppress("unused") // used by Gradle (@Classpath / @InputDirectory) or locally
     @get:Classpath val runnerJars: FileCollection,
     @Suppress("unused") // used by Gradle (@Classpath / @InputDirectory) or locally
-    @get:Classpath val processorJars: FileCollection,
+    @get:Classpath val indexerJars: FileCollection,
     @Suppress("unused") // used by Gradle (@Classpath / @InputDirectory) or locally
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -319,7 +319,7 @@ class PickleFlowApiJarsArgumentProvider(
     override fun asArguments(): Iterable<String> = listOf(
         "-Dpickleflow.api.jars=${jars.files.joinToString(File.pathSeparator) { it.absolutePath }}",
         "-Dpickleflow.runner.jars=${runnerJars.files.joinToString(File.pathSeparator) { it.absolutePath }}",
-        "-Dpickleflow.processor.jars=${processorJars.files.joinToString(File.pathSeparator) { it.absolutePath }}",
+        "-Dpickleflow.indexer.jars=${indexerJars.files.joinToString(File.pathSeparator) { it.absolutePath }}",
         "-Dpickleflow.execution.it.dir=${executionItTestDir.parentFile.parentFile.absolutePath}",
         "-Dpickleflow.jdk.home=${jdkHome.get()}",
         "-Dpickleflow.glue.contract.jars=${contractJars.files.joinToString(File.pathSeparator) { it.absolutePath }}"
@@ -344,7 +344,7 @@ intellijPlatformTesting.testIde.register("integrationTest") {
             PickleFlowApiJarsArgumentProvider(
                 apiJars,
                 integrationRunnerClasspath,
-                integrationProcessorClasspath,
+                integrationIndexerClasspath,
                 project(":pickleflow-execution-it").file("src/test"),
                 glueContractLibraries,
                 jdkHome

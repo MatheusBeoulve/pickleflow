@@ -732,7 +732,7 @@ class LauncherTest {
         return new AroundDefinition("Report.around", "run", order, GlueFilter.NONE, null, middleware, List.of(glue));
     }
 
-    /** A specification, as the processor generates one. */
+    /** A specification, as the indexer generates one. */
     record Specification(List<FeatureLocation> features, List<StepDefinition> steps, List<AroundDefinition> arounds,
                          List<ObserverDefinition> observers, List<TagDefinition> tags)
             implements ExecutableSpecification {
