@@ -1,6 +1,6 @@
 # Extended Gherkin
 
-PickleFlow reads standard Gherkin unchanged and adds a typed, expressive layer on top of it. This page describes what the extended layer adds to the language.
+PickleFlow reads standard Gherkin unchanged and adds a typed, expressive layer on top of it. This page describes what the extended layer adds to the language. Its examples follow the bookstore checkout of the [README](../README.md): readers add books to a cart and pay for them.
 
 * [File header](#file-header)
 * [Extended tags](#extended-tags)
@@ -23,7 +23,7 @@ A file declares that it uses Extended Gherkin with this header comment before th
 ```gherkin
 # extended: true
 # language: en
-Feature: Checkout
+Feature: Checking out
 ```
 
 `# extended: false` explicitly selects plain standard Gherkin, and either directive can be switched between features in a multi-feature file.
@@ -36,14 +36,14 @@ Standard Gherkin tags are bare words (`@smoke`). Extended tags can also carry at
 
 | Form                  | Example                                                                               |
 |-----------------------|---------------------------------------------------------------------------------------|
-| Flag                  | `@Smoke`, `@wip`                                                                      |
-| Single value          | `@Epic("Payments")`, `@Retry(3)`                                                      |
+| Flag                  | `@smoke`, `@wip`                                                                      |
+| Single value          | `@Epic("Checkout")`, `@Retry(3)`                                                      |
 | Named attributes      | `@Retry(maxAttempts = 3, delayMs = 250)`                                              |
 | Arrays                | `@Environments(["staging", "prod"])`                                                  |
-| Single-value objects  | `@Issues([{ "1" }, { "2" }])`                                                         |
+| Single-value objects  | `@Issues([{ "101" }, { "102" }])`                                                     |
 | Nested object         | `@Audit(by = { id = U100, role = 'admin' })`                                          |
-| Array of objects      | `@Owners([{ name = 'Roberto da Silva', access = FULL }, { name = Julia, access = "LIMITED" }])` |
-| Escaped strings       | `@Retry(reason = "flaky \"external\" service")`                                       |
+| Array of objects      | `@Maintainers([{ name = 'Roberto da Silva', access = FULL }, { name = Julia, access = "LIMITED" }])` |
+| Escaped strings       | `@Retry(reason = "the \"payment provider\" is slow to wake up")`                      |
 | Quotes & unquoted     | `'single quotes'`, `"double quotes"`, `unquotedWord`                                  |
 
 ### Value rules
@@ -54,11 +54,12 @@ Standard Gherkin tags are bare words (`@smoke`). Extended tags can also carry at
 * **Nested `{ ... }` objects**: when an attribute expects a structured annotation type, write it with `{ ... }` (`{ key = value, ... }`, empty `{}`, or single positional `{ value }`) rather than a nested `@Tag(...)`. Its schema is inferred automatically from the enclosing attribute, and the nested annotation type itself does not need `@Meta`:
 
 ```gherkin
-@Owners([
+# extended: true
+@Maintainers([
   { name = 'Roberto da Silva', access = FULL },
   { name = Julia, access = "LIMITED" }
 ])
-Feature: Account Access
+Feature: Managing the catalog
 ```
 
 ### Multiline tags
@@ -66,19 +67,20 @@ Feature: Account Access
 A tag's attributes can span several lines, which keeps long metadata readable:
 
 ```gherkin
-@Owner(
-  team = "checkout-core",
+# extended: true
+@Escalation(
+  team = "payments",
   slack = "#payments-alerts",
   tier = 1
 )
-Feature: Resilient Card Checkout
+Feature: Checking out
 ```
 
 Comments can sit between the attributes; a `#` inside quoted text stays text:
 
 ```gherkin
-@Owner(
-  team = "checkout-core", # owns the payment flow
+@Escalation(
+  team = "payments", # answers for the payment provider
   slack = "#payments-alerts"
 )
 ```
@@ -97,7 +99,7 @@ A tag can be given a schema that defines what it means. A schema declares:
 * **Whether it may be repeated** on the same element.
 * **Whether it is deprecated**, and why (`deprecatedReason` on `@Meta`, or Java `@Deprecated` on the annotation type when `deprecatedReason` is empty).
 
-A tag with a schema is checked wherever the specification is used—even bare `@Meta` marker tags without `# extended: true`, whereas annotation-style tags (`@Retry(3)`) without `# extended: true` warn with `EXTENDED_SYNTAX_WITHOUT_HEADER`. Unknown attributes, values of the wrong type, missing required attributes, tags in the wrong place, ambiguous tag names shared by multiple `@Meta` types (`META_TAG_AMBIGUOUS`), and deprecated tags are all reported. The code behind a scenario can read the tag's values, and queries can compare them (`@Owner(tier <= 2)`).
+A tag with a schema is checked wherever the specification is used—even bare `@Meta` marker tags without `# extended: true`, whereas annotation-style tags (`@Retry(3)`) without `# extended: true` warn with `EXTENDED_SYNTAX_WITHOUT_HEADER`. Unknown attributes, values of the wrong type, missing required attributes, tags in the wrong place, ambiguous tag names shared by multiple `@Meta` types (`META_TAG_AMBIGUOUS`), and deprecated tags are all reported. The code behind a scenario can read the tag's values, and queries can compare them (`@Escalation(tier <= 2)`).
 
 ### Attribute aliases & composed `@Meta` tags
 
@@ -116,13 +118,22 @@ By default, tags without a schema are ignored while known tags are validated. **
 
 ### Required tags
 
-A schema can make its tag mandatory: `required` lists the elements that must carry it. Each such element missing the tag is an error at its keyword (`META_TAG_MISSING`), whether or not strict tags are on.
+A schema can make its tag mandatory: `required` lists the elements that must carry it. Each such element missing the tag is an error at its keyword (`META_TAG_MISSING`), whether or not strict tags are on. The bookstore's platform team requires every feature to say which team owns it:
 
 ```java
-@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO}, required = MetaTarget.FEATURE)
+@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO},
+        required = MetaTarget.FEATURE,
+        description = "The team that owns this specification")
+@Retention(RetentionPolicy.RUNTIME)
 public @interface Owner {
     String team();
 }
+```
+
+```gherkin
+# extended: true
+@Owner(team = "payments")
+Feature: Checking out
 ```
 
 Tags are inherited, so a tag on an enclosing element counts: with `required = MetaTarget.SCENARIO`, an `@Owner` on the feature or the scenario's rule covers the scenario. A tag can therefore be required on an element it may not annotate itself, as long as one of its `targets` encloses that element; requiring it where no target is or encloses the element is an invalid schema.
@@ -135,7 +146,7 @@ Together, strict tags and required tags govern a project's tags: strict tags all
 
 The core Gherkin syntax imposes no hard-coded set of built-in tags; instead, **each platform implementation, runner, or project** can define the typed tags it ships (and translates) using `@Meta` schemas on the JVM (or equivalent `TagType` data elsewhere).
 
-For example, a JVM test platform can define `@Retry`, `@ResourceLock`, `@Owner`, and `@Owners` as Java annotations:
+For example, the bookstore's platform team can give `@Retry` a short form, a delay, a reason and translations, and define `@ResourceLock`, `@Maintainer`, and `@Maintainers` as Java annotations:
 
 ```java
 @Meta(
@@ -168,7 +179,7 @@ public @interface ResourceLock {
 
 @Meta(targets = {})
 @Retention(RetentionPolicy.RUNTIME)
-public @interface Owner {
+public @interface Maintainer {
     enum Access { FULL, LIMITED }
 
     String name();
@@ -178,12 +189,12 @@ public @interface Owner {
 
 @Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
 @Retention(RetentionPolicy.RUNTIME)
-public @interface Owners {
-    Owner[] value();
+public @interface Maintainers {
+    Maintainer[] value();
 }
 ```
 
-With those annotations on the classpath, editors automatically validate both `@Retry(3)` and `@Reintentar(maxAttempts = 3)`, suggest `READ`/`WRITE` for `@ResourceLock(mode = ...)`, and accept `{ name = 'Roberto da Silva', access = FULL }` and `{ name = Julia, access = "LIMITED" }` inside `@Owners([...])`.
+With those annotations on the classpath, editors automatically validate both `@Retry(3)` and `@Reintentar(maxAttempts = 3)`, suggest `READ`/`WRITE` for `@ResourceLock("inventory", mode = ...)`, and accept `{ name = 'Roberto da Silva', access = FULL }` and `{ name = Julia, access = "LIMITED" }` inside `@Maintainers([...])`.
 
 ---
 
@@ -192,23 +203,26 @@ With those annotations on the classpath, editors automatically validate both `@R
 A scenario's effective tags combine the tags of every element that contains it:
 
 ```gherkin
-@Domain("Billing")
-Feature: Pricing
+# extended: true
+@Owner(team = "payments")
+Feature: Checking out
 
-  @RuleTag("Discounts")
-  Rule: Discounts stack
+  @Epic("Discounts")
+  Rule: Members pay less
 
-    @Smoke @Issue("1") @Issue("2")
-    Scenario Outline: Discount for <kind>
-      Then the total is <total>
+    @smoke @Issue("101") @Issue("102")
+    Scenario Outline: A <kind> reader pays for "Dune"
+      Given I am a <kind> reader
+      When I add 2 copies of "Dune" to my cart
+      Then my cart total is <total>
 
       @FromExamples
       Examples:
         | kind   | total |
-        | member | 90    |
+        | member | 23.38 |
 ```
 
-The outline's scenarios carry `@Domain`, `@RuleTag`, `@Smoke`, `@Issue("1")`, `@Issue("2")`, and `@FromExamples`.
+The outline's scenarios carry `@Owner`, `@Epic`, `@smoke`, `@Issue("101")`, `@Issue("102")`, and `@FromExamples`.
 
 ---
 
@@ -218,17 +232,17 @@ A single `.feature` file may hold several features, which suits groups of small,
 
 ```gherkin
 # extended: true
-Feature: Account Registration
-  Scenario: Successful registration
-    Given a new visitor
-    When they register with a valid email
-    Then the account is created
+Feature: Checking out
+  Scenario: Paying for the cart
+    When I add 2 copies of "The Hobbit" to my cart
+    And I check out
+    Then my order of 21.00 is confirmed
 
-Feature: Password Recovery
-  Scenario: Reset via verified email
-    Given a registered user
-    When they request a password reset
-    Then a reset link is emailed
+Feature: Returning a book
+  Scenario: Returning a book within 30 days
+    Given I bought "Dune" 10 days ago
+    When I return "Dune"
+    Then I am refunded 12.99
 ```
 
 Each feature stands on its own: its tags, description, `Background` and scenarios belong to it alone, and nothing of one feature carries into the next.
@@ -237,11 +251,11 @@ The file header is shared. `# extended: true` and `# language:` apply to every f
 
 ```gherkin
 # extended: true
-Feature: Account Registration
+Feature: Checking out
   ...
 
 # language: pt
-Funcionalidade: Recuperação de senha
+Funcionalidade: Devolução de livros
   ...
 ```
 
@@ -252,11 +266,11 @@ Funcionalidade: Recuperação de senha
 A DocString can name the language of its content after the opening delimiter:
 
 ```gherkin
-When the customer submits payment with payload:
+When I check out with this payment:
   """json
   {
-    "currency": "USD",
-    "amount": 149.99
+    "currency": "EUR",
+    "amount": 21.00
   }
   """
 ```
@@ -290,9 +304,11 @@ A dialect jar holds one file, `pickleflow/dialects/<code>/dialect.json` (a regio
 # extended: true
 # language: pt
 @TentarNovamente(3)
-Funcionalidade: Pagamento com cartão
-  Cenário: Pagamento aprovado
-    Dado um carrinho com total 149,99
+Funcionalidade: Finalizando a compra
+  Cenário: Pagando o carrinho
+    Quando eu adiciono 2 exemplares de "O Hobbit" ao carrinho
+    E eu finalizo a compra
+    Então meu pedido de 21.00 é confirmado
 ```
 
 ---
@@ -309,9 +325,9 @@ A step definition matches steps with a **regular expression** or a **step expres
 | `{string}`                                              | Text in `"double"` or `'single'` quotes; the value is the text inside them, in which `\` escapes the next character | `String` |
 | `{}`                                                    | Any text, even none                                                           | `any`, decided later                  |
 
-The step expression `I add {int} items named {string}` matches `Given I add 3 items named "Lamp \"XL\""` and passes `3` and `Lamp "XL"`.
+The step expression `I add {int} copies of {string} to my cart` matches `When I add 2 copies of "The \"Annotated\" Hobbit" to my cart` and passes `2` and `The "Annotated" Hobbit`.
 
-Placeholders are explicit. Text written like a placeholder always is one, so a step expression with `{itn}` doesn't match the text `{itn}`: it is a mistake, and the definition is reported and never matches. Nothing else in a step expression is special. There is no optional text, no alternatives and no escaping, so `I have cucumber(s)` matches only `I have cucumber(s)`. A regular expression covers those cases.
+Placeholders are explicit. Text written like a placeholder always is one, so a step expression with `{itn}` doesn't match the text `{itn}`: it is a mistake, and the definition is reported and never matches. Nothing else in a step expression is special. There is no optional text, no alternatives and no escaping, so `I add book(s) to my cart` matches only `I add book(s) to my cart`. A regular expression covers those cases.
 
 ### Your own notation
 
@@ -326,7 +342,7 @@ A project can declare its own parameter types in place of the defaults, written 
       "valueGroup": 1, "escape": "\\", "type": "any" }
   ],
   "stepTypes": [
-    { "id": "Cart#add", "kind": "GIVEN", "pattern": "I add $int items named $quoted" }
+    { "id": "CheckoutSteps#addCopies", "kind": "WHEN", "pattern": "I add $int copies of $quoted to my cart" }
   ]
 }
 ```
@@ -346,19 +362,19 @@ A `parameterTypes` list is the whole set. The defaults apply only when the list 
 
 ### Limited to some features
 
-A step type or a parameter type can apply to some feature files only, as glue visible to one package does. Its `featureDirectories` name the directories that hold them, relative to a features root, such as `shop` or `src/test/resources/shop`. A directory holds a feature file when it ends the file's directory: `shop` holds `features/shop/cart.feature` but not `features/shop/card/pay.feature` or `features/workshop/cart.feature`. The root itself is written `""`. Because it cannot be told apart from any other directory, it holds every feature file.
+A step type or a parameter type can apply to some feature files only, as glue visible to one package does. Its `featureDirectories` name the directories that hold them, relative to a features root, such as `checkout` or `src/test/resources/checkout`. A directory holds a feature file when it ends the file's directory: `checkout` holds `features/checkout/checking-out.feature` but not `features/checkout/returns/returning.feature` or `features/self-checkout/checking-out.feature`. The root itself is written `""`. Because it cannot be told apart from any other directory, it holds every feature file.
 
 Each feature file is read with the step types and parameter types that apply to it. Two parameter types may share a placeholder when at least one is limited, and no directory is listed by both. In a feature file, the placeholder names the one meant there. The parameter type whose directory is known to hold the file comes first, and among those the one whose directory is longest. Next comes one limited only to the root. Last comes one that applies everywhere. A text with no file applies every step type, and each placeholder names the first of its parameter types limited to some directories, or else the one that applies everywhere.
 
 ### Regular expressions
 
-Each outermost capturing group of a regular expression passes one argument, and a group inside another is part of it. An optional group that takes no part in the match, such as `(s)?` in `^I have (\d+) coin(s)?$` against `I have 1 coin`, still passes its argument, with no value. So a definition always passes as many arguments as it captures.
+Each outermost capturing group of a regular expression passes one argument, and a group inside another is part of it. An optional group that takes no part in the match, such as `(s)?` in `^I add (\d+) book(s)? to my cart$` against `I add 1 book to my cart`, still passes its argument, with no value. So a definition always passes as many arguments as it captures.
 
 ### In Scenario Outlines
 
-In a Scenario Outline, or a Scenario with Examples, every placeholder also matches an outline parameter such as `<count>`, so its steps match before the examples are filled in. Elsewhere, `<count>` is plain text.
+In a Scenario Outline, or a Scenario with Examples, every placeholder also matches an outline parameter such as `<copies>`, so its steps match before the examples are filled in. Elsewhere, `<copies>` is plain text.
 
-A step that still matches nothing, such as `I have <count> coins` against the regular expression `^I have (\d+) coins$`, is matched once for each row of its Examples, filled in. It is reported as unimplemented only when a filled-in row matches nothing, and the report shows that row's text.
+A step that still matches nothing, such as `I add <copies> copies of "Dune" to my cart` against the regular expression `^I add (\d+) copies of "([^"]*)" to my cart$`, is matched once for each row of its Examples, filled in. It is reported as unimplemented only when a filled-in row matches nothing, and the report shows that row's text.
 
 ### Problems
 
@@ -371,12 +387,13 @@ A parameter type with a regular expression that does not compile, or that lacks 
 Because tags are typed, specifications can be selected by their metadata, for example to choose which scenarios to run:
 
 ```
-@Smoke AND @Retry(maxAttempts >= 2 OR critical = true) AND NOT @wip
-@smoke feature:Checkout file:**/billing/** and not is:outline
-@Owner(team = "checkout-core", tier <= 2) OR @Retry(reason ~= "^net")
+@smoke AND @Retry(maxAttempts >= 2 OR delayMs > 0) AND NOT @wip
+@smoke feature:"Checking out" file:**/checkout/** and not is:outline
+@Owner(team = "payments") OR @Retry(reason ~= "^the")
+@Escalation(team = "payments", tier <= 2)
 @Audit(by.role = admin) AND @Audit(by = { id = U100, role = admin })
-@Owners({ name = Julia AND (access = FULL OR access = LIMITED) }) AND @Issues({ "101" })
-@Owners({ NOT access = FULL })
+@Maintainers({ name = Julia AND (access = FULL OR access = LIMITED) }) AND @Issues({ "101" })
+@Maintainers({ NOT access = FULL })
 ```
 
 | Term                                      | Matches                                                                                           |
@@ -389,7 +406,7 @@ Because tags are typed, specifications can be selected by their metadata, for ex
 | `is:outline`, `is:scenario`               | The kind of scenario                                                                              |
 | Bare words, `"quoted text"`               | Free text: the scenario's name or its feature's                                                   |
 
-A name, text or file pattern ignores case. Without `*` or `?` it matches what holds it, so `pay` matches `Ask for a repayment`; with them it is a glob matching the whole of it, `*` standing for any run of characters, `/` included, and `?` for one, so `pay*` matches `Pay by card` only, and `file:**/billing/**` every file under a `billing` directory.
+A name, text or file pattern ignores case. Without `*` or `?` it matches what holds it, so `pay` matches `Repaying a refund`; with them it is a glob matching the whole of it, `*` standing for any run of characters, `/` included, and `?` for one, so `pay*` matches `Paying for the cart` only, and `file:**/checkout/**` every file under a `checkout` directory.
 
 Operators: `AND` / `and` / `&&`, `OR` / `or` / `||`, `NOT` / `not` / `!`, parentheses, and an implicit `AND` between adjacent terms. Inside `@Tag(...)` and `{ ... }`, the same boolean operators work and `,` is shorthand for `AND`; wrap groups in `(...)` rather than mixing `,` and `OR` at the same level.
 
@@ -400,40 +417,48 @@ Operators: `AND` / `and` / `&&`, `OR` / `or` / `||`, `NOT` / `not` / `!`, parent
 ```gherkin
 # extended: true
 # language: en
-@Epic("Payments")
-@Owner(
-  team = "checkout-core",
+@Epic("Checkout")
+@Owner(team = "payments")
+@Escalation(
+  team = "payments",
   slack = "#payments-alerts",
   tier = 1
 )
-Feature: Resilient Card Checkout
-  As a shopper
-  I want card payments to recover from transient gateway timeouts
-  So that my order completes reliably
+Feature: Checking out
+  As a reader
+  I want to pay for the books in my cart
+  So that they are shipped to me
 
   Background:
-    Given the payment gateway endpoint is "https://sandbox.payments.internal"
-    And the gateway health check is active
+    Given the catalog has these books:
+      | title      | price | stock |
+      | Dune       | 12.99 | 5     |
+      | The Hobbit | 10.50 | 3     |
 
-  @Smoke
-  @Jira("PAY-402")
+  @smoke
+  Scenario Outline: The cart adds up the copies
+    When I add <copies> copies of "Dune" to my cart
+    Then my cart total is <total>
+
+    Examples:
+      | copies | total |
+      | 1      | 12.99 |
+      | 3      | 38.97 |
+
+  @Jira("SHOP-402")
   @Issues([{ "101" }, { "102" }])
-  @Retry(maxAttempts = 3, delayMs = 250)
-  @Timeout(30000)
+  @Retry(maxAttempts = 3, delayMs = 250, reason = "the payment provider is slow to wake up")
+  @ResourceLock("inventory")
   @Environments(["staging", "prod"])
-  Scenario: Recover from a single gateway timeout
-    Given a cart for customer "Ada Lovelace" with total 149.99
-    And the following payment items:
-      | sku       | quantity | unitPrice |
-      | SUB-PRO-1 | 1        | 149.99    |
-    When the customer submits payment with payload:
+  Scenario: Paying while the payment provider wakes up
+    When I add 2 copies of "The Hobbit" to my cart
+    And I check out with this payment:
       """json
       {
-        "currency": "USD",
-        "amount": 149.99,
-        "idempotencyKey": "PAY-402-1"
+        "currency": "EUR",
+        "amount": 21.00
       }
       """
-    Then the payment status should be "AUTHORIZED"
-    And the audit log should record attempt count 2
+    Then my order of 21.00 is confirmed
+    And "The Hobbit" has 1 copies left
 ```

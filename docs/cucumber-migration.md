@@ -17,6 +17,45 @@ The `pickleflow-compat-cucumber-runtime` module bridges `io.cucumber.java` annot
 * **Cucumber types**: `io.cucumber.java.Scenario`, `io.cucumber.datatable.DataTable`, and `io.cucumber.docstring.DocString` step/hook parameters.
 * **Standard Gherkin**: all existing `.feature` files run unchanged without adding `# extended: true`.
 
+For example, the bookstore checkout of the [README](../README.md) runs with its Cucumber glue as it is:
+
+```gherkin
+Feature: Checking out
+
+  Scenario: Paying for the cart
+    When I add 2 copies of "The Hobbit" to my cart
+    And I check out
+    Then my order of 21.00 is confirmed
+```
+
+```java
+import io.cucumber.java.en.Then;
+import io.cucumber.java.en.When;
+import java.math.BigDecimal;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+public class CheckoutSteps {
+
+    private final Bookstore store = new Bookstore();
+
+    @When("I add {int} copies of {string} to my cart")
+    public void addCopies(int copies, String title) {
+        store.addToCart(title, copies);
+    }
+
+    @When("I check out")
+    public void checkOut() {
+        store.checkOut();
+    }
+
+    @Then("my order of {bigdecimal} is confirmed")
+    public void orderIsConfirmed(BigDecimal total) {
+        assertEquals(total, store.lastOrder().total());
+    }
+}
+```
+
 ---
 
 ## 1. Update build dependencies
@@ -177,14 +216,14 @@ pickleflow.reporting.junit-xml.output-dir=build/test-results/pickleflow
 Once your suite passes on PickleFlow, you can adopt Extended Gherkin features one file or one step class at a time:
 
 1. Opt into `# extended: true` at the top of individual `.feature` files to unlock typed `@Meta` tag attributes, nested tag objects and arrays, and DocString content types.
-2. Model critical tags (such as `@Owner`, `@Retry`, or `@Jira`) as Java `@Meta` annotations so `javac` and the IntelliJ plugins validate tag names, types, targets, and required tags before tests even run.
+2. Model critical tags (such as the bookstore's `@Owner(team = "payments")` and `@Retry(maxAttempts = 3)`, or `@Jira`) as Java `@Meta` annotations so `javac` and the IntelliJ plugins validate tag names, types, targets, and required tags before tests even run.
 3. Gradually migrate step classes from `io.cucumber.java.*` to `io.github.pickleflow.glue.annotation.api.*` (`@Given`, `@When`, `@Then`, `@Before`, `@After`, `@ParameterType`) and drop `cucumber-java` when ready.
 
 ---
 
 ## Known limits
 
-* **Cucumber Expressions with optional text or alternatives** (`I have {int} cucumber(s)`, `(red|blue)`) are rejected at
+* **Cucumber Expressions with optional text or alternatives** (`I add {int} book(s) to my cart`, `(paperback|hardcover)`) are rejected at
   compile time with an explicit message. PickleFlow step expressions have no optional text or alternatives; use an
   anchored regular expression (`^...$`) for those steps. Slash-delimited regular expressions (`/.../`) are accepted.
 * **Default transformer signatures**: the two-parameter `(Object|String, Type)` and
