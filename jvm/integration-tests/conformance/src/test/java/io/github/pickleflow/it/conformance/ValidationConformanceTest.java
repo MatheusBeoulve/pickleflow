@@ -4,6 +4,7 @@ import io.github.pickleflow.conformance.Conformance;
 import io.github.pickleflow.conformance.ConformanceCase;
 import io.github.pickleflow.conformance.ExpectedDiagnostic;
 import io.github.pickleflow.conformance.Validation;
+import io.github.pickleflow.gherkin.model.step.FeatureDirectories;
 import io.github.pickleflow.gherkin.model.vocabulary.Vocabularies;
 import io.github.pickleflow.gherkin.syntax.Diagnostic;
 import io.github.pickleflow.gherkin.syntax.GherkinLanguage;
@@ -41,28 +42,30 @@ class ValidationConformanceTest {
                 .as("the vocabulary's problems")
                 .map(problem -> new Validation.VocabularyProblem(problem.code().name(), problem.path()))
                 .containsExactlyInAnyOrderElementsOf(validation.vocabularyProblems());
-        GherkinLanguage.Builder builder = GherkinLanguage.builder().vocabulary(vocabulary.vocabulary());
-        Validation.StrictTags strict = validation.strictTags();
-        if (strict != null) {
-            builder.strictTags(strict.allowFlags(), Diagnostic.Severity.valueOf(strict.severity()));
-        }
-        GherkinLanguage language = builder.build();
-        String text = CaseFiles.text(folder + conformanceCase.features().getFirst());
-
-        SyntaxTree tree = language.parse(text);
         List<ExpectedDiagnostic> found = new ArrayList<>();
-        for (Diagnostic diagnostic : language.diagnostics(tree)) {
-            found.add(observed(diagnostic, tree));
+        for (String feature : conformanceCase.features()) {
+            // The case's folder is the features root: the file is read with what applies to its directory
+            GherkinLanguage.Builder builder = GherkinLanguage.builder()
+                    .vocabulary(vocabulary.vocabulary().forFeature(FeatureDirectories.directoryOf(feature)));
+            Validation.StrictTags strict = validation.strictTags();
+            if (strict != null) {
+                builder.strictTags(strict.allowFlags(), Diagnostic.Severity.valueOf(strict.severity()));
+            }
+            GherkinLanguage language = builder.build();
+            SyntaxTree tree = language.parse(CaseFiles.text(folder + feature));
+            for (Diagnostic diagnostic : language.diagnostics(tree)) {
+                found.add(observed(feature, diagnostic, tree));
+            }
         }
         assertThat(Conformance.diagnosticDifferences(validation.diagnostics(), found))
                 .as("the host found %s", found)
                 .isEmpty();
     }
 
-    private static ExpectedDiagnostic observed(Diagnostic diagnostic, SyntaxTree tree) {
+    private static ExpectedDiagnostic observed(String feature, Diagnostic diagnostic, SyntaxTree tree) {
         Map<String, Object> arguments = new LinkedHashMap<>(diagnostic.arguments());
         arguments.putAll(diagnostic.lists());
-        return new ExpectedDiagnostic("gherkin/" + diagnostic.problem().name(), diagnostic.severity().name(),
+        return new ExpectedDiagnostic(feature, "gherkin/" + diagnostic.problem().name(), diagnostic.severity().name(),
                 tree.line(diagnostic.offset()), tree.column(diagnostic.offset()), arguments);
     }
 }

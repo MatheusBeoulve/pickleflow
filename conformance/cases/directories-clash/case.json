@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "description": "Two parameter types share a placeholder only when at least one is limited to directories and no directory is listed by both; the later of two that clash is a problem of the vocabulary and left out.",
+  "features": [
+    "price.feature"
+  ],
+  "vocabulary": "vocabulary.json",
+  "vocabularyProblems": [
+    {
+      "code": "DUPLICATE",
+      "path": "parameterTypes[1]"
+    },
+    {
+      "code": "DUPLICATE",
+      "path": "parameterTypes[3]"
+    }
+  ],
+  "diagnostics": []
+}

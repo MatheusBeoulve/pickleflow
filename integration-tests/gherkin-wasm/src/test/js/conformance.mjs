@@ -5,7 +5,7 @@ import path from "node:path";
 
 function describe(diagnostic) {
   const args = Object.keys(diagnostic.arguments ?? {}).length ? " " + JSON.stringify(diagnostic.arguments) : "";
-  return `${diagnostic.severity} ${diagnostic.code} at ${diagnostic.line}:${diagnostic.column}${args}`;
+  return `${diagnostic.severity} ${diagnostic.code} at ${diagnostic.file}:${diagnostic.line}:${diagnostic.column}${args}`;
 }
 
 function sameArgument(want, seen) {
@@ -13,7 +13,7 @@ function sameArgument(want, seen) {
 }
 
 function matches(want, seen) {
-  return want.code === seen.code && want.severity === seen.severity && want.line === seen.line
+  return want.file === seen.file && want.code === seen.code && want.severity === seen.severity && want.line === seen.line
     && want.column === seen.column
     && Object.entries(want.arguments ?? {}).every(([name, value]) => sameArgument(value, seen.arguments[name]));
 }
@@ -34,6 +34,11 @@ export async function checkConformance(runtime, cases) {
       continue;
     }
     const vocabulary = JSON.parse(await readFile(path.join(folder, kase.vocabulary), "utf8"));
+    // A session reads its text as one with no file, so it cannot be told what applies to a file's directory
+    if ([...(vocabulary.stepTypes ?? []), ...(vocabulary.parameterTypes ?? [])]
+      .some(entry => entry.featureDirectories !== undefined)) {
+      continue;
+    }
     const reading = runtime.readVocabulary(vocabulary);
     const problems = reading.problems.map(problem => `${problem.code} at ${problem.path}`).sort();
     const expectedProblems = (kase.vocabularyProblems ?? []).map(problem => `${problem.code} at ${problem.path}`).sort();
@@ -44,12 +49,17 @@ export async function checkConformance(runtime, cases) {
     const options = kase.strictTags
       ? { strictTags: true, allowFlags: kase.strictTags.allowFlags === true, strictTagsSeverity: kase.strictTags.severity }
       : {};
-    const text = await readFile(path.join(folder, kase.features[0]), "utf8");
-    const found = runtime.create(vocabulary, options).diagnostics(text)
-      .map(diagnostic => ({ ...diagnostic, code: "gherkin/" + diagnostic.code }));
+    const session = runtime.create(vocabulary, options);
+    const found = [];
+    for (const feature of kase.features) {
+      const text = await readFile(path.join(folder, feature), "utf8");
+      found.push(...session.diagnostics(text)
+        .map(diagnostic => ({ ...diagnostic, file: feature, code: "gherkin/" + diagnostic.code })));
+    }
+    const expected = kase.diagnostics.map(want => ({ ...want, file: want.file ?? kase.features[0] }));
     const unmatched = [...found];
     const differences = [];
-    for (const want of kase.diagnostics) {
+    for (const want of expected) {
       const at = unmatched.findIndex(seen => matches(want, seen));
       if (at < 0) {
         differences.push(`expected ${describe(want)}, which the host did not find`);

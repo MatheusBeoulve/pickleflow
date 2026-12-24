@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "description": "Parameter types limited to different directories may share a placeholder; in a feature file it names one: the one whose directory holds the file, the longest such first, then the one limited to the root.",
+  "features": [
+    "shop/eu/price.feature",
+    "shop/price.feature",
+    "elsewhere/price.feature"
+  ],
+  "vocabulary": "vocabulary.json",
+  "diagnostics": [
+    {
+      "file": "shop/eu/price.feature",
+      "code": "gherkin/STEP_ARGUMENT_INVALID",
+      "severity": "WARNING",
+      "line": 5,
+      "column": 19,
+      "arguments": {
+        "parameterType": "{amount}",
+        "value": "3 EUR"
+      }
+    },
+    {
+      "file": "shop/price.feature",
+      "code": "gherkin/STEP_ARGUMENT_INVALID",
+      "severity": "WARNING",
+      "line": 5,
+      "column": 19,
+      "arguments": {
+        "parameterType": "{amount}",
+        "value": "3 €"
+      }
+    },
+    {
+      "file": "elsewhere/price.feature",
+      "code": "gherkin/STEP_ARGUMENT_INVALID",
+      "severity": "WARNING",
+      "line": 5,
+      "column": 19,
+      "arguments": {
+        "parameterType": "{amount}",
+        "value": "3 EUR"
+      }
+    }
+  ]
+}

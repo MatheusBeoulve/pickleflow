@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "description": "A step type limited to directories applies to the feature files whose directory one of them ends: shop holds shop/ and features/shop/, not shop/card/ or workshop/; the root, written \"\", holds every file, and a step type with none applies everywhere.",
+  "features": [
+    "shop/cart.feature",
+    "shop/card/pay.feature",
+    "workshop/cart.feature",
+    "features/shop/cart.feature",
+    "top.feature"
+  ],
+  "vocabulary": "vocabulary.json",
+  "diagnostics": [
+    {
+      "file": "shop/cart.feature",
+      "code": "gherkin/STEP_UNIMPLEMENTED",
+      "severity": "WARNING",
+      "line": 7,
+      "column": 11,
+      "arguments": {
+        "text": "I refund"
+      }
+    },
+    {
+      "file": "shop/card/pay.feature",
+      "code": "gherkin/STEP_UNIMPLEMENTED",
+      "severity": "WARNING",
+      "line": 4,
+      "column": 11,
+      "arguments": {
+        "text": "I pay"
+      }
+    },
+    {
+      "file": "workshop/cart.feature",
+      "code": "gherkin/STEP_UNIMPLEMENTED",
+      "severity": "WARNING",
+      "line": 4,
+      "column": 11,
+      "arguments": {
+        "text": "I pay"
+      }
+    },
+    {
+      "file": "top.feature",
+      "code": "gherkin/STEP_UNIMPLEMENTED",
+      "severity": "WARNING",
+      "line": 4,
+      "column": 11,
+      "arguments": {
+        "text": "I pay"
+      }
+    }
+  ]
+}

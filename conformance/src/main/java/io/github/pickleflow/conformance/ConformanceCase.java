@@ -12,7 +12,7 @@ import java.util.Objects;
 
 /**
  * A conformance case, as its {@code case.json} gives it: a run case is feature files and the run each host must make
- * of them with the kit's glue; a validation case is a feature file and the diagnostics each host must find in it.
+ * of them with the kit's glue; a validation case is feature files and the diagnostics each host must find in them.
  *
  * @param name        the case's folder name
  * @param description what it checks
@@ -33,8 +33,8 @@ public record ConformanceCase(String name, String description, List<String> feat
     /**
      * @throws NullPointerException     if a component is {@code null}
      * @throws IllegalArgumentException if it has no feature file, its parallelism is below 1, it is neither or both a run
-     *                                  case and a validation case, its run is not the run, or it validates more than
-     *                                  one feature file
+     *                                  case and a validation case, its run is not the run, or a diagnostic is in a
+     *                                  file it does not have
      */
     public ConformanceCase {
         Objects.requireNonNull(name, "name");
@@ -49,8 +49,13 @@ public record ConformanceCase(String name, String description, List<String> feat
         if ((run == null) == (validation == null)) {
             throw new IllegalArgumentException("case '" + name + "' needs either a run or diagnostics");
         }
-        if (validation != null && features.size() != 1) {
-            throw new IllegalArgumentException("case '" + name + "' validates more than one feature file");
+        if (validation != null) {
+            for (ExpectedDiagnostic diagnostic : validation.diagnostics()) {
+                if (!features.contains(diagnostic.file())) {
+                    throw new IllegalArgumentException("case '" + name + "' expects a diagnostic in "
+                            + diagnostic.file() + ", which is not one of its features");
+                }
+            }
         }
         if (run != null && run.kind() != Kind.RUN) {
             throw new IllegalArgumentException("case '" + name + "' expects a " + run.kind() + ", not the run");
@@ -75,10 +80,10 @@ public record ConformanceCase(String name, String description, List<String> feat
         return new ConformanceCase(name, text(json.get("description"), "description"), features,
                 json.get("query") == null ? null : text(json.get("query"), "query"),
                 json.get("parallelism") == null ? 1 : number(json.get("parallelism"), "parallelism"),
-                json.get("run") == null ? null : node(json.get("run"), 0), validation(json));
+                json.get("run") == null ? null : node(json.get("run"), 0), validation(json, features));
     }
 
-    private static @Nullable Validation validation(Map<?, ?> json) {
+    private static @Nullable Validation validation(Map<?, ?> json, List<String> features) {
         if (json.get("diagnostics") == null) {
             return null;
         }
@@ -88,7 +93,10 @@ public record ConformanceCase(String name, String description, List<String> feat
             Map<String, Object> arguments = new LinkedHashMap<>();
             object(diagnostic.get("arguments") == null ? Map.of() : diagnostic.get("arguments"), "arguments")
                     .forEach((key, value) -> arguments.put(text(key, "an argument's name"), argument(value)));
-            diagnostics.add(new ExpectedDiagnostic(text(diagnostic.get("code"), "code"),
+            String file = diagnostic.get("file") != null ? text(diagnostic.get("file"), "file")
+                    : features.size() == 1 ? features.getFirst()
+                    : text(null, "file, as the case has several features,");
+            diagnostics.add(new ExpectedDiagnostic(file, text(diagnostic.get("code"), "code"),
                     text(diagnostic.get("severity"), "severity"), number(diagnostic.get("line"), "line"),
                     number(diagnostic.get("column"), "column"), arguments));
         }

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -132,7 +133,7 @@ class ConformanceCheckerTest {
         assertThat(read.validation()).isEqualTo(new Validation("vocabulary.json",
                 new Validation.StrictTags("WARNING", true),
                 List.of(new Validation.VocabularyProblem("INVALID", "stepTypes[0].pattern")),
-                List.of(new ExpectedDiagnostic("gherkin/META_TAG_UNKNOWN",
+                List.of(new ExpectedDiagnostic("x.feature", "gherkin/META_TAG_UNKNOWN",
                 "WARNING", 5, 3, Map.of("tag", "smoke", "types", List.of("A", "B"))))));
         assertThat(ConformanceCase.read("x", Map.of("format", 1, "description", "d", "features", List.of("x.feature"),
                 "vocabulary", "vocabulary.json", "diagnostics", List.of())).validation())
@@ -148,9 +149,21 @@ class ConformanceCheckerTest {
         assertThatThrownBy(() -> ConformanceCase.read("x", Map.of("format", 1, "description", "d",
                 "features", List.of("x.feature"), "run", run, "vocabulary", "v.json", "diagnostics", List.of())))
                 .isInstanceOf(IllegalArgumentException.class);
+        Map<String, Object> unknown = Map.of("code", "gherkin/META_TAG_UNKNOWN", "severity", "ERROR", "line", 1,
+                "column", 1);
         assertThatThrownBy(() -> ConformanceCase.read("x", Map.of("format", 1, "description", "d",
-                "features", List.of("a.feature", "b.feature"), "vocabulary", "v.json", "diagnostics", List.of())))
+                "features", List.of("a.feature", "b.feature"), "vocabulary", "v.json", "diagnostics", List.of(unknown))))
                 .isInstanceOf(IllegalArgumentException.class);
+        Map<String, Object> elsewhere = new HashMap<>(unknown);
+        elsewhere.put("file", "c.feature");
+        assertThatThrownBy(() -> ConformanceCase.read("x", Map.of("format", 1, "description", "d",
+                "features", List.of("a.feature", "b.feature"), "vocabulary", "v.json", "diagnostics", List.of(elsewhere))))
+                .isInstanceOf(IllegalArgumentException.class);
+        Map<String, Object> inB = new HashMap<>(unknown);
+        inB.put("file", "b.feature");
+        assertThat(Objects.requireNonNull(ConformanceCase.read("x", Map.of("format", 1, "description", "d",
+                "features", List.of("a.feature", "b.feature"), "vocabulary", "v.json", "diagnostics", List.of(inB)))
+                .validation()).diagnostics().getFirst().file()).isEqualTo("b.feature");
         assertThatThrownBy(() -> ConformanceCase.read("x", Map.of("format", 1, "description", "d",
                 "features", List.of("x.feature"), "vocabulary", "v.json", "strictTags", Map.of("severity", "INFO"),
                 "diagnostics", List.of())))
@@ -159,16 +172,17 @@ class ConformanceCheckerTest {
 
     @Test
     void diagnosticsDifferWhenOneIsMissingOrExtraAndAgreeOnTheArgumentsACaseGives() {
-        ExpectedDiagnostic unknown = new ExpectedDiagnostic("gherkin/META_TAG_UNKNOWN", "ERROR", 5, 3,
+        ExpectedDiagnostic unknown = new ExpectedDiagnostic("x.feature", "gherkin/META_TAG_UNKNOWN", "ERROR", 5, 3,
                 Map.of("tag", "smoke"));
-        ExpectedDiagnostic found = new ExpectedDiagnostic("gherkin/META_TAG_UNKNOWN", "ERROR", 5, 3,
+        ExpectedDiagnostic found = new ExpectedDiagnostic("x.feature", "gherkin/META_TAG_UNKNOWN", "ERROR", 5, 3,
                 Map.of("tag", "smoke", "more", "x"));
         assertThat(Conformance.diagnosticDifferences(List.of(unknown), List.of(found))).isEmpty();
         assertThat(Conformance.diagnosticDifferences(List.of(unknown), List.of()))
-                .containsExactly("expected ERROR gherkin/META_TAG_UNKNOWN at 5:3 {tag=smoke}, which the host did not find");
-        ExpectedDiagnostic warning = new ExpectedDiagnostic("gherkin/META_TAG_UNKNOWN", "WARNING", 5, 3, Map.of());
+                .containsExactly("expected ERROR gherkin/META_TAG_UNKNOWN at x.feature:5:3 {tag=smoke}, "
+                        + "which the host did not find");
+        ExpectedDiagnostic warning = new ExpectedDiagnostic("x.feature", "gherkin/META_TAG_UNKNOWN", "WARNING", 5, 3, Map.of());
         assertThat(Conformance.diagnosticDifferences(List.of(), List.of(warning)))
-                .containsExactly("did not expect WARNING gherkin/META_TAG_UNKNOWN at 5:3");
+                .containsExactly("did not expect WARNING gherkin/META_TAG_UNKNOWN at x.feature:5:3");
         assertThat(Conformance.diagnosticDifferences(List.of(unknown), List.of(warning))).hasSize(2);
     }
 

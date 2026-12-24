@@ -137,13 +137,14 @@ public final class Conformance {
     }
 
     private static boolean matches(ExpectedDiagnostic want, ExpectedDiagnostic seen) {
-        return want.code().equals(seen.code()) && want.severity().equals(seen.severity())
+        return want.file().equals(seen.file()) && want.code().equals(seen.code()) && want.severity().equals(seen.severity())
                 && want.line() == seen.line() && want.column() == seen.column()
                 && seen.arguments().entrySet().containsAll(want.arguments().entrySet());
     }
 
     private static String describe(ExpectedDiagnostic diagnostic) {
-        return diagnostic.severity() + " " + diagnostic.code() + " at " + diagnostic.line() + ":" + diagnostic.column()
+        return diagnostic.severity() + " " + diagnostic.code() + " at " + diagnostic.file() + ":" + diagnostic.line() + ":"
+                + diagnostic.column()
                 + (diagnostic.arguments().isEmpty() ? "" : " " + diagnostic.arguments());
     }
 

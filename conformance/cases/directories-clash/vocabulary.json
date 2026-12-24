@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "parameterTypes": [
+    {
+      "placeholder": "{amount}",
+      "regexps": [
+        "\\d+"
+      ],
+      "type": "any"
+    },
+    {
+      "placeholder": "{amount}",
+      "regexps": [
+        "\\d+ EUR"
+      ],
+      "type": "any"
+    },
+    {
+      "placeholder": "{count}",
+      "regexps": [
+        "\\d+"
+      ],
+      "type": "any",
+      "featureDirectories": [
+        "shop",
+        "billing"
+      ]
+    },
+    {
+      "placeholder": "{count}",
+      "regexps": [
+        "\\d+ items"
+      ],
+      "type": "any",
+      "featureDirectories": [
+        "shop"
+      ]
+    }
+  ],
+  "stepTypes": [
+    {
+      "id": "price",
+      "kind": "THEN",
+      "pattern": "it costs {amount}"
+    }
+  ]
+}

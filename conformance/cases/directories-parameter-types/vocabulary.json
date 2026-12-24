@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "parameterTypes": [
+    {
+      "placeholder": "{amount}",
+      "regexps": [
+        "\\d+ EUR"
+      ],
+      "type": "any",
+      "featureDirectories": [
+        "shop"
+      ]
+    },
+    {
+      "placeholder": "{amount}",
+      "regexps": [
+        "\\d+ coins"
+      ],
+      "type": "any",
+      "featureDirectories": [
+        ""
+      ]
+    },
+    {
+      "placeholder": "{amount}",
+      "regexps": [
+        "\\d+ €"
+      ],
+      "type": "any",
+      "featureDirectories": [
+        "shop/eu"
+      ]
+    }
+  ],
+  "stepTypes": [
+    {
+      "id": "price",
+      "kind": "THEN",
+      "pattern": "it costs {amount}"
+    }
+  ]
+}

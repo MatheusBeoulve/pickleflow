@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * What a validation case checks: the diagnostics a host must find in its feature file, read with a vocabulary.
+ * What a validation case checks: the diagnostics a host must find in its feature files, read with a vocabulary.
  *
  * @param vocabulary  the vocabulary file, relative to the case's folder, in the interchange vocabulary format
  * @param strictTags  how strict tags are, or {@code null} when they are off
