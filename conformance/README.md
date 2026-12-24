@@ -139,7 +139,7 @@ the run's tree from its events, `differences` tells how it differs from the case
 case writes it, to start a new case from; `diagnosticDifferences` compares diagnostics. The JVM's run is
 `jvm/integration-tests/conformance`, which runs each case through the runner, as a JVM user's run goes, giving it the
 parallelism as `pickleflow.parallelism` and the query as `pickleflow.query`. `pickleflow-gherkin-syntax` checks the
-validation cases there, and `integration-tests/gherkin-wasm` checks them against the WebAssembly build in Node. A host
-that cannot tell its Gherkin which directory a text comes from, as the WebAssembly build reads every text as one with no
-file, skips the cases whose vocabulary limits an entry to some directories, unless they read their files as texts with
-no file.
+validation cases there, and the integration test of `gherkin/wasm` checks them against the WebAssembly build in Node. A
+host that cannot tell its Gherkin which directory a text comes from, as the WebAssembly build reads every text as one
+with no file, skips the cases whose vocabulary limits an entry to some directories, unless they read their files as
+texts with no file.

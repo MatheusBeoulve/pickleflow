@@ -13,7 +13,7 @@ exclude:
       - jvm/glue/tck/src/fixtures/
       - gherkin/wasm/src/main/js/
       - gherkin/wasm/src/test/js/
-      - integration-tests/gherkin-wasm/src/test/js/
+      - gherkin/wasm/src/integrationTest/js/
       - website/
   # JSpecify @NullMarked + NullAway (compile-time, -Werror) own nullness outside the IntelliJ plugins;
   # IntelliJ's NullableProblems misreads unannotated test implementations and suggests JetBrains annotations.

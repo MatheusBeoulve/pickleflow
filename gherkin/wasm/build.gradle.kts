@@ -16,7 +16,7 @@ plugins {
     alias(libs.plugins.teavm)
 }
 
-description = "Thin TeaVM WebAssembly GC wrapper over the portable Gherkin core, plus ES module facade, TypeScript types, and Node test suite."
+description = "Thin TeaVM WebAssembly GC wrapper over the portable Gherkin core, plus ES module facade, TypeScript types, Node test suite, and integration test in Node and headless Chrome."
 
 pickleflow {
     // TeaVM's classes carry IntelliJ annotations not on the compile classpath.
@@ -131,10 +131,52 @@ val testInNode: TaskProvider<Exec> = tasks.register<Exec>("testInNode") {
     }
 }
 
+// The integration test: the bundle as an application loads it, in Node and in headless Chrome, and in Node the
+// conformance kit's validation cases.
+val wasmIntegrationTestSkip: Boolean =
+    providers.gradleProperty("wasmIntegrationTestSkip").map { it.toBoolean() }.getOrElse(false)
+val wasmBrowserTestSkip: Boolean =
+    providers.gradleProperty("wasmBrowserTestSkip").map { it.toBoolean() }.getOrElse(wasmIntegrationTestSkip)
+val conformanceCases: File = rootProject.file("conformance/cases")
+val nodeIntegrationStamp: Provider<RegularFile> = layout.buildDirectory.file("reports/wasm/node-integration.stamp")
+val browserIntegrationStamp: Provider<RegularFile> = layout.buildDirectory.file("reports/wasm/browser-integration.stamp")
+
+val integrationTestInNode: TaskProvider<Exec> = tasks.register<Exec>("integrationTestInNode") {
+    dependsOn(assembleWasmBundle)
+    onlyIf { !wasmIntegrationTestSkip }
+    workingDir = projectDir
+    inputs.dir(layout.buildDirectory.dir("wasm")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("src/integrationTest/js").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(conformanceCases).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(nodeIntegrationStamp)
+    outputs.cacheIf { true }
+    commandLine("node", "src/integrationTest/js/run-node.mjs", "build/wasm", conformanceCases.absolutePath)
+    doLast {
+        val stamp = nodeIntegrationStamp.get().asFile
+        stamp.parentFile.mkdirs()
+        stamp.writeText("ok\n")
+    }
+}
+
+val integrationTestInBrowser: TaskProvider<Exec> = tasks.register<Exec>("integrationTestInBrowser") {
+    dependsOn(assembleWasmBundle)
+    onlyIf { !wasmBrowserTestSkip }
+    workingDir = projectDir
+    inputs.dir(layout.buildDirectory.dir("wasm")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("src/integrationTest/js").withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(browserIntegrationStamp)
+    commandLine("node", "src/integrationTest/js/run-browser.mjs", "build/wasm")
+    doLast {
+        val stamp = browserIntegrationStamp.get().asFile
+        stamp.parentFile.mkdirs()
+        stamp.writeText("ok\n")
+    }
+}
+
 tasks.named("assemble") {
     dependsOn(assembleWasmBundle)
 }
 
 tasks.named("check") {
-    dependsOn(testInNode)
+    dependsOn(testInNode, integrationTestInNode, integrationTestInBrowser)
 }

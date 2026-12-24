@@ -106,9 +106,6 @@ module("conformance", Layer.TEST_KIT)
 module("tools/cli", Layer.TOOL)
 module("tools/intellij-gherkin", Layer.TOOL, published = false)
 
-// Integration tests
-module("integration-tests/gherkin-wasm", Layer.INTEGRATION_TEST)
-
 // ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // JVM host: reads and runs glue written for the JVM (Java, Kotlin, Groovy, Scala)
 // ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

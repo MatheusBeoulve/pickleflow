@@ -82,10 +82,10 @@ const url = `http://127.0.0.1:${server.address().port}/index.html`;
 const chrome = findChrome();
 if (!chrome) {
   server.close();
-  fail("no Chrome found; set CHROME_PATH, or skip this step with -Dwasm-it.browser.skip=true");
+  fail("no Chrome found; set CHROME_PATH, or skip this step with -PwasmBrowserTestSkip=true");
 }
 
-const profile = await mkdtemp(path.join(os.tmpdir(), "pickleflow-wasm-it-"));
+const profile = await mkdtemp(path.join(os.tmpdir(), "pickleflow-wasm-browser-"));
 let output = "";
 try {
   output = await new Promise((done, failed) => {
