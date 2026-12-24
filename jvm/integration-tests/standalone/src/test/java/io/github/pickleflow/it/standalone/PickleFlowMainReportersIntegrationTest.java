@@ -2,7 +2,7 @@ package io.github.pickleflow.it.standalone;
 
 import io.github.pickleflow.reporting.events.EventsReporter;
 import io.github.pickleflow.reporting.teamcity.TeamCityReporter;
-import io.github.pickleflow.runner.core.PickleFlowMain;
+import io.github.pickleflow.runner.PickleFlowMain;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

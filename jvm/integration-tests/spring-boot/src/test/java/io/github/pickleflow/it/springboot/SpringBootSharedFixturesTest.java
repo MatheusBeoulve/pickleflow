@@ -1,18 +1,13 @@
 package io.github.pickleflow.it.springboot;
 
+import io.github.pickleflow.indexer.PickleFlowIndexer;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Status;
-import io.github.pickleflow.indexer.PickleFlowIndexer;
 import io.github.pickleflow.reporting.junitxml.JUnitXmlReporter;
-import io.github.pickleflow.runner.core.PickleFlowRuntime;
+import io.github.pickleflow.runner.PickleFlowRuntime;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaCompiler;
-import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.ToolProvider;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -30,6 +25,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaCompiler;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardJavaFileManager;
+import javax.tools.ToolProvider;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

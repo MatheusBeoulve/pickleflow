@@ -14,8 +14,8 @@ dependencies {
     implementation(project(":pickleflow-platform-runtime"))
     implementation(project(":pickleflow-gherkin"))
     implementation(project(":pickleflow-gherkin-syntax"))
-    implementation(project(":pickleflow-gherkin-jvm"))
-    implementation(project(":pickleflow-gherkin-classpath"))
+    implementation(project(":pickleflow-gherkin-tags"))
+    implementation(project(":pickleflow-gherkin-dialect-classpath"))
 
     testImplementation(project(":pickleflow-indexer"))
     testImplementation(project(":pickleflow-fixtures-it"))

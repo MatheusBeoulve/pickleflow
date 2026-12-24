@@ -28,14 +28,14 @@ exclude:
       - jvm/annotation-api/
       - jvm/compat/
       - jvm/config/
-      - jvm/gherkin-annotation-api/
-      - jvm/gherkin-jvm/
+      - jvm/gherkin/annotation-api/
+      - jvm/gherkin/tags/
       - jvm/glue/
       - jvm/indexer/
       - jvm/injection/
       - jvm/integration-tests/
       - jvm/platform/
-      - jvm/reporting-jvm/
+      - jvm/platform/interchange/
       - jvm/runner/
       - jvm/starter/
       - jvm/tools/gradle-plugin/

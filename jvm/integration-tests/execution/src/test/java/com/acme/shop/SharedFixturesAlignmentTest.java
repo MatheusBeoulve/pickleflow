@@ -1,19 +1,19 @@
 package com.acme.shop;
 
 import com.acme.shop.support.SimpleObjectContainer;
-import io.github.pickleflow.gherkin.classpath.ClasspathDialects;
-import io.github.pickleflow.gherkin.jvm.ClasspathVocabulary;
+import io.github.pickleflow.gherkin.dialect.classpath.ClasspathDialects;
 import io.github.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.github.pickleflow.gherkin.syntax.Diagnostic;
 import io.github.pickleflow.gherkin.syntax.GherkinLanguage;
+import io.github.pickleflow.gherkin.tags.ClasspathVocabulary;
 import io.github.pickleflow.indexer.PickleFlowIndexer;
 import io.github.pickleflow.platform.api.Completed;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Event;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Status;
-import io.github.pickleflow.runtime.DefaultEngine;
-import io.github.pickleflow.runtime.Launcher;
+import io.github.pickleflow.platform.runtime.DefaultEngine;
+import io.github.pickleflow.platform.runtime.Launcher;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;

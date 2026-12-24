@@ -4,7 +4,7 @@ package io.github.pickleflow.gherkin.model.query;
  * A query over Gherkin features and scenarios, evaluated against a {@link QueryTarget}.
  *
  * <p>Expressions come from PickleFlow Query Language text ({@link Queries#parse}), from typed {@code @Meta}
- * annotations on the JVM ({@code pickleflow-gherkin-jvm}'s {@code MetaQueries}), or from lambdas, and combine through
+ * annotations on the JVM ({@code pickleflow-gherkin-tags}'s {@code MetaQueries}), or from lambdas, and combine through
  * {@link QueryExpressions}. An expression's {@link Object#toString()} renders it as query text; one holding a lambda
  * predicate cannot render the predicate.</p>
  *

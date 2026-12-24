@@ -9,8 +9,8 @@ import io.github.pickleflow.config.smallrye.SmallRyeConfiguration;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.api.ObjectContainer;
 import io.github.pickleflow.injection.guice.GuiceObjectContainer;
-import io.github.pickleflow.runner.core.ConfigurationProvider;
-import io.github.pickleflow.runner.core.ObjectContainerProvider;
+import io.github.pickleflow.runner.ConfigurationProvider;
+import io.github.pickleflow.runner.ObjectContainerProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

@@ -16,8 +16,8 @@ module io.github.pickleflow.indexer {
     requires transitive io.github.pickleflow.glue.model.api;
     requires io.github.pickleflow.glue.rules;
     requires io.github.pickleflow.gherkin;
-    requires io.github.pickleflow.gherkin.jvm;
-    requires io.github.pickleflow.gherkin.classpath;
+    requires io.github.pickleflow.gherkin.tags;
+    requires io.github.pickleflow.gherkin.dialect.classpath;
     requires io.github.pickleflow.platform.tree;
     requires io.github.pickleflow.injection.api;
     requires transitive org.jboss.jandex;

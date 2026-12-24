@@ -4,7 +4,7 @@ import io.avaje.spi.ServiceProvider;
 import io.github.pickleflow.config.api.Configuration;
 import io.github.pickleflow.injection.api.ObjectContainer;
 import io.github.pickleflow.injection.micronaut.MicronautObjectContainer;
-import io.github.pickleflow.runner.core.ObjectContainerProvider;
+import io.github.pickleflow.runner.ObjectContainerProvider;
 
 import java.util.Objects;
 

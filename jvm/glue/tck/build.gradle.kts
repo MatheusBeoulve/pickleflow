@@ -19,7 +19,7 @@ dependencies {
     implementation(project(":pickleflow-gherkin-model"))
     implementation(project(":pickleflow-interchange"))
 
-    testImplementation(project(":pickleflow-compat-cucumber-dialect"))
+    testImplementation(project(":pickleflow-compat-cucumber-glue"))
 
     "fixturesImplementation"(libs.jspecify)
     "fixturesImplementation"(project(":pickleflow-glue-annotation-api"))

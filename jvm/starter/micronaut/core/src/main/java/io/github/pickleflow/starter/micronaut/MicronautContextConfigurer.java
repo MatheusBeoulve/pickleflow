@@ -1,17 +1,17 @@
 package io.github.pickleflow.starter.micronaut;
 
-import io.micronaut.context.ApplicationContext;
-import io.micronaut.context.ApplicationContextBuilder;
-import io.micronaut.context.annotation.Bean;
-import io.micronaut.context.annotation.Value;
-import io.micronaut.context.env.PropertySource;
 import io.github.pickleflow.config.api.Configuration;
 import io.github.pickleflow.config.micronaut.MicronautConfiguration;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.micronaut.MicronautObjectContainer;
 import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.platform.api.Configurer;
-import io.github.pickleflow.runner.core.ScopedLifetimeSupport;
+import io.github.pickleflow.runner.ScopedLifetimeSupport;
+import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.ApplicationContextBuilder;
+import io.micronaut.context.annotation.Bean;
+import io.micronaut.context.annotation.Value;
+import io.micronaut.context.env.PropertySource;
 import jakarta.inject.Inject;
 import jakarta.inject.Scope;
 import org.jspecify.annotations.Nullable;

@@ -89,9 +89,9 @@ module("gherkin/model", Layer.CONTRACT)
 module("gherkin/api", Layer.CONTRACT)
 module("gherkin/syntax", Layer.LIBRARY)
 module("gherkin/core", Layer.LIBRARY)
-module("gherkin/classpath", Layer.LIBRARY)
 module("gherkin/interchange", Layer.LIBRARY)
 module("gherkin/wasm", Layer.LIBRARY)
+module("gherkin/dialect/classpath", Layer.LIBRARY)
 module("gherkin/dialect/es", Layer.LIBRARY)
 module("gherkin/dialect/pt", Layer.LIBRARY)
 
@@ -118,10 +118,12 @@ module("integration-tests/gherkin-wasm", Layer.INTEGRATION_TEST)
 // JVM host: reads and runs glue written for the JVM (Java, Kotlin, Groovy, Scala)
 // ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-// Annotations JVM code declares tag types and composes annotations with
+// Composed annotations: @AliasFor, shared by the glue and the tag types
 module("jvm/annotation-api", Layer.CONTRACT)
-module("jvm/gherkin-annotation-api", Layer.CONTRACT)
-module("jvm/gherkin-jvm", Layer.LIBRARY)
+
+// Gherkin on the JVM: the tag types JVM code declares with @Meta, and how they are read
+module("jvm/gherkin/annotation-api", Layer.CONTRACT)
+module("jvm/gherkin/tags", Layer.LIBRARY)
 
 // Glue
 module("jvm/glue/annotation-api", Layer.CONTRACT)
@@ -129,10 +131,11 @@ module("jvm/glue/model-api", Layer.CONTRACT)
 module("jvm/glue/rules", Layer.LIBRARY)
 module("jvm/glue/tck", Layer.TEST_KIT)
 
-// Platform: the execution tree, how it is built, and the runtime running it
+// Platform: the execution tree, how it is built, the runtime running it, and its events as interchange events
 module("jvm/platform/api", Layer.CONTRACT)
 module("jvm/platform/tree", Layer.LIBRARY)
 module("jvm/platform/runtime", Layer.LIBRARY)
+module("jvm/platform/interchange", Layer.LIBRARY)
 
 // Indexer
 module("jvm/indexer/api", Layer.CONTRACT)
@@ -149,9 +152,6 @@ module("jvm/injection/api", Layer.CONTRACT)
 module("jvm/injection/guice", Layer.ADAPTER)
 module("jvm/injection/spring", Layer.ADAPTER)
 module("jvm/injection/micronaut", Layer.ADAPTER)
-
-// Reporting: a JVM run's events, as interchange events for the reporters
-module("jvm/reporting-jvm", Layer.LIBRARY)
 
 // Runners
 module("jvm/runner/core", Layer.RUNNER)
@@ -170,7 +170,7 @@ module("jvm/starter/micronaut/core", Layer.STARTER)
 module("jvm/starter/micronaut/junit5", Layer.STARTER)
 
 // Compatibility with other BDD frameworks
-module("jvm/compat/cucumber/dialect", Layer.LIBRARY)
+module("jvm/compat/cucumber/glue", Layer.LIBRARY)
 module("jvm/compat/cucumber/runtime", Layer.LIBRARY)
 
 // Tools

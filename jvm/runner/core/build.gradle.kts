@@ -14,8 +14,9 @@ dependencies {
     api(project(":pickleflow-injection-api"))
     implementation(project(":pickleflow-gherkin"))
     implementation(project(":pickleflow-interchange"))
+    implementation(project(":pickleflow-reporting-api"))
     implementation(project(":pickleflow-reporting"))
-    implementation(project(":pickleflow-reporting-jvm"))
+    implementation(project(":pickleflow-platform-interchange"))
 
     compileOnly(libs.avaje.spi.service)
     annotationProcessor(libs.avaje.spi.service)

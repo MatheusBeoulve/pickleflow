@@ -96,7 +96,7 @@ dependencies {
     implementation(project(":pickleflow-gherkin-annotation-api")) {
         isTransitive = false
     }
-    implementation(project(":pickleflow-gherkin-jvm")) {
+    implementation(project(":pickleflow-gherkin-tags")) {
         isTransitive = false
     }
     implementation(project(":pickleflow-glue-annotation-api")) {
@@ -111,7 +111,7 @@ dependencies {
     implementation(project(":pickleflow-glue-model-api")) {
         isTransitive = false
     }
-    implementation(project(":pickleflow-compat-cucumber-dialect")) {
+    implementation(project(":pickleflow-compat-cucumber-glue")) {
         isTransitive = false
     }
     implementation(project(":pickleflow-platform-api")) {
@@ -266,10 +266,10 @@ intellijPlatform {
         externalPrefixes.set(
             listOf(
                 "io.github.pickleflow.gherkin.api",
-                "io.github.pickleflow.gherkin.classpath",
+                "io.github.pickleflow.gherkin.dialect.classpath",
                 "io.github.pickleflow.gherkin.model",
                 "io.github.pickleflow.gherkin.syntax",
-                "io.github.pickleflow.editor.intellij.gherkin"
+                "io.github.pickleflow.intellij.gherkin"
             )
         )
         ides {

@@ -24,8 +24,8 @@ dependencies {
 
     implementation(project(":pickleflow-gherkin"))
     implementation(project(":pickleflow-gherkin-interchange"))
-    implementation(project(":pickleflow-gherkin-jvm"))
-    implementation(project(":pickleflow-gherkin-classpath"))
+    implementation(project(":pickleflow-gherkin-tags"))
+    implementation(project(":pickleflow-gherkin-dialect-classpath"))
     implementation(project(":pickleflow-platform-tree"))
     implementation(project(":pickleflow-injection-api"))
     implementation(libs.jandex)
@@ -42,7 +42,7 @@ dependencies {
 
     // The glue contract: the indexer reads each case's compiled glue as every other host reads it
     testImplementation(project(":pickleflow-glue-tck"))
-    testImplementation(project(":pickleflow-compat-cucumber-dialect"))
+    testImplementation(project(":pickleflow-compat-cucumber-glue"))
     testImplementation(project(":pickleflow-annotation-api"))
     testImplementation(platform(libs.cucumber.bom))
     testImplementation(libs.cucumber.java)

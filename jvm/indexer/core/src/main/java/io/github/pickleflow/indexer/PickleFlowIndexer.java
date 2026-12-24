@@ -1,6 +1,7 @@
 package io.github.pickleflow.indexer;
 
-import io.github.pickleflow.gherkin.classpath.ClasspathDialects;
+import io.github.pickleflow.gherkin.dialect.classpath.ClasspathDialects;
+import io.github.pickleflow.gherkin.interchange.InterchangeDiagnostics;
 import io.github.pickleflow.gherkin.model.Feature;
 import io.github.pickleflow.gherkin.model.GherkinException;
 import io.github.pickleflow.gherkin.model.dialect.GherkinDialects;
@@ -16,7 +17,6 @@ import io.github.pickleflow.gherkin.syntax.Diagnostic;
 import io.github.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.github.pickleflow.gherkin.syntax.GherkinSyntaxParser;
 import io.github.pickleflow.gherkin.syntax.SyntaxTree;
-import io.github.pickleflow.gherkin.interchange.InterchangeDiagnostics;
 import io.github.pickleflow.gherkin.syntax.tag.MetaTagValidator;
 import io.github.pickleflow.glue.model.api.Configurer;
 import io.github.pickleflow.glue.model.api.Converter;

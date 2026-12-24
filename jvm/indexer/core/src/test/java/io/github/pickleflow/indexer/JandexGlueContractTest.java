@@ -1,6 +1,6 @@
 package io.github.pickleflow.indexer;
 
-import io.github.pickleflow.cucumber.dialect.CucumberGlueDialect;
+import io.github.pickleflow.compat.cucumber.glue.CucumberGlueDialect;
 import io.github.pickleflow.glue.model.api.Glue;
 import io.github.pickleflow.glue.rules.GlueReader;
 import io.github.pickleflow.glue.tck.GlueCase;

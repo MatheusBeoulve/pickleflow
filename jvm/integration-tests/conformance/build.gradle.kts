@@ -13,7 +13,7 @@ dependencies {
     testImplementation(project(":pickleflow-platform-api"))
     testImplementation(project(":pickleflow-platform-runtime"))
     testImplementation(project(":pickleflow-injection-guice"))
-    testImplementation(project(":pickleflow-reporting-jvm"))
+    testImplementation(project(":pickleflow-platform-interchange"))
     testImplementation(libs.jakarta.json.api)
     testRuntimeOnly(libs.parsson)
 }

@@ -5,7 +5,7 @@ import io.github.pickleflow.platform.api.ExecutableSpecification;
  * {@link ExecutableSpecification}s when a run starts and building their execution tree from their glue, and the default
  * {@link io.github.pickleflow.platform.api.Engine} of the platform API.
  */
-module io.github.pickleflow.runtime {
+module io.github.pickleflow.platform.runtime {
     requires transitive io.github.pickleflow.platform.api;
     requires transitive io.github.pickleflow.gherkin.api;
     requires io.github.pickleflow.gherkin;
@@ -14,10 +14,10 @@ module io.github.pickleflow.runtime {
     // builds the execution tree of the features it reads, as the indexer checks them
     requires io.github.pickleflow.platform.tree;
     // the dialects on the class path; generated tag definitions bind tags with its TagBinder
-    requires transitive io.github.pickleflow.gherkin.jvm;
-    requires io.github.pickleflow.gherkin.classpath;
+    requires transitive io.github.pickleflow.gherkin.tags;
+    requires io.github.pickleflow.gherkin.dialect.classpath;
 
-    exports io.github.pickleflow.runtime;
+    exports io.github.pickleflow.platform.runtime;
 
     uses ExecutableSpecification;
 }

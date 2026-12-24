@@ -3,7 +3,7 @@ package io.github.pickleflow.starter.springboot;
 import io.github.pickleflow.config.api.Configuration;
 import io.github.pickleflow.config.spring.SpringConfiguration;
 import io.github.pickleflow.injection.spring.SpringObjectContainer;
-import io.github.pickleflow.runner.core.RunnerConfigurations;
+import io.github.pickleflow.runner.RunnerConfigurations;
 import org.springframework.boot.Banner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;

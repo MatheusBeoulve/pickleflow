@@ -129,7 +129,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-gherkin-api", path: "gherkin/api", role: "Parser, analyzer, formatter, and query public interfaces" },
           { artifact: "pickleflow-gherkin-syntax", path: "gherkin/syntax", role: "Lexer, token highlighting, and Extended Gherkin syntax parser" },
           { artifact: "pickleflow-gherkin", path: "gherkin/core", role: "Portable Gherkin analysis, validation, editing, and query engine" },
-          { artifact: "pickleflow-gherkin-classpath", path: "gherkin/classpath", role: "Dialect packs discovered on the class path" },
+          { artifact: "pickleflow-gherkin-dialect-classpath", path: "gherkin/dialect/classpath", role: "Dialect packs discovered on the class path" },
           { artifact: "pickleflow-gherkin-interchange", path: "gherkin/interchange", role: "Gherkin diagnostics in the language-neutral interchange format" },
           { artifact: "pickleflow-gherkin-wasm", path: "gherkin/wasm", role: "TeaVM WebAssembly GC module, ES facade, and TypeScript types (the distribution is the `wasm` classifier ZIP)" },
           { artifact: "pickleflow-gherkin-dialect-es", path: "gherkin/dialect/es", role: "Spanish localized Gherkin dialect pack" },
@@ -149,8 +149,8 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
         description: "Public glue APIs, the shared glue rules, the execution tree and runtime engine, the polyglot Jandex+ASM indexer, and Cucumber compatibility.",
         modules: [
           { artifact: "pickleflow-annotation-api", path: "jvm/annotation-api", role: "@AliasFor and the composed-annotation model every JVM annotation reader implements" },
-          { artifact: "pickleflow-gherkin-annotation-api", path: "jvm/gherkin-annotation-api", role: "@Meta, the annotation JVM code declares Gherkin tag types with" },
-          { artifact: "pickleflow-gherkin-jvm", path: "jvm/gherkin-jvm", role: "Gherkin tag types read from @Meta-annotated JVM classes" },
+          { artifact: "pickleflow-gherkin-annotation-api", path: "jvm/gherkin/annotation-api", role: "@Meta, the annotation JVM code declares Gherkin tag types with" },
+          { artifact: "pickleflow-gherkin-tags", path: "jvm/gherkin/tags", role: "Gherkin tag types read from @Meta-annotated JVM classes" },
           { artifact: "pickleflow-glue-annotation-api", path: "jvm/glue/annotation-api", role: "User-facing @Given, @When, @Then, hook, and parameter annotations" },
           { artifact: "pickleflow-glue-model-api", path: "jvm/glue/model-api", role: "The glue model every host reads glue into, the backend contract hosts read code through, and the GlueDialect SPI" },
           { artifact: "pickleflow-glue-rules", path: "jvm/glue/rules", role: "The one implementation of the JVM glue rules, and glue written out in the interchange formats" },
@@ -159,7 +159,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-platform-runtime", path: "jvm/platform/runtime", role: "Core execution engine, lifecycle hooks, policies, and scenario scopes" },
           { artifact: "pickleflow-indexer-api", path: "jvm/indexer/api", role: "Tag behavior annotations (@PolicyBy, @ConfiguredBy, @Group, @SharedResource) and FeatureSource SPI" },
           { artifact: "pickleflow-indexer", path: "jvm/indexer/core", role: "Polyglot Jandex+ASM bytecode indexer for Java, Kotlin, Groovy, and Scala (no APT/kapt)" },
-          { artifact: "pickleflow-compat-cucumber-dialect", path: "jvm/compat/cucumber/dialect", role: "The Cucumber glue dialect: io.cucumber.java glue read as PickleFlow glue over any backend" },
+          { artifact: "pickleflow-compat-cucumber-glue", path: "jvm/compat/cucumber/glue", role: "The Cucumber glue dialect: io.cucumber.java glue read as PickleFlow glue over any backend" },
           { artifact: "pickleflow-compat-cucumber-runtime", path: "jvm/compat/cucumber/runtime", role: "Runtime adapters io.cucumber.java glue runs through, with the Cucumber glue dialect" }
         ]
       },
@@ -175,7 +175,7 @@ export function createProjectData({ version = "0.1.0-SNAPSHOT", group = "io.gith
           { artifact: "pickleflow-injection-guice", path: "jvm/injection/guice", role: "Google Guice DI adapter" },
           { artifact: "pickleflow-injection-spring", path: "jvm/injection/spring", role: "Spring ApplicationContext DI adapter" },
           { artifact: "pickleflow-injection-micronaut", path: "jvm/injection/micronaut", role: "Micronaut ApplicationContext DI adapter" },
-          { artifact: "pickleflow-reporting-jvm", path: "jvm/reporting-jvm", role: "A JVM run's events as interchange events, for the reporters" },
+          { artifact: "pickleflow-platform-interchange", path: "jvm/platform/interchange", role: "A JVM run's platform events as interchange run events" },
           { artifact: "pickleflow-runner", path: "jvm/runner/core", role: "PickleFlowRuntime builder, discovery, and execution coordinator" },
           { artifact: "pickleflow-runner-junit5", path: "jvm/runner/junit5", role: "JUnit 5 (JUnit Platform) TestEngine integration" },
           { artifact: "pickleflow-runner-testng", path: "jvm/runner/testng", role: "TestNG runner integration" }

@@ -1,6 +1,6 @@
 package io.github.pickleflow.glue.tck;
 
-import io.github.pickleflow.cucumber.dialect.CucumberGlueDialect;
+import io.github.pickleflow.compat.cucumber.glue.CucumberGlueDialect;
 import io.github.pickleflow.glue.model.api.JvmProblem;
 import io.github.pickleflow.interchange.catalog.CodeCatalog;
 import org.junit.jupiter.api.Test;

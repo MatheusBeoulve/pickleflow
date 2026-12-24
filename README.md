@@ -268,7 +268,7 @@ Language-neutral: zero-reflection portable parser, AST, formatter, query engine,
 | `pickleflow-gherkin-api` | [`gherkin/api/`](gherkin/api) | Parser, analyzer, formatter, and query public interfaces |
 | `pickleflow-gherkin-syntax` | [`gherkin/syntax/`](gherkin/syntax) | Lexer, token highlighting, and Extended Gherkin syntax parser |
 | `pickleflow-gherkin` | [`gherkin/core/`](gherkin/core) | Portable Gherkin analysis, validation, editing, and query engine |
-| `pickleflow-gherkin-classpath` | [`gherkin/classpath/`](gherkin/classpath) | Dialect packs discovered on the class path |
+| `pickleflow-gherkin-dialect-classpath` | [`gherkin/dialect/classpath/`](gherkin/dialect/classpath) | Dialect packs discovered on the class path |
 | `pickleflow-gherkin-interchange` | [`gherkin/interchange/`](gherkin/interchange) | Gherkin diagnostics in the language-neutral interchange format |
 | `pickleflow-gherkin-wasm` | [`gherkin/wasm/`](gherkin/wasm) | TeaVM WebAssembly GC module, ES facade, and TypeScript types (the distribution is the `wasm` classifier ZIP) |
 | `pickleflow-gherkin-dialect-es` | [`gherkin/dialect/es/`](gherkin/dialect/es) | Spanish localized Gherkin dialect pack |
@@ -289,8 +289,8 @@ Public glue APIs, the shared glue rules, the execution tree and runtime engine, 
 | Artifact | Path | Responsibility |
 |---|---|---|
 | `pickleflow-annotation-api` | [`jvm/annotation-api/`](jvm/annotation-api) | @AliasFor and the composed-annotation model every JVM annotation reader implements |
-| `pickleflow-gherkin-annotation-api` | [`jvm/gherkin-annotation-api/`](jvm/gherkin-annotation-api) | @Meta, the annotation JVM code declares Gherkin tag types with |
-| `pickleflow-gherkin-jvm` | [`jvm/gherkin-jvm/`](jvm/gherkin-jvm) | Gherkin tag types read from @Meta-annotated JVM classes |
+| `pickleflow-gherkin-annotation-api` | [`jvm/gherkin/annotation-api/`](jvm/gherkin/annotation-api) | @Meta, the annotation JVM code declares Gherkin tag types with |
+| `pickleflow-gherkin-tags` | [`jvm/gherkin/tags/`](jvm/gherkin/tags) | Gherkin tag types read from @Meta-annotated JVM classes |
 | `pickleflow-glue-annotation-api` | [`jvm/glue/annotation-api/`](jvm/glue/annotation-api) | User-facing @Given, @When, @Then, hook, and parameter annotations |
 | `pickleflow-glue-model-api` | [`jvm/glue/model-api/`](jvm/glue/model-api) | The glue model every host reads glue into, the backend contract hosts read code through, and the GlueDialect SPI |
 | `pickleflow-glue-rules` | [`jvm/glue/rules/`](jvm/glue/rules) | The one implementation of the JVM glue rules, and glue written out in the interchange formats |
@@ -299,7 +299,7 @@ Public glue APIs, the shared glue rules, the execution tree and runtime engine, 
 | `pickleflow-platform-runtime` | [`jvm/platform/runtime/`](jvm/platform/runtime) | Core execution engine, lifecycle hooks, policies, and scenario scopes |
 | `pickleflow-indexer-api` | [`jvm/indexer/api/`](jvm/indexer/api) | Tag behavior annotations (@PolicyBy, @ConfiguredBy, @Group, @SharedResource) and FeatureSource SPI |
 | `pickleflow-indexer` | [`jvm/indexer/core/`](jvm/indexer/core) | Polyglot Jandex+ASM bytecode indexer for Java, Kotlin, Groovy, and Scala (no APT/kapt) |
-| `pickleflow-compat-cucumber-dialect` | [`jvm/compat/cucumber/dialect/`](jvm/compat/cucumber/dialect) | The Cucumber glue dialect: io.cucumber.java glue read as PickleFlow glue over any backend |
+| `pickleflow-compat-cucumber-glue` | [`jvm/compat/cucumber/glue/`](jvm/compat/cucumber/glue) | The Cucumber glue dialect: io.cucumber.java glue read as PickleFlow glue over any backend |
 | `pickleflow-compat-cucumber-runtime` | [`jvm/compat/cucumber/runtime/`](jvm/compat/cucumber/runtime) | Runtime adapters io.cucumber.java glue runs through, with the Cucumber glue dialect |
 
 ### Config, Injection, Reporting & Runners
@@ -316,7 +316,7 @@ Pluggable SPI adapters for enterprise Java stacks.
 | `pickleflow-injection-guice` | [`jvm/injection/guice/`](jvm/injection/guice) | Google Guice DI adapter |
 | `pickleflow-injection-spring` | [`jvm/injection/spring/`](jvm/injection/spring) | Spring ApplicationContext DI adapter |
 | `pickleflow-injection-micronaut` | [`jvm/injection/micronaut/`](jvm/injection/micronaut) | Micronaut ApplicationContext DI adapter |
-| `pickleflow-reporting-jvm` | [`jvm/reporting-jvm/`](jvm/reporting-jvm) | A JVM run's events as interchange events, for the reporters |
+| `pickleflow-platform-interchange` | [`jvm/platform/interchange/`](jvm/platform/interchange) | A JVM run's platform events as interchange run events |
 | `pickleflow-runner` | [`jvm/runner/core/`](jvm/runner/core) | PickleFlowRuntime builder, discovery, and execution coordinator |
 | `pickleflow-runner-junit5` | [`jvm/runner/junit5/`](jvm/runner/junit5) | JUnit 5 (JUnit Platform) TestEngine integration |
 | `pickleflow-runner-testng` | [`jvm/runner/testng/`](jvm/runner/testng) | TestNG runner integration |

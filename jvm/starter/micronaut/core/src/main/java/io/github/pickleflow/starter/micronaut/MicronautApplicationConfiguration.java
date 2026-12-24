@@ -1,11 +1,11 @@
 package io.github.pickleflow.starter.micronaut;
 
+import io.github.pickleflow.config.api.Configuration;
+import io.github.pickleflow.config.micronaut.MicronautConfiguration;
+import io.github.pickleflow.runner.RunnerConfigurations;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.ApplicationContextBuilder;
 import io.micronaut.context.env.PropertySource;
-import io.github.pickleflow.config.api.Configuration;
-import io.github.pickleflow.config.micronaut.MicronautConfiguration;
-import io.github.pickleflow.runner.core.RunnerConfigurations;
 
 import java.io.IOException;
 import java.io.InputStream;

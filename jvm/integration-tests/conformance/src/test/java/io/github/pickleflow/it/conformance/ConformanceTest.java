@@ -6,10 +6,9 @@ import io.github.pickleflow.conformance.ExpectedNode;
 import io.github.pickleflow.injection.guice.GuiceObjectContainer;
 import io.github.pickleflow.interchange.events.RunEvent;
 import io.github.pickleflow.interchange.results.JsonLine;
-import io.github.pickleflow.reporting.api.ReportSession;
-import io.github.pickleflow.reporting.jvm.InterchangeEvents;
-import io.github.pickleflow.runtime.DefaultEngine;
-import io.github.pickleflow.runtime.Launcher;
+import io.github.pickleflow.platform.interchange.InterchangeEvents;
+import io.github.pickleflow.platform.runtime.DefaultEngine;
+import io.github.pickleflow.platform.runtime.Launcher;
 import jakarta.json.Json;
 import jakarta.json.JsonArray;
 import jakarta.json.JsonNumber;
@@ -54,16 +53,7 @@ class ConformanceTest {
                 .map(feature -> conformanceCase.name() + "/" + feature)
                 .toList();
         List<RunEvent> events = new CopyOnWriteArrayList<>();
-        InterchangeEvents listener = new InterchangeEvents(new ReportSession() {
-            @Override
-            public void on(RunEvent event) {
-                events.add(event);
-            }
-
-            @Override
-            public void close() {
-            }
-        });
+        InterchangeEvents listener = new InterchangeEvents(events::add);
         Launcher.builder(new DefaultEngine(1, Clock.systemUTC()), new GuiceObjectContainer())
                 .discover(ConformanceTest.class.getClassLoader())
                 .files(file -> files.contains(file.path()))

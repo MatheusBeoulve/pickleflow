@@ -1,5 +1,5 @@
-import io.github.pickleflow.runner.core.ConfigurationProvider;
-import io.github.pickleflow.runner.core.ObjectContainerProvider;
+import io.github.pickleflow.runner.ConfigurationProvider;
+import io.github.pickleflow.runner.ObjectContainerProvider;
 import io.github.pickleflow.starter.micronaut.ApplicationContextBuilderCustomizer;
 import io.github.pickleflow.starter.micronaut.MicronautConfigurationProvider;
 import io.github.pickleflow.starter.micronaut.MicronautObjectContainerProvider;
@@ -11,8 +11,8 @@ import io.github.pickleflow.starter.micronaut.MicronautObjectContainerProvider;
 module io.github.pickleflow.starter.micronaut.core {
     requires transitive io.github.pickleflow.glue.annotation.api;
     requires transitive io.github.pickleflow.indexer.api;
-    requires transitive io.github.pickleflow.runtime;
-    requires transitive io.github.pickleflow.runner.core;
+    requires transitive io.github.pickleflow.platform.runtime;
+    requires transitive io.github.pickleflow.runner;
     requires transitive io.github.pickleflow.injection.micronaut;
     requires transitive io.github.pickleflow.config.micronaut;
     requires transitive io.github.pickleflow.reporting.console;

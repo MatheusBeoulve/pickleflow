@@ -1,6 +1,6 @@
 import com.google.inject.Module;
-import io.github.pickleflow.runner.core.ConfigurationProvider;
-import io.github.pickleflow.runner.core.ObjectContainerProvider;
+import io.github.pickleflow.runner.ConfigurationProvider;
+import io.github.pickleflow.runner.ObjectContainerProvider;
 import io.github.pickleflow.starter.standalone.GuiceModuleProvider;
 import io.github.pickleflow.starter.standalone.StandaloneConfigurationProvider;
 import io.github.pickleflow.starter.standalone.StandaloneObjectContainerProvider;
@@ -11,8 +11,8 @@ import io.github.pickleflow.starter.standalone.StandaloneObjectContainerProvider
 module io.github.pickleflow.starter.standalone.core {
     requires transitive io.github.pickleflow.glue.annotation.api;
     requires transitive io.github.pickleflow.indexer.api;
-    requires transitive io.github.pickleflow.runtime;
-    requires transitive io.github.pickleflow.runner.core;
+    requires transitive io.github.pickleflow.platform.runtime;
+    requires transitive io.github.pickleflow.runner;
     requires transitive io.github.pickleflow.injection.guice;
     requires transitive io.github.pickleflow.config.smallrye;
     requires transitive io.github.pickleflow.reporting.console;

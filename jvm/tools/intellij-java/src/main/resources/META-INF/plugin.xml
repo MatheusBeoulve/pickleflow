@@ -10,139 +10,139 @@
 
     <extensions defaultExtensionNs="io.github.pickleflow.gherkin">
         <glueContributor
-                implementation="io.github.pickleflow.editor.intellij.java.JavaPsiGlueContributor"/>
+                implementation="io.github.pickleflow.intellij.java.JavaPsiGlueContributor"/>
         <stepCreator
-                implementation="io.github.pickleflow.editor.intellij.java.JavaStepCreator"/>
+                implementation="io.github.pickleflow.intellij.java.JavaStepCreator"/>
         <stepKindFixer
-                implementation="io.github.pickleflow.editor.intellij.java.JavaStepKindFixer"/>
+                implementation="io.github.pickleflow.intellij.java.JavaStepKindFixer"/>
     </extensions>
 
     <extensions defaultExtensionNs="com.intellij">
         <implicitUsageProvider
-                implementation="io.github.pickleflow.editor.intellij.java.JavaGlueImplicitUsageProvider"/>
+                implementation="io.github.pickleflow.intellij.java.JavaGlueImplicitUsageProvider"/>
         <codeInsight.lineMarkerProvider
                 language="UAST"
-                implementationClass="io.github.pickleflow.editor.intellij.java.GlueLineMarkerProvider$Steps"/>
+                implementationClass="io.github.pickleflow.intellij.java.GlueLineMarkerProvider$Steps"/>
         <codeInsight.lineMarkerProvider
                 language="UAST"
-                implementationClass="io.github.pickleflow.editor.intellij.java.GlueLineMarkerProvider$Converters"/>
+                implementationClass="io.github.pickleflow.intellij.java.GlueLineMarkerProvider$Converters"/>
         <codeInsight.lineMarkerProvider
                 language="UAST"
-                implementationClass="io.github.pickleflow.editor.intellij.java.GlueLineMarkerProvider$Tags"/>
+                implementationClass="io.github.pickleflow.intellij.java.GlueLineMarkerProvider$Tags"/>
         <codeInsight.lineMarkerProvider
                 language="UAST"
-                implementationClass="io.github.pickleflow.editor.intellij.java.GlueLineMarkerProvider$Hooks"/>
+                implementationClass="io.github.pickleflow.intellij.java.GlueLineMarkerProvider$Hooks"/>
         <codeInsight.lineMarkerProvider
                 language="UAST"
-                implementationClass="io.github.pickleflow.editor.intellij.java.GlueLineMarkerProvider$Configurers"/>
+                implementationClass="io.github.pickleflow.intellij.java.GlueLineMarkerProvider$Configurers"/>
         <codeInsight.daemonBoundCodeVisionProvider
-                implementation="io.github.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Steps"/>
+                implementation="io.github.pickleflow.intellij.java.GlueCodeVisionProvider$Steps"/>
         <codeInsight.daemonBoundCodeVisionProvider
-                implementation="io.github.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Converters"/>
+                implementation="io.github.pickleflow.intellij.java.GlueCodeVisionProvider$Converters"/>
         <codeInsight.daemonBoundCodeVisionProvider
-                implementation="io.github.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Tags"/>
+                implementation="io.github.pickleflow.intellij.java.GlueCodeVisionProvider$Tags"/>
         <codeInsight.daemonBoundCodeVisionProvider
-                implementation="io.github.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Hooks"/>
+                implementation="io.github.pickleflow.intellij.java.GlueCodeVisionProvider$Hooks"/>
         <codeInsight.daemonBoundCodeVisionProvider
-                implementation="io.github.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Configurers"/>
+                implementation="io.github.pickleflow.intellij.java.GlueCodeVisionProvider$Configurers"/>
         <config.codeVisionGroupSettingProvider
-                implementation="io.github.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Group$Steps"/>
+                implementation="io.github.pickleflow.intellij.java.GlueCodeVisionProvider$Group$Steps"/>
         <config.codeVisionGroupSettingProvider
-                implementation="io.github.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Group$Converters"/>
+                implementation="io.github.pickleflow.intellij.java.GlueCodeVisionProvider$Group$Converters"/>
         <config.codeVisionGroupSettingProvider
-                implementation="io.github.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Group$Tags"/>
+                implementation="io.github.pickleflow.intellij.java.GlueCodeVisionProvider$Group$Tags"/>
         <config.codeVisionGroupSettingProvider
-                implementation="io.github.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Group$Hooks"/>
+                implementation="io.github.pickleflow.intellij.java.GlueCodeVisionProvider$Group$Hooks"/>
         <config.codeVisionGroupSettingProvider
-                implementation="io.github.pickleflow.editor.intellij.java.GlueCodeVisionProvider$Group$Configurers"/>
+                implementation="io.github.pickleflow.intellij.java.GlueCodeVisionProvider$Group$Configurers"/>
         <!-- Glue problems, as the build reports them, each family one inspection's; read through UAST, so in every
              JVM language the IDE has (Java, Kotlin, Groovy) -->
         <localInspection language="UAST" shortName="PickleFlowGlueSteps"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.glue.steps"
                          enabledByDefault="true" level="ERROR"
-                         implementationClass="io.github.pickleflow.editor.intellij.java.GlueProblemInspection$Steps"/>
+                         implementationClass="io.github.pickleflow.intellij.java.GlueProblemInspection$Steps"/>
         <localInspection language="UAST" shortName="PickleFlowGlueConverters"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.glue.converters"
                          enabledByDefault="true" level="ERROR"
-                         implementationClass="io.github.pickleflow.editor.intellij.java.GlueProblemInspection$Converters"/>
+                         implementationClass="io.github.pickleflow.intellij.java.GlueProblemInspection$Converters"/>
         <localInspection language="UAST" shortName="PickleFlowGlueHooks"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.glue.hooks"
                          enabledByDefault="true" level="ERROR"
-                         implementationClass="io.github.pickleflow.editor.intellij.java.GlueProblemInspection$Hooks"/>
+                         implementationClass="io.github.pickleflow.intellij.java.GlueProblemInspection$Hooks"/>
         <localInspection language="UAST" shortName="PickleFlowGlueFilters"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.glue.filters"
                          enabledByDefault="true" level="ERROR"
-                         implementationClass="io.github.pickleflow.editor.intellij.java.GlueProblemInspection$Filters"/>
+                         implementationClass="io.github.pickleflow.intellij.java.GlueProblemInspection$Filters"/>
         <localInspection language="UAST" shortName="PickleFlowGlueTags"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.glue.tags"
                          enabledByDefault="true" level="ERROR"
-                         implementationClass="io.github.pickleflow.editor.intellij.java.GlueProblemInspection$Tags"/>
+                         implementationClass="io.github.pickleflow.intellij.java.GlueProblemInspection$Tags"/>
         <localInspection language="UAST" shortName="PickleFlowGlueDeclarations"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.glue.declarations"
                          enabledByDefault="true" level="ERROR"
-                         implementationClass="io.github.pickleflow.editor.intellij.java.GlueProblemInspection$Declarations"/>
+                         implementationClass="io.github.pickleflow.intellij.java.GlueProblemInspection$Declarations"/>
         <localInspection language="UAST" shortName="PickleFlowPackageGlueWithoutFeatures"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.package.glue.without.features"
                          enabledByDefault="true" level="WARNING"
-                         implementationClass="io.github.pickleflow.editor.intellij.java.PackageGlueWithoutFeaturesInspection"/>
+                         implementationClass="io.github.pickleflow.intellij.java.PackageGlueWithoutFeaturesInspection"/>
         <localInspection language="UAST" shortName="PickleFlowUnusedStepDefinition"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.unused.step.definition"
                          enabledByDefault="true" level="WARNING"
-                         implementationClass="io.github.pickleflow.editor.intellij.java.UnusedStepDefinitionInspection"/>
+                         implementationClass="io.github.pickleflow.intellij.java.UnusedStepDefinitionInspection"/>
         <localInspection language="UAST" shortName="PickleFlowUnusedParameterType"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.unused.parameter.type"
                          enabledByDefault="true" level="WARNING"
-                         implementationClass="io.github.pickleflow.editor.intellij.java.UnusedParameterTypeInspection"/>
+                         implementationClass="io.github.pickleflow.intellij.java.UnusedParameterTypeInspection"/>
         <localInspection language="UAST" shortName="PickleFlowUnusedHook"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.unused.hook"
                          enabledByDefault="true" level="WARNING"
-                         implementationClass="io.github.pickleflow.editor.intellij.java.UnusedHookInspection"/>
+                         implementationClass="io.github.pickleflow.intellij.java.UnusedHookInspection"/>
         <localInspection language="UAST" shortName="PickleFlowUnusedConfigurer"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.unused.configurer"
                          enabledByDefault="true" level="WARNING"
-                         implementationClass="io.github.pickleflow.editor.intellij.java.UnusedConfigurerInspection"/>
+                         implementationClass="io.github.pickleflow.intellij.java.UnusedConfigurerInspection"/>
         <localInspection language="UAST" shortName="PickleFlowUnusedConverter"
                          bundle="messages.PickleFlowJavaBundle"
                          groupKey="inspection.group" key="inspection.unused.converter"
                          enabledByDefault="true" level="WARNING"
-                         implementationClass="io.github.pickleflow.editor.intellij.java.UnusedConverterInspection"/>
+                         implementationClass="io.github.pickleflow.intellij.java.UnusedConverterInspection"/>
         <referencesSearch
-                implementation="io.github.pickleflow.editor.intellij.java.JavaGlueReferencesSearch"/>
+                implementation="io.github.pickleflow.intellij.java.JavaGlueReferencesSearch"/>
         <methodReferencesSearch
-                implementation="io.github.pickleflow.editor.intellij.java.JavaGlueReferencesSearch$Methods"/>
+                implementation="io.github.pickleflow.intellij.java.JavaGlueReferencesSearch$Methods"/>
         <definitionsScopedSearch
-                implementation="io.github.pickleflow.editor.intellij.java.JavaTagImplementationSearch"/>
+                implementation="io.github.pickleflow.intellij.java.JavaTagImplementationSearch"/>
         <annotator
                 language="UAST"
-                implementationClass="io.github.pickleflow.editor.intellij.java.AnnotationStringAnnotator"/>
+                implementationClass="io.github.pickleflow.intellij.java.AnnotationStringAnnotator"/>
         <completion.contributor
                 language="UAST"
-                implementationClass="io.github.pickleflow.editor.intellij.java.AnnotationStringCompletionContributor"/>
+                implementationClass="io.github.pickleflow.intellij.java.AnnotationStringCompletionContributor"/>
         <psi.referenceContributor
                 language="UAST"
-                implementation="io.github.pickleflow.editor.intellij.java.StepPatternReferenceContributor"/>
+                implementation="io.github.pickleflow.intellij.java.StepPatternReferenceContributor"/>
         <platform.backend.documentation.targetProvider
-                implementation="io.github.pickleflow.editor.intellij.java.StepPatternDocTargetProvider"/>
+                implementation="io.github.pickleflow.intellij.java.StepPatternDocTargetProvider"/>
         <platform.backend.documentation.linkHandler
-                implementation="io.github.pickleflow.editor.intellij.java.StepPatternDocLinks"/>
+                implementation="io.github.pickleflow.intellij.java.StepPatternDocLinks"/>
 
         <configurationType
-                implementation="io.github.pickleflow.editor.intellij.java.execution.PickleFlowRunConfigurationType"/>
+                implementation="io.github.pickleflow.intellij.java.execution.PickleFlowRunConfigurationType"/>
         <runConfigurationProducer
-                implementation="io.github.pickleflow.editor.intellij.java.execution.PickleFlowRunConfigurationProducer"/>
+                implementation="io.github.pickleflow.intellij.java.execution.PickleFlowRunConfigurationProducer"/>
         <runLineMarkerContributor
                 language="ExtendedGherkin"
-                implementationClass="io.github.pickleflow.editor.intellij.java.execution.PickleFlowRunLineMarkerContributor"/>
+                implementationClass="io.github.pickleflow.intellij.java.execution.PickleFlowRunLineMarkerContributor"/>
     </extensions>
 </idea-plugin>

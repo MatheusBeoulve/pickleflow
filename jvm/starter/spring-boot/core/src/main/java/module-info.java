@@ -1,5 +1,5 @@
-import io.github.pickleflow.runner.core.ConfigurationProvider;
-import io.github.pickleflow.runner.core.ObjectContainerProvider;
+import io.github.pickleflow.runner.ConfigurationProvider;
+import io.github.pickleflow.runner.ObjectContainerProvider;
 import io.github.pickleflow.starter.springboot.SpringApplicationCustomizer;
 import io.github.pickleflow.starter.springboot.SpringBootConfigurationProvider;
 import io.github.pickleflow.starter.springboot.SpringBootObjectContainerProvider;
@@ -11,8 +11,8 @@ import io.github.pickleflow.starter.springboot.SpringBootObjectContainerProvider
 module io.github.pickleflow.starter.springboot.core {
     requires transitive io.github.pickleflow.glue.annotation.api;
     requires transitive io.github.pickleflow.indexer.api;
-    requires transitive io.github.pickleflow.runtime;
-    requires transitive io.github.pickleflow.runner.core;
+    requires transitive io.github.pickleflow.platform.runtime;
+    requires transitive io.github.pickleflow.runner;
     requires transitive io.github.pickleflow.injection.spring;
     requires transitive io.github.pickleflow.config.spring;
     requires transitive io.github.pickleflow.reporting.console;

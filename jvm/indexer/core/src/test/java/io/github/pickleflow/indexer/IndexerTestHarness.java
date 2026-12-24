@@ -4,16 +4,10 @@ import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.api.ObjectContainer;
 import io.github.pickleflow.platform.api.Event;
 import io.github.pickleflow.platform.api.Result;
-import io.github.pickleflow.runtime.DefaultEngine;
-import io.github.pickleflow.runtime.Launcher;
+import io.github.pickleflow.platform.runtime.DefaultEngine;
+import io.github.pickleflow.platform.runtime.Launcher;
 import org.jspecify.annotations.Nullable;
 
-import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaCompiler;
-import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.ToolProvider;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -32,6 +26,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaCompiler;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardJavaFileManager;
+import javax.tools.ToolProvider;
 
 /**
  * Compiles Java sources with pure {@code javac} (no annotation processor), runs {@link PickleFlowIndexer}, and executes

@@ -9,7 +9,7 @@ pickleflow {
 }
 
 dependencies {
-    api(project(":pickleflow-compat-cucumber-dialect"))
+    api(project(":pickleflow-compat-cucumber-glue"))
     implementation(project(":pickleflow-gherkin-model"))
     implementation(project(":pickleflow-platform-api"))
 
@@ -23,7 +23,7 @@ dependencies {
     testImplementation(libs.jandex)
     testImplementation(project(":pickleflow-platform-runtime"))
     testImplementation(project(":pickleflow-gherkin"))
-    testImplementation(project(":pickleflow-gherkin-jvm"))
+    testImplementation(project(":pickleflow-gherkin-tags"))
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))
     testImplementation(project(":pickleflow-glue-annotation-api"))
     testImplementation(project(":pickleflow-injection-api"))

@@ -1,0 +1,159 @@
+package io.github.pickleflow.platform.interchange;
+
+import io.github.pickleflow.interchange.events.AroundFinished;
+import io.github.pickleflow.interchange.events.AroundStarted;
+import io.github.pickleflow.interchange.events.Failure;
+import io.github.pickleflow.interchange.events.Kind;
+import io.github.pickleflow.interchange.events.NodeCompleted;
+import io.github.pickleflow.interchange.events.NodeFinished;
+import io.github.pickleflow.interchange.events.NodeStarted;
+import io.github.pickleflow.interchange.events.Outcome;
+import io.github.pickleflow.interchange.events.Plan;
+import io.github.pickleflow.interchange.events.PlanNode;
+import io.github.pickleflow.interchange.events.RunEvent;
+import io.github.pickleflow.interchange.events.Status;
+import io.github.pickleflow.platform.api.Completed;
+import io.github.pickleflow.platform.api.Container;
+import io.github.pickleflow.platform.api.Descriptor;
+import io.github.pickleflow.platform.api.Event;
+import io.github.pickleflow.platform.api.EventListener;
+import io.github.pickleflow.platform.api.Finished;
+import io.github.pickleflow.platform.api.Leaf;
+import io.github.pickleflow.platform.api.Node;
+import io.github.pickleflow.platform.api.Result;
+import io.github.pickleflow.platform.api.Started;
+
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
+
+/**
+ * A JVM run's {@link Event}s as the interchange {@link RunEvent}s they are, handed to whatever reads them, such as a
+ * report: the run's {@link Plan} first, as soon as an event of the run's own node shows its tree, which is when the run
+ * starts. Whoever reads the events is told nothing of when they end: a host closes what it handed them to itself.
+ *
+ * <p>Events of other nodes before then are held, and told of after the plan. A failure is told of with its
+ * {@linkplain Throwable#printStackTrace() stack trace}; the same {@link Throwable}, told of again, keeps its id.</p>
+ *
+ * @since 0.1.0
+ */
+public final class InterchangeEvents implements EventListener {
+
+    /** What the plans of JVM runs name as their producer. */
+    public static final String PRODUCER = "pickleflow-jvm";
+
+    /** The line, example row and duplicate of a node's id, after its feature file. */
+    private static final Pattern ID_SUFFIX = Pattern.compile(":\\d+(?:@\\d+)?(?:#\\d+)?$");
+
+    private final Consumer<? super RunEvent> events;
+    private final IdentityHashMap<Throwable, String> failureIds = new IdentityHashMap<>();
+    /** What happened before the plan was known, to tell of after it. */
+    private final List<RunEvent> held = new ArrayList<>();
+    private boolean planned;
+
+    /**
+     * @param events what reads the run's events, in order
+     */
+    public InterchangeEvents(Consumer<? super RunEvent> events) {
+        this.events = Objects.requireNonNull(events, "events");
+    }
+
+    /**
+     * @param descriptor a node's descriptor
+     * @return the feature file it is in, relative to where the run reads features, with {@code /} between folders;
+     *         empty for the run
+     */
+    public static String featurePath(Descriptor descriptor) {
+        Objects.requireNonNull(descriptor, "descriptor");
+        if (descriptor.kind() == Descriptor.Kind.RUN) {
+            return "";
+        }
+        return ID_SUFFIX.matcher(descriptor.id()).replaceFirst("").replace('\\', '/');
+    }
+
+    @Override
+    public void on(Event event) {
+        Objects.requireNonNull(event, "event");
+        List<RunEvent> translated = new ArrayList<>(2);
+        synchronized (failureIds) {
+            Node node = event.node();
+            String id = node.descriptor().id();
+            if (!planned && node.descriptor().kind() == Descriptor.Kind.RUN) {
+                planned = true;
+                translated.add(new Plan(PRODUCER, plan(node), event.timestamp()));
+                translated.addAll(held);
+                held.clear();
+            }
+            switch (event) {
+                case Started started -> translated.add(new NodeStarted(id, started.attempt(), started.timestamp()));
+                case io.github.pickleflow.platform.api.AroundStarted started -> translated.add(
+                        new AroundStarted(id, started.attempt(), started.around().name(), started.timestamp()));
+                case io.github.pickleflow.platform.api.AroundFinished finished -> translated.add(
+                        new AroundFinished(id, finished.attempt(), finished.around().name(),
+                                outcome(finished.result()), finished.timestamp()));
+                case Finished finished -> translated.add(
+                        new NodeFinished(id, finished.attempt(), outcome(finished.result()), finished.timestamp()));
+                case Completed completed -> translated.add(
+                        new NodeCompleted(id, completed.attempts(), outcome(completed.result()),
+                                completed.timestamp()));
+            }
+            if (!planned) {
+                held.addAll(translated);
+                return;
+            }
+        }
+        translated.forEach(events);
+    }
+
+    private static PlanNode plan(Node node) {
+        Descriptor descriptor = node.descriptor();
+        List<PlanNode> children = new ArrayList<>();
+        if (node instanceof Container container) {
+            for (Node child : container.children()) {
+                children.add(plan(child));
+            }
+        }
+        return new PlanNode(descriptor.id(), Kind.valueOf(descriptor.kind().name()), descriptor.name(),
+                node instanceof Leaf, featurePath(descriptor),
+                descriptor.uri() == null ? null : descriptor.uri().toString(), descriptor.location().line(),
+                descriptor.location().column(), descriptor.tags().stream().map(tag -> tag.name()).toList(),
+                descriptor.kind() == Descriptor.Kind.SCENARIO && !node.policies().isEmpty(), children);
+    }
+
+    private Outcome outcome(Result result) {
+        Throwable thrown = result.failure();
+        return new Outcome(Status.valueOf(result.status().name()), result.duration(),
+                thrown == null ? null : failure(thrown, Collections.newSetFromMap(new IdentityHashMap<>())));
+    }
+
+    /** The failure {@code thrown} is, with the ones it suppressed that are not among those {@code seen}. */
+    private Failure failure(Throwable thrown, Set<Throwable> seen) {
+        seen.add(thrown);
+        List<Failure> suppressed = new ArrayList<>();
+        for (Throwable each : thrown.getSuppressed()) {
+            if (!seen.contains(each)) {
+                suppressed.add(failure(each, seen));
+            }
+        }
+        Throwable cause = thrown.getCause();
+        return new Failure(idOf(thrown), thrown.getMessage(), thrown.getClass().getName(), trace(thrown),
+                cause == null ? null : idOf(cause), suppressed);
+    }
+
+    private String idOf(Throwable thrown) {
+        return failureIds.computeIfAbsent(thrown, ignored -> "f" + (failureIds.size() + 1));
+    }
+
+    private static String trace(Throwable thrown) {
+        StringWriter trace = new StringWriter();
+        thrown.printStackTrace(new PrintWriter(trace));
+        return trace.toString();
+    }
+}

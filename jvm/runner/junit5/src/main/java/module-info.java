@@ -7,7 +7,7 @@ import org.junit.platform.engine.TestEngine;
  */
 @SuppressWarnings("module") // junit5 intentionally encodes JUnit major version 5
 module io.github.pickleflow.runner.junit5 {
-    requires transitive io.github.pickleflow.runner.core;
+    requires transitive io.github.pickleflow.runner;
     requires transitive org.junit.platform.engine;
     requires io.github.pickleflow.glue.rules;
     requires static io.avaje.spi;

@@ -1,7 +1,5 @@
 package io.github.pickleflow.starter.micronaut;
 
-import io.micronaut.context.annotation.Requires;
-import io.micronaut.context.annotation.Value;
 import io.github.pickleflow.config.api.Configuration;
 import io.github.pickleflow.gherkin.annotation.api.Meta;
 import io.github.pickleflow.gherkin.model.tag.MetaTarget;
@@ -13,8 +11,10 @@ import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Status;
-import io.github.pickleflow.runner.core.PickleFlowRuntime;
-import io.github.pickleflow.runner.core.RunnerConfigurations;
+import io.github.pickleflow.runner.PickleFlowRuntime;
+import io.github.pickleflow.runner.RunnerConfigurations;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.context.annotation.Value;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;

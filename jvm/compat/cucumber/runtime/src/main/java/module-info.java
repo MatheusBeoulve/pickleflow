@@ -1,10 +1,10 @@
 /**
  * Cucumber compatibility: the runtime adapters that {@code io.cucumber.java} glue runs through (its
  * {@code Scenario}, {@code DataTable} and {@code DocString} types, and its default transformers), with the Cucumber
- * glue dialect, {@code io.github.pickleflow.cucumber.dialect}, that reads that glue.
+ * glue dialect, {@code io.github.pickleflow.compat.cucumber.glue}, that reads that glue.
  */
-module io.github.pickleflow.cucumber {
-    requires transitive io.github.pickleflow.cucumber.dialect;
+module io.github.pickleflow.compat.cucumber {
+    requires transitive io.github.pickleflow.compat.cucumber.glue;
     requires io.github.pickleflow.gherkin.model;
     requires io.github.pickleflow.platform.api;
     requires static org.apiguardian.api;
@@ -13,5 +13,5 @@ module io.github.pickleflow.cucumber {
     requires static io.cucumber.datatable;
     requires static io.cucumber.docstring;
 
-    exports io.github.pickleflow.cucumber;
+    exports io.github.pickleflow.compat.cucumber;
 }

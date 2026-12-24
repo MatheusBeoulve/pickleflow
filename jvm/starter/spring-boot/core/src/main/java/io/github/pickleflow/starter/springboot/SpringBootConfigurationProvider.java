@@ -2,7 +2,7 @@ package io.github.pickleflow.starter.springboot;
 
 import io.avaje.spi.ServiceProvider;
 import io.github.pickleflow.config.api.Configuration;
-import io.github.pickleflow.runner.core.ConfigurationProvider;
+import io.github.pickleflow.runner.ConfigurationProvider;
 
 import java.util.Map;
 

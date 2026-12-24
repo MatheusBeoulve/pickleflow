@@ -1,13 +1,13 @@
 package io.github.pickleflow.starter.micronaut;
 
-import io.micronaut.context.ApplicationContextBuilder;
 import io.github.pickleflow.config.api.Configuration;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.api.ObjectContainer;
 import io.github.pickleflow.injection.micronaut.MicronautObjectContainer;
 import io.github.pickleflow.injection.micronaut.ScenarioScoped;
-import io.github.pickleflow.runner.core.ConfigurationProvider;
-import io.github.pickleflow.runner.core.ObjectContainerProvider;
+import io.github.pickleflow.runner.ConfigurationProvider;
+import io.github.pickleflow.runner.ObjectContainerProvider;
+import io.micronaut.context.ApplicationContextBuilder;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.Test;

@@ -10,5 +10,5 @@ module io.github.pickleflow.platform.tree {
     requires io.github.pickleflow.gherkin;
     requires io.github.pickleflow.glue.rules;
 
-    exports io.github.pickleflow.platform.tree to io.github.pickleflow.runtime, io.github.pickleflow.indexer;
+    exports io.github.pickleflow.platform.tree to io.github.pickleflow.platform.runtime, io.github.pickleflow.indexer;
 }

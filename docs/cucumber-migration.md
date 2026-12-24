@@ -4,7 +4,7 @@ Move an existing `cucumber-java` test suite onto PickleFlow's JUnit Platform eng
 definitions, hooks, and `.feature` files run unchanged. See [Known limits](#known-limits) for the constructs that
 need a regular expression or annotation change first.
 
-The `pickleflow-compat-cucumber-runtime` module bridges `io.cucumber.java` annotations and parameter/table types directly into PickleFlow's polyglot Jandex+ASM bytecode indexer and runtime: its Cucumber glue dialect (`pickleflow-compat-cucumber-dialect`, which it brings along) reads Cucumber glue through the same rules as PickleFlow's own, and its adapters run it.
+The `pickleflow-compat-cucumber-runtime` module bridges `io.cucumber.java` annotations and parameter/table types directly into PickleFlow's polyglot Jandex+ASM bytecode indexer and runtime: its Cucumber glue dialect (`pickleflow-compat-cucumber-glue`, which it brings along) reads Cucumber glue through the same rules as PickleFlow's own, and its adapters run it.
 
 ---
 

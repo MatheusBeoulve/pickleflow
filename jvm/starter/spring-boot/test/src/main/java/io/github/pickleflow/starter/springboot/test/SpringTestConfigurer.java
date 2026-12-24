@@ -6,7 +6,7 @@ import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.spring.SpringObjectContainer;
 import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.platform.api.Configurer;
-import io.github.pickleflow.runner.core.ScopedLifetimeSupport;
+import io.github.pickleflow.runner.ScopedLifetimeSupport;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.DisposableBean;
