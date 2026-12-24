@@ -4,7 +4,6 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.Locale;
 import java.util.Objects;
-import java.util.regex.Pattern;
 
 /**
  * A name pattern of the Query Language: a glob when it contains {@code *} (any run of characters) or {@code ?}
@@ -16,13 +15,14 @@ import java.util.regex.Pattern;
 public final class NamePattern {
 
     private final String text;
-    private final @Nullable Pattern glob;
+    /** The glob's code points, when the text is one. */
+    private final int @Nullable [] glob;
     private final String lowerText;
 
     private NamePattern(String text) {
         this.text = text;
         this.lowerText = text.toLowerCase(Locale.ROOT);
-        this.glob = text.indexOf('*') >= 0 || text.indexOf('?') >= 0 ? compileGlob(text) : null;
+        this.glob = text.indexOf('*') >= 0 || text.indexOf('?') >= 0 ? text.codePoints().toArray() : null;
     }
 
     /**
@@ -55,29 +55,44 @@ public final class NamePattern {
         }
         String candidate = name.trim();
         return glob != null
-                ? glob.matcher(candidate).matches()
+                ? globMatches(glob, candidate.codePoints().toArray())
                 : candidate.toLowerCase(Locale.ROOT).contains(lowerText);
     }
 
-    private static Pattern compileGlob(String text) {
-        StringBuilder regex = new StringBuilder();
-        StringBuilder literal = new StringBuilder();
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c == '*' || c == '?') {
-                if (!literal.isEmpty()) {
-                    regex.append(Pattern.quote(literal.toString()));
-                    literal.setLength(0);
-                }
-                regex.append(c == '*' ? ".*" : ".");
+    /**
+     * Whether {@code name} matches {@code glob} as a whole, in time bounded by their lengths' product: each {@code *}
+     * first matches nothing, and on a mismatch the last one met takes one more character instead of retrying the
+     * earlier ones, as a later {@code *} can take whatever they would have.
+     */
+    private static boolean globMatches(int[] glob, int[] name) {
+        int g = 0;
+        int n = 0;
+        int star = -1;
+        int resume = 0;
+        while (n < name.length) {
+            if (g < glob.length && glob[g] == '*') {
+                star = g++;
+                resume = n;
+            } else if (g < glob.length && (glob[g] == '?' || sameIgnoringCase(glob[g], name[n]))) {
+                g++;
+                n++;
+            } else if (star >= 0) {
+                g = star + 1;
+                n = ++resume;
             } else {
-                literal.append(c);
+                return false;
             }
         }
-        if (!literal.isEmpty()) {
-            regex.append(Pattern.quote(literal.toString()));
+        while (g < glob.length && glob[g] == '*') {
+            g++;
         }
-        return Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL);
+        return g == glob.length;
+    }
+
+    /** Whether two code points are the same letter ignoring case, as a case-insensitive Unicode regex compares them. */
+    private static boolean sameIgnoringCase(int a, int b) {
+        return a == b || Character.toLowerCase(Character.toUpperCase(a))
+                == Character.toLowerCase(Character.toUpperCase(b));
     }
 
     @Override
