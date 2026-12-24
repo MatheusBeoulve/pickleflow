@@ -49,7 +49,7 @@ final class RunReports implements EventListener, AutoCloseable {
                 continue;
             }
             try {
-                report.listener().on(event);
+                report.tell(event);
             } catch (RuntimeException e) {
                 failed.add(report);
                 LOG.log(System.Logger.Level.WARNING, "The " + report.id() + " report failed on " + event
@@ -71,7 +71,7 @@ final class RunReports implements EventListener, AutoCloseable {
         for (Report report : reports) {
             try {
                 if (!failed.contains(report)) {
-                    report.listener().close();
+                    report.finish();
                 }
             } catch (RuntimeException e) {
                 failure = add(failure, e);
@@ -112,6 +112,16 @@ final class RunReports implements EventListener, AutoCloseable {
         Report {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(listener, "listener");
+        }
+
+        /** Tells the report of the run's next event. */
+        void tell(RunEvent event) {
+            listener.on(event);
+        }
+
+        /** Finishes the report, before its output is closed. */
+        void finish() {
+            listener.close();
         }
     }
 }
