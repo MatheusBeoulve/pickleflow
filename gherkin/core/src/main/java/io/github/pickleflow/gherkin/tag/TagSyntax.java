@@ -40,6 +40,9 @@ public final class TagSyntax {
 
     private static final int WRAP_AT = 100;
 
+    /** The most digits a decimal attribute is printed in before it takes an exponent: more than a line holds. */
+    private static final int MAX_PLAIN_DECIMAL = WRAP_AT;
+
     private static final GherkinSyntaxParser PARSER = new GherkinSyntaxParser();
 
     private TagSyntax() {}
@@ -175,7 +178,7 @@ public final class TagSyntax {
             return quoted(value.toString());
         }
         if (value instanceof BigDecimal decimal) {
-            return decimal.toPlainString();
+            return printDecimal(decimal);
         }
         if (value instanceof Long whole) {
             return whole + "L";
@@ -219,6 +222,18 @@ public final class TagSyntax {
         String open = wrapIndent == null ? "(" : "(\n" + wrapIndent + "  ";
         String close = wrapIndent == null ? ")" : "\n" + wrapIndent + ")";
         return tag.name() + open + String.join(separator, printed) + close;
+    }
+
+    /**
+     * {@code decimal} written out in digits while that takes at most {@value #MAX_PLAIN_DECIMAL} characters, else with
+     * an exponent, which reads back as the same number: a literal such as {@code 1e999999999} would otherwise print
+     * as a billion digits.
+     */
+    private static String printDecimal(BigDecimal decimal) {
+        long precision = decimal.precision();
+        long scale = decimal.scale();
+        long plainLength = scale <= 0 ? precision - scale : Math.max(precision, scale) + 2;
+        return plainLength <= MAX_PLAIN_DECIMAL ? decimal.toPlainString() : decimal.toString();
     }
 
     private static String quoted(String text) {

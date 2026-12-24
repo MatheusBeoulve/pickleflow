@@ -122,6 +122,21 @@ class TagSyntaxTest {
     }
 
     @Test
+    void printsADecimalPastALineOfDigitsWithAnExponentThatReadsBack() {
+        Tag huge = TagSyntax.parse("@Limits(high = 1e999999999, low = -2.5e-999999999)");
+
+        String printed = TagSyntax.print(huge);
+
+        assertThat(printed).isEqualTo("@Limits(high = 1E+999999999, low = -2.5E-999999999)");
+        assertThat(TagSyntax.parse(printed).attributes()).isEqualTo(huge.attributes());
+        assertThat(TagSyntax.printValue(new BigDecimal("1E+99"))).isEqualTo("1" + "0".repeat(99));
+        assertThat(TagSyntax.printValue(new BigDecimal("1E+100"))).isEqualTo("1E+100");
+        assertThat(TagSyntax.printValue(new BigDecimal("1E-98"))).isEqualTo("0." + "0".repeat(97) + "1");
+        assertThat(TagSyntax.printValue(new BigDecimal("1E-99"))).isEqualTo("1E-99");
+        assertThat(TagSyntax.printValue(new BigDecimal("2.50"))).isEqualTo("2.50");
+    }
+
+    @Test
     void wrapsATagTooLongForItsLineOneAttributePerLine() {
         Map<String, Object> attributes = new LinkedHashMap<>();
         attributes.put("team", "checkout-core-payments-and-refunds");
