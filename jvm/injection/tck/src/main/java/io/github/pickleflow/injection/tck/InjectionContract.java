@@ -170,6 +170,27 @@ public abstract class InjectionContract {
     }
 
     @Test
+    void glueGetsWhatItsLifetimeWouldGiveNotWhatAnEnclosingOneWasGiven() {
+        ObjectContainer container = newContainer();
+        Settings everywhere = new Settings("everywhere");
+        Settings own = new Settings("scenario");
+        container.addClass(Steps.class);
+        container.addInstance(Settings.class, everywhere);
+
+        try (Lifetime run = container.open("run");
+             Lifetime feature = run.open("feature");
+             Lifetime scenario = feature.open("scenario")) {
+            scenario.addInstance(Settings.class, own);
+            Lifetime.Scope entered = scenario.enter();
+            try {
+                assertThat(scenario.getInstance(Steps.class).settings).isSameAs(own);
+            } finally {
+                entered.close();
+            }
+        }
+    }
+
+    @Test
     void findingMakesNoGlue() {
         ObjectContainer container = newContainer();
         Journal journal = new Journal();

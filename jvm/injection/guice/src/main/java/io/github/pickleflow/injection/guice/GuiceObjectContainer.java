@@ -211,8 +211,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
             bindScope(ScenarioScoped.class, new LifetimeScope("scenario"));
 
             for (Map.Entry<Class<?>, Object> entry : rootInstances.entrySet()) {
-                Class rawType = entry.getKey();
-                bind(rawType).toInstance(entry.getValue());
+                bindGiven(entry.getKey(), entry.getValue());
             }
 
             Set<Class<?>> boundDynamicTypes = new LinkedHashSet<>();
@@ -275,6 +274,20 @@ public final class GuiceObjectContainer implements ObjectContainer {
             } else if (!hasScope) {
                 bind(glueClass).in(currentScope);
             }
+        }
+
+        /**
+         * Binds a type the container was given so that what the active lifetime or an enclosing one was given as it
+         * comes first, as {@link Lifetime#getInstance} finds it: glue gets the object its lifetime would give.
+         */
+        private <T> void bindGiven(Class<T> type, Object given) {
+            requestInjection(given);
+            bind(type).toProvider(() -> {
+                @SuppressWarnings("resource") // borrowed from ACTIVE_LIFETIME, owned by caller
+                GuiceLifetime active = currentLifetime();
+                Object added = active == null ? null : active.findAdded(type);
+                return type.cast(added != null ? added : given);
+            });
         }
 
         private void bindMissingLifetimeDependencies(Class<?> glueClass, Set<Class<?>> boundDynamicTypes) {

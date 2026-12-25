@@ -41,7 +41,7 @@ public interface Lifetime extends AutoCloseable {
     /**
      * Makes {@code instance} available as a {@code type} in this lifetime and the lifetimes opened from it, such as
      * what the run knows only once the lifetime begins. It hides an instance of the same type added to an enclosing
-     * lifetime.
+     * lifetime or to the container, for lookups and for the objects the framework makes in these lifetimes alike.
      *
      * @param type     the type it is looked up by
      * @param instance the instance
