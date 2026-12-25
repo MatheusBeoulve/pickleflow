@@ -5,11 +5,13 @@ import com.google.inject.Binding;
 import com.google.inject.ConfigurationException;
 import com.google.inject.CreationException;
 import com.google.inject.Guice;
+import com.google.inject.ImplementedBy;
 import com.google.inject.Inject;
 import com.google.inject.Injector;
 import com.google.inject.Key;
 import com.google.inject.Module;
 import com.google.inject.Provider;
+import com.google.inject.ProvidedBy;
 import com.google.inject.ProvisionException;
 import com.google.inject.ScopeAnnotation;
 import com.google.inject.Scopes;
@@ -24,6 +26,7 @@ import org.jspecify.annotations.Nullable;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -41,8 +44,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>Supports PickleFlow's hierarchical scopes ({@code run}, {@code feature}, {@code rule}, {@code scenario}) via
  * {@link RunScoped}, {@link FeatureScoped}, {@link RuleScoped}, and {@link ScenarioScoped}. Unscoped glue classes
- * added through {@link #addClass(Class)} live in the {@link Lifetime} that resolves them, and any {@link AutoCloseable}
- * instances created within a lifetime are closed in reverse creation order when that lifetime closes.</p>
+ * added through {@link #addClass(Class)} live in the {@link Lifetime} that resolves them, as do the classes their
+ * constructors take, and those classes' constructors take in turn, when Guice would build them just in time: the glue
+ * of a scenario shares one of each. Any {@link AutoCloseable} instances created within a lifetime are closed in reverse
+ * creation order when that lifetime closes.</p>
  */
 public final class GuiceObjectContainer implements ObjectContainer {
 
@@ -224,6 +229,44 @@ public final class GuiceObjectContainer implements ObjectContainer {
                 bindGlue((Class) glueClass, currentScope);
                 bindMissingLifetimeDependencies(glueClass, boundDynamicTypes);
             }
+            bindSharedDependencies(currentScope);
+        }
+
+        /**
+         * Binds the classes glue constructors take, and those their constructors take in turn, to the lifetime
+         * resolving them, as glue is: the glue of a scenario shares one of each, as under Cucumber's PicoContainer.
+         * Only classes Guice would build just in time are bound so: not those a module binds, a scope annotation
+         * scopes, or the JDK provides.
+         */
+        private void bindSharedDependencies(com.google.inject.Scope currentScope) {
+            Set<Class<?>> shared = new LinkedHashSet<>();
+            ArrayDeque<Class<?>> pending = new ArrayDeque<>(glueClasses);
+            while (!pending.isEmpty()) {
+                Constructor<?> constructor = targetConstructor(pending.pop());
+                if (constructor == null) {
+                    continue;
+                }
+                for (Class<?> paramType : constructor.getParameterTypes()) {
+                    if (sharedLikeGlue(paramType) && shared.add(paramType)) {
+                        bind(paramType).in(currentScope);
+                        pending.add(paramType);
+                    }
+                }
+            }
+        }
+
+        private boolean sharedLikeGlue(Class<?> type) {
+            // a class Guice builds; an interface, such as a Provider, which has no key of its own raw, is not one
+            if (type.isPrimitive() || type.isArray() || type.getClassLoader() == null
+                    || !canGuiceConstructImplicitly(type)) {
+                return false;
+            }
+            return !glueClasses.contains(type)
+                    && !rootInstances.containsKey(type)
+                    && !userBoundKeys.contains(Key.get(type))
+                    && !hasScopeAnnotation(type)
+                    && !type.isAnnotationPresent(ImplementedBy.class)
+                    && !type.isAnnotationPresent(ProvidedBy.class);
         }
 
         private <T> void bindGlue(Class<T> glueClass, com.google.inject.Scope currentScope) {

@@ -102,6 +102,116 @@ class GuiceObjectContainerTest {
     }
 
     @Test
+    @SuppressWarnings("try") // scenario.enter() binds the scenario's lifetime, as the engine does running a step
+    void glueSharesWhatItsConstructorsTakeWithinTheLifetimeResolvingIt() {
+        ObjectContainer container = new GuiceObjectContainer();
+        container.addClass(PlacingSteps.class);
+        container.addClass(PayingSteps.class);
+        container.addClass(ProvidedSteps.class);
+
+        try (Lifetime run = container.open("run");
+             Lifetime feature = run.open("feature")) {
+            Basket first;
+            try (Lifetime scenario = feature.open("scenario")) {
+                first = scenario.getInstance(PlacingSteps.class).basket;
+                PayingSteps paying = scenario.getInstance(PayingSteps.class);
+                assertThat(paying.basket).isSameAs(first);
+                assertThat(paying.receipt.basket).isSameAs(first);
+                assertThat(scenario.getInstance(Basket.class)).isSameAs(first);
+                ProvidedSteps provided = scenario.getInstance(ProvidedSteps.class);
+                try (Lifetime.Scope ignored = scenario.enter()) {
+                    assertThat(provided.guiceBaskets.get()).isSameAs(first);
+                    assertThat(provided.jakartaBaskets.get()).isSameAs(first);
+                }
+            }
+            assertThat(first.closed).isTrue();
+            try (Lifetime scenario = feature.open("scenario")) {
+                assertThat(scenario.getInstance(PlacingSteps.class).basket).isNotSameAs(first);
+            }
+        }
+    }
+
+    @Test
+    void whatAModuleBindsKeepsItsBindingWhenGlueTakesIt() {
+        ObjectContainer container = new GuiceObjectContainer(List.of(new AbstractModule() {
+            @Override
+            protected void configure() {
+                bind(Stamp.class);
+            }
+        }));
+        container.addClass(StampingSteps.class);
+
+        try (Lifetime run = container.open("run");
+             Lifetime scenario = run.open("scenario")) {
+            StampingSteps steps = scenario.getInstance(StampingSteps.class);
+            assertThat(steps.first).isNotSameAs(steps.second);
+        }
+    }
+
+    public static final class Basket implements AutoCloseable {
+        boolean closed;
+
+        public Basket() {}
+
+        @Override
+        public void close() {
+            closed = true;
+        }
+    }
+
+    public static final class Receipt {
+        final Basket basket;
+
+        @Inject
+        Receipt(Basket basket) {
+            this.basket = basket;
+        }
+    }
+
+    public static final class PlacingSteps {
+        final Basket basket;
+
+        public PlacingSteps(Basket basket) {
+            this.basket = basket;
+        }
+    }
+
+    public static final class PayingSteps {
+        final Basket basket;
+        final Receipt receipt;
+
+        public PayingSteps(Basket basket, Receipt receipt) {
+            this.basket = basket;
+            this.receipt = receipt;
+        }
+    }
+
+    public static final class ProvidedSteps {
+        final Provider<Basket> guiceBaskets;
+        final jakarta.inject.Provider<Basket> jakartaBaskets;
+
+        public ProvidedSteps(Provider<Basket> guiceBaskets, jakarta.inject.Provider<Basket> jakartaBaskets) {
+            this.guiceBaskets = guiceBaskets;
+            this.jakartaBaskets = jakartaBaskets;
+        }
+    }
+
+    public static final class Stamp {
+        @Inject
+        Stamp() {}
+    }
+
+    public static final class StampingSteps {
+        final Stamp first;
+        final Stamp second;
+
+        public StampingSteps(Stamp first, Stamp second) {
+            this.first = first;
+            this.second = second;
+        }
+    }
+
+    @Test
     void constructsGlueWithDependenciesAndRespectsHierarchicalScopes() {
         ObjectContainer container = new GuiceObjectContainer();
         container.addClass(CheckoutSteps.class);
