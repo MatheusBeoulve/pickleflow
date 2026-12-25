@@ -67,6 +67,9 @@ import java.util.Set;
 public final class SpringTestConfigurer implements Configurer {
 
     private static final Object CONTEXT_LOCK = new Object();
+    // Spring Boot's bootstrapper records the configuration it finds in AOT test attributes the JVM shares, which
+    // refuse a second write: two managers of one class built at once would both write
+    private static final Object BOOTSTRAP_LOCK = new Object();
     private static final IdentityHashMap<ConfigurableApplicationContext, ContextLease> ACTIVE_LEASES =
             new IdentityHashMap<>();
     private static final IdentityHashMap<ConfigurableApplicationContext, TestContextManager> TRACKED_CONTEXTS =
@@ -206,7 +209,10 @@ public final class SpringTestConfigurer implements Configurer {
         Lifetime original = scope.lifetime();
         String scopeName = ScopedLifetimeSupport.resolveScopeName(scope.node().descriptor().scope());
 
-        TestContextManager manager = new TestContextManager(testClass);
+        TestContextManager manager;
+        synchronized (BOOTSTRAP_LOCK) {
+            manager = new TestContextManager(testClass);
+        }
         ConfigurableApplicationContext context;
         ContextLease lease;
         SpringObjectContainer container;

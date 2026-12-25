@@ -12,6 +12,7 @@ import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.api.Container;
 import io.github.pickleflow.platform.api.Descriptor;
+import io.github.pickleflow.platform.api.Finished;
 import io.github.pickleflow.platform.api.Leaf;
 import io.github.pickleflow.platform.api.Middleware;
 import io.github.pickleflow.platform.api.Node;
@@ -21,6 +22,7 @@ import io.github.pickleflow.platform.api.Status;
 import io.github.pickleflow.platform.runtime.DefaultEngine;
 import io.github.pickleflow.runner.RunnerConfigurations;
 import io.github.pickleflow.starter.springboot.test.SpringTestConfigurer;
+import io.github.pickleflow.starter.springtest.found.FoundSpecs;
 import jakarta.annotation.PreDestroy;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
@@ -560,6 +562,32 @@ class SpringTestConfigurerTest {
         assertThat(before2.get()).isNotEqualTo(before1.get());
         // First BEFORE_CLASS invocation must not wastefully boot+close+reboot
         assertThat(before1.get() - after2.get()).isEqualTo(1);
+    }
+
+    @Test
+    void scopesOfATestClassStartTogetherWhenSpringBootFindsItsConfiguration() {
+        List<Node> scenarios = new ArrayList<>();
+        for (Class<?> spec : FoundSpecs.ALL) {
+            for (int i = 0; i < 6; i++) {
+                scenarios.add(scenarioNode(spec.getSimpleName() + "-" + i, SpringTestConfigurer.of(spec),
+                        lt -> assertThat(lt.getInstance(ApplicationContext.class)).isNotNull()));
+            }
+        }
+        Container run = new Container(
+                new Descriptor("run", Descriptor.Kind.RUN, "run", "run", null, Location.UNKNOWN, List.of()),
+                scenarios.size(), OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), scenarios);
+        List<Throwable> failures = new CopyOnWriteArrayList<>();
+
+        try (Lifetime root = newRootLifetime()) {
+            Result result = new DefaultEngine(scenarios.size(), Clock.systemUTC()).run(run, root, e -> {
+                Throwable failure = e instanceof Finished finished ? finished.result().failure() : null;
+                if (failure != null) {
+                    failures.add(failure);
+                }
+            });
+            assertThat(failures).isEmpty();
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+        }
     }
 
     @Test
