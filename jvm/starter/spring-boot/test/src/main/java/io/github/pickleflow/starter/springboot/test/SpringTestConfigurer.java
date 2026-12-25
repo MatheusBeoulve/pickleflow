@@ -9,7 +9,6 @@ import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.runner.ScopedLifetimeSupport;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
@@ -22,9 +21,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestContextManager;
 
-import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -47,8 +44,18 @@ import java.util.Set;
  * <p>Each scope invocation creates its own {@link TestContextManager} instance (safe for parallel scenarios) while
  * sharing Spring's thread-safe context cache underneath. Custom PickleFlow scopes ({@code @RunScoped},
  * {@code @FeatureScoped}, {@code @RuleScoped}, {@code @ScenarioScoped}) are registered idempotently on the backing
- * {@link ConfigurableListableBeanFactory}, and plain unannotated glue classes are instantiated per lifetime via
- * constructor injection without mutating the shared cached bean factory.</p>
+ * {@link ConfigurableListableBeanFactory}, and plain unannotated glue classes are made per lifetime with the life
+ * of a Spring bean, without registering them in the shared cached bean factory: constructor, field and setter
+ * injection, {@code @Value}, the {@code Aware} callbacks, the bean post processors, and {@code @PreDestroy} or
+ * {@code DisposableBean} when the lifetime closes. A glue dependency the context lacks comes from the lifetime: another
+ * glue object of it, or what the run handed it.</p>
+ *
+ * <p>Each configured scope runs as a Spring test: Spring's test execution listeners see the test class start, an
+ * instance of {@code testClass} prepared, and a test method begin and execute before the scope runs, and the same in
+ * reverse, with the scope's failure, when it ends. The test method is a stand-in without annotations, so what applies
+ * is what {@code testClass} declares; a test class that cannot be instantiated gets the test class callbacks alone.
+ * Spring's own {@code @DirtiesContext} listeners are left out, as this configurer dirties a context only once no scope
+ * uses it.</p>
  *
  * <p>{@link Configuration} resolves from the scoped Spring {@link Environment} first, falling back to the runner's
  * {@link Configuration} for keys not defined in Spring.</p>
@@ -211,6 +218,7 @@ public final class SpringTestConfigurer implements Configurer {
                     manager, lease);
             original.onClose(scoped);
             scope.replaceLifetime(scoped);
+            scoped.startTest(scope);
         } catch (RuntimeException | Error e) {
             try {
                 if (scoped != null) {
@@ -351,13 +359,6 @@ public final class SpringTestConfigurer implements Configurer {
                 }
             }
         }
-        for (Field field : type.getDeclaredFields()) {
-            for (Annotation annotation : field.getAnnotations()) {
-                if (annotation instanceof Autowired || annotation instanceof Value) {
-                    return true;
-                }
-            }
-        }
         return false;
     }
 
@@ -400,6 +401,10 @@ public final class SpringTestConfigurer implements Configurer {
         private final Set<SpringTestLifetime> children = new LinkedHashSet<>();
         private final Object stateLock = new Object();
         private volatile boolean closed;
+        /** Gives this lifetime's glue the life of a Spring bean, made on first use. */
+        private @Nullable GlueBeanFactory glueBeans;
+        /** The Spring test this lifetime runs, when it is the one a configurer opened. */
+        private @Nullable SpringTest test;
 
         private SpringTestLifetime(ConfigurableApplicationContext context,
                                    Configuration configuration,
@@ -570,10 +575,13 @@ public final class SpringTestConfigurer implements Configurer {
             List<SpringTestLifetime> openChildren;
             List<Object> dynamicSnapshot;
             List<AutoCloseable> owned;
+            SpringTest running;
             synchronized (stateLock) {
                 if (closed) {
                     return;
                 }
+                running = test;
+                test = null;
                 closed = true;
                 openChildren = new ArrayList<>(children);
                 dynamicSnapshot = new ArrayList<>(dynamicCloseables);
@@ -594,6 +602,9 @@ public final class SpringTestConfigurer implements Configurer {
                 } catch (Throwable e) {
                     first = ScopedLifetimeSupport.recordFailure(first, e);
                 }
+            }
+            if (running != null) {
+                first = running.finish(first);
             }
             Collections.reverse(dynamicSnapshot);
             for (Object instance : dynamicSnapshot) {
@@ -632,12 +643,40 @@ public final class SpringTestConfigurer implements Configurer {
             }
         }
 
-        private static void destroyDynamic(Object instance) throws Exception {
-            if (instance instanceof DisposableBean disposable) {
-                disposable.destroy();
-            } else if (instance instanceof AutoCloseable closeable) {
-                closeable.close();
+        private void destroyDynamic(Object instance) throws Exception {
+            glueBeans().destroy(instance);
+        }
+
+        private GlueBeanFactory glueBeans() {
+            synchronized (stateLock) {
+                if (glueBeans == null) {
+                    glueBeans = new GlueBeanFactory(context.getBeanFactory(), this::fromLifetime);
+                }
+                return glueBeans;
             }
+        }
+
+        /** What this lifetime gives of {@code type} for a glue dependency the shared context lacks, or nothing. */
+        private @Nullable Object fromLifetime(Class<?> type) {
+            try {
+                return getInstance(type);
+            } catch (NoSuchElementException missing) {
+                return null;
+            }
+        }
+
+        /**
+         * Runs the Spring test of this lifetime's test class: Spring's test execution listeners, which a scope gets as a
+         * test method gets them, its after callbacks running when the lifetime closes, with how the scope ended.
+         */
+        private void startTest(ConfigurationScope configured) {
+            TestContextManager current = Objects.requireNonNull(manager, "a configured lifetime has a manager");
+            SpringTest started = new SpringTest(current, configured);
+            synchronized (stateLock) {
+                requireOpen();
+                test = started;
+            }
+            started.start(context, testClass);
         }
 
         @SuppressWarnings("try")
@@ -651,7 +690,9 @@ public final class SpringTestConfigurer implements Configurer {
             }
             Object created;
             try (Lifetime.Scope ignored = enter()) {
-                created = ScopedLifetimeSupport.instantiateDynamic(glueType, Autowired.class, this::getInstance);
+                Object constructed =
+                        ScopedLifetimeSupport.instantiateDynamic(glueType, Autowired.class, this::getInstance);
+                created = glueBeans().initialize(constructed);
             }
             synchronized (stateLock) {
                 if (closed) {
@@ -678,9 +719,7 @@ public final class SpringTestConfigurer implements Configurer {
                     return race;
                 }
                 dynamicInstances.put(glueType, created);
-                if (created instanceof DisposableBean || created instanceof AutoCloseable) {
-                    dynamicCloseables.add(created);
-                }
+                dynamicCloseables.add(created);
                 return created;
             }
         }

@@ -17,6 +17,7 @@ dependencies {
     api(libs.spring.boot.test)
 
     testImplementation(project(":pickleflow-runner-junit5"))
+    testImplementation(libs.jakarta.annotation.api)
 }
 
 tasks.named<JavaCompile>("compileTestJava") {

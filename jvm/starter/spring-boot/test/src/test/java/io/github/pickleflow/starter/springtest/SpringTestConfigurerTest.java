@@ -21,19 +21,27 @@ import io.github.pickleflow.platform.api.Status;
 import io.github.pickleflow.platform.runtime.DefaultEngine;
 import io.github.pickleflow.runner.RunnerConfigurations;
 import io.github.pickleflow.starter.springboot.test.SpringTestConfigurer;
+import jakarta.annotation.PreDestroy;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.BeanFactoryAware;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.stereotype.Service;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestContext;
+import org.springframework.test.context.TestExecutionListener;
+import org.springframework.test.context.TestExecutionListeners;
 
 import java.time.Clock;
 import java.util.ArrayList;
@@ -46,6 +54,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -233,6 +242,104 @@ class SpringTestConfigurerTest {
             throw new IllegalArgumentException("ctor boom: " + greeting.text());
         }
     }
+
+    static final class PeerGlue {
+        static final AtomicInteger DESTROYED = new AtomicInteger();
+        final int id = DESTROYED.get() * 1000 + System.identityHashCode(this);
+
+        @PreDestroy
+        void preDestroy() {
+            DESTROYED.incrementAndGet();
+        }
+    }
+
+    static final class FieldInjectedGlue implements BeanFactoryAware, ApplicationContextAware, InitializingBean {
+        @Autowired
+        GreetingBean greeting;
+        @Autowired
+        PeerGlue peer;
+        @Autowired
+        Configuration configuration;
+        @Value("${greeting.text}")
+        String text;
+        @Nullable BeanFactory beanFactory;
+        @Nullable ApplicationContext applicationContext;
+        boolean initialized;
+
+        @Override
+        public void setBeanFactory(BeanFactory beanFactory) {
+            this.beanFactory = beanFactory;
+        }
+
+        @Override
+        public void setApplicationContext(ApplicationContext applicationContext) {
+            this.applicationContext = applicationContext;
+        }
+
+        @Override
+        public void afterPropertiesSet() {
+            initialized = true;
+        }
+    }
+
+    /** Records what Spring's test listeners see, for the test listener lifecycle. */
+    public static final class RecordingListener implements TestExecutionListener {
+        static final List<String> EVENTS = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void beforeTestClass(TestContext testContext) {
+            EVENTS.add("beforeTestClass");
+        }
+
+        @Override
+        public void prepareTestInstance(TestContext testContext) {
+            EVENTS.add("prepareTestInstance");
+        }
+
+        @Override
+        public void beforeTestMethod(TestContext testContext) {
+            ListenedTestSpec instance = (ListenedTestSpec) testContext.getTestInstance();
+            EVENTS.add("beforeTestMethod " + instance.greeting.text());
+        }
+
+        @Override
+        public void beforeTestExecution(TestContext testContext) {
+            EVENTS.add("beforeTestExecution");
+        }
+
+        @Override
+        public void afterTestExecution(TestContext testContext) {
+            EVENTS.add("afterTestExecution " + exception(testContext));
+        }
+
+        @Override
+        public void afterTestMethod(TestContext testContext) {
+            EVENTS.add("afterTestMethod " + exception(testContext));
+        }
+
+        @Override
+        public void afterTestClass(TestContext testContext) {
+            EVENTS.add("afterTestClass");
+        }
+
+        private static String exception(TestContext testContext) {
+            Throwable thrown = testContext.getTestException();
+            return thrown == null ? "passed" : thrown.getMessage();
+        }
+    }
+
+    @SpringBootTest(classes = AlphaConfig.class, properties = "greeting.text=listened")
+    @TestExecutionListeners(listeners = RecordingListener.class,
+            mergeMode = TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
+    static class ListenedTestSpec {
+        @Autowired
+        GreetingBean greeting;
+    }
+
+    @SpringBootTest(classes = AlphaConfig.class, properties = "greeting.text=listened")
+    @TestExecutionListeners(listeners = RecordingListener.class,
+            mergeMode = TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
+    interface ListenedAnnotationsOnly {}
 
     // ---------------------------------------------------------------------------------------------
     // Helpers
@@ -542,6 +649,66 @@ class SpringTestConfigurerTest {
         assertThat(FeatureTracker.CLOSED.get() - featureClosedBefore).isEqualTo(1);
         assertThat(PlainGlueSteps.CLOSED.get() - glueClosedBefore).isEqualTo(2);
         assertThat(DisposableGlueSteps.DESTROYED.get() - disposableBefore).isEqualTo(1);
+    }
+
+    @Test
+    void glueGetsTheLifeOfASpringBeanWithoutJoiningTheSharedContext() {
+        AtomicReference<FieldInjectedGlue> seen = new AtomicReference<>();
+        AtomicReference<PeerGlue> peer = new AtomicReference<>();
+        AtomicReference<ConfigurableApplicationContext> context = new AtomicReference<>();
+        int destroyedBefore = PeerGlue.DESTROYED.get();
+        Container scenario = scenarioNode("beans", SpringTestConfigurer.of(AlphaTestSpec.class), lt -> {
+            seen.set(lt.getInstance(FieldInjectedGlue.class));
+            peer.set(lt.getInstance(PeerGlue.class));
+            context.set(lt.getInstance(ConfigurableApplicationContext.class));
+        });
+
+        try (Lifetime root = newRootLifetime()) {
+            Result result = new DefaultEngine(1, Clock.systemUTC()).run(scenario, root, e -> {});
+            assertThat(result.status()).as("failure=%s", result.failure()).isEqualTo(Status.PASSED);
+        }
+
+        FieldInjectedGlue glue = seen.get();
+        assertThat(glue.greeting.text()).isEqualTo("alpha-prop");
+        assertThat(glue.text).isEqualTo("alpha-prop");
+        assertThat(glue.peer).as("glue injects the glue of its own lifetime").isSameAs(peer.get());
+        assertThat(glue.configuration.get("app.runner", String.class)).contains("pickleflow");
+        assertThat(glue.beanFactory).isNotNull();
+        assertThat(glue.beanFactory.getBean(GreetingBean.class)).isSameAs(glue.greeting);
+        assertThat(glue.applicationContext).isSameAs(context.get());
+        assertThat(glue.initialized).isTrue();
+        assertThat(PeerGlue.DESTROYED.get()).as("@PreDestroy ran when the scenario ended")
+                .isEqualTo(destroyedBefore + 1);
+        assertThat(context.get().getBeanFactory().containsBeanDefinition(
+                "pickleflow.glue." + FieldInjectedGlue.class.getName()))
+                .as("the shared cached context is left as it was").isFalse();
+    }
+
+    @Test
+    void aScopeRunsAsASpringTestToldHowItEnded() {
+        RecordingListener.EVENTS.clear();
+        Container passing = scenarioNode("listened-pass", SpringTestConfigurer.of(ListenedTestSpec.class),
+                lt -> RecordingListener.EVENTS.add("step"));
+        Container failing = scenarioNode("listened-fail", SpringTestConfigurer.of(ListenedTestSpec.class), lt -> {
+            throw new IllegalStateException("step broke");
+        });
+        Container annotationsOnly = scenarioNode("listened-interface",
+                SpringTestConfigurer.of(ListenedAnnotationsOnly.class), lt -> RecordingListener.EVENTS.add("step"));
+
+        try (Lifetime root = newRootLifetime()) {
+            DefaultEngine engine = new DefaultEngine(1, Clock.systemUTC());
+            assertThat(engine.run(passing, root, e -> {}).status()).isEqualTo(Status.PASSED);
+            assertThat(engine.run(failing, root, e -> {}).status()).isEqualTo(Status.FAILED);
+            assertThat(engine.run(annotationsOnly, root, e -> {}).status()).isEqualTo(Status.PASSED);
+        }
+
+        assertThat(RecordingListener.EVENTS).containsExactly(
+                "beforeTestClass", "prepareTestInstance", "beforeTestMethod listened", "beforeTestExecution",
+                "step", "afterTestExecution passed", "afterTestMethod passed", "afterTestClass",
+                "beforeTestClass", "prepareTestInstance", "beforeTestMethod listened", "beforeTestExecution",
+                "afterTestExecution step broke", "afterTestMethod step broke", "afterTestClass",
+                // a test class that cannot be made gets the test class callbacks alone
+                "beforeTestClass", "step", "afterTestClass");
     }
 
     @Test
