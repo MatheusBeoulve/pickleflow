@@ -171,6 +171,7 @@ val verifyNoInternalThirdPartyApis = tasks.register<VerifyNoInternalThirdPartyAp
     allowedImplTypes.set(pickleflow.allowedThirdPartyImplTypes)
     classesDirs.from(sourceSets.named("main").map { it.output.classesDirs })
     compileClasspath.from(configurations.named("compileClasspath"))
+    release.set(tasks.named<JavaCompile>("compileJava").flatMap { it.options.release })
     reportFile.set(layout.buildDirectory.file("reports/internal-api-check/verified.txt"))
 }
 

@@ -11,8 +11,10 @@ import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.jar.Attributes
 import java.util.jar.JarEntry
 import java.util.jar.JarOutputStream
+import java.util.jar.Manifest
 
 class VerifyNoInternalThirdPartyApisTaskTest {
 
@@ -320,6 +322,51 @@ class VerifyNoInternalThirdPartyApisTaskTest {
         assertTrue(msg.contains("com.intellij.psi.impl.AnnotatedImpl#internalCall()V (method, @ApiStatus.Internal)"))
     }
 
+    @Test
+    fun `reads a multi-release jar as the release it compiles for`(@TempDir tempDir: Path) {
+        val internalAt11 = "com/example/mr/InternalFrom11"
+        val internalAt22 = "com/example/mr/InternalFrom22"
+        val entries = mapOf(
+            "$internalAt11.class" to buildClass(internalAt11),
+            "META-INF/versions/11/$internalAt11.class" to buildClass(
+                internalAt11, classAnnotations = listOf(simpleAnnotation(API_STATUS_INTERNAL))
+            ),
+            "$internalAt22.class" to buildClass(internalAt22),
+            "META-INF/versions/22/$internalAt22.class" to buildClass(
+                internalAt22, classAnnotations = listOf(simpleAnnotation(API_STATUS_INTERNAL))
+            )
+        )
+        val multiRelease = tempDir.resolve("multi-release.jar")
+        writeJar(multiRelease, entries, multiRelease = true)
+        val plain = tempDir.resolve("plain.jar")
+        writeJar(plain, entries)
+
+        val classesDir = tempDir.resolve("classes")
+        val consumerBytes = buildConsumer(
+            "io/github/pickleflow/sample/MultiReleaseConsumer",
+            sourceFile = "MultiReleaseConsumer.java",
+            methodBody = { mv ->
+                mv.visitTypeInsn(Opcodes.NEW, internalAt11)
+                mv.visitInsn(Opcodes.POP)
+                mv.visitTypeInsn(Opcodes.NEW, internalAt22)
+                mv.visitInsn(Opcodes.POP)
+            }
+        )
+        writeClass(classesDir, "io/github/pickleflow/sample/MultiReleaseConsumer", consumerBytes)
+
+        // release 21 reads the version 11 entry, flagged, and not the version 22 one
+        val ex = assertThrows(GradleException::class.java) {
+            createTask(tempDir.resolve("mr"), classesDir, listOf(multiRelease), tempDir.resolve("mr.txt")).verify()
+        }
+        assertTrue(ex.message!!.contains("com.example.mr.InternalFrom11 (@ApiStatus.Internal on class)"))
+        assertTrue(!ex.message!!.contains("InternalFrom22"))
+
+        // a jar whose manifest does not say it is multi-release is read from its root entries only
+        val report = tempDir.resolve("plain.txt")
+        createTask(tempDir.resolve("plain"), classesDir, listOf(plain), report).verify()
+        assertEquals("ok\n", Files.readString(report))
+    }
+
     private fun createTask(
         tempDir: Path,
         classesDir: Path,
@@ -333,6 +380,7 @@ class VerifyNoInternalThirdPartyApisTaskTest {
             this.allowedImplTypes.set(allowedImplTypes)
             this.classesDirs.from(classesDir.toFile())
             this.compileClasspath.from(compileClasspathEntries.map(Path::toFile))
+            this.release.set(21)
             this.reportFile.set(reportFile.toFile())
         }
     }
@@ -419,9 +467,15 @@ class VerifyNoInternalThirdPartyApisTaskTest {
         Files.write(file, bytes)
     }
 
-    private fun writeJar(jarPath: Path, entries: Map<String, ByteArray>) {
+    private fun writeJar(jarPath: Path, entries: Map<String, ByteArray>, multiRelease: Boolean = false) {
         Files.createDirectories(jarPath.parent)
-        JarOutputStream(Files.newOutputStream(jarPath)).use { jos ->
+        val manifest = Manifest().apply {
+            mainAttributes[Attributes.Name.MANIFEST_VERSION] = "1.0"
+            if (multiRelease) {
+                mainAttributes[Attributes.Name.MULTI_RELEASE] = "true"
+            }
+        }
+        JarOutputStream(Files.newOutputStream(jarPath), manifest).use { jos ->
             entries.forEach { (entryName, bytes) ->
                 jos.putNextEntry(JarEntry(entryName))
                 jos.write(bytes)

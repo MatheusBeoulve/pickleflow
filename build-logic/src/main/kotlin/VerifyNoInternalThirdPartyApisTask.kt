@@ -28,6 +28,7 @@ import org.objectweb.asm.signature.SignatureVisitor
 import java.io.Closeable
 import java.io.File
 import java.util.ArrayDeque
+import java.util.jar.JarFile
 import java.util.zip.ZipFile
 
 /**
@@ -50,6 +51,13 @@ abstract class VerifyNoInternalThirdPartyApisTask : DefaultTask() {
     @get:CompileClasspath
     abstract val compileClasspath: ConfigurableFileCollection
 
+    /**
+     * The Java release the classes are compiled for: a multi-release jar on the class path is read as that release
+     * sees it, its META-INF/versions entries up to it in place of the root ones, as javac and the JVM read it.
+     */
+    @get:Input
+    abstract val release: Property<Int>
+
     @get:OutputFile
     abstract val reportFile: RegularFileProperty
 
@@ -71,7 +79,7 @@ abstract class VerifyNoInternalThirdPartyApisTask : DefaultTask() {
             }
         }
 
-        ClasspathMetadataLookup(compileClasspath.files).use { lookup ->
+        ClasspathMetadataLookup(compileClasspath.files, release.get()).use { lookup ->
             typeRefs.forEach { (internalName, locations) ->
                 findTypeInternalAnnotations(internalName, lookup).forEach { reason ->
                     val binaryName = toBinaryName(internalName)
@@ -212,7 +220,8 @@ abstract class VerifyNoInternalThirdPartyApisTask : DefaultTask() {
         val methodAnnotations: Map<MemberKey, Set<String>>
     )
 
-    private class ClasspathMetadataLookup(classpathFiles: Set<File>) : Closeable {
+    private class ClasspathMetadataLookup(classpathFiles: Set<File>, release: Int) : Closeable {
+        private val version: Runtime.Version = Runtime.Version.parse(release.toString())
         private val roots: List<ClasspathRoot> = classpathFiles.mapNotNull(::openRoot)
         private val cache = HashMap<String, ClassMetadata?>()
 
@@ -351,14 +360,15 @@ abstract class VerifyNoInternalThirdPartyApisTask : DefaultTask() {
             override fun close() {}
         }
 
-        private class ZipRoot(private val zip: ZipFile) : ClasspathRoot {
+        /** A jar opened at the release: a multi-release jar gives the versioned entry that release reads. */
+        private class JarRoot(private val jar: JarFile) : ClasspathRoot {
             override fun readClassBytes(entryPath: String): ByteArray? {
-                val entry = zip.getEntry(entryPath) ?: return null
-                return zip.getInputStream(entry).use { it.readBytes() }
+                val entry = jar.getJarEntry(entryPath) ?: return null
+                return jar.getInputStream(entry).use { it.readBytes() }
             }
 
             override fun close() {
-                zip.close()
+                jar.close()
             }
         }
 
@@ -367,7 +377,7 @@ abstract class VerifyNoInternalThirdPartyApisTask : DefaultTask() {
                 return DirRoot(file)
             }
             if (file.isFile && (file.extension.equals("jar", true) || file.extension.equals("zip", true))) {
-                return ZipRoot(ZipFile(file))
+                return JarRoot(JarFile(file, false, ZipFile.OPEN_READ, version))
             }
             return null
         }
