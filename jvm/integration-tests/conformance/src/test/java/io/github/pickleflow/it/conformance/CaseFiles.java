@@ -42,7 +42,8 @@ final class CaseFiles {
         }
     }
 
-    private static Object plain(JsonValue value) {
+    /** A JSON value as plain data. */
+    static Object plain(JsonValue value) {
         return switch (value.getValueType()) {
             case OBJECT -> {
                 Map<String, Object> map = new LinkedHashMap<>();
