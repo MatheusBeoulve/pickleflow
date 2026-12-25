@@ -91,6 +91,8 @@ sourceSets {
         java.setSrcDirs(listOf(testJava).filter { it.exists() })
         excludeTestPatterns.forEach { java.exclude(it) }
         resources.setSrcDirs(listOf(testResources).filter { it.exists() })
+        // Beside the classes, as the targets' Maven builds put them: CDI reads the entry holding META-INF/beans.xml
+        output.setResourcesDir(java.classesDirectory)
     }
 }
 
