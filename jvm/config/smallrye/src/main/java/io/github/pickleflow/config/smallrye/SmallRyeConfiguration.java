@@ -13,6 +13,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -103,27 +104,82 @@ public final class SmallRyeConfiguration implements Configuration {
         return config;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>An empty value is no value, as SmallRye has it. A {@link Boolean} is read from {@code true}, {@code yes},
+     * {@code on}, {@code 1} and their opposites only, where SmallRye would read any other text as {@code false}.</p>
+     */
     @Override
     public <T> Optional<T> get(String key, Class<T> clazz) throws ClassCastException {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(clazz, "clazz");
-        try {
-            return config.getOptionalValue(key, clazz);
-        } catch (IllegalArgumentException | NoSuchElementException e) {
-            throw conversionFailure(key, clazz, e);
-        }
+        return text(key, clazz).map(text -> convert(key, text, clazz));
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The value is split as SmallRye splits it, at commas not escaped with a backslash; each element is trimmed,
+     * empty ones are left out, and the others are converted as {@link #get} converts a value.</p>
+     */
     @Override
     public <T> List<T> getList(String key, Class<T> elementType) throws ClassCastException {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(elementType, "elementType");
+        List<String> elements;
         try {
-            Optional<List<T>> values = config.getOptionalValues(key, elementType, ArrayList::new);
-            return values.map(List::copyOf).orElse(List.of());
+            elements = config.getOptionalValues(key, String.class, ArrayList::new).orElse(new ArrayList<>());
         } catch (IllegalArgumentException | NoSuchElementException e) {
             throw conversionFailure(key, elementType, e);
         }
+        List<T> values = new ArrayList<>(elements.size());
+        for (String element : elements) {
+            String trimmed = element.trim();
+            if (!trimmed.isEmpty()) {
+                values.add(convert(key, trimmed, elementType));
+            }
+        }
+        return List.copyOf(values);
+    }
+
+    private Optional<String> text(String key, Class<?> targetType) {
+        try {
+            return config.getOptionalValue(key, String.class);
+        } catch (IllegalArgumentException | NoSuchElementException e) {
+            throw conversionFailure(key, targetType, e);
+        }
+    }
+
+    private <T> T convert(String key, String text, Class<T> type) {
+        if (type == String.class) {
+            return type.cast(text);
+        }
+        String trimmed = text.trim();
+        if (type == Boolean.class) {
+            return type.cast(parseBoolean(key, trimmed));
+        }
+        T value;
+        try {
+            // fails as well for a type SmallRye has no converter for
+            value = config.convert(trimmed, type);
+        } catch (IllegalArgumentException | NoSuchElementException e) {
+            throw conversionFailure(key, type, e);
+        }
+        if (value == null) {
+            throw new ClassCastException("Cannot convert configuration key '" + key + "' to " + type.getName()
+                    + ": '" + trimmed + "' converts to nothing");
+        }
+        return value;
+    }
+
+    private static Boolean parseBoolean(String key, String text) {
+        return switch (text.toLowerCase(Locale.ROOT)) {
+            case "true", "yes", "on", "1" -> Boolean.TRUE;
+            case "false", "no", "off", "0" -> Boolean.FALSE;
+            default -> throw new ClassCastException(
+                    "Cannot convert configuration key '" + key + "' to java.lang.Boolean: '" + text + "'");
+        };
     }
 
     private static ClassCastException conversionFailure(String key, Class<?> targetType, Throwable cause) {

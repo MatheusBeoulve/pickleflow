@@ -11,6 +11,8 @@ pickleflow {
 dependencies {
     api(project(":pickleflow-config-api"))
     api(libs.micronaut.core)
+    testImplementation(project(":pickleflow-config-tck"))
+    testImplementation(libs.micronaut.inject)
 }
 
 tasks.test {

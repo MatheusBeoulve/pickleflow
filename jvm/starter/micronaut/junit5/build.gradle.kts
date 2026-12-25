@@ -16,6 +16,7 @@ dependencies {
     api(project(":pickleflow-runner-junit5"))
 
     testAnnotationProcessor(libs.micronaut.inject.java)
+    testImplementation(project(":pickleflow-config-tck"))
 }
 
 tasks.named<JavaCompile>("compileTestJava") {

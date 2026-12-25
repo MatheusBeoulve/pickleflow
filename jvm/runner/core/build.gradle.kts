@@ -19,4 +19,5 @@ dependencies {
 
     compileOnly(libs.avaje.spi.service)
     annotationProcessor(libs.avaje.spi.service)
+    testImplementation(project(":pickleflow-config-tck"))
 }

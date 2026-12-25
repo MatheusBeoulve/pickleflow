@@ -10,8 +10,11 @@ import io.micronaut.core.value.PropertyResolver;
 import io.github.pickleflow.config.api.Configuration;
 import org.jspecify.annotations.Nullable;
 
+import java.time.Duration;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -59,6 +62,13 @@ public final class MicronautConfiguration implements Configuration {
         return resolver;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>An empty value is no value. Text is trimmed before it is converted to anything but a {@link String}; a
+     * {@link Boolean} is read from {@code true}, {@code yes}, {@code on}, {@code 1} and their opposites only, and a
+     * {@link Duration} in ISO-8601 as well as in Micronaut's forms. A value Micronaut converts to nothing fails.</p>
+     */
     @Override
     public <T> Optional<T> get(String key, Class<T> clazz) throws ClassCastException {
         Objects.requireNonNull(key, "key");
@@ -66,16 +76,52 @@ public final class MicronautConfiguration implements Configuration {
         if (!resolver.containsProperty(key)) {
             return Optional.empty();
         }
+        Optional<Object> raw = resolver.getProperty(key, Object.class);
+        if (raw.isPresent() && raw.get() instanceof String text) {
+            return text.isEmpty() ? Optional.empty() : Optional.of(convertText(key, text, clazz));
+        }
         ArgumentConversionContext<T> context = ConversionContext.of(Argument.of(clazz));
         Optional<T> converted = resolver.getProperty(key, context);
         if (converted.isPresent()) {
             return converted;
         }
-        Optional<ConversionError> error = context.getLastError();
-        if (error.isPresent()) {
-            throw conversionFailure(key, clazz, error.get());
+        throw conversionFailure(key, clazz, context.getLastError().orElse(null));
+    }
+
+    private static boolean parseBoolean(String key, String text) {
+        return switch (text.toLowerCase(Locale.ROOT)) {
+            case "true", "yes", "on", "1" -> true;
+            case "false", "no", "off", "0" -> false;
+            default -> throw new ClassCastException(
+                    "Cannot convert configuration key '" + key + "' to java.lang.Boolean: '" + text + "'");
+        };
+    }
+
+    /** Converts text, resolved already: what Micronaut converts, and the forms every configuration reads. */
+    private <T> T convertText(String key, String text, Class<T> type) {
+        if (type == String.class) {
+            return type.cast(text);
         }
-        return Optional.empty();
+        String trimmed = text.trim();
+        if (type == Boolean.class) {
+            return type.cast(parseBoolean(key, trimmed));
+        }
+        if (type == Duration.class && (trimmed.startsWith("P") || trimmed.startsWith("-P"))) {
+            try {
+                return type.cast(Duration.parse(trimmed));
+            } catch (DateTimeParseException e) {
+                ClassCastException failure = new ClassCastException(
+                        "Cannot convert configuration key '" + key + "' to java.time.Duration: " + e.getMessage());
+                failure.initCause(e);
+                throw failure;
+            }
+        }
+        ArgumentConversionContext<T> context = ConversionContext.of(Argument.of(type));
+        Optional<T> converted = conversionService.convert(trimmed, context);
+        if (converted.isEmpty()) {
+            throw conversionFailure(key, type, context.getLastError().orElse(null));
+        }
+        return converted.get();
     }
 
     @Override
@@ -147,16 +193,7 @@ public final class MicronautConfiguration implements Configuration {
             if (trimmed.isEmpty()) {
                 continue;
             }
-            if (elementType == String.class) {
-                result.add(elementType.cast(trimmed));
-                continue;
-            }
-            ArgumentConversionContext<T> context = ConversionContext.of(Argument.of(elementType));
-            Optional<T> converted = conversionService.convert(trimmed, context);
-            if (converted.isEmpty()) {
-                throw conversionFailure(key, elementType, context.getLastError().orElse(null));
-            }
-            result.add(converted.get());
+            result.add(convertText(key, trimmed, elementType));
         }
         return List.copyOf(result);
     }

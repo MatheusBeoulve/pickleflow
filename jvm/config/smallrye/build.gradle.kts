@@ -14,6 +14,7 @@ dependencies {
 
     compileOnly(libs.avaje.spi.service)
     annotationProcessor(libs.avaje.spi.service)
+    testImplementation(project(":pickleflow-config-tck"))
 }
 
 // No module-info: SmallRye Config's jars have no module names to require, so this names itself and stays on the class

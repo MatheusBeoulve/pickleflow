@@ -139,6 +139,7 @@ module("jvm/config/api", Layer.CONTRACT)
 module("jvm/config/smallrye", Layer.ADAPTER)
 module("jvm/config/spring", Layer.ADAPTER)
 module("jvm/config/micronaut", Layer.ADAPTER)
+module("jvm/config/tck", Layer.TEST_KIT)
 
 // Injection
 module("jvm/injection/api", Layer.CONTRACT)

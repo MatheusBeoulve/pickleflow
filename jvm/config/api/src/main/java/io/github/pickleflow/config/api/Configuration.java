@@ -6,6 +6,19 @@ import java.util.Optional;
 
 /**
  * Read-only configuration lookup used within executable specification scopes.
+ *
+ * <p>Every implementation reads text values alike, whatever framework is behind it:</p>
+ * <ul>
+ *     <li>An empty value is no value: as if the key were absent, though it still hides what a lower layer gives.</li>
+ *     <li>Text converts to {@link String} as it is, and, the space around it ignored, to {@link Integer},
+ *     {@link Long}, {@link Double}, {@link Boolean} from {@code true}, {@code false}, {@code yes}, {@code no},
+ *     {@code on}, {@code off}, {@code 1} or {@code 0} in any case, {@link java.time.Duration} in ISO-8601 (a framework
+ *     may read more forms) and {@link java.nio.file.Path}.</li>
+ *     <li>A value that does not convert, or a type nothing converts to, fails with a {@link ClassCastException} naming
+ *     the key.</li>
+ *     <li>A list is the text split at commas, each element trimmed, empty ones left out, and converted as a value
+ *     is.</li>
+ * </ul>
  */
 public interface Configuration {
 

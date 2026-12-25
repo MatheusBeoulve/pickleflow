@@ -181,7 +181,7 @@ public final class RunnerConfigurations {
                 return clazz.cast(Double.valueOf(trimmed));
             }
             if (clazz == Boolean.class) {
-                return clazz.cast(Boolean.valueOf(trimmed));
+                return clazz.cast(parseBoolean(trimmed));
             }
             if (clazz == Duration.class) {
                 return clazz.cast(Duration.parse(trimmed));
@@ -195,7 +195,17 @@ public final class RunnerConfigurations {
             failure.initCause(e);
             throw failure;
         }
-        throw new ClassCastException("Unsupported configuration type: " + clazz.getName());
+        throw new ClassCastException(
+                "Cannot convert configuration key '" + key + "': unsupported type " + clazz.getName());
+    }
+
+    /** Reads {@code true}, {@code yes}, {@code on}, {@code 1} and their opposites in any case; nothing else. */
+    private static Boolean parseBoolean(String text) {
+        return switch (text.toLowerCase(Locale.ROOT)) {
+            case "true", "yes", "on", "1" -> Boolean.TRUE;
+            case "false", "no", "off", "0" -> Boolean.FALSE;
+            default -> throw new IllegalArgumentException("not a boolean: '" + text + "'");
+        };
     }
 
     private static final class ResolvedConfiguration implements Configuration {
@@ -210,7 +220,8 @@ public final class RunnerConfigurations {
         public <T> Optional<T> get(String key, Class<T> clazz) throws ClassCastException {
             Objects.requireNonNull(key, "key");
             Objects.requireNonNull(clazz, "clazz");
-            return resolver.apply(key).map(raw -> convert(key, raw, clazz));
+            // an empty value is no value: it still hides a lower layer's
+            return resolver.apply(key).filter(raw -> !raw.isEmpty()).map(raw -> convert(key, raw, clazz));
         }
 
         @Override

@@ -11,6 +11,7 @@ pickleflow {
 dependencies {
     api(project(":pickleflow-starter-spring-boot"))
     api(project(":pickleflow-runner-junit5"))
+    testImplementation(project(":pickleflow-config-tck"))
 }
 
 tasks.test {

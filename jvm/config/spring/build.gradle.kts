@@ -11,6 +11,7 @@ pickleflow {
 dependencies {
     api(project(":pickleflow-config-api"))
     api(libs.spring.core)
+    testImplementation(project(":pickleflow-config-tck"))
 }
 
 tasks.test {

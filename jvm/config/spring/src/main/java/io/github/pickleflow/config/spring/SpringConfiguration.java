@@ -9,6 +9,9 @@ import org.springframework.core.convert.support.DefaultConversionService;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
 
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -48,12 +51,27 @@ public final class SpringConfiguration implements Configuration {
         return environment;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p>An empty value is no value. Text Spring has no converter for is still read as a {@link Duration} in
+     * ISO-8601 and as a {@link Path}.</p>
+     */
     @Override
     public <T> Optional<T> get(String key, Class<T> clazz) throws ClassCastException {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(clazz, "clazz");
         if (!environment.containsProperty(key)) {
             return Optional.empty();
+        }
+        Object raw;
+        try {
+            raw = environment.getProperty(key, Object.class);
+        } catch (ConversionException | IllegalArgumentException e) {
+            throw conversionFailure(key, clazz, e);
+        }
+        if (raw instanceof String text) {
+            return text.isEmpty() ? Optional.empty() : Optional.of(convertText(key, text, clazz));
         }
         try {
             return Optional.ofNullable(environment.getProperty(key, clazz));
@@ -119,19 +137,34 @@ public final class SpringConfiguration implements Configuration {
             if (trimmed.isEmpty()) {
                 continue;
             }
-            if (elementType == String.class) {
-                result.add(elementType.cast(trimmed));
-                continue;
-            }
-            T converted = conversionService.convert(trimmed, elementType);
-            if (converted == null) {
-                throw new ClassCastException(
-                        "Cannot convert configuration key '" + key + "' element '" + trimmed
-                                + "' to " + elementType.getName());
-            }
-            result.add(converted);
+            result.add(convertText(key, trimmed, elementType));
         }
         return List.copyOf(result);
+    }
+
+    /** Converts text, resolved already: what Spring converts, and the forms every configuration reads. */
+    private <T> T convertText(String key, String text, Class<T> type) {
+        if (type == String.class) {
+            return type.cast(text);
+        }
+        try {
+            if (!conversionService.canConvert(String.class, type)) {
+                if (type == Duration.class) {
+                    return type.cast(Duration.parse(text.trim()));
+                }
+                if (type == Path.class) {
+                    return type.cast(Path.of(text.trim()));
+                }
+            }
+            T converted = conversionService.convert(text, type);
+            if (converted == null) {
+                throw new ClassCastException("Cannot convert configuration key '" + key + "' to " + type.getName()
+                        + ": '" + text + "' converts to nothing");
+            }
+            return converted;
+        } catch (ConversionException | IllegalArgumentException | DateTimeParseException e) {
+            throw conversionFailure(key, type, e);
+        }
     }
 
     private static ClassCastException conversionFailure(String key, Class<?> targetType, Throwable cause) {
