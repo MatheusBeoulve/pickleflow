@@ -57,7 +57,7 @@ public final class MicronautContextConfigurer implements Configurer {
      * The contexts being started, outside {@link #CACHE_LOCK}, to be cached: a scope needing one of them waits for it
      * instead of starting its own, while contexts of other keys start alongside.
      */
-    private static final Map<ContextKey, CompletableFuture<Void>> STARTING = new HashMap<>();
+    private static final Map<ContextKey, CompletableFuture<Boolean>> STARTING = new HashMap<>();
     /** Counts {@link #clearCache()} calls, so a context that was starting while the cache cleared is not cached. */
     private static long cacheGeneration;
 
@@ -196,8 +196,8 @@ public final class MicronautContextConfigurer implements Configurer {
             return isolated;
         }
         while (true) {
-            CompletableFuture<Void> pending;
-            CompletableFuture<Void> announced = null;
+            CompletableFuture<Boolean> pending;
+            CompletableFuture<Boolean> announced = null;
             long generation;
             synchronized (CACHE_LOCK) {
                 ContextLease existing = CONTEXT_CACHE.get(key);
@@ -232,7 +232,7 @@ public final class MicronautContextConfigurer implements Configurer {
      * @param announced  how others needing this context wait for it, if they are to share it
      * @param generation {@link #cacheGeneration} when the start was decided
      */
-    private ContextLease startLease(ClassLoader loader, @Nullable CompletableFuture<Void> announced,
+    private ContextLease startLease(ClassLoader loader, @Nullable CompletableFuture<Boolean> announced,
                                     long generation) {
         ApplicationContext started;
         try {
@@ -255,17 +255,17 @@ public final class MicronautContextConfigurer implements Configurer {
     }
 
     /** Ends an announced start, cached or failed, so those waiting for it look again. */
-    private void finishStart(@Nullable CompletableFuture<Void> announced) {
+    private void finishStart(@Nullable CompletableFuture<Boolean> announced) {
         if (announced == null) {
             return;
         }
         synchronized (CACHE_LOCK) {
             STARTING.remove(key, announced);
         }
-        announced.complete(null);
+        announced.complete(Boolean.TRUE);
     }
 
-    private static void awaitStart(CompletableFuture<Void> pending) {
+    private static void awaitStart(CompletableFuture<Boolean> pending) {
         try {
             pending.get();
         } catch (InterruptedException e) {
