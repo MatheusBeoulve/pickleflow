@@ -337,6 +337,11 @@ class LifetimeReplacementTest {
             public @Nullable Status status() {
                 return null;
             }
+
+            @Override
+            public @Nullable Throwable failure() {
+                return null;
+            }
         };
         assertThatThrownBy(() -> minimal.replaceLifetime(other))
                 .isInstanceOf(UnsupportedOperationException.class);

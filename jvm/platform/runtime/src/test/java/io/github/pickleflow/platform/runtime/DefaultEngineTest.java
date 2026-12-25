@@ -252,6 +252,33 @@ class DefaultEngineTest {
         }
 
         @Test
+        void anAroundSeesWhatEndedWhatItWrapped() {
+            IllegalStateException boom = new IllegalStateException("boom");
+            PendingException pending = new PendingException("later");
+            List<@Nullable Object> seen = Collections.synchronizedList(new ArrayList<>());
+            Middleware watching = execution -> {
+                seen.add(execution.failure());
+                try {
+                    execution.proceed();
+                } finally {
+                    seen.add(execution.status());
+                    seen.add(execution.failure());
+                }
+            };
+
+            engine.run(withArounds(leaf("passing", PASS), watching), run, events);
+            engine.run(withArounds(leaf("failing", lifetime -> {
+                throw boom;
+            }), watching), run, events);
+            engine.run(withArounds(leaf("pending", lifetime -> {
+                throw pending;
+            }), watching), run, events);
+
+            assertThat(seen).containsExactly(null, Status.PASSED, null, null, Status.FAILED, boom,
+                    null, Status.PENDING, pending);
+        }
+
+        @Test
         void anAroundNotProceedingPassesWhileItsNodeIsSkipped() {
             Middleware stopping = execution -> { };
 

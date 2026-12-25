@@ -43,6 +43,11 @@ final class ExecutionConfigurationScope implements ConfigurationScope {
     }
 
     @Override
+    public @Nullable Throwable failure() {
+        return execution.failure();
+    }
+
+    @Override
     public void replaceLifetime(Lifetime replacement) {
         Objects.requireNonNull(replacement, "replacement");
         if (finished) {

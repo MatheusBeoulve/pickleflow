@@ -302,6 +302,7 @@ final class EngineRun {
         private final AtomicBoolean bodyRan;
         private final AtomicBoolean proceeded = new AtomicBoolean();
         private volatile @Nullable Status status;
+        private volatile @Nullable Throwable failure;
 
         AroundExecution(Node node, Lifetime lifetime, Hold childrenHold, int attempt, int index,
                         AtomicBoolean bodyRan) {
@@ -334,6 +335,11 @@ final class EngineRun {
         }
 
         @Override
+        public @Nullable Throwable failure() {
+            return failure;
+        }
+
+        @Override
         public void proceed() throws Throwable {
             proceed(lifetime);
         }
@@ -351,9 +357,11 @@ final class EngineRun {
                 runAround(node, override, childrenHold, attempt, index + 1, bodyRan);
                 status = Status.PASSED;
             } catch (PendingException e) {
+                failure = e;
                 status = Status.PENDING;
                 throw e;
             } catch (Throwable e) {
+                failure = e;
                 status = Status.FAILED;
                 throw e;
             } finally {

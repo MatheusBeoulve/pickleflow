@@ -182,6 +182,11 @@ class MicronautContextConfigurerTest {
                 }
 
                 @Override
+                public @Nullable Throwable failure() {
+                    return execution.failure();
+                }
+
+                @Override
                 public void replaceLifetime(Lifetime replacement) {
                     this.replacement = replacement;
                 }
@@ -734,6 +739,11 @@ class MicronautContextConfigurerTest {
 
             @Override
             public @Nullable Status status() {
+                return null;
+            }
+
+            @Override
+            public @Nullable Throwable failure() {
                 return null;
             }
 

@@ -26,6 +26,14 @@ public interface ConfigurationScope {
     @Nullable Status status();
 
     /**
+     * @return what ended the proceeded scope when it did not pass, the failure or {@link PendingException} it threw, or
+     *         {@code null} when it passed or before it ran; a configurer reads it with {@link #status()} once the scope
+     *         ran, as in what it hands {@link Lifetime#onClose(AutoCloseable)}
+     * @since 0.1.0
+     */
+    @Nullable Throwable failure();
+
+    /**
      * Replaces the {@link Lifetime} seen by subsequent configurers, arounds, actions, and children of this scope for
      * the remainder of the current attempt.
      *

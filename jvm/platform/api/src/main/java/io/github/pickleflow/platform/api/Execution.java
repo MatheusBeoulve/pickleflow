@@ -37,6 +37,15 @@ public interface Execution {
     }
 
     /**
+     * @return what ended what {@link #proceed()} wrapped most recently, the failure or {@link PendingException} it
+     *         threw, or {@code null} when it passed, before it ran, or for a policy
+     * @since 0.1.0
+     */
+    default @Nullable Throwable failure() {
+        return null;
+    }
+
+    /**
      * Runs what the middleware wraps: the next middleware, or the node itself; {@link Node} says how many times a
      * policy and an around may call it.
      *
