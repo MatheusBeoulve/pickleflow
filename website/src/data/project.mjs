@@ -404,7 +404,8 @@ public final class RetryPolicy implements Middleware {
           { artifact: "pickleflow-starter-cdi", path: "jvm/starter/cdi/core", role: "Shared runner-agnostic CDI starter: a Jakarta CDI SE container for each scenario, SmallRye Config, and reporters" },
           { artifact: "pickleflow-starter-cdi-junit5", path: "jvm/starter/cdi/junit5", role: "CDI starter bundled with the JUnit 5 runner" },
           { artifact: "pickleflow-starter-micronaut", path: "jvm/starter/micronaut/core", role: "Shared Micronaut starter wiring ApplicationContext and PropertyResolver" },
-          { artifact: "pickleflow-starter-micronaut-junit5", path: "jvm/starter/micronaut/junit5", role: "Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform" }
+          { artifact: "pickleflow-starter-micronaut-junit5", path: "jvm/starter/micronaut/junit5", role: "Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform" },
+          { artifact: "pickleflow-starter-micronaut-test", path: "jvm/starter/micronaut/test", role: "Micronaut Test starter running scopes as tests of a @MicronautTest class (@MockBean, @Property, test transactions rolled back)" }
         ]
       },
       {
@@ -558,6 +559,17 @@ dependencies {
     testImplementation("${group}:pickleflow-starter-micronaut-junit5")
     testAnnotationProcessor("io.micronaut:micronaut-inject-java")
 }`,
+      gradleMicronautTest: `plugins {
+    java
+    id("io.github.pickleflow") version "${version}"
+}
+
+dependencies {
+    testImplementation(platform("${group}:pickleflow-bom:${version}"))
+    testImplementation("${group}:pickleflow-starter-micronaut-junit5")
+    testImplementation("${group}:pickleflow-starter-micronaut-test")
+    testAnnotationProcessor("io.micronaut:micronaut-inject-java")
+}`,
       springTestConfiguredByExample: `@SpringBootTest(classes = BookstoreConfig.class, properties = "bookstore.currency=EUR")
 public static class BookstoreSpringSpec {}
 
@@ -587,6 +599,26 @@ public @interface WithBookstoreSpring {}`,
 @ConfiguredBy(BookstoreMicronautConfigurer.class)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface WithBookstoreMicronaut {}`,
+      micronautTestConfiguredByExample: `@MicronautTest
+@Property(name = "bookstore.currency", value = "EUR")
+public class BookstoreMicronautTest {
+    @MockBean(CatalogPrices.class)
+    PriceList prices() {
+        return title -> new BigDecimal("12.90");
+    }
+}
+
+public static final class BookstoreMicronautTestConfigurer implements Configurer {
+    @Override
+    public void configure(ConfigurationScope scope) {
+        MicronautTestConfigurer.of(BookstoreMicronautTest.class).configure(scope);
+    }
+}
+
+@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
+@ConfiguredBy(BookstoreMicronautTestConfigurer.class)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface WithBookstoreMicronautTest {}`,
       featureExample: example.feature,
       stepsExample: example.steps.java,
       ownerExample: example.owner,

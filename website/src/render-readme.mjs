@@ -115,6 +115,12 @@ Using Micronaut? Use \`pickleflow-starter-micronaut-junit5\` with Micronaut's co
 ${project.quickStart.gradleMicronaut}
 \`\`\`
 
+Using Micronaut Test (\`@MicronautTest\`, \`@MockBean\`, \`@Property\`, test transactions)? Add \`pickleflow-starter-micronaut-test\`:
+
+\`\`\`kotlin
+${project.quickStart.gradleMicronautTest}
+\`\`\`
+
 Prefer TestNG? Use \`pickleflow-starter-standalone-testng\` or \`pickleflow-starter-spring-boot-testng\`.
 
 ### 2. Write the Spec
@@ -167,6 +173,14 @@ ${project.quickStart.springTestConfiguredByExample}
 
 \`\`\`java
 ${project.quickStart.micronautConfiguredByExample}
+\`\`\`
+
+**Micronaut Test (\`pickleflow-starter-micronaut-test\`)**
+
+\`MicronautTestConfigurer\` runs each scope as a test of a \`@MicronautTest\` class: the scope gets the context Micronaut Test builds for it, mocks and properties included, and Micronaut Test's listeners see the scope as a test method, so Micronaut Data rolls back what it writes. A context serves one scope at a time, as one serves one test: scopes running together each get their own, kept for the scopes after them.
+
+\`\`\`java
+${project.quickStart.micronautTestConfiguredByExample}
 \`\`\`
 
 ### 6. Connect Your AI Assistant

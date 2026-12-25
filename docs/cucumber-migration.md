@@ -122,7 +122,7 @@ the `@CucumberContextConfiguration` class; it needs Spring Boot 3.4 or later. Us
 `pickleflow-compat-cucumber-guice`, which runs the `InjectorSource` and brings `io.cucumber:cucumber-guice`. Using
 cucumber-picocontainer? Drop it: PickleFlow shares constructor dependencies as it does. Using cucumber-jakarta-cdi?
 Replace it and `pickleflow-starter-standalone-junit5` with `pickleflow-starter-cdi-junit5`, keeping your CDI
-implementation, such as `org.jboss.weld.se:weld-se-core`, on the test class path. Using Spring Boot without it? Replace `pickleflow-starter-standalone-junit5` with `pickleflow-starter-spring-boot-junit5` (add `pickleflow-starter-spring-boot-test` for `@SpringBootTest`, `@WebMvcTest`, `@DataJpaTest`, and `@DirtiesContext`). Using Micronaut? Replace it with `pickleflow-starter-micronaut-junit5` and add `io.micronaut:micronaut-inject-java` as a `testAnnotationProcessor`.
+implementation, such as `org.jboss.weld.se:weld-se-core`, on the test class path. Using Spring Boot without it? Replace `pickleflow-starter-standalone-junit5` with `pickleflow-starter-spring-boot-junit5` (add `pickleflow-starter-spring-boot-test` for `@SpringBootTest`, `@WebMvcTest`, `@DataJpaTest`, and `@DirtiesContext`). Using Micronaut? Replace it with `pickleflow-starter-micronaut-junit5` and add `io.micronaut:micronaut-inject-java` as a `testAnnotationProcessor` (add `pickleflow-starter-micronaut-test` to run scenarios as tests of a `@MicronautTest` class, with its `@MockBean`s and test transactions).
 
 ### Maven (`pom.xml`)
 

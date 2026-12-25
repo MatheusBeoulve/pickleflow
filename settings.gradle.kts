@@ -162,6 +162,7 @@ module("jvm/starter/spring-boot/testng", Layer.STARTER)
 module("jvm/starter/spring-boot/test", Layer.STARTER)
 module("jvm/starter/micronaut/core", Layer.STARTER)
 module("jvm/starter/micronaut/junit5", Layer.STARTER)
+module("jvm/starter/micronaut/test", Layer.STARTER)
 module("jvm/starter/cdi/core", Layer.STARTER)
 module("jvm/starter/cdi/junit5", Layer.STARTER)
 

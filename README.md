@@ -161,6 +161,22 @@ dependencies {
 }
 ```
 
+Using Micronaut Test (`@MicronautTest`, `@MockBean`, `@Property`, test transactions)? Add `pickleflow-starter-micronaut-test`:
+
+```kotlin
+plugins {
+    java
+    id("io.github.pickleflow") version "0.1.0-SNAPSHOT"
+}
+
+dependencies {
+    testImplementation(platform("io.github.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
+    testImplementation("io.github.pickleflow:pickleflow-starter-micronaut-junit5")
+    testImplementation("io.github.pickleflow:pickleflow-starter-micronaut-test")
+    testAnnotationProcessor("io.micronaut:micronaut-inject-java")
+}
+```
+
 Prefer TestNG? Use `pickleflow-starter-standalone-testng` or `pickleflow-starter-spring-boot-testng`.
 
 ### 2. Write the Spec
@@ -362,6 +378,33 @@ public static final class BookstoreMicronautConfigurer implements Configurer {
 public @interface WithBookstoreMicronaut {}
 ```
 
+**Micronaut Test (`pickleflow-starter-micronaut-test`)**
+
+`MicronautTestConfigurer` runs each scope as a test of a `@MicronautTest` class: the scope gets the context Micronaut Test builds for it, mocks and properties included, and Micronaut Test's listeners see the scope as a test method, so Micronaut Data rolls back what it writes. A context serves one scope at a time, as one serves one test: scopes running together each get their own, kept for the scopes after them.
+
+```java
+@MicronautTest
+@Property(name = "bookstore.currency", value = "EUR")
+public class BookstoreMicronautTest {
+    @MockBean(CatalogPrices.class)
+    PriceList prices() {
+        return title -> new BigDecimal("12.90");
+    }
+}
+
+public static final class BookstoreMicronautTestConfigurer implements Configurer {
+    @Override
+    public void configure(ConfigurationScope scope) {
+        MicronautTestConfigurer.of(BookstoreMicronautTest.class).configure(scope);
+    }
+}
+
+@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
+@ConfiguredBy(BookstoreMicronautTestConfigurer.class)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface WithBookstoreMicronautTest {}
+```
+
 ### 6. Connect Your AI Assistant
 
 The `pickleflow` command line validates, formats and queries a project, and `pickleflow mcp` serves it to AI assistants over the Model Context Protocol. It needs Java 21+. Every GitHub release will carry it as `pickleflow-cli-<version>.zip`: unzip it and put its `bin` directory on your `PATH`. Until the first release, build it from this repository:
@@ -416,6 +459,7 @@ Drop-in dependencies and bill of materials for quick adoption: each stack's star
 | `pickleflow-starter-cdi-junit5` | [`jvm/starter/cdi/junit5/`](jvm/starter/cdi/junit5) | CDI starter bundled with the JUnit 5 runner |
 | `pickleflow-starter-micronaut` | [`jvm/starter/micronaut/core/`](jvm/starter/micronaut/core) | Shared Micronaut starter wiring ApplicationContext and PropertyResolver |
 | `pickleflow-starter-micronaut-junit5` | [`jvm/starter/micronaut/junit5/`](jvm/starter/micronaut/junit5) | Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform |
+| `pickleflow-starter-micronaut-test` | [`jvm/starter/micronaut/test/`](jvm/starter/micronaut/test) | Micronaut Test starter running scopes as tests of a @MicronautTest class (@MockBean, @Property, test transactions rolled back) |
 
 ### Gherkin Toolkit, Interchange, Reporting & WebAssembly
 

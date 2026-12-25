@@ -22,6 +22,9 @@ weld = "5.1.3.Final"
 springFramework = "6.2.6"
 springBoot = "3.4.5"
 micronaut = "4.10.31"
+micronautTest = "4.10.3"
+micronautData = "4.14.5"
+h2 = "2.3.232"
 smallryeConfig = "3.12.2"
 teavm = "0.17.1"
 cucumber = "7.20.1"
@@ -73,6 +76,10 @@ spring-boot-test = { module = "org.springframework.boot:spring-boot-test", versi
 micronaut-core = { module = "io.micronaut:micronaut-core", version.ref = "micronaut" }
 micronaut-inject = { module = "io.micronaut:micronaut-inject", version.ref = "micronaut" }
 micronaut-inject-java = { module = "io.micronaut:micronaut-inject-java", version.ref = "micronaut" }
+micronaut-context = { module = "io.micronaut:micronaut-context", version.ref = "micronaut" }
+micronaut-test-junit5 = { module = "io.micronaut.test:micronaut-test-junit5", version.ref = "micronautTest" }
+micronaut-data-tx-jdbc = { module = "io.micronaut.data:micronaut-data-tx-jdbc", version.ref = "micronautData" }
+h2 = { module = "com.h2database:h2", version.ref = "h2" }
 smallrye-config = { module = "io.smallrye.config:smallrye-config", version.ref = "smallryeConfig" }
 cucumber-bom = { module = "io.cucumber:cucumber-bom", version.ref = "cucumber" }
 cucumber-java = { module = "io.cucumber:cucumber-java" }
