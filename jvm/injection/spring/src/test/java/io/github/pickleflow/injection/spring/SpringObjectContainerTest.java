@@ -313,6 +313,69 @@ class SpringObjectContainerTest {
     }
 
     @Test
+    void runsSharingAContextEachInjectTheirOwnObjects() {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.refresh();
+            SpringObjectContainer first = new SpringObjectContainer(context);
+            SpringObjectContainer second = new SpringObjectContainer(context);
+            first.addClass(ClockSteps.class);
+            second.addClass(ClockSteps.class);
+            first.addInstance(Clock.class, () -> 1L);
+            second.addInstance(Clock.class, () -> 2L);
+
+            try (Lifetime firstRun = first.open("run");
+                 Lifetime secondRun = second.open("run");
+                 Lifetime firstScenario = firstRun.open("scenario");
+                 Lifetime secondScenario = secondRun.open("scenario")) {
+                // each run's glue gets its own run's object, not the one of the container registered last
+                assertThat(firstScenario.getInstance(ClockSteps.class).clock.millis()).isEqualTo(1L);
+                assertThat(secondScenario.getInstance(ClockSteps.class).clock.millis()).isEqualTo(2L);
+            }
+        }
+    }
+
+    record ClockReader(Clock clock) {}
+
+    @Configuration
+    static class ClockReaderConfig {
+        @Bean
+        @Scope("prototype")
+        ClockReader clockReader(Clock clock) {
+            return new ClockReader(clock);
+        }
+    }
+
+    @Test
+    void outsideAnyLifetimeAnObjectResolvesOnlyWhenTheRunningContainersAgreeOnIt() {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(
+                ClockReaderConfig.class)) {
+            Clock shared = () -> 7L;
+            SpringObjectContainer first = new SpringObjectContainer(context);
+            SpringObjectContainer second = new SpringObjectContainer(context);
+            first.addInstance(Clock.class, shared);
+            second.addInstance(Clock.class, () -> 8L);
+
+            // a run counts while its root lifetime is open
+            Lifetime firstRun = first.open("run");
+            try {
+                assertThat(context.getBean(ClockReader.class).clock()).isSameAs(shared);
+                Lifetime secondRun = second.open("run");
+                try {
+                    assertThatThrownBy(() -> context.getBean(ClockReader.class))
+                            .hasRootCauseInstanceOf(IllegalStateException.class)
+                            .rootCause().hasMessageContaining("each hold a different");
+                } finally {
+                    secondRun.close();
+                }
+                // the second run ended: only the first is running on the context again
+                assertThat(context.getBean(ClockReader.class).clock()).isSameAs(shared);
+            } finally {
+                firstRun.close();
+            }
+        }
+    }
+
+    @Test
     void rejectsScopedLookupWhenTargetScopeIsNotActive() {
         SpringObjectContainer container = SpringObjectContainer.standalone(TestConfig.class);
         container.addClass(ScenarioTracker.class);

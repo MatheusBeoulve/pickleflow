@@ -28,6 +28,7 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -53,13 +54,21 @@ public final class SpringObjectContainer implements ObjectContainer {
 
     private static final Set<String> KNOWN_SCOPES = Set.of("run", "feature", "rule", "scenario");
     private static final ThreadLocal<@Nullable SpringLifetime> ACTIVE_LIFETIME = new ThreadLocal<>();
+    /**
+     * What PickleFlow keeps of each bean factory its containers share: the types it registered resolvable dependencies
+     * for, each once, and the containers running on it, whose root instances those resolve to outside any lifetime.
+     */
+    private static final Map<ConfigurableListableBeanFactory, SharedFactory> SHARED_FACTORIES =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private final ConfigurableApplicationContext context;
     private final boolean closeContextOnRunClose;
     private final Map<Class<?>, Object> rootInstances = new LinkedHashMap<>();
-    private final Set<Class<?>> registeredDynamicDependencies = ConcurrentHashMap.newKeySet();
+    private final SharedFactory shared;
     private final Object lock = new Object();
     private volatile boolean opened;
+    /** How many of this container's root lifetimes are open: while any is, it is running on its bean factory. */
+    private int openRoots;
 
     /**
      * Wraps an existing refreshed {@link ConfigurableApplicationContext} without closing it when the run finishes.
@@ -80,6 +89,7 @@ public final class SpringObjectContainer implements ObjectContainer {
         this.context = Objects.requireNonNull(context, "context");
         this.closeContextOnRunClose = closeContextOnRunClose;
         registerScopes(context.getBeanFactory());
+        this.shared = SHARED_FACTORIES.computeIfAbsent(context.getBeanFactory(), factory -> new SharedFactory());
     }
 
     /**
@@ -142,6 +152,9 @@ public final class SpringObjectContainer implements ObjectContainer {
         String valid = validateScope(scope);
         synchronized (lock) {
             opened = true;
+            if (openRoots++ == 0) {
+                shared.running.add(this);
+            }
         }
         return new SpringLifetime(this, null, valid);
     }
@@ -179,24 +192,66 @@ public final class SpringObjectContainer implements ObjectContainer {
         return false;
     }
 
+    private void closeRoot() {
+        synchronized (lock) {
+            if (--openRoots == 0) {
+                shared.running.remove(this);
+            }
+        }
+    }
+
+    /**
+     * Makes {@code type} injectable into Spring beans, once for the bean factory however many containers share it: a
+     * factory capturing one container would leave every bean resolving that container's objects, the last registered.
+     */
     private void ensureResolvableDependency(Class<?> type) {
-        if (registeredDynamicDependencies.add(type)) {
-            ObjectFactory<?> factory = () -> {
-                SpringLifetime active = ACTIVE_LIFETIME.get();
-                if (active != null) {
-                    Object added = active.findAdded(type);
-                    if (added != null) {
-                        return added;
-                    }
-                }
-                Object root = SpringLifetime.findUniqueAssignableByKey(rootInstances, type, lock);
-                if (root != null) {
-                    return root;
-                }
-                throw new NoSuchElementException("No object available for " + type.getName());
-            };
+        if (shared.registered.add(type)) {
+            ObjectFactory<?> factory = () -> resolveDynamic(shared, type);
             context.getBeanFactory().registerResolvableDependency(type, factory);
         }
+    }
+
+    /**
+     * {@code type} for a bean being made: what the active lifetime or those around it were given, else what its own
+     * container was; outside any lifetime, what the containers running on the bean factory were given, when that is one
+     * object.
+     */
+    @SuppressWarnings("ReferenceEquality") // the same instance, held by several running containers
+    private static Object resolveDynamic(SharedFactory shared, Class<?> type) {
+        SpringLifetime active = ACTIVE_LIFETIME.get();
+        if (active != null) {
+            Object added = active.findAdded(type);
+            if (added != null) {
+                return added;
+            }
+            Object root = SpringLifetime.findUniqueAssignableByKey(
+                    active.container.rootInstances, type, active.container.lock);
+            if (root != null) {
+                return root;
+            }
+            throw new NoSuchElementException("No object available for " + type.getName());
+        }
+        Object found = null;
+        for (SpringObjectContainer running : shared.running) {
+            Object root = SpringLifetime.findUniqueAssignableByKey(running.rootInstances, type, running.lock);
+            if (root != null && found != null && root != found) {
+                throw new IllegalStateException("Runs sharing this Spring context each hold a different "
+                        + type.getName() + ": resolve it inside one of their lifetimes");
+            }
+            if (root != null) {
+                found = root;
+            }
+        }
+        if (found == null) {
+            throw new NoSuchElementException("No object available for " + type.getName());
+        }
+        return found;
+    }
+
+    /** What PickleFlow keeps of one bean factory, shared by every container on it. */
+    private static final class SharedFactory {
+        private final Set<Class<?>> registered = ConcurrentHashMap.newKeySet();
+        private final Set<SpringObjectContainer> running = ConcurrentHashMap.newKeySet();
     }
 
     /**
@@ -473,6 +528,8 @@ public final class SpringObjectContainer implements ObjectContainer {
             }
             if (parent != null) {
                 parent.removeChild(this);
+            } else {
+                container.closeRoot();
             }
             Throwable first = null;
             for (SpringLifetime child : openChildren) {
