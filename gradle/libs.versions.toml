@@ -17,6 +17,8 @@ assertj = "3.25.3"
 guice = "7.0.0"
 jakartaInjectApi = "2.0.1"
 jakartaAnnotationApi = "2.1.1"
+jakartaCdiApi = "4.0.1"
+weld = "5.1.3.Final"
 springFramework = "6.2.6"
 springBoot = "3.4.5"
 micronaut = "4.10.31"
@@ -60,6 +62,8 @@ assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 guice = { module = "com.google.inject:guice", version.ref = "guice" }
 jakarta-inject-api = { module = "jakarta.inject:jakarta.inject-api", version.ref = "jakartaInjectApi" }
 jakarta-annotation-api = { module = "jakarta.annotation:jakarta.annotation-api", version.ref = "jakartaAnnotationApi" }
+jakarta-cdi-api = { module = "jakarta.enterprise:jakarta.enterprise.cdi-api", version.ref = "jakartaCdiApi" }
+weld-se-core = { module = "org.jboss.weld.se:weld-se-core", version.ref = "weld" }
 spring-core = { module = "org.springframework:spring-core", version.ref = "springFramework" }
 spring-context = { module = "org.springframework:spring-context", version.ref = "springFramework" }
 spring-test = { module = "org.springframework:spring-test", version.ref = "springFramework" }

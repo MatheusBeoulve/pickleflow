@@ -378,7 +378,7 @@ public final class RetryPolicy implements Middleware {
         badge: "Runners",
         title: "Runs where your tests already run",
         summary:
-          "Each scenario is a JUnit Platform or TestNG test. Starters wire Guice, Spring Boot, Spring Boot Test or Micronaut; an `@ConfiguredBy` tag gives a feature, rule or scenario its own framework context, shared safely across parallel scenarios. Reports cover the console, JUnit XML, JSON results and events, and TeamCity."
+          "Each scenario is a JUnit Platform or TestNG test. Starters wire Guice, Spring Boot, Spring Boot Test, Micronaut or CDI; an `@ConfiguredBy` tag gives a feature, rule or scenario its own framework context, shared safely across parallel scenarios. Reports cover the console, JUnit XML, JSON results and events, and TeamCity."
       },
       {
         id: "tooling",
@@ -401,6 +401,8 @@ public final class RetryPolicy implements Middleware {
           { artifact: "pickleflow-starter-spring-boot-junit5", path: "jvm/starter/spring-boot/junit5", role: "Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform" },
           { artifact: "pickleflow-starter-spring-boot-testng", path: "jvm/starter/spring-boot/testng", role: "Spring Boot TestNG starter wiring Spring ApplicationContext and Environment" },
           { artifact: "pickleflow-starter-spring-boot-test", path: "jvm/starter/spring-boot/test", role: "Spring Boot Test starter delegating scoped lifetimes to TestContextManager (@SpringBootTest, @WebMvcTest, @DirtiesContext)" },
+          { artifact: "pickleflow-starter-cdi", path: "jvm/starter/cdi/core", role: "Shared runner-agnostic CDI starter: a Jakarta CDI SE container for each scenario, SmallRye Config, and reporters" },
+          { artifact: "pickleflow-starter-cdi-junit5", path: "jvm/starter/cdi/junit5", role: "CDI starter bundled with the JUnit 5 runner" },
           { artifact: "pickleflow-starter-micronaut", path: "jvm/starter/micronaut/core", role: "Shared Micronaut starter wiring ApplicationContext and PropertyResolver" },
           { artifact: "pickleflow-starter-micronaut-junit5", path: "jvm/starter/micronaut/junit5", role: "Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform" }
         ]
@@ -456,6 +458,7 @@ public final class RetryPolicy implements Middleware {
           { artifact: "pickleflow-injection-guice", path: "jvm/injection/guice", role: "Google Guice DI adapter" },
           { artifact: "pickleflow-injection-spring", path: "jvm/injection/spring", role: "Spring ApplicationContext DI adapter" },
           { artifact: "pickleflow-injection-micronaut", path: "jvm/injection/micronaut", role: "Micronaut ApplicationContext DI adapter" },
+          { artifact: "pickleflow-injection-cdi", path: "jvm/injection/cdi", role: "Jakarta CDI SE DI adapter: a CDI container for each lifetime that looks objects up" },
           { artifact: "pickleflow-platform-interchange", path: "jvm/platform/interchange", role: "A JVM run's platform events as interchange run events" },
           { artifact: "pickleflow-runner", path: "jvm/runner/core", role: "PickleFlowRuntime builder, discovery, and execution coordinator" },
           { artifact: "pickleflow-runner-junit5", path: "jvm/runner/junit5", role: "JUnit 5 (JUnit Platform) TestEngine integration" },

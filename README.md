@@ -41,7 +41,7 @@ Works with Java, Kotlin and Groovy · JUnit 5 and TestNG · Spring Boot, Microna
 - **Typed tags your platform team governs** — A tag is an `@Meta` annotation: typed attributes, defaults, aliases and translations, nested objects, and where it may appear. `required` makes a tag mandatory, like the bookstore's `@Owner(team)` on every feature; strict tags reject the ones nobody declared. A tag can also change how scenarios run: `@Retry` through a policy, a shared resource through a lock.
 - **Select scenarios by what their tags say** — Queries compare typed values, names and files: `@smoke or @Retry(maxAttempts >= 2)`, `@Owner(team = "payments") and not is:outline`, `file:**/checkout/**`. The same language filters a run, the CLI and the MCP server.
 - **Glue in any JVM language, read from bytecode** — Steps in Java, Kotlin, Groovy or Scala are indexed from compiled classes with Jandex and ASM: no annotation processing, no kapt, no second compile. Cucumber glue is read by the same rules, so most Cucumber-JVM suites run as they are.
-- **Runs where your tests already run** — Each scenario is a JUnit Platform or TestNG test. Starters wire Guice, Spring Boot, Spring Boot Test or Micronaut; an `@ConfiguredBy` tag gives a feature, rule or scenario its own framework context, shared safely across parallel scenarios. Reports cover the console, JUnit XML, JSON results and events, and TeamCity.
+- **Runs where your tests already run** — Each scenario is a JUnit Platform or TestNG test. Starters wire Guice, Spring Boot, Spring Boot Test, Micronaut or CDI; an `@ConfiguredBy` tag gives a feature, rule or scenario its own framework context, shared safely across parallel scenarios. Reports cover the console, JUnit XML, JSON results and events, and TeamCity.
 - **Editor, command line and AI assistant** — IntelliJ IDEA plugins highlight, complete, inspect and fix specs, navigate to glue, and run scenarios from the gutter. The `pickleflow` CLI validates, formats and queries a workspace, and `pickleflow mcp` serves it to AI assistants. The parser and the reports also ship as WebAssembly modules for browsers and Node.js.
 
 ---
@@ -412,6 +412,8 @@ Drop-in dependencies and bill of materials for quick adoption: each stack's star
 | `pickleflow-starter-spring-boot-junit5` | [`jvm/starter/spring-boot/junit5/`](jvm/starter/spring-boot/junit5) | Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform |
 | `pickleflow-starter-spring-boot-testng` | [`jvm/starter/spring-boot/testng/`](jvm/starter/spring-boot/testng) | Spring Boot TestNG starter wiring Spring ApplicationContext and Environment |
 | `pickleflow-starter-spring-boot-test` | [`jvm/starter/spring-boot/test/`](jvm/starter/spring-boot/test) | Spring Boot Test starter delegating scoped lifetimes to TestContextManager (@SpringBootTest, @WebMvcTest, @DirtiesContext) |
+| `pickleflow-starter-cdi` | [`jvm/starter/cdi/core/`](jvm/starter/cdi/core) | Shared runner-agnostic CDI starter: a Jakarta CDI SE container for each scenario, SmallRye Config, and reporters |
+| `pickleflow-starter-cdi-junit5` | [`jvm/starter/cdi/junit5/`](jvm/starter/cdi/junit5) | CDI starter bundled with the JUnit 5 runner |
 | `pickleflow-starter-micronaut` | [`jvm/starter/micronaut/core/`](jvm/starter/micronaut/core) | Shared Micronaut starter wiring ApplicationContext and PropertyResolver |
 | `pickleflow-starter-micronaut-junit5` | [`jvm/starter/micronaut/junit5/`](jvm/starter/micronaut/junit5) | Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform |
 
@@ -470,6 +472,7 @@ Pluggable SPI adapters for enterprise Java stacks.
 | `pickleflow-injection-guice` | [`jvm/injection/guice/`](jvm/injection/guice) | Google Guice DI adapter |
 | `pickleflow-injection-spring` | [`jvm/injection/spring/`](jvm/injection/spring) | Spring ApplicationContext DI adapter |
 | `pickleflow-injection-micronaut` | [`jvm/injection/micronaut/`](jvm/injection/micronaut) | Micronaut ApplicationContext DI adapter |
+| `pickleflow-injection-cdi` | [`jvm/injection/cdi/`](jvm/injection/cdi) | Jakarta CDI SE DI adapter: a CDI container for each lifetime that looks objects up |
 | `pickleflow-platform-interchange` | [`jvm/platform/interchange/`](jvm/platform/interchange) | A JVM run's platform events as interchange run events |
 | `pickleflow-runner` | [`jvm/runner/core/`](jvm/runner/core) | PickleFlowRuntime builder, discovery, and execution coordinator |
 | `pickleflow-runner-junit5` | [`jvm/runner/junit5/`](jvm/runner/junit5) | JUnit 5 (JUnit Platform) TestEngine integration |

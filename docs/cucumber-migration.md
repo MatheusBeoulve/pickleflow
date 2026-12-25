@@ -24,6 +24,9 @@ The `pickleflow-compat-cucumber-runtime` module bridges `io.cucumber.java` annot
   Cucumber, inside Cucumber's scenario scope: `@ScenarioScoped` glue and objects live for the scenario, unscoped ones
   are made each time they are provided, and the module's singletons are the injector's. Without an `InjectorSource`,
   `@ScenarioScoped` keeps to PickleFlow's scenario.
+* **cucumber-jakarta-cdi**: each scenario's glue comes from a CDI SE container of its own, started for the scenario
+  and closed when it ends, as in Cucumber: `@ApplicationScoped` beans live for the scenario, glue classes that are no
+  beans are added as beans, and a class that is no bean at all is made unmanaged, once for the scenario.
 * **State shared through constructors, as with PicoContainer**: glue classes taking the same class in their
   constructors (a `World`, a `TestContext`) share one instance for the scenario, and a new one the next; an
   `AutoCloseable` one is closed when the scenario ends.
@@ -117,7 +120,9 @@ tasks.test {
 Using cucumber-spring? Keep `io.cucumber:cucumber-spring` and add `pickleflow-starter-spring-boot-test`, which runs
 the `@CucumberContextConfiguration` class; it needs Spring Boot 3.4 or later. Using cucumber-guice? Add
 `pickleflow-compat-cucumber-guice`, which runs the `InjectorSource` and brings `io.cucumber:cucumber-guice`. Using
-cucumber-picocontainer? Drop it: PickleFlow shares constructor dependencies as it does. Using Spring Boot without it? Replace `pickleflow-starter-standalone-junit5` with `pickleflow-starter-spring-boot-junit5` (add `pickleflow-starter-spring-boot-test` for `@SpringBootTest`, `@WebMvcTest`, `@DataJpaTest`, and `@DirtiesContext`). Using Micronaut? Replace it with `pickleflow-starter-micronaut-junit5` and add `io.micronaut:micronaut-inject-java` as a `testAnnotationProcessor`.
+cucumber-picocontainer? Drop it: PickleFlow shares constructor dependencies as it does. Using cucumber-jakarta-cdi?
+Replace it and `pickleflow-starter-standalone-junit5` with `pickleflow-starter-cdi-junit5`, keeping your CDI
+implementation, such as `org.jboss.weld.se:weld-se-core`, on the test class path. Using Spring Boot without it? Replace `pickleflow-starter-standalone-junit5` with `pickleflow-starter-spring-boot-junit5` (add `pickleflow-starter-spring-boot-test` for `@SpringBootTest`, `@WebMvcTest`, `@DataJpaTest`, and `@DirtiesContext`). Using Micronaut? Replace it with `pickleflow-starter-micronaut-junit5` and add `io.micronaut:micronaut-inject-java` as a `testAnnotationProcessor`.
 
 ### Maven (`pom.xml`)
 
@@ -262,6 +267,11 @@ Once your suite passes on PickleFlow, you can adopt Extended Gherkin features on
   thread's: scenarios running together each have their own, so its singletons are shared by the scenarios it serves
   one after another. Without an `InjectorSource`, a glue class carrying no scope lives for the scenario instead of
   being made for each step.
+* **cucumber-jakarta-cdi**: CDI reads a bean archive from the class path entry holding `META-INF/beans.xml`, and
+  Gradle puts test resources apart from test classes: give the classes the resources' place, as Maven does, with
+  `sourceSets.test { output.setResourcesDir(java.classesDirectory) }`. Scenarios running together run containers
+  together; with Weld, each container is given a name of its own. `cucumber-cdi2` and `cucumber-openejb` (and their
+  Jakarta versions) are not supported.
 * **cucumber-picocontainer**: PicoContainer's lifecycle (`Startable`, `Disposable`) and `@CucumberPicoProvider` are
   not called: implement `AutoCloseable` for what a scenario must release.
 * `io.cucumber.java.Scenario` hooks expose the scenario status (`getStatus()`, `isFailed()`): `@Before` sees
