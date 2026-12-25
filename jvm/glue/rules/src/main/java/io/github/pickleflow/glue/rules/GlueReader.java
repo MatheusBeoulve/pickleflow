@@ -1361,7 +1361,7 @@ public final class GlueReader<C, M, A> {
                 continue;
             }
             int order = values.get("order") instanceof Integer value ? value : 0;
-            result.add(new Configurer<>(impl, order, filter, takesTag, null));
+            result.add(new Configurer<C>(impl, order, filter, takesTag, null));
         }
         return result;
     }

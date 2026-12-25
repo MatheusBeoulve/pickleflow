@@ -12,6 +12,7 @@ import org.springframework.beans.factory.config.DependencyDescriptor;
 import org.springframework.beans.factory.support.AbstractBeanFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
+import java.io.Serial;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -26,6 +27,7 @@ import java.util.function.Function;
  */
 final class GlueBeanFactory extends DefaultListableBeanFactory {
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
     // a bean factory serializes as a reference to its id, never its state
