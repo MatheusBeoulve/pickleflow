@@ -6,6 +6,7 @@ import io.smallrye.config.SmallRyeConfig;
 import io.smallrye.config.SmallRyeConfigBuilder;
 import io.smallrye.config.common.MapBackedConfigSource;
 import org.eclipse.microprofile.config.spi.ConfigSource;
+import org.eclipse.microprofile.config.spi.Converter;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -159,10 +160,11 @@ public final class SmallRyeConfiguration implements Configuration {
         if (type == Boolean.class) {
             return type.cast(parseBoolean(key, trimmed));
         }
-        T value;
+        Object value;
         try {
-            // a converter may give null, which SmallRye hands back as is; fails for a type it has no converter for
-            var converter = config.requireConverter(type);
+            // fails for a type SmallRye has no converter for; MicroProfile converters may give null, which SmallRye
+            // hands back as is: held as theirs, not as a converter to this type, whose values are never null
+            Converter<?> converter = config.requireConverter(type);
             value = converter.convert(trimmed);
         } catch (IllegalArgumentException | NoSuchElementException e) {
             throw conversionFailure(key, type, e);
@@ -171,7 +173,7 @@ public final class SmallRyeConfiguration implements Configuration {
             throw new ClassCastException("Cannot convert configuration key '" + key + "' to " + type.getName()
                     + ": '" + trimmed + "' converts to nothing");
         }
-        return value;
+        return type.cast(value);
     }
 
     private static Boolean parseBoolean(String key, String text) {
