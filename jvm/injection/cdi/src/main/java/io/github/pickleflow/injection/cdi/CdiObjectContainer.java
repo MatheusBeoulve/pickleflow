@@ -129,6 +129,7 @@ public final class CdiObjectContainer implements ObjectContainer {
         }
 
         @Override
+        @SuppressWarnings("resource") // the lifetime's own container, closed when the lifetime closes
         public <T> T getInstance(Class<T> type) {
             Objects.requireNonNull(type, "type");
             Object given = findGiven(type);
@@ -164,9 +165,11 @@ public final class CdiObjectContainer implements ObjectContainer {
         }
 
         @Override
+        @SuppressWarnings("resource") // the lifetime's own container, closed when the lifetime closes
         public Optional<Object> findInstance(String name) {
             Objects.requireNonNull(name, "name");
-            Instance<Object> selected = container().select(Object.class, NamedLiteral.of(name));
+            SeContainer running = container();
+            Instance<Object> selected = running.select(Object.class, NamedLiteral.of(name));
             if (selected.isAmbiguous()) {
                 throw new IllegalStateException("Multiple beans are named '" + name + "'");
             }
@@ -305,6 +308,7 @@ public final class CdiObjectContainer implements ObjectContainer {
             return types;
         }
 
+        @SuppressWarnings("resource") // started for this lifetime, kept to close when the lifetime closes
         private SeContainer container() {
             synchronized (lock) {
                 requireOpen();
