@@ -72,6 +72,7 @@ micronaut-inject-java = { module = "io.micronaut:micronaut-inject-java", version
 smallrye-config = { module = "io.smallrye.config:smallrye-config", version.ref = "smallryeConfig" }
 cucumber-bom = { module = "io.cucumber:cucumber-bom", version.ref = "cucumber" }
 cucumber-java = { module = "io.cucumber:cucumber-java" }
+cucumber-spring = { module = "io.cucumber:cucumber-spring" }
 apiguardian-api = { module = "org.apiguardian:apiguardian-api", version.ref = "apiguardianApi" }
 teavm-classlib = { module = "org.teavm:teavm-classlib", version.ref = "teavm" }
 teavm-jso = { module = "org.teavm:teavm-jso", version.ref = "teavm" }

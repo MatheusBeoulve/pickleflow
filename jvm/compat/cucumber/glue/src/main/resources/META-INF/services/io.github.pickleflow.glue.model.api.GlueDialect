@@ -1,1 +1,2 @@
 io.github.pickleflow.compat.cucumber.glue.CucumberGlueDialect
+io.github.pickleflow.compat.cucumber.glue.CucumberSpringGlueDialect

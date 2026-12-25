@@ -15,10 +15,16 @@ dependencies {
 
     compileOnly(platform(libs.cucumber.bom))
     compileOnly(libs.cucumber.java)
+    compileOnly(libs.cucumber.spring)
+    compileOnly(libs.spring.test)
+    compileOnly(libs.spring.context)
     compileOnly(libs.apiguardian.api)
 
     testImplementation(platform(libs.cucumber.bom))
     testImplementation(libs.cucumber.java)
+    testImplementation(libs.cucumber.spring)
+    testImplementation(libs.spring.test)
+    testImplementation(libs.spring.context)
     testImplementation(project(":pickleflow-indexer"))
     testImplementation(libs.jandex)
     testImplementation(project(":pickleflow-platform-runtime"))

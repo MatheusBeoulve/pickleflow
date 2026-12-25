@@ -12,6 +12,11 @@ module io.github.pickleflow.compat.cucumber.runtime {
     requires static io.cucumber.java;
     requires static io.cucumber.datatable;
     requires static io.cucumber.docstring;
+    requires static io.cucumber.spring;
+    requires static spring.beans;
+    requires static spring.context;
+    requires static spring.core;
+    requires static spring.test;
 
     exports io.github.pickleflow.compat.cucumber.runtime;
 }

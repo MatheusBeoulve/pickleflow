@@ -526,6 +526,52 @@ class CucumberIndexerTest {
     }
 
     @Test
+    void aCucumberContextConfigurationClassNeedsTheSpringTestStarterThatRunsIt() throws IOException {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .source("spring.ContextConfiguration", """
+                        package spring;
+
+                        import io.cucumber.spring.CucumberContextConfiguration;
+
+                        @CucumberContextConfiguration
+                        class ContextConfiguration {}
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        String report = Files.readString(compilation.classes().resolve("META-INF/pickleflow/diagnostics.json"));
+        assertThat(report).containsPattern("\"code\"\\s*:\\s*\"cucumber-spring/CONFIGURER_MISSING\"")
+                .contains("pickleflow-starter-spring-boot-test");
+        String catalog = Files.readString(
+                compilation.classes().resolve("META-INF/pickleflow/catalogs/cucumber-spring.json"));
+        assertThat(catalog).contains("CONFIGURER_MISSING", "CONTEXT_CONFIGURATION_AMBIGUOUS");
+    }
+
+    @Test
+    void onlyOneClassConfiguresTheRun() throws IOException {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .source("spring.FirstConfiguration", """
+                        package spring;
+
+                        @io.cucumber.spring.CucumberContextConfiguration
+                        public class FirstConfiguration {}
+                        """)
+                .source("spring.SecondConfiguration", """
+                        package spring;
+
+                        @io.cucumber.spring.CucumberContextConfiguration
+                        public class SecondConfiguration {}
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        String report = Files.readString(compilation.classes().resolve("META-INF/pickleflow/diagnostics.json"));
+        assertThat(report).containsPattern("\"code\"\\s*:\\s*\"cucumber-spring/CONTEXT_CONFIGURATION_AMBIGUOUS\"")
+                .contains("spring.FirstConfiguration", "spring.SecondConfiguration")
+                .doesNotContain("CONFIGURER_MISSING");
+    }
+
+    @Test
     void runsMultiCaptureParameterTypeAndDefaultTransformers() throws Exception {
         CucumberCompilation compilation = new CucumberCompilation(temp)
                 .feature("features/defaults.feature", """
