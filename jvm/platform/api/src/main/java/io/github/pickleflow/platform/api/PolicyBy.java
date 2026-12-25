@@ -24,6 +24,9 @@ import java.lang.annotation.Target;
  *       feature's {@code @Retry(maxAttempts = 2)}. A repeatable tag gives one policy each time it is written.</li>
  *   <li>Policies of one scenario wrap it in {@link #order()}, then in the order its tags are written, the feature's
  *       first.</li>
+ *   <li>Each is a {@link Policy} named after its tag, such as {@code @Retry}; a middleware that is also
+ *       {@link Attributed} declares what it is to the run's plan, such as {@value Policy#RERUNS} for one that may run
+ *       the scenario again.</li>
  * </ul>
  *
  * <pre>{@code
@@ -32,7 +35,12 @@ import java.lang.annotation.Target;
  * @Retention(RetentionPolicy.RUNTIME)
  * public @interface Retry { int maxAttempts() default 3; }
  *
- * public record RetryMiddleware(Retry retry) implements Middleware { ... }
+ * public record RetryMiddleware(Retry retry) implements Middleware, Attributed {
+ *     public Map<String, Value> attributes() {
+ *         return Map.of(Policy.RERUNS, new Value.Flag(retry.maxAttempts() > 1));
+ *     }
+ *     ...
+ * }
  * }</pre>
  *
  * @since 0.1.0

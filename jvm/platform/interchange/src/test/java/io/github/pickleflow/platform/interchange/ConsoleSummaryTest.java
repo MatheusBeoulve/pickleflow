@@ -46,19 +46,19 @@ class ConsoleSummaryTest {
         Instant t1 = t0.plusMillis(10);
         Instant t2 = t0.plusMillis(50);
 
-        accumulator.on(new Started(run, 1, t0));
-        accumulator.on(new Finished(retriedScenario, 1,
+        accumulator.on(new Started(run, t0));
+        accumulator.on(new Finished(retriedScenario,
                 new Result(Status.FAILED, new AssertionError("transient"), Duration.ofMillis(5)), t1));
-        accumulator.on(new Finished(retriedScenario, 2,
+        accumulator.on(new Finished(retriedScenario,
                 new Result(Status.PASSED, null, Duration.ofMillis(7)), t1.plusMillis(10)));
-        accumulator.on(new Completed(retriedScenario, 2,
+        accumulator.on(new Completed(retriedScenario,
                 new Result(Status.PASSED, null, Duration.ofMillis(12)), t1.plusMillis(10)));
-        accumulator.on(new Completed(failingScenario, 1,
+        accumulator.on(new Completed(failingScenario,
                 new Result(Status.PENDING, new PendingException("not ready"), Duration.ofMillis(2)), t1.plusMillis(15)));
-        accumulator.on(new Completed(feature1, 1, new Result(Status.PASSED, null, Duration.ofMillis(20)), t2));
-        accumulator.on(new Completed(brokenFeature, 1,
+        accumulator.on(new Completed(feature1, new Result(Status.PASSED, null, Duration.ofMillis(20)), t2));
+        accumulator.on(new Completed(brokenFeature,
                 new Result(Status.FAILED, new AssertionError("parse error"), Duration.ofMillis(1)), t2));
-        accumulator.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(50)), t2));
+        accumulator.on(new Completed(run, new Result(Status.PASSED, null, Duration.ofMillis(50)), t2));
 
         accumulator.close();
 
@@ -93,11 +93,11 @@ class ConsoleSummaryTest {
 
         Instant later = Instant.parse("2026-01-01T10:00:05Z");
         Instant earlier = Instant.parse("2026-01-01T10:00:01Z");
-        acc.on(new Started(feature, 1, later));
-        acc.on(new Started(run, 1, earlier));
-        acc.on(new Completed(feature, 1,
+        acc.on(new Started(feature, later));
+        acc.on(new Started(run, earlier));
+        acc.on(new Completed(feature,
                 new Result(Status.FAILED, new AssertionError("feature-hook-failed"), Duration.ofMillis(3)), later));
-        acc.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(4)), later));
+        acc.on(new Completed(run, new Result(Status.PASSED, null, Duration.ofMillis(4)), later));
 
         acc.close();
 
@@ -126,11 +126,11 @@ class ConsoleSummaryTest {
                 descriptor("run", Descriptor.Kind.RUN, "Raw run"),
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
         Instant now = Instant.parse("2026-01-01T10:00:00Z");
-        accumulator.on(new Completed(scenario, 1,
+        accumulator.on(new Completed(scenario,
                 new Result(Status.PASSED, null, Duration.ofMillis(2)), now));
-        accumulator.on(new Completed(feature, 1,
+        accumulator.on(new Completed(feature,
                 new Result(Status.PASSED, null, Duration.ofMillis(3)), now));
-        accumulator.on(new Completed(run, 1,
+        accumulator.on(new Completed(run,
                 new Result(Status.PASSED, null, Duration.ofMillis(4)), now));
 
         accumulator.close();
@@ -160,15 +160,15 @@ class ConsoleSummaryTest {
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
 
         Instant now = Instant.parse("2026-01-01T10:00:00Z");
-        acc.on(new Started(run, 1, now));
-        acc.on(new Completed(pendingScenario, 1,
+        acc.on(new Started(run, now));
+        acc.on(new Completed(pendingScenario,
                 new Result(Status.PENDING, new PendingException("todo"), Duration.ofMillis(1)), now));
-        acc.on(new Completed(skippedScenario, 1, new Result(Status.SKIPPED, null, Duration.ZERO), now));
-        acc.on(new Completed(rule, 1,
+        acc.on(new Completed(skippedScenario, new Result(Status.SKIPPED, null, Duration.ZERO), now));
+        acc.on(new Completed(rule,
                 new Result(Status.FAILED, new AssertionError("rule-boom"), Duration.ofMillis(2)), now));
-        acc.on(new Completed(feature, 1,
+        acc.on(new Completed(feature,
                 new Result(Status.FAILED, new AssertionError("feature-boom"), Duration.ofMillis(3)), now));
-        acc.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(5)), now));
+        acc.on(new Completed(run, new Result(Status.PASSED, null, Duration.ofMillis(5)), now));
 
         acc.close();
 

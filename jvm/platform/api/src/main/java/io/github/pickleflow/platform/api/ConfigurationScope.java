@@ -19,9 +19,6 @@ public interface ConfigurationScope {
     /** @return the scope's lifetime */
     Lifetime lifetime();
 
-    /** @return the attempt number of the scope, counting from 1 */
-    int attempt();
-
     /** @return how the proceeded scope last ended, or {@code null} before it ran */
     @Nullable Status status();
 

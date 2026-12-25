@@ -6,21 +6,30 @@ import io.github.pickleflow.interchange.events.Kind;
 import io.github.pickleflow.interchange.events.NodeCompleted;
 import io.github.pickleflow.interchange.events.Plan;
 import io.github.pickleflow.interchange.events.PlanNode;
+import io.github.pickleflow.interchange.events.PlanPolicy;
 import io.github.pickleflow.interchange.events.RunEvent;
+import io.github.pickleflow.interchange.events.RunEvents;
 import io.github.pickleflow.platform.api.Completed;
 import io.github.pickleflow.platform.api.Container;
+import io.github.pickleflow.platform.api.Content;
 import io.github.pickleflow.platform.api.Descriptor;
+import io.github.pickleflow.platform.api.Execution;
 import io.github.pickleflow.platform.api.Leaf;
 import io.github.pickleflow.platform.api.OnChildFailure;
+import io.github.pickleflow.platform.api.Policy;
+import io.github.pickleflow.platform.api.Published;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Started;
 import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.platform.api.Value;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,10 +60,10 @@ class InterchangeEventsTest {
 
     @Test
     void thePlanComesFirstWithWhatHappenedBeforeTheRunWasToldOf() {
-        events.on(new Completed(scenario, 1, new Result(Status.PASSED, null, Duration.ofMillis(3)), NOW));
+        events.on(new Completed(scenario, new Result(Status.PASSED, null, Duration.ofMillis(3)), NOW));
         assertThat(told).isEmpty();
 
-        events.on(new Started(run, 1, NOW));
+        events.on(new Started(run, NOW));
 
         assertThat(told).hasSize(3);
         Plan plan = (Plan) told.get(0);
@@ -69,15 +78,41 @@ class InterchangeEventsTest {
     }
 
     @Test
+    void policiesAreDeclaredInThePlanAndPublishedBytesTravelAsBase64() {
+        Leaf retried = new Leaf(new Descriptor("features/pay.feature:3", Descriptor.Kind.SCENARIO, "Pay", "scenario",
+                null, Location.UNKNOWN, List.of()),
+                List.of(new Policy("@Retry", Map.of(Policy.RERUNS, new Value.Flag(true),
+                        "attempts", new Value.Decimal(BigDecimal.TWO)), Execution::proceed)),
+                List.of(), List.of(), lifetime -> { });
+        Container planned = new Container(new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null,
+                Location.UNKNOWN, List.of()), 1, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(),
+                List.of(retried));
+
+        events.on(new Started(planned, NOW));
+        events.on(new Published(retried, "com.acme.shot",
+                Map.of("page", new Value.Items(List.of(new Value.Text("pay")))),
+                new Content("image/png", new Content.Binary(new byte[] {1, 2, 3})), NOW));
+
+        PlanPolicy policy = ((Plan) told.get(0)).root().children().get(0).policies().get(0);
+        assertThat(policy.name()).isEqualTo("@Retry");
+        assertThat(policy.reruns()).isTrue();
+        assertThat(policy.attributes()).containsOnlyKeys(Policy.RERUNS, "attempts");
+        assertThat(RunEvents.write(told.get(2)))
+                .containsEntry("type", "com.acme.shot")
+                .containsEntry("data", Map.of("page", List.of("pay")))
+                .containsEntry("content", Map.of("mediaType", "image/png", "base64", "AQID"));
+    }
+
+    @Test
     void theSameThrowableKeepsItsIdAndTellsOfItsCauseAndWhatItSuppressed() {
         AssertionError cause = new AssertionError("boom");
         IllegalStateException closing = new IllegalStateException("close broke");
         AssertionError wrapper = new AssertionError("1 node failed", cause);
         wrapper.addSuppressed(closing);
 
-        events.on(new Started(run, 1, NOW));
-        events.on(new Completed(scenario, 1, new Result(Status.FAILED, cause, Duration.ZERO), NOW));
-        events.on(new Completed(run, 1, new Result(Status.FAILED, wrapper, Duration.ZERO), NOW));
+        events.on(new Started(run, NOW));
+        events.on(new Completed(scenario, new Result(Status.FAILED, cause, Duration.ZERO), NOW));
+        events.on(new Completed(run, new Result(Status.FAILED, wrapper, Duration.ZERO), NOW));
 
         Failure first = failureOf(told.get(2));
         Failure second = failureOf(told.get(3));

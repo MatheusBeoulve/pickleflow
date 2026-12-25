@@ -41,15 +41,15 @@ class ConsoleListenerTest {
 
         Instant now = Instant.now();
         try (Sessions.Report session = Sessions.console(reporter)) {
-            session.on(new Completed(passing, 1, new Result(Status.PASSED, null, Duration.ofMillis(12)), now));
-            session.on(new Completed(failing, 1,
+            session.on(new Completed(passing, new Result(Status.PASSED, null, Duration.ofMillis(12)), now));
+            session.on(new Completed(failing,
                     new Result(Status.FAILED, new AssertionError("expected 200 but was 500"),
                             Duration.ofMillis(8)), now));
-            session.on(new Completed(pending, 1,
+            session.on(new Completed(pending,
                     new Result(Status.PENDING, new PendingException("TODO"), Duration.ofMillis(2)), now));
-            session.on(new Completed(feature, 1,
+            session.on(new Completed(feature,
                     new Result(Status.FAILED, new AssertionError("feature failed"), Duration.ofMillis(22)), now));
-            session.on(new Completed(run, 1,
+            session.on(new Completed(run,
                     new Result(Status.FAILED, new AssertionError("run failed"), Duration.ofMillis(25)), now));
         }
 
@@ -81,10 +81,10 @@ class ConsoleListenerTest {
 
         Instant now = Instant.now();
         try (Sessions.Report session = Sessions.console(reporter)) {
-            session.on(new Completed(failing, 1,
+            session.on(new Completed(failing,
                     new Result(Status.FAILED, new AssertionError("boom"), Duration.ofMillis(5)), now));
-            session.on(new Completed(feature, 1, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
-            session.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(7)), now));
+            session.on(new Completed(feature, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
+            session.on(new Completed(run, new Result(Status.PASSED, null, Duration.ofMillis(7)), now));
         }
 
         String output = bytes.toString(StandardCharsets.UTF_8);
@@ -112,9 +112,9 @@ class ConsoleListenerTest {
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
         Instant now = Instant.now();
         try (Sessions.Report session = Sessions.console(reporter)) {
-            session.on(new Completed(skipped, 0, new Result(Status.SKIPPED, null, Duration.ZERO), now));
-            session.on(new Completed(feature, 1, new Result(Status.PASSED, null, Duration.ofMillis(1)), now));
-            session.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(2)), now));
+            session.on(new Completed(skipped, new Result(Status.SKIPPED, null, Duration.ZERO), now));
+            session.on(new Completed(feature, new Result(Status.PASSED, null, Duration.ofMillis(1)), now));
+            session.on(new Completed(run, new Result(Status.PASSED, null, Duration.ofMillis(2)), now));
         }
         assertThat(bytes.toString(StandardCharsets.UTF_8))
                 .contains("Scenario: Skipped checkout [SKIPPED]")

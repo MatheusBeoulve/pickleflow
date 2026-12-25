@@ -3,6 +3,7 @@ package io.github.pickleflow.platform.api;
 import io.github.pickleflow.injection.api.Lifetime;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -24,12 +25,6 @@ public interface Execution {
     Lifetime lifetime();
 
     /**
-     * @return for an around, the attempt it wraps; for a policy, the one its next {@link #proceed()} starts, that is
-     *         the node's attempts started so far plus one; attempts count from {@code 1}
-     */
-    int attempt();
-
-    /**
      * @return how what {@link #proceed()} wrapped most recently ended, or {@code null} before it ran or for a policy
      */
     default @Nullable Status status() {
@@ -44,6 +39,21 @@ public interface Execution {
     default @Nullable Throwable failure() {
         return null;
     }
+
+    /**
+     * Tells the run's listeners of something while the node runs: a {@link Published} event of the node, belonging to
+     * the attempt running then. Any thread may call it while what this execution wraps runs: for an around, until its
+     * attempt finishes; for a policy, until the node completes.
+     *
+     * @param type    what it is, such as {@value Published#ATTACHMENT}
+     * @param data    its data, by name
+     * @param content what it carries as a whole, or {@code null}
+     * @throws NullPointerException     if {@code type}, {@code data}, a name or a value is {@code null}
+     * @throws IllegalArgumentException if {@code type} or a name is blank
+     * @throws IllegalStateException    once what this execution wraps is over
+     * @since 0.1.0
+     */
+    void publish(String type, Map<String, Value> data, @Nullable Content content);
 
     /**
      * Hands {@code resource} to the run, to close when the run ends: when the lifetime given to {@link Engine#run} is

@@ -46,7 +46,7 @@ test("answers each event with what it wrote of it, and a summary when closed", (
   const stream = reporting.open("events");
   assert.match(stream.on(events[0]), /^\{"event":"plan".*\}\n$/s);
   assert.equal(stream.on(JSON.parse(events[1])),
-    '{"event":"nodeStarted","node":"run","attempt":1,"at":"2026-12-24T10:00:00Z"}\n');
+    '{"event":"nodeStarted","node":"run","at":"2026-12-24T10:00:00Z"}\n');
 
   const summary = reporting.open("console");
   for (const event of events) {

@@ -68,7 +68,7 @@ class PlainReportTest {
         PlainReport streaming = PlainReport.open("events", false, null);
         assertThat(streaming.on(events.getFirst())).startsWith("{\"event\":\"plan\"").endsWith("}\n");
         assertThat(streaming.on(events.get(1))).isEqualTo(
-                "{\"event\":\"nodeStarted\",\"node\":\"run\",\"attempt\":1,\"at\":\"2026-12-24T10:00:00Z\"}\n");
+                "{\"event\":\"nodeStarted\",\"node\":\"run\",\"at\":\"2026-12-24T10:00:00Z\"}\n");
 
         PlainReport summary = PlainReport.open("console", false, "");
         for (Object event : events) {

@@ -13,8 +13,10 @@ import io.github.pickleflow.gherkin.parser.GherkinParser;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.testing.TestLifetime;
 import io.github.pickleflow.platform.api.AroundDefinition;
+import io.github.pickleflow.platform.api.Attributed;
 import io.github.pickleflow.platform.api.ConfigurerDefinition;
 import io.github.pickleflow.platform.api.Container;
+import io.github.pickleflow.platform.api.Content;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Execution;
 import io.github.pickleflow.platform.api.GlueFilter;
@@ -25,8 +27,11 @@ import io.github.pickleflow.platform.api.Node;
 import io.github.pickleflow.platform.api.ParameterTypeDefinition;
 import io.github.pickleflow.platform.api.PendingException;
 import io.github.pickleflow.platform.api.Permit;
+import io.github.pickleflow.platform.api.Policy;
 import io.github.pickleflow.platform.api.StepDefinition;
 import io.github.pickleflow.platform.api.TagDefinition;
+import io.github.pickleflow.platform.api.Value;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
@@ -188,10 +193,10 @@ class TreeBuilderTest {
         TagType brokenPolicyType = tagType("BrokenPolicy", List.of(), List.of(MetaTarget.SCENARIO), false, List.of());
 
         TagDefinition retryDef = new TagDefinition(retryType, null, null,
-                new TagDefinition.Policy(10, tag -> execution -> {
+                new TagDefinition.Policy(10, tag -> new AttributedPolicy(execution -> {
                     order.add("retry:" + tag.attributes().get("count"));
                     execution.proceed();
-                }));
+                }, Map.of(Policy.RERUNS, new Value.Flag(true)))));
         TagDefinition noteDef = new TagDefinition(noteType, null, null,
                 new TagDefinition.Policy(1, tag -> execution -> {
                     order.add("note:" + tag.attributes().get("labels"));
@@ -215,11 +220,14 @@ class TreeBuilderTest {
         TreeBuilder.Built built = builder.build("pol.feature", SPEC_URI, features, true);
         assertThat(built.errors()).isEmpty();
         Container scenarioNode = (Container) built.features().get(0).children().get(0);
-        assertThat(scenarioNode.policies()).hasSize(2);
+        assertThat(scenarioNode.policies()).extracting(Policy::name).containsExactly("@Note", "@Retry");
+        assertThat(scenarioNode.policies()).extracting(Policy::attributes)
+                .as("what an Attributed policy declares of itself, nothing for another")
+                .containsExactly(Map.of(), Map.of(Policy.RERUNS, new Value.Flag(true)));
 
         TestLifetime lifetime = TestLifetime.root();
-        for (Middleware policy : scenarioNode.policies()) {
-            policy.execute(new TestExecution(scenarioNode, lifetime));
+        for (Policy policy : scenarioNode.policies()) {
+            policy.middleware().execute(new TestExecution(scenarioNode, lifetime));
         }
         assertThat(order).containsExactly("note:[prod, static]", "retry:5");
 
@@ -242,7 +250,7 @@ class TreeBuilderTest {
         TagDefinition setup = new TagDefinition(setupType, null, null, null, List.of(
                 new TagDefinition.ConfigurerBinding(0, GlueFilter.NONE, tag -> {
                     trace.add("made:" + tag.attributes().get("env"));
-                    return scope -> trace.add("configured:" + scope.attempt());
+                    return scope -> trace.add("configured");
                 })));
         TagDefinition broken = new TagDefinition(brokenType, null, null, null, List.of(
                 new TagDefinition.ConfigurerBinding(0, GlueFilter.NONE, tag -> {
@@ -266,7 +274,7 @@ class TreeBuilderTest {
         configurer.execute(new TestExecution(scenarioNode, lifetime));
         configurer.execute(new TestExecution(scenarioNode, lifetime));
         assertThat(trace).as("one configurer for every attempt")
-                .containsExactly("made:prod", "configured:1", "configured:1");
+                .containsExactly("made:prod", "configured", "configured");
 
         TreeBuilder.Built brokenBuilt = builder.build("broken-setup.feature", SPEC_URI, PARSER.read("""
                 # extended: true
@@ -283,7 +291,7 @@ class TreeBuilderTest {
         List<String> trace = new ArrayList<>();
         ConfigurerDefinition selected = new ConfigurerDefinition(0, GlueFilter.NONE, () -> {
             trace.add("made");
-            return scope -> trace.add("configured:" + scope.attempt());
+            return scope -> trace.add("configured");
         });
         TreeBuilder builder = new TreeBuilder(List.of(), List.of(), List.of(), List.of(), List.of(selected));
 
@@ -300,7 +308,7 @@ class TreeBuilderTest {
         TestLifetime lifetime = TestLifetime.root();
         configurer.execute(new TestExecution(scenarioNode, lifetime));
         configurer.execute(new TestExecution(scenarioNode, lifetime));
-        assertThat(trace).as("one configurer for every attempt").containsExactly("made", "configured:1", "configured:1");
+        assertThat(trace).as("one configurer for every attempt").containsExactly("made", "configured", "configured");
 
         ConfigurerDefinition broken = new ConfigurerDefinition(0, GlueFilter.NONE, () -> {
             throw new IllegalStateException("bad configurer");
@@ -390,15 +398,23 @@ class TreeBuilderTest {
         assertThat(errBuilt.failing()).hasSize(2);
     }
 
-    private record TestExecution(Node node, Lifetime lifetime) implements Execution {
+    private record AttributedPolicy(Middleware wrapped, Map<String, Value> attributes)
+            implements Middleware, Attributed {
         @Override
-        public int attempt() {
-            return 1;
+        public void execute(Execution execution) throws Throwable {
+            wrapped.execute(execution);
         }
+    }
 
+    private record TestExecution(Node node, Lifetime lifetime) implements Execution {
         @Override
         public void onRunEnd(AutoCloseable resource) {
             // run directly, with no run to end
+        }
+
+        @Override
+        public void publish(String type, Map<String, Value> data, @Nullable Content content) {
+            // run directly, with no one to tell
         }
 
         @Override

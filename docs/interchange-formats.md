@@ -222,20 +222,32 @@ TeamCity service messages, run results) is written from these events, so a runne
 gets every report.
 
 ```json lines
-{"event":"plan","format":1,"producer":"pickleflow-jvm","root":{"id":"run","kind":"RUN","children":[{"id":"features/pay.feature:3","kind":"SCENARIO","name":"Paying","path":"features/pay.feature","uri":"features/pay.feature","line":3,"tags":["@web"],"retriable":true,"children":[{"id":"features/pay.feature:5","kind":"STEP","name":"Then it is paid","leaf":true,"path":"features/pay.feature","line":5}]}]},"at":"2026-12-23T10:00:00Z"}
-{"event":"nodeStarted","node":"features/pay.feature:3","attempt":1,"at":"2026-12-23T10:00:00Z"}
-{"event":"aroundStarted","node":"features/pay.feature:3","attempt":1,"around":"transaction","at":"2026-12-23T10:00:00Z"}
-{"event":"nodeFinished","node":"features/pay.feature:5","attempt":1,"outcome":{"status":"FAILED","durationMs":7,"failure":{"id":"f1","message":"expected paid but was declined","type":"AssertionError"}},"at":"2026-12-23T10:00:00Z"}
-{"event":"aroundFinished","node":"features/pay.feature:3","attempt":1,"around":"transaction","outcome":{"status":"PASSED","durationMs":8},"at":"2026-12-23T10:00:00Z"}
-{"event":"nodeCompleted","node":"features/pay.feature:3","attempts":1,"outcome":{"status":"FAILED","durationMs":9,"failure":{"id":"f1","message":"expected paid but was declined","type":"AssertionError"}},"at":"2026-12-23T10:00:00Z"}
+{"event":"plan","format":1,"producer":"pickleflow-jvm","root":{"id":"run","kind":"RUN","children":[{"id":"features/pay.feature:3","kind":"SCENARIO","name":"Paying","path":"features/pay.feature","uri":"features/pay.feature","line":3,"tags":["@web","@Retry"],"policies":[{"name":"@Retry","attributes":{"pickleflow.reruns":true,"maxAttempts":2}}],"children":[{"id":"features/pay.feature:5","kind":"STEP","name":"Then it is paid","leaf":true,"path":"features/pay.feature","line":5}]}]},"at":"2026-12-23T10:00:00Z"}
+{"event":"nodeStarted","node":"features/pay.feature:3","at":"2026-12-23T10:00:00Z"}
+{"event":"aroundStarted","node":"features/pay.feature:3","around":"transaction","at":"2026-12-23T10:00:00Z"}
+{"event":"nodeFinished","node":"features/pay.feature:5","outcome":{"status":"FAILED","durationMs":7,"failure":{"id":"f1","message":"expected paid but was declined","type":"AssertionError"}},"at":"2026-12-23T10:00:00Z"}
+{"event":"published","node":"features/pay.feature:3","type":"pickleflow.attachment","data":{"name":"declined page"},"content":{"mediaType":"image/png","base64":"iVBORw0KGgo="},"at":"2026-12-23T10:00:00Z"}
+{"event":"aroundFinished","node":"features/pay.feature:3","around":"transaction","outcome":{"status":"PASSED","durationMs":8},"at":"2026-12-23T10:00:00Z"}
+{"event":"nodeCompleted","node":"features/pay.feature:3","outcome":{"status":"FAILED","durationMs":9,"failure":{"id":"f1","message":"expected paid but was declined","type":"AssertionError"}},"at":"2026-12-23T10:00:00Z"}
 ```
 
 * **`plan`** comes first: the run's tree, before any of it runs. `path` is a node's feature file relative to where the
-  run reads features; `leaf` marks what runs as one piece (a step, or a feature that cannot run); `retriable` marks
-  what the run may run again when an attempt fails.
+  run reads features; `leaf` marks what runs as one piece (a step, or a feature that cannot run); `policies` are what
+  wraps a node from outside, outermost first, each by its `name` and the `attributes` it declares of itself.
+  `pickleflow.reruns`, `true`, says the policy may run the node again, so a report holds what fails in the node until
+  it knows whether it does; the other attributes are the policy's own.
 * **`nodeStarted`** and **`nodeFinished`** are one attempt of a node; **`nodeCompleted`** is its outcome over all its
-  attempts, once it will not run again.
+  attempts, once it will not run again. A node runs again only when one of its policies proceeds again, as a retry
+  does. Its attempts run one after another, so the events carry no attempt number: what comes between one
+  `nodeStarted` of a node and its next belongs to that attempt, and a reader counts them if it needs to.
 * **`aroundStarted`** and **`aroundFinished`** are an around (a hook or middleware) wrapping an attempt of a node.
+* **`published`** is something a middleware told of while a node ran, belonging to the node's attempt running then:
+  data of a `type`, named JSON values with no `null`, and `content`, a `mediaType` with one of `text` or `base64`.
+  Reports render the types they know and skip the rest. PickleFlow defines `pickleflow.attachment` (content, with an
+  optional `name` text) and `pickleflow.log` (`text/plain` content), which the JUnit XML report writes as a case's
+  `system-out` and the TeamCity report as a node's output, bytes by their name, media type and size. Names starting
+  with `pickleflow.`, of types and of attributes, are PickleFlow's; a library names its own as it pleases, best
+  qualified, as `com.acme.http.exchange` is.
 * A **failure** keeps its `id` when told of again, as a scenario's failure is by the nodes holding it, so a report
   tells of it once. `causeId` names the failure that caused it; `suppressed` holds what failed while handling it, such
   as closing what it ran in. `type` and `trace` are as the producer's language names and prints them.

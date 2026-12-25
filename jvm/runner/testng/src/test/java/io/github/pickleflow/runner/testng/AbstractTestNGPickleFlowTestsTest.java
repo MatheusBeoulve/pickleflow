@@ -16,6 +16,8 @@ import io.github.pickleflow.platform.api.Middleware;
 import io.github.pickleflow.platform.api.Node;
 import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.PendingException;
+import io.github.pickleflow.platform.api.Policy;
+import io.github.pickleflow.platform.api.Value;
 import io.github.pickleflow.platform.runtime.DefaultEngine;
 import io.github.pickleflow.platform.runtime.Launcher;
 import io.github.pickleflow.runner.PickleFlowRuntime;
@@ -184,10 +186,11 @@ class AbstractTestNGPickleFlowTestsTest {
                     execution.proceed();
                 }
             };
+            Policy retrying = new Policy("retry once", Map.of(Policy.RERUNS, new Value.Flag(true)), retryOnce);
             Container feature = new Container(
                     new Descriptor("r.feature:1", Descriptor.Kind.FEATURE, "Retried", "feature", null,
                             new Location(1, 1), List.of()),
-                    0, OnChildFailure.STOP, List.of(retryOnce), List.of(), List.of(), List.of(retried));
+                    0, OnChildFailure.STOP, List.of(retrying), List.of(), List.of(), List.of(retried));
 
             return Launcher.builder(new DefaultEngine(), new TestObjectContainer())
                     .features(List.of(feature))

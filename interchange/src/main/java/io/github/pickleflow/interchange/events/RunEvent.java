@@ -8,7 +8,7 @@ import java.time.Instant;
  * @since 0.1.0
  */
 public sealed interface RunEvent permits Plan, NodeStarted, NodeFinished, NodeCompleted, AroundStarted,
-        AroundFinished {
+        AroundFinished, Published {
 
     /**
      * @return when it happened

@@ -10,6 +10,7 @@ import io.github.pickleflow.platform.api.AroundStarted;
 import io.github.pickleflow.platform.api.Completed;
 import io.github.pickleflow.platform.api.Constraint;
 import io.github.pickleflow.platform.api.Container;
+import io.github.pickleflow.platform.api.Content;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Event;
 import io.github.pickleflow.platform.api.EventListener;
@@ -21,10 +22,13 @@ import io.github.pickleflow.platform.api.Middleware;
 import io.github.pickleflow.platform.api.Node;
 import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.PendingException;
+import io.github.pickleflow.platform.api.Policy;
+import io.github.pickleflow.platform.api.Published;
 import io.github.pickleflow.platform.api.Permit;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Started;
 import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.platform.api.Value;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -37,7 +41,9 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -103,7 +109,7 @@ class DefaultEngineTest {
                 execution.proceed();
             };
 
-            Result result = engine.run(new Leaf(descriptor("root", null), List.of(policy), List.of(), List.of(), PASS),
+            Result result = engine.run(new Leaf(descriptor("root", null), policies(policy), List.of(), List.of(), PASS),
                     run, events);
 
             assertThat(result.status()).isEqualTo(Status.PASSED);
@@ -150,12 +156,10 @@ class DefaultEngineTest {
     class Policies {
 
         @Test
-        void eachProceedStartsAnAttemptNumberedFromOne() {
+        void eachProceedStartsAnAttempt() {
             AtomicInteger calls = new AtomicInteger();
-            List<Integer> seenBefore = new ArrayList<>();
             Middleware retry = execution -> {
                 for (int i = 0; ; i++) {
-                    seenBefore.add(execution.attempt());
                     try {
                         execution.proceed();
                         return;
@@ -175,7 +179,6 @@ class DefaultEngineTest {
             Result result = engine.run(withPolicies(leaf("step", flaky), retry), run, events);
 
             assertThat(result.status()).isEqualTo(Status.PASSED);
-            assertThat(seenBefore).containsExactly(1, 2);
             assertThat(events.lines()).containsExactly("started step#1", "finished step#1 FAILED",
                     "started step#2", "finished step#2 PASSED", "completed step PASSED x2");
         }
@@ -241,7 +244,7 @@ class DefaultEngineTest {
             };
 
             engine.run(container("feature", "feature", 1, OnChildFailure.CONTINUE,
-                    new Leaf(descriptor("step", "step"), List.of(outer, inner), List.of(), List.of(), PASS)),
+                    new Leaf(descriptor("step", "step"), policies(outer, inner), List.of(), List.of(), PASS)),
                     run, events);
 
             assertThat(order).containsExactly("outer in feature", "inner in feature");
@@ -255,7 +258,7 @@ class DefaultEngineTest {
         void aroundsRunOutermostFirstInsideTheAttemptsLifetime() {
             List<String> order = Collections.synchronizedList(new ArrayList<>());
             Middleware outer = execution -> {
-                order.add("outer in " + ((TestLifetime) execution.lifetime()).scope() + " #" + execution.attempt());
+                order.add("outer in " + ((TestLifetime) execution.lifetime()).scope());
                 execution.proceed();
             };
             Middleware inner = execution -> {
@@ -266,7 +269,7 @@ class DefaultEngineTest {
             engine.run(new Leaf(descriptor("step", "step"), List.of(), named(outer, inner), List.of(),
                     lifetime -> order.add("action")), run, events);
 
-            assertThat(order).containsExactly("outer in step #1", "inner in step", "action");
+            assertThat(order).containsExactly("outer in step", "inner in step", "action");
         }
 
         @Test
@@ -350,6 +353,68 @@ class DefaultEngineTest {
                     "finished scenario#1 SKIPPED", "completed scenario SKIPPED x1");
             assertThat(run.log()).as("the attempt still opened and closed its lifetime")
                     .containsExactly("open scenario", "close scenario");
+        }
+    }
+
+    @Nested
+    class Publishing {
+
+        @Test
+        void whatAMiddlewarePublishesBelongsToTheAttemptRunningThen() {
+            AtomicInteger calls = new AtomicInteger();
+            Middleware retry = execution -> {
+                try {
+                    execution.proceed();
+                } catch (AssertionError first) {
+                    execution.publish("com.acme.retry", Map.of("after", new Value.Text("flaky")), null);
+                    execution.proceed();
+                }
+            };
+            Middleware logging = execution -> {
+                execution.proceed();
+                execution.publish(Published.LOG, Map.of(), new Content("text/plain", new Content.Text("done")));
+            };
+            Action flaky = lifetime -> {
+                if (calls.incrementAndGet() == 1) {
+                    throw new AssertionError("flaky");
+                }
+            };
+
+            engine.run(withArounds(withPolicies(leaf("step", flaky), retry), logging), run, events);
+
+            assertThat(events.lines()).containsExactly("started step#1",
+                    "around around 1 started step#1", "around around 1 finished step#1 FAILED",
+                    "finished step#1 FAILED", "published step#1 com.acme.retry",
+                    "started step#2", "around around 1 started step#2", "published step#2 pickleflow.log",
+                    "around around 1 finished step#2 PASSED", "finished step#2 PASSED", "completed step PASSED x2");
+            Published log = events.events().stream().filter(Published.class::isInstance).map(Published.class::cast)
+                    .filter(told -> told.type().equals(Published.LOG)).findFirst().orElseThrow();
+            assertThat(log.content()).isEqualTo(new Content("text/plain", new Content.Text("done")));
+        }
+
+        @Test
+        void nothingIsPublishedOnceWhatTheExecutionWrapsIsOver() {
+            AtomicReference<@Nullable Execution> around = new AtomicReference<>();
+            AtomicReference<@Nullable Execution> policy = new AtomicReference<>();
+            Middleware keepingAround = execution -> {
+                around.set(execution);
+                execution.proceed();
+            };
+            Middleware keepingPolicy = execution -> {
+                policy.set(execution);
+                execution.proceed();
+                execution.publish("com.acme.after", Map.of(), null);
+            };
+
+            engine.run(withArounds(withPolicies(leaf("step", PASS), keepingPolicy), keepingAround), run, events);
+
+            assertThat(events.lines()).contains("published step#1 com.acme.after");
+            assertThatThrownBy(() -> Objects.requireNonNull(around.get()).publish("com.acme.late", Map.of(), null))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("'step'");
+            assertThatThrownBy(() -> Objects.requireNonNull(policy.get()).publish("com.acme.late", Map.of(), null))
+                    .isInstanceOf(IllegalStateException.class);
+            assertThatThrownBy(() -> Objects.requireNonNull(policy.get()).publish(" ", Map.of(), null))
+                    .isInstanceOf(IllegalArgumentException.class);
         }
     }
 
@@ -518,7 +583,7 @@ class DefaultEngineTest {
             assertThat(result.failure().getSuppressed()).extracting(Throwable::getMessage).containsExactly("later");
             assertThat(events.completed("second").result().status()).as("a running child finishes")
                     .isEqualTo(Status.FAILED);
-            assertThat(events.completed("third").attempts()).isZero();
+            assertThat(events.starts("third")).isZero();
         }
 
         @Test
@@ -790,7 +855,7 @@ class DefaultEngineTest {
             assertThat(flagAfter.get()).isTrue();
             assertThat(events.completed("a").result().status()).isEqualTo(Status.PASSED);
             assertThat(events.completed("b").result().status()).isEqualTo(Status.PASSED);
-            assertThat(events.completed("c").attempts()).isZero();
+            assertThat(events.starts("c")).isZero();
             assertThat(events.completed("c").result().status()).isEqualTo(Status.SKIPPED);
             assertThat(result.get()).isNotNull();
         }
@@ -833,7 +898,7 @@ class DefaultEngineTest {
 
             assertThat(flagAfter.get()).isTrue();
             assertThat(events.completed("holder").result().status()).isEqualTo(Status.PASSED);
-            assertThat(events.completed("waiter").attempts()).isZero();
+            assertThat(events.starts("waiter")).isZero();
             assertThat(events.completed("waiter").result().status()).isEqualTo(Status.SKIPPED);
         }
 
@@ -950,11 +1015,19 @@ class DefaultEngineTest {
 
     private static Node withPolicies(Node node, Middleware... policies) {
         return switch (node) {
-            case Leaf leaf -> new Leaf(leaf.descriptor(), List.of(policies), leaf.arounds(), leaf.constraints(),
+            case Leaf leaf -> new Leaf(leaf.descriptor(), policies(policies), leaf.arounds(), leaf.constraints(),
                     leaf.action());
-            case Container c -> new Container(c.descriptor(), c.parallelism(), c.onChildFailure(), List.of(policies),
+            case Container c -> new Container(c.descriptor(), c.parallelism(), c.onChildFailure(), policies(policies),
                     c.arounds(), c.constraints(), c.children());
         };
+    }
+
+    private static List<Policy> policies(Middleware... policies) {
+        List<Policy> named = new ArrayList<>();
+        for (int i = 0; i < policies.length; i++) {
+            named.add(new Policy("policy " + (i + 1), Map.of(), policies[i]));
+        }
+        return named;
     }
 
     private static List<Around> named(Middleware... arounds) {
@@ -1028,19 +1101,35 @@ class DefaultEngineTest {
             }
         }
 
-        /** As {@code started id#n}, {@code finished id#n STATUS} and {@code completed id STATUS xN}. */
+        /**
+         * As {@code started id#n}, {@code finished id#n STATUS} and {@code completed id STATUS xN}, the attempts
+         * numbered as a listener does: by the node's starts since it last completed.
+         */
         List<String> lines() {
-            return events().stream().map(event -> switch (event) {
-                case Started started -> "started " + id(started) + "#" + started.attempt();
-                case AroundStarted started -> "around " + started.around().name() + " started " + id(started)
-                        + "#" + started.attempt();
-                case AroundFinished finished -> "around " + finished.around().name() + " finished " + id(finished)
-                        + "#" + finished.attempt() + " " + finished.result().status();
-                case Finished finished -> "finished " + id(finished) + "#" + finished.attempt() + " "
-                        + finished.result().status();
-                case Completed completed -> "completed " + id(completed) + " " + completed.result().status() + " x"
-                        + completed.attempts();
-            }).toList();
+            Map<String, Integer> attempts = new HashMap<>();
+            List<String> lines = new ArrayList<>();
+            for (Event event : events()) {
+                String id = id(event);
+                lines.add(switch (event) {
+                    case Started ignored -> "started " + id + "#" + attempts.merge(id, 1, Integer::sum);
+                    case AroundStarted started -> "around " + started.around().name() + " started " + id + "#"
+                            + attempts.get(id);
+                    case AroundFinished finished -> "around " + finished.around().name() + " finished " + id + "#"
+                            + attempts.get(id) + " " + finished.result().status();
+                    case Published published -> "published " + id + "#" + attempts.get(id) + " "
+                            + published.type();
+                    case Finished finished -> "finished " + id + "#" + attempts.get(id) + " "
+                            + finished.result().status();
+                    case Completed completed -> "completed " + id + " " + completed.result().status() + " x"
+                            + Objects.requireNonNullElse(attempts.remove(id), 0);
+                });
+            }
+            return lines;
+        }
+
+        /** How many times node {@code id} started. */
+        long starts(String id) {
+            return events().stream().filter(event -> event instanceof Started && id(event).equals(id)).count();
         }
 
         Completed completed(String id) {

@@ -72,13 +72,13 @@ class RunRecordTest {
         PlanNode root = run(List.of(a, b, c, broken));
         RunRecord record = new RunRecord();
         record.on(new Plan("test", root, AT));
-        record.on(new NodeCompleted(pending.id(), 1, outcome(Status.PENDING, failure("todo"), 1), AT));
-        record.on(new NodeCompleted(passing.id(), 2, passed(1), AT));
-        record.on(new NodeCompleted(a.id(), 1, passed(2), AT));
-        record.on(new NodeCompleted(failing.id(), 1, outcome(Status.FAILED, failure("boom"), 1), AT));
-        record.on(new NodeCompleted(b.id(), 1, passed(2), AT));
-        record.on(new NodeCompleted(ruleOfItself.id(), 1, outcome(Status.FAILED, failure("hook"), 1), AT));
-        record.on(new NodeCompleted(broken.id(), 1, outcome(Status.FAILED, failure("parse"), 0), AT));
+        record.on(new NodeCompleted(pending.id(), outcome(Status.PENDING, failure("todo"), 1), AT));
+        record.on(new NodeCompleted(passing.id(), passed(1), AT));
+        record.on(new NodeCompleted(a.id(), passed(2), AT));
+        record.on(new NodeCompleted(failing.id(), outcome(Status.FAILED, failure("boom"), 1), AT));
+        record.on(new NodeCompleted(b.id(), passed(2), AT));
+        record.on(new NodeCompleted(ruleOfItself.id(), outcome(Status.FAILED, failure("hook"), 1), AT));
+        record.on(new NodeCompleted(broken.id(), outcome(Status.FAILED, failure("parse"), 0), AT));
 
         assertThat(record.status(passing)).isEqualTo(Status.PASSED);
         assertThat(record.status(a)).isEqualTo(Status.PENDING);
@@ -87,7 +87,7 @@ class RunRecordTest {
         assertThat(record.status(c)).as("its rule failed").isEqualTo(Status.FAILED);
         assertThat(record.status(broken)).isEqualTo(Status.FAILED);
         assertThat(record.status(root)).as("never completed, but holds failures").isEqualTo(Status.FAILED);
-        assertThat(record.completed(passing.id())).map(NodeCompleted::attempts).contains(2);
+        assertThat(record.completed(passing.id())).map(NodeCompleted::outcome).contains(passed(1));
         assertThat(record.completed(root.id())).isEmpty();
     }
 }

@@ -21,11 +21,13 @@ import io.github.pickleflow.platform.api.ObserverDefinition;
 import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.ParameterTypeDefinition;
 import io.github.pickleflow.platform.api.PendingException;
+import io.github.pickleflow.platform.api.Policy;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Started;
 import io.github.pickleflow.platform.api.Status;
 import io.github.pickleflow.platform.api.StepDefinition;
 import io.github.pickleflow.platform.api.TagDefinition;
+import io.github.pickleflow.platform.api.Value;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -42,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -357,8 +360,9 @@ class LauncherTest {
                 throw new AssertionError("first time");
             }
         });
+        Policy retrying = new Policy("retry once", Map.of(Policy.RERUNS, new Value.Flag(true)), retryOnce);
         Container retried = new Container(flaky.descriptor(), flaky.parallelism(), flaky.onChildFailure(),
-                List.of(retryOnce), flaky.arounds(), flaky.constraints(), flaky.children());
+                List.of(retrying), flaky.arounds(), flaky.constraints(), flaky.children());
 
         Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", retried)))

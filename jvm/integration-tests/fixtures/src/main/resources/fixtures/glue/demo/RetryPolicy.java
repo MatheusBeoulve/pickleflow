@@ -1,14 +1,24 @@
 package demo;
 
+import io.github.pickleflow.platform.api.Attributed;
 import io.github.pickleflow.platform.api.Execution;
 import io.github.pickleflow.platform.api.Middleware;
+import io.github.pickleflow.platform.api.Policy;
+import io.github.pickleflow.platform.api.Value;
 
-public final class RetryPolicy implements Middleware {
+import java.util.Map;
+
+public final class RetryPolicy implements Middleware, Attributed {
 
     private final Retry retry;
 
     public RetryPolicy(Retry retry) {
         this.retry = retry;
+    }
+
+    @Override
+    public Map<String, Value> attributes() {
+        return Map.of(Policy.RERUNS, new Value.Flag(retry.max() > 1));
     }
 
     @Override

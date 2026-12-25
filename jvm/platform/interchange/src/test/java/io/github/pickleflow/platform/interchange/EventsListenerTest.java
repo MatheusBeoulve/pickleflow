@@ -59,11 +59,11 @@ class EventsListenerTest {
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(scenario));
 
         List<Event> events = List.of(
-                new Started(run, 1, now),
-                new Started(scenario, 1, now),
-                new Finished(step, 1, new Result(Status.PASSED, null, Duration.ofMillis(3)), now),
-                new Completed(scenario, 1, new Result(Status.FAILED, new AssertionError("nope"), Duration.ofMillis(7)), now),
-                new Completed(run, 1, new Result(Status.FAILED, new AssertionError("child failed"),
+                new Started(run, now),
+                new Started(scenario, now),
+                new Finished(step, new Result(Status.PASSED, null, Duration.ofMillis(3)), now),
+                new Completed(scenario, new Result(Status.FAILED, new AssertionError("nope"), Duration.ofMillis(7)), now),
+                new Completed(run, new Result(Status.FAILED, new AssertionError("child failed"),
                         Duration.ofMillis(9)), now));
 
         for (Event event : events) {
@@ -117,33 +117,35 @@ class EventsListenerTest {
                 new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null, Location.UNKNOWN, List.of()),
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
 
-        session.on(new Started(run, 1, now));
-        session.on(new Started(scenario, 1, now));
-        session.on(new Finished(scenario, 1, new Result(Status.FAILED, new IllegalStateException(),
+        session.on(new Started(run, now));
+        session.on(new Started(scenario, now));
+        session.on(new Finished(scenario, new Result(Status.FAILED, new IllegalStateException(),
                 Duration.ofMillis(2)), now));
-        session.on(new Started(scenario, 2, now));
-        session.on(new Finished(scenario, 2, new Result(Status.PASSED, null, Duration.ofMillis(4)), now));
-        session.on(new Completed(scenario, 2, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
+        session.on(new Started(scenario, now));
+        session.on(new Finished(scenario, new Result(Status.PASSED, null, Duration.ofMillis(4)), now));
+        session.on(new Completed(scenario, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
         session.close();
         session.close();
         // Events after close are silently ignored.
-        session.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(10)), now));
+        session.on(new Completed(run, new Result(Status.PASSED, null, Duration.ofMillis(10)), now));
 
         List<String> lines = buffer.toString(StandardCharsets.UTF_8).strip().lines().toList();
         assertThat(lines).hasSize(7);
         assertThat(read(lines)).hasSize(7);
         assertThat(lines.get(0)).contains("\"kind\":\"EXAMPLES\"", "\"path\":\"features/nested/a.feature\"");
         assertThat(lines.get(3))
-                .contains("\"event\":\"nodeFinished\"", "\"attempt\":1")
+                .contains("\"event\":\"nodeFinished\"")
+                .doesNotContain("\"attempt")
                 .contains("\"type\":\"java.lang.IllegalStateException\"")
                 .doesNotContain("\"message\"");
         assertThat(lines.get(6))
-                .contains("\"event\":\"nodeCompleted\"", "\"attempts\":2", "\"status\":\"PASSED\"")
+                .contains("\"event\":\"nodeCompleted\"", "\"status\":\"PASSED\"")
+                .doesNotContain("\"attempt")
                 .doesNotContain("\"failure\"");
 
         Path nestedFile = tempDir.resolve("sub/dir/events.ndjson");
         try (Sessions.Report fileSession = Sessions.events(nestedFile)) {
-            fileSession.on(new Started(run, 1, now));
+            fileSession.on(new Started(run, now));
         }
         assertThat(Files.isRegularFile(nestedFile)).isTrue();
     }

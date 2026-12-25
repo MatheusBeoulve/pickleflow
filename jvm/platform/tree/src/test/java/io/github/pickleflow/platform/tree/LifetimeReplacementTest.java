@@ -6,14 +6,17 @@ import io.github.pickleflow.platform.api.Around;
 import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.api.Container;
+import io.github.pickleflow.platform.api.Content;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Execution;
 import io.github.pickleflow.platform.api.Leaf;
 import io.github.pickleflow.platform.api.Middleware;
 import io.github.pickleflow.platform.api.Node;
 import io.github.pickleflow.platform.api.OnChildFailure;
+import io.github.pickleflow.platform.api.Policy;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.platform.api.Value;
 import io.github.pickleflow.platform.runtime.DefaultEngine;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -302,10 +305,11 @@ class LifetimeReplacementTest {
                         throw new RuntimeException("transient");
                     }
                 });
+        Policy retrying = new Policy("retry once", Map.of(Policy.RERUNS, new Value.Flag(true)), retryOnce);
         Container scenario = new Container(
                 new Descriptor("s:1", Descriptor.Kind.SCENARIO, "flaky", "scenario", null,
                         new Location(1, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(retryOnce), arounds(cfg), List.of(), List.of(flaky));
+                1, OnChildFailure.STOP, List.of(retrying), arounds(cfg), List.of(), List.of(flaky));
 
         Result result = new DefaultEngine(1, Clock.systemUTC()).run(scenario, root, e -> {});
         assertThat(result.status()).isEqualTo(Status.PASSED);
@@ -326,11 +330,6 @@ class LifetimeReplacementTest {
             @Override
             public Lifetime lifetime() {
                 return root;
-            }
-
-            @Override
-            public int attempt() {
-                return 1;
             }
 
             @Override
@@ -365,13 +364,13 @@ class LifetimeReplacementTest {
             }
 
             @Override
-            public int attempt() {
-                return 1;
+            public void onRunEnd(AutoCloseable resource) {
+                // run directly, with no run to end
             }
 
             @Override
-            public void onRunEnd(AutoCloseable resource) {
-                // run directly, with no run to end
+            public void publish(String type, Map<String, Value> data, @Nullable Content content) {
+                // run directly, with no one to tell
             }
 
             @Override

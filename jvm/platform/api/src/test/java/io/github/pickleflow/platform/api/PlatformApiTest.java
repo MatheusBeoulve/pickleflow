@@ -148,21 +148,19 @@ class PlatformApiTest {
     }
 
     @Test
-    void eventsCountAttemptsFromOne() {
+    void eventsRequireTheirNodeAndTime() {
         Container run = pricingRun();
         Instant now = Instant.parse("2026-12-06T12:00:00Z");
         Result passed = new Result(Status.PASSED, null, Duration.ofMillis(15));
 
-        assertThat(new Started(run, 1, now).timestamp()).isEqualTo(now);
-        assertThat(new Finished(run, 1, passed, now.plusMillis(15)).result()).isEqualTo(passed);
-        assertThat(new Completed(run, 0, new Result(Status.SKIPPED, null, Duration.ZERO), now).attempts()).isZero();
+        assertThat(new Started(run, now).timestamp()).isEqualTo(now);
+        assertThat(new Finished(run, passed, now.plusMillis(15)).result()).isEqualTo(passed);
+        Result skipped = new Result(Status.SKIPPED, null, Duration.ZERO);
+        assertThat(new Completed(run, skipped, now).result()).isEqualTo(skipped);
 
-        assertThatThrownBy(() -> new Started(run, 0, now)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new Started(run, 1, null)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new Finished(run, 0, passed, now)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new Finished(run, 1, passed, null)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> new Completed(run, -1, passed, now)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new Completed(run, 0, passed, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new Started(run, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new Finished(run, passed, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> new Completed(run, passed, null)).isInstanceOf(NullPointerException.class);
     }
 
     @Test
@@ -211,7 +209,7 @@ class PlatformApiTest {
         Container run = pricingRun();
 
         EventListener listener = observer.observer().apply(new SingleObjectLifetime(report));
-        listener.on(new Started(run, 1, Instant.parse("2026-12-06T12:00:00Z")));
+        listener.on(new Started(run, Instant.parse("2026-12-06T12:00:00Z")));
 
         assertThat(observer.glue()).containsExactly(RunReport.class);
         assertThat(report.seen).containsExactly("Started " + run.descriptor().id());

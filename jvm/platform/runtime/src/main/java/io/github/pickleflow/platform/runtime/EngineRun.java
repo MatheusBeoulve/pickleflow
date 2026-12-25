@@ -7,19 +7,22 @@ import io.github.pickleflow.platform.api.AroundStarted;
 import io.github.pickleflow.platform.api.Completed;
 import io.github.pickleflow.platform.api.Constraint;
 import io.github.pickleflow.platform.api.Container;
+import io.github.pickleflow.platform.api.Content;
 import io.github.pickleflow.platform.api.Event;
 import io.github.pickleflow.platform.api.EventListener;
 import io.github.pickleflow.platform.api.Execution;
 import io.github.pickleflow.platform.api.Finished;
 import io.github.pickleflow.platform.api.Leaf;
 import io.github.pickleflow.platform.api.Lock;
-import io.github.pickleflow.platform.api.Middleware;
 import io.github.pickleflow.platform.api.Node;
 import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.PendingException;
+import io.github.pickleflow.platform.api.Policy;
+import io.github.pickleflow.platform.api.Published;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Started;
 import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.platform.api.Value;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Clock;
@@ -29,11 +32,11 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -122,22 +125,24 @@ final class EngineRun {
         long start = System.nanoTime();
         try {
             Hold childrenHold = hold != Hold.NONE ? hold : Hold.of(take);
-            AtomicInteger attempts = new AtomicInteger();
+            AtomicBoolean attempted = new AtomicBoolean();
             AtomicReference<@Nullable Result> last = new AtomicReference<>();
             AtomicBoolean attemptCancelled = new AtomicBoolean();
+            AtomicBoolean open = new AtomicBoolean(true);
             Throwable failure = null;
             try {
-                runPolicy(node, parent, childrenHold, 0, attempts, last, attemptCancelled);
+                runPolicy(node, parent, childrenHold, 0, attempted, last, attemptCancelled, open);
             } catch (VirtualMachineError e) {
                 throw e;
             } catch (Throwable e) {
                 failure = e;
             }
-            if (attempts.get() == 0) {
+            if (!attempted.get()) {
                 skipChildren(node);
             }
             Result result = outcome(failure, last.get(), attemptCancelled.get(), start);
-            publish(new Completed(node, attempts.get(), result, clock.instant()));
+            open.set(false);
+            publish(new Completed(node, result, clock.instant()));
             return result;
         } finally {
             held.release();
@@ -160,19 +165,21 @@ final class EngineRun {
         return new Result(last.status() == Status.SKIPPED ? Status.SKIPPED : Status.PASSED, null, took);
     }
 
-    private void runPolicy(Node node, Lifetime parent, Hold childrenHold, int index, AtomicInteger attempts,
-                           AtomicReference<@Nullable Result> last, AtomicBoolean attemptCancelled) throws Throwable {
-        List<Middleware> policies = node.policies();
+    private void runPolicy(Node node, Lifetime parent, Hold childrenHold, int index, AtomicBoolean attempted,
+                           AtomicReference<@Nullable Result> last, AtomicBoolean attemptCancelled, AtomicBoolean open)
+            throws Throwable {
+        List<Policy> policies = node.policies();
         if (index < policies.size()) {
-            policies.get(index).execute(new PolicyExecution(node, parent, childrenHold, index, attempts, last,
-                    attemptCancelled));
+            policies.get(index).middleware().execute(new PolicyExecution(node, parent, childrenHold, index, attempted,
+                    last, attemptCancelled, open));
             return;
         }
         if (cancelled()) {
             attemptCancelled.set(true);
             return; // no further attempt starts
         }
-        Result result = runAttempt(node, parent, childrenHold, attempts.incrementAndGet());
+        attempted.set(true);
+        Result result = runAttempt(node, parent, childrenHold);
         last.set(result);
         Throwable failure = result.failure();
         if (failure != null) {
@@ -186,19 +193,22 @@ final class EngineRun {
         private final Lifetime parent;
         private final Hold childrenHold;
         private final int index;
-        private final AtomicInteger attempts;
+        private final AtomicBoolean attempted;
         private final AtomicReference<@Nullable Result> last;
         private final AtomicBoolean attemptCancelled;
+        /** Whether the node has yet to complete. */
+        private final AtomicBoolean open;
 
-        PolicyExecution(Node node, Lifetime parent, Hold childrenHold, int index, AtomicInteger attempts,
-                        AtomicReference<@Nullable Result> last, AtomicBoolean attemptCancelled) {
+        PolicyExecution(Node node, Lifetime parent, Hold childrenHold, int index, AtomicBoolean attempted,
+                        AtomicReference<@Nullable Result> last, AtomicBoolean attemptCancelled, AtomicBoolean open) {
             this.node = node;
             this.parent = parent;
             this.childrenHold = childrenHold;
             this.index = index;
-            this.attempts = attempts;
+            this.attempted = attempted;
             this.last = last;
             this.attemptCancelled = attemptCancelled;
+            this.open = open;
         }
 
         @Override
@@ -212,18 +222,18 @@ final class EngineRun {
         }
 
         @Override
-        public int attempt() {
-            return attempts.get() + 1;
-        }
-
-        @Override
         public void onRunEnd(AutoCloseable resource) {
             handToRunEnd(resource);
         }
 
         @Override
+        public void publish(String type, Map<String, Value> data, @Nullable Content content) {
+            publishOf(node, open, type, data, content);
+        }
+
+        @Override
         public void proceed() throws Throwable {
-            runPolicy(node, parent, childrenHold, index + 1, attempts, last, attemptCancelled);
+            runPolicy(node, parent, childrenHold, index + 1, attempted, last, attemptCancelled, open);
         }
     }
 
@@ -232,10 +242,11 @@ final class EngineRun {
     // ------------------------------------------------------------------------------------------------
 
     @SuppressWarnings("try") // active.enter() binds the active lifetime on the current thread
-    private Result runAttempt(Node node, Lifetime parent, Hold childrenHold, int attempt) {
-        publish(new Started(node, attempt, clock.instant()));
+    private Result runAttempt(Node node, Lifetime parent, Hold childrenHold) {
+        publish(new Started(node, clock.instant()));
         long start = System.nanoTime();
         AtomicBoolean bodyRan = new AtomicBoolean();
+        AtomicBoolean open = new AtomicBoolean(true);
         Throwable failure = null;
         Lifetime opened = null;
         try {
@@ -245,7 +256,7 @@ final class EngineRun {
             }
             Lifetime active = opened != null ? opened : parent;
             try (Lifetime.Scope ignored = active.enter()) {
-                runAround(node, active, childrenHold, attempt, 0, bodyRan);
+                runAround(node, active, childrenHold, 0, bodyRan, open);
             }
         } catch (VirtualMachineError e) {
             throw e;
@@ -271,29 +282,28 @@ final class EngineRun {
         Status status = failure == null ? (bodyRan.get() ? Status.PASSED : Status.SKIPPED)
                 : failure instanceof PendingException ? Status.PENDING : Status.FAILED;
         Result result = new Result(status, failure, since(start));
-        publish(new Finished(node, attempt, result, clock.instant()));
+        open.set(false);
+        publish(new Finished(node, result, clock.instant()));
         return result;
     }
 
-    private void runAround(Node node, Lifetime lifetime, Hold childrenHold, int attempt, int index,
-                           AtomicBoolean bodyRan) throws Throwable {
+    private void runAround(Node node, Lifetime lifetime, Hold childrenHold, int index, AtomicBoolean bodyRan,
+                           AtomicBoolean open) throws Throwable {
         List<Around> arounds = node.arounds();
         if (index < arounds.size()) {
             Around around = arounds.get(index);
-            publish(new AroundStarted(node, attempt, around, clock.instant()));
+            publish(new AroundStarted(node, around, clock.instant()));
             long start = System.nanoTime();
             Throwable failure = null;
             try {
-                around.middleware().execute(
-                        new AroundExecution(node, lifetime, childrenHold, attempt, index, bodyRan));
+                around.middleware().execute(new AroundExecution(node, lifetime, childrenHold, index, bodyRan, open));
             } catch (Throwable e) {
                 failure = e;
                 throw e;
             } finally {
                 Status status = failure == null ? Status.PASSED
                         : failure instanceof PendingException ? Status.PENDING : Status.FAILED;
-                publish(new AroundFinished(node, attempt, around, new Result(status, failure, since(start)),
-                        clock.instant()));
+                publish(new AroundFinished(node, around, new Result(status, failure, since(start)), clock.instant()));
             }
             return;
         }
@@ -309,21 +319,22 @@ final class EngineRun {
         private final Node node;
         private final Lifetime lifetime;
         private final Hold childrenHold;
-        private final int attempt;
         private final int index;
         private final AtomicBoolean bodyRan;
+        /** Whether the attempt has yet to finish. */
+        private final AtomicBoolean open;
         private final AtomicBoolean proceeded = new AtomicBoolean();
         private volatile @Nullable Status status;
         private volatile @Nullable Throwable failure;
 
-        AroundExecution(Node node, Lifetime lifetime, Hold childrenHold, int attempt, int index,
-                        AtomicBoolean bodyRan) {
+        AroundExecution(Node node, Lifetime lifetime, Hold childrenHold, int index, AtomicBoolean bodyRan,
+                        AtomicBoolean open) {
             this.node = node;
             this.lifetime = lifetime;
             this.childrenHold = childrenHold;
-            this.attempt = attempt;
             this.index = index;
             this.bodyRan = bodyRan;
+            this.open = open;
         }
 
         @Override
@@ -337,13 +348,13 @@ final class EngineRun {
         }
 
         @Override
-        public int attempt() {
-            return attempt;
+        public void onRunEnd(AutoCloseable resource) {
+            handToRunEnd(resource);
         }
 
         @Override
-        public void onRunEnd(AutoCloseable resource) {
-            handToRunEnd(resource);
+        public void publish(String type, Map<String, Value> data, @Nullable Content content) {
+            publishOf(node, open, type, data, content);
         }
 
         @Override
@@ -371,7 +382,7 @@ final class EngineRun {
             Lifetime.Scope entered = null;
             try {
                 entered = override == lifetime ? null : override.enter();
-                runAround(node, override, childrenHold, attempt, index + 1, bodyRan);
+                runAround(node, override, childrenHold, index + 1, bodyRan, open);
                 status = Status.PASSED;
             } catch (PendingException e) {
                 failure = e;
@@ -493,7 +504,7 @@ final class EngineRun {
     private Result escaped(Node node, Throwable failure) {
         Result failed = new Result(Status.FAILED, failure, Duration.ZERO);
         try {
-            publish(new Completed(node, 0, failed, clock.instant()));
+            publish(new Completed(node, failed, clock.instant()));
         } catch (VirtualMachineError e) {
             throw e;
         } catch (Throwable e) {
@@ -507,7 +518,7 @@ final class EngineRun {
     private Result skip(Node node) {
         skipChildren(node);
         Result skipped = new Result(Status.SKIPPED, null, Duration.ZERO);
-        publish(new Completed(node, 0, skipped, clock.instant()));
+        publish(new Completed(node, skipped, clock.instant()));
         return skipped;
     }
 
@@ -603,6 +614,17 @@ final class EngineRun {
             }
         }
         run.onClose(resource);
+    }
+
+    /** Publishes what a middleware of {@code node} tells of while it is {@code open}. */
+    private void publishOf(Node node, AtomicBoolean open, String type, Map<String, Value> data,
+                           @Nullable Content content) {
+        Published event = new Published(node, type, data, content, clock.instant());
+        if (!open.get()) {
+            throw new IllegalStateException("cannot publish " + type + ": what '" + node.descriptor().id()
+                    + "' ran is over");
+        }
+        publish(event);
     }
 
     private void publish(Event event) {

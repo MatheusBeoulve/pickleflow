@@ -2,6 +2,7 @@ package io.github.pickleflow.conformance;
 
 import io.github.pickleflow.interchange.events.Kind;
 import io.github.pickleflow.interchange.events.NodeCompleted;
+import io.github.pickleflow.interchange.events.NodeStarted;
 import io.github.pickleflow.interchange.events.Plan;
 import io.github.pickleflow.interchange.events.PlanNode;
 import io.github.pickleflow.interchange.events.RunEvent;
@@ -44,10 +45,13 @@ class ConformanceCheckerTest {
 
     private static final List<RunEvent> EVENTS = List.of(
             new Plan("test", run(List.of(FEATURE)), AT),
-            new NodeCompleted("a.feature:4", 1, passed(1), AT),
-            new NodeCompleted("a.feature:3", 1, outcome(Status.FAILED, failure("boom"), 2), AT),
-            new NodeCompleted("a.feature", 1, passed(3), AT),
-            new NodeCompleted("run", 1, passed(3), AT));
+            new NodeStarted("a.feature:3", AT),
+            new NodeStarted("a.feature:3", AT),
+            new NodeStarted("a.feature:4", AT),
+            new NodeCompleted("a.feature:4", passed(1), AT),
+            new NodeCompleted("a.feature:3", outcome(Status.FAILED, failure("boom"), 2), AT),
+            new NodeCompleted("a.feature", passed(3), AT),
+            new NodeCompleted("run", passed(3), AT));
 
     private static ExpectedNode node(Kind kind, @Nullable String name, Status status, @Nullable String failure,
                                      ExpectedNode... children) {
@@ -67,7 +71,10 @@ class ConformanceCheckerTest {
         ExpectedNode observed = Conformance.observed(EVENTS);
 
         assertThat(Conformance.differences(expected(Status.SKIPPED, "boom"), observed)).isEmpty();
-        assertThat(observed.children().get(0).children().get(0).attempts()).isEqualTo(1);
+        ExpectedNode scenario = observed.children().get(0).children().get(0);
+        assertThat(scenario.attempts()).as("counted from its starts").isEqualTo(2);
+        assertThat(scenario.children().get(0).attempts()).isEqualTo(1);
+        assertThat(scenario.children().get(1).attempts()).as("never started").isZero();
         assertThat(Conformance.write(observed)).containsEntry("kind", "RUN").containsEntry("status", "PASSED");
     }
 

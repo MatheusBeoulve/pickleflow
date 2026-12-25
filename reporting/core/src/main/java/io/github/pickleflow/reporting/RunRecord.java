@@ -4,6 +4,7 @@ import io.github.pickleflow.interchange.events.Kind;
 import io.github.pickleflow.interchange.events.NodeCompleted;
 import io.github.pickleflow.interchange.events.Plan;
 import io.github.pickleflow.interchange.events.PlanNode;
+import io.github.pickleflow.interchange.events.Published;
 import io.github.pickleflow.interchange.events.RunEvent;
 import io.github.pickleflow.interchange.events.Status;
 import io.github.pickleflow.reporting.api.RunListener;
@@ -28,6 +29,7 @@ public final class RunRecord implements RunListener {
     private final Map<String, PlanNode> nodes = new HashMap<>();
     private final Map<String, PlanNode> parents = new HashMap<>();
     private final Map<String, NodeCompleted> completed = new HashMap<>();
+    private final List<Published> published = new ArrayList<>();
 
     /** Creates a record of nothing yet. */
     public RunRecord() {
@@ -45,6 +47,8 @@ public final class RunRecord implements RunListener {
             root = plan.root();
         } else if (event instanceof NodeCompleted done) {
             completed.put(done.node(), done);
+        } else if (event instanceof Published told) {
+            published.add(told);
         }
     }
 
@@ -119,6 +123,24 @@ public final class RunRecord implements RunListener {
      */
     public Optional<NodeCompleted> completed(String id) {
         return Optional.ofNullable(completed.get(Objects.requireNonNull(id, "id")));
+    }
+
+    /**
+     * @param node a node of the run
+     * @return what was published of it and of the nodes it holds, in the order told of
+     */
+    public List<Published> published(PlanNode node) {
+        Objects.requireNonNull(node, "node");
+        return published.stream().filter(told -> within(told.node(), node.id())).toList();
+    }
+
+    private boolean within(String id, String ancestor) {
+        for (PlanNode node = nodes.get(id); node != null; node = parents.get(node.id())) {
+            if (node.id().equals(ancestor)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

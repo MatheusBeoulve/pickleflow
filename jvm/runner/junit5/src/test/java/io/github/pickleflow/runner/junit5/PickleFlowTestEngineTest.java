@@ -25,8 +25,10 @@ import io.github.pickleflow.platform.api.ObserverDefinition;
 import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.ParameterTypeDefinition;
 import io.github.pickleflow.platform.api.PendingException;
+import io.github.pickleflow.platform.api.Policy;
 import io.github.pickleflow.platform.api.StepDefinition;
 import io.github.pickleflow.platform.api.TagDefinition;
+import io.github.pickleflow.platform.api.Value;
 import io.github.pickleflow.platform.runtime.DefaultEngine;
 import io.github.pickleflow.platform.runtime.Launcher;
 import io.github.pickleflow.runner.ConfigurationProvider;
@@ -107,10 +109,11 @@ class PickleFlowTestEngineTest {
 
         Leaf passed = scenario("f.feature:4", "Passing scenario", List.of(new Tag("smoke", Map.of(), 3, 1)),
                 l -> {});
+        Policy retrying = new Policy("retry once", Map.of(Policy.RERUNS, new Value.Flag(true)), retryOnce);
         Leaf retried = new Leaf(
                 new Descriptor("f.feature:8", Descriptor.Kind.SCENARIO, "Retried scenario", "scenario", null,
                         Location.UNKNOWN, List.of()),
-                List.of(retryOnce), List.of(), List.of(),
+                List.of(retrying), List.of(), List.of(),
                 lifetime -> {
                     if (retryCounter.get() == 0) {
                         throw new AssertionError("transient");
@@ -191,7 +194,7 @@ class PickleFlowTestEngineTest {
         Container skippedFeature = new Container(
                 new Descriptor("f2.feature:1", Descriptor.Kind.FEATURE, "Skipped feature", "feature", null,
                         Location.UNKNOWN, List.of()),
-                0, OnChildFailure.CONTINUE, List.of(skipAll), List.of(), List.of(),
+                0, OnChildFailure.CONTINUE, List.of(new Policy("skip all", Map.of(), skipAll)), List.of(), List.of(),
                 List.of(childInSkippedContainer));
 
         PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
@@ -854,10 +857,11 @@ class PickleFlowTestEngineTest {
                 throw failure;
             }
         });
+        Policy retrying = new Policy("retry once", Map.of(Policy.RERUNS, new Value.Flag(true)), retryOnce);
         Container feature = new Container(
                 new Descriptor("f.feature:1", Descriptor.Kind.FEATURE, "Checkout", "feature", null,
                         Location.UNKNOWN, List.of()),
-                0, OnChildFailure.STOP, List.of(retryOnce), List.of(), List.of(), List.of(retried));
+                0, OnChildFailure.STOP, List.of(retrying), List.of(), List.of(), List.of(retried));
 
         PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
         Launcher launcher = Launcher.builder(new DefaultEngine(), new TestContainer())

@@ -29,6 +29,7 @@ import io.github.pickleflow.glue.rules.FeaturePaths;
 import io.github.pickleflow.platform.api.Action;
 import io.github.pickleflow.platform.api.Around;
 import io.github.pickleflow.platform.api.AroundDefinition;
+import io.github.pickleflow.platform.api.Attributed;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.api.ConfigurerDefinition;
 import io.github.pickleflow.platform.api.Constraint;
@@ -43,6 +44,7 @@ import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.ParameterTypeDefinition;
 import io.github.pickleflow.platform.api.PendingException;
 import io.github.pickleflow.platform.api.Permit;
+import io.github.pickleflow.platform.api.Policy;
 import io.github.pickleflow.platform.api.StepDefinition;
 import io.github.pickleflow.platform.api.TagDefinition;
 import org.jspecify.annotations.Nullable;
@@ -522,8 +524,8 @@ public final class TreeBuilder {
          * ordered by their {@code order}, then as the tags are. A tag that is not repeatable counts once, as the node
          * nearest the scenario writes it: a scenario's {@code @Retry} overrides its feature's.
          */
-        private List<Middleware> policies(List<Tag> tags, Scenario scenario, QueryTarget target) {
-            record Ordered(int order, Middleware middleware) {}
+        private List<Policy> policies(List<Tag> tags, Scenario scenario, QueryTarget target) {
+            record Ordered(int order, Policy policy) {}
 
             // the tags run from the feature's to the scenario's: a later one of a non-repeatable type replaces one
             Map<Object, Tag> inEffect = new LinkedHashMap<>();
@@ -543,19 +545,22 @@ public final class TreeBuilder {
                 if (!bindings.matches(policy.filter(), target)) {
                     continue;
                 }
-                Middleware middleware;
+                Policy made;
                 try {
-                    middleware = Objects.requireNonNull(policy.factory().apply(tag),
+                    Middleware middleware = Objects.requireNonNull(policy.factory().apply(tag),
                             "the policy of @" + definition.type().name());
+                    made = new Policy("@" + definition.type().name(),
+                            middleware instanceof Attributed attributed ? attributed.attributes() : Map.of(),
+                            middleware);
                 } catch (RuntimeException e) {
                     errors.add(BuildProblem.of(BuildProblem.Kind.ERROR, JvmProblem.TAG_POLICY_FAILED, path,
                             tag.line() > 0 ? tag.line() : scenario.line(), String.valueOf(e.getMessage())));
                     continue;
                 }
-                policies.add(new Ordered(policy.order(), middleware));
+                policies.add(new Ordered(policy.order(), made));
             }
             policies.sort(Comparator.comparingInt(Ordered::order));
-            return policies.stream().map(Ordered::middleware).toList();
+            return policies.stream().map(Ordered::policy).toList();
         }
 
         /**
@@ -568,7 +573,7 @@ public final class TreeBuilder {
          */
         private Container container(Descriptor.Kind kind, String name, @Nullable String scope, int line, int column,
                                     List<Tag> tags, List<Tag> ownTags, @Nullable QueryTarget target,
-                                    List<Tag> configurerTags, List<Middleware> policies,
+                                    List<Tag> configurerTags, List<Policy> policies,
                                     OnChildFailure onChildFailure,
                                     List<Node> children) {
             List<Constraint> constraints = constraints(ownTags, line);

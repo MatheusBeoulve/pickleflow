@@ -46,7 +46,7 @@ public sealed interface Node permits Container, Leaf {
     /**
      * @return what wraps the node from outside, outermost first, in the parent's lifetime (tag policies)
      */
-    List<Middleware> policies();
+    List<Policy> policies();
 
     /**
      * @return what wraps the node's children or action from inside its lifetime, outermost first (glue hooks, tag

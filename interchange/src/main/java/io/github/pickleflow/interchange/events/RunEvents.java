@@ -49,32 +49,45 @@ public final class RunEvents {
             case NodeStarted started -> {
                 line.put("event", "nodeStarted");
                 line.put("node", started.node());
-                line.put("attempt", started.attempt());
             }
             case NodeFinished finished -> {
                 line.put("event", "nodeFinished");
                 line.put("node", finished.node());
-                line.put("attempt", finished.attempt());
                 line.put("outcome", outcome(finished.outcome()));
             }
             case NodeCompleted completed -> {
                 line.put("event", "nodeCompleted");
                 line.put("node", completed.node());
-                line.put("attempts", completed.attempts());
                 line.put("outcome", outcome(completed.outcome()));
             }
             case AroundStarted started -> {
                 line.put("event", "aroundStarted");
                 line.put("node", started.node());
-                line.put("attempt", started.attempt());
                 line.put("around", started.around());
             }
             case AroundFinished finished -> {
                 line.put("event", "aroundFinished");
                 line.put("node", finished.node());
-                line.put("attempt", finished.attempt());
                 line.put("around", finished.around());
                 line.put("outcome", outcome(finished.outcome()));
+            }
+            case Published published -> {
+                line.put("event", "published");
+                line.put("node", published.node());
+                line.put("type", published.type());
+                if (!published.data().isEmpty()) {
+                    line.put("data", fields(published.data()));
+                }
+                Content content = published.content();
+                if (content != null) {
+                    Map<String, Object> written = new LinkedHashMap<>();
+                    written.put("mediaType", content.mediaType());
+                    switch (content.body()) {
+                        case Content.Text text -> written.put("text", text.value());
+                        case Content.Base64 bytes -> written.put("base64", bytes.value());
+                    }
+                    line.put("content", written);
+                }
             }
         }
         line.put("at", event.at().toString());
@@ -106,13 +119,38 @@ public final class RunEvents {
         if (!node.tags().isEmpty()) {
             data.put("tags", node.tags());
         }
-        if (node.retriable()) {
-            data.put("retriable", true);
+        if (!node.policies().isEmpty()) {
+            data.put("policies", node.policies().stream().map(RunEvents::policy).toList());
         }
         if (!node.children().isEmpty()) {
             data.put("children", node.children().stream().map(RunEvents::node).toList());
         }
         return data;
+    }
+
+    private static Map<String, Object> policy(PlanPolicy policy) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("name", policy.name());
+        if (!policy.attributes().isEmpty()) {
+            data.put("attributes", fields(policy.attributes()));
+        }
+        return data;
+    }
+
+    private static Map<String, Object> fields(Map<String, Value> values) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        values.forEach((name, value) -> data.put(name, value(value)));
+        return data;
+    }
+
+    private static Object value(Value value) {
+        return switch (value) {
+            case Value.Text text -> text.value();
+            case Value.Decimal decimal -> decimal.value();
+            case Value.Flag flag -> flag.value();
+            case Value.Items items -> items.values().stream().map(RunEvents::value).toList();
+            case Value.Fields fields -> fields(fields.values());
+        };
     }
 
     private static Map<String, Object> outcome(Outcome outcome) {
@@ -195,17 +233,16 @@ public final class RunEvents {
                 }
                 yield new Plan(text(line.get("producer"), "producer"), planNode(line.get("root"), 0), at);
             }
-            case "nodeStarted" -> new NodeStarted(text(line.get("node"), "node"), count(line.get("attempt"), "attempt"),
-                    at);
-            case "nodeFinished" -> new NodeFinished(text(line.get("node"), "node"),
-                    count(line.get("attempt"), "attempt"), outcome(line.get("outcome")), at);
+            case "nodeStarted" -> new NodeStarted(text(line.get("node"), "node"), at);
+            case "nodeFinished" -> new NodeFinished(text(line.get("node"), "node"), outcome(line.get("outcome")), at);
             case "nodeCompleted" -> new NodeCompleted(text(line.get("node"), "node"),
-                    count(line.get("attempts"), "attempts"), outcome(line.get("outcome")), at);
-            case "aroundStarted" -> new AroundStarted(text(line.get("node"), "node"),
-                    count(line.get("attempt"), "attempt"), text(line.get("around"), "around"), at);
-            case "aroundFinished" -> new AroundFinished(text(line.get("node"), "node"),
-                    count(line.get("attempt"), "attempt"), text(line.get("around"), "around"),
                     outcome(line.get("outcome")), at);
+            case "aroundStarted" -> new AroundStarted(text(line.get("node"), "node"),
+                    text(line.get("around"), "around"), at);
+            case "aroundFinished" -> new AroundFinished(text(line.get("node"), "node"),
+                    text(line.get("around"), "around"), outcome(line.get("outcome")), at);
+            case "published" -> new Published(text(line.get("node"), "node"), text(line.get("type"), "type"),
+                    fields(line.get("data"), "data", 0), content(line.get("content")), at);
             default -> null; // an event of a later version
         };
     }
@@ -223,10 +260,87 @@ public final class RunEvents {
         for (Object tag : list(node.get("tags"), "tags")) {
             tags.add(text(tag, "a tag"));
         }
+        List<PlanPolicy> policies = new ArrayList<>();
+        for (Object policy : list(node.get("policies"), "policies")) {
+            Map<?, ?> read = object(policy, "a policy");
+            policies.add(new PlanPolicy(text(read.get("name"), "name"), fields(read.get("attributes"), "attributes", 0)));
+        }
         return new PlanNode(text(node.get("id"), "id"), kind(node.get("kind")), optionalText(node.get("name"), "name"),
                 flag(node.get("leaf"), "leaf"), optionalText(node.get("path"), "path"),
                 node.get("uri") == null ? null : text(node.get("uri"), "uri"), position(node.get("line"), "line"),
-                position(node.get("column"), "column"), tags, flag(node.get("retriable"), "retriable"), children);
+                position(node.get("column"), "column"), tags, policies, children);
+    }
+
+    /** Named values, absent being none, nesting at most 64 deep. */
+    private static Map<String, Value> fields(@Nullable Object data, String what, int depth) {
+        if (data == null) {
+            return Map.of();
+        }
+        if (depth > 64) {
+            throw new IllegalArgumentException(what + " nests deeper than 64 values");
+        }
+        Map<String, Value> values = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : object(data, what).entrySet()) {
+            String name = text(entry.getKey(), "a name in " + what);
+            values.put(name, value(entry.getValue(), name, depth + 1));
+        }
+        return values;
+    }
+
+    private static Value value(@Nullable Object data, String what, int depth) {
+        return switch (data) {
+            case String text -> new Value.Text(text);
+            case Boolean flag -> new Value.Flag(flag);
+            case Number number -> new Value.Decimal(decimal(number, what));
+            case List<?> items -> {
+                if (depth > 64) {
+                    throw new IllegalArgumentException(what + " nests deeper than 64 values");
+                }
+                List<Value> values = new ArrayList<>();
+                for (Object item : items) {
+                    values.add(value(item, what, depth + 1));
+                }
+                yield new Value.Items(values);
+            }
+            case Map<?, ?> fields -> new Value.Fields(fields(fields, what, depth));
+            case null -> throw new IllegalArgumentException(what + " is null: what has no value is left out");
+            default -> throw new IllegalArgumentException(what + " is not a JSON value");
+        };
+    }
+
+    private static BigDecimal decimal(Number number, String what) {
+        return switch (number) {
+            case BigDecimal decimal -> decimal;
+            case BigInteger integer -> new BigDecimal(integer);
+            case Double real when real.isNaN() || real.isInfinite() ->
+                    throw new IllegalArgumentException(what + " is not a finite number");
+            case Float real when real.isNaN() || real.isInfinite() ->
+                    throw new IllegalArgumentException(what + " is not a finite number");
+            case Double real -> BigDecimal.valueOf(real);
+            case Float real -> new BigDecimal(Float.toString(real));
+            default -> BigDecimal.valueOf(number.longValue());
+        };
+    }
+
+    private static @Nullable Content content(@Nullable Object data) {
+        if (data == null) {
+            return null;
+        }
+        Map<?, ?> content = object(data, "content");
+        Object text = content.get("text");
+        Object base64 = content.get("base64");
+        if ((text == null) == (base64 == null)) {
+            throw new IllegalArgumentException("content is one of text or base64");
+        }
+        return new Content(text(content.get("mediaType"), "mediaType"),
+                text != null ? new Content.Text(optionalText(text, "text")) : new Content.Base64(base64Text(base64)));
+    }
+
+    private static String base64Text(@Nullable Object data) {
+        if (data instanceof String text) {
+            return text;
+        }
+        throw new IllegalArgumentException("base64 is a text");
     }
 
     private static Outcome outcome(@Nullable Object data) {

@@ -12,8 +12,10 @@ import io.github.pickleflow.platform.api.Leaf;
 import io.github.pickleflow.platform.api.Middleware;
 import io.github.pickleflow.platform.api.Node;
 import io.github.pickleflow.platform.api.OnChildFailure;
+import io.github.pickleflow.platform.api.Policy;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.platform.api.Value;
 import io.github.pickleflow.platform.runtime.DefaultEngine;
 import io.github.pickleflow.platform.tree.Configuring;
 import org.junit.jupiter.api.Test;
@@ -143,7 +145,8 @@ public abstract class ConfigurerContract {
             }
         };
 
-        Map<String, Result> results = run(1, scenario("retried", List.of(retryOnce), lifetime -> {
+        Policy retry = new Policy("retry once", Map.of(Policy.RERUNS, new Value.Flag(true)), retryOnce);
+        Map<String, Result> results = run(1, scenario("retried", List.of(retry), lifetime -> {
             lifetime.getInstance(contextObject());
             seen.add(lifetime);
             if (attempts.incrementAndGet() == 1) {
@@ -257,7 +260,7 @@ public abstract class ConfigurerContract {
         return scenario(name, List.of(), action);
     }
 
-    private Container scenario(String name, List<Middleware> policies, Action action) {
+    private Container scenario(String name, List<Policy> policies, Action action) {
         Leaf step = new Leaf(
                 new Descriptor(name + ":step", Descriptor.Kind.STEP, "step of " + name, null, null,
                         new Location(3, 5), List.of()),

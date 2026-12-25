@@ -31,14 +31,16 @@ function maxAttempts(tags) {
  * each scenario may have goes in {@code attempts}, by id.
  */
 function plan(features, expanded, path, uri, attempts) {
-  const node = (line, kind, name, column, tags, children, extra = {}) => ({
-    id: `${path}:${line}`, kind, name, path, uri, line, column, tags: tags.map((tag) => tag.name), children, ...extra
+  const node = (line, kind, name, column, tags, children) => ({
+    id: `${path}:${line}`, kind, name, path, uri, line, column, tags: tags.map((tag) => tag.name), children
   });
   const scenario = (written, tags, steps, most) => {
     const planned = node(written.line, "SCENARIO", written.name, written.column, tags,
       steps.map((step) => ({ ...node(step.line, "STEP", stepName(step), step.column, tags, []),
-        id: `${path}:${step.line}@${written.line}`, leaf: true })),
-      most > 1 ? { retriable: true } : {});
+        id: `${path}:${step.line}@${written.line}`, leaf: true })));
+    if (most > 1) {
+      planned.policies = [{ name: "@Retry", attributes: { "pickleflow.reruns": true } }];
+    }
     attempts.set(planned.id, most);
     return planned;
   };
@@ -114,18 +116,18 @@ export function simulateRun(session, text, { outcome = "pass", path, uri, at = D
     if (node.leaf) {
       // only a feature file that cannot run: steps run in their scenario's attempts
       const failed = { status: "FAILED", durationMs: 0, failure: failure(`${path} ${why}`) };
-      tell({ event: "nodeStarted", node: node.id, attempt: 1 });
-      tell({ event: "nodeFinished", node: node.id, attempt: 1, outcome: failed });
-      tell({ event: "nodeCompleted", node: node.id, attempts: 1, outcome: failed });
+      tell({ event: "nodeStarted", node: node.id });
+      tell({ event: "nodeFinished", node: node.id, outcome: failed });
+      tell({ event: "nodeCompleted", node: node.id, outcome: failed });
       return 0;
     }
     if (node.kind === "SCENARIO") return runScenario(node);
-    tell({ event: "nodeStarted", node: node.id, attempt: 1 });
+    tell({ event: "nodeStarted", node: node.id });
     let spent = 1;
     for (const child of node.children) spent += run(child);
     // a feature, rule, outline or the run goes on past a failing child, and passes itself
-    tell({ event: "nodeFinished", node: node.id, attempt: 1, outcome: passed(spent) }, 1);
-    tell({ event: "nodeCompleted", node: node.id, attempts: 1, outcome: passed(spent) });
+    tell({ event: "nodeFinished", node: node.id, outcome: passed(spent) }, 1);
+    tell({ event: "nodeCompleted", node: node.id, outcome: passed(spent) });
     return spent;
   };
 
@@ -137,7 +139,7 @@ export function simulateRun(session, text, { outcome = "pass", path, uri, at = D
     do {
       attempt++;
       const failing = outcome === "fail" || (outcome === "flaky" && attempt === 1);
-      tell({ event: "nodeStarted", node: scenario.id, attempt });
+      tell({ event: "nodeStarted", node: scenario.id });
       let took = 1;
       let thrown = null;
       scenario.children.forEach((step, index) => {
@@ -146,22 +148,22 @@ export function simulateRun(session, text, { outcome = "pass", path, uri, at = D
           ? { status: "FAILED", durationMs: millis, failure: (thrown = failure(`expected ${step.name.replace(/^\S+ /, "")} (simulated failure, attempt ${attempt})`)) }
           : passed(millis);
         took += millis;
-        tell({ event: "nodeStarted", node: step.id, attempt: 1 });
-        tell({ event: "nodeFinished", node: step.id, attempt: 1, outcome: result }, millis);
-        tell({ event: "nodeCompleted", node: step.id, attempts: 1, outcome: result });
+        tell({ event: "nodeStarted", node: step.id });
+        tell({ event: "nodeFinished", node: step.id, outcome: result }, millis);
+        tell({ event: "nodeCompleted", node: step.id, outcome: result });
       });
       last = thrown ? { status: "FAILED", durationMs: took, failure: thrown } : passed(took);
-      tell({ event: "nodeFinished", node: scenario.id, attempt, outcome: last }, 1);
+      tell({ event: "nodeFinished", node: scenario.id, outcome: last }, 1);
       spent += took;
     } while (last.status === "FAILED" && attempt < most);
-    tell({ event: "nodeCompleted", node: scenario.id, attempts: attempt, outcome: { ...last, durationMs: spent } });
+    tell({ event: "nodeCompleted", node: scenario.id, outcome: { ...last, durationMs: spent } });
     return spent;
   };
 
-  tell({ event: "nodeStarted", node: "run", attempt: 1 });
+  tell({ event: "nodeStarted", node: "run" });
   let spent = 1;
   for (const child of root.children) spent += run(child);
-  tell({ event: "nodeFinished", node: "run", attempt: 1, outcome: passed(spent) }, 1);
-  tell({ event: "nodeCompleted", node: "run", attempts: 1, outcome: passed(spent) });
+  tell({ event: "nodeFinished", node: "run", outcome: passed(spent) }, 1);
+  tell({ event: "nodeCompleted", node: "run", outcome: passed(spent) });
   return events;
 }

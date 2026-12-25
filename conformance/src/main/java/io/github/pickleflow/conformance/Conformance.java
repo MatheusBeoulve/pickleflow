@@ -1,6 +1,7 @@
 package io.github.pickleflow.conformance;
 
 import io.github.pickleflow.interchange.events.NodeCompleted;
+import io.github.pickleflow.interchange.events.NodeStarted;
 import io.github.pickleflow.interchange.events.Plan;
 import io.github.pickleflow.interchange.events.PlanNode;
 import io.github.pickleflow.interchange.events.RunEvent;
@@ -39,30 +40,38 @@ public final class Conformance {
         Objects.requireNonNull(events, "events");
         PlanNode root = null;
         Map<String, NodeCompleted> completed = new HashMap<>();
+        // a node's attempts are its starts since it last completed: the steps of a scenario run again complete again
+        Map<String, Integer> starts = new HashMap<>();
+        Map<String, Integer> attempts = new HashMap<>();
         for (RunEvent event : events) {
             if (event instanceof Plan plan && root == null) {
                 root = plan.root();
+            } else if (event instanceof NodeStarted started) {
+                starts.merge(started.node(), 1, Integer::sum);
             } else if (event instanceof NodeCompleted done) {
                 completed.put(done.node(), done);
+                Integer started = starts.remove(done.node());
+                attempts.put(done.node(), started == null ? 0 : started);
             }
         }
         if (root == null) {
             throw new IllegalArgumentException("the run told of no plan");
         }
-        return observed(root, completed);
+        return observed(root, completed, attempts);
     }
 
-    private static ExpectedNode observed(PlanNode node, Map<String, NodeCompleted> completed) {
+    private static ExpectedNode observed(PlanNode node, Map<String, NodeCompleted> completed,
+                                         Map<String, Integer> attempts) {
         List<ExpectedNode> children = new ArrayList<>();
         for (PlanNode child : node.children()) {
-            children.add(observed(child, completed));
+            children.add(observed(child, completed, attempts));
         }
         NodeCompleted done = completed.get(node.id());
         if (done == null) {
             return new ExpectedNode(node.kind(), node.name(), Status.SKIPPED, 0, null, children);
         }
         var failure = done.outcome().failure();
-        return new ExpectedNode(node.kind(), node.name(), done.outcome().status(), done.attempts(),
+        return new ExpectedNode(node.kind(), node.name(), done.outcome().status(), attempts.getOrDefault(node.id(), 0),
                 failure == null ? null : failure.message(), children);
     }
 

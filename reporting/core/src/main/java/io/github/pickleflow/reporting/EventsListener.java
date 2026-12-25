@@ -49,7 +49,7 @@ public final class EventsListener implements RunListener {
     private PlanNode relative(PlanNode node) {
         String uri = node.uri() == null ? null : Places.relative(file, node.uri());
         return new PlanNode(node.id(), node.kind(), node.name(), node.leaf(), node.path(), uri, node.line(),
-                node.column(), node.tags(), node.retriable(), node.children().stream().map(this::relative).toList());
+                node.column(), node.tags(), node.policies(), node.children().stream().map(this::relative).toList());
     }
 
     @Override

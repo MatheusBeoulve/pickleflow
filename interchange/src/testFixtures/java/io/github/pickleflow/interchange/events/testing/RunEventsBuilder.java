@@ -28,7 +28,7 @@ public final class RunEventsBuilder {
      * @return a run, of id {@code run}
      */
     public static PlanNode run(List<PlanNode> children) {
-        return new PlanNode("run", Kind.RUN, "", false, "", null, 0, 0, List.of(), false, children);
+        return new PlanNode("run", Kind.RUN, "", false, "", null, 0, 0, List.of(), List.of(), children);
     }
 
     /**
@@ -40,7 +40,7 @@ public final class RunEventsBuilder {
      * @return a node that holds others
      */
     public static PlanNode container(Kind kind, String id, String name, int line, List<PlanNode> children) {
-        return new PlanNode(id, kind, name, false, path(id), null, line, 0, List.of(), false, children);
+        return new PlanNode(id, kind, name, false, path(id), null, line, 0, List.of(), List.of(), children);
     }
 
     /**
@@ -50,7 +50,7 @@ public final class RunEventsBuilder {
      * @return a step
      */
     public static PlanNode step(String id, String name, int line) {
-        return new PlanNode(id, Kind.STEP, name, true, path(id), null, line, 0, List.of(), false, List.of());
+        return new PlanNode(id, Kind.STEP, name, true, path(id), null, line, 0, List.of(), List.of(), List.of());
     }
 
     /**
@@ -59,7 +59,7 @@ public final class RunEventsBuilder {
      * @return a feature that cannot run
      */
     public static PlanNode brokenFeature(String id, String name) {
-        return new PlanNode(id, Kind.FEATURE, name, true, path(id), null, 0, 0, List.of(), false, List.of());
+        return new PlanNode(id, Kind.FEATURE, name, true, path(id), null, 0, 0, List.of(), List.of(), List.of());
     }
 
     private static String path(String id) {

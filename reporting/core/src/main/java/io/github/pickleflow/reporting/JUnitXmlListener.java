@@ -17,7 +17,9 @@ import java.util.Optional;
  * Writes a run as JUnit XML when it is closed: a {@code testsuite} for each feature and a {@code testcase} for each of
  * its scenarios. A feature that could not run is one failed case; a feature failing of itself, none of its scenarios
  * failing, adds a case for it; a run failing of itself, no feature failing, a suite of its own. Pending and skipped
- * scenarios are skipped cases. Nothing is written for a run whose plan it was not told of.
+ * scenarios are skipped cases. What was logged or attached in a scenario, or in what it holds, is its case's
+ * {@code system-out}, bytes by their name, media type and size. Nothing is written for a run whose plan it was not told
+ * of.
  *
  * @since 0.1.0
  */
@@ -58,7 +60,8 @@ public final class JUnitXmlListener implements RunListener {
             Duration duration = duration(root);
             String name = root.displayName();
             open(xml, name, 1, 1, 0, duration);
-            testCase(xml, name, name, Status.FAILED, duration, failure(root).or(() -> firstFailure(root)).orElse(null));
+            testCase(xml, name, name, Status.FAILED, duration, failure(root).or(() -> firstFailure(root)).orElse(null),
+                    List.of());
             xml.append("</testsuite>\n");
         }
         return xml.append("</testsuites>\n").toString();
@@ -75,7 +78,7 @@ public final class JUnitXmlListener implements RunListener {
             Status status = own(feature);
             boolean skipped = status == Status.PENDING || status == Status.SKIPPED;
             open(xml, name, 1, status == Status.FAILED ? 1 : 0, skipped ? 1 : 0, duration);
-            testCase(xml, name, name, status, duration, own);
+            testCase(xml, name, name, status, duration, own, List.of());
             xml.append("</testsuite>\n");
             return status == Status.FAILED;
         }
@@ -91,10 +94,11 @@ public final class JUnitXmlListener implements RunListener {
         int failures = failed + (ownCase ? 1 : 0);
         open(xml, name, scenarios.size() + (ownCase ? 1 : 0), failures, skipped, duration);
         for (PlanNode scenario : scenarios) {
-            testCase(xml, name, scenario.displayName(), own(scenario), duration(scenario), failure(scenario).orElse(null));
+            testCase(xml, name, scenario.displayName(), own(scenario), duration(scenario), failure(scenario).orElse(null),
+                    run.published(scenario).stream().flatMap(told -> PublishedLines.line(told).stream()).toList());
         }
         if (ownCase) {
-            testCase(xml, name, name, Status.FAILED, duration, own);
+            testCase(xml, name, name, Status.FAILED, duration, own, List.of());
         }
         xml.append("</testsuite>\n");
         return failures > 0;
@@ -107,7 +111,7 @@ public final class JUnitXmlListener implements RunListener {
     }
 
     private static void testCase(StringBuilder xml, String suite, String name, Status status, Duration time,
-                                 @Nullable Failure failure) {
+                                 @Nullable Failure failure, List<String> out) {
         xml.append("<testcase classname=\"").append(attribute(suite)).append("\" name=\"").append(attribute(name))
                 .append("\" time=\"").append(seconds(time)).append("\">");
         switch (status) {
@@ -131,6 +135,9 @@ public final class JUnitXmlListener implements RunListener {
                 xml.append("<skipped message=\"").append(attribute(message)).append("\"/>");
             }
             case SKIPPED -> xml.append("<skipped message=\"skipped\"/>");
+        }
+        if (!out.isEmpty()) {
+            xml.append("<system-out>").append(text(String.join("\n", out) + "\n")).append("</system-out>");
         }
         xml.append("</testcase>\n");
     }

@@ -10,6 +10,8 @@ import io.github.pickleflow.interchange.events.NodeStarted;
 import io.github.pickleflow.interchange.events.Outcome;
 import io.github.pickleflow.interchange.events.Plan;
 import io.github.pickleflow.interchange.events.PlanNode;
+import io.github.pickleflow.interchange.events.PlanPolicy;
+import io.github.pickleflow.interchange.events.Published;
 import io.github.pickleflow.interchange.events.RunEvent;
 import io.github.pickleflow.interchange.events.Status;
 import io.github.pickleflow.reporting.api.RunListener;
@@ -39,7 +41,9 @@ import static io.github.pickleflow.reporting.ServiceMessages.stackTraceOf;
  * (and broken Feature leaves) to {@code testStarted}/{@code testFinished}. Each around is a suite too, holding what it
  * wraps: a scenario's around its steps, a feature's its rules and scenarios. A scenario's attempts after the first are
  * suites named {@code Attempt n} under it; an attempt that failed and was retried shows its failure as ignored, so a
- * scenario that passed on retry is not red. Every node carries its kind as {@code metainfo}, such as
+ * scenario that passed on retry is not red: a scenario a policy declares it may run again
+ * ({@link PlanPolicy#RERUNS}) holds what fails in it until it is known whether it does. What was logged or attached in a
+ * node is its {@code testStdOut}. Every node carries its kind as {@code metainfo}, such as
  * {@value #SCENARIO_METAINFO}.</p>
  */
 final class TeamCityTree implements RunListener {
@@ -59,16 +63,21 @@ final class TeamCityTree implements RunListener {
     private final Map<String, PlanNode> nodesById = new HashMap<>();
     /** The attempt each container is in, by descriptor id, when past its first. */
     private final Map<String, Integer> attempts = new HashMap<>();
+    /**
+     * How many attempts of each container started, by the id it is written with: events carry no attempt number, a
+     * node's attempts running one after another, and an attempt of the node holding it writes it under a new id.
+     */
+    private final Map<String, Integer> startedAttempts = new HashMap<>();
     /** What was started, by the ids written, which tell apart the same node in different attempts. */
     private final Map<String, String> startedParents = new HashMap<>();
     /** The arounds open in a node, innermost first, and the suite of its current attempt, by the node's written id. */
     private final Map<String, Deque<String>> openArounds = new HashMap<>();
     private final Map<String, AttemptSuite> attemptSuites = new HashMap<>();
-    /** The written ids of the scenarios a policy wraps, which may run them again. */
-    private final Set<String> retriable = new HashSet<>();
+    /** The written ids of the scenarios a policy declares it may run again ({@link PlanPolicy#RERUNS}). */
+    private final Set<String> rerun = new HashSet<>();
     /**
-     * What a retriable scenario wrote since a failure in its attempt, by its written id, until it is known whether the
-     * attempt is retried.
+     * What a scenario that may run again wrote since a failure in its attempt, by its written id, until it is known
+     * whether the attempt is retried: the scenario's next event says, starting again or completing.
      */
     private final Map<String, List<Deferred>> held = new HashMap<>();
     private final Set<String> reportedFailures = new HashSet<>();
@@ -88,18 +97,20 @@ final class TeamCityTree implements RunListener {
             case NodeCompleted completed -> flowOf(completed.node());
             case AroundStarted started -> flowOf(started.node());
             case AroundFinished finished -> flowOf(finished.node());
+            case Published published -> flowOf(published.node());
         };
         switch (event) {
             case Plan plan -> {
                 indexTree(plan.root(), ROOT_NODE_ID);
                 runRoot = plan.root();
             }
-            case NodeStarted started -> node(started.node()).ifPresent(node -> started(node, started.attempt()));
+            case NodeStarted started -> node(started.node()).ifPresent(this::started);
             case AroundStarted started -> node(started.node()).ifPresent(node -> aroundStarted(node, started.around()));
             case AroundFinished finished -> node(finished.node())
                     .ifPresent(node -> aroundFinished(node, finished.around(), finished.outcome()));
             case NodeCompleted completed -> node(completed.node())
                     .ifPresent(node -> completed(node, completed.outcome()));
+            case Published published -> node(published.node()).ifPresent(node -> published(node, published));
             case NodeFinished ignored -> {
                 // an attempt's outcome is known from its steps, and the node's from NodeCompleted
             }
@@ -114,16 +125,19 @@ final class TeamCityTree implements RunListener {
         return Optional.ofNullable(nodesById.get(id));
     }
 
-    private void started(PlanNode node, int attempt) {
+    private void started(PlanNode node) {
         if (node.kind() == Kind.RUN) {
             return;
         }
         String descriptorId = node.id();
-        if (attempt == 1 || node.leaf()) {
-            ensureStarted(descriptorId, node);
+        String id = ensureStarted(descriptorId, node);
+        if (node.leaf()) {
             return;
         }
-        String id = ensureStarted(descriptorId, node);
+        int attempt = startedAttempts.merge(id, 1, Integer::sum);
+        if (attempt == 1) {
+            return;
+        }
         resolve(id, true);
         closeAttemptSuite(id);
         attempts.put(descriptorId, attempt);
@@ -132,6 +146,15 @@ final class TeamCityTree implements RunListener {
         attemptSuites.put(id, suite);
         emit("testSuiteStarted", "nodeId", suite.id(), "parentNodeId", id, "name", suite.name(),
                 "metainfo", ATTEMPT_METAINFO);
+    }
+
+    /** Writes what was logged or attached in {@code node} as its output, when reports know the type. */
+    private void published(PlanNode node, Published published) {
+        PublishedLines.line(published).ifPresent(line -> {
+            String owner = ownerOf(node);
+            String id = ROOT_NODE_ID.equals(owner) ? ROOT_NODE_ID : ensureStarted(owner, node);
+            emitIn(scenarioOf(owner), retried -> emit("testStdOut", "nodeId", id, "out", line + "\n"));
+        });
     }
 
     private void aroundStarted(PlanNode node, String name) {
@@ -214,7 +237,7 @@ final class TeamCityTree implements RunListener {
      */
     private void fail(@Nullable String scenario, String id, String parent, String name, @Nullable Failure failure,
                       String duration, boolean suite) {
-        if (scenario != null && retriable.contains(scenario)) {
+        if (scenario != null && rerun.contains(scenario)) {
             held.putIfAbsent(scenario, new ArrayList<>());
         }
         emitIn(scenario, retried -> {
@@ -283,8 +306,8 @@ final class TeamCityTree implements RunListener {
             emitIn(scenarioOf(descriptorId), retried -> emit("testStarted", "nodeId", id, "parentNodeId", parent,
                     "name", name, "captureStandardOutput", "false", "locationHint", location, "metainfo", metainfo));
         } else {
-            if (node.kind() == Kind.SCENARIO && node.retriable()) {
-                retriable.add(id);
+            if (node.kind() == Kind.SCENARIO && node.policies().stream().anyMatch(PlanPolicy::reruns)) {
+                rerun.add(id);
             }
             emit("testSuiteStarted", "nodeId", id, "parentNodeId", parent, "name", name, "locationHint", location,
                     "metainfo", metainfo);

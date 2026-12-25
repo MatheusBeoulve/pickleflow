@@ -17,12 +17,12 @@ import java.util.Objects;
  * @param line      the line it starts on, from 1; 0 when not known
  * @param column    the column it starts on, from 1; 0 when not known
  * @param tags      the names of its tags, each with its leading {@code @}
- * @param retriable whether the run may run it again when an attempt fails
+ * @param policies  what wraps it from outside, outermost first, as each declares itself
  * @param children  what it holds, in the order the feature file gives them
  * @since 0.1.0
  */
 public record PlanNode(String id, Kind kind, String name, boolean leaf, String path, @Nullable String uri, int line,
-                       int column, List<String> tags, boolean retriable, List<PlanNode> children) {
+                       int column, List<String> tags, List<PlanPolicy> policies, List<PlanNode> children) {
 
     /**
      * @throws NullPointerException     if a component but {@code uri} is {@code null}
@@ -40,6 +40,7 @@ public record PlanNode(String id, Kind kind, String name, boolean leaf, String p
             throw new IllegalArgumentException("node '" + id + "' has a negative position");
         }
         tags = List.copyOf(tags);
+        policies = List.copyOf(policies);
         children = List.copyOf(children);
         if (leaf && !children.isEmpty()) {
             throw new IllegalArgumentException("leaf '" + id + "' has children");

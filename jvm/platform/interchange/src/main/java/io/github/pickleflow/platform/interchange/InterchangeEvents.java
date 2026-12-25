@@ -2,6 +2,7 @@ package io.github.pickleflow.platform.interchange;
 
 import io.github.pickleflow.interchange.events.AroundFinished;
 import io.github.pickleflow.interchange.events.AroundStarted;
+import io.github.pickleflow.interchange.events.Content;
 import io.github.pickleflow.interchange.events.Failure;
 import io.github.pickleflow.interchange.events.Kind;
 import io.github.pickleflow.interchange.events.NodeCompleted;
@@ -10,9 +11,13 @@ import io.github.pickleflow.interchange.events.NodeStarted;
 import io.github.pickleflow.interchange.events.Outcome;
 import io.github.pickleflow.interchange.events.Plan;
 import io.github.pickleflow.interchange.events.PlanNode;
+import io.github.pickleflow.interchange.events.PlanPolicy;
+import io.github.pickleflow.interchange.events.Published;
 import io.github.pickleflow.interchange.events.RunEvent;
 import io.github.pickleflow.interchange.events.Status;
+import io.github.pickleflow.interchange.events.Value;
 import io.github.pickleflow.platform.api.Completed;
+import io.github.pickleflow.platform.api.Content.Binary;
 import io.github.pickleflow.platform.api.Container;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Event;
@@ -22,13 +27,21 @@ import io.github.pickleflow.platform.api.Leaf;
 import io.github.pickleflow.platform.api.Node;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Started;
+import io.github.pickleflow.platform.api.Value.Decimal;
+import io.github.pickleflow.platform.api.Value.Fields;
+import io.github.pickleflow.platform.api.Value.Flag;
+import io.github.pickleflow.platform.api.Value.Items;
+import org.jspecify.annotations.Nullable;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -92,17 +105,19 @@ public final class InterchangeEvents implements EventListener {
                 held.clear();
             }
             switch (event) {
-                case Started started -> translated.add(new NodeStarted(id, started.attempt(), started.timestamp()));
+                case Started started -> translated.add(new NodeStarted(id, started.timestamp()));
                 case io.github.pickleflow.platform.api.AroundStarted started -> translated.add(
-                        new AroundStarted(id, started.attempt(), started.around().name(), started.timestamp()));
+                        new AroundStarted(id, started.around().name(), started.timestamp()));
                 case io.github.pickleflow.platform.api.AroundFinished finished -> translated.add(
-                        new AroundFinished(id, finished.attempt(), finished.around().name(),
-                                outcome(finished.result()), finished.timestamp()));
+                        new AroundFinished(id, finished.around().name(), outcome(finished.result()),
+                                finished.timestamp()));
                 case Finished finished -> translated.add(
-                        new NodeFinished(id, finished.attempt(), outcome(finished.result()), finished.timestamp()));
+                        new NodeFinished(id, outcome(finished.result()), finished.timestamp()));
                 case Completed completed -> translated.add(
-                        new NodeCompleted(id, completed.attempts(), outcome(completed.result()),
-                                completed.timestamp()));
+                        new NodeCompleted(id, outcome(completed.result()), completed.timestamp()));
+                case io.github.pickleflow.platform.api.Published published -> translated.add(
+                        new Published(id, published.type(), fields(published.data()), content(published.content()),
+                                published.timestamp()));
             }
             if (!planned) {
                 held.addAll(translated);
@@ -124,7 +139,37 @@ public final class InterchangeEvents implements EventListener {
                 node instanceof Leaf, featurePath(descriptor),
                 descriptor.uri() == null ? null : descriptor.uri().toString(), descriptor.location().line(),
                 descriptor.location().column(), descriptor.tags().stream().map(tag -> tag.name()).toList(),
-                descriptor.kind() == Descriptor.Kind.SCENARIO && !node.policies().isEmpty(), children);
+                node.policies().stream().map(policy -> new PlanPolicy(policy.name(), fields(policy.attributes())))
+                        .toList(),
+                children);
+    }
+
+    private static Map<String, Value> fields(Map<String, io.github.pickleflow.platform.api.Value> values) {
+        Map<String, Value> fields = new LinkedHashMap<>();
+        values.forEach((name, value) -> fields.put(name, value(value)));
+        return fields;
+    }
+
+    private static Value value(io.github.pickleflow.platform.api.Value value) {
+        return switch (value) {
+            case io.github.pickleflow.platform.api.Value.Text text -> new Value.Text(text.value());
+            case Decimal decimal -> new Value.Decimal(decimal.value());
+            case Flag flag -> new Value.Flag(flag.value());
+            case Items items ->
+                    new Value.Items(items.values().stream().map(InterchangeEvents::value).toList());
+            case Fields named -> new Value.Fields(fields(named.values()));
+        };
+    }
+
+    private static @Nullable Content content(io.github.pickleflow.platform.api.@Nullable Content content) {
+        if (content == null) {
+            return null;
+        }
+        return new Content(content.mediaType(), switch (content.body()) {
+            case io.github.pickleflow.platform.api.Content.Text text -> new Content.Text(text.value());
+            case Binary binary ->
+                    new Content.Base64(Base64.getEncoder().encodeToString(binary.bytes()));
+        });
     }
 
     private Outcome outcome(Result result) {

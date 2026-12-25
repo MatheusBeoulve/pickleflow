@@ -9,9 +9,12 @@ import io.cucumber.java.Scenario;
 import io.github.pickleflow.gherkin.model.DataTable;
 import io.github.pickleflow.gherkin.model.DocString;
 import io.github.pickleflow.gherkin.model.Tag;
+import io.github.pickleflow.platform.api.Content;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Execution;
 import io.github.pickleflow.platform.api.PendingException;
+import io.github.pickleflow.platform.api.Published;
+import io.github.pickleflow.platform.api.Value;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.Constructor;
@@ -420,7 +423,7 @@ public final class CucumberAdapters {
      * @return Cucumber scenario adapter
      */
     public static Scenario beforeScenario(Execution execution) {
-        return newScenario(execution.node().descriptor(), execution.status(), null);
+        return newScenario(execution, null);
     }
 
     /**
@@ -431,13 +434,12 @@ public final class CucumberAdapters {
      * @return Cucumber scenario adapter
      */
     public static Scenario afterScenario(Execution execution, @Nullable Throwable failure) {
-        return newScenario(execution.node().descriptor(), execution.status(), failure);
+        return newScenario(execution, failure);
     }
 
-    private static Scenario newScenario(Descriptor descriptor, io.github.pickleflow.platform.api.@Nullable Status status,
-                                        @Nullable Throwable failure) {
+    private static Scenario newScenario(Execution execution, @Nullable Throwable failure) {
         try {
-            return SCENARIO_CONSTRUCTOR.newInstance(new AdaptedTestCaseState(descriptor, status, failure));
+            return SCENARIO_CONSTRUCTOR.newInstance(new AdaptedTestCaseState(execution, failure));
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Cannot instantiate io.cucumber.java.Scenario", e);
         }
@@ -453,16 +455,21 @@ public final class CucumberAdapters {
         }
     }
 
+    /**
+     * The scenario as Cucumber's hooks see it; what they attach or log is published through the PickleFlow execution
+     * running them, as {@link Published#ATTACHMENT} and {@link Published#LOG} events of the scenario.
+     */
     private static final class AdaptedTestCaseState implements TestCaseState {
 
+        private final Execution execution;
         private final Descriptor descriptor;
         private final io.github.pickleflow.platform.api.@Nullable Status status;
         private final @Nullable Throwable failure;
 
-        private AdaptedTestCaseState(Descriptor descriptor, io.github.pickleflow.platform.api.@Nullable Status status,
-                                     @Nullable Throwable failure) {
-            this.descriptor = descriptor;
-            this.status = status;
+        private AdaptedTestCaseState(Execution execution, @Nullable Throwable failure) {
+            this.execution = execution;
+            this.descriptor = execution.node().descriptor();
+            this.status = execution.status();
             this.failure = failure;
         }
 
@@ -496,18 +503,22 @@ public final class CucumberAdapters {
         }
 
         @Override
-        public void attach(byte[] data, String mediaType, String name) {
-            // PickleFlow Scenario adapter does not buffer attachments yet
+        public void attach(byte[] data, String mediaType, @Nullable String name) {
+            execution.publish(Published.ATTACHMENT, named(name), new Content(mediaType, new Content.Binary(data)));
         }
 
         @Override
-        public void attach(String data, String mediaType, String name) {
-            // PickleFlow Scenario adapter does not buffer attachments yet
+        public void attach(String data, String mediaType, @Nullable String name) {
+            execution.publish(Published.ATTACHMENT, named(name), new Content(mediaType, new Content.Text(data)));
         }
 
         @Override
         public void log(String text) {
-            // PickleFlow Scenario adapter does not buffer logs yet
+            execution.publish(Published.LOG, Map.of(), new Content("text/plain", new Content.Text(text)));
+        }
+
+        private static Map<String, Value> named(@Nullable String name) {
+            return name == null ? Map.of() : Map.of("name", new Value.Text(name));
         }
 
         @Override

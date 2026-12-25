@@ -14,6 +14,7 @@ import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,13 +29,17 @@ class RunEventsTest {
     private static final Instant AT = Instant.parse("2026-12-23T10:00:00Z");
 
     private static final PlanNode STEP = new PlanNode("cart.feature:8", Kind.STEP, "When the shopper pays", true,
-            "cart.feature", "file:///work/cart.feature", 8, 5, List.of(), false, List.of());
+            "cart.feature", "file:///work/cart.feature", 8, 5, List.of(), List.of(), List.of());
     private static final PlanNode SCENARIO = new PlanNode("cart.feature:7", Kind.SCENARIO, "Paying \"twice\"", false,
-            "cart.feature", "file:///work/cart.feature", 7, 3, List.of("@Retry"), true, List.of(STEP));
+            "cart.feature", "file:///work/cart.feature", 7, 3, List.of("@Retry"),
+            List.of(new PlanPolicy("@Retry", Map.of(PlanPolicy.RERUNS, new Value.Flag(true),
+                    "limits", new Value.Fields(Map.of("attempts", new Value.Decimal(new BigDecimal(3)))))),
+                    new PlanPolicy("@Timed", Map.of())),
+            List.of(STEP));
     private static final PlanNode FEATURE = new PlanNode("cart.feature", Kind.FEATURE, "Cart", false, "cart.feature",
-            "file:///work/cart.feature", 1, 1, List.of(), false, List.of(SCENARIO));
-    private static final PlanNode RUN = new PlanNode("run", Kind.RUN, "", false, "", null, 0, 0, List.of(), false,
-            List.of(FEATURE));
+            "file:///work/cart.feature", 1, 1, List.of(), List.of(), List.of(SCENARIO));
+    private static final PlanNode RUN = new PlanNode("run", Kind.RUN, "", false, "", null, 0, 0, List.of(),
+            List.of(), List.of(FEATURE));
 
     private static final Failure CLOSING = new Failure("f2", null, "IOException", "", null, List.of());
     private static final Failure BOOM = new Failure("f1", "expected 2 but was 3\nat the total", "AssertionError",
@@ -46,15 +51,22 @@ class RunEventsTest {
         Outcome passed = new Outcome(Status.PASSED, Duration.ofMillis(11), null);
         List<RunEvent> events = List.of(
                 new Plan("pickleflow-jvm", RUN, AT),
-                new NodeStarted("cart.feature:7", 1, AT),
-                new AroundStarted("cart.feature:7", 1, "transaction", AT),
-                new NodeFinished("cart.feature:8", 1, failed, AT),
-                new AroundFinished("cart.feature:7", 1, "transaction", failed, AT),
-                new NodeFinished("cart.feature:7", 1, failed, AT),
-                new NodeStarted("cart.feature:7", 2, AT),
-                new NodeFinished("cart.feature:7", 2, passed, AT),
-                new NodeCompleted("cart.feature:7", 2, passed, AT),
-                new NodeCompleted("run", 1, new Outcome(Status.PENDING, Duration.ZERO, null), AT));
+                new NodeStarted("cart.feature:7", AT),
+                new AroundStarted("cart.feature:7", "transaction", AT),
+                new NodeFinished("cart.feature:8", failed, AT),
+                new AroundFinished("cart.feature:7", "transaction", failed, AT),
+                new NodeFinished("cart.feature:7", failed, AT),
+                new Published("cart.feature:7", "com.acme.retry", Map.of("after", new Value.Text("expected 2"),
+                        "tries", new Value.Items(List.of(new Value.Decimal(new BigDecimal("1.5")),
+                                new Value.Flag(false)))), null, AT),
+                new NodeStarted("cart.feature:7", AT),
+                new Published("cart.feature:7", Published.LOG, Map.of(),
+                        new Content("text/plain", new Content.Text("paid")), AT),
+                new Published("cart.feature:7", Published.ATTACHMENT, Map.of("name", new Value.Text("receipt")),
+                        new Content("image/png", new Content.Base64("iVBORw0KGgo=")), AT),
+                new NodeFinished("cart.feature:7", passed, AT),
+                new NodeCompleted("cart.feature:7", passed, AT),
+                new NodeCompleted("run", new Outcome(Status.PENDING, Duration.ZERO, null), AT));
 
         Schema schema;
         try (InputStream in = Objects.requireNonNull(RunEvents.class.getResourceAsStream(RunEvents.SCHEMA))) {
@@ -77,27 +89,52 @@ class RunEventsTest {
         List<Object> lines = new ArrayList<>();
         lines.add(RunEvents.write(new Plan("py", RUN, AT)));
         lines.add(null);
-        lines.add(Map.of("event", "nodeStarted", "node", "a", "attempt", 0, "at", "2026-12-23T10:00:00Z"));
+        lines.add(Map.of("event", "nodeStarted", "node", " ", "at", "2026-12-23T10:00:00Z"));
         lines.add(Map.of("event", "attachment", "node", "a", "at", "2026-12-23T10:00:00Z"));
         lines.add(Map.of("event", "plan", "format", 2, "producer", "py", "root", Map.of(), "at",
                 "2026-12-23T10:00:00Z"));
-        lines.add(Map.of("event", "nodeStarted", "node", "a", "attempt", 1, "at", "yesterday"));
-        lines.add(RunEvents.write(new NodeStarted("a", 1, AT)));
+        lines.add(Map.of("event", "nodeStarted", "node", "a", "at", "yesterday"));
+        lines.add(RunEvents.write(new NodeStarted("a", AT)));
 
         RunEvents.Reading reading = RunEvents.read(lines);
 
-        assertThat(reading.events()).containsExactly(new Plan("py", RUN, AT), new NodeStarted("a", 1, AT));
+        assertThat(reading.events()).containsExactly(new Plan("py", RUN, AT), new NodeStarted("a", AT));
         assertThat(reading.problems()).satisfiesExactly(
                 problem -> assertThat(problem).startsWith("line 2: an event is a JSON object"),
-                problem -> assertThat(problem).startsWith("line 3: attempt must be positive"),
+                problem -> assertThat(problem).startsWith("line 3: node is a non-blank text"),
                 problem -> assertThat(problem).startsWith("line 5: not events of format 1"),
                 problem -> assertThat(problem).startsWith("line 6: at is not a UTC date-time"));
     }
 
     @Test
+    void publishedDataHoldsNoNullAndContentIsTextOrBase64() {
+        Map<String, Object> both = new HashMap<>(Map.of("event", "published", "node", "a", "type", "t",
+                "at", "2026-12-23T10:00:00Z",
+                "content", Map.of("mediaType", "text/plain", "text", "x", "base64", "eA==")));
+        Map<String, Object> neither = new HashMap<>(both);
+        neither.put("content", Map.of("mediaType", "text/plain"));
+        Map<String, Object> notBase64 = new HashMap<>(both);
+        notBase64.put("content", Map.of("mediaType", "image/png", "base64", "not base64!"));
+        HashMap<String, Object> withNull = new HashMap<>();
+        withNull.put("gone", null);
+        Map<String, Object> nullData = new HashMap<>(both);
+        nullData.remove("content");
+        nullData.put("data", withNull);
+
+        RunEvents.Reading reading = RunEvents.read(List.of(both, neither, notBase64, nullData));
+
+        assertThat(reading.events()).isEmpty();
+        assertThat(reading.problems()).satisfiesExactly(
+                problem -> assertThat(problem).isEqualTo("line 1: content is one of text or base64"),
+                problem -> assertThat(problem).isEqualTo("line 2: content is one of text or base64"),
+                problem -> assertThat(problem).isEqualTo("line 3: content is not base64"),
+                problem -> assertThat(problem).startsWith("line 4: gone is null"));
+    }
+
+    @Test
     void aDurationPastAnIntOfMillisecondsReadsBackAndOnlyWholeOnesFromZeroAreTaken() throws IOException {
         Outcome month = new Outcome(Status.PASSED, Duration.ofDays(30), null);
-        NodeCompleted completed = new NodeCompleted("run", 1, month, AT);
+        NodeCompleted completed = new NodeCompleted("run", month, AT);
         Object parsed = JSON.readValue(JsonLine.write(RunEvents.write(completed)), Object.class);
 
         assertThat(RunEvents.read(List.of(parsed)).events()).containsExactly(completed);
@@ -117,15 +154,15 @@ class RunEventsTest {
     }
 
     private static Map<String, Object> completedIn(Object durationMs) {
-        return Map.of("event", "nodeCompleted", "node", "run", "attempts", 1, "at", "2026-12-23T10:00:00Z",
+        return Map.of("event", "nodeCompleted", "node", "run", "at", "2026-12-23T10:00:00Z",
                 "outcome", Map.of("status", "PASSED", "durationMs", durationMs));
     }
 
     @Test
     void aPlanIsTheRunAndALeafHoldsNothing() {
         assertThatThrownBy(() -> new Plan("py", FEATURE, AT)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new PlanNode("s", Kind.STEP, "", true, "", null, 0, 0, List.of(), false,
-                List.of(STEP))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new PlanNode("s", Kind.STEP, "", true, "", null, 0, 0, List.of(),
+                List.of(), List.of(STEP))).isInstanceOf(IllegalArgumentException.class);
         assertThat(RUN.displayName()).isEqualTo("run");
         assertThat(FEATURE.displayName()).isEqualTo("Cart");
     }
@@ -133,11 +170,11 @@ class RunEventsTest {
     @Test
     void anUntitledExamplesTableIsNamedExamplesAndAnyOtherUnnamedNodeByItsId() {
         PlanNode untitled = new PlanNode("cart.feature:14", Kind.EXAMPLES, " ", false, "cart.feature", null, 14, 5,
-                List.of(), false, List.of());
+                List.of(), List.of(), List.of());
         PlanNode titled = new PlanNode("cart.feature:20", Kind.EXAMPLES, "Cards", false, "cart.feature", null, 20, 5,
-                List.of(), false, List.of());
+                List.of(), List.of(), List.of());
         PlanNode rule = new PlanNode("cart.feature:9", Kind.RULE, "", false, "cart.feature", null, 9, 3, List.of(),
-                false, List.of());
+                List.of(), List.of());
         assertThat(untitled.displayName()).isEqualTo("Examples");
         assertThat(titled.displayName()).isEqualTo("Cards");
         assertThat(rule.displayName()).isEqualTo("cart.feature:9");

@@ -956,11 +956,6 @@ class SpringTestConfigurerTest {
             }
 
             @Override
-            public int attempt() {
-                return 1;
-            }
-
-            @Override
             public @Nullable Status status() {
                 return null;
             }

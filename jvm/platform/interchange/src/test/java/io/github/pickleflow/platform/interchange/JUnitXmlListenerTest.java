@@ -3,12 +3,15 @@ package io.github.pickleflow.platform.interchange;
 import io.github.pickleflow.gherkin.model.Location;
 import io.github.pickleflow.platform.api.Completed;
 import io.github.pickleflow.platform.api.Container;
+import io.github.pickleflow.platform.api.Content;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Leaf;
 import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.PendingException;
+import io.github.pickleflow.platform.api.Published;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.platform.api.Value;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.w3c.dom.Document;
@@ -20,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,14 +47,19 @@ class JUnitXmlListenerTest {
 
         Instant now = Instant.now();
         try (Sessions.Report session = Sessions.junitXml(tempDir.resolve("TEST-pickleflow.xml"))) {
-            session.on(new Completed(passed, 1, new Result(Status.PASSED, null, Duration.ofMillis(15)), now));
-            session.on(new Completed(failed, 1,
+            session.on(new Published(passed, Published.ATTACHMENT, Map.of("name", new Value.Text("receipt")),
+                    new Content("image/png", new Content.Binary(new byte[] {1, 2, 3})), now));
+            session.on(new Published(passed, "com.acme.unknown", Map.of(), null, now));
+            session.on(new Completed(passed, new Result(Status.PASSED, null, Duration.ofMillis(15)), now));
+            session.on(new Published(failed, Published.LOG, Map.of(),
+                    new Content("text/plain", new Content.Text("card <declined>")), now));
+            session.on(new Completed(failed,
                     new Result(Status.FAILED, new AssertionError("bad status"), Duration.ofMillis(20)), now));
-            session.on(new Completed(pending, 1,
+            session.on(new Completed(pending,
                     new Result(Status.PENDING, new PendingException("not built"), Duration.ofMillis(1)), now));
-            session.on(new Completed(feature, 1,
+            session.on(new Completed(feature,
                     new Result(Status.FAILED, new AssertionError("feature failed"), Duration.ofMillis(36)), now));
-            session.on(new Completed(run, 1,
+            session.on(new Completed(run,
                     new Result(Status.FAILED, new AssertionError("run failed"), Duration.ofMillis(40)), now));
         }
 
@@ -70,6 +79,12 @@ class JUnitXmlListenerTest {
         assertThat(failedCase.getAttribute("name")).isEqualTo("Expired card");
         assertThat(failedCase.getElementsByTagName("failure").item(0).getAttributes()
                 .getNamedItem("message").getTextContent()).isEqualTo("bad status");
+        assertThat(failedCase.getElementsByTagName("system-out").item(0).getTextContent())
+                .isEqualTo("card <declined>\n");
+        assertThat(((Element) cases.item(0)).getElementsByTagName("system-out").item(0).getTextContent())
+                .as("bytes by their name, media type and size; a type reports do not know skipped")
+                .isEqualTo("[attachment receipt (image/png, 3 bytes)]\n");
+        assertThat(((Element) cases.item(2)).getElementsByTagName("system-out").getLength()).isZero();
     }
 
     @Test
@@ -86,10 +101,10 @@ class JUnitXmlListenerTest {
 
         Instant now = Instant.now();
         try (Sessions.Report session = Sessions.junitXml(tempDir.resolve("TEST-pickleflow.xml"))) {
-            session.on(new Completed(failed, 1,
+            session.on(new Completed(failed,
                     new Result(Status.FAILED, new AssertionError(dirtyMessage), Duration.ofMillis(5)), now));
-            session.on(new Completed(feature, 1, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
-            session.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(7)), now));
+            session.on(new Completed(feature, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
+            session.on(new Completed(run, new Result(Status.PASSED, null, Duration.ofMillis(7)), now));
         }
 
         Path report = tempDir.resolve("TEST-pickleflow.xml");
@@ -120,13 +135,13 @@ class JUnitXmlListenerTest {
 
         Instant now = Instant.now();
         try (Sessions.Report session = Sessions.junitXml(tempDir.resolve("TEST-pickleflow.xml"))) {
-            session.on(new Completed(skipped, 0, new Result(Status.SKIPPED, null, Duration.ZERO), now));
-            session.on(new Completed(nullMsgFailure, 1,
+            session.on(new Completed(skipped, new Result(Status.SKIPPED, null, Duration.ZERO), now));
+            session.on(new Completed(nullMsgFailure,
                     new Result(Status.FAILED, new AssertionError(), Duration.ofMillis(3)), now));
-            session.on(new Completed(feature, 1, new Result(Status.PASSED, null, Duration.ofMillis(4)), now));
-            session.on(new Completed(brokenFeature, 1,
+            session.on(new Completed(feature, new Result(Status.PASSED, null, Duration.ofMillis(4)), now));
+            session.on(new Completed(brokenFeature,
                     new Result(Status.FAILED, new IllegalStateException("broken-leaf"), Duration.ofMillis(2)), now));
-            session.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
+            session.on(new Completed(run, new Result(Status.PASSED, null, Duration.ofMillis(6)), now));
         }
 
         Path report = tempDir.resolve("TEST-pickleflow.xml");
@@ -151,10 +166,10 @@ class JUnitXmlListenerTest {
 
         Instant now = Instant.now();
         try (Sessions.Report session = Sessions.junitXml(tempDir.resolve("TEST-pickleflow.xml"))) {
-            session.on(new Completed(passed, 1, new Result(Status.PASSED, null, Duration.ofMillis(5)), now));
-            session.on(new Completed(feature, 1,
+            session.on(new Completed(passed, new Result(Status.PASSED, null, Duration.ofMillis(5)), now));
+            session.on(new Completed(feature,
                     new Result(Status.FAILED, new AssertionError("feature hook failed"), Duration.ofMillis(7)), now));
-            session.on(new Completed(run, 1,
+            session.on(new Completed(run,
                     new Result(Status.FAILED, new AssertionError("run cleanup failed"), Duration.ofMillis(8)), now));
         }
 
@@ -179,9 +194,9 @@ class JUnitXmlListenerTest {
 
         Instant now = Instant.now();
         try (Sessions.Report session = Sessions.junitXml(tempDir.resolve("TEST-pickleflow.xml"))) {
-            session.on(new Completed(passed, 1, new Result(Status.PASSED, null, Duration.ofMillis(5)), now));
-            session.on(new Completed(feature, 1, new Result(Status.PASSED, null, Duration.ofMillis(7)), now));
-            session.on(new Completed(run, 1,
+            session.on(new Completed(passed, new Result(Status.PASSED, null, Duration.ofMillis(5)), now));
+            session.on(new Completed(feature, new Result(Status.PASSED, null, Duration.ofMillis(7)), now));
+            session.on(new Completed(run,
                     new Result(Status.FAILED, new AssertionError("run cleanup failed"), Duration.ofMillis(8)), now));
         }
 

@@ -231,12 +231,12 @@ class ReportingObserverProviderTest {
         EventListener observer = provider.observers(config(settings), reports).getFirst()
                 .apply(new ConfiguredLifetime(null));
         assertThat(observer).isInstanceOf(AutoCloseable.class);
-        observer.on(new Started(run, 1, now));
-        observer.on(new Started(feature, 1, now));
-        observer.on(new Started(scenario, 1, now));
-        observer.on(new Completed(scenario, 1, passed, now));
-        observer.on(new Completed(feature, 1, passed, now));
-        observer.on(new Completed(run, 1, passed, now));
+        observer.on(new Started(run, now));
+        observer.on(new Started(feature, now));
+        observer.on(new Started(scenario, now));
+        observer.on(new Completed(scenario, passed, now));
+        observer.on(new Completed(feature, passed, now));
+        observer.on(new Completed(run, passed, now));
         ((AutoCloseable) observer).close();
     }
 

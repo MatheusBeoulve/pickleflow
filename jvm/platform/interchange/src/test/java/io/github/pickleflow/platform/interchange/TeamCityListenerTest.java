@@ -46,23 +46,23 @@ class TeamCityListenerTest {
                 new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null, Location.UNKNOWN, List.of()),
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
 
-        session.on(new Started(run, 1, now));
-        session.on(new Started(feature, 1, now));
+        session.on(new Started(run, now));
+        session.on(new Started(feature, now));
 
-        session.on(new Started(pass, 1, now));
-        session.on(new Completed(pass, 1, new Result(Status.PASSED, null, Duration.ofMillis(12)), now));
+        session.on(new Started(pass, now));
+        session.on(new Completed(pass, new Result(Status.PASSED, null, Duration.ofMillis(12)), now));
 
-        session.on(new Started(fail, 1, now));
-        session.on(new Completed(fail, 1, new Result(Status.FAILED, new AssertionError("boom|bad"), Duration.ofMillis(5)), now));
+        session.on(new Started(fail, now));
+        session.on(new Completed(fail, new Result(Status.FAILED, new AssertionError("boom|bad"), Duration.ofMillis(5)), now));
 
-        session.on(new Started(pending, 1, now));
-        session.on(new Completed(pending, 1, new Result(Status.PENDING, new PendingException("wip"), Duration.ofMillis(1)), now));
+        session.on(new Started(pending, now));
+        session.on(new Completed(pending, new Result(Status.PENDING, new PendingException("wip"), Duration.ofMillis(1)), now));
 
-        session.on(new Completed(skipped, 1, new Result(Status.SKIPPED, null, Duration.ZERO), now));
+        session.on(new Completed(skipped, new Result(Status.SKIPPED, null, Duration.ZERO), now));
 
-        session.on(new Completed(feature, 1, new Result(Status.FAILED, new AssertionError("child failed"),
+        session.on(new Completed(feature, new Result(Status.FAILED, new AssertionError("child failed"),
                 Duration.ofMillis(20)), now));
-        session.on(new Completed(run, 1, new Result(Status.FAILED, new AssertionError("child failed"),
+        session.on(new Completed(run, new Result(Status.FAILED, new AssertionError("child failed"),
                 Duration.ofMillis(25)), now));
 
         String output = withoutFlows(buffer);
@@ -110,12 +110,12 @@ class TeamCityListenerTest {
         AssertionError runWrapper = new AssertionError("1 node failed", testError);
         runWrapper.addSuppressed(closeError);
 
-        session.on(new Started(run, 1, now));
-        session.on(new Started(feature, 1, now));
-        session.on(new Started(failing, 1, now));
-        session.on(new Completed(failing, 1, new Result(Status.FAILED, testError, Duration.ofMillis(2)), now));
-        session.on(new Completed(feature, 1, new Result(Status.FAILED, featureHookError, Duration.ofMillis(3)), now));
-        session.on(new Completed(run, 1, new Result(Status.FAILED, runWrapper, Duration.ofMillis(4)), now));
+        session.on(new Started(run, now));
+        session.on(new Started(feature, now));
+        session.on(new Started(failing, now));
+        session.on(new Completed(failing, new Result(Status.FAILED, testError, Duration.ofMillis(2)), now));
+        session.on(new Completed(feature, new Result(Status.FAILED, featureHookError, Duration.ofMillis(3)), now));
+        session.on(new Completed(run, new Result(Status.FAILED, runWrapper, Duration.ofMillis(4)), now));
 
         String output = withoutFlows(buffer);
         assertThat(output)
@@ -150,30 +150,30 @@ class TeamCityListenerTest {
         Container run = new Container(runDesc, 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(),
                 List.of(feature, brokenFeature));
 
-        session.on(new Started(run, 1, now));
-        session.on(new Started(step, 1, now));
-        session.on(new Completed(step, 1, new Result(Status.PASSED, null, Duration.ofMillis(1)), now));
+        session.on(new Started(run, now));
+        session.on(new Started(step, now));
+        session.on(new Completed(step, new Result(Status.PASSED, null, Duration.ofMillis(1)), now));
 
-        session.on(new Started(retried, 1, now));
-        session.on(new Started(retried, 2, now));
-        session.on(new Completed(retried, 2, new Result(Status.PASSED, null, Duration.ofMillis(8)), now));
+        session.on(new Started(retried, now));
+        session.on(new Started(retried, now));
+        session.on(new Completed(retried, new Result(Status.PASSED, null, Duration.ofMillis(8)), now));
 
-        session.on(new Started(skippedAfterStart, 1, now));
-        session.on(new Completed(skippedAfterStart, 1, new Result(Status.SKIPPED, null, Duration.ZERO), now));
+        session.on(new Started(skippedAfterStart, now));
+        session.on(new Completed(skippedAfterStart, new Result(Status.SKIPPED, null, Duration.ZERO), now));
 
-        session.on(new Completed(nullFailure, 1, new Result(Status.FAILED, new AssertionError(), Duration.ZERO), now));
-        session.on(new Completed(blankMsgFailure, 1, new Result(Status.FAILED, new RuntimeException("   "),
+        session.on(new Completed(nullFailure, new Result(Status.FAILED, new AssertionError(), Duration.ZERO), now));
+        session.on(new Completed(blankMsgFailure, new Result(Status.FAILED, new RuntimeException("   "),
                 Duration.ZERO), now));
-        session.on(new Completed(pendingNull, 1, new Result(Status.PENDING, new PendingException(), Duration.ZERO), now));
-        session.on(new Completed(brokenFeature, 1, new Result(Status.FAILED, new IllegalStateException("parse"),
+        session.on(new Completed(pendingNull, new Result(Status.PENDING, new PendingException(), Duration.ZERO), now));
+        session.on(new Completed(brokenFeature, new Result(Status.FAILED, new IllegalStateException("parse"),
                 Duration.ofMillis(2)), now));
 
         // Duplicate suppressed throwable is emitted only once.
         IllegalStateException sharedClose = new IllegalStateException("shared close");
         AssertionError runError = new AssertionError("run");
         runError.addSuppressed(sharedClose);
-        session.on(new Completed(run, 1, new Result(Status.FAILED, runError, Duration.ofMillis(10)), now));
-        session.on(new Completed(run, 1, new Result(Status.FAILED, runError, Duration.ofMillis(10)), now));
+        session.on(new Completed(run, new Result(Status.FAILED, runError, Duration.ofMillis(10)), now));
+        session.on(new Completed(run, new Result(Status.FAILED, runError, Duration.ofMillis(10)), now));
 
         String output = withoutFlows(buffer);
         assertThat(output.split("##teamcity\\[testStarted nodeId='features/r.feature:4'", -1)).hasSize(2);
@@ -205,8 +205,8 @@ class TeamCityListenerTest {
                 new PrintStream(noTestsBuffer, true, StandardCharsets.UTF_8));
         Container emptyRun = new Container(runDesc, 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(),
                 List.of());
-        noTestsSession.on(new Started(emptyRun, 1, now));
-        noTestsSession.on(new Completed(emptyRun, 1,
+        noTestsSession.on(new Started(emptyRun, now));
+        noTestsSession.on(new Completed(emptyRun,
                 new Result(Status.FAILED, new IllegalStateException("run hook boom"), Duration.ZERO), now));
         assertThat(noTestsBuffer.toString(StandardCharsets.UTF_8))
                 .contains("##teamcity[message nodeId='0' text='run hook boom'")
@@ -217,11 +217,11 @@ class TeamCityListenerTest {
                 new PrintStream(withFailedTestBuffer, true, StandardCharsets.UTF_8));
         Leaf failing = scenario("f.feature:2", "Fail", 2);
         AssertionError childBoom = new AssertionError("boom");
-        withFailedTestSession.on(new Completed(failing, 1,
+        withFailedTestSession.on(new Completed(failing,
                 new Result(Status.FAILED, childBoom, Duration.ZERO), now));
         Container runWithFailing = new Container(runDesc, 0, OnChildFailure.CONTINUE, List.of(), List.of(),
                 List.of(), List.of(failing));
-        withFailedTestSession.on(new Completed(runWithFailing, 1,
+        withFailedTestSession.on(new Completed(runWithFailing,
                 new Result(Status.FAILED, new AssertionError("1 node failed", childBoom), Duration.ZERO), now));
         assertThat(withFailedTestBuffer.toString(StandardCharsets.UTF_8))
                 .doesNotContain("1 node failed");
@@ -240,10 +240,10 @@ class TeamCityListenerTest {
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(scenario));
         Instant now = Instant.parse("2026-12-19T00:00:00Z");
         Result passed = new Result(Status.PASSED, null, Duration.ofMillis(1));
-        List<Event> events = List.of(new Started(run, 1, now), new Started(scenario, 1, now),
-                new AroundStarted(scenario, 1, hook, now), new Started(step, 1, now),
-                new Completed(step, 1, passed, now), new AroundFinished(scenario, 1, hook, passed, now),
-                new Completed(scenario, 1, passed, now), new Completed(run, 1, passed, now));
+        List<Event> events = List.of(new Started(run, now), new Started(scenario, now),
+                new AroundStarted(scenario, hook, now), new Started(step, now),
+                new Completed(step, passed, now), new AroundFinished(scenario, hook, passed, now),
+                new Completed(scenario, passed, now), new Completed(run, passed, now));
 
         assertThat(report(false, events))
                     .as("scenarios are TeamCity's tests, steps and arounds not reported")
@@ -292,16 +292,16 @@ class TeamCityListenerTest {
         Result passed = new Result(Status.PASSED, null, Duration.ofMillis(1));
         Result failed = new Result(Status.FAILED, new AssertionError("declined"), Duration.ofMillis(1));
         // the two features at once: their events interleave
-        List<Event> events = List.of(new Started(run, 1, now), new AroundStarted(run, 1, runHook, now),
-                new Started(cart, 1, now), new Started(pay, 1, now),
-                new Started(cartScenario, 1, now), new Started(payScenario, 1, now),
-                new AroundStarted(cartScenario, 1, hook, now), new Started(payStep, 1, now),
-                new Started(cartStep, 1, now), new Completed(payStep, 1, failed, now),
-                new Completed(cartStep, 1, passed, now), new Completed(payScenario, 1, failed, now),
-                new AroundFinished(cartScenario, 1, hook, passed, now), new Completed(cartScenario, 1, passed, now),
-                new Completed(pay, 1, failed, now), new Completed(cart, 1, passed, now),
-                new AroundFinished(run, 1, runHook, passed, now),
-                new Completed(run, 1, new Result(Status.FAILED, new AssertionError("run"), Duration.ZERO), now));
+        List<Event> events = List.of(new Started(run, now), new AroundStarted(run, runHook, now),
+                new Started(cart, now), new Started(pay, now),
+                new Started(cartScenario, now), new Started(payScenario, now),
+                new AroundStarted(cartScenario, hook, now), new Started(payStep, now),
+                new Started(cartStep, now), new Completed(payStep, failed, now),
+                new Completed(cartStep, passed, now), new Completed(payScenario, failed, now),
+                new AroundFinished(cartScenario, hook, passed, now), new Completed(cartScenario, passed, now),
+                new Completed(pay, failed, now), new Completed(cart, passed, now),
+                new AroundFinished(run, runHook, passed, now),
+                new Completed(run, new Result(Status.FAILED, new AssertionError("run"), Duration.ZERO), now));
 
         for (boolean tree : List.of(false, true)) {
             List<String> messages = report(tree, events).lines().filter(line -> line.startsWith("##teamcity["))
@@ -361,14 +361,14 @@ class TeamCityListenerTest {
                 new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null, Location.UNKNOWN, List.of()),
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(feature));
 
-        session.on(new Started(run, 1, now));
-        session.on(new Started(feature, 1, now));
-        session.on(new Completed(skipped, 1, new Result(Status.SKIPPED, null, Duration.ZERO), now));
-        session.on(new Completed(rule, 1,
+        session.on(new Started(run, now));
+        session.on(new Started(feature, now));
+        session.on(new Completed(skipped, new Result(Status.SKIPPED, null, Duration.ZERO), now));
+        session.on(new Completed(rule,
                 new Result(Status.FAILED, new AssertionError("rule-boom"), Duration.ZERO), now));
-        session.on(new Completed(feature, 1,
+        session.on(new Completed(feature,
                 new Result(Status.FAILED, new AssertionError("feature-boom"), Duration.ZERO), now));
-        session.on(new Completed(run, 1,
+        session.on(new Completed(run,
                 new Result(Status.FAILED, new AssertionError("run-boom"), Duration.ZERO), now));
 
         String output = withoutFlows(buffer);

@@ -60,7 +60,7 @@ class RunReportsTest {
         RunReports reports = new RunReports(List.of(new RunReports.Report("first", first, null),
                 new RunReports.Report("second", second, null)));
 
-        reports.on(new Started(run, 1, NOW));
+        reports.on(new Started(run, NOW));
         ExecutorService pool = Executors.newFixedThreadPool(features);
         CountDownLatch start = new CountDownLatch(1);
         try {
@@ -68,12 +68,12 @@ class RunReportsTest {
             for (Container feature : featureNodes) {
                 running.add(pool.submit(() -> {
                     start.await();
-                    reports.on(new Started(feature, 1, NOW));
+                    reports.on(new Started(feature, NOW));
                     for (Node scenario : feature.children()) {
-                        reports.on(new Started(scenario, 1, NOW));
-                        reports.on(new Completed(scenario, 1, PASSED, NOW));
+                        reports.on(new Started(scenario, NOW));
+                        reports.on(new Completed(scenario, PASSED, NOW));
                     }
-                    reports.on(new Completed(feature, 1, PASSED, NOW));
+                    reports.on(new Completed(feature, PASSED, NOW));
                     return null;
                 }));
             }
@@ -84,7 +84,7 @@ class RunReportsTest {
         } finally {
             pool.shutdownNow();
         }
-        reports.on(new Completed(run, 1, PASSED, NOW));
+        reports.on(new Completed(run, PASSED, NOW));
         reports.close();
 
         assertThat(first.overlapped).as("never told of two events at once").isFalse();
@@ -121,11 +121,11 @@ class RunReportsTest {
         Container run = new Container(descriptor("run", Descriptor.Kind.RUN), 0, OnChildFailure.CONTINUE,
                 List.of(), List.of(), List.of(), List.of());
 
-        reports.on(new Started(run, 1, NOW));
-        reports.on(new Completed(run, 1, PASSED, NOW));
+        reports.on(new Started(run, NOW));
+        reports.on(new Completed(run, PASSED, NOW));
         reports.close();
         reports.close();
-        reports.on(new Completed(run, 1, PASSED, NOW));
+        reports.on(new Completed(run, PASSED, NOW));
 
         assertThat(failing.told).as("the plan, then the event it failed on").hasSize(2);
         assertThat(failing.closed).as("not finished").isZero();

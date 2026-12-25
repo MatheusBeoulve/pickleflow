@@ -33,11 +33,6 @@ final class ExecutionConfigurationScope implements ConfigurationScope {
     }
 
     @Override
-    public int attempt() {
-        return execution.attempt();
-    }
-
-    @Override
     public @Nullable Status status() {
         return execution.status();
     }

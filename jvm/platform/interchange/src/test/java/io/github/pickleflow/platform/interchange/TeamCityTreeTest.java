@@ -6,17 +6,20 @@ import io.github.pickleflow.platform.api.AroundFinished;
 import io.github.pickleflow.platform.api.AroundStarted;
 import io.github.pickleflow.platform.api.Completed;
 import io.github.pickleflow.platform.api.Container;
+import io.github.pickleflow.platform.api.Content;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Event;
 import io.github.pickleflow.platform.api.Execution;
 import io.github.pickleflow.platform.api.Leaf;
-import io.github.pickleflow.platform.api.Middleware;
 import io.github.pickleflow.platform.api.Node;
 import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.PendingException;
+import io.github.pickleflow.platform.api.Policy;
+import io.github.pickleflow.platform.api.Published;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Started;
 import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.platform.api.Value;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
@@ -25,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -52,20 +56,20 @@ class TeamCityTreeTest {
         AssertionError boom = new AssertionError("boom|bad");
         PendingException wip = new PendingException("wip");
 
-        on(new Started(run, 1, NOW), new Started(feature, 1, NOW), new AroundStarted(feature, 1, seed, NOW),
-                new Started(pass, 1, NOW), new AroundStarted(pass, 1, open, NOW),
-                new Started(ok, 1, NOW), new Completed(ok, 1, passed(2), NOW),
-                new AroundFinished(pass, 1, open, passed(3), NOW), new Completed(pass, 1, passed(3), NOW),
-                new Started(fail, 1, NOW),
-                new Started(breaks, 1, NOW), new Completed(breaks, 1, failed(boom, 1), NOW),
-                new Completed(never, 0, skipped(), NOW),
-                new Completed(fail, 1, failed(boom, 2), NOW),
-                new Started(pending, 1, NOW),
-                new Started(later, 1, NOW), new Completed(later, 1, pending(wip), NOW),
-                new Completed(pending, 1, pending(wip), NOW),
-                new AroundFinished(feature, 1, seed, passed(9), NOW),
-                new Completed(feature, 1, failed(boom, 9), NOW),
-                new Completed(run, 1, failed(boom, 10), NOW));
+        on(new Started(run, NOW), new Started(feature, NOW), new AroundStarted(feature, seed, NOW),
+                new Started(pass, NOW), new AroundStarted(pass, open, NOW),
+                new Started(ok, NOW), new Completed(ok, passed(2), NOW),
+                new AroundFinished(pass, open, passed(3), NOW), new Completed(pass, passed(3), NOW),
+                new Started(fail, NOW),
+                new Started(breaks, NOW), new Completed(breaks, failed(boom, 1), NOW),
+                new Completed(never, skipped(), NOW),
+                new Completed(fail, failed(boom, 2), NOW),
+                new Started(pending, NOW),
+                new Started(later, NOW), new Completed(later, pending(wip), NOW),
+                new Completed(pending, pending(wip), NOW),
+                new AroundFinished(feature, seed, passed(9), NOW),
+                new Completed(feature, failed(boom, 9), NOW),
+                new Completed(run, failed(boom, 10), NOW));
 
         String cart = "features/cart.feature:";
         String seedId = cart + "1/Hooks.seed";
@@ -124,12 +128,12 @@ class TeamCityTreeTest {
         Container scenario = retriable("retry.feature:3", "Flaky", 3, flaky);
         Container run = run(List.of(), scenario);
 
-        on(new Started(run, 1, NOW), new Started(scenario, 1, NOW),
-                new Started(flaky, 1, NOW), new Completed(flaky, 1, failed(new AssertionError("flaked"), 1), NOW),
-                new Started(scenario, 2, NOW),
-                new Started(flaky, 1, NOW), new Completed(flaky, 1, passed(1), NOW),
-                new Completed(scenario, 2, passed(2), NOW),
-                new Completed(run, 1, passed(2), NOW));
+        on(new Started(run, NOW), new Started(scenario, NOW),
+                new Started(flaky, NOW), new Completed(flaky, failed(new AssertionError("flaked"), 1), NOW),
+                new Started(scenario, NOW),
+                new Started(flaky, NOW), new Completed(flaky, passed(1), NOW),
+                new Completed(scenario, passed(2), NOW),
+                new Completed(run, passed(2), NOW));
 
         assertThat(messages()).containsExactly(
                 "##teamcity[testSuiteStarted nodeId='retry.feature:3' parentNodeId='0' name='Flaky' "
@@ -159,11 +163,11 @@ class TeamCityTreeTest {
         Container scenario = retriable("retry.feature:3", "Flaky", 3, flaky);
         AssertionError again = new AssertionError("flaked again");
 
-        on(new Started(run(List.of(), scenario), 1, NOW), new Started(scenario, 1, NOW),
-                new Started(flaky, 1, NOW), new Completed(flaky, 1, failed(new AssertionError("flaked"), 1), NOW),
-                new Started(scenario, 2, NOW),
-                new Started(flaky, 1, NOW), new Completed(flaky, 1, failed(again, 1), NOW),
-                new Completed(scenario, 2, failed(again, 2), NOW));
+        on(new Started(run(List.of(), scenario), NOW), new Started(scenario, NOW),
+                new Started(flaky, NOW), new Completed(flaky, failed(new AssertionError("flaked"), 1), NOW),
+                new Started(scenario, NOW),
+                new Started(flaky, NOW), new Completed(flaky, failed(again, 1), NOW),
+                new Completed(scenario, failed(again, 2), NOW));
 
         assertThat(messages())
                 .contains("##teamcity[testIgnored nodeId='retry.feature:4' parentNodeId='retry.feature:3' "
@@ -184,11 +188,11 @@ class TeamCityTreeTest {
                 List.of(scenario));
         Container feature = feature("skip.feature:1", "Skip", List.of(), rule);
 
-        on(new Started(run(List.of(), feature), 1, NOW),
-                new Completed(given, 0, skipped(), NOW),
-                new Completed(scenario, 0, skipped(), NOW),
-                new Completed(rule, 0, skipped(), NOW),
-                new Completed(feature, 0, skipped(), NOW));
+        on(new Started(run(List.of(), feature), NOW),
+                new Completed(given, skipped(), NOW),
+                new Completed(scenario, skipped(), NOW),
+                new Completed(rule, skipped(), NOW),
+                new Completed(feature, skipped(), NOW));
 
         assertThat(messages()).containsExactly(
                 "##teamcity[testSuiteStarted nodeId='skip.feature:1' parentNodeId='0' name='Skip' "
@@ -217,11 +221,11 @@ class TeamCityTreeTest {
         Container scenario = scenario("hook.feature:3", "Hook", 3, List.of(close), given);
         IllegalStateException broke = new IllegalStateException("hook broke");
 
-        on(new Started(run(List.of(), scenario), 1, NOW), new Started(scenario, 1, NOW),
-                new AroundStarted(scenario, 1, close, NOW),
-                new Started(given, 1, NOW), new Completed(given, 1, passed(1), NOW),
-                new AroundFinished(scenario, 1, close, failed(broke, 2), NOW),
-                new Completed(scenario, 1, failed(broke, 2), NOW));
+        on(new Started(run(List.of(), scenario), NOW), new Started(scenario, NOW),
+                new AroundStarted(scenario, close, NOW),
+                new Started(given, NOW), new Completed(given, passed(1), NOW),
+                new AroundFinished(scenario, close, failed(broke, 2), NOW),
+                new Completed(scenario, failed(broke, 2), NOW));
 
         String around = "hook.feature:3/Hooks.close";
         assertThat(messages()).containsSubsequence(
@@ -244,10 +248,10 @@ class TeamCityTreeTest {
         Container scenario = scenario("run.feature:3", "Served", 3, List.of(), given);
         Container run = run(List.of(server), scenario);
 
-        on(new Started(run, 1, NOW), new AroundStarted(run, 1, server, NOW),
-                new Started(scenario, 1, NOW), new Started(given, 1, NOW), new Completed(given, 1, passed(1), NOW),
-                new Completed(scenario, 1, passed(1), NOW),
-                new AroundFinished(run, 1, server, passed(5), NOW), new Completed(run, 1, passed(5), NOW));
+        on(new Started(run, NOW), new AroundStarted(run, server, NOW),
+                new Started(scenario, NOW), new Started(given, NOW), new Completed(given, passed(1), NOW),
+                new Completed(scenario, passed(1), NOW),
+                new AroundFinished(run, server, passed(5), NOW), new Completed(run, passed(5), NOW));
 
         assertThat(messages()).containsExactly(
                 "##teamcity[testSuiteStarted nodeId='0/ServerHooks.start' parentNodeId='0' name='ServerHooks.start' "
@@ -269,8 +273,8 @@ class TeamCityTreeTest {
         Leaf breaks = step("live.feature:4", "When it breaks", 4);
         Container scenario = scenario("live.feature:3", "Live", 3, List.of(), breaks);
 
-        on(new Started(run(List.of(), scenario), 1, NOW), new Started(scenario, 1, NOW),
-                new Started(breaks, 1, NOW), new Completed(breaks, 1, failed(new AssertionError("boom"), 1), NOW));
+        on(new Started(run(List.of(), scenario), NOW), new Started(scenario, NOW),
+                new Started(breaks, NOW), new Completed(breaks, failed(new AssertionError("boom"), 1), NOW));
 
         assertThat(messages()).as("red while the scenario still runs its teardown").containsSubsequence(
                 "##teamcity[testFailed nodeId='live.feature:4' parentNodeId='live.feature:3' name='When it breaks' "
@@ -280,12 +284,27 @@ class TeamCityTreeTest {
     }
 
     @Test
+    void writesWhatWasLoggedOrAttachedInANodeAsItsOutput() {
+        Leaf pays = step("pay.feature:4", "When it pays", 4);
+        Container scenario = scenario("pay.feature:3", "Pay", 3, List.of(), pays);
+
+        on(new Started(run(List.of(), scenario), NOW), new Started(scenario, NOW),
+                new Published(scenario, Published.LOG, Map.of(), new Content("text/plain", new Content.Text("paid")),
+                        NOW),
+                new Published(scenario, "com.acme.unknown", Map.of(), null, NOW));
+
+        assertThat(messages()).contains(
+                "##teamcity[testStdOut nodeId='pay.feature:3' out='paid|n']")
+                .noneMatch(line -> line.contains("unknown"));
+    }
+
+    @Test
     void holdsAStepFailureWhileAPolicyMayStillRetryTheScenario() {
         Leaf breaks = step("live.feature:4", "When it breaks", 4);
         Container scenario = retriable("live.feature:3", "Live", 3, breaks);
 
-        on(new Started(run(List.of(), scenario), 1, NOW), new Started(scenario, 1, NOW),
-                new Started(breaks, 1, NOW), new Completed(breaks, 1, failed(new AssertionError("boom"), 1), NOW));
+        on(new Started(run(List.of(), scenario), NOW), new Started(scenario, NOW),
+                new Started(breaks, NOW), new Completed(breaks, failed(new AssertionError("boom"), 1), NOW));
 
         assertThat(messages()).as("failed or ignored is known once the policy retries or gives up")
                 .noneMatch(line -> line.startsWith("##teamcity[testFailed")
@@ -301,14 +320,14 @@ class TeamCityTreeTest {
         Container run = run(List.of(), feature);
         AssertionError stepError = new AssertionError("scenario broke");
 
-        on(new Started(run, 1, NOW), new Started(feature, 1, NOW), new Started(scenario, 1, NOW),
-                new Started(boom, 1, NOW), new Completed(boom, 1, failed(stepError, 2), NOW));
+        on(new Started(run, NOW), new Started(feature, NOW), new Started(scenario, NOW),
+                new Started(boom, NOW), new Completed(boom, failed(stepError, 2), NOW));
         // the engine adds what fails closing a node's lifetime to the failure it already ended with
         stepError.addSuppressed(new IllegalStateException("scenario close broke"));
-        on(new Completed(scenario, 1, failed(stepError, 2), NOW));
+        on(new Completed(scenario, failed(stepError, 2), NOW));
         stepError.addSuppressed(new IllegalStateException("feature close broke"));
-        on(new Completed(feature, 1, failed(stepError, 3), NOW),
-                new Completed(run, 1, failed(new AssertionError("1 node failed", stepError), 4), NOW));
+        on(new Completed(feature, failed(stepError, 3), NOW),
+                new Completed(run, failed(new AssertionError("1 node failed", stepError), 4), NOW));
 
         assertThat(messages())
                 .contains("##teamcity[testFailed nodeId='features/hooks.feature:4' parentNodeId='features/hooks.feature:1' "
@@ -325,9 +344,9 @@ class TeamCityTreeTest {
         IllegalStateException hook = new IllegalStateException("hook broke");
         hook.addSuppressed(new IllegalStateException("close broke"));
 
-        on(new Started(run(List.of(), scenario), 1, NOW), new Started(scenario, 1, NOW),
-                new Started(given, 1, NOW), new Completed(given, 1, passed(1), NOW),
-                new Completed(scenario, 1, failed(hook, 2), NOW));
+        on(new Started(run(List.of(), scenario), NOW), new Started(scenario, NOW),
+                new Started(given, NOW), new Completed(given, passed(1), NOW),
+                new Completed(scenario, failed(hook, 2), NOW));
 
         assertThat(messages())
                 .noneMatch(line -> line.startsWith("##teamcity[message"))
@@ -350,11 +369,11 @@ class TeamCityTreeTest {
         AssertionError runWrapper = new AssertionError("1 node failed", testError);
         runWrapper.addSuppressed(new IllegalStateException("close broke"));
 
-        on(new Started(run, 1, NOW), new Started(feature, 1, NOW), new Started(scenario, 1, NOW),
-                new Started(boom, 1, NOW), new Completed(boom, 1, failed(testError, 2), NOW),
-                new Completed(scenario, 1, failed(testError, 2), NOW),
-                new Completed(feature, 1, failed(featureHookError, 3), NOW),
-                new Completed(run, 1, failed(runWrapper, 4), NOW));
+        on(new Started(run, NOW), new Started(feature, NOW), new Started(scenario, NOW),
+                new Started(boom, NOW), new Completed(boom, failed(testError, 2), NOW),
+                new Completed(scenario, failed(testError, 2), NOW),
+                new Completed(feature, failed(featureHookError, 3), NOW),
+                new Completed(run, failed(runWrapper, 4), NOW));
 
         assertThat(messages())
                 .contains("##teamcity[testFailed nodeId='features/hooks.feature:1' parentNodeId='0' name='Hooks' "
@@ -368,8 +387,8 @@ class TeamCityTreeTest {
     @Test
     void reportsRunFailureOnlyWhenNotCausedByAlreadyReportedTest() {
         Container emptyRun = run(List.of());
-        on(new Started(emptyRun, 1, NOW),
-                new Completed(emptyRun, 1, failed(new IllegalStateException("run hook boom"), 0), NOW));
+        on(new Started(emptyRun, NOW),
+                new Completed(emptyRun, failed(new IllegalStateException("run hook boom"), 0), NOW));
         assertThat(messages()).containsExactly("##teamcity[message nodeId='0' text='run hook boom' status='ERROR']");
 
         ByteArrayOutputStream other = new ByteArrayOutputStream();
@@ -377,8 +396,8 @@ class TeamCityTreeTest {
         Leaf failing = step("f.feature:2", "Given it fails", 2);
         AssertionError childBoom = new AssertionError("boom");
         Container runWithFailing = run(List.of(), failing);
-        withFailedTest.on(new Completed(failing, 1, failed(childBoom, 0), NOW));
-        withFailedTest.on(new Completed(runWithFailing, 1,
+        withFailedTest.on(new Completed(failing, failed(childBoom, 0), NOW));
+        withFailedTest.on(new Completed(runWithFailing,
                 failed(new AssertionError("1 node failed", childBoom), 0), NOW));
         assertThat(other.toString(StandardCharsets.UTF_8)).doesNotContain("1 node failed");
     }
@@ -397,14 +416,14 @@ class TeamCityTreeTest {
         AssertionError runError = new AssertionError("run");
         runError.addSuppressed(new IllegalStateException("shared close"));
 
-        on(new Started(run, 1, NOW), new Started(scenario, 1, NOW),
-                new Completed(nullMessage, 1, failed(new AssertionError(), 0), NOW),
-                new Completed(blankMessage, 1, failed(new RuntimeException("   "), 0), NOW),
-                new Completed(pendingDefault, 1, pending(new PendingException()), NOW),
-                new Completed(scenario, 1, failed(new AssertionError("steps failed"), 0), NOW),
-                new Completed(broken, 1, failed(new IllegalStateException("parse"), 2), NOW),
-                new Completed(run, 1, failed(runError, 10), NOW),
-                new Completed(run, 1, failed(runError, 10), NOW));
+        on(new Started(run, NOW), new Started(scenario, NOW),
+                new Completed(nullMessage, failed(new AssertionError(), 0), NOW),
+                new Completed(blankMessage, failed(new RuntimeException("   "), 0), NOW),
+                new Completed(pendingDefault, pending(new PendingException()), NOW),
+                new Completed(scenario, failed(new AssertionError("steps failed"), 0), NOW),
+                new Completed(broken, failed(new IllegalStateException("parse"), 2), NOW),
+                new Completed(run, failed(runError, 10), NOW),
+                new Completed(run, failed(runError, 10), NOW));
 
         assertThat(messages())
                 .contains("##teamcity[testSuiteStarted nodeId='features/r.feature:3' parentNodeId='0' "
@@ -464,7 +483,7 @@ class TeamCityTreeTest {
 
     /** A scenario a policy wraps, such as a retry, which may run it again. */
     private static Container retriable(String id, String name, int line, Node... steps) {
-        Middleware retry = Execution::proceed;
+        Policy retry = new Policy("@Retry", Map.of(Policy.RERUNS, new Value.Flag(true)), Execution::proceed);
         return new Container(new Descriptor(id, Descriptor.Kind.SCENARIO, name, "scenario", null,
                 new Location(line, 3), List.of()), 1, OnChildFailure.STOP, List.of(retry), List.of(), List.of(),
                 List.of(steps));

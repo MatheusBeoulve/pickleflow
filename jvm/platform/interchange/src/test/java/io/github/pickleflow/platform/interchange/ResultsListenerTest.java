@@ -64,22 +64,22 @@ class ResultsListenerTest {
         Path file = dir.resolve("results.ndjson");
         AssertionError boom = new AssertionError("expected paid but was declined");
         try (Sessions.Report session = Sessions.results(file)) {
-            session.on(new Started(run, 1, NOW));
-            session.on(new Started(paying, 1, NOW));
-            session.on(new Finished(pays, 1, passed(3), NOW));
-            session.on(new Finished(paid, 1, new Result(Status.FAILED, boom, Duration.ofMillis(4)), NOW));
-            session.on(new Finished(paying, 1, new Result(Status.FAILED, boom, Duration.ofMillis(7)), NOW));
+            session.on(new Started(run, NOW));
+            session.on(new Started(paying, NOW));
+            session.on(new Finished(pays, passed(3), NOW));
+            session.on(new Finished(paid, new Result(Status.FAILED, boom, Duration.ofMillis(4)), NOW));
+            session.on(new Finished(paying, new Result(Status.FAILED, boom, Duration.ofMillis(7)), NOW));
             assertThat(lines(file)).as("each line is out as soon as it is known").hasSize(1);
-            session.on(new Started(paying, 2, NOW));
-            session.on(new Finished(pays, 2, passed(2), NOW));
-            session.on(new Finished(paid, 2, passed(1), NOW));
-            session.on(new Finished(paying, 2, passed(3), NOW));
-            session.on(new Completed(paying, 2, passed(10), NOW));
+            session.on(new Started(paying, NOW));
+            session.on(new Finished(pays, passed(2), NOW));
+            session.on(new Finished(paid, passed(1), NOW));
+            session.on(new Finished(paying, passed(3), NOW));
+            session.on(new Completed(paying, passed(10), NOW));
             assertThat(lines(file)).hasSize(2);
-            session.on(new Completed(feature, 1, passed(10), NOW));
-            session.on(new Completed(broken, 1, new Result(Status.FAILED, new AssertionError("broken.feature "
+            session.on(new Completed(feature, passed(10), NOW));
+            session.on(new Completed(broken, new Result(Status.FAILED, new AssertionError("broken.feature "
                     + "cannot be read"), Duration.ZERO), NOW));
-            session.on(new Completed(run, 1, new Result(Status.FAILED, boom, Duration.ofMillis(12)), NOW));
+            session.on(new Completed(run, new Result(Status.FAILED, boom, Duration.ofMillis(12)), NOW));
         }
 
         List<String> lines = lines(file);
@@ -148,14 +148,14 @@ class ResultsListenerTest {
 
         Path file = dir.resolve("results.ndjson");
         try (Sessions.Report session = Sessions.results(file)) {
-            session.on(new Started(run, 1, NOW));
-            session.on(new Started(feature, 1, NOW));
-            session.on(new Completed(skipped, 1, new Result(Status.SKIPPED, null, Duration.ZERO), NOW));
-            session.on(new Completed(rule, 1,
+            session.on(new Started(run, NOW));
+            session.on(new Started(feature, NOW));
+            session.on(new Completed(skipped, new Result(Status.SKIPPED, null, Duration.ZERO), NOW));
+            session.on(new Completed(rule,
                     new Result(Status.FAILED, new AssertionError("rule-hook-boom"), Duration.ofMillis(1)), NOW));
-            session.on(new Completed(feature, 1,
+            session.on(new Completed(feature,
                     new Result(Status.FAILED, new AssertionError("feature-hook-boom"), Duration.ofMillis(2)), NOW));
-            session.on(new Completed(run, 1, new Result(Status.PASSED, null, Duration.ofMillis(5)), NOW));
+            session.on(new Completed(run, new Result(Status.PASSED, null, Duration.ofMillis(5)), NOW));
         }
 
         List<Object> parsed = new ArrayList<>();

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:pickleflow:schema:events:1",
   "title": "PickleFlow run event line",
-  "description": "One line of a run's newline-delimited events: the plan of the run first, then each node's attempts and the arounds wrapping them as they start and finish, and each node's final outcome as it completes. Readers skip events they do not know.",
+  "description": "One line of a run's newline-delimited events: the plan of the run first, then each node's attempts and the arounds wrapping them as they start and finish, and each node's final outcome as it completes. A node's attempts run one after another: what comes between one nodeStarted of a node and its next belongs to that attempt. Readers skip events they do not know.",
   "type": "object",
   "required": ["event", "at"],
   "oneOf": [
@@ -11,12 +11,12 @@
     { "$ref": "#/$defs/nodeFinished" },
     { "$ref": "#/$defs/nodeCompleted" },
     { "$ref": "#/$defs/aroundStarted" },
-    { "$ref": "#/$defs/aroundFinished" }
+    { "$ref": "#/$defs/aroundFinished" },
+    { "$ref": "#/$defs/published" }
   ],
   "$defs": {
     "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
     "at": { "type": "string", "format": "date-time" },
-    "attempt": { "type": "integer", "minimum": 1 },
     "kind": { "enum": ["RUN", "FEATURE", "RULE", "OUTLINE", "EXAMPLES", "SCENARIO", "STEP"] },
     "node": {
       "type": "object",
@@ -32,9 +32,45 @@
         "line": { "type": "integer", "minimum": 1 },
         "column": { "type": "integer", "minimum": 1 },
         "tags": { "description": "Tag names, each with its leading @.", "type": "array", "items": { "type": "string", "minLength": 1 } },
-        "retriable": { "description": "The run may run it again when an attempt fails.", "type": "boolean" },
+        "policies": { "description": "What wraps it from outside, outermost first, as each declares itself.", "type": "array", "items": { "$ref": "#/$defs/policy" } },
         "children": { "type": "array", "items": { "$ref": "#/$defs/node" } }
       }
+    },
+    "value": {
+      "description": "Data as JSON carries it, with no null: what has no value is left out.",
+      "oneOf": [
+        { "type": "string" },
+        { "type": "number" },
+        { "type": "boolean" },
+        { "type": "array", "items": { "$ref": "#/$defs/value" } },
+        { "$ref": "#/$defs/fields" }
+      ]
+    },
+    "fields": {
+      "description": "Named values. A name starting with pickleflow. is one PickleFlow defines.",
+      "type": "object",
+      "propertyNames": { "minLength": 1, "pattern": "\\S" },
+      "additionalProperties": { "$ref": "#/$defs/value" }
+    },
+    "policy": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "description": "What it is called, such as the tag that made it.", "$ref": "#/$defs/id" },
+        "attributes": { "description": "What it declares of itself; pickleflow.reruns true when it may run the node again.", "$ref": "#/$defs/fields" }
+      }
+    },
+    "content": {
+      "type": "object",
+      "required": ["mediaType"],
+      "additionalProperties": false,
+      "properties": {
+        "mediaType": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "text": { "type": "string" },
+        "base64": { "type": "string", "contentEncoding": "base64" }
+      },
+      "oneOf": [{ "required": ["text"] }, { "required": ["base64"] }]
     },
     "failure": {
       "type": "object",
@@ -73,61 +109,70 @@
     },
     "nodeStarted": {
       "type": "object",
-      "required": ["event", "node", "attempt", "at"],
+      "required": ["event", "node", "at"],
       "additionalProperties": false,
       "properties": {
         "event": { "const": "nodeStarted" },
         "node": { "$ref": "#/$defs/id" },
-        "attempt": { "$ref": "#/$defs/attempt" },
         "at": { "$ref": "#/$defs/at" }
       }
     },
     "nodeFinished": {
       "type": "object",
-      "required": ["event", "node", "attempt", "outcome", "at"],
+      "required": ["event", "node", "outcome", "at"],
       "additionalProperties": false,
       "properties": {
         "event": { "const": "nodeFinished" },
         "node": { "$ref": "#/$defs/id" },
-        "attempt": { "$ref": "#/$defs/attempt" },
         "outcome": { "$ref": "#/$defs/outcome" },
         "at": { "$ref": "#/$defs/at" }
       }
     },
     "nodeCompleted": {
       "type": "object",
-      "required": ["event", "node", "attempts", "outcome", "at"],
+      "required": ["event", "node", "outcome", "at"],
       "additionalProperties": false,
       "properties": {
         "event": { "const": "nodeCompleted" },
         "node": { "$ref": "#/$defs/id" },
-        "attempts": { "type": "integer", "minimum": 0 },
         "outcome": { "$ref": "#/$defs/outcome" },
         "at": { "$ref": "#/$defs/at" }
       }
     },
     "aroundStarted": {
       "type": "object",
-      "required": ["event", "node", "attempt", "around", "at"],
+      "required": ["event", "node", "around", "at"],
       "additionalProperties": false,
       "properties": {
         "event": { "const": "aroundStarted" },
         "node": { "$ref": "#/$defs/id" },
-        "attempt": { "$ref": "#/$defs/attempt" },
         "around": { "$ref": "#/$defs/id" },
         "at": { "$ref": "#/$defs/at" }
       }
     },
     "aroundFinished": {
       "type": "object",
-      "required": ["event", "node", "attempt", "around", "outcome", "at"],
+      "required": ["event", "node", "around", "outcome", "at"],
       "additionalProperties": false,
       "properties": {
         "event": { "const": "aroundFinished" },
         "node": { "$ref": "#/$defs/id" },
-        "attempt": { "$ref": "#/$defs/attempt" },
         "around": { "$ref": "#/$defs/id" },
         "outcome": { "$ref": "#/$defs/outcome" },
+        "at": { "$ref": "#/$defs/at" }
+      }
+    },
+    "published": {
+      "description": "Something told of while a node ran, belonging to its attempt running then. A type starting with pickleflow. is one PickleFlow defines: pickleflow.attachment (content, with an optional name text) and pickleflow.log (text content).",
+      "type": "object",
+      "required": ["event", "node", "type", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "event": { "const": "published" },
+        "node": { "$ref": "#/$defs/id" },
+        "type": { "$ref": "#/$defs/id" },
+        "data": { "$ref": "#/$defs/fields" },
+        "content": { "$ref": "#/$defs/content" },
         "at": { "$ref": "#/$defs/at" }
       }
     }
