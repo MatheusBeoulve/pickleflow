@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "$#" -lt 4 ] || [ "$#" -gt 7 ]; then
-  echo "Usage: $0 <name> <repo-url> <ref> <subdir> [exclude-patterns] [extra-deps] [extra-platforms]" >&2
+if [ "$#" -lt 4 ] || [ "$#" -gt 8 ]; then
+  echo "Usage: $0 <name> <repo-url> <ref> <subdir> [exclude-patterns] [extra-deps] [extra-platforms] [pickleflow-properties]" >&2
   exit 2
 fi
 
@@ -13,6 +13,7 @@ SUBDIR="$4"
 EXCLUDE_PATTERNS="${5:-**/Run*Test.java,**/Run*IT.java}"
 EXTRA_DEPS="${6:-}"
 EXTRA_PLATFORMS="${7:-}"
+PICKLEFLOW_PROPERTIES="${8:-}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -62,7 +63,8 @@ echo "=== [${NAME}] Running PickleFlow compatibility harness against ${TARGET_DI
   "-PtargetDir=${TARGET_DIR}" \
   "-PexcludeTestPatterns=${EXCLUDE_PATTERNS}" \
   "-PextraTestDeps=${EXTRA_DEPS}" \
-  "-PextraPlatforms=${EXTRA_PLATFORMS}"
+  "-PextraPlatforms=${EXTRA_PLATFORMS}" \
+  "-PpickleflowProperties=${PICKLEFLOW_PROPERTIES}"
 
 if [ ! -f "${REPORT_SRC}" ]; then
   echo "ERROR: The harness wrote no report at ${REPORT_SRC}" >&2

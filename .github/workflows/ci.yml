@@ -207,6 +207,15 @@ jobs:
             exclude: "**/Run*Test.java,**/Run*IT.java"
             extra_deps: "io.github.pickleflow:pickleflow-starter-spring-boot-test,io.cucumber:cucumber-spring:7.20.1,org.springframework.boot:spring-boot-starter-web,org.springframework.boot:spring-boot-starter-thymeleaf,org.springframework.boot:spring-boot-starter-data-jpa,org.springframework.boot:spring-boot-starter-test,com.h2database:h2"
             extra_platforms: "org.springframework.boot:spring-boot-dependencies:3.4.5"
+          # cucumber-guice's own integration tests: an InjectorSource with scenario, singleton and no scope. Their
+          # scenarios hand instances to the next through static fields, so they run one at a time, as in Cucumber.
+          - name: cucumber-guice-integration
+            repo: https://github.com/cucumber/cucumber-jvm.git
+            ref: v7.20.1
+            subdir: cucumber-guice
+            exclude: "**/*Test.java,**/factory/**"
+            extra_deps: "io.github.pickleflow:pickleflow-compat-cucumber-guice,org.hamcrest:hamcrest:2.2"
+            pickleflow_properties: "pickleflow.parallelism=1"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -241,6 +250,7 @@ jobs:
           "${{ matrix.exclude }}"
           "${{ matrix.extra_deps }}"
           "${{ matrix.extra_platforms }}"
+          "${{ matrix.pickleflow_properties }}"
 
       - name: Upload compatibility JUnit XML report
         if: always()

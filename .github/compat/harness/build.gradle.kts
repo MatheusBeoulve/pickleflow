@@ -49,6 +49,19 @@ val extraPlatforms = providers.gradleProperty("extraPlatforms")
     .map(String::trim)
     .filter(String::isNotEmpty)
 
+// PickleFlow configuration a target needs, as key=value pairs: such as pickleflow.parallelism=1 for one whose
+// scenarios hand state to the next through static fields, as Cucumber's one thread runs them
+val pickleflowProperties = providers.gradleProperty("pickleflowProperties")
+    .getOrElse("")
+    .split(",")
+    .map(String::trim)
+    .filter(String::isNotEmpty)
+    .associate { pair ->
+        val at = pair.indexOf('=')
+        if (at <= 0) throw GradleException("pickleflowProperties takes key=value pairs: $pair")
+        pair.substring(0, at) to pair.substring(at + 1)
+    }
+
 val mainJava = targetRoot.resolve("src/main/java")
 val mainResources = targetRoot.resolve("src/main/resources")
 val testJava = targetRoot.resolve("src/test/java")
@@ -133,6 +146,7 @@ tasks.withType<Test>().configureEach {
     modularity.inferModulePath.set(false)
 
     val reportFile = layout.buildDirectory.file("test-results/pickleflow/TEST-pickleflow.xml")
+    pickleflowProperties.forEach { (key, value) -> systemProperty(key, value) }
     systemProperty("pickleflow.reporting.junit-xml.enabled", "true")
     systemProperty(
         "pickleflow.reporting.junit-xml.output-dir",
