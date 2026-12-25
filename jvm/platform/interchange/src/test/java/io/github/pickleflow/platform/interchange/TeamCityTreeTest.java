@@ -20,6 +20,7 @@ import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Started;
 import io.github.pickleflow.platform.api.Status;
 import io.github.pickleflow.platform.api.Value;
+import io.github.pickleflow.reporting.TeamCityListener;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
@@ -296,6 +297,21 @@ class TeamCityTreeTest {
         assertThat(messages()).contains(
                 "##teamcity[testStdOut nodeId='pay.feature:3' out='paid|n']")
                 .noneMatch(line -> line.contains("unknown"));
+    }
+
+    @Test
+    void writesAttachmentsLeftOutForTheirSizeByNameMediaTypeAndSize() {
+        Container scenario = scenario("pay.feature:3", "Pay", 3, List.of(), step("pay.feature:4", "When it pays", 4));
+        InterchangeEvents capped = new InterchangeEvents(new TeamCityListener(
+                new PrintStream(buffer, true, StandardCharsets.UTF_8), true)::on, 2);
+
+        capped.on(new Started(run(List.of(), scenario), NOW));
+        capped.on(new Started(scenario, NOW));
+        capped.on(new Published(scenario, Published.ATTACHMENT, Map.of("name", new Value.Text("receipt")),
+                new Content("application/pdf", new Content.Binary(new byte[] {1, 2, 3})), NOW));
+
+        assertThat(messages()).contains("##teamcity[testStdOut nodeId='pay.feature:3' "
+                + "out='|[attachment receipt (application/pdf, 3 bytes, left out for its size)|]|n']");
     }
 
     @Test

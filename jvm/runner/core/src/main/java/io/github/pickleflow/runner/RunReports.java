@@ -25,14 +25,16 @@ final class RunReports implements EventListener, AutoCloseable {
 
     private final List<Report> reports;
     private final List<Report> failed = new ArrayList<>();
-    private final InterchangeEvents events = new InterchangeEvents(this::tell);
+    private final InterchangeEvents events;
     private boolean closed;
 
     /**
-     * @param reports the run's reports, in the order they are told of each event
+     * @param reports         the run's reports, in the order they are told of each event
+     * @param maxContentBytes the most bytes published content may hold in them
      */
-    RunReports(List<Report> reports) {
+    RunReports(List<Report> reports, long maxContentBytes) {
         this.reports = List.copyOf(reports);
+        this.events = new InterchangeEvents(this::tell, maxContentBytes);
     }
 
     @Override

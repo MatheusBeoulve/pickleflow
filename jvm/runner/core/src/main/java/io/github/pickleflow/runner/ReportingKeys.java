@@ -41,6 +41,12 @@ public final class ReportingKeys {
     /** The environment variable naming the file of the run's results, as a tool running the tests sets it. */
     public static final String RESULTS_ENVIRONMENT = "PICKLEFLOW_RESULTS";
 
+    /**
+     * The most bytes content published while a run goes may hold in its reports, as bytes or as UTF-8 text; larger
+     * content is left out, and its event tells of it. 10 MiB unless set.
+     */
+    public static final String MAX_CONTENT_BYTES_KEY = "pickleflow.reporting.content.max-bytes";
+
     /** The run's events, as they happen; written by default when a file is named for them. */
     public static final String EVENTS = "events";
     /** The file of the run's events, {@code -} for standard output, where they are written when none is named. */

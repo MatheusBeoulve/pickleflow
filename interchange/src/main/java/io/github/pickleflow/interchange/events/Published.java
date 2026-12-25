@@ -30,6 +30,12 @@ public record Published(String node, String type, Map<String, Value> data, @Null
     public static final String LOG = "pickleflow.log";
 
     /**
+     * The data entry telling that content was left out of the event for its size, as {@link Value.Fields} of its
+     * {@code mediaType} text and its size in {@code bytes}.
+     */
+    public static final String OMITTED = "pickleflow.omitted";
+
+    /**
      * @throws NullPointerException     if a component but {@code content}, a name or a value is {@code null}
      * @throws IllegalArgumentException if a text is blank
      */

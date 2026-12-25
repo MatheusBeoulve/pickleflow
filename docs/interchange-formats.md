@@ -241,11 +241,13 @@ gets every report.
   does. Its attempts run one after another, so the events carry no attempt number: what comes between one
   `nodeStarted` of a node and its next belongs to that attempt, and a reader counts them if it needs to.
 * **`aroundStarted`** and **`aroundFinished`** are an around (a hook or middleware) wrapping an attempt of a node.
-* **`published`** is something a middleware told of while a node ran, belonging to the node's attempt running then:
+* **`published`** is something a middleware or glue told of while a node ran, belonging to the node's attempt running then:
   data of a `type`, named JSON values with no `null`, and `content`, a `mediaType` with one of `text` or `base64`.
   Reports render the types they know and skip the rest. PickleFlow defines `pickleflow.attachment` (content, with an
   optional `name` text) and `pickleflow.log` (`text/plain` content), which the JUnit XML report writes as a case's
-  `system-out` and the TeamCity report as a node's output, bytes by their name, media type and size. Names starting
+  `system-out` and the TeamCity report as a node's output, bytes by their name, media type and size. A producer may
+  leave content over a size out: the event then has no `content`, and its data tells of it under `pickleflow.omitted`,
+  as `{"mediaType": ..., "bytes": ...}`. Names starting
   with `pickleflow.`, of types and of attributes, are PickleFlow's; a library names its own as it pleases, best
   qualified, as `com.acme.http.exchange` is.
 * A **failure** keeps its `id` when told of again, as a scenario's failure is by the nodes holding it, so a report
@@ -254,7 +256,8 @@ gets every report.
 * A reader ignores fields and events it does not know.
 
 On the JVM, the events report of `pickleflow-reporting` writes it, to the file `pickleflow.reporting.events.file` names, else to the
-one `PICKLEFLOW_EVENTS_FILE` does (`-` for standard output); written to a file, a `uri` is relative to it.
+one `PICKLEFLOW_EVENTS_FILE` does (`-` for standard output); written to a file, a `uri` is relative to it. Published
+content over `pickleflow.reporting.content.max-bytes` (10 MiB unless set) is left out of every report.
 
 ## Run results
 

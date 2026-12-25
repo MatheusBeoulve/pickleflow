@@ -163,7 +163,7 @@
       }
     },
     "published": {
-      "description": "Something told of while a node ran, belonging to its attempt running then. A type starting with pickleflow. is one PickleFlow defines: pickleflow.attachment (content, with an optional name text) and pickleflow.log (text content).",
+      "description": "Something told of while a node ran, belonging to its attempt running then. A type starting with pickleflow. is one PickleFlow defines: pickleflow.attachment (content, with an optional name text) and pickleflow.log (text content). Content a producer left out for its size is told of in data, under pickleflow.omitted, as its mediaType and bytes.",
       "type": "object",
       "required": ["event", "node", "type", "at"],
       "additionalProperties": false,

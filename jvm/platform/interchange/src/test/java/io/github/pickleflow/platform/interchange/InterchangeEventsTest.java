@@ -78,6 +78,32 @@ class InterchangeEventsTest {
     }
 
     @Test
+    void contentOverTheCapIsLeftOutAndTheEventTellsOfIt() {
+        List<RunEvent> capped = new ArrayList<>();
+        InterchangeEvents threeBytes = new InterchangeEvents(capped::add, 3);
+        threeBytes.on(new Started(run, NOW));
+
+        threeBytes.on(new Published(scenario, Published.ATTACHMENT, Map.of("name", new Value.Text("shot")),
+                new Content("image/png", new Content.Binary(new byte[] {1, 2, 3, 4})), NOW));
+        threeBytes.on(new Published(scenario, Published.LOG, Map.of(),
+                new Content("text/plain", new Content.Text("né")), NOW));
+        threeBytes.on(new Published(scenario, Published.LOG, Map.of(),
+                new Content("text/plain", new Content.Text("néé")), NOW));
+
+        assertThat(RunEvents.write(capped.get(2)))
+                .doesNotContainKey("content")
+                .containsEntry("data", Map.of("name", "shot",
+                        Published.OMITTED, Map.of("mediaType", "image/png", "bytes", BigDecimal.valueOf(4))));
+        assertThat(RunEvents.write(capped.get(3))).as("three bytes of UTF-8 are not over the cap")
+                .containsEntry("content", Map.of("mediaType", "text/plain", "text", "né"));
+        assertThat(RunEvents.write(capped.get(4))).doesNotContainKey("content")
+                .containsEntry("data", Map.of(Published.OMITTED,
+                        Map.of("mediaType", "text/plain", "bytes", BigDecimal.valueOf(5))));
+        assertThatThrownBy(() -> new InterchangeEvents(capped::add, -1))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void policiesAreDeclaredInThePlanAndPublishedBytesTravelAsBase64() {
         Leaf retried = new Leaf(new Descriptor("features/pay.feature:3", Descriptor.Kind.SCENARIO, "Pay", "scenario",
                 null, Location.UNKNOWN, List.of()),

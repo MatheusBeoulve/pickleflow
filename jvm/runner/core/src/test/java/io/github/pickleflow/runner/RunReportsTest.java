@@ -14,6 +14,7 @@ import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Started;
 import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.platform.interchange.InterchangeEvents;
 import io.github.pickleflow.reporting.api.RunListener;
 import org.junit.jupiter.api.Test;
 
@@ -58,7 +59,8 @@ class RunReportsTest {
         Recording first = new Recording();
         Recording second = new Recording();
         RunReports reports = new RunReports(List.of(new RunReports.Report("first", first, null),
-                new RunReports.Report("second", second, null)));
+                new RunReports.Report("second", second, null)),
+                InterchangeEvents.DEFAULT_MAX_CONTENT_BYTES);
 
         reports.on(new Started(run, NOW));
         ExecutorService pool = Executors.newFixedThreadPool(features);
@@ -117,7 +119,8 @@ class RunReportsTest {
         Recording other = new Recording();
         Output failingOutput = new Output();
         RunReports reports = new RunReports(List.of(new RunReports.Report("failing", failing, failingOutput),
-                new RunReports.Report("other", other, null)));
+                new RunReports.Report("other", other, null)),
+                InterchangeEvents.DEFAULT_MAX_CONTENT_BYTES);
         Container run = new Container(descriptor("run", Descriptor.Kind.RUN), 0, OnChildFailure.CONTINUE,
                 List.of(), List.of(), List.of(), List.of());
 
@@ -155,7 +158,8 @@ class RunReportsTest {
             }
         };
         RunReports reports = new RunReports(List.of(new RunReports.Report("breaks", breaks, output),
-                new RunReports.Report("fine", fine, () -> finished.add("fine's output"))));
+                new RunReports.Report("fine", fine, () -> finished.add("fine's output"))),
+                InterchangeEvents.DEFAULT_MAX_CONTENT_BYTES);
 
         assertThatThrownBy(reports::close).isInstanceOf(UncheckedIOException.class).hasMessageContaining("disk full")
                 .satisfies(thrown -> assertThat(thrown.getSuppressed()).singleElement()

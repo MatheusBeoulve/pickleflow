@@ -69,6 +69,13 @@ public record Content(String mediaType, Body body) {
         }
 
         /**
+         * @return how many bytes it holds
+         */
+        public int size() {
+            return bytes.length;
+        }
+
+        /**
          * @return a copy of the bytes
          */
         public byte[] bytes() {

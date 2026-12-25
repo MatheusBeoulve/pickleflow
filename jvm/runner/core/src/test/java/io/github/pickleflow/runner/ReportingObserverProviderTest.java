@@ -56,6 +56,16 @@ class ReportingObserverProviderTest {
     }
 
     @Test
+    void capsPublishedContentAtTenMebibytesUnlessSetAndNeverBelowNothing() {
+        assertThat(ReportingObserverProvider.maxContentBytes(config(Map.of()))).isEqualTo(10L * 1024 * 1024);
+        assertThat(ReportingObserverProvider.maxContentBytes(longs(Map.of(ReportingKeys.MAX_CONTENT_BYTES_KEY, 512L))))
+                .isEqualTo(512);
+        assertThatThrownBy(() -> ReportingObserverProvider.maxContentBytes(
+                longs(Map.of(ReportingKeys.MAX_CONTENT_BYTES_KEY, -1L))))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(ReportingKeys.MAX_CONTENT_BYTES_KEY);
+    }
+
+    @Test
     void writesOnlyTheConsoleSummaryByDefault() {
         assertThat(ids(Map.of())).containsExactly(ReportingKeys.CONSOLE);
     }
@@ -238,6 +248,20 @@ class ReportingObserverProviderTest {
         observer.on(new Completed(feature, passed, now));
         observer.on(new Completed(run, passed, now));
         ((AutoCloseable) observer).close();
+    }
+
+    private static Configuration longs(Map<String, Long> values) {
+        return new Configuration() {
+            @Override
+            public <T> Optional<T> get(String key, Class<T> type) {
+                return Optional.ofNullable(values.get(key)).map(type::cast);
+            }
+
+            @Override
+            public <T> List<T> getList(String key, Class<T> type) {
+                return List.of();
+            }
+        };
     }
 
     private static Configuration config(Map<String, String> values) {

@@ -35,6 +35,8 @@ import org.jspecify.annotations.Nullable;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
@@ -62,10 +64,16 @@ public final class InterchangeEvents implements EventListener {
     /** What the plans of JVM runs name as their producer. */
     public static final String PRODUCER = "pickleflow-jvm";
 
+    /** The most bytes published content holds unless told otherwise: 10 MiB. */
+    public static final long DEFAULT_MAX_CONTENT_BYTES = 10L * 1024 * 1024;
+
+    private static final System.Logger LOG = System.getLogger(InterchangeEvents.class.getName());
+
     /** The line, example row and duplicate of a node's id, after its feature file. */
     private static final Pattern ID_SUFFIX = Pattern.compile(":\\d+(?:@\\d+)?(?:#\\d+)?$");
 
     private final Consumer<? super RunEvent> events;
+    private final long maxContentBytes;
     private final IdentityHashMap<Throwable, String> failureIds = new IdentityHashMap<>();
     /** What happened before the plan was known, to tell of after it. */
     private final List<RunEvent> held = new ArrayList<>();
@@ -75,7 +83,21 @@ public final class InterchangeEvents implements EventListener {
      * @param events what reads the run's events, in order
      */
     public InterchangeEvents(Consumer<? super RunEvent> events) {
+        this(events, DEFAULT_MAX_CONTENT_BYTES);
+    }
+
+    /**
+     * @param events          what reads the run's events, in order
+     * @param maxContentBytes the most bytes published content may hold, as bytes or as UTF-8 text; larger content is
+     *                        left out of its event, which tells of it under {@value Published#OMITTED}
+     * @throws IllegalArgumentException if {@code maxContentBytes} is negative
+     */
+    public InterchangeEvents(Consumer<? super RunEvent> events, long maxContentBytes) {
         this.events = Objects.requireNonNull(events, "events");
+        if (maxContentBytes < 0) {
+            throw new IllegalArgumentException("the most bytes content may hold cannot be negative: " + maxContentBytes);
+        }
+        this.maxContentBytes = maxContentBytes;
     }
 
     /**
@@ -115,9 +137,7 @@ public final class InterchangeEvents implements EventListener {
                         new NodeFinished(id, outcome(finished.result()), finished.timestamp()));
                 case Completed completed -> translated.add(
                         new NodeCompleted(id, outcome(completed.result()), completed.timestamp()));
-                case io.github.pickleflow.platform.api.Published published -> translated.add(
-                        new Published(id, published.type(), fields(published.data()), content(published.content()),
-                                published.timestamp()));
+                case io.github.pickleflow.platform.api.Published published -> translated.add(published(id, published));
             }
             if (!planned) {
                 held.addAll(translated);
@@ -159,6 +179,30 @@ public final class InterchangeEvents implements EventListener {
                     new Value.Items(items.values().stream().map(InterchangeEvents::value).toList());
             case Fields named -> new Value.Fields(fields(named.values()));
         };
+    }
+
+    /** {@code published} as the event of node {@code id}, its content left out if it holds more than the cap. */
+    private Published published(String id, io.github.pickleflow.platform.api.Published published) {
+        Map<String, Value> data = fields(published.data());
+        io.github.pickleflow.platform.api.Content content = published.content();
+        if (content != null) {
+            long size = switch (content.body()) {
+                case io.github.pickleflow.platform.api.Content.Text text ->
+                        text.value().getBytes(StandardCharsets.UTF_8).length;
+                case Binary binary -> binary.size();
+            };
+            if (size > maxContentBytes) {
+                LOG.log(System.Logger.Level.WARNING, () -> "The " + published.type() + " published in '" + id
+                        + "' holds " + size + " bytes of " + content.mediaType() + ", more than the "
+                        + maxContentBytes + " content may hold, so its content is left out of the run's events");
+                Map<String, Value> withOmitted = new LinkedHashMap<>(data);
+                withOmitted.put(Published.OMITTED, new Value.Fields(Map.of(
+                        "mediaType", new Value.Text(content.mediaType()),
+                        "bytes", new Value.Decimal(BigDecimal.valueOf(size)))));
+                return new Published(id, published.type(), withOmitted, null, published.timestamp());
+            }
+        }
+        return new Published(id, published.type(), data, content(content), published.timestamp());
     }
 
     private static @Nullable Content content(io.github.pickleflow.platform.api.@Nullable Content content) {

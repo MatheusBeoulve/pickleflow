@@ -4,6 +4,7 @@ import io.avaje.spi.ServiceProvider;
 import io.github.pickleflow.config.api.Configuration;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.platform.api.EventListener;
+import io.github.pickleflow.platform.interchange.InterchangeEvents;
 import io.github.pickleflow.reporting.ConsoleListener;
 import io.github.pickleflow.reporting.EventsListener;
 import io.github.pickleflow.reporting.JUnitXmlListener;
@@ -58,10 +59,23 @@ public final class ReportingObserverProvider implements ObserverProvider {
         Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(loader, "loader");
         return List.of(lifetime -> {
-            List<RunReports.Report> reports = reports(
-                    lifetime.findInstance(Configuration.class).orElse(configuration), loader);
-            return reports.isEmpty() ? null : new RunReports(reports);
+            Configuration resolved = lifetime.findInstance(Configuration.class).orElse(configuration);
+            List<RunReports.Report> reports = reports(resolved, loader);
+            return reports.isEmpty() ? null : new RunReports(reports, maxContentBytes(resolved));
         });
+    }
+
+    /**
+     * @return the most bytes published content may hold in the reports of a run with {@code configuration}
+     * @throws IllegalArgumentException if it is set to a negative number
+     */
+    static long maxContentBytes(Configuration configuration) {
+        long max = configuration.get(ReportingKeys.MAX_CONTENT_BYTES_KEY, Long.class)
+                .orElse(InterchangeEvents.DEFAULT_MAX_CONTENT_BYTES);
+        if (max < 0) {
+            throw new IllegalArgumentException(ReportingKeys.MAX_CONTENT_BYTES_KEY + " cannot be negative: " + max);
+        }
+        return max;
     }
 
     /**
