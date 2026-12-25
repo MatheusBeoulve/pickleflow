@@ -1,4 +1,5 @@
 import org.gradle.api.GradleException
+import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -225,6 +226,36 @@ class VerifyModuleBoundariesTaskTest {
         val bad = createTask(tempDir, "tools/cli", mainProjectDeps = mapOf("implementation" to listOf("jvm/platform/runtime")))
         val message = assertThrows(GradleException::class.java) { bad.verify() }.message!!
         assertTrue(message.contains("Language-neutral module 'tools/cli' may not depend on 'jvm/platform/runtime'"))
+    }
+
+    @Test
+    fun `every source set besides main is held to the test rules`(@TempDir tempDir: Path) {
+        val project = ProjectBuilder.builder().withProjectDir(tempDir.toFile()).build()
+        project.plugins.apply("java-library")
+        project.plugins.apply("java-test-fixtures")
+        val sourceSets = project.extensions.getByType(SourceSetContainer::class.java)
+        sourceSets.create("integrationTest")
+
+        val configs = VerifyModuleBoundariesTask.testSideConfigurations(sourceSets, project.configurations)
+
+        assertEquals(
+            listOf(
+                "testImplementation", "testCompileOnly", "testRuntimeOnly",
+                "testFixturesApi", "testFixturesImplementation", "testFixturesCompileOnlyApi",
+                "testFixturesCompileOnly", "testFixturesRuntimeOnly",
+                "integrationTestImplementation", "integrationTestCompileOnly", "integrationTestRuntimeOnly"
+            ).sorted(),
+            configs.sorted()
+        )
+        assertTrue(configs.none { it == "implementation" || it == "api" })
+
+        val fixturesOnRunner = createTask(
+            tempDir.resolve("fixtures"),
+            "jvm/config/api",
+            testProjectDeps = mapOf("testFixturesImplementation" to listOf("jvm/runner/core"))
+        )
+        val message = assertThrows(GradleException::class.java) { fixturesOnRunner.verify() }.message!!
+        assertTrue(message.contains("must not depend on 'jvm/runner/core' (RUNNER) in 'testFixturesImplementation'"))
     }
 
     @Test

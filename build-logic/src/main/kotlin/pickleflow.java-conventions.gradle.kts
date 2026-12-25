@@ -187,11 +187,6 @@ val mainDependencyConfigs: List<String> = listOf(
     "runtimeOnly"
 )
 val mainExternalConfigs: List<String> = mainDependencyConfigs + "annotationProcessor"
-val testDependencyConfigs: List<String> = listOf(
-    "testImplementation",
-    "testCompileOnly",
-    "testRuntimeOnly"
-)
 
 val rootDirPath = rootProject.projectDir
 val projectRelativeDir: String = project.projectDir.relativeTo(rootDirPath).invariantSeparatorsPath
@@ -223,6 +218,8 @@ afterEvaluate {
             ?.map { dep -> "${dep.group}:${dep.name}" }
             ?: emptyList()
     }
+    // tests, test fixtures, integration tests and any other source set: all held to what tests may depend on
+    val testDependencyConfigs = VerifyModuleBoundariesTask.testSideConfigurations(sourceSets, configurations)
     val resolvedTestProjectDeps = testDependencyConfigs.associateWith { configName ->
         configurations.findByName(configName)
             ?.dependencies

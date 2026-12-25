@@ -1,5 +1,6 @@
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.artifacts.ConfigurationContainer
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
@@ -8,6 +9,8 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.SourceSet
+import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.TaskAction
 import java.io.File
 
@@ -50,6 +53,10 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
     @get:Input
     abstract val mainExternalDeps: MapProperty<String, List<String>>
 
+    /**
+     * The project dependencies of every source set besides `main`, by configuration: tests, test fixtures,
+     * integration tests and any other, all held to what a module's tests may depend on.
+     */
     @get:Input
     abstract val testProjectDeps: MapProperty<String, List<String>>
 
@@ -172,6 +179,24 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
         private val BLOCK_COMMENT = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
         private val LINE_COMMENT = Regex("//[^\\r\\n]*")
         private val PROVIDES_DIRECTIVE = Regex("\\bprovides\\s+")
+
+        /**
+         * The configurations declaring the dependencies of every source set besides `main`, such as `test`,
+         * `testFixtures` and `integrationTest`: those that exist in the project, each once.
+         */
+        fun testSideConfigurations(sourceSets: SourceSetContainer, configurations: ConfigurationContainer): List<String> =
+            sourceSets.filter { it.name != SourceSet.MAIN_SOURCE_SET_NAME }
+                .flatMap { set ->
+                    listOf(
+                        set.apiConfigurationName,
+                        set.implementationConfigurationName,
+                        set.compileOnlyApiConfigurationName,
+                        set.compileOnlyConfigurationName,
+                        set.runtimeOnlyConfigurationName
+                    )
+                }
+                .distinct()
+                .filter { configurations.findByName(it) != null }
 
         /** The host language a module knows: the top folder it sits in, when that is a host's; otherwise none. */
         fun hostOf(relativeDir: String): String {
