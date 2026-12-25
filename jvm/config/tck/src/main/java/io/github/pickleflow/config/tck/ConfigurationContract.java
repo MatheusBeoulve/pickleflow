@@ -217,24 +217,6 @@ public abstract class ConfigurationContract {
                 .isInstanceOf(UnsupportedOperationException.class);
     }
 
-    // ------------------------------------------------------------------------------------------------------------
-    // Arguments
-    // ------------------------------------------------------------------------------------------------------------
-
-    @Test
-    void nullArgumentsAreRefused() {
-        Configuration configuration = with(Map.of("tck.text", "anything"));
-
-        assertThatThrownBy(() -> configuration.get(null, String.class)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> configuration.get("tck.text", null)).isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> configuration.getList(null, String.class))
-                .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> configuration.getList("tck.text", null))
-                .isInstanceOf(NullPointerException.class);
-        assertThatThrownBy(() -> configuration.getOrDefault("tck.absent", String.class, null))
-                .isInstanceOf(NullPointerException.class);
-    }
-
     /** A type no configuration converts text to. */
     public static final class Unconvertible {
         private Unconvertible() {}

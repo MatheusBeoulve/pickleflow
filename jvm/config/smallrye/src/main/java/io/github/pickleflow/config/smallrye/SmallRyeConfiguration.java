@@ -6,6 +6,7 @@ import io.smallrye.config.SmallRyeConfig;
 import io.smallrye.config.SmallRyeConfigBuilder;
 import io.smallrye.config.common.MapBackedConfigSource;
 import org.eclipse.microprofile.config.spi.ConfigSource;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -162,7 +163,7 @@ public final class SmallRyeConfiguration implements Configuration {
         T value;
         try {
             // fails as well for a type SmallRye has no converter for
-            value = config.convert(trimmed, type);
+            value = convertOrNull(trimmed, type);
         } catch (IllegalArgumentException | NoSuchElementException e) {
             throw conversionFailure(key, type, e);
         }
@@ -171,6 +172,11 @@ public final class SmallRyeConfiguration implements Configuration {
                     + ": '" + trimmed + "' converts to nothing");
         }
         return value;
+    }
+
+    /** What the type's converter gives {@code text}: SmallRye hands back as is a converter's {@code null}. */
+    private <T> @Nullable T convertOrNull(String text, Class<T> type) {
+        return config.convert(text, type);
     }
 
     private static Boolean parseBoolean(String key, String text) {

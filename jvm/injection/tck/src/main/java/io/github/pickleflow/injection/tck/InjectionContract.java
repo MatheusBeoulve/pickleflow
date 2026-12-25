@@ -327,7 +327,9 @@ public abstract class InjectionContract {
                 Settings own = new Settings("scenario " + i);
                 seen.add(threads.submit(() -> {
                     together.countDown();
-                    together.await(10, TimeUnit.SECONDS);
+                    if (!together.await(10, TimeUnit.SECONDS)) {
+                        throw new AssertionError("the scenarios never ran together");
+                    }
                     try (Lifetime scenario = feature.open("scenario")) {
                         Lifetime.Scope entered = scenario.enter();
                         try {
