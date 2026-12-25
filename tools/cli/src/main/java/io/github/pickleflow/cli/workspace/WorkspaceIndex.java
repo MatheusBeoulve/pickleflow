@@ -923,7 +923,9 @@ public final class WorkspaceIndex {
      *
      * <p>POSIX shells accept single-quoted strings in which every character is literal; an embedded single quote is
      * written by closing the string, escaping the quote and reopening it. On Windows, values that cmd.exe would
-     * expand or treat specially cannot be interpolated safely and are rejected.</p>
+     * expand or treat specially cannot be interpolated safely and are rejected. The rest are double-quoted, with the
+     * backslashes they end in doubled: a program splitting its command line as the Microsoft C runtime does reads
+     * backslashes before a quote as escaping it, so {@code "C:\work\"} would run into the next argument.</p>
      *
      * @param value   placeholder value
      * @param windows whether the command runs through {@code cmd.exe}
@@ -939,7 +941,11 @@ public final class WorkspaceIndex {
                                     + "'%', '!', '\"', or line breaks");
                 }
             }
-            return '"' + value + '"';
+            int trailing = 0;
+            while (trailing < value.length() && value.charAt(value.length() - 1 - trailing) == '\\') {
+                trailing++;
+            }
+            return '"' + value + "\\".repeat(trailing) + '"';
         }
         return "'" + value.replace("'", "'\\''") + "'";
     }
