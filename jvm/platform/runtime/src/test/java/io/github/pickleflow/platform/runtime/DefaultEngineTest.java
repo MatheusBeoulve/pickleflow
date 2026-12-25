@@ -24,6 +24,7 @@ import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.PendingException;
 import io.github.pickleflow.platform.api.Policy;
 import io.github.pickleflow.platform.api.Published;
+import io.github.pickleflow.platform.api.Publisher;
 import io.github.pickleflow.platform.api.Permit;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Started;
@@ -390,6 +391,47 @@ class DefaultEngineTest {
             Published log = events.events().stream().filter(Published.class::isInstance).map(Published.class::cast)
                     .filter(told -> told.type().equals(Published.LOG)).findFirst().orElseThrow();
             assertThat(log.content()).isEqualTo(new Content("text/plain", new Content.Text("done")));
+        }
+
+        @Test
+        void glueGetsAPublisherFromItsLifetimeTellingOfTheStepRunningOnItsThreadElseOfTheScenario() {
+            AtomicReference<@Nullable Publisher> kept = new AtomicReference<>();
+            Action shooting = lifetime -> {
+                Publisher publisher = lifetime.getInstance(Publisher.class);
+                kept.set(publisher);
+                publisher.publish(Published.LOG, Map.of(), new Content("text/plain", new Content.Text("on step")));
+                Thread other = Thread.ofVirtual().start(() -> publisher.publish("com.acme.background", Map.of(), null));
+                other.join();
+            };
+            Middleware configuring = execution -> {
+                execution.lifetime().getInstance(Publisher.class).publish("com.acme.setup", Map.of(), null);
+                execution.proceed();
+            };
+
+            engine.run(withArounds(container("scenario", "scenario", 1, OnChildFailure.STOP,
+                    leaf("step", shooting)), configuring), run, events);
+
+            assertThat(events.lines()).containsExactly("started scenario#1",
+                    "around around 1 started scenario#1", "published scenario#1 com.acme.setup",
+                    "started step#1", "published step#1 pickleflow.log", "published scenario#1 com.acme.background",
+                    "finished step#1 PASSED", "completed step PASSED x1",
+                    "around around 1 finished scenario#1 PASSED", "finished scenario#1 PASSED",
+                    "completed scenario PASSED x1");
+            assertThatThrownBy(() -> Objects.requireNonNull(kept.get()).publish("com.acme.late", Map.of(), null))
+                    .as("the scenario's attempt is over").isInstanceOf(IllegalStateException.class);
+        }
+
+        @Test
+        void aLifetimeAConfigurerReplacesItWithGetsAPublisherToo() {
+            TestLifetime replacement = TestLifetime.root();
+            Middleware replacing = execution -> execution.proceed(replacement);
+            Action step = lifetime -> lifetime.getInstance(Publisher.class).publish("com.acme.step", Map.of(), null);
+
+            engine.run(withArounds(container("scenario", "scenario", 1, OnChildFailure.STOP, leaf("step", step)),
+                    replacing), run, events);
+
+            assertThat(events.lines()).contains("published step#1 com.acme.step");
+            assertThat(replacement.findInstance(Publisher.class)).isPresent();
         }
 
         @Test

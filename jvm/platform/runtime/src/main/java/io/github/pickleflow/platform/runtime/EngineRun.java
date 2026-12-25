@@ -19,6 +19,7 @@ import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.PendingException;
 import io.github.pickleflow.platform.api.Policy;
 import io.github.pickleflow.platform.api.Published;
+import io.github.pickleflow.platform.api.Publisher;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Started;
 import io.github.pickleflow.platform.api.Status;
@@ -49,6 +50,8 @@ import java.util.concurrent.atomic.AtomicReference;
 final class EngineRun {
 
     private static final System.Logger LOG = System.getLogger(DefaultEngine.class.getName());
+    /** The step running on each thread, for the publishers of the lifetimes they run in. */
+    private static final ThreadLocal<@Nullable Acting> ACTING = new ThreadLocal<>();
 
     private final int defaultParallelism;
     private final Clock clock;
@@ -253,6 +256,7 @@ final class EngineRun {
             String scope = node.descriptor().scope();
             if (scope != null) {
                 opened = parent.open(scope);
+                opened.addInstance(Publisher.class, new LifetimePublisher(node, open, opened));
             }
             Lifetime active = opened != null ? opened : parent;
             try (Lifetime.Scope ignored = active.enter()) {
@@ -309,7 +313,7 @@ final class EngineRun {
         }
         bodyRan.set(true);
         switch (node) {
-            case Leaf leaf -> leaf.action().run(lifetime);
+            case Leaf leaf -> act(leaf, lifetime, open);
             case Container container -> runChildren(container, lifetime, childrenHold);
         }
     }
@@ -381,6 +385,9 @@ final class EngineRun {
             }
             Lifetime.Scope entered = null;
             try {
+                if (override != lifetime) {
+                    override.addInstance(Publisher.class, new LifetimePublisher(node, open, override));
+                }
                 entered = override == lifetime ? null : override.enter();
                 runAround(node, override, childrenHold, index + 1, bodyRan, open);
                 status = Status.PASSED;
@@ -614,6 +621,51 @@ final class EngineRun {
             }
         }
         run.onClose(resource);
+    }
+
+    /** Runs what {@code leaf} does, telling what glue publishes in {@code lifetime} on this thread of it. */
+    private static void act(Leaf leaf, Lifetime lifetime, AtomicBoolean open) throws Throwable {
+        Acting outer = ACTING.get();
+        ACTING.set(new Acting(leaf, open, lifetime));
+        try {
+            leaf.action().run(lifetime);
+        } finally {
+            if (outer == null) {
+                ACTING.remove();
+            } else {
+                ACTING.set(outer);
+            }
+        }
+    }
+
+    /** A step running on a thread: what it is, whether its attempt is open, and the lifetime it runs in. */
+    private record Acting(Node node, AtomicBoolean open, Lifetime lifetime) {}
+
+    /**
+     * The publisher the engine adds to a lifetime: of the step running in the lifetime on the calling thread, else of
+     * the node that opened it, while their attempt is open.
+     */
+    private final class LifetimePublisher implements Publisher {
+        private final Node node;
+        private final AtomicBoolean open;
+        private final Lifetime lifetime;
+
+        LifetimePublisher(Node node, AtomicBoolean open, Lifetime lifetime) {
+            this.node = node;
+            this.open = open;
+            this.lifetime = lifetime;
+        }
+
+        @Override
+        @SuppressWarnings("ReferenceEquality") // the step runs in this very lifetime
+        public void publish(String type, Map<String, Value> data, @Nullable Content content) {
+            Acting acting = ACTING.get();
+            if (acting != null && acting.lifetime() == lifetime) {
+                publishOf(acting.node(), acting.open(), type, data, content);
+            } else {
+                publishOf(node, open, type, data, content);
+            }
+        }
     }
 
     /** Publishes what a middleware of {@code node} tells of while it is {@code open}. */

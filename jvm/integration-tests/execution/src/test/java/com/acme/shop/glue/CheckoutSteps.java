@@ -7,10 +7,14 @@ import io.github.pickleflow.glue.annotation.api.Given;
 import io.github.pickleflow.glue.annotation.api.Then;
 import io.github.pickleflow.glue.annotation.api.Transpose;
 import io.github.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.platform.api.Content;
+import io.github.pickleflow.platform.api.Published;
+import io.github.pickleflow.platform.api.Publisher;
 import org.jspecify.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.Map;
 
 /**
  * Checkout, conversion, disambiguation, and retry steps written in idiomatic PickleFlow style.
@@ -19,14 +23,16 @@ public class CheckoutSteps {
 
     private final ShoppingSession session;
     private final RunRecorder recorder;
+    private final Publisher publisher;
     private String lastDispatch = "";
     private Duration lastTimeout = Duration.ZERO;
     private String lastDiscount = "";
     private double lastPrice;
 
-    public CheckoutSteps(ShoppingSession session, RunRecorder recorder) {
+    public CheckoutSteps(ShoppingSession session, RunRecorder recorder, Publisher publisher) {
         this.session = session;
         this.recorder = recorder;
+        this.publisher = publisher;
     }
 
     @Given("the shopper checks out {sku}")
@@ -81,6 +87,7 @@ public class CheckoutSteps {
 
     @Then("the checkout completes for tenant {word}")
     public void verifyTenant(String expected) {
+        publisher.publish(Published.LOG, Map.of(), new Content("text/plain", new Content.Text("tenant " + expected)));
         if (!session.tenant().equals(expected)) {
             throw new AssertionError("Expected tenant " + expected + ", got " + session.tenant());
         }

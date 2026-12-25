@@ -4,8 +4,10 @@ import com.acme.shop.support.RunRecorder;
 import com.acme.shop.support.ShoppingSession;
 import com.acme.shop.support.SimpleObjectContainer;
 import io.github.pickleflow.platform.api.Completed;
+import io.github.pickleflow.platform.api.Content;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Event;
+import io.github.pickleflow.platform.api.Published;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Status;
 import io.github.pickleflow.platform.runtime.DefaultEngine;
@@ -67,6 +69,11 @@ class ShopAcceptanceTest {
         Assertions.assertThat(events).anyMatch(event -> event instanceof Completed completed
                 && completed.node().descriptor().kind() == Descriptor.Kind.RUN
                 && completed.result().status() == Status.PASSED);
+        Assertions.assertThat(events).as("a step's glue publishes through the Publisher injected into it")
+                .anyMatch(event -> event instanceof Published published
+                        && published.node().descriptor().kind() == Descriptor.Kind.STEP
+                        && published.type().equals(Published.LOG)
+                        && new Content("text/plain", new Content.Text("tenant acme")).equals(published.content()));
     }
 
     @Test
