@@ -11,6 +11,8 @@ pickleflow {
 dependencies {
     api(project(":pickleflow-config-api"))
     implementation(libs.smallrye.config)
+    // MicroProfile Config marks its packages with these; the compiler reads them where the converter type is used
+    compileOnly(libs.osgi.annotation.versioning)
 
     compileOnly(libs.avaje.spi.service)
     annotationProcessor(libs.avaje.spi.service)

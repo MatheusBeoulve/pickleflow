@@ -26,6 +26,7 @@ micronautTest = "4.10.3"
 micronautData = "4.14.5"
 h2 = "2.3.232"
 smallryeConfig = "3.12.2"
+osgiAnnotationVersioning = "1.1.2"
 teavm = "0.17.1"
 cucumber = "7.20.1"
 apiguardianApi = "1.1.2"
@@ -81,6 +82,7 @@ micronaut-test-junit5 = { module = "io.micronaut.test:micronaut-test-junit5", ve
 micronaut-data-tx-jdbc = { module = "io.micronaut.data:micronaut-data-tx-jdbc", version.ref = "micronautData" }
 h2 = { module = "com.h2database:h2", version.ref = "h2" }
 smallrye-config = { module = "io.smallrye.config:smallrye-config", version.ref = "smallryeConfig" }
+osgi-annotation-versioning = { module = "org.osgi:org.osgi.annotation.versioning", version.ref = "osgiAnnotationVersioning" }
 cucumber-bom = { module = "io.cucumber:cucumber-bom", version.ref = "cucumber" }
 cucumber-java = { module = "io.cucumber:cucumber-java" }
 cucumber-spring = { module = "io.cucumber:cucumber-spring" }
