@@ -23,6 +23,8 @@ dependencies {
     testImplementation(platform(libs.cucumber.bom))
     testImplementation(libs.cucumber.java)
     testImplementation(libs.cucumber.spring)
+    testImplementation(libs.cucumber.guice)
+    testImplementation(libs.guice)
     testImplementation(libs.spring.test)
     testImplementation(libs.spring.context)
     testImplementation(project(":pickleflow-indexer"))

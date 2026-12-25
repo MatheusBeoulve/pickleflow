@@ -1,4 +1,5 @@
 import io.github.pickleflow.compat.cucumber.glue.CucumberGlueDialect;
+import io.github.pickleflow.compat.cucumber.glue.CucumberGuiceGlueDialect;
 import io.github.pickleflow.compat.cucumber.glue.CucumberSpringGlueDialect;
 import io.github.pickleflow.glue.model.api.GlueDialect;
 
@@ -12,5 +13,5 @@ module io.github.pickleflow.compat.cucumber.glue {
 
     exports io.github.pickleflow.compat.cucumber.glue;
 
-    provides GlueDialect with CucumberGlueDialect, CucumberSpringGlueDialect;
+    provides GlueDialect with CucumberGlueDialect, CucumberSpringGlueDialect, CucumberGuiceGlueDialect;
 }

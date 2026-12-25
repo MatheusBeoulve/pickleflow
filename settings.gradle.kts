@@ -165,6 +165,7 @@ module("jvm/starter/micronaut/junit5", Layer.STARTER)
 // Compatibility with other BDD frameworks
 module("jvm/compat/cucumber/glue", Layer.LIBRARY)
 module("jvm/compat/cucumber/runtime", Layer.LIBRARY)
+module("jvm/compat/cucumber/guice", Layer.STARTER)
 
 // Tools
 module("jvm/tools/gradle-plugin", Layer.TOOL)
@@ -180,6 +181,7 @@ module("jvm/integration-tests/standalone", Layer.INTEGRATION_TEST)
 module("jvm/integration-tests/spring-boot", Layer.INTEGRATION_TEST)
 module("jvm/integration-tests/micronaut", Layer.INTEGRATION_TEST)
 module("jvm/integration-tests/cucumber-spring", Layer.INTEGRATION_TEST)
+module("jvm/integration-tests/cucumber-guice", Layer.INTEGRATION_TEST)
 module("jvm/integration-tests/consumer", Layer.INTEGRATION_TEST)
 module("jvm/integration-tests/polyglot-java", Layer.INTEGRATION_TEST)
 module("jvm/integration-tests/polyglot-kotlin", Layer.INTEGRATION_TEST)

@@ -572,6 +572,72 @@ class CucumberIndexerTest {
     }
 
     @Test
+    void anInjectorSourceNeedsTheCucumberGuiceModuleThatRunsIt() throws IOException {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .source("guice.BaseSource", """
+                        package guice;
+
+                        public abstract class BaseSource implements io.cucumber.guice.InjectorSource {}
+                        """)
+                .source("guice.YourInjectorSource", """
+                        package guice;
+
+                        import com.google.inject.Guice;
+                        import com.google.inject.Injector;
+                        import io.cucumber.guice.CucumberModules;
+
+                        public class YourInjectorSource extends BaseSource {
+                            @Override
+                            public Injector getInjector() {
+                                return Guice.createInjector(CucumberModules.createScenarioModule());
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        String report = Files.readString(compilation.classes().resolve("META-INF/pickleflow/diagnostics.json"));
+        assertThat(report).containsPattern("\"code\"\\s*:\\s*\"cucumber-guice/CONFIGURER_MISSING\"")
+                .contains("YourInjectorSource", "pickleflow-compat-cucumber-guice")
+                .doesNotContain("BaseSource");
+        String catalog = Files.readString(
+                compilation.classes().resolve("META-INF/pickleflow/catalogs/cucumber-guice.json"));
+        assertThat(catalog).contains("CONFIGURER_MISSING", "INJECTOR_SOURCE_AMBIGUOUS");
+    }
+
+    @Test
+    void onlyOneClassGivesTheRunItsInjector() throws IOException {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .source("guice.FirstSource", """
+                        package guice;
+
+                        public class FirstSource implements io.cucumber.guice.InjectorSource {
+                            @Override
+                            public com.google.inject.Injector getInjector() {
+                                return com.google.inject.Guice.createInjector();
+                            }
+                        }
+                        """)
+                .source("guice.SecondSource", """
+                        package guice;
+
+                        public class SecondSource implements io.cucumber.guice.InjectorSource {
+                            @Override
+                            public com.google.inject.Injector getInjector() {
+                                return com.google.inject.Guice.createInjector();
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(compilation.success()).isFalse();
+        String report = Files.readString(compilation.classes().resolve("META-INF/pickleflow/diagnostics.json"));
+        assertThat(report).containsPattern("\"code\"\\s*:\\s*\"cucumber-guice/INJECTOR_SOURCE_AMBIGUOUS\"")
+                .contains("guice.FirstSource", "guice.SecondSource")
+                .doesNotContain("CONFIGURER_MISSING");
+    }
+
+    @Test
     void runsMultiCaptureParameterTypeAndDefaultTransformers() throws Exception {
         CucumberCompilation compilation = new CucumberCompilation(temp)
                 .feature("features/defaults.feature", """

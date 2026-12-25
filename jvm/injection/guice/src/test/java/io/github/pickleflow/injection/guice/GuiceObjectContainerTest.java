@@ -4,6 +4,7 @@ import com.google.inject.AbstractModule;
 import com.google.inject.Inject;
 import com.google.inject.Provider;
 import com.google.inject.ProvisionException;
+import com.google.inject.ScopeAnnotation;
 import com.google.inject.name.Names;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.api.ObjectContainer;
@@ -11,6 +12,10 @@ import jakarta.inject.Named;
 import org.junit.jupiter.api.Test;
 
 import java.lang.annotation.Annotation;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -129,6 +134,42 @@ class GuiceObjectContainerTest {
                 assertThat(scenario.getInstance(PlacingSteps.class).basket).isNotSameAs(first);
             }
         }
+    }
+
+    @Test
+    void aModuleScopesAnotherLibrarysAnnotationToAPickleFlowLifetime() {
+        ObjectContainer container = new GuiceObjectContainer(List.of(new AbstractModule() {
+            @Override
+            protected void configure() {
+                bindScope(ForeignScenarioScoped.class, GuiceObjectContainer.lifetimeScope("scenario"));
+            }
+        }));
+        container.addClass(ForeignScopedSteps.class);
+
+        try (Lifetime run = container.open("run");
+             Lifetime feature = run.open("feature")) {
+            ForeignScopedSteps first;
+            try (Lifetime scenario = feature.open("scenario")) {
+                first = scenario.getInstance(ForeignScopedSteps.class);
+                assertThat(scenario.getInstance(ForeignScopedSteps.class)).isSameAs(first);
+            }
+            try (Lifetime scenario = feature.open("scenario")) {
+                assertThat(scenario.getInstance(ForeignScopedSteps.class)).isNotSameAs(first);
+            }
+        }
+        assertThatThrownBy(() -> GuiceObjectContainer.lifetimeScope("step"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Target({ElementType.TYPE, ElementType.METHOD})
+    @Retention(RetentionPolicy.RUNTIME)
+    @ScopeAnnotation
+    public @interface ForeignScenarioScoped {}
+
+    @ForeignScenarioScoped
+    public static final class ForeignScopedSteps {
+        @Inject
+        ForeignScopedSteps() {}
     }
 
     @Test

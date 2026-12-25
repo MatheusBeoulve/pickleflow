@@ -73,6 +73,7 @@ smallrye-config = { module = "io.smallrye.config:smallrye-config", version.ref =
 cucumber-bom = { module = "io.cucumber:cucumber-bom", version.ref = "cucumber" }
 cucumber-java = { module = "io.cucumber:cucumber-java" }
 cucumber-spring = { module = "io.cucumber:cucumber-spring" }
+cucumber-guice = { module = "io.cucumber:cucumber-guice", version.ref = "cucumber" }
 apiguardian-api = { module = "org.apiguardian:apiguardian-api", version.ref = "apiguardianApi" }
 teavm-classlib = { module = "org.teavm:teavm-classlib", version.ref = "teavm" }
 teavm-jso = { module = "org.teavm:teavm-jso", version.ref = "teavm" }

@@ -454,6 +454,7 @@ Public glue APIs, the shared glue rules, the execution tree and runtime engine, 
 | `pickleflow-indexer` | [`jvm/indexer/core/`](jvm/indexer/core) | Polyglot Jandex+ASM bytecode indexer for Java, Kotlin, Groovy, and Scala (no APT/kapt) |
 | `pickleflow-compat-cucumber-glue` | [`jvm/compat/cucumber/glue/`](jvm/compat/cucumber/glue) | The Cucumber glue dialect: io.cucumber.java glue read as PickleFlow glue over any backend |
 | `pickleflow-compat-cucumber-runtime` | [`jvm/compat/cucumber/runtime/`](jvm/compat/cucumber/runtime) | Runtime adapters io.cucumber.java glue runs through, with the Cucumber glue dialect |
+| `pickleflow-compat-cucumber-guice` | [`jvm/compat/cucumber/guice/`](jvm/compat/cucumber/guice) | cucumber-guice on PickleFlow: every scenario's glue from the InjectorSource's injector, @ScenarioScoped kept to the scenario |
 
 ### Config, Injection, Reporting & Runners
 

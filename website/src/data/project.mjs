@@ -440,7 +440,8 @@ public final class RetryPolicy implements Middleware {
           { artifact: "pickleflow-indexer-api", path: "jvm/indexer/api", role: "FeatureSource, the indexer's extension point for features it does not read itself" },
           { artifact: "pickleflow-indexer", path: "jvm/indexer/core", role: "Polyglot Jandex+ASM bytecode indexer for Java, Kotlin, Groovy, and Scala (no APT/kapt)" },
           { artifact: "pickleflow-compat-cucumber-glue", path: "jvm/compat/cucumber/glue", role: "The Cucumber glue dialect: io.cucumber.java glue read as PickleFlow glue over any backend" },
-          { artifact: "pickleflow-compat-cucumber-runtime", path: "jvm/compat/cucumber/runtime", role: "Runtime adapters io.cucumber.java glue runs through, with the Cucumber glue dialect" }
+          { artifact: "pickleflow-compat-cucumber-runtime", path: "jvm/compat/cucumber/runtime", role: "Runtime adapters io.cucumber.java glue runs through, with the Cucumber glue dialect" },
+          { artifact: "pickleflow-compat-cucumber-guice", path: "jvm/compat/cucumber/guice", role: "cucumber-guice on PickleFlow: every scenario's glue from the InjectorSource's injector, @ScenarioScoped kept to the scenario" }
         ]
       },
       {

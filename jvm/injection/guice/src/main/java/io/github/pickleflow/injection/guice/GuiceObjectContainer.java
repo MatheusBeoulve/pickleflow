@@ -184,6 +184,19 @@ public final class GuiceObjectContainer implements ObjectContainer {
         }
     }
 
+    /**
+     * The Guice scope keeping an object in the {@link Lifetime} of {@code scope} that is active where it is looked up,
+     * as {@link ScenarioScoped} and the other PickleFlow scope annotations do: for a module binding a scope annotation
+     * of another library to one of PickleFlow's.
+     *
+     * @param scope {@code run}, {@code feature}, {@code rule} or {@code scenario}
+     * @return the scope
+     * @throws IllegalArgumentException if {@code scope} is none of them
+     */
+    public static com.google.inject.Scope lifetimeScope(String scope) {
+        return new LifetimeScope(validateScope(scope));
+    }
+
     private static String validateScope(String scope) {
         Objects.requireNonNull(scope, "scope");
         if (!KNOWN_SCOPES.contains(scope)) {
