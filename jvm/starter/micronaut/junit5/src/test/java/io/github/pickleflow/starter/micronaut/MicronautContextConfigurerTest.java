@@ -40,6 +40,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -585,6 +586,38 @@ class MicronautContextConfigurerTest {
 
         holderRoot.close();
         assertThat(ctx.isRunning()).isFalse();
+    }
+
+    @Test
+    @SuppressWarnings("try") // the entered scope makes the scenario's beans resolvable, as the engine's does
+    void aBoundContextIsGivenBackOnceAfterTheScopesBeansClose() {
+        List<String> order = new CopyOnWriteArrayList<>();
+        try (ApplicationContext context = ApplicationContext.run()) {
+            Lifetime root = newRootLifetime();
+            AtomicReference<@Nullable Lifetime> held = new AtomicReference<>();
+            MicronautContextConfigurer.bindContext(scenarioScope(root, held::set), context,
+                    () -> order.add("released:" + ScopedState.CLOSED.get()));
+            Lifetime bound = Objects.requireNonNull(held.get());
+            assertThat(bound.getInstance(ApplicationContext.class)).isSameAs(context);
+            int closedBefore = ScopedState.CLOSED.get();
+            try (Lifetime.Scope ignored = bound.enter()) {
+                bound.getInstance(ScopedState.class);
+            }
+
+            root.close();
+            bound.close();
+
+            assertThat(order).containsExactly("released:" + (closedBefore + 1));
+            assertThat(context.isRunning()).isTrue();
+
+            Lifetime failingRoot = newRootLifetime();
+            assertThatThrownBy(() -> MicronautContextConfigurer.bindContext(
+                    scenarioScope(failingRoot, replacement -> {
+                        throw new IllegalStateException("replacing failed");
+                    }), context, () -> order.add("released after failing"))).hasMessage("replacing failed");
+            failingRoot.close();
+            assertThat(order).containsExactly("released:" + (closedBefore + 1), "released after failing");
+        }
     }
 
     @Test

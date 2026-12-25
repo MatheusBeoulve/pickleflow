@@ -125,42 +125,72 @@ public final class MicronautContextConfigurer implements Configurer {
     @Override
     public void configure(ConfigurationScope scope) {
         Objects.requireNonNull(scope, "scope");
-        Lifetime original = scope.lifetime();
-        String scopeName = ScopedLifetimeSupport.resolveScopeName(scope.node().descriptor().scope());
         ClassLoader loader = Thread.currentThread().getContextClassLoader();
         if (loader == null) {
             loader = MicronautContextConfigurer.class.getClassLoader();
         }
+        bind(scope, acquireLease(loader), null);
+    }
 
+    /**
+     * Binds a scope to a started context its caller owns, as {@link #configure} binds one it starts: the scope's
+     * lifetime takes beans from {@code context}, makes glue that is no bean, and reads {@link Configuration} from the
+     * context's environment first. When the lifetime closes, {@code release} runs last, after the scope's beans are
+     * destroyed and what the lifetime was handed to close is closed: the context is the caller's to keep or close.
+     *
+     * @param scope   the scope to bind
+     * @param context a started context, used by this scope until it closes
+     * @param release what gives the context back when the scope's lifetime closes
+     * @throws RuntimeException when binding fails, after running {@code release}
+     */
+    public static void bindContext(ConfigurationScope scope, ApplicationContext context, AutoCloseable release) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(release, "release");
+        bind(scope, null, new Binding(context, release));
+    }
+
+    private static void bind(ConfigurationScope scope, @Nullable ContextLease lease, @Nullable Binding binding) {
+        ApplicationContext context = lease != null ? lease.context : Objects.requireNonNull(binding).context();
+        Lifetime original = scope.lifetime();
+        String scopeName = ScopedLifetimeSupport.resolveScopeName(scope.node().descriptor().scope());
         Lifetime rootFallback = unwrapRootFallback(original);
-        ContextLease lease = acquireLease(loader);
         Lifetime micronautDelegate = null;
         MicronautScopedLifetime scoped = null;
         try {
-            Configuration scopedConfig = buildScopedConfiguration(lease.context, rootFallback);
-            MicronautObjectContainer container = new MicronautObjectContainer(lease.context, false);
+            Configuration scopedConfig = buildScopedConfiguration(context, rootFallback);
+            MicronautObjectContainer container = new MicronautObjectContainer(context, false);
             micronautDelegate = container.open(scopeName);
             scoped = new MicronautScopedLifetime(
-                    scopedConfig, micronautDelegate, rootFallback, original, null, scopeName, lease);
+                    scopedConfig, micronautDelegate, rootFallback, original, null, scopeName, lease,
+                    binding != null ? binding.release() : null);
             original.onClose(scoped);
             scope.replaceLifetime(scoped);
         } catch (RuntimeException | Error e) {
             try {
                 if (scoped != null) {
-                    // releases the lease once: closing it again, as the original lifetime may, does nothing
+                    // releases the context once: closing it again, as the original lifetime may, does nothing
                     scoped.close();
                 } else {
                     if (micronautDelegate != null) {
                         micronautDelegate.close();
                     }
-                    releaseLease(lease);
+                    if (lease != null) {
+                        releaseLease(lease);
+                    }
+                    if (binding != null) {
+                        binding.release().close();
+                    }
                 }
-            } catch (RuntimeException | Error closing) {
+            } catch (Exception closing) {
                 e.addSuppressed(closing);
             }
             throw e;
         }
     }
+
+    /** A context bound by {@link #bindContext}, and what gives it back. */
+    private record Binding(ApplicationContext context, AutoCloseable release) {}
 
     private static Configuration buildScopedConfiguration(ApplicationContext context, Lifetime rootFallback) {
         Configuration micronautConfig = MicronautConfiguration.of(context.getEnvironment());
@@ -499,6 +529,7 @@ public final class MicronautContextConfigurer implements Configurer {
         private final @Nullable MicronautScopedLifetime enclosing;
         private final String scope;
         private final @Nullable ContextLease lease;
+        private final @Nullable AutoCloseable release;
         private final Map<Class<?>, Object> addedInstances = new LinkedHashMap<>();
         private final Map<Class<?>, Object> dynamicInstances = new LinkedHashMap<>();
         private final List<AutoCloseable> dynamicCloseables = new ArrayList<>();
@@ -513,7 +544,8 @@ public final class MicronautContextConfigurer implements Configurer {
                                         @Nullable Lifetime enclosingAddedSource,
                                         @Nullable MicronautScopedLifetime enclosing,
                                         String scope,
-                                        @Nullable ContextLease lease) {
+                                        @Nullable ContextLease lease,
+                                        @Nullable AutoCloseable release) {
             this.configuration = configuration;
             this.micronautDelegate = micronautDelegate;
             this.rootFallback = rootFallback;
@@ -521,6 +553,7 @@ public final class MicronautContextConfigurer implements Configurer {
             this.enclosing = enclosing;
             this.scope = scope;
             this.lease = lease;
+            this.release = release;
         }
 
         @Override
@@ -645,7 +678,8 @@ public final class MicronautContextConfigurer implements Configurer {
                 requireOpen();
                 Lifetime childMicronaut = micronautDelegate.open(childScope);
                 MicronautScopedLifetime child = new MicronautScopedLifetime(
-                        configuration, childMicronaut, rootFallback, enclosingAddedSource, this, childScope, null);
+                        configuration, childMicronaut, rootFallback, enclosingAddedSource, this, childScope, null,
+                        null);
                 children.add(child);
                 return child;
             }
@@ -705,6 +739,13 @@ public final class MicronautContextConfigurer implements Configurer {
             if (lease != null) {
                 try {
                     releaseLease(lease);
+                } catch (Throwable e) {
+                    first = ScopedLifetimeSupport.recordFailure(first, e);
+                }
+            }
+            if (release != null) {
+                try {
+                    release.close();
                 } catch (Throwable e) {
                     first = ScopedLifetimeSupport.recordFailure(first, e);
                 }
