@@ -36,6 +36,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ScopedProxyMode;
+import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Service;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -51,6 +53,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -90,6 +93,27 @@ class SpringTestConfigurerTest {
         @FeatureScoped
         FeatureTracker featureTracker() {
             return new FeatureTracker();
+        }
+
+        @Bean
+        @Scope(value = SpringObjectContainer.SCENARIO_SCOPE, proxyMode = ScopedProxyMode.TARGET_CLASS)
+        ProxiedDraft proxiedDraft() {
+            return new ProxiedDraft();
+        }
+    }
+
+    static final class DraftReadingGlue {
+        @Autowired
+        ProxiedDraft draft;
+    }
+
+    /** A scenario's bean glue holds a proxy of. */
+    public static class ProxiedDraft {
+        private static final AtomicInteger SEQ = new AtomicInteger();
+        private final int id = SEQ.incrementAndGet();
+
+        public int id() {
+            return id;
         }
     }
 
@@ -276,9 +300,12 @@ class SpringTestConfigurerTest {
             this.applicationContext = applicationContext;
         }
 
+        @Nullable PeerGlue peerFromBeanFactory;
+
         @Override
         public void afterPropertiesSet() {
             initialized = true;
+            peerFromBeanFactory = Objects.requireNonNull(beanFactory).getBean(PeerGlue.class);
         }
     }
 
@@ -675,6 +702,8 @@ class SpringTestConfigurerTest {
         assertThat(glue.configuration.get("app.runner", String.class)).contains("pickleflow");
         assertThat(glue.beanFactory).isNotNull();
         assertThat(glue.beanFactory.getBean(GreetingBean.class)).isSameAs(glue.greeting);
+        assertThat(glue.peerFromBeanFactory).as("glue finds the other glue of its lifetime as a bean")
+                .isSameAs(peer.get());
         assertThat(glue.applicationContext).isSameAs(context.get());
         assertThat(glue.initialized).isTrue();
         assertThat(PeerGlue.DESTROYED.get()).as("@PreDestroy ran when the scenario ended")
@@ -682,6 +711,32 @@ class SpringTestConfigurerTest {
         assertThat(context.get().getBeanFactory().containsBeanDefinition(
                 "pickleflow.glue." + FieldInjectedGlue.class.getName()))
                 .as("the shared cached context is left as it was").isFalse();
+    }
+
+    @Test
+    void aProxiedScenarioBeanIsTheScenariosOwnAcrossLookupsWhenTheRunIsASpringOneToo() {
+        List<Integer> ids = new CopyOnWriteArrayList<>();
+        // each step looks its glue up, entering and leaving the lifetime: what was active before must be again
+        Action step = lt -> ids.add(lt.getInstance(DraftReadingGlue.class).draft.id());
+        Container scenario = new Container(
+                new Descriptor("proxied:1", Descriptor.Kind.SCENARIO, "proxied", "scenario", null,
+                        new Location(1, 1), List.of()),
+                1, OnChildFailure.STOP, List.of(), arounds(configuring(SpringTestConfigurer.of(AlphaTestSpec.class))),
+                List.of(), List.of(
+                        new Leaf(new Descriptor("proxied:2", Descriptor.Kind.STEP, "first", null, null,
+                                new Location(2, 1), List.of()), List.of(), List.of(), List.of(), step),
+                        new Leaf(new Descriptor("proxied:3", Descriptor.Kind.STEP, "second", null, null,
+                                new Location(3, 1), List.of()), List.of(), List.of(), List.of(), step)));
+
+        SpringObjectContainer runContainer = SpringObjectContainer.standalone();
+        runContainer.addInstance(Configuration.class,
+                RunnerConfigurations.ofMap(Map.of("app.runner", "pickleflow")));
+        try (Lifetime run = runContainer.open("run")) {
+            Result result = new DefaultEngine(1, Clock.systemUTC()).run(scenario, run, e -> {});
+            assertThat(result.status()).as("failure=%s", result.failure()).isEqualTo(Status.PASSED);
+        }
+        assertThat(ids).hasSize(2);
+        assertThat(ids.get(1)).isEqualTo(ids.get(0));
     }
 
     @Test

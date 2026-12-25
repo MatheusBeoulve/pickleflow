@@ -96,19 +96,41 @@ public final class SpringTestConfigurer implements Configurer {
      * @return new Spring test configurer
      */
     public static SpringTestConfigurer of(Class<?> testClass) {
-        Objects.requireNonNull(testClass, "testClass");
-        DirtiesContext dirties = AnnotatedElementUtils.findMergedAnnotation(testClass, DirtiesContext.class);
-        boolean before = false;
-        boolean after = false;
-        DirtiesContext.HierarchyMode mode = DirtiesContext.HierarchyMode.EXHAUSTIVE;
-        if (dirties != null) {
-            mode = dirties.hierarchyMode();
-            before = dirties.classMode() == DirtiesContext.ClassMode.BEFORE_CLASS
-                    || dirties.methodMode() == DirtiesContext.MethodMode.BEFORE_METHOD;
-            after = dirties.classMode() == DirtiesContext.ClassMode.AFTER_CLASS
-                    || dirties.methodMode() == DirtiesContext.MethodMode.AFTER_METHOD;
-        }
-        return new SpringTestConfigurer(testClass, before, after, mode);
+        return new SpringTestConfigurer(testClass);
+    }
+
+    /**
+     * Creates a configurer delegating to Spring's {@link TestContextManager} for {@code testClass}, honoring any
+     * {@link DirtiesContext} annotation on it, as {@link #of(Class)} does: the constructor a glue dialect binds a
+     * class with, such as the Cucumber one binding a {@code @CucumberContextConfiguration} class.
+     *
+     * @param testClass class carrying Spring test annotations (for example {@code @SpringBootTest} or
+     *                  {@code @WebMvcTest})
+     */
+    public SpringTestConfigurer(Class<?> testClass) {
+        this(testClass, dirtiesBefore(testClass), dirtiesAfter(testClass), hierarchyMode(testClass));
+    }
+
+    private static @Nullable DirtiesContext dirties(Class<?> testClass) {
+        return AnnotatedElementUtils.findMergedAnnotation(
+                Objects.requireNonNull(testClass, "testClass"), DirtiesContext.class);
+    }
+
+    private static boolean dirtiesBefore(Class<?> testClass) {
+        DirtiesContext dirties = dirties(testClass);
+        return dirties != null && (dirties.classMode() == DirtiesContext.ClassMode.BEFORE_CLASS
+                || dirties.methodMode() == DirtiesContext.MethodMode.BEFORE_METHOD);
+    }
+
+    private static boolean dirtiesAfter(Class<?> testClass) {
+        DirtiesContext dirties = dirties(testClass);
+        return dirties != null && (dirties.classMode() == DirtiesContext.ClassMode.AFTER_CLASS
+                || dirties.methodMode() == DirtiesContext.MethodMode.AFTER_METHOD);
+    }
+
+    private static DirtiesContext.HierarchyMode hierarchyMode(Class<?> testClass) {
+        DirtiesContext dirties = dirties(testClass);
+        return dirties != null ? dirties.hierarchyMode() : DirtiesContext.HierarchyMode.EXHAUSTIVE;
     }
 
     /**
@@ -121,12 +143,7 @@ public final class SpringTestConfigurer implements Configurer {
      * @return new Spring test configurer
      */
     public static SpringTestConfigurer of(Class<?> testClass, boolean dirtyBefore, boolean dirtyAfter) {
-        DirtiesContext dirties = AnnotatedElementUtils.findMergedAnnotation(
-                Objects.requireNonNull(testClass, "testClass"), DirtiesContext.class);
-        DirtiesContext.HierarchyMode mode = dirties != null
-                ? dirties.hierarchyMode()
-                : DirtiesContext.HierarchyMode.EXHAUSTIVE;
-        return new SpringTestConfigurer(testClass, dirtyBefore, dirtyAfter, mode);
+        return new SpringTestConfigurer(testClass, dirtyBefore, dirtyAfter, hierarchyMode(testClass));
     }
 
     /**
@@ -517,8 +534,10 @@ public final class SpringTestConfigurer implements Configurer {
         @Override
         public Lifetime.Scope enter() {
             requireOpen();
-            Lifetime.Scope springScope = springDelegate.enter();
+            // the test context's lifetime innermost: its scoped beans live in it, even where the run's lifetime is a
+            // Spring one too, sharing what is active on the thread
             Lifetime.Scope fallbackScope = rootFallback.enter();
+            Lifetime.Scope springScope = springDelegate.enter();
             return new Lifetime.Scope() {
                 private boolean exited;
 
@@ -528,6 +547,7 @@ public final class SpringTestConfigurer implements Configurer {
                         return;
                     }
                     exited = true;
+                    // the reverse of entering: each restores what was active before it
                     try {
                         springScope.close();
                     } finally {

@@ -22,7 +22,7 @@ import java.util.function.Function;
  *
  * <p>A dependency resolves as the shared context resolves it, beans, resolvable dependencies and {@code @Value}
  * included, and what the context lacks from the lifetime the glue belongs to: another glue object of the same
- * lifetime, or what the run handed it.</p>
+ * lifetime, or what the run handed it. {@link #getBean(Class)}, for glue handed this factory, falls back alike.</p>
  */
 final class GlueBeanFactory extends DefaultListableBeanFactory {
 
@@ -80,6 +80,23 @@ final class GlueBeanFactory extends DefaultListableBeanFactory {
         destroyBean(glue);
         if (!(glue instanceof DisposableBean) && glue instanceof AutoCloseable closeable) {
             closeable.close();
+        }
+    }
+
+    /**
+     * A bean of {@code requiredType}, or else the lifetime's glue of it: what glue handed this factory, as a
+     * {@code BeanFactoryAware} one is, finds the other glue of its lifetime as it would find a bean.
+     */
+    @Override
+    public <T> T getBean(Class<T> requiredType) throws BeansException {
+        try {
+            return super.getBean(requiredType);
+        } catch (NoSuchBeanDefinitionException missing) {
+            Object own = fromLifetime.apply(requiredType);
+            if (own == null) {
+                throw missing;
+            }
+            return requiredType.cast(own);
         }
     }
 
