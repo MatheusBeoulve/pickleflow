@@ -39,17 +39,6 @@ public interface Lifetime extends AutoCloseable {
     <T> Optional<T> findInstance(Class<T> type);
 
     /**
-     * Looks up a named object or binding visible from this lifetime (for example, a container-managed bean name or
-     * named qualifier), or empty if none matches or the container does not support named lookup.
-     *
-     * @param name bean or binding name
-     * @return matching object if present
-     */
-    default Optional<Object> findInstance(String name) {
-        return Optional.empty();
-    }
-
-    /**
      * Makes {@code instance} available as a {@code type} in this lifetime and the lifetimes opened from it, such as
      * what the run knows only once the lifetime begins. It hides an instance of the same type added to an enclosing
      * lifetime.

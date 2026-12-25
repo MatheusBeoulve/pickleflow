@@ -7,7 +7,6 @@ import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.se.SeContainerInitializer;
 import jakarta.inject.Inject;
-import jakarta.inject.Named;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -110,7 +109,7 @@ class CdiObjectContainerTest {
 
     @Test
     void findingStartsNoContainerAndAClosedLifetimeLooksNothingUp() {
-        ObjectContainer container = container(Belly.class, NamedBean.class);
+        ObjectContainer container = container(Belly.class);
         Lifetime ended;
         try (Lifetime run = container.open("run");
              Lifetime scenario = run.open("scenario")) {
@@ -118,8 +117,6 @@ class CdiObjectContainerTest {
             assertThat(EVENTS).isEmpty();
             scenario.getInstance(Belly.class);
             assertThat(scenario.findInstance(Belly.class)).isPresent();
-            assertThat(scenario.findInstance("greeter")).isPresent();
-            assertThat(scenario.findInstance("nobody")).isEmpty();
             ended = scenario;
         }
         assertThatThrownBy(() -> ended.getInstance(Belly.class)).isInstanceOf(IllegalStateException.class);
@@ -191,8 +188,4 @@ class CdiObjectContainerTest {
     }
 
     public interface Unbound {}
-
-    @Named("greeter")
-    @ApplicationScoped
-    public static class NamedBean {}
 }

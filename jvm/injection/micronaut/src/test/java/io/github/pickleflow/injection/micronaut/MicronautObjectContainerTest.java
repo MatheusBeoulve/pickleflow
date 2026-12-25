@@ -104,7 +104,7 @@ class MicronautObjectContainerTest {
              Lifetime feature = run.open("feature")) {
             registry = run.getInstance(SharedRegistry.class);
             browser = feature.getInstance(BrowserSession.class);
-            assertThat(run.findInstance("greeter")).containsInstanceOf(GreeterService.class);
+            assertThat(run.findInstance(GreeterService.class)).isPresent();
             assertThat(run.findInstance(ScenarioState.class)).isEmpty();
             assertThatThrownBy(() -> run.getInstance(ScenarioState.class))
                     .isInstanceOf(IllegalStateException.class);

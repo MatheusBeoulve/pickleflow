@@ -83,7 +83,7 @@ class MicronautStarterTest {
              Lifetime feature = run.open("feature")) {
             GreeterService greeter = run.getInstance(GreeterService.class);
             assertThat(greeter.greet("di")).isEqualTo("hello-di");
-            assertThat(run.findInstance("greeter")).containsSame(greeter);
+            assertThat(run.findInstance(GreeterService.class)).containsSame(greeter);
 
             int firstId;
             try (Lifetime scenario1 = feature.open("scenario");

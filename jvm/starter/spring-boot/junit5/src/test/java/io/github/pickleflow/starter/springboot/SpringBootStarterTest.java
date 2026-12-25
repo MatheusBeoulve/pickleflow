@@ -111,20 +111,20 @@ class SpringBootStarterTest {
             GreeterService greeter = run.getInstance(GreeterService.class);
             assertThat(greeter.greet("di")).isEqualTo("hello-di");
             assertThat(greeter.hasScenarioProxy()).isTrue();
-            assertThat(run.findInstance("greeter")).containsSame(greeter);
+            assertThat(run.findInstance(GreeterService.class)).containsSame(greeter);
             int firstId;
             try (Lifetime scenario1 = feature.open("scenario");
                  Lifetime.Scope ignored = scenario1.enter()) {
                 ScenarioState state1 = scenario1.getInstance(ScenarioState.class);
                 firstId = state1.id();
-                assertThat(scenario1.findInstance("springBootStarterTest.ScenarioState")).containsSame(state1);
+                assertThat(scenario1.findInstance(ScenarioState.class)).containsSame(state1);
                 assertThat(scenario1.getInstance(ScenarioScopedProxy.class).ping()).isEqualTo(1);
             }
             try (Lifetime scenario2 = feature.open("scenario");
                  Lifetime.Scope ignored = scenario2.enter()) {
                 ScenarioState state2 = scenario2.getInstance(ScenarioState.class);
                 assertThat(state2.id()).isNotEqualTo(firstId);
-                assertThat(scenario2.findInstance("springBootStarterTest.ScenarioState")).containsSame(state2);
+                assertThat(scenario2.findInstance(ScenarioState.class)).containsSame(state2);
                 assertThat(scenario2.getInstance(ScenarioScopedProxy.class).ping()).isEqualTo(2);
             }
         }

@@ -424,30 +424,6 @@ public final class SpringObjectContainer implements ObjectContainer {
         }
 
         @Override
-        @SuppressWarnings("try") // enter() binds ACTIVE_LIFETIME for the try-with-resources scope
-        public Optional<Object> findInstance(String name) {
-            Objects.requireNonNull(name, "name");
-            requireOpen();
-            if (!container.context.containsBean(name)) {
-                return Optional.empty();
-            }
-            try (Scope ignored = enter()) {
-                return Optional.of(container.context.getBean(name));
-            } catch (NoSuchBeanDefinitionException e) {
-                return Optional.empty();
-            } catch (BeansException e) {
-                NoSuchElementException missing = findCause(e, NoSuchElementException.class);
-                if (missing != null) {
-                    throw missing;
-                }
-                if (e.getCause() instanceof RuntimeException runtime) {
-                    throw runtime;
-                }
-                throw e;
-            }
-        }
-
-        @Override
         public Scope enter() {
             requireOpen();
             SpringLifetime previous = ACTIVE_LIFETIME.get();

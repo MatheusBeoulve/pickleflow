@@ -8,7 +8,6 @@ import io.micronaut.context.scope.CreatedBean;
 import io.micronaut.context.scope.CustomScope;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.BeanIdentifier;
-import io.micronaut.inject.qualifiers.Qualifiers;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.api.ObjectContainer;
 import jakarta.inject.Inject;
@@ -417,18 +416,6 @@ public final class MicronautObjectContainer implements ObjectContainer {
                 return Optional.of(type.cast(root));
             }
             return container.findSingleton(type);
-        }
-
-        @Override
-        @SuppressWarnings("try") // enter() binds ACTIVE_LIFETIME for the try-with-resources scope
-        public Optional<Object> findInstance(String name) {
-            Objects.requireNonNull(name, "name");
-            requireOpen();
-            try (Scope ignored = enter()) {
-                return container.context.findBean(Object.class, Qualifiers.byName(name));
-            } catch (NonUniqueBeanException e) {
-                throw new IllegalStateException("Multiple Micronaut beans match name '" + name + "'", e);
-            }
         }
 
         @Override

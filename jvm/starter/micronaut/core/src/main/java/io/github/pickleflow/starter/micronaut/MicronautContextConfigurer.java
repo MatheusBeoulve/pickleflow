@@ -619,17 +619,6 @@ public final class MicronautContextConfigurer implements Configurer {
         }
 
         @Override
-        public Optional<Object> findInstance(String name) {
-            Objects.requireNonNull(name, "name");
-            requireOpen();
-            Optional<Object> fromMicronaut = micronautDelegate.findInstance(name);
-            if (fromMicronaut.isPresent()) {
-                return fromMicronaut;
-            }
-            return rootFallback.findInstance(name);
-        }
-
-        @Override
         public Lifetime.Scope enter() {
             requireOpen();
             Lifetime.Scope micronautScope = micronautDelegate.enter();

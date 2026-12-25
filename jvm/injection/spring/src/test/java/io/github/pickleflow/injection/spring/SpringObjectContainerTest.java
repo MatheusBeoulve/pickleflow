@@ -388,57 +388,6 @@ class SpringObjectContainerTest {
         }
     }
 
-    @Configuration
-    static class NamedBeansConfig {
-        @Bean("sharedService")
-        SharedRegistry sharedService() {
-            return new SharedRegistry();
-        }
-
-        @Bean("runTracker")
-        @RunScoped
-        AtomicInteger runTracker() {
-            return new AtomicInteger(100);
-        }
-
-        @Bean("featureSession")
-        @FeatureScoped
-        BrowserSession featureSession(SharedRegistry sharedService) {
-            return new BrowserSession(sharedService);
-        }
-
-        @Bean("scenarioTracker")
-        @ScenarioScoped
-        ScenarioTracker scenarioTracker(SharedRegistry sharedService) {
-            return new ScenarioTracker(sharedService);
-        }
-    }
-
-    @Test
-    void findInstanceResolvesNamedSpringBeansAcrossAllPickleFlowScopes() {
-        SpringObjectContainer container = SpringObjectContainer.standalone(NamedBeansConfig.class);
-
-        try (Lifetime run = container.open("run");
-             Lifetime feature = run.open("feature")) {
-            assertThat(run.findInstance("missingBean")).isEmpty();
-            assertThat(run.findInstance("sharedService")).containsInstanceOf(SharedRegistry.class);
-            assertThat(run.findInstance("runTracker")).containsInstanceOf(AtomicInteger.class);
-            assertThat(feature.findInstance("featureSession")).containsInstanceOf(BrowserSession.class);
-
-            Object firstTracker;
-            try (Lifetime scenario1 = feature.open("scenario")) {
-                firstTracker = scenario1.findInstance("scenarioTracker").orElseThrow();
-                assertThat(scenario1.findInstance("scenarioTracker")).containsSame(firstTracker);
-                assertThat(scenario1.findInstance("sharedService"))
-                        .containsSame(run.findInstance("sharedService").orElseThrow());
-            }
-            try (Lifetime scenario2 = feature.open("scenario")) {
-                Object secondTracker = scenario2.findInstance("scenarioTracker").orElseThrow();
-                assertThat(secondTracker).isNotSameAs(firstTracker);
-            }
-        }
-    }
-
     @Test
     void registersBaseGlueClassEvenWhenSubclassBeanAlreadyExists() {
         AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(SubGlueConfig.class);
@@ -524,7 +473,7 @@ class SpringObjectContainerTest {
 
         leakedChild.close(); // idempotent
         assertThatThrownBy(() -> leakedChild.getInstance(Object.class)).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> leakedChild.findInstance("x")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> leakedChild.findInstance(String.class)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> leakedChild.addInstance(String.class, "v")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> leakedChild.open("scenario")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(leakedChild::enter).isInstanceOf(IllegalStateException.class);

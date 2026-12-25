@@ -170,11 +170,6 @@ public final class CucumberGuiceConfigurer implements Configurer {
         }
 
         @Override
-        public Optional<Object> findInstance(String name) {
-            return original.findInstance(name);
-        }
-
-        @Override
         public <T> void addInstance(Class<T> type, T instance) {
             Objects.requireNonNull(type, "type");
             Objects.requireNonNull(instance, "instance");

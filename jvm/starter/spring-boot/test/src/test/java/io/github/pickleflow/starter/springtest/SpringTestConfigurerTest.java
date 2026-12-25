@@ -828,9 +828,6 @@ class SpringTestConfigurerTest {
             assertThatThrownBy(() -> lt.getInstance(ThrowingGlue.class))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("ctor boom: alpha-prop");
-            // Named lookup finds bean and fallback returns empty for missing
-            assertThat(lt.findInstance("greetingBean")).isPresent();
-            assertThat(lt.findInstance("noSuchBean")).isEmpty();
         });
 
         Container duplicate = scenarioNode("dups", SpringTestConfigurer.of(DuplicateBeansTestSpec.class), lt ->
@@ -850,7 +847,6 @@ class SpringTestConfigurerTest {
         closed.close(); // idempotent
         assertThatThrownBy(() -> closed.getInstance(GreetingBean.class)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> closed.findInstance(GreetingBean.class)).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> closed.findInstance("greetingBean")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> closed.addInstance(String.class, "x")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> closed.open("scenario")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(closed::enter).isInstanceOf(IllegalStateException.class);

@@ -7,7 +7,6 @@ import jakarta.enterprise.event.Observes;
 import jakarta.enterprise.inject.Any;
 import jakarta.enterprise.inject.Default;
 import jakarta.enterprise.inject.Instance;
-import jakarta.enterprise.inject.literal.NamedLiteral;
 import jakarta.enterprise.inject.se.SeContainer;
 import jakarta.enterprise.inject.se.SeContainerInitializer;
 import jakarta.enterprise.inject.spi.AfterBeanDiscovery;
@@ -164,25 +163,6 @@ public final class CdiObjectContainer implements ObjectContainer {
             }
             Instance<T> selected = running.select(type);
             requireUnambiguous(selected, type);
-            return selected.isResolvable() ? Optional.of(selected.get()) : Optional.empty();
-        }
-
-        @Override
-        public Optional<Object> findInstance(String name) {
-            Objects.requireNonNull(name, "name");
-            SeContainer running;
-            synchronized (lock) {
-                requireOpen();
-                running = container;
-            }
-            // only from a container already running: finding starts none
-            if (running == null) {
-                return Optional.empty();
-            }
-            Instance<Object> selected = running.select(Object.class, NamedLiteral.of(name));
-            if (selected.isAmbiguous()) {
-                throw new IllegalStateException("Multiple beans are named '" + name + "'");
-            }
             return selected.isResolvable() ? Optional.of(selected.get()) : Optional.empty();
         }
 

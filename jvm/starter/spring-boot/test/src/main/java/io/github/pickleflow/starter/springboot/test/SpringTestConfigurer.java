@@ -527,17 +527,6 @@ public final class SpringTestConfigurer implements Configurer {
         }
 
         @Override
-        public Optional<Object> findInstance(String name) {
-            Objects.requireNonNull(name, "name");
-            requireOpen();
-            Optional<Object> fromSpring = springDelegate.findInstance(name);
-            if (fromSpring.isPresent()) {
-                return fromSpring;
-            }
-            return rootFallback.findInstance(name);
-        }
-
-        @Override
         public Lifetime.Scope enter() {
             requireOpen();
             // the test context's lifetime innermost: its scoped beans live in it, even where the run's lifetime is a

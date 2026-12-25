@@ -1,9 +1,7 @@
 package io.github.pickleflow.starter.standalone;
 
 import com.google.inject.AbstractModule;
-import com.google.inject.Key;
 import com.google.inject.Module;
-import com.google.inject.name.Names;
 import io.github.pickleflow.config.api.Configuration;
 import io.github.pickleflow.config.smallrye.SmallRyeConfiguration;
 import io.github.pickleflow.injection.api.Lifetime;
@@ -68,9 +66,8 @@ class StandaloneStarterTest {
             ObjectContainer container = containerProvider.create(config, loader);
 
             try (Lifetime run = container.open("run")) {
-                assertThat(run.findInstance("mode")).contains("configured");
-                assertThat(run.findInstance("direct")).contains("from-module");
-                assertThat(run.findInstance("plain")).isEmpty();
+                assertThat(run.getInstance(Mode.class).value()).isEqualTo("configured");
+                assertThat(run.getInstance(Direct.class).value()).isEqualTo("from-module");
             }
         }
         assertThat(ORDER_LOG).containsExactly("first", "default", "second");
@@ -85,11 +82,17 @@ class StandaloneStarterTest {
         }
     }
 
+    /** What the first module provider binds: the configured mode. */
+    public record Mode(String value) {}
+
+    /** What the direct module binds. */
+    public record Direct(String value) {}
+
     /** Direct Guice Module discovered via ServiceLoader. */
     public static final class DirectServiceModule extends AbstractModule {
         @Override
         protected void configure() {
-            bind(Key.get(String.class, Names.named("direct"))).toInstance("from-module");
+            bind(Direct.class).toInstance(new Direct("from-module"));
         }
     }
 
@@ -109,7 +112,7 @@ class StandaloneStarterTest {
             return new AbstractModule() {
                 @Override
                 protected void configure() {
-                    bind(Key.get(String.class, Names.named("mode"))).toInstance(mode);
+                    bind(Mode.class).toInstance(new Mode(mode));
                 }
             };
         }

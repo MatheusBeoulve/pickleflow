@@ -129,7 +129,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
                 }
                 try {
                     Injector created = Guice.createInjector(modules);
-                    current = new ResolvedInjector(created, indexNamedBindings(created));
+                    current = new ResolvedInjector(created);
                     resolved = current;
                 } catch (CreationException e) {
                     throw new IllegalArgumentException("Cannot configure Guice injector for glue classes", e);
@@ -139,29 +139,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
         }
     }
 
-    private static Map<String, List<Key<?>>> indexNamedBindings(Injector injector) {
-        Map<String, List<Key<?>>> indexed = new LinkedHashMap<>();
-        for (Key<?> key : injector.getBindings().keySet()) {
-            Annotation annotation = key.getAnnotation();
-            String name = null;
-            if (annotation instanceof jakarta.inject.Named jakartaNamed) {
-                name = jakartaNamed.value();
-            } else if (annotation instanceof com.google.inject.name.Named guiceNamed) {
-                name = guiceNamed.value();
-            }
-            if (name != null) {
-                indexed.computeIfAbsent(name, ignored -> new ArrayList<>()).add(key);
-            }
-        }
-        if (indexed.isEmpty()) {
-            return Map.of();
-        }
-        Map<String, List<Key<?>>> immutable = new LinkedHashMap<>(indexed.size());
-        indexed.forEach((name, keys) -> immutable.put(name, List.copyOf(keys)));
-        return Collections.unmodifiableMap(immutable);
-    }
-
-    private record ResolvedInjector(Injector injector, Map<String, List<Key<?>>> namedBindings) {}
+    private record ResolvedInjector(Injector injector) {}
 
     private static Set<Key<?>> collectBoundKeys(List<Element> elements) {
         if (elements.isEmpty()) {
@@ -518,34 +496,6 @@ public final class GuiceObjectContainer implements ObjectContainer {
                 return Optional.empty();
             }
             return Optional.of(binding.getProvider().get());
-        }
-
-        @Override
-        @SuppressWarnings("try") // enter() binds ACTIVE_LIFETIME for the try-with-resources scope
-        public Optional<Object> findInstance(String name) {
-            Objects.requireNonNull(name, "name");
-            requireOpen();
-            List<Key<?>> keys = resolved.namedBindings().get(name);
-            if (keys == null || keys.isEmpty()) {
-                return Optional.empty();
-            }
-            if (keys.size() > 1) {
-                throw new IllegalStateException("Multiple @Named bindings match '" + name + "'");
-            }
-            try (Lifetime.Scope ignored = enter()) {
-                return Optional.ofNullable(resolved.injector().getInstance(keys.get(0)));
-            } catch (ConfigurationException e) {
-                return Optional.empty();
-            } catch (ProvisionException e) {
-                Throwable cause = e.getCause();
-                if (cause instanceof NoSuchElementException noSuch) {
-                    throw noSuch;
-                }
-                if (cause instanceof RuntimeException runtime) {
-                    throw runtime;
-                }
-                throw e;
-            }
         }
 
         @Override

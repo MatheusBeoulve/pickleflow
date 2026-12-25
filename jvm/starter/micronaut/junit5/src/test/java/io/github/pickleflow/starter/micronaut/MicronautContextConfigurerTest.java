@@ -462,8 +462,6 @@ class MicronautContextConfigurerTest {
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> closed.findInstance(ContextIdentity.class))
                 .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> closed.findInstance("any"))
-                .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> closed.addInstance(String.class, "x"))
                 .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> closed.open("scenario"))
