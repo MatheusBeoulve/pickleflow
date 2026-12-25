@@ -20,6 +20,7 @@ import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Status;
 import io.github.pickleflow.platform.runtime.DefaultEngine;
+import io.github.pickleflow.platform.tree.Configuring;
 import io.github.pickleflow.runner.RunnerConfigurations;
 import io.github.pickleflow.starter.springboot.test.SpringTestConfigurer;
 import io.github.pickleflow.starter.springtest.found.FoundSpecs;
@@ -374,52 +375,6 @@ class SpringTestConfigurerTest {
     // Helpers
     // ---------------------------------------------------------------------------------------------
 
-    @SuppressWarnings("ReferenceEquality")
-    private static Middleware configuring(Configurer configurer) {
-        return execution -> {
-            ConfigurationScope scope = new ConfigurationScope() {
-                private @Nullable Lifetime replacement;
-
-                @Override
-                public Node node() {
-                    return execution.node();
-                }
-
-                @Override
-                public Lifetime lifetime() {
-                    return replacement != null ? replacement : execution.lifetime();
-                }
-
-                @Override
-                public int attempt() {
-                    return execution.attempt();
-                }
-
-                @Override
-                public @Nullable Status status() {
-                    return execution.status();
-                }
-
-                @Override
-                public @Nullable Throwable failure() {
-                    return execution.failure();
-                }
-
-                @Override
-                public void replaceLifetime(Lifetime replacement) {
-                    this.replacement = replacement;
-                }
-            };
-            configurer.configure(scope);
-            Lifetime chosen = scope.lifetime();
-            if (chosen != execution.lifetime()) {
-                execution.proceed(chosen);
-            } else {
-                execution.proceed();
-            }
-        };
-    }
-
     private static Lifetime newRootLifetime() {
         return new StubLifetime(null, Map.of(
                 Configuration.class, RunnerConfigurations.ofMap(Map.of("app.runner", "pickleflow"))));
@@ -492,7 +447,7 @@ class SpringTestConfigurerTest {
         return new Container(
                 new Descriptor(id + ":1", Descriptor.Kind.SCENARIO, id, "scenario", null,
                         new Location(1, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(), arounds(configuring(configurer)), List.of(), List.of(step));
+                1, OnChildFailure.STOP, List.of(), arounds(Configuring.middleware(configurer)), List.of(), List.of(step));
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -622,7 +577,7 @@ class SpringTestConfigurerTest {
                 new Descriptor("parent-before", Descriptor.Kind.FEATURE, "parent", "feature", null,
                         new Location(1, 1), List.of()),
                 2, OnChildFailure.STOP, List.of(),
-                arounds(configuring(SpringTestConfigurer.of(AlphaTestSpec.class))),
+                arounds(Configuring.middleware(SpringTestConfigurer.of(AlphaTestSpec.class))),
                 List.of(), List.of(nestedDirtyBefore));
 
         try (Lifetime root = newRootLifetime()) {
@@ -640,7 +595,7 @@ class SpringTestConfigurerTest {
                 new Descriptor("parent-after", Descriptor.Kind.FEATURE, "parent", "feature", null,
                         new Location(1, 1), List.of()),
                 2, OnChildFailure.STOP, List.of(),
-                arounds(configuring(SpringTestConfigurer.of(AlphaTestSpec.class))),
+                arounds(Configuring.middleware(SpringTestConfigurer.of(AlphaTestSpec.class))),
                 List.of(), List.of(nestedDirtyAfter));
 
         try (Lifetime root = newRootLifetime()) {
@@ -686,7 +641,7 @@ class SpringTestConfigurerTest {
                 new Descriptor("feat", Descriptor.Kind.FEATURE, "feat", "feature", null,
                         new Location(1, 1), List.of()),
                 1, OnChildFailure.STOP, List.of(),
-                arounds(configuring(SpringTestConfigurer.of(AlphaTestSpec.class))),
+                arounds(Configuring.middleware(SpringTestConfigurer.of(AlphaTestSpec.class))),
                 List.of(), List.of(step1, step2));
 
         try (Lifetime root = newRootLifetime()) {
@@ -721,24 +676,25 @@ class SpringTestConfigurerTest {
         try (Lifetime root = newRootLifetime()) {
             Result result = new DefaultEngine(1, Clock.systemUTC()).run(scenario, root, e -> {});
             assertThat(result.status()).as("failure=%s", result.failure()).isEqualTo(Status.PASSED);
-        }
 
-        FieldInjectedGlue glue = seen.get();
-        assertThat(glue.greeting.text()).isEqualTo("alpha-prop");
-        assertThat(glue.text).isEqualTo("alpha-prop");
-        assertThat(glue.peer).as("glue injects the glue of its own lifetime").isSameAs(peer.get());
-        assertThat(glue.configuration.get("app.runner", String.class)).contains("pickleflow");
-        assertThat(glue.beanFactory).isNotNull();
-        assertThat(glue.beanFactory.getBean(GreetingBean.class)).isSameAs(glue.greeting);
-        assertThat(glue.peerFromBeanFactory).as("glue finds the other glue of its lifetime as a bean")
-                .isSameAs(peer.get());
-        assertThat(glue.applicationContext).isSameAs(context.get());
-        assertThat(glue.initialized).isTrue();
-        assertThat(PeerGlue.DESTROYED.get()).as("@PreDestroy ran when the scenario ended")
-                .isEqualTo(destroyedBefore + 1);
-        assertThat(context.get().getBeanFactory().containsBeanDefinition(
-                "pickleflow.glue." + FieldInjectedGlue.class.getName()))
-                .as("the shared cached context is left as it was").isFalse();
+            // the context lives until the run ends
+            FieldInjectedGlue glue = seen.get();
+            assertThat(glue.greeting.text()).isEqualTo("alpha-prop");
+            assertThat(glue.text).isEqualTo("alpha-prop");
+            assertThat(glue.peer).as("glue injects the glue of its own lifetime").isSameAs(peer.get());
+            assertThat(glue.configuration.get("app.runner", String.class)).contains("pickleflow");
+            assertThat(glue.beanFactory).isNotNull();
+            assertThat(glue.beanFactory.getBean(GreetingBean.class)).isSameAs(glue.greeting);
+            assertThat(glue.peerFromBeanFactory).as("glue finds the other glue of its lifetime as a bean")
+                    .isSameAs(peer.get());
+            assertThat(glue.applicationContext).isSameAs(context.get());
+            assertThat(glue.initialized).isTrue();
+            assertThat(PeerGlue.DESTROYED.get()).as("@PreDestroy ran when the scenario ended")
+                    .isEqualTo(destroyedBefore + 1);
+            assertThat(context.get().getBeanFactory().containsBeanDefinition(
+                    "pickleflow.glue." + FieldInjectedGlue.class.getName()))
+                    .as("the shared cached context is left as it was").isFalse();
+        }
     }
 
     @Test
@@ -749,7 +705,7 @@ class SpringTestConfigurerTest {
         Container scenario = new Container(
                 new Descriptor("proxied:1", Descriptor.Kind.SCENARIO, "proxied", "scenario", null,
                         new Location(1, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(), arounds(configuring(SpringTestConfigurer.of(AlphaTestSpec.class))),
+                1, OnChildFailure.STOP, List.of(), arounds(Configuring.middleware(SpringTestConfigurer.of(AlphaTestSpec.class))),
                 List.of(), List.of(
                         new Leaf(new Descriptor("proxied:2", Descriptor.Kind.STEP, "first", null, null,
                                 new Location(2, 1), List.of()), List.of(), List.of(), List.of(), step),
@@ -878,7 +834,7 @@ class SpringTestConfigurerTest {
                 new Descriptor("parent-alpha", Descriptor.Kind.FEATURE, "parent-alpha", "feature", null,
                         new Location(1, 1), List.of()),
                 1, OnChildFailure.STOP, List.of(),
-                arounds(configuring(SpringTestConfigurer.of(AlphaTestSpec.class))),
+                arounds(Configuring.middleware(SpringTestConfigurer.of(AlphaTestSpec.class))),
                 List.of(),
                 List.of(
                         new Leaf(new Descriptor("p1", Descriptor.Kind.STEP, "p1", null, null,
@@ -1012,6 +968,11 @@ class SpringTestConfigurerTest {
             @Override
             public @Nullable Throwable failure() {
                 return null;
+            }
+
+            @Override
+            public void onRunEnd(AutoCloseable resource) {
+                // run directly, with no run to end
             }
 
             @Override

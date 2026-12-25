@@ -52,7 +52,8 @@ import java.util.Objects;
  *
  * <p>Micronaut Test runs one test of a class at a time on its context, and its listeners keep the test they are in:
  * a context serves one scope at a time here too. Scopes of one test class running together each get a context of
- * their own, built alike; a context is kept after its scope for the next, and closes on {@link #clearCache()}. With
+ * their own, built alike; a context is kept after its scope for the next of the run, and closes when the run ends,
+ * Micronaut Test's listeners seeing its test class end, or on {@link #clearCache()}. With
  * {@code rebuildContext}, each scope gets a fresh context, closed when the scope ends.</p>
  *
  * <p>Glue and {@link Configuration} work as with {@link MicronautContextConfigurer}: beans come from the context,
@@ -60,6 +61,8 @@ import java.util.Objects;
  */
 public final class MicronautTestConfigurer implements Configurer {
 
+    /** Hands the cache's release to a run: the contexts it keeps for later scopes close when the run ends. */
+    private static final AutoCloseable RELEASE_AT_RUN_END = MicronautTestConfigurer::clearCache;
     private static final Object POOL_LOCK = new Object();
     /** The started contexts no scope uses, by test class, the most recently given back first. */
     private static final Map<Class<?>, Deque<TestApplication>> IDLE = new HashMap<>();
@@ -117,6 +120,8 @@ public final class MicronautTestConfigurer implements Configurer {
     @Override
     public void configure(ConfigurationScope scope) {
         Objects.requireNonNull(scope, "scope");
+        // the contexts kept for later scopes of the run close when it ends; handed once per run however often
+        scope.onRunEnd(RELEASE_AT_RUN_END);
         TestApplication application = lease();
         ScopeTest test = new ScopeTest(application, scope);
         try {

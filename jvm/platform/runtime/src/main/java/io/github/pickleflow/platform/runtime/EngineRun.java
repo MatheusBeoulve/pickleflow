@@ -25,7 +25,9 @@ import org.jspecify.annotations.Nullable;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -53,6 +55,10 @@ final class EngineRun {
     private final AtomicBoolean cancelled = new AtomicBoolean();
     /** The threads waiting for a semaphore, interrupted on cancellation; guarded by itself. */
     private final Set<Thread> waiting = new HashSet<>();
+    /** What was handed to the run to close when it ends, each once; guarded by itself. */
+    private final Set<AutoCloseable> runEnd = Collections.newSetFromMap(new IdentityHashMap<>());
+    /** The lifetime given to {@link #run}, closed by the caller when the run ends. */
+    private @Nullable Lifetime runLifetime;
 
     EngineRun(int defaultParallelism, Clock clock, EventListener listener, ConstraintPool constraints) {
         this.defaultParallelism = defaultParallelism;
@@ -62,6 +68,7 @@ final class EngineRun {
     }
 
     Result run(Node root, Lifetime lifetime) {
+        runLifetime = lifetime;
         try {
             return runNode(root, lifetime, Hold.NONE);
         } finally {
@@ -210,6 +217,11 @@ final class EngineRun {
         }
 
         @Override
+        public void onRunEnd(AutoCloseable resource) {
+            handToRunEnd(resource);
+        }
+
+        @Override
         public void proceed() throws Throwable {
             runPolicy(node, parent, childrenHold, index + 1, attempts, last, attemptCancelled);
         }
@@ -327,6 +339,11 @@ final class EngineRun {
         @Override
         public int attempt() {
             return attempt;
+        }
+
+        @Override
+        public void onRunEnd(AutoCloseable resource) {
+            handToRunEnd(resource);
         }
 
         @Override
@@ -574,6 +591,18 @@ final class EngineRun {
         if (workerInterrupted) {
             current.interrupt();
         }
+    }
+
+    /** Hands {@code resource} to the run lifetime's closing, once however often it is handed over. */
+    private void handToRunEnd(AutoCloseable resource) {
+        Objects.requireNonNull(resource, "resource");
+        Lifetime run = Objects.requireNonNull(runLifetime, "the run lifetime");
+        synchronized (runEnd) {
+            if (!runEnd.add(resource)) {
+                return;
+            }
+        }
+        run.onClose(resource);
     }
 
     private void publish(Event event) {

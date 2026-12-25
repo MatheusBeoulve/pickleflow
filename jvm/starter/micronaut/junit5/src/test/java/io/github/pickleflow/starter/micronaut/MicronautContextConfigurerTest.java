@@ -17,6 +17,7 @@ import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Status;
 import io.github.pickleflow.platform.runtime.DefaultEngine;
+import io.github.pickleflow.platform.tree.Configuring;
 import io.github.pickleflow.runner.RunnerConfigurations;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.annotation.Requires;
@@ -156,52 +157,6 @@ class MicronautContextConfigurerTest {
         }
     }
 
-    @SuppressWarnings("ReferenceEquality")
-    private static Middleware configuring(Configurer configurer) {
-        return execution -> {
-            ConfigurationScope scope = new ConfigurationScope() {
-                private @Nullable Lifetime replacement;
-
-                @Override
-                public Node node() {
-                    return execution.node();
-                }
-
-                @Override
-                public Lifetime lifetime() {
-                    return replacement != null ? replacement : execution.lifetime();
-                }
-
-                @Override
-                public int attempt() {
-                    return execution.attempt();
-                }
-
-                @Override
-                public @Nullable Status status() {
-                    return execution.status();
-                }
-
-                @Override
-                public @Nullable Throwable failure() {
-                    return execution.failure();
-                }
-
-                @Override
-                public void replaceLifetime(Lifetime replacement) {
-                    this.replacement = replacement;
-                }
-            };
-            configurer.configure(scope);
-            Lifetime chosen = scope.lifetime();
-            if (chosen != execution.lifetime()) {
-                execution.proceed(chosen);
-            } else {
-                execution.proceed();
-            }
-        };
-    }
-
     private static Lifetime newRootLifetime() {
         return new StubLifetime(null, Map.of(
                 Configuration.class, RunnerConfigurations.ofMap(Map.of("app.runner", "pickleflow"))));
@@ -274,7 +229,7 @@ class MicronautContextConfigurerTest {
         return new Container(
                 new Descriptor(id + ":1", Descriptor.Kind.SCENARIO, id, "scenario", null,
                         new Location(1, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(), arounds(configuring(configurer)), List.of(), List.of(step));
+                1, OnChildFailure.STOP, List.of(), arounds(Configuring.middleware(configurer)), List.of(), List.of(step));
     }
 
     @Test
@@ -362,7 +317,7 @@ class MicronautContextConfigurerTest {
         Container nestedParent = new Container(
                 new Descriptor("nested-parent", Descriptor.Kind.FEATURE, "parent", "feature", null,
                         new Location(1, 1), List.of()),
-                2, OnChildFailure.STOP, List.of(), arounds(configuring(shared)), List.of(),
+                2, OnChildFailure.STOP, List.of(), arounds(Configuring.middleware(shared)), List.of(),
                 List.of(
                         new Leaf(new Descriptor("p-step", Descriptor.Kind.STEP, "p", null, null,
                                 new Location(2, 1), List.of()),
@@ -506,7 +461,7 @@ class MicronautContextConfigurerTest {
         Container parentAlpha = new Container(
                 new Descriptor("parent-alpha", Descriptor.Kind.FEATURE, "parent-alpha", "feature", null,
                         new Location(1, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(), arounds(configuring(alpha)), List.of(),
+                1, OnChildFailure.STOP, List.of(), arounds(Configuring.middleware(alpha)), List.of(),
                 List.of(
                         new Leaf(new Descriptor("a1", Descriptor.Kind.STEP, "a1", null, null,
                                 new Location(2, 1), List.of()),
@@ -776,6 +731,11 @@ class MicronautContextConfigurerTest {
             @Override
             public @Nullable Throwable failure() {
                 return null;
+            }
+
+            @Override
+            public void onRunEnd(AutoCloseable resource) {
+                // run directly, with no run to end
             }
 
             @Override

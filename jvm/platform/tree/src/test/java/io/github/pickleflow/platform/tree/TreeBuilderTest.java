@@ -397,6 +397,11 @@ class TreeBuilderTest {
         }
 
         @Override
+        public void onRunEnd(AutoCloseable resource) {
+            // run directly, with no run to end
+        }
+
+        @Override
         public void proceed() {
         }
     }

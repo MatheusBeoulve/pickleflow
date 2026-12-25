@@ -29,12 +29,15 @@ import java.util.concurrent.ConcurrentLinkedDeque;
  *
  * <p>An injector serves one scope at a time, as under cucumber-guice one serves one thread's scenarios one after
  * another: scopes running together each have their own, and a scope that ends gives its injector to the next. Its
- * singletons are so shared by the scenarios it serves, as they are by those of a cucumber-guice thread.</p>
+ * singletons are so shared by the scenarios it serves, as they are by those of a cucumber-guice thread. A run's
+ * injectors are dropped when it ends: the next run gets new ones, as each cucumber run does.</p>
  */
 public final class CucumberGuiceConfigurer implements Configurer {
 
     /** The injectors of each source not serving a scope, the one used last first. */
     private static final Map<Class<?>, Deque<Injector>> IDLE = new ConcurrentHashMap<>();
+    /** Drops the idle injectors when a run ends, as cucumber-guice makes its injectors anew for each run. */
+    private static final AutoCloseable RELEASE_AT_RUN_END = IDLE::clear;
 
     private final Class<? extends InjectorSource> source;
 
@@ -53,6 +56,8 @@ public final class CucumberGuiceConfigurer implements Configurer {
     @Override
     public void configure(ConfigurationScope scope) {
         Objects.requireNonNull(scope, "scope");
+        // the injectors kept for later scopes of the run close when it ends; handed once per run however often
+        scope.onRunEnd(RELEASE_AT_RUN_END);
         Injector injector = lease();
         ScenarioScope scenarioScope;
         try {

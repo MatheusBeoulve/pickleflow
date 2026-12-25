@@ -40,17 +40,20 @@ import java.util.concurrent.ExecutionException;
  * {@link ConfigurationScope#replaceLifetime(Lifetime)}.
  *
  * <p>Contexts with identical {@code (environments, properties, deduceEnvironment)} keys are cached and shared safely
- * across parallel scopes using reference-counted leases. Setting {@link Builder#rebuildContext(boolean)} evicts any
- * existing cached entry (closing it once in-flight scopes finish) and starts a dedicated fresh context closed when the
- * scope ends. Setting {@link Builder#dirtyAfter(boolean)} evicts the cached entry so subsequent scopes start fresh
- * without disturbing concurrent readers. Contexts of different keys start in parallel; scopes needing a context of
- * the same key while it starts wait for it and share it.</p>
+ * across parallel scopes using reference-counted leases, and close when the run ends, or on {@link #clearCache()}.
+ * Setting {@link Builder#rebuildContext(boolean)} evicts any existing cached entry (closing it once in-flight scopes
+ * finish) and starts a dedicated fresh context closed when the scope ends. Setting {@link Builder#dirtyAfter(boolean)}
+ * evicts the cached entry so subsequent scopes start fresh without disturbing concurrent readers. Contexts of
+ * different keys start in parallel; scopes needing a context of the same key while it starts wait for it and share
+ * it.</p>
  *
  * <p>{@link Configuration} resolves from the scoped Micronaut {@code Environment} first, falling back to the
  * runner's {@link Configuration} for keys not defined in Micronaut.</p>
  */
 public final class MicronautContextConfigurer implements Configurer {
 
+    /** Hands the cache's release to a run: the contexts it keeps for later scopes close when the run ends. */
+    private static final AutoCloseable RELEASE_AT_RUN_END = MicronautContextConfigurer::clearCache;
     private static final Object CACHE_LOCK = new Object();
     private static final Map<ContextKey, ContextLease> CONTEXT_CACHE = new LinkedHashMap<>();
     /**
@@ -125,6 +128,8 @@ public final class MicronautContextConfigurer implements Configurer {
     @Override
     public void configure(ConfigurationScope scope) {
         Objects.requireNonNull(scope, "scope");
+        // the contexts kept for later scopes of the run close when it ends; handed once per run however often
+        scope.onRunEnd(RELEASE_AT_RUN_END);
         ClassLoader loader = Thread.currentThread().getContextClassLoader();
         if (loader == null) {
             loader = MicronautContextConfigurer.class.getClassLoader();

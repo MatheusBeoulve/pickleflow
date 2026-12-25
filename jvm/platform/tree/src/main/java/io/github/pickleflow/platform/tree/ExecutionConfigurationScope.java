@@ -48,6 +48,11 @@ final class ExecutionConfigurationScope implements ConfigurationScope {
     }
 
     @Override
+    public void onRunEnd(AutoCloseable resource) {
+        execution.onRunEnd(resource);
+    }
+
+    @Override
     public void replaceLifetime(Lifetime replacement) {
         Objects.requireNonNull(replacement, "replacement");
         if (finished) {

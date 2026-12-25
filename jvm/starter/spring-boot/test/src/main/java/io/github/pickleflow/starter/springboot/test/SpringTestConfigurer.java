@@ -42,7 +42,8 @@ import java.util.Set;
  * programmatic configuration.
  *
  * <p>Each scope invocation creates its own {@link TestContextManager} instance (safe for parallel scenarios) while
- * sharing Spring's thread-safe context cache underneath. Custom PickleFlow scopes ({@code @RunScoped},
+ * sharing Spring's thread-safe context cache underneath; the contexts it used close when the run ends, or on
+ * {@link #clearCache()}. Custom PickleFlow scopes ({@code @RunScoped},
  * {@code @FeatureScoped}, {@code @RuleScoped}, {@code @ScenarioScoped}) are registered idempotently on the backing
  * {@link ConfigurableListableBeanFactory}, and plain unannotated glue classes are made per lifetime with the life
  * of a Spring bean, without registering them in the shared cached bean factory: constructor, field and setter
@@ -66,6 +67,8 @@ import java.util.Set;
  */
 public final class SpringTestConfigurer implements Configurer {
 
+    /** Hands the cache's release to a run: the contexts it keeps for later scopes close when the run ends. */
+    private static final AutoCloseable RELEASE_AT_RUN_END = SpringTestConfigurer::clearCache;
     private static final Object CONTEXT_LOCK = new Object();
     // Spring Boot's bootstrapper records the configuration it finds in AOT test attributes the JVM shares, which
     // refuse a second write: two managers of one class built at once would both write
@@ -206,6 +209,8 @@ public final class SpringTestConfigurer implements Configurer {
     @Override
     public void configure(ConfigurationScope scope) {
         Objects.requireNonNull(scope, "scope");
+        // the contexts kept for later scopes of the run close when it ends; handed once per run however often
+        scope.onRunEnd(RELEASE_AT_RUN_END);
         Lifetime original = scope.lifetime();
         String scopeName = ScopedLifetimeSupport.resolveScopeName(scope.node().descriptor().scope());
 

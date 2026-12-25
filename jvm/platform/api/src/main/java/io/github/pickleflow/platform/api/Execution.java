@@ -46,6 +46,18 @@ public interface Execution {
     }
 
     /**
+     * Hands {@code resource} to the run, to close when the run ends: when the lifetime given to {@link Engine#run} is
+     * closed, after every scope of the run ended. A middleware hands over so what outlives the node it wraps, such as
+     * a framework context it keeps for later scopes of the run. A resource handed over again, by this node or another,
+     * is closed once.
+     *
+     * @param resource the resource to close when the run ends
+     * @throws NullPointerException if {@code resource} is {@code null}
+     * @since 0.1.0
+     */
+    void onRunEnd(AutoCloseable resource);
+
+    /**
      * Runs what the middleware wraps: the next middleware, or the node itself; {@link Node} says how many times a
      * policy and an around may call it.
      *

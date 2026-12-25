@@ -48,7 +48,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *
  * <p>Scopes are scenarios of a feature. Which objects a context shares between the scopes it serves, and how many
  * contexts it starts, is the framework's own decision; the contract checks only that every scope gets a working one,
- * keeps its own objects, and ends.</p>
+ * keeps its own objects, and ends; and that what it keeps for later scopes ends with the run, the next run getting
+ * contexts of its own.</p>
  */
 public abstract class ConfigurerContract {
 
@@ -66,7 +67,8 @@ public abstract class ConfigurerContract {
     protected abstract Configurer newConfigurer();
 
     /**
-     * @return a type of object the context the configurer gives a scope provides, and the run lifetime does not
+     * @return a type of object the context the configurer gives a scope provides, one for each context, and the run
+     *         lifetime does not
      */
     protected abstract Class<?> contextObject();
 
@@ -198,6 +200,23 @@ public abstract class ConfigurerContract {
         kept.forEach((name, given) -> assertThat(given.name()).as(name).isEqualTo(name));
         assertThat(kept).hasSize(SIDE_BY_SIDE);
         assertClosed(seen);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Runs
+    // ------------------------------------------------------------------------------------------------------------
+
+    @Test
+    void theNextRunGetsContextsOfItsOwn() {
+        List<Object> first = new CopyOnWriteArrayList<>();
+        List<Object> second = new CopyOnWriteArrayList<>();
+
+        assertPassed(run(1, scenario("first run", lifetime -> first.add(lifetime.getInstance(contextObject())))),
+                "first run");
+        assertPassed(run(1, scenario("second run", lifetime -> second.add(lifetime.getInstance(contextObject())))),
+                "second run");
+
+        assertThat(first).singleElement().isNotSameAs(second.get(0));
     }
 
     // ------------------------------------------------------------------------------------------------------------

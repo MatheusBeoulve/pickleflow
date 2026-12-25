@@ -342,6 +342,11 @@ class LifetimeReplacementTest {
             public @Nullable Throwable failure() {
                 return null;
             }
+
+            @Override
+            public void onRunEnd(AutoCloseable resource) {
+                // run directly, with no run to end
+            }
         };
         assertThatThrownBy(() -> minimal.replaceLifetime(other))
                 .isInstanceOf(UnsupportedOperationException.class);
@@ -362,6 +367,11 @@ class LifetimeReplacementTest {
             @Override
             public int attempt() {
                 return 1;
+            }
+
+            @Override
+            public void onRunEnd(AutoCloseable resource) {
+                // run directly, with no run to end
             }
 
             @Override

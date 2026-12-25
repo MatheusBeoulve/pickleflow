@@ -34,6 +34,16 @@ public interface ConfigurationScope {
     @Nullable Throwable failure();
 
     /**
+     * Hands {@code resource} to the run, to close when the run ends, as {@link Execution#onRunEnd(AutoCloseable)}
+     * does: what the configurer keeps for later scopes, such as cached framework contexts, is released then.
+     *
+     * @param resource the resource to close when the run ends
+     * @throws NullPointerException if {@code resource} is {@code null}
+     * @since 0.1.0
+     */
+    void onRunEnd(AutoCloseable resource);
+
+    /**
      * Replaces the {@link Lifetime} seen by subsequent configurers, arounds, actions, and children of this scope for
      * the remainder of the current attempt.
      *

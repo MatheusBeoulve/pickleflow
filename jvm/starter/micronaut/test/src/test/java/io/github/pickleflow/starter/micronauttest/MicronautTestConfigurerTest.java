@@ -5,17 +5,16 @@ import io.github.pickleflow.gherkin.model.Location;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.platform.api.Action;
 import io.github.pickleflow.platform.api.Around;
-import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.api.Container;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Leaf;
-import io.github.pickleflow.platform.api.Middleware;
 import io.github.pickleflow.platform.api.Node;
 import io.github.pickleflow.platform.api.OnChildFailure;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Status;
 import io.github.pickleflow.platform.runtime.DefaultEngine;
+import io.github.pickleflow.platform.tree.Configuring;
 import io.github.pickleflow.runner.RunnerConfigurations;
 import io.github.pickleflow.starter.micronaut.test.MicronautTestConfigurer;
 import io.github.pickleflow.starter.micronauttest.specs.Database;
@@ -126,17 +125,15 @@ class MicronautTestConfigurerTest {
             bothIn.countDown();
             await(bothIn);
         };
-        assertThat(run(2, scenario("one", configurer, holding), scenario("two", configurer, holding)).status())
-                .isEqualTo(Status.PASSED);
-        assertThat(together).hasSize(2);
-
         Set<ApplicationContext> later = ConcurrentHashMap.newKeySet();
-        assertThat(run(1, scenario("three", configurer, lt -> later.add(lt.getInstance(ApplicationContext.class))))
+        // two slots: three starts once one of the scopes holding both ends
+        assertThat(run(2, scenario("one", configurer, holding), scenario("two", configurer, holding),
+                scenario("three", configurer, lt -> later.add(lt.getInstance(ApplicationContext.class))))
                 .status()).isEqualTo(Status.PASSED);
-        assertThat(together).containsAll(later);
 
-        MicronautTestConfigurer.clearCache();
-        assertThat(together).noneMatch(ApplicationContext::isRunning);
+        assertThat(together).hasSize(2);
+        assertThat(later).singleElement().isIn(together);
+        assertThat(together).as("closed when the run ended").noneMatch(ApplicationContext::isRunning);
     }
 
     @Test
@@ -220,54 +217,8 @@ class MicronautTestConfigurerTest {
         return new Container(
                 new Descriptor(name + ":1", Descriptor.Kind.SCENARIO, name, "scenario", null,
                         new Location(1, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(), List.of(new Around("around", configuring(configurer))),
+                1, OnChildFailure.STOP, List.of(), List.of(new Around("around", Configuring.middleware(configurer))),
                 List.of(), List.of(step));
-    }
-
-    @SuppressWarnings("ReferenceEquality") // whether the configurer replaced the lifetime, not an equal one
-    private static Middleware configuring(Configurer configurer) {
-        return execution -> {
-            ConfigurationScope scope = new ConfigurationScope() {
-                private @Nullable Lifetime replacement;
-
-                @Override
-                public Node node() {
-                    return execution.node();
-                }
-
-                @Override
-                public Lifetime lifetime() {
-                    return replacement != null ? replacement : execution.lifetime();
-                }
-
-                @Override
-                public int attempt() {
-                    return execution.attempt();
-                }
-
-                @Override
-                public @Nullable Status status() {
-                    return execution.status();
-                }
-
-                @Override
-                public @Nullable Throwable failure() {
-                    return execution.failure();
-                }
-
-                @Override
-                public void replaceLifetime(Lifetime replacement) {
-                    this.replacement = replacement;
-                }
-            };
-            configurer.configure(scope);
-            Lifetime chosen = scope.lifetime();
-            if (chosen != execution.lifetime()) {
-                execution.proceed(chosen);
-            } else {
-                execution.proceed();
-            }
-        };
     }
 
     private static final class StubLifetime implements Lifetime {

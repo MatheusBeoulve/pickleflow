@@ -113,6 +113,40 @@ class DefaultEngineTest {
     }
 
     @Nested
+    class RunEnd {
+
+        @Test
+        void whatAMiddlewareHandsToTheRunClosesWhenTheRunLifetimeClosesOnceAfterTheScopesEnded() {
+            List<String> closed = Collections.synchronizedList(new ArrayList<>());
+            AutoCloseable release = () -> closed.add("released");
+            Middleware handing = execution -> {
+                execution.onRunEnd(release);
+                execution.proceed();
+            };
+
+            engine.run(container("feature", "feature", 2, OnChildFailure.CONTINUE,
+                    withArounds(container("first", "scenario", 1, OnChildFailure.STOP, leaf("a", PASS)), handing),
+                    withPolicies(container("second", "scenario", 1, OnChildFailure.STOP, leaf("b", PASS)), handing)),
+                    run, events);
+
+            assertThat(closed).as("the run lifetime is open until its caller closes it").isEmpty();
+            assertThat(run.log()).doesNotContain("close run");
+            run.close();
+            assertThat(closed).as("handed by two nodes, closed once").containsExactly("released");
+        }
+
+        @Test
+        void handingNullToTheRunFailsTheNode() {
+            Middleware handingNull = execution -> execution.onRunEnd(null);
+
+            Result result = engine.run(withArounds(leaf("step", PASS), handingNull), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.FAILED);
+            assertThat(result.failure()).isInstanceOf(NullPointerException.class);
+        }
+    }
+
+    @Nested
     class Policies {
 
         @Test

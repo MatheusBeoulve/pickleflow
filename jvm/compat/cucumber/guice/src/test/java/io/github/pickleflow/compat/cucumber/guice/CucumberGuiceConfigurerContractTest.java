@@ -3,9 +3,9 @@ package io.github.pickleflow.compat.cucumber.guice;
 import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
 import com.google.inject.Injector;
+import com.google.inject.Scopes;
 import io.cucumber.guice.CucumberModules;
 import io.cucumber.guice.InjectorSource;
-import io.cucumber.guice.ScenarioScoped;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.guice.GuiceObjectContainer;
 import io.github.pickleflow.platform.api.Configurer;
@@ -34,14 +34,14 @@ class CucumberGuiceConfigurerContractTest extends ConfigurerContract {
     /** The shelf the injector binds. */
     public static final class WoodenShelf implements Shelf {}
 
-    /** An injector binding a shelf for each scenario. */
+    /** An injector binding one shelf. */
     public static final class ShelfSource implements InjectorSource {
         @Override
         public Injector getInjector() {
             return Guice.createInjector(CucumberModules.createScenarioModule(), new AbstractModule() {
                 @Override
                 protected void configure() {
-                    bind(Shelf.class).to(WoodenShelf.class).in(ScenarioScoped.class);
+                    bind(Shelf.class).to(WoodenShelf.class).in(Scopes.SINGLETON);
                 }
             });
         }

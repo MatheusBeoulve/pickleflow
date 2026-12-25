@@ -157,6 +157,11 @@ class CucumberGuiceConfigurerTest {
         }
 
         @Override
+        public void onRunEnd(AutoCloseable resource) {
+            // configured directly, with no run to end
+        }
+
+        @Override
         public void replaceLifetime(Lifetime replacement) {
             replaced = replacement;
         }
