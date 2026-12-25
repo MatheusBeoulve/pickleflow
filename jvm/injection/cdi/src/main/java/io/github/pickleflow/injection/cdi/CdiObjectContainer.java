@@ -41,7 +41,8 @@ import java.util.function.Supplier;
  * <p>In each container, glue classes that are no beans of it are added as beans, read from their own annotations,
  * and so are the types of objects the container and the lifetime were given, made to give those objects. Looking up
  * a type that is no bean makes it unmanaged, injected and once for the lifetime, as cucumber-jakarta-cdi does. A
- * lifetime looks up first what it, its enclosing lifetimes and the container were given.</p>
+ * lifetime looks up first what it, its enclosing lifetimes and the container were given, by any type a given object
+ * is assignable to.</p>
  *
  * <p>Several containers run at once when scenarios do: an implementation that names its containers, as Weld does
  * with {@code containerId}, gets a name of its own for each.</p>
@@ -141,6 +142,7 @@ public final class CdiObjectContainer implements ObjectContainer {
             if (selected.isUnsatisfied()) {
                 return makeUnmanaged(type, running);
             }
+            requireUnambiguous(selected, type);
             return selected.get();
         }
 
@@ -161,14 +163,22 @@ public final class CdiObjectContainer implements ObjectContainer {
                 return Optional.empty();
             }
             Instance<T> selected = running.select(type);
+            requireUnambiguous(selected, type);
             return selected.isResolvable() ? Optional.of(selected.get()) : Optional.empty();
         }
 
         @Override
-        @SuppressWarnings("resource") // the lifetime's own container, closed when the lifetime closes
         public Optional<Object> findInstance(String name) {
             Objects.requireNonNull(name, "name");
-            SeContainer running = container();
+            SeContainer running;
+            synchronized (lock) {
+                requireOpen();
+                running = container;
+            }
+            // only from a container already running: finding starts none
+            if (running == null) {
+                return Optional.empty();
+            }
             Instance<Object> selected = running.select(Object.class, NamedLiteral.of(name));
             if (selected.isAmbiguous()) {
                 throw new IllegalStateException("Multiple beans are named '" + name + "'");
@@ -193,6 +203,15 @@ public final class CdiObjectContainer implements ObjectContainer {
                 requireOpen();
                 closeables.add(resource);
             }
+        }
+
+        @Override
+        public Scope enter() {
+            synchronized (lock) {
+                requireOpen();
+            }
+            // nothing to bind: a lifetime's beans live in its own container, not in a thread's
+            return () -> { };
         }
 
         @Override
@@ -234,13 +253,6 @@ public final class CdiObjectContainer implements ObjectContainer {
                     first = record(first, e);
                 }
             }
-            for (int i = closing.size() - 1; i >= 0; i--) {
-                try {
-                    closing.get(i).close();
-                } catch (Exception | Error e) {
-                    first = record(first, e);
-                }
-            }
             for (int i = disposing.size() - 1; i >= 0; i--) {
                 try {
                     disposing.get(i).preDestroy().dispose();
@@ -252,6 +264,14 @@ public final class CdiObjectContainer implements ObjectContainer {
                 try {
                     stopping.close();
                 } catch (RuntimeException | Error e) {
+                    first = record(first, e);
+                }
+            }
+            // the resources handed over last: the objects disposed of above may use them while disposed of
+            for (int i = closing.size() - 1; i >= 0; i--) {
+                try {
+                    closing.get(i).close();
+                } catch (Exception | Error e) {
                     first = record(first, e);
                 }
             }
@@ -283,18 +303,48 @@ public final class CdiObjectContainer implements ObjectContainer {
             return findGivenOpenOrNot(type);
         }
 
-        /** As {@link #findGiven}, for a bean giving it, whose lifetime may be closing. */
+        /**
+         * As {@link #findGiven}, for a bean giving it, whose lifetime may be closing: in each lifetime from this one
+         * out, then in the container, an object given as {@code type}, else the one object given as a type assignable
+         * to it.
+         *
+         * @throws IllegalStateException if, where the first is found, several are given as types assignable to it
+         */
         private @Nullable Object findGivenOpenOrNot(Class<?> type) {
+            Object own;
             synchronized (lock) {
-                Object own = added.get(type);
-                if (own != null) {
-                    return own;
-                }
+                own = findAssignable(added, type);
+            }
+            if (own != null) {
+                return own;
             }
             if (parent != null) {
                 return parent.findGivenOpenOrNot(type);
             }
-            return setup.rootInstances().get(type);
+            return findAssignable(setup.rootInstances(), type);
+        }
+
+        private static @Nullable Object findAssignable(Map<Class<?>, Object> given, Class<?> type) {
+            Object exact = given.get(type);
+            if (exact != null) {
+                return exact;
+            }
+            Object found = null;
+            for (Map.Entry<Class<?>, Object> entry : given.entrySet()) {
+                if (type.isAssignableFrom(entry.getKey())) {
+                    if (found != null) {
+                        throw new IllegalStateException("Several given objects are " + type.getName());
+                    }
+                    found = entry.getValue();
+                }
+            }
+            return found;
+        }
+
+        private static void requireUnambiguous(Instance<?> selected, Class<?> type) {
+            if (selected.isAmbiguous()) {
+                throw new IllegalStateException("Several beans of the CDI container are " + type.getName());
+            }
         }
 
         /** The types of every object given to this lifetime, its enclosing ones and the container. */

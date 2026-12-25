@@ -15,6 +15,8 @@ dependencies {
 
     testImplementation(libs.weld.se.core)
     testImplementation(libs.jakarta.annotation.api)
+
+    testImplementation(project(":pickleflow-injection-tck"))
 }
 
 tasks.test {
