@@ -16,6 +16,10 @@ The `pickleflow-compat-cucumber-runtime` module bridges `io.cucumber.java` annot
 * **Converters & transformers**: `@ParameterType`, `@DataTableType`, `@DocStringType`, `@DefaultParameterTransformer`, `@DefaultDataTableEntryTransformer`, `@DefaultDataTableCellTransformer`, and `@Transpose`.
 * **Cucumber types**: `io.cucumber.java.Scenario`, `io.cucumber.datatable.DataTable`, and `io.cucumber.docstring.DocString` step/hook parameters.
 * **Standard Gherkin**: all existing `.feature` files run unchanged without adding `# extended: true`.
+* **cucumber-spring**: the `@CucumberContextConfiguration` class configures every scenario, as in Cucumber: each
+  scenario runs as a Spring test in the context it describes (`@SpringBootTest`, `@AutoConfigureMockMvc`, and so on,
+  with Spring's test execution listeners), and glue classes are Spring beans of the scenario: `@Autowired` fields,
+  `@Value`, `BeanFactoryAware` and the other `Aware` interfaces, glue injecting glue, and `@ScenarioScope` beans.
 
 For example, the bookstore checkout of the [README](https://github.com/MatheusBeoulve/pickleflow#readme) runs with its Cucumber glue as it is:
 
@@ -103,7 +107,8 @@ tasks.test {
 }
 ```
 
-Using Spring Boot? Replace `pickleflow-starter-standalone-junit5` with `pickleflow-starter-spring-boot-junit5` (add `pickleflow-starter-spring-boot-test` for `@SpringBootTest`, `@WebMvcTest`, `@DataJpaTest`, and `@DirtiesContext`). Using Micronaut? Replace it with `pickleflow-starter-micronaut-junit5` and add `io.micronaut:micronaut-inject-java` as a `testAnnotationProcessor`.
+Using cucumber-spring? Keep `io.cucumber:cucumber-spring` and add `pickleflow-starter-spring-boot-test`, which runs
+the `@CucumberContextConfiguration` class; it needs Spring Boot 3.4 or later. Using Spring Boot without it? Replace `pickleflow-starter-standalone-junit5` with `pickleflow-starter-spring-boot-junit5` (add `pickleflow-starter-spring-boot-test` for `@SpringBootTest`, `@WebMvcTest`, `@DataJpaTest`, and `@DirtiesContext`). Using Micronaut? Replace it with `pickleflow-starter-micronaut-junit5` and add `io.micronaut:micronaut-inject-java` as a `testAnnotationProcessor`.
 
 ### Maven (`pom.xml`)
 
@@ -238,6 +243,11 @@ Once your suite passes on PickleFlow, you can adopt Extended Gherkin features on
   `List<List<String>>`, `List<String>` and `Map<String, String>` step arguments are converted directly.
 * **Regular-expression capture typing**: regex captures convert through a `@ParameterType` whose regexp equals the
   capture group, or through a default parameter transformer.
+* **cucumber-spring**: scenarios run in parallel unless PickleFlow is told otherwise, so beans shared by scenarios,
+  such as a database or a singleton holding state, must keep each scenario's data apart, as under Cucumber's parallel
+  execution. Class-level `@Transactional` on the `@CucumberContextConfiguration` class does not open a transaction per
+  scenario: use hooks, as Cucumber's own Spring example does. A glue class carrying `@Component`, which Cucumber
+  refuses, runs as the Spring bean the context holds when its component scan finds it.
 * `io.cucumber.java.Scenario` hooks expose the scenario status (`getStatus()`, `isFailed()`): `@Before` sees
   `UNDEFINED`, and `@After` sees the real outcome. Scenario attachments and `log(...)` are currently not forwarded to
   PickleFlow's reports.

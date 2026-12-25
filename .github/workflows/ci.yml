@@ -200,6 +200,13 @@ jobs:
             subdir: examples/calculator-java-cli
             exclude: "**/Run*Test.java,**/Run*IT.java"
             extra_deps: "org.hamcrest:hamcrest:2.2,com.fasterxml.jackson.core:jackson-databind:2.18.2"
+          - name: cucumber-jvm-spring-junit5
+            repo: https://github.com/cucumber/cucumber-jvm.git
+            ref: v7.20.1
+            subdir: examples/spring-java-junit5
+            exclude: "**/Run*Test.java,**/Run*IT.java"
+            extra_deps: "io.github.pickleflow:pickleflow-starter-spring-boot-test,io.cucumber:cucumber-spring:7.20.1,org.springframework.boot:spring-boot-starter-web,org.springframework.boot:spring-boot-starter-thymeleaf,org.springframework.boot:spring-boot-starter-data-jpa,org.springframework.boot:spring-boot-starter-test,com.h2database:h2"
+            extra_platforms: "org.springframework.boot:spring-boot-dependencies:3.4.5"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -233,6 +240,7 @@ jobs:
           "${{ matrix.subdir }}"
           "${{ matrix.exclude }}"
           "${{ matrix.extra_deps }}"
+          "${{ matrix.extra_platforms }}"
 
       - name: Upload compatibility JUnit XML report
         if: always()

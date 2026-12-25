@@ -35,7 +35,15 @@ val excludeTestPatterns = providers.gradleProperty("excludeTestPatterns")
     .map(String::trim)
     .filter(String::isNotEmpty)
 
+// Added to the main and test code alike: a target's own application code may need them too
 val extraTestDeps = providers.gradleProperty("extraTestDeps")
+    .getOrElse("")
+    .split(",")
+    .map(String::trim)
+    .filter(String::isNotEmpty)
+
+// Platforms (BOMs) versioning the extra dependencies, such as the Spring Boot one a target builds with
+val extraPlatforms = providers.gradleProperty("extraPlatforms")
     .getOrElse("")
     .split(",")
     .map(String::trim)
@@ -93,8 +101,11 @@ dependencies {
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.2")
 
+    extraPlatforms.forEach { bom ->
+        implementation(platform(bom))
+    }
     extraTestDeps.forEach { dep ->
-        testImplementation(dep)
+        implementation(dep)
     }
 }
 
@@ -102,6 +113,12 @@ pickleflow {
     if (testResources.isDirectory) {
         featureDir.set(testResources)
     }
+}
+
+// As the targets' Maven builds compile: parameter names kept, which Spring MVC binds request values by
+tasks.named<JavaCompile>("compileJava") {
+    options.encoding = "UTF-8"
+    options.compilerArgs.add("-parameters")
 }
 
 tasks.named<JavaCompile>("compileTestJava") {
