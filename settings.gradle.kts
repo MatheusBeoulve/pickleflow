@@ -146,6 +146,7 @@ module("jvm/injection/guice", Layer.ADAPTER)
 module("jvm/injection/spring", Layer.ADAPTER)
 module("jvm/injection/micronaut", Layer.ADAPTER)
 module("jvm/injection/cdi", Layer.ADAPTER)
+module("jvm/injection/tck", Layer.TEST_KIT)
 
 // Runners
 module("jvm/runner/core", Layer.RUNNER)

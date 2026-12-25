@@ -15,6 +15,8 @@ dependencies {
 
     annotationProcessor(libs.micronaut.inject.java)
     testAnnotationProcessor(libs.micronaut.inject.java)
+
+    testImplementation(project(":pickleflow-injection-tck"))
 }
 
 tasks.test {

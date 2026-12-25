@@ -12,6 +12,8 @@ dependencies {
     api(project(":pickleflow-injection-api"))
     api(libs.spring.context)
     api(libs.jakarta.inject.api)
+
+    testImplementation(project(":pickleflow-injection-tck"))
 }
 
 tasks.test {
