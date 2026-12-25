@@ -9,6 +9,7 @@ import io.github.pickleflow.glue.model.api.Contribution.HookDeclaration;
 import io.github.pickleflow.glue.model.api.Contribution.StepDeclaration;
 import io.github.pickleflow.glue.model.api.DataTableInput;
 import io.github.pickleflow.glue.model.api.DefaultKind;
+import io.github.pickleflow.glue.model.api.DialectConfigurer;
 import io.github.pickleflow.glue.model.api.DialectContext;
 import io.github.pickleflow.glue.model.api.GlueBackend;
 import io.github.pickleflow.glue.model.api.GlueDialect;
@@ -198,6 +199,11 @@ public final class CucumberGlueDialect implements GlueDialect {
             return Contribution.EMPTY;
         }
         return new Contribution(steps, hooks, converters);
+    }
+
+    @Override
+    public <C, M, A> List<DialectConfigurer> configurers(DialectContext<C, M, A> context, C owner) {
+        return List.of();
     }
 
     @Override

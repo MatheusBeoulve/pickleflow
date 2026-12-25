@@ -162,7 +162,7 @@ final class BytecodeSpecificationWriter {
 
         List<Configurer<ClassInfo>> configurers = glue.configurers();
         for (int i = 0; i < configurers.size(); i++) {
-            emitQueryConfigurerSupplier(cw, "cfg_" + i, configurers.get(i));
+            emitQueryConfigurerSupplier(cw, internal, "cfg_" + i, configurers.get(i));
         }
         emitChunked(cw, internal, "configurers", configurers.size(),
                 (mv, idx) -> emitConfigurerDefinition(mv, internal, idx, configurers.get(idx)));
@@ -508,14 +508,28 @@ final class BytecodeSpecificationWriter {
                         + "Lio/github/pickleflow/platform/api/TagDefinition$Policy;Ljava/util/List;)V", false);
     }
 
-    private static void emitQueryConfigurerSupplier(ClassWriter cw, String name, Configurer<ClassInfo> cfg) {
+    private static void emitQueryConfigurerSupplier(ClassWriter cw, String specInternal, String name,
+                                                    Configurer<ClassInfo> cfg) {
         String implInternal = AsmTypes.internalName(cfg.implementation().name());
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, name,
                 "()Lio/github/pickleflow/platform/api/Configurer;", null, null);
         mv.visitCode();
         mv.visitTypeInsn(Opcodes.NEW, implInternal);
         mv.visitInsn(Opcodes.DUP);
-        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, implInternal, "<init>", "()V", false);
+        ClassInfo subject = cfg.subject();
+        if (subject == null) {
+            mv.visitMethodInsn(Opcodes.INVOKESPECIAL, implInternal, "<init>", "()V", false);
+        } else {
+            // by name, through the specification's loader: a class literal would need the subject to be public
+            mv.visitLdcInsn(subject.name().toString());
+            mv.visitInsn(Opcodes.ICONST_0);
+            mv.visitLdcInsn(org.objectweb.asm.Type.getObjectType(specInternal));
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/Class", "getClassLoader",
+                    "()Ljava/lang/ClassLoader;", false);
+            mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Class", "forName",
+                    "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;", false);
+            mv.visitMethodInsn(Opcodes.INVOKESPECIAL, implInternal, "<init>", "(Ljava/lang/Class;)V", false);
+        }
         mv.visitInsn(Opcodes.ARETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();

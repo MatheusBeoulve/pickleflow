@@ -370,7 +370,9 @@ final class PsiModuleGlue {
             }
         }
         for (Configurer<PsiClass> configurer : glue.configurers()) {
-            add(configurers, ids, null, "where " + GlueExports.where(configurer.filter()), configurer);
+            PsiClass subject = configurer.subject();
+            add(configurers, ids, null, subject != null ? backend.binaryName(subject)
+                    : "where " + GlueExports.where(configurer.filter()), configurer);
         }
         return configurers;
     }

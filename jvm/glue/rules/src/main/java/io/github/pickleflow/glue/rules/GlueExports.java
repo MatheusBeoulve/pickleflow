@@ -311,10 +311,13 @@ public final class GlueExports {
             }
         }
         for (Configurer<C> configurer : glue.configurers()) {
+            C subject = configurer.subject();
+            String id = backend.binaryName(configurer.implementation());
             list.add(Bindings.Binding.of(Bindings.Kind.CONFIGURER,
-                            uniqueId(ids, backend.binaryName(configurer.implementation())))
+                            uniqueId(ids, subject != null ? backend.binaryName(subject) + ":" + id : id))
                     .withTag("").withWhere(where(configurer.filter())).withOrder(configurer.order())
-                    .withSource(positions.bindingSource(configurer.implementation(), null)));
+                    .withSource(positions.bindingSource(subject != null ? subject : configurer.implementation(),
+                            null)));
         }
         return new Bindings(producer, fingerprint, list);
     }

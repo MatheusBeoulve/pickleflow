@@ -3,6 +3,7 @@ package io.github.pickleflow.glue.model.api;
 import io.github.pickleflow.interchange.catalog.CodeCatalog;
 import org.jspecify.annotations.Nullable;
 
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -55,6 +56,20 @@ public interface GlueDialect {
      * @return the glue {@code method} declares in the dialect, or {@link Contribution#EMPTY}
      */
     <C, M, A> Contribution read(DialectContext<C, M, A> context, C owner, M method);
+
+    /**
+     * The configurers {@code owner} binds, as the dialect's framework configures a run by such a class; a dialect
+     * naming a configurer that is not on the class path reports it with one of its own codes and leaves it out.
+     *
+     * @param <C>     what stands for a class
+     * @param <M>     what stands for a method
+     * @param <A>     what stands for an annotation
+     * @param context what the dialect reads with
+     * @param owner   a class
+     * @return what {@code owner} binds, each made with {@code owner}; empty for none
+     * @since 0.1.0
+     */
+    <C, M, A> List<DialectConfigurer> configurers(DialectContext<C, M, A> context, C owner);
 
     /**
      * @param <C>       what stands for a class

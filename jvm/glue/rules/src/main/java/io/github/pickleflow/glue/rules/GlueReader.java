@@ -20,6 +20,7 @@ import io.github.pickleflow.glue.model.api.Converter;
 import io.github.pickleflow.glue.model.api.ConverterKind;
 import io.github.pickleflow.glue.model.api.DataTableInput;
 import io.github.pickleflow.glue.model.api.DefaultKind;
+import io.github.pickleflow.glue.model.api.DialectConfigurer;
 import io.github.pickleflow.glue.model.api.DialectContext;
 import io.github.pickleflow.glue.model.api.DocConversion;
 import io.github.pickleflow.glue.model.api.Glue;
@@ -419,8 +420,31 @@ public final class GlueReader<C, M, A> {
             for (M method : declaredMethods(type)) {
                 addConfigured(type, method, backend.annotations(method), configured);
             }
+            for (GlueDialect dialect : dialects) {
+                for (DialectConfigurer bound : dialect.configurers(context(dialect), type)) {
+                    configured.add(dialectConfigurer(dialect, type, bound));
+                }
+            }
         }
         return configured;
+    }
+
+    /**
+     * What {@code dialect} binds to {@code subject}: a configurer made with the class, for every scenario.
+     *
+     * @throws IllegalStateException if the dialect names a class that is not a public, concrete configurer with a
+     *                               public constructor taking a {@link Class}: a dialect names its own configurers,
+     *                               and reports one missing from the class path itself
+     */
+    private Configurer<C> dialectConfigurer(GlueDialect dialect, C subject, DialectConfigurer bound) {
+        C impl = backend.resolve(bound.implementation());
+        if (impl == null || !instantiableFromAnywhere(impl) || !isAssignableTo(bound.implementation(), CONFIGURER)
+                || !hasPublicConstructor(impl, "java.lang.Class")) {
+            throw new IllegalStateException("The " + dialect.id() + " dialect binds " + bound.implementation()
+                    + " to " + backend.binaryName(subject) + ", which is not a public, concrete Configurer with a "
+                    + "public constructor taking a Class");
+        }
+        return new Configurer<>(impl, bound.order(), GlueFilter.NONE, false, subject);
     }
 
     private void addConfigured(C owner, @Nullable M method, List<A> annotations, List<Configurer<C>> configured) {
@@ -1337,7 +1361,7 @@ public final class GlueReader<C, M, A> {
                 continue;
             }
             int order = values.get("order") instanceof Integer value ? value : 0;
-            result.add(new Configurer<>(impl, order, filter, takesTag));
+            result.add(new Configurer<>(impl, order, filter, takesTag, null));
         }
         return result;
     }
