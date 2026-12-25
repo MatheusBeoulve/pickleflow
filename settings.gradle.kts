@@ -129,6 +129,7 @@ module("jvm/platform/api", Layer.CONTRACT)
 module("jvm/platform/tree", Layer.LIBRARY)
 module("jvm/platform/runtime", Layer.LIBRARY)
 module("jvm/platform/interchange", Layer.LIBRARY)
+module("jvm/platform/tck", Layer.TEST_KIT)
 
 // Indexer
 module("jvm/indexer/api", Layer.CONTRACT)

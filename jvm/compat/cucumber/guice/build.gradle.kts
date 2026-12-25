@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":pickleflow-platform-api"))
 
     testImplementation(project(":pickleflow-platform-runtime"))
+    testImplementation(project(":pickleflow-platform-tck"))
 }
 
 tasks.test {

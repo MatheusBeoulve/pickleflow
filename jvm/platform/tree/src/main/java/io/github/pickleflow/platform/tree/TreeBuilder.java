@@ -26,7 +26,6 @@ import io.github.pickleflow.gherkin.syntax.Problem;
 import io.github.pickleflow.gherkin.syntax.StepProblems;
 import io.github.pickleflow.glue.model.api.JvmProblem;
 import io.github.pickleflow.glue.rules.FeaturePaths;
-import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.platform.api.Action;
 import io.github.pickleflow.platform.api.Around;
 import io.github.pickleflow.platform.api.AroundDefinition;
@@ -63,7 +62,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * Builds the execution tree of feature files from the glue of their compilation, as the runtime does when a run starts
@@ -621,7 +619,7 @@ public final class TreeBuilder {
                     continue;
                 }
                 found.add(new OrderedAround(definition.order(),
-                        new Around(configurerName(configurer), configuring(() -> configurer))));
+                        new Around(configurerName(configurer), Configuring.middleware(() -> configurer))));
             }
             return ordered(found);
         }
@@ -652,7 +650,7 @@ public final class TreeBuilder {
                         continue;
                     }
                     found.add(new OrderedAround(binding.order(),
-                            new Around("@" + definition.type().name(), configuring(() -> configurer))));
+                            new Around("@" + definition.type().name(), Configuring.middleware(() -> configurer))));
                 }
             }
             return found;
@@ -662,24 +660,6 @@ public final class TreeBuilder {
         private static String configurerName(Configurer configurer) {
             String simple = configurer.getClass().getSimpleName();
             return simple.isBlank() ? configurer.getClass().getName() : simple;
-        }
-
-        /** A configurer's middleware: it configures the scope, then lets the scope run. */
-        private static Middleware configuring(Supplier<Configurer> configurer) {
-            return execution -> {
-                ExecutionConfigurationScope scope = new ExecutionConfigurationScope(execution);
-                try {
-                    configurer.get().configure(scope);
-                } finally {
-                    scope.finish();
-                }
-                Lifetime replacement = scope.replacement();
-                if (replacement != null) {
-                    execution.proceed(replacement);
-                } else {
-                    execution.proceed();
-                }
-            };
         }
 
         private static List<Around> ordered(List<OrderedAround> found) {

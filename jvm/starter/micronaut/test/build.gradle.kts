@@ -20,6 +20,7 @@ dependencies {
     testImplementation(libs.micronaut.data.tx.jdbc)
     testImplementation(libs.h2)
     testAnnotationProcessor(libs.micronaut.inject.java)
+    testImplementation(project(":pickleflow-platform-tck"))
 }
 
 tasks.named<JavaCompile>("compileTestJava") {

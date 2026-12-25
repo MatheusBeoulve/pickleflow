@@ -18,6 +18,7 @@ dependencies {
 
     testImplementation(project(":pickleflow-runner-junit5"))
     testImplementation(libs.jakarta.annotation.api)
+    testImplementation(project(":pickleflow-platform-tck"))
 }
 
 tasks.named<JavaCompile>("compileTestJava") {
