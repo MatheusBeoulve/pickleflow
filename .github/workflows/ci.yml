@@ -175,6 +175,14 @@ jobs:
         env:
           QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }}
 
+      - name: Upload Qodana report on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qodana-report
+          path: /home/runner/work/_temp/qodana/results/
+          if-no-files-found: ignore
+
   cucumber-compatibility:
     name: Cucumber Compat (${{ matrix.name }})
     runs-on: ubuntu-latest
