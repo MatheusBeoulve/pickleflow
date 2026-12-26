@@ -28,6 +28,7 @@ import io.github.pickleflow.intellij.java.execution.PickleFlowRunProfileState;
 import io.github.pickleflow.intellij.java.execution.PickleFlowRunSupport;
 import io.github.pickleflow.intellij.java.execution.PickleFlowRunTargetKind;
 import io.github.pickleflow.intellij.java.execution.PickleFlowTestLocator;
+import io.github.pickleflow.intellij.java.execution.PickleFlowTestTreeSettings;
 import org.jdom.Element;
 
 import java.util.List;
@@ -150,6 +151,46 @@ public class PickleFlowExecutionIntegrationTest extends LightJavaCodeInsightFixt
 
         config.setQuery("@smoke");
         config.checkConfiguration();
+    }
+
+    public void testExamplesRunIconsFollowTheSettings() {
+        addPickleFlowMainStub();
+        PsiFile feature = myFixture.addFileToProject("features/outline.feature", """
+                Feature: Outline
+
+                  Scenario Outline: Add
+                    Given <n> items
+
+                    Examples:
+                      | n |
+                      | 1 |
+                """);
+        String text = feature.getText();
+        PsiElement outline = feature.findElementAt(text.indexOf("Scenario Outline:"));
+        PsiElement examples = feature.findElementAt(text.indexOf("Examples:"));
+        PsiElement row = feature.findElementAt(text.indexOf("| 1 |"));
+        PickleFlowRunLineMarkerContributor contributor = new PickleFlowRunLineMarkerContributor();
+        PickleFlowTestTreeSettings settings = PickleFlowTestTreeSettings.getInstance();
+        try {
+            assertNotNull(contributor.getInfo(examples));
+            assertNotNull(contributor.getInfo(row));
+
+            settings.examplesRowRunIcons(false);
+            assertNotNull(contributor.getInfo(examples));
+            assertNull(contributor.getInfo(row));
+
+            settings.examplesRunIcon(false);
+            assertNull(contributor.getInfo(examples));
+            assertNull(contributor.getInfo(row));
+            assertNotNull(contributor.getInfo(outline));
+
+            settings.examplesRowRunIcons(true);
+            assertNull(contributor.getInfo(examples));
+            assertNotNull(contributor.getInfo(row));
+        } finally {
+            settings.examplesRunIcon(true);
+            settings.examplesRowRunIcons(true);
+        }
     }
 
     public void testPersistsEnvironmentVariablesAcrossExternalization() {

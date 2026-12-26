@@ -373,6 +373,13 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
                     AllIcons.RunConfigurations.TestState.Red2, gutterIcon(gutter, feature, "Scenario: Hook breaks after"));
             assertSame("Expected the passing scenario green in the gutter.\n" + diagnostics,
                     AllIcons.RunConfigurations.TestState.Green2, gutterIcon(gutter, feature, "Scenario: Passes cleanly"));
+            assertSame("Expected the outline's first examples row green in the gutter.\n" + diagnostics,
+                    AllIcons.RunConfigurations.TestState.Green2, gutterIcon(gutter, feature, "| 1     |"));
+            assertSame("Expected the outline's second examples row green in the gutter.\n" + diagnostics,
+                    AllIcons.RunConfigurations.TestState.Green2, gutterIcon(gutter, feature, "| 2     |"));
+            PsiElement header = feature.findElementAt(feature.getText().indexOf("| count |"));
+            assertNotNull(header);
+            assertNull("Expected no run icon on the examples' header row", gutter.getInfo(header));
 
             // the failed step is marked in its feature file, and opening it from the tree opens the line that failed
             myFixture.enableInspections(new FailedStepInspection());

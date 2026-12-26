@@ -2,6 +2,7 @@ package io.github.pickleflow.intellij.java.execution;
 
 import com.intellij.openapi.options.Configurable;
 import com.intellij.openapi.util.NlsContexts;
+import com.intellij.ui.TitledSeparator;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.util.ui.FormBuilder;
@@ -16,11 +17,15 @@ import javax.swing.JPanel;
 
 /**
  * Settings &gt; Languages &amp; Frameworks &gt; Extended Gherkin &gt; Test Runner: how PickleFlow runs show in the
- * test tree, for every project.
+ * test tree, and which {@code Examples} lines carry a run icon, for every project.
  */
 public final class PickleFlowTestTreeConfigurable implements Configurable {
 
     private final JBCheckBox showArounds = new JBCheckBox(PickleFlowJavaBundle.message("settings.test.tree.arounds"));
+    private final JBCheckBox examplesRunIcon =
+            new JBCheckBox(PickleFlowJavaBundle.message("settings.test.tree.examples"));
+    private final JBCheckBox examplesRowRunIcons =
+            new JBCheckBox(PickleFlowJavaBundle.message("settings.test.tree.examples.rows"));
     private @Nullable JPanel panel;
 
     @Override
@@ -36,6 +41,9 @@ public final class PickleFlowTestTreeConfigurable implements Configurable {
         panel = FormBuilder.createFormBuilder()
                 .addComponent(showArounds)
                 .addComponent(note)
+                .addComponent(new TitledSeparator(PickleFlowJavaBundle.message("settings.test.tree.gutter")))
+                .addComponent(examplesRunIcon)
+                .addComponent(examplesRowRunIcons)
                 .addComponentFillVertically(new JPanel(), 0)
                 .getPanel();
         reset();
@@ -44,17 +52,30 @@ public final class PickleFlowTestTreeConfigurable implements Configurable {
 
     @Override
     public boolean isModified() {
-        return PickleFlowTestTreeSettings.getInstance().showArounds() != showArounds.isSelected();
+        PickleFlowTestTreeSettings settings = PickleFlowTestTreeSettings.getInstance();
+        return settings.showArounds() != showArounds.isSelected()
+                || settings.examplesRunIcon() != examplesRunIcon.isSelected()
+                || settings.examplesRowRunIcons() != examplesRowRunIcons.isSelected();
     }
 
     @Override
     public void apply() {
-        PickleFlowTestTreeSettings.getInstance().showArounds(showArounds.isSelected());
+        PickleFlowTestTreeSettings settings = PickleFlowTestTreeSettings.getInstance();
+        settings.showArounds(showArounds.isSelected());
+        if (settings.examplesRunIcon() != examplesRunIcon.isSelected()) {
+            settings.examplesRunIcon(examplesRunIcon.isSelected());
+        }
+        if (settings.examplesRowRunIcons() != examplesRowRunIcons.isSelected()) {
+            settings.examplesRowRunIcons(examplesRowRunIcons.isSelected());
+        }
     }
 
     @Override
     public void reset() {
-        showArounds.setSelected(PickleFlowTestTreeSettings.getInstance().showArounds());
+        PickleFlowTestTreeSettings settings = PickleFlowTestTreeSettings.getInstance();
+        showArounds.setSelected(settings.showArounds());
+        examplesRunIcon.setSelected(settings.examplesRunIcon());
+        examplesRowRunIcons.setSelected(settings.examplesRowRunIcons());
     }
 
     @Override
@@ -65,5 +86,15 @@ public final class PickleFlowTestTreeConfigurable implements Configurable {
     @TestOnly
     public JBCheckBox showArounds() {
         return showArounds;
+    }
+
+    @TestOnly
+    public JBCheckBox examplesRunIcon() {
+        return examplesRunIcon;
+    }
+
+    @TestOnly
+    public JBCheckBox examplesRowRunIcons() {
+        return examplesRowRunIcons;
     }
 }

@@ -51,7 +51,7 @@ public final class PickleFlowTestStatusListener extends SMTRunnerEventsAdapter {
             if (state == RunState.RUNNING) {
                 states().stopped(url);
             } else if (states().state(url) == RunState.RUNNING) {
-                states().finished(runOf(node), url, node.getName(), state, node.getErrorMessage());
+                states().finished(runOf(node), url, node.getName(), state, node.getErrorMessage(), line(node, url));
             }
         }
     }
@@ -59,7 +59,7 @@ public final class PickleFlowTestStatusListener extends SMTRunnerEventsAdapter {
     private void started(SMTestProxy node) {
         String url = url(node);
         if (url != null) {
-            states().started(runOf(node), url, node.getName());
+            states().started(runOf(node), url, node.getName(), PickleFlowRunSupport.lineText(project, url));
         }
     }
 
@@ -67,12 +67,20 @@ public final class PickleFlowTestStatusListener extends SMTRunnerEventsAdapter {
         String url = url(node);
         if (url != null) {
             states().finished(runOf(node), url, node.getName(), RunState.ofMagnitude(node.getMagnitude()),
-                    node.getErrorMessage());
+                    node.getErrorMessage(), line(node, url));
         }
     }
 
     private PickleFlowLiveTestStates states() {
         return PickleFlowLiveTestStates.getInstance(project);
+    }
+
+    /** The text {@code node}'s line had when it started in this run, else as it reads now. */
+    private @Nullable String line(SMTestProxy node, String url) {
+        PickleFlowLiveTestStates.Live started = states().live(url);
+        return started != null && started.run() == runOf(node) && started.line() != null
+                ? started.line()
+                : PickleFlowRunSupport.lineText(project, url);
     }
 
     /** The run {@code node} is of, by the root of its tree. */

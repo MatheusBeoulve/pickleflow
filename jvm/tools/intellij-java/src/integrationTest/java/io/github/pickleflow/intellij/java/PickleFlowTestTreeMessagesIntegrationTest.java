@@ -9,7 +9,10 @@ import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil;
 import com.intellij.execution.testframework.sm.runner.SMTestProxy;
 import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView;
 import com.intellij.icons.AllIcons;
+import com.intellij.openapi.command.WriteCommandAction;
+import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
 import com.intellij.testFramework.PlatformTestUtil;
@@ -33,6 +36,11 @@ import java.util.function.BooleanSupplier;
  * writes them into a console as a process would.
  */
 public class PickleFlowTestTreeMessagesIntegrationTest extends LightJavaCodeInsightFixtureTestCase {
+
+    /**
+     * The feature file a test runs, its own: the light project and the states of its runs outlive a test.
+     */
+    private String featureFile = "live.feature";
 
     public void testAScenarioThatPassedOnRetryPasses() throws ExecutionException {
         Run run = start();
@@ -69,13 +77,40 @@ public class PickleFlowTestTreeMessagesIntegrationTest extends LightJavaCodeInsi
     }
 
     public void testGutterShowsTheScenarioRunningThenHowItFinished() throws ExecutionException {
+        runLiveFeature();
+    }
+
+    public void testGutterShowsNoStateOnALineEditedSinceItRan() throws ExecutionException {
+        PsiFile feature = runLiveFeature();
+        Document document = Objects.requireNonNull(
+                PsiDocumentManager.getInstance(getProject()).getDocument(feature));
+        int above = document.getLineStartOffset(2);
+
+        // the scenarios move down a line, onto lines where their steps ran
+        edit(document, () -> document.insertString(above, "  # moved\n"));
+        assertSame("Expected the moved scenario to show no state, not its step's",
+                AllIcons.RunConfigurations.TestState.Run, icon(keyword(feature, "Scenario: Fails")));
+        assertSame(AllIcons.RunConfigurations.TestState.Run, icon(keyword(feature, "Scenario: Throws")));
+
+        edit(document, () -> document.deleteString(above, above + "  # moved\n".length()));
+        assertSame("Expected the state back with the line as it ran",
+                AllIcons.RunConfigurations.TestState.Yellow2, icon(keyword(feature, "Scenario: Fails")));
+        assertSame(AllIcons.RunConfigurations.TestState.Red2, icon(keyword(feature, "Scenario: Throws")));
+    }
+
+    /**
+     * Runs a feature of a scenario failing an assertion, one throwing, and one the run is stopped in, checking the
+     * gutter as it goes, and returns the feature.
+     */
+    private PsiFile runLiveFeature() throws ExecutionException {
         myFixture.addClass("""
                 package io.github.pickleflow.runner;
                 public final class PickleFlowMain {
                     public static void main(String[] args) {}
                 }
                 """);
-        PsiFile feature = myFixture.addFileToProject("features/live.feature", """
+        featureFile = getTestName(true) + ".feature";
+        PsiFile feature = myFixture.addFileToProject("features/" + featureFile, """
                 Feature: Live
 
                   Scenario: Fails an assertion
@@ -122,28 +157,34 @@ public class PickleFlowTestTreeMessagesIntegrationTest extends LightJavaCodeInsi
         } finally {
             run.dispose();
         }
+        return feature;
     }
 
-    private static String suiteStarted(String id, String parent, String name, int line) {
+    private void edit(Document document, Runnable change) {
+        WriteCommandAction.runWriteCommandAction(getProject(), change);
+        PsiDocumentManager.getInstance(getProject()).commitDocument(document);
+    }
+
+    private String suiteStarted(String id, String parent, String name, int line) {
         return "##teamcity[testSuiteStarted nodeId='" + id + "' parentNodeId='" + parent + "' name='" + name
-                + "' locationHint='pickleflow://features/live.feature:" + line + "']";
+                + "' locationHint='pickleflow://features/" + featureFile + ":" + line + "']";
     }
 
-    private static String suiteFinished(String id, String name) {
+    private String suiteFinished(String id, String name) {
         return "##teamcity[testSuiteFinished nodeId='" + id + "' name='" + name + "']";
     }
 
-    private static String stepStarted(String id, String parent, int line) {
+    private String stepStarted(String id, String parent, int line) {
         return "##teamcity[testStarted nodeId='" + id + "' parentNodeId='" + parent + "' name='Given an item' "
-                + "captureStandardOutput='false' locationHint='pickleflow://features/live.feature:" + line + "']";
+                + "captureStandardOutput='false' locationHint='pickleflow://features/" + featureFile + ":" + line + "']";
     }
 
-    private static String stepFailed(String id, String message, String thrown) {
+    private String stepFailed(String id, String message, String thrown) {
         return "##teamcity[testFailed nodeId='" + id + "' name='Given an item' message='" + message + "' details='"
                 + thrown + "|n\tat sample.Steps.item(Steps.java:1)|n']";
     }
 
-    private static String stepFinished(String id) {
+    private String stepFinished(String id) {
         return "##teamcity[testFinished nodeId='" + id + "' name='Given an item' duration='1']";
     }
 

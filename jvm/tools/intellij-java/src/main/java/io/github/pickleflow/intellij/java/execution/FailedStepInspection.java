@@ -23,9 +23,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Marks the steps that failed when this session last ran them, with why: the step's line, as long as it still holds
- * the step that ran, so that an edited file does not mark another step. A step of an outline is marked when a row of its
- * examples failed it.
+ * Marks the steps that failed when this session last ran them, with why: the step's line, as long as it still reads
+ * as when the step ran, so that an edited file does not mark another step. A step of an outline is marked when a row of
+ * its examples failed it. When the run's feature file was not found to read the line, the step's text is compared with
+ * the step that ran instead.
  */
 public final class FailedStepInspection extends LocalInspectionTool {
 
@@ -61,7 +62,8 @@ public final class FailedStepInspection extends LocalInspectionTool {
             TextRange stepLine = TextRange.create(start,
                     Math.min(document.getLineEndOffset(line), step.getTextRange().getEndOffset()));
             String text = document.getText(stepLine).strip();
-            if (!ranAs(text, live.name())) {
+            if (live.line() != null ? !live.isOf(PickleFlowRunSupport.lineText(document, line + 1))
+                    : !ranAs(text, live.name())) {
                 continue;
             }
             String message = live.message();

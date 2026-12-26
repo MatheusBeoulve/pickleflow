@@ -2,7 +2,9 @@ package io.github.pickleflow.intellij.java.execution;
 
 import com.intellij.execution.Location;
 import com.intellij.execution.PsiLocation;
+import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.editor.Document;
+import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.project.Project;
@@ -19,6 +21,7 @@ import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiManager;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.tree.IElementType;
+import com.intellij.psi.util.PsiTreeUtil;
 import io.github.pickleflow.gherkin.syntax.NodeKind;
 import io.github.pickleflow.gherkin.syntax.TokenKind;
 import io.github.pickleflow.intellij.gherkin.ExtendedGherkinTokenTypes;
@@ -152,6 +155,59 @@ public final class PickleFlowRunSupport {
                 || type.equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.SCENARIO_KEYWORD))
                 || type.equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.SCENARIO_OUTLINE_KEYWORD))
                 || type.equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.EXAMPLES_KEYWORD));
+    }
+
+    /**
+     * Checks whether {@code element} is the first leaf of a data row of an {@code Examples} table, where the row's run
+     * icon goes: each such row runs as a scenario of its own.
+     */
+    public static boolean isExamplesRowStart(PsiElement element) {
+        if (element.getFirstChild() != null) {
+            return false;
+        }
+        for (PsiElement current = element.getParent(); current != null && !(current instanceof PsiFile);
+                current = current.getParent()) {
+            if (ExtendedGherkinPsi.kind(current) == NodeKind.ROW) {
+                return isExamplesDataRow(current) && PsiTreeUtil.getDeepestFirst(current).equals(element);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The text of the line a {@code pickleflow://<resourcePath>:<line>} location points at, stripped, as the feature
+     * file in the project's sources has it now, or {@code null} when the location names no line or no such file.
+     */
+    public static @Nullable String lineText(Project project, String url) {
+        String prefix = LOCATION_PROTOCOL + "://";
+        int colon = url.lastIndexOf(':');
+        if (!url.startsWith(prefix) || colon <= prefix.length()) {
+            return null;
+        }
+        int line;
+        try {
+            line = Integer.parseInt(url.substring(colon + 1));
+        } catch (NumberFormatException e) {
+            return null; // a whole file, which has no line
+        }
+        String path = url.substring(prefix.length(), colon);
+        return ReadAction.compute(() -> {
+            if (project.isDisposed()) {
+                return null;
+            }
+            VirtualFile file = findInSourceRoots(project, path);
+            Document document = file == null ? null : FileDocumentManager.getInstance().getDocument(file);
+            return document == null ? null : lineText(document, line);
+        });
+    }
+
+    /** The text of 1-based {@code line} of {@code document}, stripped, or {@code null} past its end. */
+    public static @Nullable String lineText(Document document, int line) {
+        if (line < 1 || line > document.getLineCount()) {
+            return null;
+        }
+        return document.getText(new TextRange(document.getLineStartOffset(line - 1),
+                document.getLineEndOffset(line - 1))).strip();
     }
 
     /**

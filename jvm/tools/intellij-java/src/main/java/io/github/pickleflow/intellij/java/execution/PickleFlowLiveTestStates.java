@@ -44,12 +44,19 @@ public final class PickleFlowLiveTestStates {
      * @param state     its state, {@link RunState#RUNNING} while it runs
      * @param name      its name in the test tree, a step's its keyword and text, such as {@code Given a cart}
      * @param message   why it failed, when it did
+     * @param line      the text of its line when it ran, stripped, which it shows on only while the line still reads
+     *                  so; {@code null} when the feature file was not found
      */
-    public record Live(int run, RunState state, String name, @Nullable String message) {
+    public record Live(int run, RunState state, String name, @Nullable String message, @Nullable String line) {
 
         /** Whether it failed: a failed assertion, or an error. */
         public boolean failed() {
             return state.failed();
+        }
+
+        /** Whether it is still of the line now reading {@code text}: the line was not edited since it ran. */
+        public boolean isOf(@Nullable String text) {
+            return line == null || line.equals(text);
         }
     }
 
@@ -64,14 +71,17 @@ public final class PickleFlowLiveTestStates {
         return states.get(url);
     }
 
-    /** The node at {@code url}, named {@code name}, started in {@code run}. */
-    void started(int run, String url, String name) {
-        update(new Live(run, RunState.RUNNING, name, null), url);
+    /** The node at {@code url}, named {@code name}, started in {@code run} on a line reading {@code line}. */
+    void started(int run, String url, String name, @Nullable String line) {
+        update(new Live(run, RunState.RUNNING, name, null, line), url);
     }
 
-    /** The node at {@code url}, named {@code name}, finished in {@code run} as {@code state}. */
-    void finished(int run, String url, String name, RunState state, @Nullable String message) {
-        update(new Live(run, state, name, state.failed() ? message : null), url);
+    /**
+     * The node at {@code url}, named {@code name}, finished in {@code run} as {@code state}, on a line reading
+     * {@code line}.
+     */
+    void finished(int run, String url, String name, RunState state, @Nullable String message, @Nullable String line) {
+        update(new Live(run, state, name, state.failed() ? message : null, line), url);
     }
 
     /** The run ended with the node at {@code url} still running, as when it was stopped: it shows no state. */
