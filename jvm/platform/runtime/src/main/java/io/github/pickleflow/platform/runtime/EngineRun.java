@@ -639,7 +639,13 @@ final class EngineRun {
     }
 
     /** A step running on a thread: what it is, whether its attempt is open, and the lifetime it runs in. */
-    private record Acting(Node node, AtomicBoolean open, Lifetime lifetime) {}
+    private record Acting(Node node, AtomicBoolean open, Lifetime lifetime) {
+
+        @SuppressWarnings("ReferenceEquality") // the step runs in this very lifetime
+        boolean isIn(Lifetime candidate) {
+            return lifetime == candidate;
+        }
+    }
 
     /**
      * The publisher the engine adds to a lifetime: of the step running in the lifetime on the calling thread, else of
@@ -657,10 +663,9 @@ final class EngineRun {
         }
 
         @Override
-        @SuppressWarnings("ReferenceEquality") // the step runs in this very lifetime
         public void publish(String type, Map<String, Value> data, @Nullable Content content) {
             Acting acting = ACTING.get();
-            if (acting != null && acting.lifetime() == lifetime) {
+            if (acting != null && acting.isIn(lifetime)) {
                 publishOf(acting.node(), acting.open(), type, data, content);
             } else {
                 publishOf(node, open, type, data, content);
