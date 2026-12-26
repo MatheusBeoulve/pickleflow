@@ -123,6 +123,11 @@
                          groupKey="inspection.group" key="inspection.unused.converter"
                          enabledByDefault="true" level="WARNING"
                          implementationClass="io.github.pickleflow.intellij.java.UnusedConverterInspection"/>
+        <localInspection language="ExtendedGherkin" shortName="PickleFlowFailedStep"
+                         bundle="messages.PickleFlowJavaBundle"
+                         groupKey="inspection.group" key="inspection.failed.step"
+                         enabledByDefault="true" level="WARNING"
+                         implementationClass="io.github.pickleflow.intellij.java.execution.FailedStepInspection"/>
         <referencesSearch
                 implementation="io.github.pickleflow.intellij.java.JavaGlueReferencesSearch"/>
         <methodReferencesSearch
@@ -151,4 +156,10 @@
                 language="ExtendedGherkin"
                 implementationClass="io.github.pickleflow.intellij.java.execution.PickleFlowRunLineMarkerContributor"/>
     </extensions>
+
+    <projectListeners>
+        <!-- what the project's PickleFlow runs run, as they run, for the gutter -->
+        <listener class="io.github.pickleflow.intellij.java.execution.PickleFlowTestStatusListener"
+                  topic="com.intellij.execution.testframework.sm.runner.SMTRunnerEventsListener"/>
+    </projectListeners>
 </idea-plugin>

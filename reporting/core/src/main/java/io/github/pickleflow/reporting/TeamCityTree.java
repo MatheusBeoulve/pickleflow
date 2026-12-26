@@ -43,8 +43,9 @@ import static io.github.pickleflow.reporting.ServiceMessages.stackTraceOf;
  * what it wraps: a scenario's around its steps, a feature's its rules and scenarios. It is named with its kind, such as
  * {@code @fraud-check (around)} or {@code @Mock (configurer)}, which is its {@code metainfo} too; with arounds hidden,
  * what they wrap sits in the node they wrap, and what fails in one fails that node. A scenario's attempts after the
- * first are suites named {@code Attempt n} under it; an attempt that failed and was retried shows its failure as
- * ignored, so a scenario that passed on retry is not red: a scenario a policy declares it may run again
+ * first are suites named {@code Attempt n} under it; an attempt that failed and was retried shows its failure as the
+ * failed node's {@code testStdErr}, not as its state, so a scenario that passed on retry passes, as its last attempt
+ * did, and one whose retries ran out fails through its last attempt only: a scenario a policy declares it may run again
  * ({@link PlanPolicy#RERUNS}) holds what fails in it until it is known whether it does. What was logged or attached in a
  * node is its {@code testStdOut}. Every node carries its kind as {@code metainfo}, such as
  * {@value #SCENARIO_METAINFO}.</p>
@@ -260,8 +261,8 @@ final class TeamCityTree implements RunListener {
 
     /**
      * Fails node {@code id}, at once unless a policy may run its scenario again: then what the scenario writes is held
-     * until it is known whether the attempt is retried, a retried failure shown as ignored on a test, and left to its
-     * children on a suite.
+     * until it is known whether the attempt is retried, a retried failure written as the node's error output, so that
+     * the node finishes as it would have passed.
      */
     private void fail(@Nullable String scenario, String id, String parent, String name, @Nullable Failure failure,
                       String duration, boolean suite) {
@@ -275,9 +276,12 @@ final class TeamCityTree implements RunListener {
                 emit("testFailed", "nodeId", id, "parentNodeId", parent, "name", name,
                         "message", messageOf(failure), "details", stackTraceOf(failure),
                         "duration", suite ? "" : duration);
-            } else if (!suite) {
-                emit("testIgnored", "nodeId", id, "parentNodeId", parent, "name", name,
-                        "message", "Retried after: " + messageOf(failure));
+            } else {
+                // its output, not its state: a node's state ranks above its children's passing, and the scenario is
+                // as its last attempt is
+                String trace = stackTraceOf(failure);
+                emit("testStdErr", "nodeId", id, "out", "Retried after: " + messageOf(failure) + "\n"
+                        + (trace.isEmpty() || trace.endsWith("\n") ? trace : trace + "\n"));
             }
         });
     }

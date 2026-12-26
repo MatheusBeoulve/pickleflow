@@ -147,7 +147,8 @@ class PickleFlowMainReportersIntegrationTest {
      * With {@link ReportingKeys#TEAMCITY_DETAIL_KEY} {@code arounds}, as an IDE runs it, steps and arounds are nodes of
      * the tree: each node's parent was started before it and everything started finishes; the scenarios' arounds, named
      * after the query selecting them, hold their steps, the rule's and feature's arounds what they wrap, and the
-     * retried scenario shows its failed first attempt as ignored and its second under {@code Attempt 2}.
+     * retried scenario shows its failed first attempt's failure as that step's error output and its second attempt
+     * under {@code Attempt 2}.
      */
     private static void assertStepsAndAroundsAreNodesOfTheTree(String tcOutput) {
         List<Message> messages = tcOutput.lines()
@@ -188,10 +189,12 @@ class PickleFlowMainReportersIntegrationTest {
         assertThat(firstGiven.get("metainfo")).isEqualTo("step");
         Message flaked = node(started, "When a flaky inventory check passes after 2 attempts", firstHook.get("nodeId"));
         assertThat(messages).anySatisfy(message -> {
-            assertThat(message.type()).isEqualTo("testIgnored");
+            assertThat(message.type()).isEqualTo("testStdErr");
             assertThat(message.get("nodeId")).isEqualTo(flaked.get("nodeId"));
-            assertThat(message.get("message")).startsWith("Retried after: ");
+            assertThat(message.get("out")).startsWith("Retried after: ");
         });
+        assertThat(messages).noneMatch(message -> message.type().equals("testIgnored")
+                && message.get("nodeId").equals(flaked.get("nodeId")));
         Message attempt = node(started, "Attempt 2", retried.get("nodeId"));
         Message secondHook = node(started, "@Smoke (around)", attempt.get("nodeId"));
         node(started, "Given a stocked item SKU-1", secondHook.get("nodeId"));

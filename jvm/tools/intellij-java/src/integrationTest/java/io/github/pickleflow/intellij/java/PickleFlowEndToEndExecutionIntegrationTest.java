@@ -5,6 +5,7 @@ import com.intellij.execution.ExecutionResult;
 import com.intellij.execution.Executor;
 import com.intellij.execution.actions.ConfigurationContext;
 import com.intellij.execution.executors.DefaultRunExecutor;
+import com.intellij.execution.lineMarker.RunLineMarkerContributor;
 import com.intellij.execution.process.ProcessAdapter;
 import com.intellij.execution.process.ProcessEvent;
 import com.intellij.execution.process.ProcessHandler;
@@ -13,9 +14,13 @@ import com.intellij.execution.runners.ExecutionEnvironment;
 import com.intellij.execution.runners.ExecutionEnvironmentBuilder;
 import com.intellij.execution.runners.ProgramRunner;
 import com.intellij.execution.testframework.TestConsoleProperties;
+import com.intellij.execution.testframework.TestTreeView;
 import com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties;
 import com.intellij.execution.testframework.sm.runner.SMTestProxy;
+import com.intellij.execution.testframework.sm.runner.states.TestStateInfo;
 import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView;
+import com.intellij.icons.AllIcons;
+import com.intellij.openapi.fileEditor.OpenFileDescriptor;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.projectRoots.JavaSdk;
 import com.intellij.openapi.projectRoots.Sdk;
@@ -27,13 +32,17 @@ import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.Key;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.pom.Navigatable;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
+import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.testFramework.PsiTestUtil;
 import com.intellij.testFramework.fixtures.DefaultLightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
+import io.github.pickleflow.intellij.java.execution.FailedStepInspection;
+import io.github.pickleflow.intellij.java.execution.PickleFlowConsoleProperties;
 import io.github.pickleflow.intellij.java.execution.PickleFlowRunConfiguration;
 import io.github.pickleflow.intellij.java.execution.PickleFlowRunConfigurationProducer;
 import io.github.pickleflow.intellij.java.execution.PickleFlowRunLineMarkerContributor;
@@ -45,6 +54,9 @@ import org.jetbrains.jps.model.java.JavaResourceRootType;
 import org.jetbrains.jps.model.java.JavaSourceRootType;
 import org.jspecify.annotations.Nullable;
 
+import javax.swing.Icon;
+import javax.swing.JTree;
+import javax.swing.tree.TreePath;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -348,6 +360,54 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
             assertNotNull("Expected 'Quantities' rule suite node.\n" + diagnostics, ruleSuite);
             assertFalse("Expected nested outline/examples children under Rule.\n" + diagnostics,
                     ruleSuite.getChildren().isEmpty());
+
+            // a failed assertion is a failure, yellow, and anything else thrown an error, red
+            assertEquals(diagnostics, TestStateInfo.Magnitude.FAILED_INDEX, failedStep.getMagnitudeInfo());
+            assertEquals(diagnostics, TestStateInfo.Magnitude.FAILED_INDEX, failed.getMagnitudeInfo());
+            assertEquals(diagnostics, TestStateInfo.Magnitude.ERROR_INDEX, brokenHook.getMagnitudeInfo());
+            assertEquals(diagnostics, TestStateInfo.Magnitude.ERROR_INDEX, hookBroke.getMagnitudeInfo());
+            PickleFlowRunLineMarkerContributor gutter = new PickleFlowRunLineMarkerContributor();
+            assertSame("Expected the failed assertion's scenario yellow in the gutter.\n" + diagnostics,
+                    AllIcons.RunConfigurations.TestState.Yellow2, gutterIcon(gutter, feature, "Scenario: Fails assertion"));
+            assertSame("Expected the scenario whose around threw red in the gutter.\n" + diagnostics,
+                    AllIcons.RunConfigurations.TestState.Red2, gutterIcon(gutter, feature, "Scenario: Hook breaks after"));
+            assertSame("Expected the passing scenario green in the gutter.\n" + diagnostics,
+                    AllIcons.RunConfigurations.TestState.Green2, gutterIcon(gutter, feature, "Scenario: Passes cleanly"));
+
+            // the failed step is marked in its feature file, and opening it from the tree opens the line that failed
+            myFixture.enableInspections(new FailedStepInspection());
+            myFixture.configureFromExistingVirtualFile(feature.getVirtualFile());
+            List<String> marks = myFixture.doHighlighting().stream()
+                    .filter(info -> info.getDescription() != null && info.getDescription().startsWith("Step failed"))
+                    .map(info -> feature.getText().substring(info.getStartOffset(), info.getEndOffset())
+                            + " -> " + info.getDescription())
+                    .toList();
+            assertEquals(diagnostics, List.of("Given a cart that fails -> Step failed: intentional boom"), marks);
+            PickleFlowConsoleProperties properties =
+                    (PickleFlowConsoleProperties) outcome.console().getProperties();
+            Navigatable failure = properties.getErrorNavigatable(
+                    Objects.requireNonNull(failedStep.getLocation(getProject(), GlobalSearchScope.allScope(getProject()))),
+                    Objects.requireNonNull(failedStep.getStacktrace()));
+            assertTrue("Expected the failure to open in the step definitions.\n" + diagnostics,
+                    failure instanceof OpenFileDescriptor);
+            OpenFileDescriptor source = (OpenFileDescriptor) failure;
+            assertEquals("CartSteps.java", source.getFile().getName());
+            assertEquals("Expected the line that threw.\n" + diagnostics,
+                    lineOf(GLUE_SOURCE, "throw new AssertionError(\"intentional boom\")"), source.getLine());
+
+            // when the run ends, only what failed stays open in the tree
+            JTree tree = outcome.console().getResultsViewer().getTreeView();
+            PlatformTestUtil.waitWhileBusy(tree);
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
+            assertTrue("Expected the failing feature open.\n" + diagnostics, isExpanded(tree, featureSuite));
+            assertTrue("Expected the failing scenario open.\n" + diagnostics, isExpanded(tree, failed));
+            assertTrue("Expected the failing scenario's around open, showing its failed step.\n" + diagnostics,
+                    isExpanded(tree, failedStep.getParent()));
+            assertTrue("Expected the scenario whose around failed open.\n" + diagnostics,
+                    isExpanded(tree, hookBroke));
+            assertFalse("Expected the passing scenario closed.\n" + diagnostics, isExpanded(tree, passed));
+            assertFalse("Expected the pending scenario closed.\n" + diagnostics, isExpanded(tree, pending));
+            assertFalse("Expected the skipped scenario closed.\n" + diagnostics, isExpanded(tree, skipped));
         } finally {
             outcome.dispose();
         }
@@ -655,6 +715,36 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
             sb.append(paths.get(i).toAbsolutePath());
         }
         return sb.toString();
+    }
+
+    /** The 0-based line of {@code source} holding {@code text}. */
+    private static int lineOf(String source, String text) {
+        int offset = source.indexOf(text);
+        assertTrue("No " + text, offset >= 0);
+        return (int) source.substring(0, offset).chars().filter(c -> c == '\n').count();
+    }
+
+    private static Icon gutterIcon(PickleFlowRunLineMarkerContributor gutter, PsiFile feature, String line) {
+        int offset = feature.getText().indexOf(line);
+        assertTrue("No line " + line, offset >= 0);
+        PsiElement keyword = feature.findElementAt(offset);
+        assertNotNull(keyword);
+        RunLineMarkerContributor.Info info = gutter.getInfo(keyword);
+        assertNotNull(info);
+        return info.icon;
+    }
+
+    /** Whether {@code test} is an open node of {@code tree}: it is shown, and its children are. */
+    private static boolean isExpanded(JTree tree, @Nullable SMTestProxy test) {
+        assertNotNull(test);
+        TestTreeView view = (TestTreeView) tree;
+        for (int row = 0; row < tree.getRowCount(); row++) {
+            TreePath path = tree.getPathForRow(row);
+            if (path != null && Objects.equals(view.getSelectedTest(path), test)) {
+                return tree.isExpanded(path);
+            }
+        }
+        return false;
     }
 
     private static SMTestProxy child(SMTestProxy parent, String name, String diagnostics) {

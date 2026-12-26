@@ -124,7 +124,7 @@ class TeamCityTreeTest {
     }
 
     @Test
-    void showsARetriedAttemptsFailureAsIgnoredAndTheNextAttemptUnderItsOwnSuite() {
+    void showsARetriedAttemptsFailureAsItsOutputAndTheNextAttemptUnderItsOwnSuite() {
         Leaf flaky = step("retry.feature:4", "Given a flaky service", 4);
         Container scenario = retriable("retry.feature:3", "Flaky", 3, flaky);
         Container run = run(List.of(), scenario);
@@ -136,14 +136,16 @@ class TeamCityTreeTest {
                 new Completed(scenario, passed(2), NOW),
                 new Completed(run, passed(2), NOW));
 
-        assertThat(messages()).containsExactly(
+        assertThat(messages())
+                .as("the retried attempt's step finishes as if it passed, its failure its error output, so the "
+                        + "scenario is as its last attempt")
+                .filteredOn(line -> !line.startsWith("##teamcity[testStdErr"))
+                .containsExactly(
                 "##teamcity[testSuiteStarted nodeId='retry.feature:3' parentNodeId='0' name='Flaky' "
                         + "locationHint='pickleflow://retry.feature:3' metainfo='scenario']",
                 "##teamcity[testStarted nodeId='retry.feature:4' parentNodeId='retry.feature:3' "
                         + "name='Given a flaky service' captureStandardOutput='false' "
                         + "locationHint='pickleflow://retry.feature:4' metainfo='step']",
-                "##teamcity[testIgnored nodeId='retry.feature:4' parentNodeId='retry.feature:3' "
-                        + "name='Given a flaky service' message='Retried after: flaked']",
                 "##teamcity[testFinished nodeId='retry.feature:4' parentNodeId='retry.feature:3' "
                         + "name='Given a flaky service' duration='1']",
                 "##teamcity[testSuiteStarted nodeId='retry.feature:3#attempt2' parentNodeId='retry.feature:3' "
@@ -156,6 +158,12 @@ class TeamCityTreeTest {
                 "##teamcity[testSuiteFinished nodeId='retry.feature:3#attempt2' parentNodeId='retry.feature:3' "
                         + "name='Attempt 2']",
                 "##teamcity[testSuiteFinished nodeId='retry.feature:3' parentNodeId='0' name='Flaky' duration='2']");
+        assertThat(messages())
+                .filteredOn(line -> line.startsWith("##teamcity[testStdErr"))
+                .singleElement().asString()
+                .startsWith("##teamcity[testStdErr nodeId='retry.feature:4' "
+                        + "out='Retried after: flaked|njava.lang.AssertionError: flaked|n");
+        assertThat(messages()).noneMatch(line -> line.startsWith("##teamcity[testIgnored"));
     }
 
     @Test
@@ -171,8 +179,8 @@ class TeamCityTreeTest {
                 new Completed(scenario, failed(again, 2), NOW));
 
         assertThat(messages())
-                .contains("##teamcity[testIgnored nodeId='retry.feature:4' parentNodeId='retry.feature:3' "
-                        + "name='Given a flaky service' message='Retried after: flaked']")
+                .anyMatch(line -> line.startsWith("##teamcity[testStdErr nodeId='retry.feature:4' "
+                        + "out='Retried after: flaked|n"))
                 .contains("##teamcity[testFailed nodeId='retry.feature:4#2' parentNodeId='retry.feature:3#attempt2' "
                         + "name='Given a flaky service' message='flaked again' duration='1']")
                 .filteredOn(line -> line.startsWith("##teamcity[testFailed"))

@@ -11,6 +11,7 @@ import com.intellij.execution.runners.ExecutionEnvironment;
 import com.intellij.execution.runners.ProgramRunner;
 import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil;
 import com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties;
+import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView;
 import com.intellij.execution.testframework.ui.BaseTestsOutputConsoleView;
 import com.intellij.execution.util.JavaParametersUtil;
 import com.intellij.openapi.module.Module;
@@ -92,6 +93,9 @@ public final class PickleFlowRunProfileState extends JavaCommandLineState {
         SMTRunnerConsoleProperties properties = new PickleFlowConsoleProperties(configuration, executor);
         BaseTestsOutputConsoleView console =
                 SMTestRunnerConnectionUtil.createAndAttachConsole("PickleFlow", processHandler, properties);
+        if (console instanceof SMTRunnerConsoleView view) {
+            FailedPathsExpansion.install(view.getResultsViewer());
+        }
         return new DefaultExecutionResult(console, processHandler, createActions(console, processHandler, executor));
     }
 
