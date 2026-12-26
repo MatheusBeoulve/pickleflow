@@ -157,8 +157,9 @@ class CucumberGuiceConfigurerTest {
         }
 
         @Override
-        public void replaceLifetime(Lifetime replacement) {
-            replaced = replacement;
+        public void runIn(Lifetime lifetime) {
+            original.onClose(lifetime);
+            replaced = lifetime;
         }
     }
 

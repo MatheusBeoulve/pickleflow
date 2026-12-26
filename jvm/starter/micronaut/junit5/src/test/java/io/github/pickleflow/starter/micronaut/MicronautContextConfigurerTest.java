@@ -517,7 +517,7 @@ class MicronautContextConfigurerTest {
     }
 
     @Test
-    void aConfigureFailingAfterItsLifetimeIsHandedOverReleasesTheContextOnce() {
+    void aConfigureFailingAfterItGaveItsLifetimeReleasesTheContextOnce() {
         MicronautContextConfigurer configurer = MicronautContextConfigurer.builder()
                 .property("scope.greeting", "failed-replace")
                 .build();
@@ -528,8 +528,8 @@ class MicronautContextConfigurerTest {
 
         Lifetime failingRoot = newRootLifetime();
         assertThatThrownBy(() -> configurer.configure(scenarioScope(failingRoot, replacement -> {
-            throw new IllegalStateException("replacing failed");
-        }))).hasMessage("replacing failed");
+            throw new IllegalStateException("giving the lifetime failed");
+        }))).hasMessage("giving the lifetime failed");
         // closes the failed scope's lifetime a second time, which must not release its lease again
         failingRoot.close();
 
@@ -566,8 +566,8 @@ class MicronautContextConfigurerTest {
             Lifetime failingRoot = newRootLifetime();
             assertThatThrownBy(() -> MicronautContextConfigurer.bindContext(
                     scenarioScope(failingRoot, replacement -> {
-                        throw new IllegalStateException("replacing failed");
-                    }), context, () -> order.add("released after failing"))).hasMessage("replacing failed");
+                        throw new IllegalStateException("giving the lifetime failed");
+                    }), context, () -> order.add("released after failing"))).hasMessage("giving the lifetime failed");
             failingRoot.close();
             assertThat(order).containsExactly("released:" + (closedBefore + 1), "released after failing");
         }
@@ -700,11 +700,11 @@ class MicronautContextConfigurerTest {
 
     private static ConfigurationScope scenarioScope(Lifetime lifetime) {
         return scenarioScope(lifetime, replacement -> {
-            throw new AssertionError("a failed configure() must not replace the lifetime");
+            throw new AssertionError("a failed configure() must not give the scope a lifetime");
         });
     }
 
-    private static ConfigurationScope scenarioScope(Lifetime lifetime, Consumer<Lifetime> onReplace) {
+    private static ConfigurationScope scenarioScope(Lifetime lifetime, Consumer<Lifetime> onRunIn) {
         Node node = new Leaf(new Descriptor("direct:1", Descriptor.Kind.SCENARIO, "direct", "scenario", null,
                 new Location(1, 1), List.of()), List.of(), List.of(), List.of(), lt -> {});
         return new ConfigurationScope() {
@@ -734,8 +734,9 @@ class MicronautContextConfigurerTest {
             }
 
             @Override
-            public void replaceLifetime(Lifetime replacement) {
-                onReplace.accept(replacement);
+            public void runIn(Lifetime given) {
+                lifetime.onClose(given);
+                onRunIn.accept(given);
             }
         };
     }

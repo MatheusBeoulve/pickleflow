@@ -15,7 +15,7 @@ import java.util.Objects;
 final class ExecutionConfigurationScope implements ConfigurationScope {
 
     private final Execution execution;
-    private @Nullable Lifetime replacement;
+    private @Nullable Lifetime runsIn;
     private boolean finished;
 
     ExecutionConfigurationScope(Execution execution) {
@@ -29,7 +29,7 @@ final class ExecutionConfigurationScope implements ConfigurationScope {
 
     @Override
     public Lifetime lifetime() {
-        return replacement != null ? replacement : execution.lifetime();
+        return runsIn != null ? runsIn : execution.lifetime();
     }
 
     @Override
@@ -48,19 +48,24 @@ final class ExecutionConfigurationScope implements ConfigurationScope {
     }
 
     @Override
-    public void replaceLifetime(Lifetime replacement) {
-        Objects.requireNonNull(replacement, "replacement");
+    public void runIn(Lifetime lifetime) {
+        Objects.requireNonNull(lifetime, "lifetime");
         if (finished) {
-            throw new IllegalStateException("Cannot replace lifetime after configure() has returned");
+            throw new IllegalStateException("A scope's lifetime is given while its configurer configures it, not after");
         }
-        this.replacement = replacement;
+        if (runsIn != null) {
+            throw new IllegalStateException("The scope " + execution.node().descriptor().name()
+                    + " already runs in a lifetime its configurer gave: its context comes from one framework");
+        }
+        execution.lifetime().onClose(lifetime);
+        runsIn = lifetime;
     }
 
     void finish() {
         finished = true;
     }
 
-    @Nullable Lifetime replacement() {
-        return replacement;
+    @Nullable Lifetime runsIn() {
+        return runsIn;
     }
 }

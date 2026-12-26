@@ -3,8 +3,6 @@ package io.github.pickleflow.platform.api;
 import io.github.pickleflow.injection.api.Lifetime;
 import org.jspecify.annotations.Nullable;
 
-import java.util.Objects;
-
 /**
  * The read-only view of a scope that a {@link Configurer} configures: its {@link Execution} without
  * {@link Execution#proceed() proceed()}, which the engine calls once the configurer returns.
@@ -16,7 +14,7 @@ public interface ConfigurationScope {
     /** @return the node whose lifetime this scope opened */
     Node node();
 
-    /** @return the scope's lifetime */
+    /** @return the scope's lifetime: the one it {@linkplain #runIn(Lifetime) runs in}, once a configurer gave one */
     Lifetime lifetime();
 
     /** @return how the proceeded scope last ended, or {@code null} before it ran */
@@ -41,22 +39,20 @@ public interface ConfigurationScope {
     void onRunEnd(AutoCloseable resource);
 
     /**
-     * Replaces the {@link Lifetime} seen by subsequent configurers, arounds, actions, and children of this scope for
-     * the remainder of the current attempt.
+     * Runs the rest of this scope in {@code lifetime}: the configurers after this one, the scope's arounds, actions and
+     * children see it as the scope's lifetime, {@link #lifetime()} included. It is a framework's context for the scope,
+     * which falls back to the scope's own lifetime for what the run gave.
      *
-     * <p>The engine calls {@link Lifetime#enter()} on {@code replacement} before proceeding and exits it when the
-     * attempt unwinds. Replacing a lifetime does not automatically close it; register cleanup on the original
-     * {@link #lifetime()}'s {@link Lifetime#onClose(AutoCloseable)} if the replacement owns resources that must be
-     * closed when the scope ends.</p>
+     * <p>The engine enters {@code lifetime} before the scope proceeds and exits it when the attempt unwinds. It closes
+     * with the scope's own lifetime, as what is handed to that lifetime's {@link Lifetime#onClose(AutoCloseable)}
+     * does, from the moment of this call: a configurer failing afterwards leaves it to close there. A configurer gives a
+     * scope one such lifetime: its context comes from one framework.</p>
      *
-     * @param replacement the lifetime to proceed with
-     * @throws UnsupportedOperationException if this scope does not support replacing its lifetime
-     * @throws IllegalStateException         if called after {@link Configurer#configure(ConfigurationScope)} returns
-     * @throws NullPointerException          if {@code replacement} is {@code null}
+     * @param lifetime the lifetime the rest of the scope runs in
+     * @throws IllegalStateException if this configurer already gave the scope one, or if called after
+     *                               {@link Configurer#configure(ConfigurationScope)} returns
+     * @throws NullPointerException  if {@code lifetime} is {@code null}
      * @since 0.1.0
      */
-    default void replaceLifetime(Lifetime replacement) {
-        Objects.requireNonNull(replacement, "replacement");
-        throw new UnsupportedOperationException("This configuration scope does not support replacing its lifetime");
-    }
+    void runIn(Lifetime lifetime);
 }

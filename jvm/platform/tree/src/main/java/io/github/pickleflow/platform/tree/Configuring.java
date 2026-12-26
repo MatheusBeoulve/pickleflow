@@ -8,8 +8,8 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * How a scope runs its configurers: each as an around's middleware that configures the scope, then lets it run, on
- * the lifetime the configurer replaced the scope's with, if it did. The tree builds every configurer's around so, and
+ * How a scope runs its configurers: each as an around's middleware that configures the scope, then lets it run, in
+ * the lifetime the configurer gave it, if it did. The tree builds every configurer's around so, and
  * a kit that runs configurers as a run does uses it too.
  */
 public final class Configuring {
@@ -37,9 +37,9 @@ public final class Configuring {
             } finally {
                 scope.finish();
             }
-            Lifetime replacement = scope.replacement();
-            if (replacement != null) {
-                execution.proceed(replacement);
+            Lifetime runsIn = scope.runsIn();
+            if (runsIn != null) {
+                execution.proceed(runsIn);
             } else {
                 execution.proceed();
             }

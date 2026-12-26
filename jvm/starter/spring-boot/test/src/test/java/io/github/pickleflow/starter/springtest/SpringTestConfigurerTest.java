@@ -971,8 +971,8 @@ class SpringTestConfigurerTest {
             }
 
             @Override
-            public void replaceLifetime(Lifetime replacement) {
-                throw new AssertionError("a failed configure() must not replace the lifetime");
+            public void runIn(Lifetime given) {
+                throw new AssertionError("a failed configure() must not give the scope a lifetime");
             }
         };
     }

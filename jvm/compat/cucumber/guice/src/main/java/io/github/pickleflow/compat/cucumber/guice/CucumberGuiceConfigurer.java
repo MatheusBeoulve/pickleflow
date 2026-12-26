@@ -78,8 +78,7 @@ public final class CucumberGuiceConfigurer implements Configurer {
             }
         });
         try {
-            original.onClose(lifetime);
-            scope.replaceLifetime(lifetime);
+            scope.runIn(lifetime);
         } catch (RuntimeException | Error e) {
             lifetime.close();
             throw e;

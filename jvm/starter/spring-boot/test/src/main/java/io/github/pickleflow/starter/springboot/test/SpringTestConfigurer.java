@@ -244,8 +244,7 @@ public final class SpringTestConfigurer implements Configurer {
             scoped = new SpringTestLifetime(
                     context, scopedConfig, springDelegate, rootFallback, original, null, testClass, scopeName,
                     manager, lease);
-            original.onClose(scoped);
-            scope.replaceLifetime(scoped);
+            scope.runIn(scoped);
             scoped.startTest(scope);
         } catch (RuntimeException | Error e) {
             try {

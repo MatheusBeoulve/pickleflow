@@ -106,7 +106,7 @@ See [Architecture & Modules](architecture.md#bom--starters) for the full list of
 
 ## Scoped Framework Contexts (`@ConfiguredBy`)
 
-`ConfigurationScope.replaceLifetime(Lifetime)` and `Execution.proceed(Lifetime)` let a `@ConfiguredBy` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. Both `SpringTestConfigurer` and `MicronautContextConfigurer` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's `Configuration`.
+`ConfigurationScope.runIn(Lifetime)` and `Execution.proceed(Lifetime)` let a `@ConfiguredBy` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. Both `SpringTestConfigurer` and `MicronautContextConfigurer` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's `Configuration`.
 
 ### Spring Boot Test (`pickleflow-starter-spring-boot-test`)
 

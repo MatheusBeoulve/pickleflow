@@ -37,7 +37,7 @@ import java.util.concurrent.ExecutionException;
 
 /**
  * {@link Configurer} that binds a scoped Micronaut {@link ApplicationContext} to a PickleFlow scope via
- * {@link ConfigurationScope#replaceLifetime(Lifetime)}.
+ * {@link ConfigurationScope#runIn(Lifetime)}.
  *
  * <p>Contexts with identical {@code (environments, properties, deduceEnvironment)} keys are cached and shared safely
  * across parallel scopes using reference-counted leases, and close when the run ends, or on {@link #clearCache()}.
@@ -169,8 +169,7 @@ public final class MicronautContextConfigurer implements Configurer {
             scoped = new MicronautScopedLifetime(
                     scopedConfig, micronautDelegate, rootFallback, original, null, scopeName, lease,
                     binding != null ? binding.release() : null);
-            original.onClose(scoped);
-            scope.replaceLifetime(scoped);
+            scope.runIn(scoped);
         } catch (RuntimeException | Error e) {
             try {
                 if (scoped != null) {

@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class LifetimeReplacementTest {
+class RunInTest {
 
     private static final ThreadLocal<@Nullable String> ACTIVE_ID = new ThreadLocal<>();
 
@@ -130,34 +130,18 @@ class LifetimeReplacementTest {
     }
 
     private static Middleware configuring(Configurer configurer) {
-        return execution -> {
-            ExecutionConfigurationScope scope = new ExecutionConfigurationScope(execution);
-            try {
-                configurer.configure(scope);
-            } finally {
-                scope.finish();
-            }
-            Lifetime replacement = scope.replacement();
-            if (replacement != null) {
-                execution.proceed(replacement);
-            } else {
-                execution.proceed();
-            }
-        };
+        return Configuring.middleware(configurer);
     }
 
     @Test
-    void replacementLifetimeIsEnteredAndSeenBySubsequentConfigurersAroundsAndChildren() {
+    void theLifetimeAScopeRunsInIsEnteredSeenByLaterConfigurersAroundsAndChildrenAndClosedWithTheScope() {
         List<String> observed = Collections.synchronizedList(new ArrayList<>());
         MapLifetime root = new MapLifetime("root", null);
         MapLifetime replacement = new MapLifetime("replaced", root);
         replacement.addInstance(String.class, "from-replacement");
 
         Middleware first = configuring(scope -> {
-            scope.lifetime().onClose(replacement);
-            scope.replaceLifetime(replacement);
-            // Second replaceLifetime in same configure() wins cleanly
-            scope.replaceLifetime(replacement);
+            scope.runIn(replacement);
         });
         Middleware second = configuring(scope -> {
             observed.add("second-cfg:" + scope.lifetime().getInstance(String.class) + ":" + ACTIVE_ID.get());
@@ -187,13 +171,12 @@ class LifetimeReplacementTest {
     }
 
     @Test
-    void replacementLifetimeExitsThreadBindingEvenWhenStepFails() {
+    void theLifetimeAScopeRunsInIsExitedAndClosedEvenWhenAStepFails() {
         MapLifetime root = new MapLifetime("root", null);
         MapLifetime replacement = new MapLifetime("replaced", root);
 
         Middleware cfg = configuring(scope -> {
-            scope.lifetime().onClose(replacement);
-            scope.replaceLifetime(replacement);
+            scope.runIn(replacement);
         });
         Leaf failingStep = new Leaf(
                 new Descriptor("s:2", Descriptor.Kind.STEP, "boom", null, null, new Location(2, 1), List.of()),
@@ -213,14 +196,13 @@ class LifetimeReplacementTest {
     }
 
     @Test
-    void parallelChildScenariosInheritReplacedParentLifetimeOnVirtualThreads() {
+    void parallelChildrenOpenTheirLifetimesFromTheOneTheirParentRunsIn() {
         MapLifetime root = new MapLifetime("root", null);
         MapLifetime replacement = new MapLifetime("parent-replaced", root);
         replacement.addInstance(String.class, "shared-context-value");
 
         Middleware cfg = configuring(scope -> {
-            scope.lifetime().onClose(replacement);
-            scope.replaceLifetime(replacement);
+            scope.runIn(replacement);
         });
 
         List<String> values = Collections.synchronizedList(new ArrayList<>());
@@ -246,7 +228,7 @@ class LifetimeReplacementTest {
     }
 
     @Test
-    void rejectsCallingReplaceLifetimeAfterConfigureReturnsOrWithNullOrClosedLifetime() {
+    void refusesRunInAfterConfigureReturnsOrWithNullAndFailsTheScopeOnAClosedLifetime() {
         AtomicReference<ConfigurationScope> leakedScope = new AtomicReference<>();
         MapLifetime root = new MapLifetime("root", null);
         MapLifetime closed = new MapLifetime("closed", root);
@@ -260,12 +242,12 @@ class LifetimeReplacementTest {
                 new Descriptor("s:1", Descriptor.Kind.SCENARIO, "s", "scenario", null, new Location(1, 1), List.of()),
                 1, OnChildFailure.STOP, List.of(), arounds(leak), List.of(), List.of(ok));
         assertThat(new DefaultEngine(1, Clock.systemUTC()).run(c1, root, e -> {}).status()).isEqualTo(Status.PASSED);
-        assertThatThrownBy(() -> leakedScope.get().replaceLifetime(root))
+        assertThatThrownBy(() -> leakedScope.get().runIn(root))
                 .isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> leakedScope.get().replaceLifetime(null))
+        assertThatThrownBy(() -> leakedScope.get().runIn(null))
                 .isInstanceOf(NullPointerException.class);
 
-        Middleware useClosed = configuring(scope -> scope.replaceLifetime(closed));
+        Middleware useClosed = configuring(scope -> scope.runIn(closed));
         Container c2 = new Container(
                 new Descriptor("s:3", Descriptor.Kind.SCENARIO, "s2", "scenario", null, new Location(3, 1), List.of()),
                 1, OnChildFailure.STOP, List.of(), arounds(useClosed), List.of(), List.of(ok));
@@ -275,20 +257,17 @@ class LifetimeReplacementTest {
     }
 
     @Test
-    void retriesRunConfigurerFreshlyOnEachAttemptAndClosePreviousReplacement() {
+    void eachAttemptIsConfiguredAgainAndRunsInALifetimeClosedWithIt() {
         AtomicInteger configured = new AtomicInteger();
-        AtomicInteger closedCount = new AtomicInteger();
+        List<MapLifetime> given = Collections.synchronizedList(new ArrayList<>());
         MapLifetime root = new MapLifetime("root", null);
 
         Middleware cfg = configuring(scope -> {
             int attempt = configured.incrementAndGet();
             MapLifetime rep = new MapLifetime("attempt-" + attempt, root);
             rep.addInstance(Integer.class, attempt);
-            scope.lifetime().onClose(() -> {
-                rep.close();
-                closedCount.incrementAndGet();
-            });
-            scope.replaceLifetime(rep);
+            given.add(rep);
+            scope.runIn(rep);
         });
         Middleware retryOnce = execution -> {
             try {
@@ -314,44 +293,44 @@ class LifetimeReplacementTest {
         Result result = new DefaultEngine(1, Clock.systemUTC()).run(scenario, root, e -> {});
         assertThat(result.status()).isEqualTo(Status.PASSED);
         assertThat(configured.get()).isEqualTo(2);
-        assertThat(closedCount.get()).isEqualTo(2);
+        assertThat(given).hasSize(2).allSatisfy(lifetime -> assertThat(lifetime.closed).isTrue());
     }
 
     @Test
-    void defaultConfigurationScopeAndExecutionRejectUnsupportedLifetimeReplacement() {
+    void aConfigurerGivingASecondLifetimeFailsTheScopeAndTheFirstStillCloses() {
+        MapLifetime root = new MapLifetime("root", null);
+        MapLifetime first = new MapLifetime("first", root);
+        MapLifetime second = new MapLifetime("second", root);
+        AtomicReference<@Nullable Throwable> refused = new AtomicReference<>();
+
+        Middleware twice = configuring(scope -> {
+            scope.runIn(first);
+            try {
+                scope.runIn(second);
+            } catch (IllegalStateException e) {
+                refused.set(e);
+                throw e;
+            }
+        });
+        Leaf ok = new Leaf(
+                new Descriptor("s:2", Descriptor.Kind.STEP, "ok", null, null, new Location(2, 1), List.of()),
+                List.of(), List.of(), List.of(), lifetime -> {});
+        Container scenario = new Container(
+                new Descriptor("s:1", Descriptor.Kind.SCENARIO, "s", "scenario", null, new Location(1, 1), List.of()),
+                1, OnChildFailure.STOP, List.of(), arounds(twice), List.of(), List.of(ok));
+
+        Result result = new DefaultEngine(1, Clock.systemUTC()).run(scenario, root, e -> {});
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.failure()).isSameAs(refused.get()).hasMessageContaining("already runs in a lifetime");
+        assertThat(first.closed).isTrue();
+        assertThat(second.closed).isFalse();
+
+    }
+
+    @Test
+    void aDefaultExecutionRefusesToProceedInAnotherLifetime() {
         MapLifetime root = new MapLifetime("root", null);
         MapLifetime other = new MapLifetime("other", root);
-        ConfigurationScope minimal = new ConfigurationScope() {
-            @Override
-            public Node node() {
-                throw new UnsupportedOperationException();
-            }
-
-            @Override
-            public Lifetime lifetime() {
-                return root;
-            }
-
-            @Override
-            public @Nullable Status status() {
-                return null;
-            }
-
-            @Override
-            public @Nullable Throwable failure() {
-                return null;
-            }
-
-            @Override
-            public void onRunEnd(AutoCloseable resource) {
-                // run directly, with no run to end
-            }
-        };
-        assertThatThrownBy(() -> minimal.replaceLifetime(other))
-                .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> minimal.replaceLifetime(null))
-                .isInstanceOf(NullPointerException.class);
-
         Execution minimalExec = new Execution() {
             @Override
             public Node node() {
