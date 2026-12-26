@@ -2,6 +2,8 @@ package io.github.pickleflow.injection.micronaut;
 
 import io.micronaut.context.ApplicationContext;
 import io.github.pickleflow.injection.api.Lifetime;
+import jakarta.annotation.PreDestroy;
+import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.Test;
@@ -86,6 +88,41 @@ class MicronautObjectContainerTest {
         @Override
         public void close() {
             registry.events.add("glue-closed-" + state.id());
+        }
+    }
+
+    /** Glue Micronaut has a bean definition of, without a scope, as its {@code @Inject} constructor gives it. */
+    static class InjectedGlue {
+        final SharedRegistry registry;
+
+        @Inject
+        InjectedGlue(SharedRegistry registry) {
+            this.registry = registry;
+        }
+
+        @PreDestroy
+        void dispose() {
+            registry.events.add("injected-glue-destroyed");
+        }
+    }
+
+    @Test
+    void glueMicronautWouldMakeForEachLookupLivesInTheLifetimeResolvingItAndIsDestroyedWithIt() {
+        MicronautObjectContainer container = MicronautObjectContainer.standalone("test");
+
+        try (Lifetime run = container.open("run")) {
+            SharedRegistry registry = run.getInstance(SharedRegistry.class);
+            InjectedGlue first;
+            try (Lifetime scenario = run.open("scenario")) {
+                first = scenario.getInstance(InjectedGlue.class);
+                assertThat(scenario.getInstance(InjectedGlue.class)).isSameAs(first);
+                assertThat(first.registry).isSameAs(registry);
+            }
+            assertThat(registry.events).containsExactly("injected-glue-destroyed");
+            try (Lifetime scenario = run.open("scenario")) {
+                assertThat(scenario.getInstance(InjectedGlue.class)).isNotSameAs(first);
+            }
+            assertThat(registry.events).containsExactly("injected-glue-destroyed", "injected-glue-destroyed");
         }
     }
 

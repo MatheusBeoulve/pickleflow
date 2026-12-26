@@ -4,6 +4,7 @@ import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.micronaut.MicronautObjectContainer;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.tck.ConfigurerContract;
+import jakarta.inject.Inject;
 import io.micronaut.context.annotation.Requires;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.AfterEach;
@@ -28,6 +29,20 @@ class MicronautContextConfigurerContractTest extends ConfigurerContract {
     @Override
     protected Class<?> contextObject() {
         return Shelf.class;
+    }
+
+    @Override
+    protected Class<? extends ContextGlue> glue() {
+        return Clerk.class;
+    }
+
+    /** Glue taking what only the context gives, which the context does not hold. */
+    public static final class Clerk extends ContextGlue {
+        /** @param shelf the context's */
+        @Inject
+        public Clerk(Shelf shelf) {
+            super(shelf);
+        }
     }
 
     /** What only the configured context gives: the run's context lacks the property it requires. */

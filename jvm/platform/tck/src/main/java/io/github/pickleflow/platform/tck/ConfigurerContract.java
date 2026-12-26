@@ -18,12 +18,15 @@ import io.github.pickleflow.platform.api.Status;
 import io.github.pickleflow.platform.api.Value;
 import io.github.pickleflow.platform.runtime.DefaultEngine;
 import io.github.pickleflow.platform.tree.Configuring;
+import jakarta.annotation.PreDestroy;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -34,19 +37,30 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * The configurer contract: what every {@link Configurer} that gives a scope a framework context does, run as a run
  * runs it, on the engine, as an around of the scope built as the tree builds it. An implementation's test extends this
- * class and gives a run lifetime of its stack, a configurer, and a type of object the context it configures gives.
+ * class and gives a run lifetime of its stack, a configurer, a type of object the context it configures gives, and a
+ * glue class taking that object, which the context does not hold as one of its own.
  *
  * <pre>{@code
  * class SpringTestConfigurerContractTest extends ConfigurerContract {
  *     protected Lifetime newRunLifetime() { return SpringObjectContainer.standalone().open("run"); }
  *     protected Configurer newConfigurer() { return SpringTestConfigurer.of(ShopTest.class); }
  *     protected Class<?> contextObject() { return Till.class; }
+ *     protected Class<? extends ContextGlue> glue() { return Cashier.class; }
+ *
+ *     public static final class Cashier extends ContextGlue {
+ *         public Cashier(Till till) { super(till); }
+ *     }
  * }
  * }</pre>
+ *
+ * <p>A configurer made with a class the framework runs as its test class, as a Spring or Micronaut test class, also
+ * makes the glue object of that class in each scope the framework's test instance; its test gives that class as
+ * {@link #testGlue()}.</p>
  *
  * <p>Scopes are scenarios of a feature. Which objects a context shares between the scopes it serves, and how many
  * contexts it starts, is the framework's own decision; the contract checks only that every scope gets a working one,
@@ -73,6 +87,31 @@ public abstract class ConfigurerContract {
      *         lifetime does not
      */
     protected abstract Class<?> contextObject();
+
+    /**
+     * @return a glue class whose one constructor takes the {@linkplain #contextObject() context's object}, as the
+     *         framework takes a glue class's dependencies, and that is not one of the context's own objects
+     */
+    protected abstract Class<? extends ContextGlue> glue();
+
+    /**
+     * @return the class the configurer {@linkplain #newConfigurer() given} is made with, when the framework runs it as
+     *         its test class: a glue class taking the context's object, as {@link #glue()} does, and telling
+     *         {@link ContextGlue#preparedAsTestInstance()} from the framework's preparing of its test instance; {@code null},
+     *         by default, when the configurer is made with no such class
+     */
+    protected @Nullable Class<? extends ContextGlue> testGlue() {
+        return null;
+    }
+
+    /**
+     * @return whether the context disposes of the glue it made for a scope when the scope ends, as PickleFlow's own
+     *         configurers do; {@code false} only for one keeping the rule of a framework it stands in for, as the
+     *         Cucumber Guice configurer keeps cucumber-guice's, whose scenario scope disposes of nothing
+     */
+    protected boolean disposesGlue() {
+        return true;
+    }
 
     // ------------------------------------------------------------------------------------------------------------
     // One scope
@@ -206,6 +245,71 @@ public abstract class ConfigurerContract {
     }
 
     // ------------------------------------------------------------------------------------------------------------
+    // Glue
+    // ------------------------------------------------------------------------------------------------------------
+
+    @Test
+    void glueInAConfiguredScopeIsMadeOnceWithTheContextsObjects() {
+        List<ContextGlue> made = new CopyOnWriteArrayList<>();
+
+        Map<String, Result> results = run(1, scenario("only", lifetime -> {
+            ContextGlue glue = lifetime.getInstance(glue());
+            assertThat(lifetime.getInstance(glue())).as("the glue of one scope").isSameAs(glue);
+            assertThat(glue.contextObject()).isSameAs(lifetime.getInstance(contextObject()));
+            made.add(glue);
+        }));
+
+        assertPassed(results, "only");
+        assertThat(made).singleElement().isInstanceOf(glue());
+    }
+
+    @Test
+    void eachScopeHasGlueOfItsOwn() {
+        List<ContextGlue> made = new CopyOnWriteArrayList<>();
+        Action action = lifetime -> made.add(lifetime.getInstance(glue()));
+
+        Map<String, Result> results = run(1, scenario("first", action), scenario("second", action));
+
+        assertPassed(results, "first", "second");
+        assertThat(made).hasSize(2).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void theGlueOfAScopeIsDisposedOfWhenItEnds() {
+        assumeTrue(disposesGlue(), "the context keeps a framework's rule of disposing of no glue");
+        List<ContextGlue> made = new CopyOnWriteArrayList<>();
+
+        Map<String, Result> results = run(1, scenario("only", lifetime -> {
+            ContextGlue glue = lifetime.getInstance(glue());
+            assertThat(glue.closed()).as("disposed of while its scope runs").isFalse();
+            made.add(glue);
+        }));
+
+        assertPassed(results, "only");
+        assertThat(made).singleElement()
+                .satisfies(glue -> assertThat(glue.closed()).as("disposed of when its scope ended").isTrue());
+    }
+
+    @Test
+    void theGlueOfTheTestClassIsTheFrameworksTestInstanceOfEachScope() {
+        Class<? extends ContextGlue> declared = testGlue();
+        assumeTrue(declared != null, "the configurer is made with no class the framework runs as its test class");
+        Class<? extends ContextGlue> testGlue = Objects.requireNonNull(declared);
+        List<ContextGlue> made = new CopyOnWriteArrayList<>();
+        Action action = lifetime -> {
+            ContextGlue glue = lifetime.getInstance(testGlue);
+            assertThat(glue.preparedAsTest()).as("prepared by the framework as its test instance").isTrue();
+            assertThat(glue.contextObject()).isSameAs(lifetime.getInstance(contextObject()));
+            made.add(glue);
+        };
+
+        Map<String, Result> results = run(1, scenario("first", action), scenario("second", action));
+
+        assertPassed(results, "first", "second");
+        assertThat(made).hasSize(2).doesNotHaveDuplicates();
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
     // Runs
     // ------------------------------------------------------------------------------------------------------------
 
@@ -228,6 +332,48 @@ public abstract class ConfigurerContract {
 
     /** An object a run or a scope gives. */
     public record Given(String name) {}
+
+    /**
+     * Glue of a configured scope, which an implementation's glue classes extend: made with the context's object, and
+     * disposed of, by {@link AutoCloseable#close()} or {@link PreDestroy}, once, when its scope ends.
+     */
+    public abstract static class ContextGlue implements AutoCloseable {
+
+        private final Object contextObject;
+        private volatile boolean preparedAsTest;
+        private volatile boolean closed;
+
+        /** @param contextObject the context's object, as the framework gave it */
+        protected ContextGlue(Object contextObject) {
+            this.contextObject = contextObject;
+        }
+
+        /** @return the context's object the glue was made with */
+        public final Object contextObject() {
+            return contextObject;
+        }
+
+        /** Tells the glue the framework prepared it as its test instance, as the framework's own hook does. */
+        public final void preparedAsTestInstance() {
+            preparedAsTest = true;
+        }
+
+        /** @return whether the framework prepared the glue as its test instance */
+        public final boolean preparedAsTest() {
+            return preparedAsTest;
+        }
+
+        /** @return whether the glue was disposed of */
+        public final boolean closed() {
+            return closed;
+        }
+
+        @Override
+        @PreDestroy
+        public final void close() {
+            closed = true;
+        }
+    }
 
     /** What a test gives the run lifetime before the run. */
     @FunctionalInterface

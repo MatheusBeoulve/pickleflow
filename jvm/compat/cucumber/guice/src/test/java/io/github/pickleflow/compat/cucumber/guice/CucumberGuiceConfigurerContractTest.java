@@ -6,10 +6,12 @@ import com.google.inject.Injector;
 import com.google.inject.Scopes;
 import io.cucumber.guice.CucumberModules;
 import io.cucumber.guice.InjectorSource;
+import io.cucumber.guice.ScenarioScoped;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.guice.GuiceObjectContainer;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.tck.ConfigurerContract;
+import jakarta.inject.Inject;
 
 class CucumberGuiceConfigurerContractTest extends ConfigurerContract {
 
@@ -26,6 +28,26 @@ class CucumberGuiceConfigurerContractTest extends ConfigurerContract {
     @Override
     protected Class<?> contextObject() {
         return Shelf.class;
+    }
+
+    @Override
+    protected Class<? extends ContextGlue> glue() {
+        return Clerk.class;
+    }
+
+    @Override
+    protected boolean disposesGlue() {
+        return false;
+    }
+
+    /** Glue taking what only the context gives, scenario scoped, as cucumber-guice has glue live for a scenario. */
+    @ScenarioScoped
+    public static final class Clerk extends ContextGlue {
+        /** @param shelf the context's */
+        @Inject
+        public Clerk(Shelf shelf) {
+            super(shelf);
+        }
     }
 
     /** What only the source's injector gives: an interface Guice cannot build by itself. */

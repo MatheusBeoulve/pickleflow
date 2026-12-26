@@ -29,6 +29,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * {@link ObjectContainer} backed by a Micronaut {@link ApplicationContext}.
@@ -38,7 +40,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * performs dependency injection at compile time, glue classes passed to {@link #addClass(Class)} that already have a
  * generated {@link BeanDefinition} are resolved through the {@link ApplicationContext}, while plain unannotated glue
  * classes are instantiated per active lifetime via constructor injection against the lifetime and Micronaut context.
- * </p>
+ * A class whose bean definition has no scope, as one with only an {@code @Inject} constructor, which Micronaut would
+ * make again for each lookup, lives as glue too: one in the lifetime that resolves it, destroyed when it closes.</p>
  */
 public final class MicronautObjectContainer implements ObjectContainer {
 
@@ -132,6 +135,28 @@ public final class MicronautObjectContainer implements ObjectContainer {
             }
         }
         return false;
+    }
+
+    /**
+     * The bean definition {@code type} itself declares when it has no scope: Micronaut makes one for each injection,
+     * as it does for a class whose only annotation is {@code @Inject} on its constructor, so its glue lives in the
+     * lifetime that resolves it instead. A factory's product, or a bean of an explicit scope, is the context's.
+     */
+    private <T> @Nullable BeanDefinition<T> unscopedClassDefinition(Class<T> type) {
+        BeanDefinition<T> found = null;
+        for (BeanDefinition<T> definition : context.getBeanDefinitions(type)) {
+            if (type.equals(definition.getBeanType())) {
+                if (found != null) {
+                    return null;
+                }
+                found = definition;
+            }
+        }
+        if (found == null || found.isSingleton() || found.getScope().isPresent()
+                || !found.getDeclaringType().map(type::equals).orElse(true)) {
+            return null;
+        }
+        return found;
     }
 
     private <T> Optional<T> findSingleton(Class<T> type) {
@@ -386,6 +411,10 @@ public final class MicronautObjectContainer implements ObjectContainer {
             if (glueType != null) {
                 return type.cast(getOrCreateDynamic(glueType));
             }
+            BeanDefinition<T> unscoped = container.unscopedClassDefinition(type);
+            if (unscoped != null) {
+                return type.cast(getOrCreateUnscoped(unscoped));
+            }
             try (Scope ignored = enter()) {
                 return container.context.getBean(type);
             } catch (NonUniqueBeanException e) {
@@ -559,26 +588,54 @@ public final class MicronautObjectContainer implements ObjectContainer {
             }
         }
 
-        @SuppressWarnings("try") // enter() binds ACTIVE_LIFETIME while resolving constructor arguments
         private Object getOrCreateDynamic(Class<?> glueType) {
+            return getOrCreate(glueType, () -> instantiateDynamic(glueType),
+                    created -> created instanceof AutoCloseable closeable ? closeable : null);
+        }
+
+        /**
+         * The object of {@code definition} this lifetime made, made now if it made none: a class Micronaut has a bean
+         * definition of, with no scope, made for each injection, lives as glue does, one in the lifetime that
+         * resolves it, destroyed when it closes.
+         */
+        private <T> Object getOrCreateUnscoped(BeanDefinition<T> definition) {
+            return getOrCreate(definition.getBeanType(), () -> container.context.getBean(definition),
+                    created -> () -> destroyUnscoped(definition, created));
+        }
+
+        private void destroyUnscoped(BeanDefinition<?> definition, Object created) throws Exception {
+            container.context.destroyBean(created);
+            if (definition.getPreDestroyMethods().isEmpty() && created instanceof AutoCloseable closeable) {
+                closeable.close();
+            }
+        }
+
+        /**
+         * The object this lifetime holds for {@code key}, else one {@code make} makes, disposed of by what
+         * {@code disposer} gives for it, if anything.
+         */
+        @SuppressWarnings("try") // enter() binds ACTIVE_LIFETIME while resolving constructor arguments
+        private Object getOrCreate(Class<?> key, Supplier<Object> make,
+                                   Function<Object, @Nullable AutoCloseable> disposer) {
             synchronized (stateLock) {
                 requireOpen();
-                Object existing = dynamicInstances.get(glueType);
+                Object existing = dynamicInstances.get(key);
                 if (existing != null) {
                     return existing;
                 }
             }
             Object created;
             try (Scope ignored = enter()) {
-                created = instantiateDynamic(glueType);
+                created = make.get();
             }
+            AutoCloseable disposal = disposer.apply(created);
             synchronized (stateLock) {
                 if (closed) {
                     IllegalStateException closedEx = new IllegalStateException(
                             "Lifetime for scope '" + scope + "' is already closed");
-                    if (created instanceof AutoCloseable closeable) {
+                    if (disposal != null) {
                         try {
-                            closeable.close();
+                            disposal.close();
                         } catch (VirtualMachineError e) {
                             throw e;
                         } catch (Throwable closing) {
@@ -587,11 +644,11 @@ public final class MicronautObjectContainer implements ObjectContainer {
                     }
                     throw closedEx;
                 }
-                Object race = dynamicInstances.get(glueType);
+                Object race = dynamicInstances.get(key);
                 if (race != null) {
-                    if (created instanceof AutoCloseable closeable) {
+                    if (disposal != null) {
                         try {
-                            closeable.close();
+                            disposal.close();
                         } catch (VirtualMachineError e) {
                             throw e;
                         } catch (Throwable ignored) {
@@ -600,9 +657,9 @@ public final class MicronautObjectContainer implements ObjectContainer {
                     }
                     return race;
                 }
-                dynamicInstances.put(glueType, created);
-                if (created instanceof AutoCloseable closeable) {
-                    dynamicCloseables.add(closeable);
+                dynamicInstances.put(key, created);
+                if (disposal != null) {
+                    dynamicCloseables.add(disposal);
                 }
                 return created;
             }

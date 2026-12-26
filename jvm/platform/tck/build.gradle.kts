@@ -11,6 +11,8 @@ dependencies {
     api(project(":pickleflow-injection-api"))
     api(platform(libs.junit.bom))
     api(libs.junit.jupiter)
+    api(libs.jakarta.annotation.api)
+    api(libs.jspecify)
     implementation(project(":pickleflow-platform-tree"))
     implementation(project(":pickleflow-platform-runtime"))
     implementation(project(":pickleflow-gherkin-model"))
