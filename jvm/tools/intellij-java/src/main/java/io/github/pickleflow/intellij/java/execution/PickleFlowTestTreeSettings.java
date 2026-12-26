@@ -26,11 +26,11 @@ public final class PickleFlowTestTreeSettings implements PersistentStateComponen
          */
         public boolean showArounds = true;
 
-        /** Whether an {@code Examples} keyword line carries a run icon, running all its rows. */
-        public boolean examplesRunIcon = true;
+        /** Whether an {@code Examples} keyword line carries a run icon, running all its rows; off by default. */
+        public boolean examplesRunIcon;
 
-        /** Whether each data row of an {@code Examples} table carries a run icon, running that row. */
-        public boolean examplesRowRunIcons = true;
+        /** Whether each data row of an {@code Examples} table carries a run icon, running that row; off by default. */
+        public boolean examplesRowRunIcons;
     }
 
     private volatile Settings settings = new Settings();

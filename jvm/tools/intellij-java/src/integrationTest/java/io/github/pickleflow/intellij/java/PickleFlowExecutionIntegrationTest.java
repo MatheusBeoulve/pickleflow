@@ -172,14 +172,7 @@ public class PickleFlowExecutionIntegrationTest extends LightJavaCodeInsightFixt
         PickleFlowRunLineMarkerContributor contributor = new PickleFlowRunLineMarkerContributor();
         PickleFlowTestTreeSettings settings = PickleFlowTestTreeSettings.getInstance();
         try {
-            assertNotNull(contributor.getInfo(examples));
-            assertNotNull(contributor.getInfo(row));
-
-            settings.examplesRowRunIcons(false);
-            assertNotNull(contributor.getInfo(examples));
-            assertNull(contributor.getInfo(row));
-
-            settings.examplesRunIcon(false);
+            // off by default: only the outline keeps its icon
             assertNull(contributor.getInfo(examples));
             assertNull(contributor.getInfo(row));
             assertNotNull(contributor.getInfo(outline));
@@ -187,9 +180,17 @@ public class PickleFlowExecutionIntegrationTest extends LightJavaCodeInsightFixt
             settings.examplesRowRunIcons(true);
             assertNull(contributor.getInfo(examples));
             assertNotNull(contributor.getInfo(row));
-        } finally {
+
             settings.examplesRunIcon(true);
-            settings.examplesRowRunIcons(true);
+            assertNotNull(contributor.getInfo(examples));
+            assertNotNull(contributor.getInfo(row));
+
+            settings.examplesRowRunIcons(false);
+            assertNotNull(contributor.getInfo(examples));
+            assertNull(contributor.getInfo(row));
+        } finally {
+            settings.examplesRunIcon(false);
+            settings.examplesRowRunIcons(false);
         }
     }
 

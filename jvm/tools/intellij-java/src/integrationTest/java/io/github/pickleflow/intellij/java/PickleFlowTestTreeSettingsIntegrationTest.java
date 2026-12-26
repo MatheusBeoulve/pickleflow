@@ -15,8 +15,8 @@ public class PickleFlowTestTreeSettingsIntegrationTest extends BasePlatformTestC
     protected void tearDown() throws Exception {
         try {
             PickleFlowTestTreeSettings.getInstance().showArounds(true);
-            PickleFlowTestTreeSettings.getInstance().examplesRunIcon(true);
-            PickleFlowTestTreeSettings.getInstance().examplesRowRunIcons(true);
+            PickleFlowTestTreeSettings.getInstance().examplesRunIcon(false);
+            PickleFlowTestTreeSettings.getInstance().examplesRowRunIcons(false);
         } catch (Throwable e) {
             addSuppressedException(e);
         } finally {
@@ -28,33 +28,33 @@ public class PickleFlowTestTreeSettingsIntegrationTest extends BasePlatformTestC
         assertTrue(PickleFlowTestTreeSettings.getInstance().showArounds());
     }
 
-    public void testShowsExamplesRunIconsByDefault() {
-        assertTrue(PickleFlowTestTreeSettings.getInstance().examplesRunIcon());
-        assertTrue(PickleFlowTestTreeSettings.getInstance().examplesRowRunIcons());
+    public void testHidesExamplesRunIconsByDefault() {
+        assertFalse(PickleFlowTestTreeSettings.getInstance().examplesRunIcon());
+        assertFalse(PickleFlowTestTreeSettings.getInstance().examplesRowRunIcons());
     }
 
     public void testTheSettingsPageAppliesTheExamplesRunIcons() {
         PickleFlowTestTreeConfigurable page = new PickleFlowTestTreeConfigurable();
         try {
             page.createComponent();
-            assertTrue(page.examplesRunIcon().isSelected());
-            assertTrue(page.examplesRowRunIcons().isSelected());
+            assertFalse(page.examplesRunIcon().isSelected());
+            assertFalse(page.examplesRowRunIcons().isSelected());
 
-            page.examplesRowRunIcons().setSelected(false);
+            page.examplesRowRunIcons().setSelected(true);
             assertTrue(page.isModified());
             page.apply();
             assertFalse(page.isModified());
-            assertTrue(PickleFlowTestTreeSettings.getInstance().examplesRunIcon());
-            assertFalse(PickleFlowTestTreeSettings.getInstance().examplesRowRunIcons());
-
-            page.examplesRunIcon().setSelected(false);
-            page.apply();
             assertFalse(PickleFlowTestTreeSettings.getInstance().examplesRunIcon());
-            assertTrue(PickleFlowTestTreeSettings.getInstance().showArounds());
+            assertTrue(PickleFlowTestTreeSettings.getInstance().examplesRowRunIcons());
 
             page.examplesRunIcon().setSelected(true);
+            page.apply();
+            assertTrue(PickleFlowTestTreeSettings.getInstance().examplesRunIcon());
+            assertTrue(PickleFlowTestTreeSettings.getInstance().showArounds());
+
+            page.examplesRunIcon().setSelected(false);
             page.reset();
-            assertFalse(page.examplesRunIcon().isSelected());
+            assertTrue(page.examplesRunIcon().isSelected());
         } finally {
             page.disposeUIResources();
         }

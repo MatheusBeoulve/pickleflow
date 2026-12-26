@@ -202,6 +202,11 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
     protected void tearDown() throws Exception {
         Path buildDir = tempBuildDir; // the platform's tearDown clears the test's fields
         try {
+            PickleFlowTestTreeSettings.getInstance().examplesRowRunIcons(false);
+        } catch (Throwable e) {
+            addSuppressedException(e);
+        }
+        try {
             super.tearDown();
         } finally {
             if (Files.exists(buildDir)) {
@@ -367,6 +372,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
             assertEquals(diagnostics, RunState.ERROR, RunState.of(brokenHook));
             assertEquals(diagnostics, RunState.ERROR, RunState.of(hookBroke));
             PickleFlowRunLineMarkerContributor gutter = new PickleFlowRunLineMarkerContributor();
+            PickleFlowTestTreeSettings.getInstance().examplesRowRunIcons(true);
             assertSame("Expected the failed assertion's scenario yellow in the gutter.\n" + diagnostics,
                     AllIcons.RunConfigurations.TestState.Yellow2, gutterIcon(gutter, feature, "Scenario: Fails assertion"));
             assertSame("Expected the scenario whose around threw red in the gutter.\n" + diagnostics,
