@@ -27,6 +27,7 @@ import com.intellij.util.concurrency.AppExecutorUtil;
 import com.intellij.util.ui.JBUI;
 import io.github.pickleflow.intellij.gherkin.api.GherkinFeatureUsages;
 import io.github.pickleflow.intellij.gherkin.api.GherkinHook;
+import io.github.pickleflow.intellij.gherkin.api.GherkinTargetPresentations;
 import io.github.pickleflow.intellij.gherkin.api.GherkinUse;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.PropertyKey;
@@ -105,7 +106,8 @@ final class GlueFeatureUses {
 
     /**
      * Leads where a click on {@code declaration}'s gutter icon or Code Vision hint does: its uses are read in the
-     * background, once indexing has ended, then opened with {@link PsiTargetNavigator} or an empty-targets balloon.
+     * background, once indexing has ended, then opened with {@link PsiTargetNavigator}, each row as
+     * {@link GherkinTargetPresentations} has it, or an empty-targets balloon.
      */
     static void navigate(PsiElement declaration, GlueKind kind,
                          @Nullable Editor editor, @Nullable MouseEvent event) {
@@ -162,15 +164,20 @@ final class GlueFeatureUses {
                         .show(where, Balloon.Position.above);
             }
         } else if (event != null) {
-            new PsiTargetNavigator<>(targets).navigate(event, title, project);
+            navigator(targets).navigate(event, title, project);
         } else if (editor != null) {
-            new PsiTargetNavigator<>(targets).navigate(editor, title);
+            navigator(targets).navigate(editor, title);
         } else {
-            new PsiTargetNavigator<>(targets).navigate(null, title, project, target -> {
+            navigator(targets).navigate(null, title, project, target -> {
                 EditSourceUtil.navigateToPsiElement(target);
                 return true;
             });
         }
+    }
+
+    /** @return the platform's target popup over {@code targets}, each a feature-file row of its own */
+    private static PsiTargetNavigator<PsiElement> navigator(List<PsiElement> targets) {
+        return new PsiTargetNavigator<>(targets).presentationProvider(GherkinTargetPresentations::of);
     }
 
     /** @return what a click says when nothing uses the declaration any more, the same from the icon and the hint */

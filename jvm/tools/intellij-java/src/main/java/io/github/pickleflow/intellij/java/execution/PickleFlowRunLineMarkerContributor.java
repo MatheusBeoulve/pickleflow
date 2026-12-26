@@ -25,9 +25,9 @@ import java.time.Instant;
 
 /**
  * Adds Run/Debug gutter icons on Extended Gherkin {@code Feature}, {@code Rule}, {@code Scenario},
- * {@code Scenario Outline}, and {@code Examples} keyword leaf tokens and on the data rows of {@code Examples} tables (the last two each optional
- * in {@link PickleFlowTestTreeSettings}), showing the node's state: running while a run runs it, then how it finished, a failed assertion apart from an error,
- * and after the run how it last finished.
+ * {@code Scenario Outline}, and {@code Examples} keyword leaf tokens and on the data rows of {@code Examples} tables
+ * (the last two each optional in {@link PickleFlowTestTreeSettings}), showing the node's state: running while a run
+ * runs it, then how it finished, a failed assertion apart from an error, and after the run how it last finished.
  *
  * <p>A state is shown only while it is still the line's: one from a run of this session while the line reads as it did
  * when it ran, and one IntelliJ stored, which keeps no text, while the file is unchanged since it was stored. So a line

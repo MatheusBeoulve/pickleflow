@@ -281,7 +281,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
         assertFalse("Expected Find Usages on @Meta tag to find feature usage", tagRefs.isEmpty());
     }
 
-    public void testStepGutterPopupNamesTheFeatureAndScenarioOfEachTarget() {
+    public void testStepGutterPopupNamesTheFileAndLineOfEachTarget() {
         myFixture.addFileToProject("checkout.feature", """
                 # extended: true
                 Feature: Checkout
@@ -308,11 +308,11 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
 
         List<String> rows = gutterPopupRows();
         assertEquals(List.of(
-                "Given the cart is ready (Checkout › Pay by card · checkout.feature) | light_idea_test_case",
-                "Given the cart is ready (Returns › Refunds › Refund to card · returns.feature) | light_idea_test_case"), rows);
+                "Given the cart is ready | checkout.feature:4",
+                "Given the cart is ready | returns.feature:5"), rows);
     }
 
-    public void testMetaGutterPopupNamesTheFeatureAndScenarioOfEachTag() {
+    public void testMetaGutterPopupNamesTheFileAndLineOfEachTag() {
         myFixture.addClass("""
                 package demo;
                 import io.github.pickleflow.gherkin.annotation.api.Meta;
@@ -336,8 +336,8 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
 
         List<String> rows = gutterPopupRows();
         assertEquals(List.of(
-                "@Smoke (Boot · boot.feature) | light_idea_test_case",
-                "@Smoke (Boot › Cold start · boot.feature) | light_idea_test_case"), rows);
+                "@Smoke | boot.feature:2",
+                "@Smoke | boot.feature:4"), rows);
     }
 
     /** Clicks the caret's gutter icon as the IDE does, and reads the target popup it opens. */
