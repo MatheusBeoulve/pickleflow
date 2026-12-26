@@ -21,6 +21,12 @@ import javax.swing.Icon;
  */
 public class ExtendedGherkinIconsIntegrationTest extends BasePlatformTestCase {
 
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        IconLoader.activate();
+    }
+
     public void testFeatureAndTagQueryIconsHaveDistinctDarkVariants() {
         assertColors("GherkinIcons.FEATURE", GherkinIcons.FEATURE, 0x6600CC, 0x8F4DFF);
         assertColors("ExtendedGherkinIcons.TAG_QUERY", ExtendedGherkinIcons.TAG_QUERY, 0x6C707E, 0xCED0D6);
@@ -61,10 +67,10 @@ public class ExtendedGherkinIconsIntegrationTest extends BasePlatformTestCase {
     private static void assertColors(String label, Icon icon, int expectedLightRgb, int expectedDarkRgb) {
         Set<Integer> lightColors = sampleOpaqueRgb(IconLoader.getDarkIcon(icon, false));
         Set<Integer> darkColors = sampleOpaqueRgb(IconLoader.getDarkIcon(icon, true));
-        assertTrue(label + " light variant missing #" + String.format("%06X", expectedLightRgb),
-                lightColors.contains(expectedLightRgb));
-        assertTrue(label + " dark variant missing #" + String.format("%06X", expectedDarkRgb),
-                darkColors.contains(expectedDarkRgb));
+        assertTrue(label + " light variant missing #" + String.format("%06X", expectedLightRgb)
+                + " (found " + lightColors.size() + " colors)", lightColors.contains(expectedLightRgb));
+        assertTrue(label + " dark variant missing #" + String.format("%06X", expectedDarkRgb)
+                + " (found " + darkColors.size() + " colors)", darkColors.contains(expectedDarkRgb));
         assertFalse(label + " rendered identical colors in light and dark modes", lightColors.equals(darkColors));
     }
 

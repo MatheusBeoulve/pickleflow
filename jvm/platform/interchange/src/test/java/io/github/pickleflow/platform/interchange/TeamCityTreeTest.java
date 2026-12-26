@@ -302,8 +302,9 @@ class TeamCityTreeTest {
     @Test
     void writesAttachmentsLeftOutForTheirSizeByNameMediaTypeAndSize() {
         Container scenario = scenario("pay.feature:3", "Pay", 3, List.of(), step("pay.feature:4", "When it pays", 4));
-        try (PrintStream out = new PrintStream(buffer, true, StandardCharsets.UTF_8)) {
-            InterchangeEvents capped = new InterchangeEvents(new TeamCityListener(out, true)::on, 2);
+        try (PrintStream out = new PrintStream(buffer, true, StandardCharsets.UTF_8);
+             TeamCityListener listener = new TeamCityListener(out, true)) {
+            InterchangeEvents capped = new InterchangeEvents(listener::on, 2);
 
             capped.on(new Started(run(List.of(), scenario), NOW));
             capped.on(new Started(scenario, NOW));

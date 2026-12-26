@@ -16,6 +16,12 @@ import javax.swing.Icon;
  */
 public class PickleFlowJavaIconsIntegrationTest extends BasePlatformTestCase {
 
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        IconLoader.activate();
+    }
+
     public void testPluginLogoAndSharedFeatureIconRenderDistinctLightAndDarkVariants() {
         Icon pluginIcon = IconLoader.findIcon("/META-INF/pluginIcon.svg", PickleFlowJavaBundle.class);
         assertNotNull("Expected pluginIcon.svg", pluginIcon);
