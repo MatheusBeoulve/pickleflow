@@ -33,10 +33,10 @@ Drop-in dependencies and bill of materials for quick adoption: each stack's star
 | `pickleflow-starter-standalone` | [`jvm/starter/standalone/core/`](../jvm/starter/standalone/core) | Shared standalone starter wiring Guice DI, SmallRye Config, and reporters |
 | `pickleflow-starter-standalone-junit5` | [`jvm/starter/standalone/junit5/`](../jvm/starter/standalone/junit5) | All-in-one starter with JUnit Platform, Guice DI, SmallRye Config, and reporters |
 | `pickleflow-starter-standalone-testng` | [`jvm/starter/standalone/testng/`](../jvm/starter/standalone/testng) | Standalone TestNG starter with Guice DI, SmallRye Config, and reporters |
-| `pickleflow-starter-spring-boot` | [`jvm/starter/spring-boot/core/`](../jvm/starter/spring-boot/core) | Shared Spring Boot starter wiring Spring ApplicationContext and Environment |
-| `pickleflow-starter-spring-boot-junit5` | [`jvm/starter/spring-boot/junit5/`](../jvm/starter/spring-boot/junit5) | Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform |
-| `pickleflow-starter-spring-boot-testng` | [`jvm/starter/spring-boot/testng/`](../jvm/starter/spring-boot/testng) | Spring Boot TestNG starter wiring Spring ApplicationContext and Environment |
-| `pickleflow-starter-spring-boot-test` | [`jvm/starter/spring-boot/test/`](../jvm/starter/spring-boot/test) | Spring Boot Test starter delegating scoped lifetimes to TestContextManager (@SpringBootTest, @WebMvcTest, @DirtiesContext) |
+| `pickleflow-starter-spring-boot` | [`jvm/starter/spring-boot/core/`](../jvm/starter/spring-boot/core) | Shared Spring Boot starter: the run's glue from a plain Spring context |
+| `pickleflow-starter-spring-boot-junit5` | [`jvm/starter/spring-boot/junit5/`](../jvm/starter/spring-boot/junit5) | Spring Boot starter with the JUnit Platform runner |
+| `pickleflow-starter-spring-boot-testng` | [`jvm/starter/spring-boot/testng/`](../jvm/starter/spring-boot/testng) | Spring Boot starter with the TestNG runner |
+| `pickleflow-starter-spring-boot-test` | [`jvm/starter/spring-boot/test/`](../jvm/starter/spring-boot/test) | @SpringScenarios: scenarios run as Spring tests (@SpringBootTest, @WebMvcTest, @MockitoBean, @DirtiesContext) through TestContextManager |
 | `pickleflow-starter-cdi` | [`jvm/starter/cdi/core/`](../jvm/starter/cdi/core) | Shared runner-agnostic CDI starter: a Jakarta CDI SE container for each scenario, SmallRye Config, and reporters |
 | `pickleflow-starter-cdi-junit5` | [`jvm/starter/cdi/junit5/`](../jvm/starter/cdi/junit5) | CDI starter bundled with the JUnit 5 runner |
 | `pickleflow-starter-micronaut` | [`jvm/starter/micronaut/core/`](../jvm/starter/micronaut/core) | Shared Micronaut starter wiring ApplicationContext and PropertyResolver |

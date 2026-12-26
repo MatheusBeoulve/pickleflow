@@ -9,7 +9,9 @@ import io.github.pickleflow.runner.ObjectContainerProvider;
 import java.util.Objects;
 
 /**
- * Spring Boot {@link ObjectContainerProvider} overriding standalone defaults at priority {@value #PRIORITY}.
+ * Spring {@link ObjectContainerProvider} overriding standalone defaults at priority {@value #PRIORITY}: the run's glue
+ * comes from a plain Spring context of its own. Scenarios get the application context their Spring test annotations
+ * describe from the class carrying {@code @SpringScenarios}, of {@code pickleflow-starter-spring-boot-test}.
  */
 @ServiceProvider(ObjectContainerProvider.class)
 public final class SpringBootObjectContainerProvider implements ObjectContainerProvider {
@@ -29,9 +31,6 @@ public final class SpringBootObjectContainerProvider implements ObjectContainerP
     public ObjectContainer create(Configuration configuration, ClassLoader loader) {
         Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(loader, "loader");
-        if (configuration instanceof SpringBootConfiguration bootConfig) {
-            return new SpringObjectContainer(bootConfig.context(), true);
-        }
         return SpringObjectContainer.standalone();
     }
 }

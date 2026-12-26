@@ -1,12 +1,9 @@
-import io.github.pickleflow.runner.ConfigurationProvider;
 import io.github.pickleflow.runner.ObjectContainerProvider;
-import io.github.pickleflow.starter.springboot.SpringApplicationCustomizer;
-import io.github.pickleflow.starter.springboot.SpringBootConfigurationProvider;
 import io.github.pickleflow.starter.springboot.SpringBootObjectContainerProvider;
 
 /**
- * Shared runner-agnostic Spring Boot PickleFlow starter wiring Spring Environment, ApplicationContext lifetimes, and
- * reporters.
+ * Shared runner-agnostic Spring Boot PickleFlow starter: the run's glue from a plain Spring context, and reporters;
+ * scenarios get their application contexts from {@code @SpringScenarios} classes.
  */
 module io.github.pickleflow.starter.springboot {
     requires transitive io.github.pickleflow.glue.annotation.api;
@@ -21,8 +18,5 @@ module io.github.pickleflow.starter.springboot {
 
     exports io.github.pickleflow.starter.springboot;
 
-    uses SpringApplicationCustomizer;
-
-    provides ConfigurationProvider with SpringBootConfigurationProvider;
     provides ObjectContainerProvider with SpringBootObjectContainerProvider;
 }

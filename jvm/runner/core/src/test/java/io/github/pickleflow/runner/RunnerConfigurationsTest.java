@@ -19,8 +19,8 @@ class RunnerConfigurationsTest {
 
     @Test
     void normalizesKeysToEnvironmentVariableNames() {
-        assertThat(RunnerConfigurations.toEnvironmentVariable("pickleflow.spring.web-application-type"))
-                .isEqualTo("PICKLEFLOW_SPRING_WEB_APPLICATION_TYPE");
+        assertThat(RunnerConfigurations.toEnvironmentVariable("pickleflow.reporting.junit-xml.output-dir"))
+                .isEqualTo("PICKLEFLOW_REPORTING_JUNIT_XML_OUTPUT_DIR");
         assertThat(RunnerConfigurations.toEnvironmentVariable("PICKLEFLOW_RESULTS"))
                 .isEqualTo("PICKLEFLOW_RESULTS");
         assertThat(RunnerConfigurations.toEnvironmentVariable("app.a/b:c"))

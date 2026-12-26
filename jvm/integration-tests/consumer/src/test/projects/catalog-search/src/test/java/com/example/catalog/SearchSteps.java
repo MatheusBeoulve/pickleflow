@@ -4,9 +4,13 @@ import io.github.pickleflow.gherkin.model.DataTable;
 import io.github.pickleflow.glue.annotation.api.Given;
 import io.github.pickleflow.glue.annotation.api.Then;
 import io.github.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.starter.springboot.test.SpringScenarios;
+import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.List;
 
+@SpringScenarios
+@SpringBootTest(classes = CatalogApplication.class)
 public class SearchSteps {
 
     private final CatalogSearch search;

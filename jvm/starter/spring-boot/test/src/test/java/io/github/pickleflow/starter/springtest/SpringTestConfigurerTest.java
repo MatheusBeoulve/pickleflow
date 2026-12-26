@@ -47,6 +47,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestContext;
 import org.springframework.test.context.TestExecutionListener;
 import org.springframework.test.context.TestExecutionListeners;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Clock;
 import java.util.ArrayList;
@@ -659,6 +660,56 @@ class SpringTestConfigurerTest {
         assertThat(FeatureTracker.CLOSED.get() - featureClosedBefore).isEqualTo(1);
         assertThat(PlainGlueSteps.CLOSED.get() - glueClosedBefore).isEqualTo(2);
         assertThat(DisposableGlueSteps.DESTROYED.get() - disposableBefore).isEqualTo(1);
+    }
+
+    /** Glue declaring a bean override, which Spring reads from the test class alone. */
+    public static final class OverridingGlue {
+        @MockitoBean
+        @Nullable GreetingBean greeting;
+    }
+
+    /** The test class as glue: Spring prepares the scope's object of it as the test instance. */
+    @SpringBootTest(classes = AlphaConfig.class, properties = "greeting.text=alpha-prop")
+    public static final class AlphaScenarios {
+        final GreetingBean fromConstructor;
+        @Autowired
+        @Nullable GreetingBean fromField;
+
+        public AlphaScenarios(GreetingBean fromConstructor) {
+            this.fromConstructor = fromConstructor;
+        }
+    }
+
+    @Test
+    void theTestClassesGlueObjectIsTheTestInstanceSpringPreparesAndGlueOfTheScopeGetsIt() {
+        AtomicReference<AlphaScenarios> seen = new AtomicReference<>();
+        Container scenario = scenarioNode("test instance", SpringTestConfigurer.of(AlphaScenarios.class), lt -> {
+            AlphaScenarios glue = lt.getInstance(AlphaScenarios.class);
+            assertThat(lt.getInstance(AlphaScenarios.class)).isSameAs(glue);
+            seen.set(glue);
+        });
+
+        try (Lifetime root = newRootLifetime()) {
+            Result result = new DefaultEngine(1, Clock.systemUTC()).run(scenario, root, e -> {});
+            assertThat(result.status()).as("failure=%s", result.failure()).isEqualTo(Status.PASSED);
+        }
+        AlphaScenarios glue = seen.get();
+        assertThat(glue.fromConstructor.text()).isEqualTo("alpha-prop");
+        assertThat(glue.fromField).as("filled by Spring preparing the test instance").isSameAs(glue.fromConstructor);
+    }
+
+    @Test
+    void glueDeclaringABeanOverrideOutsideTheTestClassFailsTheScenarioSayingWhere() {
+        Container scenario = scenarioNode("override", SpringTestConfigurer.of(AlphaTestSpec.class),
+                lt -> lt.getInstance(OverridingGlue.class));
+
+        try (Lifetime root = newRootLifetime()) {
+            Result result = new DefaultEngine(1, Clock.systemUTC()).run(scenario, root, e -> {});
+            assertThat(result.status()).isEqualTo(Status.FAILED);
+            assertThat(result.failure()).isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("@MockitoBean on " + OverridingGlue.class.getName() + ".greeting")
+                    .hasMessageContaining(AlphaTestSpec.class.getName());
+        }
     }
 
     @Test

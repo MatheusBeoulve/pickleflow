@@ -4,8 +4,8 @@ import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.micronaut.MicronautObjectContainer;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.tck.ConfigurerContract;
-import jakarta.inject.Inject;
 import io.micronaut.context.annotation.Requires;
+import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import org.junit.jupiter.api.AfterEach;
 

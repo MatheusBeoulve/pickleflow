@@ -4,8 +4,13 @@ import io.github.pickleflow.config.api.Configuration;
 import io.github.pickleflow.glue.annotation.api.Given;
 import io.github.pickleflow.glue.annotation.api.Then;
 import io.github.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.starter.springboot.test.SpringScenarios;
 import org.assertj.core.api.Assertions;
+import org.springframework.boot.test.context.SpringBootTest;
 
+/** The shop's scenarios, run as Spring Boot tests of the shop application. */
+@SpringScenarios
+@SpringBootTest(classes = DemoShopApplication.class)
 public class ShopSteps {
 
     private final PricingService pricingService;

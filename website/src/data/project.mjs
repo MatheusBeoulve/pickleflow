@@ -397,10 +397,10 @@ public final class RetryPolicy implements Middleware {
           { artifact: "pickleflow-starter-standalone", path: "jvm/starter/standalone/core", role: "Shared standalone starter wiring Guice DI, SmallRye Config, and reporters" },
           { artifact: "pickleflow-starter-standalone-junit5", path: "jvm/starter/standalone/junit5", role: "All-in-one starter with JUnit Platform, Guice DI, SmallRye Config, and reporters" },
           { artifact: "pickleflow-starter-standalone-testng", path: "jvm/starter/standalone/testng", role: "Standalone TestNG starter with Guice DI, SmallRye Config, and reporters" },
-          { artifact: "pickleflow-starter-spring-boot", path: "jvm/starter/spring-boot/core", role: "Shared Spring Boot starter wiring Spring ApplicationContext and Environment" },
-          { artifact: "pickleflow-starter-spring-boot-junit5", path: "jvm/starter/spring-boot/junit5", role: "Spring Boot starter wiring Spring ApplicationContext, Environment, and JUnit Platform" },
-          { artifact: "pickleflow-starter-spring-boot-testng", path: "jvm/starter/spring-boot/testng", role: "Spring Boot TestNG starter wiring Spring ApplicationContext and Environment" },
-          { artifact: "pickleflow-starter-spring-boot-test", path: "jvm/starter/spring-boot/test", role: "Spring Boot Test starter delegating scoped lifetimes to TestContextManager (@SpringBootTest, @WebMvcTest, @DirtiesContext)" },
+          { artifact: "pickleflow-starter-spring-boot", path: "jvm/starter/spring-boot/core", role: "Shared Spring Boot starter: the run's glue from a plain Spring context" },
+          { artifact: "pickleflow-starter-spring-boot-junit5", path: "jvm/starter/spring-boot/junit5", role: "Spring Boot starter with the JUnit Platform runner" },
+          { artifact: "pickleflow-starter-spring-boot-testng", path: "jvm/starter/spring-boot/testng", role: "Spring Boot starter with the TestNG runner" },
+          { artifact: "pickleflow-starter-spring-boot-test", path: "jvm/starter/spring-boot/test", role: "@SpringScenarios: scenarios run as Spring tests (@SpringBootTest, @WebMvcTest, @MockitoBean, @DirtiesContext) through TestContextManager" },
           { artifact: "pickleflow-starter-cdi", path: "jvm/starter/cdi/core", role: "Shared runner-agnostic CDI starter: a Jakarta CDI SE container for each scenario, SmallRye Config, and reporters" },
           { artifact: "pickleflow-starter-cdi-junit5", path: "jvm/starter/cdi/junit5", role: "CDI starter bundled with the JUnit 5 runner" },
           { artifact: "pickleflow-starter-micronaut", path: "jvm/starter/micronaut/core", role: "Shared Micronaut starter wiring ApplicationContext and PropertyResolver" },
@@ -560,19 +560,6 @@ tasks.test {
 dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
     testImplementation("${group}:pickleflow-starter-spring-boot-junit5")
-}
-
-tasks.test {
-    useJUnitPlatform()
-}`,
-      gradleSpringBootTest: `plugins {
-    java
-    id("io.github.pickleflow") version "${version}"
-}
-
-dependencies {
-    testImplementation(platform("${group}:pickleflow-bom:${version}"))
-    testImplementation("${group}:pickleflow-starter-spring-boot-junit5")
     testImplementation("${group}:pickleflow-starter-spring-boot-test")
 }
 
@@ -608,20 +595,26 @@ dependencies {
 tasks.test {
     useJUnitPlatform()
 }`,
-      springTestConfiguredByExample: `@SpringBootTest(classes = BookstoreConfig.class, properties = "bookstore.currency=EUR")
-public static class BookstoreSpringSpec {}
+      springScenariosExample: `@SpringScenarios
+@Where("@checkout")
+@SpringBootTest(classes = BookstoreApplication.class, properties = "bookstore.currency=EUR")
+public class CheckoutSteps {
+    @MockitoBean PaymentGateway payments;
+    @Autowired Checkout checkout;
 
-public static final class BookstoreSpringConfigurer implements Configurer {
-    @Override
-    public void configure(ConfigurationScope scope) {
-        SpringTestConfigurer.of(BookstoreSpringSpec.class).configure(scope);
+    @Given("payments are declined")
+    public void paymentsDeclined() {
+        when(payments.charge(any())).thenReturn(Charge.DECLINED);
     }
 }
 
-@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
-@ConfiguredBy(BookstoreSpringConfigurer.class)
-@Retention(RetentionPolicy.RUNTIME)
-public @interface WithBookstoreSpring {}`,
+public class ReceiptSteps {
+    private final PaymentGateway payments;  // the same mock, from the scenario's context
+
+    public ReceiptSteps(PaymentGateway payments) {
+        this.payments = payments;
+    }
+}`,
       micronautConfiguredByExample: `public static final class BookstoreMicronautConfigurer implements Configurer {
     @Override
     public void configure(ConfigurationScope scope) {

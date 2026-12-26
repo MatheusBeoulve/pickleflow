@@ -1,5 +1,5 @@
 /**
- * Spring Boot framework-aware {@link java.util.ServiceLoader} providers for PickleFlow.
+ * The Spring Boot starter's {@link java.util.ServiceLoader} provider: the run's glue from a plain Spring context.
  */
 @NullMarked
 package io.github.pickleflow.starter.springboot;

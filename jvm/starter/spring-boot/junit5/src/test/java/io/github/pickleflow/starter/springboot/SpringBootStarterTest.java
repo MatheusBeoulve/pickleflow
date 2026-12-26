@@ -1,57 +1,53 @@
 package io.github.pickleflow.starter.springboot;
 
 import io.github.pickleflow.config.api.Configuration;
-import io.github.pickleflow.injection.api.Lifetime;
+import io.github.pickleflow.gherkin.model.Location;
 import io.github.pickleflow.injection.api.ObjectContainer;
 import io.github.pickleflow.injection.spring.ScenarioScoped;
 import io.github.pickleflow.injection.spring.SpringObjectContainer;
+import io.github.pickleflow.platform.api.Around;
+import io.github.pickleflow.platform.api.Completed;
+import io.github.pickleflow.platform.api.Container;
+import io.github.pickleflow.platform.api.Descriptor;
+import io.github.pickleflow.platform.api.Leaf;
+import io.github.pickleflow.platform.api.Node;
+import io.github.pickleflow.platform.api.OnChildFailure;
+import io.github.pickleflow.platform.api.Result;
+import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.platform.tree.Configuring;
 import io.github.pickleflow.runner.ConfigurationProvider;
 import io.github.pickleflow.runner.ObjectContainerProvider;
+import io.github.pickleflow.runner.PickleFlowRuntime;
+import io.github.pickleflow.runner.RunnerConfigurations;
+import io.github.pickleflow.starter.springboot.test.SpringTestConfigurer;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.context.annotation.Scope;
-import org.springframework.context.annotation.ScopedProxyMode;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Service;
 
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.ServiceLoader;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SpringBootStarterTest {
 
+    @AfterEach
+    void clearContexts() {
+        SpringTestConfigurer.clearCache();
+    }
+
+    /** The Boot application: Spring Boot's test filter leaves a test's nested classes out of scanning. */
     @SpringBootApplication
+    @Import({GreeterService.class, ScenarioState.class})
     static class TestApplication {
-    }
-
-    /** Customizer verifying SpringApplicationCustomizer discovery. */
-    public static final class PropertySpringApplicationCustomizer implements SpringApplicationCustomizer {
-        @Override
-        public void customize(SpringApplicationBuilder builder, ClassLoader loader, Map<String, String> overrides) {
-            builder.properties(Map.of("customizer.added", "from-spi"));
-        }
-    }
-
-    @Component("scenarioScopedProxy")
-    @Scope(value = SpringObjectContainer.SCENARIO_SCOPE, proxyMode = ScopedProxyMode.TARGET_CLASS)
-    static class ScenarioScopedProxy {
-        private static final AtomicInteger SEQUENCE = new AtomicInteger();
-        private final int id = SEQUENCE.incrementAndGet();
-
-        public int ping() {
-            return id;
-        }
     }
 
     @Component
@@ -67,137 +63,76 @@ class SpringBootStarterTest {
 
     @Service("greeter")
     static class GreeterService {
-        private final ScenarioScopedProxy scenarioProxy;
-
-        GreeterService(ScenarioScopedProxy scenarioProxy) {
-            this.scenarioProxy = scenarioProxy;
-        }
-
-        public String greet(String name) {
+        String greet(String name) {
             return "hello-" + name;
         }
+    }
 
-        boolean hasScenarioProxy() {
-            return scenarioProxy != null;
-        }
+    /** What scenarios run as tests of: the Boot application, with a property of their own. */
+    @SpringBootTest(classes = TestApplication.class, properties = "app.env=spring-test")
+    static class GreeterScenarios {
     }
 
     @Test
-    @SuppressWarnings("try")
-    void registersPriorityProvidersBootstrapsSpringBootAndEvaluatesBeans() {
+    void theRunsGlueComesFromAPlainSpringContextAndNoConfigurationProviderIsAdded() {
         ClassLoader loader = SpringBootStarterTest.class.getClassLoader();
 
-        ConfigurationProvider configProvider = ServiceLoader.load(ConfigurationProvider.class, loader)
-                .findFirst().orElseThrow();
         ObjectContainerProvider containerProvider = ServiceLoader.load(ObjectContainerProvider.class, loader)
                 .findFirst().orElseThrow();
-
-        assertThat(configProvider.priority()).isEqualTo(100);
-        assertThat(containerProvider.priority()).isEqualTo(100);
-
-        Configuration config = configProvider.create(loader, Map.of(
-                SpringBootConfiguration.CLASSES_KEY, TestApplication.class.getName(),
-                "app.env", "spring-test"
-        ));
-        assertThat(config).isInstanceOf(SpringBootConfiguration.class);
-        assertThat(config.get("app.env", String.class)).contains("spring-test");
-        assertThat(config.get("app.utf8", String.class)).contains("Olá PickleFlow");
-
-        ObjectContainer objects = containerProvider.create(config, loader);
+        assertThat(containerProvider).isInstanceOf(SpringBootObjectContainerProvider.class);
+        assertThat(containerProvider.priority()).isEqualTo(SpringBootObjectContainerProvider.PRIORITY);
+        ObjectContainer objects = containerProvider.create(RunnerConfigurations.defaults(loader, Map.of()), loader);
         assertThat(objects).isInstanceOf(SpringObjectContainer.class);
 
-        try (Lifetime run = objects.open("run");
-             Lifetime feature = run.open("feature")) {
-            GreeterService greeter = run.getInstance(GreeterService.class);
-            assertThat(greeter.greet("di")).isEqualTo("hello-di");
-            assertThat(greeter.hasScenarioProxy()).isTrue();
-            assertThat(run.findInstance(GreeterService.class)).containsSame(greeter);
-            int firstId;
-            try (Lifetime scenario1 = feature.open("scenario");
-                 Lifetime.Scope ignored = scenario1.enter()) {
-                ScenarioState state1 = scenario1.getInstance(ScenarioState.class);
-                firstId = state1.id();
-                assertThat(scenario1.findInstance(ScenarioState.class)).containsSame(state1);
-                assertThat(scenario1.getInstance(ScenarioScopedProxy.class).ping()).isEqualTo(1);
-            }
-            try (Lifetime scenario2 = feature.open("scenario");
-                 Lifetime.Scope ignored = scenario2.enter()) {
-                ScenarioState state2 = scenario2.getInstance(ScenarioState.class);
-                assertThat(state2.id()).isNotEqualTo(firstId);
-                assertThat(scenario2.findInstance(ScenarioState.class)).containsSame(state2);
-                assertThat(scenario2.getInstance(ScenarioScopedProxy.class).ping()).isEqualTo(2);
-            }
-        }
+        assertThat(ServiceLoader.load(ConfigurationProvider.class, loader)).isEmpty();
     }
 
     @Test
-    void customizesSpringApplicationAndClosesConfiguration(@TempDir Path tempDir)
-            throws Exception {
-        Path services = tempDir.resolve("META-INF/services");
-        Files.createDirectories(services);
-        Files.writeString(services.resolve(SpringApplicationCustomizer.class.getName()),
-                PropertySpringApplicationCustomizer.class.getName() + "\n");
-
-        try (URLClassLoader loader = new URLClassLoader(
-                new URL[]{tempDir.toUri().toURL()}, SpringBootStarterTest.class.getClassLoader())) {
-            ConfigurationProvider configProvider = ServiceLoader.load(ConfigurationProvider.class, loader)
-                    .findFirst().orElseThrow();
-
-            Configuration config = configProvider.create(loader, Map.of(
-                    SpringBootConfiguration.CLASSES_KEY, TestApplication.class.getName()));
-            try (SpringBootConfiguration bootConfig = (SpringBootConfiguration) config) {
-                assertThat(bootConfig.get("customizer.added", String.class)).contains("from-spi");
-                assertThat(bootConfig.context().isActive()).isTrue();
-                assertThat(bootConfig.findBean("missingBean")).isEmpty();
-                assertThat(bootConfig.getList("missing.list", String.class)).isEmpty();
-            }
-            ((SpringBootConfiguration) config).close(); // idempotent
-            assertThat(((SpringBootConfiguration) config).context().isActive()).isFalse();
-        }
-    }
-
-    @Test
-    void coversSpringBootConfigurationDefaultsProfilesInvalidClassAndNonBootFallbacks() {
+    void scenariosRunInTheApplicationTheirSpringTestClassDescribesWithScenarioScopesAndLayeredConfiguration() {
         ClassLoader loader = SpringBootStarterTest.class.getClassLoader();
-
-        // Invalid class name fails with IllegalArgumentException
-        assertThatThrownBy(() -> SpringBootConfiguration.bootstrap(
-                loader, Map.of(SpringBootConfiguration.CLASSES_KEY, "com.example.NoSuchSpringClass")))
-                .isInstanceOf(IllegalArgumentException.class);
-
-        // Blank classes boots EmptySpringConfiguration; profiles & NONE web-type accepted
-        try (SpringBootConfiguration emptyConfig = SpringBootConfiguration.bootstrap(loader, Map.of(
-                SpringBootConfiguration.CLASSES_KEY, " , ",
-                SpringBootConfiguration.PROFILES_KEY, "dev, ,test",
-                SpringBootConfiguration.WEB_TYPE_KEY, "none"))) {
-            assertThat(emptyConfig.context().getEnvironment().getActiveProfiles()).containsExactly("dev", "test");
-            assertThat(emptyConfig.findBean("nonexistent")).isEmpty();
+        List<String> observed = new CopyOnWriteArrayList<>();
+        List<Integer> states = new CopyOnWriteArrayList<>();
+        List<String> failures = new CopyOnWriteArrayList<>();
+        List<Node> scenarios = new ArrayList<>();
+        for (String name : List.of("first", "second")) {
+            Leaf step = new Leaf(
+                    new Descriptor(name + ":2", Descriptor.Kind.STEP, "step", null, null, new Location(2, 5),
+                            List.of()),
+                    List.of(), List.of(), List.of(), lifetime -> {
+                        Configuration configuration = lifetime.getInstance(Configuration.class);
+                        states.add(lifetime.getInstance(ScenarioState.class).id());
+                        observed.add(lifetime.getInstance(GreeterService.class).greet(name)
+                                + ":" + configuration.get("app.env", String.class).orElse("")
+                                + ":" + configuration.get("app.utf8", String.class).orElse(""));
+                    });
+            scenarios.add(new Container(
+                    new Descriptor(name, Descriptor.Kind.SCENARIO, name, "scenario", null, new Location(1, 3),
+                            List.of()),
+                    1, OnChildFailure.STOP, List.of(),
+                    List.of(new Around("configurer", Around.Kind.CONFIGURER,
+                            Configuring.middleware(SpringTestConfigurer.of(GreeterScenarios.class)))),
+                    List.of(), List.of(step)));
         }
+        Container feature = new Container(
+                new Descriptor("boot", Descriptor.Kind.FEATURE, "Boot", "feature", null, new Location(1, 1),
+                        List.of()),
+                1, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), scenarios);
 
-        // Providers gracefully handle a non-SpringBootConfiguration Configuration
-        Configuration plainConfig = new Configuration() {
-            @Override
-            public <T> Optional<T> get(String key, Class<T> clazz) {
-                return Optional.empty();
-            }
+        Result result = PickleFlowRuntime.builder(loader)
+                .discover(false)
+                .overrides(Map.of())
+                .features(List.of(feature))
+                .listener(event -> {
+                    if (event instanceof Completed completed && completed.result().failure() != null) {
+                        failures.add(completed.node().descriptor().name() + ": " + completed.result().failure());
+                    }
+                })
+                .build()
+                .run();
 
-            @Override
-            public <T> List<T> getList(String key, Class<T> elementType) {
-                return List.of();
-            }
-        };
-        try (Lifetime run = new SpringBootObjectContainerProvider().create(plainConfig, loader).open("run")) {
-            assertThat(run).isNotNull();
-        }
-    }
-
-    @Test
-    void bootstrapsExplicitProgrammaticSourcesWithoutClassesProperty() {
-        ClassLoader loader = SpringBootStarterTest.class.getClassLoader();
-        try (SpringBootConfiguration config = SpringBootConfiguration.bootstrap(
-                loader, Map.of("app.env", "programmatic"), TestApplication.class)) {
-            assertThat(config.get("app.env", String.class)).contains("programmatic");
-            assertThat(config.findBean("greeter")).isPresent();
-        }
+        assertThat(result.status()).as("failures=%s", failures).isEqualTo(Status.PASSED);
+        assertThat(observed).containsExactly(
+                "hello-first:spring-test:Olá PickleFlow", "hello-second:spring-test:Olá PickleFlow");
+        assertThat(states).as("a scenario state of each scenario").hasSize(2).doesNotHaveDuplicates();
     }
 }

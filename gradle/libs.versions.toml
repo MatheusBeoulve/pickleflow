@@ -14,6 +14,7 @@ junit = "5.10.2"
 junit4 = "4.13.2"
 testng = "7.10.2"
 assertj = "3.25.3"
+mockito = "5.14.2"
 guice = "7.0.0"
 jakartaInjectApi = "2.0.1"
 jakartaAnnotationApi = "2.1.1"
@@ -63,6 +64,7 @@ junit-vintage-engine = { module = "org.junit.vintage:junit-vintage-engine" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 testng = { module = "org.testng:testng", version.ref = "testng" }
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
+mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 guice = { module = "com.google.inject:guice", version.ref = "guice" }
 jakarta-inject-api = { module = "jakarta.inject:jakarta.inject-api", version.ref = "jakartaInjectApi" }
 jakarta-annotation-api = { module = "jakarta.annotation:jakarta.annotation-api", version.ref = "jakartaAnnotationApi" }

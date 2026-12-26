@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-description = "Shared runner-agnostic Spring Boot starter wiring Spring Environment, ApplicationContext scopes, and reporters."
+description = "Shared runner-agnostic Spring Boot starter: the run's glue from a plain Spring context, and reporters; scenarios get their application contexts from @SpringScenarios classes."
 
 pickleflow {
     javacLint.set("all,-processing,-requires-automatic,-requires-transitive-automatic,-exports")

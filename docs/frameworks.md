@@ -13,27 +13,7 @@ PickleFlow's standalone starter wires Guice, SmallRye Config, and JUnit 5. This 
 
 ### Spring Boot
 
-Replace `pickleflow-starter-standalone-junit5` with `io.github.pickleflow:pickleflow-starter-spring-boot-junit5` (and configure sources programmatically via `SpringApplicationCustomizer` or `SpringBootConfiguration.bootstrap(...)`):
-
-```kotlin
-plugins {
-    java
-    id("io.github.pickleflow") version "0.1.0-SNAPSHOT"
-}
-
-dependencies {
-    testImplementation(platform("io.github.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
-    testImplementation("io.github.pickleflow:pickleflow-starter-spring-boot-junit5")
-}
-
-tasks.test {
-    useJUnitPlatform()
-}
-```
-
-### Spring Boot Test
-
-Using Spring Boot Test annotations (`@SpringBootTest`, `@WebMvcTest`, `@DataJpaTest`, `@DirtiesContext`)? Add `pickleflow-starter-spring-boot-test`:
+Replace `pickleflow-starter-standalone-junit5` with `io.github.pickleflow:pickleflow-starter-spring-boot-junit5`, and add `pickleflow-starter-spring-boot-test` to run scenarios as Spring tests (`@SpringBootTest`, `@WebMvcTest`, `@DataJpaTest`, `@MockitoBean`, `@DirtiesContext`):
 
 ```kotlin
 plugins {
@@ -51,6 +31,8 @@ tasks.test {
     useJUnitPlatform()
 }
 ```
+
+Put `@SpringScenarios` on a glue class next to Spring's test annotations: [scenarios run as Spring tests of it](#spring-boot-scenarios-springscenarios).
 
 ### Micronaut
 
@@ -106,25 +88,33 @@ See [Architecture & Modules](architecture.md#bom--starters) for the full list of
 
 ## Scoped Framework Contexts (`@ConfiguredBy`)
 
-`ConfigurationScope.runIn(Lifetime)` and `Execution.proceed(Lifetime)` let a `@ConfiguredBy` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. Both `SpringTestConfigurer` and `MicronautContextConfigurer` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's `Configuration`.
+`ConfigurationScope.runIn(Lifetime)` and `Execution.proceed(Lifetime)` let a `@ConfiguredBy` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. `@SpringScenarios` is such a binding, made with the class carrying it. Both `SpringTestConfigurer` and `MicronautContextConfigurer` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's `Configuration`.
 
-### Spring Boot Test (`pickleflow-starter-spring-boot-test`)
+### Spring Boot scenarios (`@SpringScenarios`)
+
+`@SpringScenarios` runs scenarios as tests of the class carrying it: its Spring test annotations describe the application context, as they describe a JUnit test's. In each scenario the class's glue object is the test instance, its `@Autowired` fields filled and its `@MockitoBean` fields given the beans they override; the other glue of the scenario takes its beans, mocks included, through its constructor. `@Where` narrows the scenarios it serves; a scenario runs in one context, and a narrowed class wins over one serving every scenario.
 
 ```java
-@SpringBootTest(classes = BookstoreConfig.class, properties = "bookstore.currency=EUR")
-public static class BookstoreSpringSpec {}
+@SpringScenarios
+@Where("@checkout")
+@SpringBootTest(classes = BookstoreApplication.class, properties = "bookstore.currency=EUR")
+public class CheckoutSteps {
+    @MockitoBean PaymentGateway payments;
+    @Autowired Checkout checkout;
 
-public static final class BookstoreSpringConfigurer implements Configurer {
-    @Override
-    public void configure(ConfigurationScope scope) {
-        SpringTestConfigurer.of(BookstoreSpringSpec.class).configure(scope);
+    @Given("payments are declined")
+    public void paymentsDeclined() {
+        when(payments.charge(any())).thenReturn(Charge.DECLINED);
     }
 }
 
-@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
-@ConfiguredBy(BookstoreSpringConfigurer.class)
-@Retention(RetentionPolicy.RUNTIME)
-public @interface WithBookstoreSpring {}
+public class ReceiptSteps {
+    private final PaymentGateway payments;  // the same mock, from the scenario's context
+
+    public ReceiptSteps(PaymentGateway payments) {
+        this.payments = payments;
+    }
+}
 ```
 
 ### Micronaut (`pickleflow-starter-micronaut-junit5`)

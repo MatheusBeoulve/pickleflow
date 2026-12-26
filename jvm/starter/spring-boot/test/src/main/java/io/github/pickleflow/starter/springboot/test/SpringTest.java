@@ -3,8 +3,6 @@ package io.github.pickleflow.starter.springboot.test;
 import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.runner.ScopedLifetimeSupport;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
-import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.test.context.TestContextManager;
 import org.springframework.test.context.support.DirtiesContextBeforeModesTestExecutionListener;
 import org.springframework.test.context.support.DirtiesContextTestExecutionListener;
@@ -12,10 +10,12 @@ import org.springframework.test.context.support.DirtiesContextTestExecutionListe
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.function.Supplier;
 
 /**
- * One scope run as a Spring test: before it runs, Spring's test execution listeners see the test class start, an
- * instance of it prepared, and a test method begin and execute; when it ends, the same in reverse, told how it ended.
+ * One scope run as a Spring test: before it runs, Spring's test execution listeners see the test class start, the
+ * scope's glue object of the test class prepared as the test instance, and a test method begin and execute; when it
+ * ends, the same in reverse, told how it ended.
  * {@code @Sql}, {@code @MockitoBean} and mock resets, {@code @RecordApplicationEvents} and the request scope of web
  * tests then work for a scope as for a test method.
  *
@@ -55,10 +55,10 @@ final class SpringTest {
     /**
      * Starts the test; what started is finished by {@link #finish(Throwable)} even when a later step fails.
      *
-     * @param context   the test's application context
-     * @param testClass the test class
+     * @param testClass    the test class
+     * @param testInstance makes the test class's glue object of the scope, which Spring prepares as the test instance
      */
-    void start(ConfigurableApplicationContext context, Class<?> testClass) {
+    void start(Class<?> testClass, Supplier<Object> testInstance) {
         manager.getTestExecutionListeners().removeIf(listener ->
                 listener instanceof DirtiesContextTestExecutionListener
                         || listener instanceof DirtiesContextBeforeModesTestExecutionListener);
@@ -68,8 +68,7 @@ final class SpringTest {
             if (!instantiable(testClass)) {
                 return;
             }
-            Object created = context.getAutowireCapableBeanFactory()
-                    .autowire(testClass, AutowireCapableBeanFactory.AUTOWIRE_CONSTRUCTOR, false);
+            Object created = testInstance.get();
             manager.prepareTestInstance(created);
             instance = created;
             methodStarted = true;

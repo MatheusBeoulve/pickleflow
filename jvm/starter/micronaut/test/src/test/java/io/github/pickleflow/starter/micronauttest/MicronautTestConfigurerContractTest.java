@@ -4,10 +4,10 @@ import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.micronaut.MicronautObjectContainer;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.tck.ConfigurerContract;
-import jakarta.inject.Inject;
 import io.github.pickleflow.starter.micronaut.test.MicronautTestConfigurer;
 import io.github.pickleflow.starter.micronauttest.specs.Shelf;
 import io.github.pickleflow.starter.micronauttest.specs.ShelfTest;
+import jakarta.inject.Inject;
 import org.junit.jupiter.api.AfterEach;
 
 class MicronautTestConfigurerContractTest extends ConfigurerContract {

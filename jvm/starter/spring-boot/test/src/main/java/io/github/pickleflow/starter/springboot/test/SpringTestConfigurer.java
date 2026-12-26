@@ -22,7 +22,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestContextManager;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Parameter;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -52,10 +54,14 @@ import java.util.Set;
  * {@code DisposableBean} when the lifetime closes. A glue dependency the context lacks comes from the lifetime: another
  * glue object of it, or what the run handed it.</p>
  *
- * <p>Each configured scope runs as a Spring test: Spring's test execution listeners see the test class start, an
- * instance of {@code testClass} prepared, and a test method begin and execute before the scope runs, and the same in
- * reverse, with the scope's failure, when it ends. The test method is a stand-in without annotations, so what applies
- * is what {@code testClass} declares; a test class that cannot be instantiated gets the test class callbacks alone.
+ * <p>Each configured scope runs as a Spring test: Spring's test execution listeners see the test class start, the
+ * scope's glue object of {@code testClass} prepared as the test instance, and a test method begin and execute before
+ * the scope runs, and the same in reverse, with the scope's failure, when it ends. Glue of the scope asking for
+ * {@code testClass} gets that object, its fields filled by Spring as a test's are, bean overrides such as
+ * {@code @MockitoBean} included; other glue declaring a bean override fails, as Spring would leave it empty. The test
+ * method is a stand-in without annotations, so what applies is what {@code testClass} declares; a test class that
+ * cannot be instantiated gets the test class callbacks alone. {@link SpringScenarios} makes one with the class it is
+ * on.
  * Spring's own {@code @DirtiesContext} listeners are left out, as this configurer dirties a context only once no scope
  * uses it.</p>
  *
@@ -71,6 +77,13 @@ public final class SpringTestConfigurer implements ContextConfigurer {
     /** Hands the cache's release to a run: the contexts it keeps for later scopes close when the run ends. */
     private static final AutoCloseable RELEASE_AT_RUN_END = SpringTestConfigurer::clearCache;
     private static final Object CONTEXT_LOCK = new Object();
+    /** The bean overrides Spring reads from a test class alone. */
+    private static final Set<String> BEAN_OVERRIDES = Set.of(
+            "org.springframework.test.context.bean.override.mockito.MockitoBean",
+            "org.springframework.test.context.bean.override.mockito.MockitoSpyBean",
+            "org.springframework.test.context.bean.override.convention.TestBean",
+            "org.springframework.boot.test.mock.mockito.MockBean",
+            "org.springframework.boot.test.mock.mockito.SpyBean");
     // Spring Boot's bootstrapper records the configuration it finds in AOT test attributes the JVM shares, which
     // refuse a second write: two managers of one class built at once would both write
     private static final Object BOOTSTRAP_LOCK = new Object();
@@ -696,7 +709,27 @@ public final class SpringTestConfigurer implements ContextConfigurer {
                 requireOpen();
                 test = started;
             }
-            started.start(context, testClass);
+            started.start(testClass, this::createTestInstance);
+        }
+
+        /**
+         * Makes the scope's glue object of the test class, which Spring then prepares as the test instance: its
+         * constructor takes what the scope gives, and Spring's listeners fill its fields, its bean overrides included,
+         * as they do a test's. Glue of the scope asking for the test class gets this object; it is destroyed with the
+         * scope's other glue.
+         */
+        @SuppressWarnings("try")
+        private Object createTestInstance() {
+            Object created;
+            try (Lifetime.Scope ignored = enter()) {
+                created = ScopedLifetimeSupport.instantiateDynamic(testClass, Autowired.class, this::getInstance);
+            }
+            synchronized (stateLock) {
+                requireOpen();
+                dynamicInstances.put(testClass, created);
+                dynamicCloseables.add(created);
+            }
+            return created;
         }
 
         @SuppressWarnings("try")
@@ -708,6 +741,7 @@ public final class SpringTestConfigurer implements ContextConfigurer {
                     return existing;
                 }
             }
+            requireNoBeanOverride(glueType);
             Object created;
             try (Lifetime.Scope ignored = enter()) {
                 Object constructed =
@@ -741,6 +775,27 @@ public final class SpringTestConfigurer implements ContextConfigurer {
                 dynamicInstances.put(glueType, created);
                 dynamicCloseables.add(created);
                 return created;
+            }
+        }
+
+        /**
+         * Refuses glue declaring a bean override, a {@code @MockitoBean} or {@code @MockitoSpyBean} field, other than
+         * the test class: Spring reads overrides from the test class alone, and would leave the field empty.
+         */
+        private void requireNoBeanOverride(Class<?> glueType) {
+            for (Class<?> current = glueType; current != null && current != Object.class;
+                 current = current.getSuperclass()) {
+                for (Field field : current.getDeclaredFields()) {
+                    for (Annotation annotation : field.getAnnotations()) {
+                        if (BEAN_OVERRIDES.contains(annotation.annotationType().getName())) {
+                            throw new IllegalStateException("@" + annotation.annotationType().getSimpleName()
+                                    + " on " + glueType.getName() + "." + field.getName() + " has no effect: Spring "
+                                    + "reads bean overrides from the class describing the scenario's context alone, "
+                                    + testClass.getName() + "; declare it there and take the bean through "
+                                    + glueType.getSimpleName() + "'s constructor");
+                        }
+                    }
+                }
             }
         }
 

@@ -9,6 +9,7 @@ description = "End-to-end verification of pickleflow-starter-spring-boot-junit5 
 
 dependencies {
     testImplementation(project(":pickleflow-starter-spring-boot-junit5"))
+    testImplementation(project(":pickleflow-starter-spring-boot-test"))
     testImplementation(project(":pickleflow-fixtures-it"))
     testImplementation(project(":pickleflow-gherkin-dialect-es"))
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))

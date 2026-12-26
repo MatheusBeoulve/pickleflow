@@ -17,6 +17,7 @@ repositories {
 dependencies {
     testImplementation(platform("io.github.pickleflow:pickleflow-bom:@pickleflow.version@"))
     testImplementation("io.github.pickleflow:pickleflow-starter-spring-boot-junit5")
+    testImplementation("io.github.pickleflow:pickleflow-starter-spring-boot-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

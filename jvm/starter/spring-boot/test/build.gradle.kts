@@ -11,6 +11,9 @@ pickleflow {
     javacLint.set("all,-processing,-requires-automatic,-requires-transitive-automatic,-exports")
 }
 
+// Mockito as a Java agent, as it asks on JDK 21 instead of attaching itself
+val mockitoAgent = configurations.create("mockitoAgent")
+
 dependencies {
     api(project(":pickleflow-starter-spring-boot"))
     api(libs.spring.test)
@@ -20,6 +23,8 @@ dependencies {
     testImplementation(libs.jakarta.annotation.api)
     testImplementation(project(":pickleflow-platform-tck"))
     testImplementation(project(":pickleflow-platform-tree"))
+    testImplementation(libs.mockito.core)
+    mockitoAgent(libs.mockito.core) { isTransitive = false }
 }
 
 tasks.named<JavaCompile>("compileTestJava") {
@@ -28,4 +33,6 @@ tasks.named<JavaCompile>("compileTestJava") {
 
 tasks.test {
     modularity.inferModulePath.set(false)
+    // the agent appends to the boot class path, which class-data sharing does not support
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${mockitoAgent.singleFile}", "-Xshare:off") })
 }
