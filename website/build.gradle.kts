@@ -38,6 +38,8 @@ dependencies {
 
 val siteCoreDir = layout.buildDirectory.dir("site-core")
 val generatedReadmeFile = layout.buildDirectory.file("generated/README.md")
+val generatedArchitectureFile = layout.buildDirectory.file("generated/architecture.md")
+val generatedFrameworksFile = layout.buildDirectory.file("generated/frameworks.md")
 val distDir = layout.buildDirectory.dir("dist")
 val verifyStampFile = layout.buildDirectory.file("reports/website/verify.stamp")
 val playgroundBundle = layout.buildDirectory.file("playground/playground.js")
@@ -85,6 +87,8 @@ val generateSiteAndReadme = tasks.register<Exec>("generateSiteAndReadme") {
     inputs.files(
         layout.projectDirectory.file("src/build.mjs"),
         layout.projectDirectory.file("src/markdown.mjs"),
+        layout.projectDirectory.file("src/render-architecture.mjs"),
+        layout.projectDirectory.file("src/render-frameworks.mjs"),
         layout.projectDirectory.file("src/render-readme.mjs"),
         layout.projectDirectory.file("src/render-site.mjs"),
         rootProject.layout.projectDirectory.file("docs/extended-gherkin.md"),
@@ -93,6 +97,8 @@ val generateSiteAndReadme = tasks.register<Exec>("generateSiteAndReadme") {
 
     outputs.dir(siteCoreDir)
     outputs.file(generatedReadmeFile)
+    outputs.file(generatedArchitectureFile)
+    outputs.file(generatedFrameworksFile)
     outputs.cacheIf { true }
 
     environment("PICKLEFLOW_VERSION", project.version.toString())
@@ -100,6 +106,8 @@ val generateSiteAndReadme = tasks.register<Exec>("generateSiteAndReadme") {
     environment("PICKLEFLOW_JAVA_VERSION", javaVersion)
     environment("PICKLEFLOW_OUT_SITE", siteCoreDir.get().asFile.absolutePath)
     environment("PICKLEFLOW_OUT_README", generatedReadmeFile.get().asFile.absolutePath)
+    environment("PICKLEFLOW_OUT_ARCHITECTURE", generatedArchitectureFile.get().asFile.absolutePath)
+    environment("PICKLEFLOW_OUT_FRAMEWORKS", generatedFrameworksFile.get().asFile.absolutePath)
     environment("PICKLEFLOW_DOCS_DIR", rootProject.layout.projectDirectory.dir("docs").asFile.absolutePath)
 
     commandLine("node", "src/build.mjs")
@@ -139,6 +147,14 @@ abstract class SyncReadmeAndLogosTask : DefaultTask() {
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val generatedArchitecture: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val generatedFrameworks: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val sourceLogoIcon: RegularFileProperty
 
     @get:InputFile
@@ -147,6 +163,12 @@ abstract class SyncReadmeAndLogosTask : DefaultTask() {
 
     @get:OutputFile
     abstract val targetReadme: RegularFileProperty
+
+    @get:OutputFile
+    abstract val targetArchitecture: RegularFileProperty
+
+    @get:OutputFile
+    abstract val targetFrameworks: RegularFileProperty
 
     @get:OutputFile
     abstract val targetLogoIcon: RegularFileProperty
@@ -165,6 +187,16 @@ abstract class SyncReadmeAndLogosTask : DefaultTask() {
             rename { targetReadme.get().asFile.name }
         }
         fs.copy {
+            from(generatedArchitecture)
+            into(targetArchitecture.get().asFile.parentFile)
+            rename { targetArchitecture.get().asFile.name }
+        }
+        fs.copy {
+            from(generatedFrameworks)
+            into(targetFrameworks.get().asFile.parentFile)
+            rename { targetFrameworks.get().asFile.name }
+        }
+        fs.copy {
             from(sourceLogoIcon, sourceLogoHorizontal)
             into(targetLogoIcon.get().asFile.parentFile)
         }
@@ -173,27 +205,35 @@ abstract class SyncReadmeAndLogosTask : DefaultTask() {
 
 val syncReadme = tasks.register<SyncReadmeAndLogosTask>("syncReadme") {
     group = "documentation"
-    description = "Updates root README.md and docs/assets/logo-*.svg from the website module."
+    description = "Updates root README.md, docs/architecture.md, docs/frameworks.md, and docs/assets/logo-*.svg from the website module."
     dependsOn(generateSiteAndReadme)
     generatedReadme.set(generatedReadmeFile)
+    generatedArchitecture.set(generatedArchitectureFile)
+    generatedFrameworks.set(generatedFrameworksFile)
     sourceLogoIcon.set(layout.projectDirectory.file("src/assets/logo-icon.svg"))
     sourceLogoHorizontal.set(layout.projectDirectory.file("src/assets/logo-horizontal.svg"))
     targetReadme.set(rootProject.layout.projectDirectory.file("README.md"))
+    targetArchitecture.set(rootProject.layout.projectDirectory.file("docs/architecture.md"))
+    targetFrameworks.set(rootProject.layout.projectDirectory.file("docs/frameworks.md"))
     targetLogoIcon.set(rootProject.layout.projectDirectory.file("docs/assets/logo-icon.svg"))
     targetLogoHorizontal.set(rootProject.layout.projectDirectory.file("docs/assets/logo-horizontal.svg"))
 }
 
 val verifySiteAndReadme = tasks.register<Exec>("verifySiteAndReadme") {
     group = "verification"
-    description = "Verifies the static website bundle, Violet Cloud tokens, internal links, and README/logo sync."
+    description = "Verifies the static website bundle, Violet Cloud tokens, internal links, and README/docs/logo sync."
     dependsOn(assembleSite, generateSiteAndReadme)
     mustRunAfter(syncReadme)
     workingDir = projectDir
 
     inputs.dir(distDir).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(generatedReadmeFile).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(generatedArchitectureFile).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(generatedFrameworksFile).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(layout.projectDirectory.file("src/test/site.test.mjs")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(rootProject.layout.projectDirectory.file("README.md")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.layout.projectDirectory.file("docs/architecture.md")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.layout.projectDirectory.file("docs/frameworks.md")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(rootProject.layout.projectDirectory.file("docs/assets/logo-icon.svg")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file(rootProject.layout.projectDirectory.file("docs/assets/logo-horizontal.svg")).withPathSensitivity(PathSensitivity.RELATIVE)
 
@@ -202,6 +242,8 @@ val verifySiteAndReadme = tasks.register<Exec>("verifySiteAndReadme") {
 
     environment("PICKLEFLOW_DIST_DIR", distDir.get().asFile.absolutePath)
     environment("PICKLEFLOW_GENERATED_README", generatedReadmeFile.get().asFile.absolutePath)
+    environment("PICKLEFLOW_GENERATED_ARCHITECTURE", generatedArchitectureFile.get().asFile.absolutePath)
+    environment("PICKLEFLOW_GENERATED_FRAMEWORKS", generatedFrameworksFile.get().asFile.absolutePath)
 
     commandLine("node", "--test", "--test-reporter=spec", "src/test/site.test.mjs")
 

@@ -333,7 +333,7 @@ public final class RetryPolicy implements Middleware {
         label: "JUnit Platform",
         alt: "JUnit Platform",
         imageUrl: "https://img.shields.io/badge/Runner-JUnit%20Platform-6600CC?style=flat-square",
-        linkUrl: "#architecture--modules",
+        linkUrl: "#architecture",
         siteUrl: "#modules"
       },
       {
@@ -448,8 +448,8 @@ public final class RetryPolicy implements Middleware {
         ]
       },
       {
-        name: "Config, Injection, Reporting & Runners",
-        description: "Pluggable SPI adapters for enterprise Java stacks.",
+        name: "Config, Injection & Runners",
+        description: "Pluggable SPI adapters for enterprise Java stacks and test runners.",
         modules: [
           { artifact: "pickleflow-config-api", path: "jvm/config/api", role: "Configuration SPI" },
           { artifact: "pickleflow-config-smallrye", path: "jvm/config/smallrye", role: "SmallRye Config adapter" },
@@ -480,6 +480,24 @@ public final class RetryPolicy implements Middleware {
       }
     ],
     quickStart: {
+      publishLocal: `git clone ${repoUrl}.git
+cd pickleflow
+./gradlew publishToMavenLocal`,
+      gradleMavenLocal: `// settings.gradle.kts
+pluginManagement {
+    repositories {
+        mavenLocal()
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+    }
+}`,
       gradleStandalone: `plugins {
     java
     id("io.github.pickleflow") version "${version}"
@@ -488,6 +506,10 @@ public final class RetryPolicy implements Middleware {
 dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
     testImplementation("${group}:pickleflow-starter-standalone-junit5")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }`,
       mavenStandalone: `<dependencyManagement>
     <dependencies>
@@ -538,6 +560,10 @@ dependencies {
 dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
     testImplementation("${group}:pickleflow-starter-spring-boot-junit5")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }`,
       gradleSpringBootTest: `plugins {
     java
@@ -548,6 +574,10 @@ dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
     testImplementation("${group}:pickleflow-starter-spring-boot-junit5")
     testImplementation("${group}:pickleflow-starter-spring-boot-test")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }`,
       gradleMicronaut: `plugins {
     java
@@ -558,6 +588,10 @@ dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
     testImplementation("${group}:pickleflow-starter-micronaut-junit5")
     testAnnotationProcessor("io.micronaut:micronaut-inject-java")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }`,
       gradleMicronautTest: `plugins {
     java
@@ -569,6 +603,10 @@ dependencies {
     testImplementation("${group}:pickleflow-starter-micronaut-junit5")
     testImplementation("${group}:pickleflow-starter-micronaut-test")
     testAnnotationProcessor("io.micronaut:micronaut-inject-java")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }`,
       springTestConfiguredByExample: `@SpringBootTest(classes = BookstoreConfig.class, properties = "bookstore.currency=EUR")
 public static class BookstoreSpringSpec {}
@@ -715,6 +753,20 @@ public @interface WithBookstoreMicronautTest {}`,
       run: "./gradlew test"
     },
     docs: [
+      {
+        title: "Architecture & Modules",
+        repoPath: "docs/architecture.md",
+        siteHref: `${repoUrl}/blob/main/docs/architecture.md`,
+        summary: "Every module and how the layers fit.",
+        description: "Layer overview and the complete module-by-module reference across the core, JVM host, adapters, starters, and tools."
+      },
+      {
+        title: "Framework Integrations & Scoped Contexts",
+        repoPath: "docs/frameworks.md",
+        siteHref: `${repoUrl}/blob/main/docs/frameworks.md`,
+        summary: "Spring Boot, Micronaut, TestNG, CDI, @ConfiguredBy.",
+        description: "Starters for Spring Boot, Spring Boot Test, Micronaut, Micronaut Test, TestNG, and CDI, plus scoped contexts with @ConfiguredBy."
+      },
       {
         title: "Extended Gherkin Specification",
         repoPath: "docs/extended-gherkin.md",

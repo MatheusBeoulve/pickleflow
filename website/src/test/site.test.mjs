@@ -15,7 +15,15 @@ const distDir = path.resolve(process.env.PICKLEFLOW_DIST_DIR || path.join(websit
 const generatedReadmePath = path.resolve(
   process.env.PICKLEFLOW_GENERATED_README || path.join(websiteRoot, "build/generated/README.md")
 );
+const generatedArchitecturePath = path.resolve(
+  process.env.PICKLEFLOW_GENERATED_ARCHITECTURE || path.join(websiteRoot, "build/generated/architecture.md")
+);
+const generatedFrameworksPath = path.resolve(
+  process.env.PICKLEFLOW_GENERATED_FRAMEWORKS || path.join(websiteRoot, "build/generated/frameworks.md")
+);
 const rootReadmePath = path.join(repoRoot, "README.md");
+const docsArchitecturePath = path.join(repoRoot, "docs/architecture.md");
+const docsFrameworksPath = path.join(repoRoot, "docs/frameworks.md");
 
 test("markdown link hrefs escape ampersands exactly once", () => {
   const { html } = renderMarkdown("[search](https://example.com/search?a=1&b=2)");
@@ -100,6 +108,54 @@ test("root README.md is synchronized with generated README.md", () => {
     expected,
     "Root README.md is out of date with generated README.md. Run `./gradlew :pickleflow-website:syncReadme`."
   );
+});
+
+test("docs/architecture.md is synchronized with generated architecture.md", () => {
+  assert.ok(
+    fs.existsSync(docsArchitecturePath),
+    "docs/architecture.md is missing. Run `./gradlew :pickleflow-website:syncReadme` to generate it."
+  );
+  const expected = fs.readFileSync(generatedArchitecturePath, "utf8");
+  const actual = fs.readFileSync(docsArchitecturePath, "utf8");
+  assert.equal(
+    actual,
+    expected,
+    "docs/architecture.md is out of date with generated architecture.md. Run `./gradlew :pickleflow-website:syncReadme`."
+  );
+
+  // Verify every docs/architecture.md#<anchor> link in README.md resolves to a heading slug in docs/architecture.md
+  const slugify = (text) => text.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s/g, "-");
+  const anchors = new Set([...actual.matchAll(/^#{1,6}\s+(.+)$/gm)].map((m) => slugify(m[1])));
+  const readme = fs.readFileSync(rootReadmePath, "utf8");
+  const links = [...readme.matchAll(/docs\/architecture\.md#([a-z0-9-]+)/g)].map((m) => m[1]);
+  assert.ok(links.length > 0, "Expected README.md to link to docs/architecture.md section anchors");
+  for (const anchor of links) {
+    assert.ok(anchors.has(anchor), `README.md links to missing docs/architecture.md anchor #${anchor}`);
+  }
+});
+
+test("docs/frameworks.md is synchronized with generated frameworks.md", () => {
+  assert.ok(
+    fs.existsSync(docsFrameworksPath),
+    "docs/frameworks.md is missing. Run `./gradlew :pickleflow-website:syncReadme` to generate it."
+  );
+  const expected = fs.readFileSync(generatedFrameworksPath, "utf8");
+  const actual = fs.readFileSync(docsFrameworksPath, "utf8");
+  assert.equal(
+    actual,
+    expected,
+    "docs/frameworks.md is out of date with generated frameworks.md. Run `./gradlew :pickleflow-website:syncReadme`."
+  );
+
+  // Verify every docs/frameworks.md#<anchor> link in README.md resolves to a heading slug in docs/frameworks.md
+  const slugify = (text) => text.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s/g, "-");
+  const anchors = new Set([...actual.matchAll(/^#{1,6}\s+(.+)$/gm)].map((m) => slugify(m[1])));
+  const readme = fs.readFileSync(rootReadmePath, "utf8");
+  const links = [...readme.matchAll(/docs\/frameworks\.md#([a-z0-9-]+)/g)].map((m) => m[1]);
+  assert.ok(links.length > 0, "Expected README.md to link to docs/frameworks.md section anchors");
+  for (const anchor of links) {
+    assert.ok(anchors.has(anchor), `README.md links to missing docs/frameworks.md anchor #${anchor}`);
+  }
 });
 
 test("docs/assets/logo-*.svg match canonical website/src/assets/logo-*.svg", () => {

@@ -130,11 +130,20 @@ const GROOVY_RULES = [
   [/[A-Za-z_]\w*/y, null]
 ];
 
+const XML_RULES = [
+  [/<!--[\s\S]*?-->/y, "COMMENT"],
+  [/<\/?[A-Za-z_][\w.:-]*/y, "TAG"],
+  [/\/?>/y, "TAG"],
+  [/"[^"]*"/y, "STRING"],
+  [/[A-Za-z_][\w.:-]*(?=\s*=)/y, "TAG_ATTRIBUTE"]
+];
+
 export function highlightCode(code, language) {
   if (language === "gherkin") return highlightGherkin(code);
   if (language === "java") return tokenize(code, JAVA_RULES);
   if (language === "kotlin") return tokenize(code, KOTLIN_RULES);
   if (language === "groovy") return tokenize(code, GROOVY_RULES);
+  if (language === "xml") return tokenize(code, XML_RULES);
   return escapeHtml(code);
 }
 
@@ -324,13 +333,14 @@ export function renderHomePage(project) {
     tabs: site.example.map((file) => ({ id: `example-${file.id}`, label: file.file, code: file.code, language: file.language }))
   });
 
+  const gradleSetup = (buildFile) => `${project.quickStart.gradleMavenLocal}\n\n// build.gradle.kts\n${buildFile}`;
   const install = codeTabs({
     label: "Build tool",
     tabs: [
-      { id: "install-gradle", label: "Gradle", code: project.quickStart.gradleStandalone, language: "text" },
-      { id: "install-maven", label: "Maven", code: project.quickStart.mavenStandalone, language: "text" },
-      { id: "install-spring", label: "Spring Boot", code: project.quickStart.gradleSpringBoot, language: "text" },
-      { id: "install-micronaut", label: "Micronaut", code: project.quickStart.gradleMicronaut, language: "text" }
+      { id: "install-gradle", label: "Gradle", code: gradleSetup(project.quickStart.gradleStandalone), language: "kotlin" },
+      { id: "install-maven", label: "Maven", code: project.quickStart.mavenStandalone, language: "xml" },
+      { id: "install-spring", label: "Spring Boot", code: gradleSetup(project.quickStart.gradleSpringBoot), language: "kotlin" },
+      { id: "install-micronaut", label: "Micronaut", code: gradleSetup(project.quickStart.gradleMicronaut), language: "kotlin" }
     ]
   });
 
@@ -370,10 +380,16 @@ export function renderHomePage(project) {
     <section id="get-started" class="section section-alt">
       <div class="container">
         <h2 class="section-title">Get started</h2>
-        <p class="section-lead">Six steps from an empty project to a governed spec that runs, with your AI assistant in the loop. Java ${escapeHtml(project.javaVersion)}+. Coming from Cucumber? <a href="cucumber-migration.html">Your glue runs as is</a>.</p>
+        <p class="section-lead">Seven steps from source to a governed spec that runs, with your AI assistant in the loop. Java ${escapeHtml(project.javaVersion)}+. Coming from Cucumber? <a href="cucumber-migration.html">Your glue runs as is</a>.</p>
         <ol class="steps">
           <li>
+            <h3>Build and publish locally</h3>
+            <p>PickleFlow isn't published to Maven Central or the Gradle Plugin Portal yet. Until the first alpha, clone the repo and publish <code>${escapeHtml(project.version)}</code> to your local Maven repository (<code>~/.m2/repository</code>). No Node.js or GPG keys needed:</p>
+            ${codeBlock(project.quickStart.publishLocal, "text")}
+          </li>
+          <li>
             <h3>Add PickleFlow</h3>
+            <p>Pick your build tool. Gradle tabs include <code>mavenLocal()</code> until the first release; Maven reads <code>~/.m2/repository</code> automatically.</p>
             ${install}
           </li>
           <li>
@@ -402,9 +418,9 @@ export function renderHomePage(project) {
           </li>
           <li>
             <h3>Connect your AI assistant</h3>
-            <p>The <code>pickleflow</code> command line serves your project to AI assistants as an MCP server. It needs Java ${escapeHtml(project.javaVersion)}+. Each GitHub release will carry it as a zip to unzip and put on your <code>PATH</code>; until the first release, build it from the repository:</p>
+            <p>The <code>pickleflow</code> command line serves your project to AI assistants as an MCP server. It needs Java ${escapeHtml(project.javaVersion)}+. Each GitHub release will carry it as a zip to unzip and put on your <code>PATH</code>; until the first release, build it from the clone you made in step 1:</p>
             ${codeBlock(project.quickStart.cliBuild, "text")}
-            <p>Then register it, pointing <code>-C</code> at your project:</p>
+            <p>Add <code>tools/cli/build/install/pickleflow-cli/bin</code> to your <code>PATH</code> (or pass the full path to <code>pickleflow</code>), then register it pointing <code>-C</code> at your project:</p>
             ${codeTabs({
               label: "MCP client",
               tabs: [

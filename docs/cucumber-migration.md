@@ -74,6 +74,8 @@ public class CheckoutSteps {
 
 ## 1. Update build dependencies
 
+> **Pre-release:** PickleFlow isn't published to Maven Central or the Gradle Plugin Portal yet. Until the first alpha, clone the repository and publish `0.1.0-SNAPSHOT` locally first (`git clone https://github.com/MatheusBeoulve/pickleflow.git && cd pickleflow && ./gradlew publishToMavenLocal`). Maven reads `~/.m2/repository` automatically; Gradle projects also need `mavenLocal()` in `settings.gradle.kts` (`pluginManagement` and `dependencyResolutionManagement`).
+
 Keep `io.cucumber:cucumber-java` on your test classpath so your existing annotations compile as before, swap out the Cucumber runner/engine dependencies for PickleFlow, apply the PickleFlow Gradle or Maven plugin, and add `pickleflow-compat-cucumber-runtime` to the indexer classpath.
 
 ### Gradle (Kotlin DSL)

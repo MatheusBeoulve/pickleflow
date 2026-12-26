@@ -12,20 +12,14 @@ export function renderReadme(project) {
     .map((f) => `- **${f.title}** — ${f.summary}`)
     .join("\n");
 
-  const moduleSections = project.moduleGroups
-    .map((group) => {
-      const rows = group.modules
-        .map((m) => `| \`${m.artifact}\` | [\`${m.path}/\`](${m.path}) | ${m.role} |`)
-        .join("\n");
-      return `### ${group.name}
+  const slugify = (text) =>
+    text.toLowerCase().replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s/g, "-");
 
-${group.description}
+  const moduleSummaryRows = project.moduleGroups
+    .map((group) => `| [**${group.name}**](docs/architecture.md#${slugify(group.name)}) | ${group.modules.length} | ${group.description} |`)
+    .join("\n");
 
-| Artifact | Path | Responsibility |
-|---|---|---|
-${rows}`;
-    })
-    .join("\n\n");
+  const totalModules = project.moduleGroups.reduce((sum, group) => sum + group.modules.length, 0);
 
   const ciJobRows = project.ci.jobs
     .map((job) => `| **${job.name}** | ${job.environment} | ${job.summary} |`)
@@ -83,9 +77,26 @@ ${featureBullets}
 
 ## Quick Start
 
-### 1. Add the BOM and Starter
+> [!NOTE]
+> PickleFlow isn't published to Maven Central or the Gradle Plugin Portal yet. Until the first alpha, publish \`${project.version}\` to your local Maven repository (\`~/.m2/repository\`) from source first (Java ${project.javaVersion}+ only; Node.js and GPG keys are not needed).
+
+### 1. Build and Publish Locally
+
+\`\`\`bash
+${project.quickStart.publishLocal}
+\`\`\`
+
+### 2. Add the BOM and Starter
 
 **Gradle (Kotlin DSL)**
+
+Tell Gradle to check \`mavenLocal()\` (if you declare repositories per-project instead of in \`settings.gradle.kts\`, add \`mavenLocal()\` inside \`repositories { }\` in \`build.gradle.kts\`):
+
+\`\`\`kotlin
+${project.quickStart.gradleMavenLocal}
+\`\`\`
+
+Then apply the plugin, add the BOM and starter, and enable JUnit Platform:
 
 \`\`\`kotlin
 ${project.quickStart.gradleStandalone}
@@ -93,37 +104,15 @@ ${project.quickStart.gradleStandalone}
 
 **Maven**
 
+Maven reads \`~/.m2/repository\` automatically once step 1 has finished:
+
 \`\`\`xml
 ${project.quickStart.mavenStandalone}
 \`\`\`
 
-Using Spring Boot? Replace \`pickleflow-starter-standalone-junit5\` with \`${project.group}:pickleflow-starter-spring-boot-junit5\` (and configure sources programmatically via \`SpringApplicationCustomizer\` or \`SpringBootConfiguration.bootstrap(...)\`):
+Using Spring Boot, Spring Boot Test, Micronaut, Micronaut Test, TestNG, or CDI? See [Framework Integrations & Scoped Contexts](docs/frameworks.md) for starter snippets and \`@ConfiguredBy\`.
 
-\`\`\`kotlin
-${project.quickStart.gradleSpringBoot}
-\`\`\`
-
-Using Spring Boot Test annotations (\`@SpringBootTest\`, \`@WebMvcTest\`, \`@DataJpaTest\`, \`@DirtiesContext\`)? Add \`pickleflow-starter-spring-boot-test\`:
-
-\`\`\`kotlin
-${project.quickStart.gradleSpringBootTest}
-\`\`\`
-
-Using Micronaut? Use \`pickleflow-starter-micronaut-junit5\` with Micronaut's compile-time annotation processor:
-
-\`\`\`kotlin
-${project.quickStart.gradleMicronaut}
-\`\`\`
-
-Using Micronaut Test (\`@MicronautTest\`, \`@MockBean\`, \`@Property\`, test transactions)? Add \`pickleflow-starter-micronaut-test\`:
-
-\`\`\`kotlin
-${project.quickStart.gradleMicronautTest}
-\`\`\`
-
-Prefer TestNG? Use \`pickleflow-starter-standalone-testng\` or \`pickleflow-starter-spring-boot-testng\`.
-
-### 2. Write the Spec
+### 3. Write the Spec
 
 \`src/test/resources/features/checking-out.feature\`: what the bookstore's checkout should do, in plain sentences.
 
@@ -131,7 +120,7 @@ Prefer TestNG? Use \`pickleflow-starter-standalone-testng\` or \`pickleflow-star
 ${project.quickStart.featureExample}
 \`\`\`
 
-### 3. Wire the Steps to Your Code
+### 4. Wire the Steps to Your Code
 
 Each step is an annotated method; \`{int}\`, \`{string}\` and \`{bigdecimal}\` turn the matching words into arguments.
 
@@ -139,7 +128,7 @@ Each step is an annotated method; \`{int}\`, \`{string}\` and \`{bigdecimal}\` t
 ${project.quickStart.stepsExample}
 \`\`\`
 
-### 4. Govern with Typed Tags
+### 5. Govern with Typed Tags
 
 The platform team defines what every spec must declare. \`@Owner\` is required on each feature: leave it out, or write \`@Owner(teem = "payments")\`, and the editor and \`pickleflow validate\` report it.
 
@@ -157,41 +146,17 @@ ${project.quickStart.retryExample}
 ${project.quickStart.retryPolicyExample}
 \`\`\`
 
-Run it with \`./gradlew test\` or \`mvn test\`: each scenario is a JUnit test.
-
-### 5. Scoped Framework Contexts (\`@ConfiguredBy\`)
-
-\`ConfigurationScope.replaceLifetime(Lifetime)\` and \`Execution.proceed(Lifetime)\` let a \`@ConfiguredBy\` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. Both \`SpringTestConfigurer\` and \`MicronautContextConfigurer\` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's \`Configuration\`.
-
-**Spring Boot Test (\`pickleflow-starter-spring-boot-test\`)**
-
-\`\`\`java
-${project.quickStart.springTestConfiguredByExample}
-\`\`\`
-
-**Micronaut (\`pickleflow-starter-micronaut-junit5\`)**
-
-\`\`\`java
-${project.quickStart.micronautConfiguredByExample}
-\`\`\`
-
-**Micronaut Test (\`pickleflow-starter-micronaut-test\`)**
-
-\`MicronautTestConfigurer\` runs each scope as a test of a \`@MicronautTest\` class: the scope gets the context Micronaut Test builds for it, mocks and properties included, and Micronaut Test's listeners see the scope as a test method, so Micronaut Data rolls back what it writes. A context serves one scope at a time, as one serves one test: scopes running together each get their own, kept for the scopes after them.
-
-\`\`\`java
-${project.quickStart.micronautTestConfiguredByExample}
-\`\`\`
+Run it with \`./gradlew test\` or \`mvn test\`: each scenario is a JUnit test. Need per-feature Spring Boot Test or Micronaut contexts? See [\`@ConfiguredBy\` scoped contexts](docs/frameworks.md#scoped-framework-contexts-configuredby).
 
 ### 6. Connect Your AI Assistant
 
-The \`pickleflow\` command line validates, formats and queries a project, and \`pickleflow mcp\` serves it to AI assistants over the Model Context Protocol. It needs Java ${project.javaVersion}+. Every GitHub release will carry it as \`pickleflow-cli-<version>.zip\`: unzip it and put its \`bin\` directory on your \`PATH\`. Until the first release, build it from this repository:
+The \`pickleflow\` command line validates, formats and queries a project, and \`pickleflow mcp\` serves it to AI assistants over the Model Context Protocol. It needs Java ${project.javaVersion}+. Every GitHub release will carry it as \`pickleflow-cli-<version>.zip\`: unzip it and put its \`bin\` directory on your \`PATH\`. Until the first release, build it from the clone you made in step 1:
 
 \`\`\`bash
 ${project.quickStart.cliBuild}
 \`\`\`
 
-Then register it with your assistant, pointing \`-C\` at your project. With Claude Code:
+Add \`tools/cli/build/install/pickleflow-cli/bin\` to your \`PATH\` (or pass the full path to \`pickleflow\` below), then register it with your assistant pointing \`-C\` at your project. With Claude Code:
 
 \`\`\`bash
 ${project.quickStart.mcpClaudeCode}
@@ -207,11 +172,32 @@ The assistant sees the project's feature files, and the steps and tags of its la
 
 ---
 
-## Architecture & Modules
+## Architecture
 
-All published library artifacts share Maven groupId \`${project.group}\` and are aligned by \`pickleflow-bom\` (current version: \`${project.version}\`).
+PickleFlow separates its **language-neutral core** from the **JVM host**, so the parser, interchange formats, reporting, CLI, and MCP server stay reusable across languages. All published library artifacts share groupId \`${project.group}\` and are aligned by \`pickleflow-bom\` (current version: \`${project.version}\`).
 
-${moduleSections}
+\`\`\`mermaid
+flowchart TD
+    Starters["BOM & Starters"]
+    Tools["Tools (CLI, MCP, Build & IDE)"]
+    Adapters["Config, Injection & Runners"]
+    JVM["JVM Glue, Platform & Indexer"]
+    Core["Gherkin Core, Interchange & Reporting"]
+
+    Starters --> Adapters
+    Adapters --> JVM
+    JVM --> Core
+    Tools --> Core
+    Tools --> JVM
+\`\`\`
+
+*Arrows point toward dependencies.*
+
+| Layer | Modules | Focus |
+|---|---|---|
+${moduleSummaryRows}
+
+See **[docs/architecture.md](docs/architecture.md)** for the full table of all ${totalModules} modules, artifact IDs, and repository paths.
 
 ---
 
