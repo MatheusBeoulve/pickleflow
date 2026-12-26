@@ -267,13 +267,17 @@ far, each whole, and no `finished` line.
 
 ```json lines
 {"event":"started","format":1,"producer":"pickleflow-jvm","at":"2026-12-18T10:00:00Z"}
-{"event":"scenario","id":"pay.feature:3","name":"Paying","feature":"Pay","uri":"features/pay.feature","line":3,"tags":["@web"],"status":"FAILED","durationMs":9,"failure":{"message":"expected paid but was declined","type":"AssertionError"},"attempts":[{"status":"FAILED","durationMs":9,"failure":{"message":"expected paid but was declined"}}],"steps":[{"name":"Then it is paid","line":5,"status":"FAILED","durationMs":7,"failure":{"message":"expected paid but was declined"}}]}
+{"event":"scenario","id":"pay.feature:3","name":"Paying","feature":"Pay","uri":"features/pay.feature","line":3,"tags":["@web"],"status":"FAILED","durationMs":9,"failure":{"message":"expected paid but was declined","type":"AssertionError"},"attempts":[{"status":"FAILED","durationMs":9,"failure":{"message":"expected paid but was declined"},"published":[{"node":"pay.feature:5","type":"pickleflow.log","content":{"mediaType":"text/plain","text":"declined: card expired"},"at":"2026-12-18T10:00:00Z"}]}],"steps":[{"name":"Then it is paid","line":5,"status":"FAILED","durationMs":7,"failure":{"message":"expected paid but was declined"}}]}
 {"event":"failed","kind":"feature","name":"broken.feature","uri":"features/broken.feature","failure":{"message":"broken.feature cannot be read"}}
 {"event":"finished","status":"FAILED","durationMs":20,"counts":{"passed":0,"failed":1,"pending":0,"skipped":0}}
 ```
 
 * **`scenario`** comes as each scenario, or row of an outline, completes, retries done. `attempts` are its attempts in
   order, a retried one passing at last being flaky; `steps` are its last attempt's.
+* **`published`** of an attempt is what was published in the scenario or a node within it, as the run's
+  [events](#run-events) tell it without their `event`: since the attempt before ended, so what a policy tells of
+  between attempts comes with the next, and, for the last attempt, until the scenario completes. The MCP tool answers
+  with logs as text and attachments by their media type and size, as content left out under `pickleflow.omitted` is.
 * **`failed`** is something failing outside any scenario, such as a feature file that cannot run.
 * **`uri`** follows the rule of every format: a place relative to the results file, or an absolute URI.
 * **`type`** and **`trace`** of a failure are as the producer's language names and prints them.

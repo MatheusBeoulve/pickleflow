@@ -2,6 +2,9 @@ package io.github.pickleflow.cli.mcp;
 
 import io.github.pickleflow.cli.workspace.WorkspaceConfig;
 import io.github.pickleflow.cli.workspace.WorkspaceIndex;
+import io.github.pickleflow.interchange.events.Content;
+import io.github.pickleflow.interchange.events.Published;
+import io.github.pickleflow.interchange.events.Value;
 import io.github.pickleflow.interchange.results.JsonLine;
 import io.github.pickleflow.interchange.results.RunResults;
 import org.junit.jupiter.api.Assumptions;
@@ -10,9 +13,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,6 +32,8 @@ class RunResultsToolTest {
 
     @TempDir
     Path workspace;
+
+    private static final Instant AT = Instant.parse("2026-12-18T10:00:01Z");
 
     @BeforeEach
     void notOnWindows() {
@@ -45,7 +52,11 @@ class RunResultsToolTest {
                 JsonLine.write(RunResults.scenario(new RunResults.Scenario("1", "Paying", "Pay",
                         features.resolve("pay.feature").toUri().toString(), 3, List.of("@web"),
                         RunResults.Status.FAILED, 9, declined,
-                        List.of(new RunResults.Attempt(RunResults.Status.FAILED, 9, declined)),
+                        List.of(new RunResults.Attempt(RunResults.Status.FAILED, 9, declined, List.of(
+                                new Published("1", Published.LOG, Map.of(),
+                                        new Content("text/plain", new Content.Text("paying 12.50")), AT),
+                                new Published("1", Published.ATTACHMENT, Map.of("name", new Value.Text("page")),
+                                        new Content("image/png", new Content.Base64("AQID")), AT)))),
                         List.of(new RunResults.Step("When the shopper pays", 4, RunResults.Status.PASSED, 2, null),
                                 new RunResults.Step("Then it is paid", 5, RunResults.Status.FAILED, 7, declined))))),
                 JsonLine.write(RunResults.scenario(new RunResults.Scenario("2", "Adding", "Cart",
@@ -72,6 +83,13 @@ class RunResultsToolTest {
                 .containsEntry("failedStep", "Then it is paid");
         assertThat((Map<String, Object>) paying.get("failure"))
                 .containsEntry("message", "expected paid but was declined");
+        List<Map<String, Object>> published = (List<Map<String, Object>>)
+                ((List<Map<String, Object>>) paying.get("attempts")).getFirst().get("published");
+        assertThat(published.get(0)).as("a log is text an agent reads")
+                .containsEntry("content", Map.of("mediaType", "text/plain", "text", "paying 12.50"));
+        assertThat(published.get(1)).as("bytes are told of by their media type and size").doesNotContainKey("content")
+                .containsEntry("data", Map.of("name", "page", Published.OMITTED,
+                        Map.of("mediaType", "image/png", "bytes", BigDecimal.valueOf(3))));
         Map<String, Object> adding = ((List<Map<String, Object>>) answered.get("passedScenarios")).getFirst();
         assertThat(adding).as("a class-path place is the workspace's file it names")
                 .containsEntry("uri", "src/test/resources/features/cart.feature")

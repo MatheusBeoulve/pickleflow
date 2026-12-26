@@ -3,11 +3,16 @@ package io.github.pickleflow.interchange.results;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
+import io.github.pickleflow.interchange.events.Content;
+import io.github.pickleflow.interchange.events.Published;
+import io.github.pickleflow.interchange.events.Value;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -23,11 +28,22 @@ class RunResultsTest {
     private static final RunResults.Failure BOOM = new RunResults.Failure("expected 2 but was 3\nat the total",
             "AssertionError", "AssertionError: expected 2 but was 3\n\tat Cart.total(Cart.java:12)");
 
+    private static final Instant AT = Instant.parse("2026-12-18T10:00:01Z");
+
     private static final RunResults.Scenario FLAKY = new RunResults.Scenario("features/cart.feature:7",
             "Paying \"twice\"", "Cart", "features/cart.feature", 7, List.of("@Retry(max = 2)"),
             RunResults.Status.PASSED, 31, null,
-            List.of(new RunResults.Attempt(RunResults.Status.FAILED, 20, BOOM),
-                    new RunResults.Attempt(RunResults.Status.PASSED, 11, null)),
+            List.of(new RunResults.Attempt(RunResults.Status.FAILED, 20, BOOM, List.of(
+                            new Published("features/cart.feature:8", Published.LOG, Map.of(),
+                                    new Content("text/plain", new Content.Text("paying 12.50")), AT),
+                            new Published("features/cart.feature:7", "com.acme.retrying",
+                                    Map.of("after", new Value.Decimal(new BigDecimal("1.5")),
+                                            "codes", new Value.Items(List.of(new Value.Text("declined")))),
+                                    null, AT))),
+                    new RunResults.Attempt(RunResults.Status.PASSED, 11, null, List.of(
+                            new Published("features/cart.feature:7", Published.ATTACHMENT,
+                                    Map.of("name", new Value.Text("receipt")),
+                                    new Content("application/pdf", new Content.Base64("AQID")), AT)))),
             List.of(new RunResults.Step("When the shopper pays", 8, RunResults.Status.PASSED, 9, null)));
 
     @Test
@@ -74,6 +90,19 @@ class RunResultsTest {
         assertThat(reading.scenarios()).containsExactly(FLAKY);
         assertThat(reading.finished()).isNull();
         assertThat(reading.problems()).hasSize(2).first().asString().startsWith("line 2:");
+    }
+
+    @Test
+    void aPublishedEntryThatCannotBeReadIsToldOfAsItsLine() {
+        Map<String, Object> line = RunResults.scenario(FLAKY);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> attempts = (List<Map<String, Object>>) line.get("attempts");
+        attempts.getFirst().put("published", List.of(Map.of("node", "x", "type", "com.acme.note")));
+
+        RunResults.Reading reading = RunResults.read(List.of(line));
+
+        assertThat(reading.scenarios()).isEmpty();
+        assertThat(reading.problems()).singleElement().asString().startsWith("line 1: a published entry: ");
     }
 
     @Test

@@ -1,5 +1,7 @@
 package io.github.pickleflow.interchange.results;
 
+import io.github.pickleflow.interchange.events.Published;
+import io.github.pickleflow.interchange.events.RunEvents;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -90,14 +92,28 @@ public final class RunResults {
      * @param status     how it ended
      * @param durationMs how long it took
      * @param failure    why it did not pass, if it did not
+     * @param published  what was published in the scenario or a node within it since the attempt before it ended,
+     *                   and after it for the last attempt, in order
      */
-    public record Attempt(Status status, long durationMs, @Nullable Failure failure) {
+    public record Attempt(Status status, long durationMs, @Nullable Failure failure, List<Published> published) {
 
         /**
-         * @throws NullPointerException if the status is {@code null}
+         * @throws NullPointerException if the status or the published list is {@code null}
          */
         public Attempt {
             Objects.requireNonNull(status, "status");
+            published = List.copyOf(published);
+        }
+
+        /**
+         * An attempt with nothing published.
+         *
+         * @param status     how it ended
+         * @param durationMs how long it took
+         * @param failure    why it did not pass, if it did not
+         */
+        public Attempt(Status status, long durationMs, @Nullable Failure failure) {
+            this(status, durationMs, failure, List.of());
         }
     }
 
@@ -186,6 +202,9 @@ public final class RunResults {
             item.put("status", attempt.status().name());
             item.put("durationMs", attempt.durationMs());
             putFailure(item, attempt.failure());
+            if (!attempt.published().isEmpty()) {
+                item.put("published", attempt.published().stream().map(RunResults::published).toList());
+            }
             return item;
         }).toList());
         line.put("steps", scenario.steps().stream().map(step -> {
@@ -200,6 +219,13 @@ public final class RunResults {
             return item;
         }).toList());
         return line;
+    }
+
+    /** {@code published} as an attempt holds it: as the events format writes it, without its {@code event}. */
+    private static Map<String, Object> published(Published published) {
+        Map<String, Object> item = new LinkedHashMap<>(RunEvents.write(published));
+        item.remove("event");
+        return item;
     }
 
     /**
@@ -327,8 +353,12 @@ public final class RunResults {
         List<Attempt> attempts = new ArrayList<>();
         for (Object item : list(line.get("attempts"))) {
             Map<?, ?> attempt = object(item, "an attempt");
+            List<Published> published = new ArrayList<>();
+            for (Object entry : list(attempt.get("published"))) {
+                published.add(publishedOf(entry));
+            }
             attempts.add(new Attempt(status(attempt.get("status")), number(attempt.get("durationMs")),
-                    failureOf(attempt.get("failure"))));
+                    failureOf(attempt.get("failure")), published));
         }
         List<Step> steps = new ArrayList<>();
         for (Object item : list(line.get("steps"))) {
@@ -344,6 +374,18 @@ public final class RunResults {
                 text(line.get("feature"), "feature"), optionalText(line.get("uri")), (int) number(line.get("line")),
                 tags, status(line.get("status")), number(line.get("durationMs")), failureOf(line.get("failure")),
                 attempts, steps);
+    }
+
+    /** What an attempt holds as published, read as the events format reads a {@code published} line. */
+    private static Published publishedOf(@Nullable Object data) {
+        Map<Object, Object> line = new LinkedHashMap<>(object(data, "a published entry"));
+        line.put("event", "published");
+        RunEvents.Reading read = RunEvents.read(List.of(line));
+        if (!read.problems().isEmpty()) {
+            throw new IllegalArgumentException("a published entry: "
+                    + read.problems().get(0).replaceFirst("^line 1: ", ""));
+        }
+        return (Published) read.events().get(0);
     }
 
     private static @Nullable Failure failureOf(@Nullable Object data) {

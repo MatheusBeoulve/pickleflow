@@ -5,16 +5,20 @@ import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
 import io.github.pickleflow.gherkin.model.Location;
 import io.github.pickleflow.gherkin.model.Tag;
+import io.github.pickleflow.interchange.events.Content.Base64;
 import io.github.pickleflow.interchange.results.RunResults;
 import io.github.pickleflow.platform.api.Completed;
 import io.github.pickleflow.platform.api.Container;
+import io.github.pickleflow.platform.api.Content;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Finished;
 import io.github.pickleflow.platform.api.Leaf;
 import io.github.pickleflow.platform.api.OnChildFailure;
+import io.github.pickleflow.platform.api.Published;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Started;
 import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.platform.api.Value;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
@@ -66,14 +70,20 @@ class ResultsListenerTest {
         try (Sessions.Report session = Sessions.results(file)) {
             session.on(new Started(run, NOW));
             session.on(new Started(paying, NOW));
+            session.on(new Published(pays, Published.LOG, Map.of(),
+                    new Content("text/plain", new Content.Text("paying 12.50")), NOW));
             session.on(new Finished(pays, passed(3), NOW));
             session.on(new Finished(paid, new Result(Status.FAILED, boom, Duration.ofMillis(4)), NOW));
             session.on(new Finished(paying, new Result(Status.FAILED, boom, Duration.ofMillis(7)), NOW));
+            session.on(new Published(paying, "com.acme.retrying", Map.of("reason", new Value.Text("declined")),
+                    null, NOW));
             assertThat(lines(file)).as("each line is out as soon as it is known").hasSize(1);
             session.on(new Started(paying, NOW));
             session.on(new Finished(pays, passed(2), NOW));
             session.on(new Finished(paid, passed(1), NOW));
             session.on(new Finished(paying, passed(3), NOW));
+            session.on(new Published(paying, Published.ATTACHMENT, Map.of("name", new Value.Text("receipt")),
+                    new Content("application/pdf", new Content.Binary(new byte[] {1, 2, 3})), NOW));
             session.on(new Completed(paying, passed(10), NOW));
             assertThat(lines(file)).hasSize(2);
             session.on(new Completed(feature, passed(10), NOW));
@@ -108,6 +118,17 @@ class ResultsListenerTest {
         assertThat(first.attempts().getFirst().failure()).isNotNull();
         assertThat(first.attempts().getFirst().failure().message()).isEqualTo("expected paid but was declined");
         assertThat(first.attempts().getFirst().failure().type()).isEqualTo("java.lang.AssertionError");
+        assertThat(first.attempts().getFirst().published()).as("what the step published in the first attempt")
+                .extracting(io.github.pickleflow.interchange.events.Published::node,
+                        io.github.pickleflow.interchange.events.Published::type)
+                .containsExactly(tuple("pays", Published.LOG));
+        assertThat(first.attempts().get(1).published())
+                .as("what came between the attempts, then after the last one ended")
+                .extracting(io.github.pickleflow.interchange.events.Published::node,
+                        io.github.pickleflow.interchange.events.Published::type)
+                .containsExactly(tuple("s1", "com.acme.retrying"), tuple("s1", Published.ATTACHMENT));
+        assertThat(Objects.requireNonNull(first.attempts().get(1).published().get(1).content()).body())
+                .isEqualTo(new Base64("AQID"));
         assertThat(first.steps()).as("the last attempt's").extracting(RunResults.Step::name, RunResults.Step::line)
                 .containsExactly(tuple("When the shopper pays", 8),
                         tuple("Then it is paid", 9));

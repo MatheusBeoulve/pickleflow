@@ -8,6 +8,7 @@ import io.github.pickleflow.interchange.events.NodeStarted;
 import io.github.pickleflow.interchange.events.Outcome;
 import io.github.pickleflow.interchange.events.Plan;
 import io.github.pickleflow.interchange.events.PlanNode;
+import io.github.pickleflow.interchange.events.Published;
 import io.github.pickleflow.interchange.events.RunEvent;
 import io.github.pickleflow.interchange.events.Status;
 import io.github.pickleflow.interchange.results.JsonLine;
@@ -29,7 +30,8 @@ import java.util.Set;
 
 /**
  * Writes a run's results in the interchange {@link RunResults results format}, as it goes: the {@code started} line
- * when the run starts, a {@code scenario} line as each scenario completes, with the steps of its last attempt, then the
+ * when the run starts, a {@code scenario} line as each scenario completes, with what each attempt published and the
+ * steps of its last attempt, then the
  * scenarios that never ran and the {@code finished} line when the run completes. Each line is written whole, so a run
  * cut short leaves the lines of what it did.
  *
@@ -42,6 +44,8 @@ public final class ResultsListener implements RunListener {
     private final RunRecord run = new RunRecord();
     private final Map<String, List<RunResults.Step>> steps = new HashMap<>();
     private final Map<String, List<RunResults.Attempt>> attempts = new HashMap<>();
+    /** What was published in each scenario since its last attempt ended. */
+    private final Map<String, List<Published>> published = new HashMap<>();
     private final Set<String> written = new HashSet<>();
     private final Set<String> failedScenarioIds = new HashSet<>();
     private final Map<Status, Integer> counts = new EnumMap<>(Status.class);
@@ -82,7 +86,9 @@ public final class ResultsListener implements RunListener {
             case NodeFinished finished when kind(finished.node()) == Kind.SCENARIO -> attempts
                     .computeIfAbsent(finished.node(), id -> new ArrayList<>())
                     .add(new RunResults.Attempt(status(finished.outcome().status()), millis(finished.outcome()),
-                            failure(finished.outcome().failure())));
+                            failure(finished.outcome().failure()), takePublished(finished.node())));
+            case Published told -> run.scenario(told.node()).ifPresent(scenario -> published
+                    .computeIfAbsent(scenario.id(), id -> new ArrayList<>()).add(told));
             case NodeCompleted completed -> run.node(completed.node())
                     .ifPresent(node -> completed(node, completed.outcome()));
             default -> {
@@ -130,9 +136,30 @@ public final class ResultsListener implements RunListener {
         write(RunResults.scenario(new RunResults.Scenario(node.id(), node.displayName(),
                 feature == null ? "" : feature.displayName(), uri(node.uri()), node.line(), node.tags(),
                 status(outcome.status()), millis(outcome), failure(outcome.failure()),
-                attempts.getOrDefault(node.id(), List.of()), steps.getOrDefault(node.id(), List.of()))));
+                attemptsOf(node.id()), steps.getOrDefault(node.id(), List.of()))));
         steps.remove(node.id());
         attempts.remove(node.id());
+    }
+
+    /** What was published in scenario {@code id} since its last attempt ended, no longer held. */
+    private List<Published> takePublished(String id) {
+        List<Published> taken = published.remove(id);
+        return taken == null ? List.of() : taken;
+    }
+
+    /** The attempts of scenario {@code id}, the last holding what was published after it ended too. */
+    private List<RunResults.Attempt> attemptsOf(String id) {
+        List<RunResults.Attempt> made = attempts.getOrDefault(id, List.of());
+        List<Published> after = takePublished(id);
+        if (made.isEmpty() || after.isEmpty()) {
+            return made;
+        }
+        List<RunResults.Attempt> all = new ArrayList<>(made);
+        RunResults.Attempt last = all.remove(all.size() - 1);
+        List<Published> told = new ArrayList<>(last.published());
+        told.addAll(after);
+        all.add(new RunResults.Attempt(last.status(), last.durationMs(), last.failure(), told));
+        return all;
     }
 
     /**

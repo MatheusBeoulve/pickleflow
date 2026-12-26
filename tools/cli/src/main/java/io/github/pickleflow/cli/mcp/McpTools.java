@@ -41,6 +41,9 @@ import io.github.pickleflow.interchange.catalog.CodeCatalog;
 import io.github.pickleflow.interchange.catalog.CodeCatalogs;
 import io.github.pickleflow.interchange.diagnostic.DiagnosticReport;
 import io.github.pickleflow.interchange.diagnostic.DiagnosticReports;
+import io.github.pickleflow.interchange.events.Content;
+import io.github.pickleflow.interchange.events.Published;
+import io.github.pickleflow.interchange.events.Value;
 import io.github.pickleflow.interchange.results.RunResults;
 import org.jspecify.annotations.Nullable;
 
@@ -48,6 +51,7 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.Serial;
 import java.io.StringWriter;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -236,7 +240,8 @@ final class McpTools {
                         "Executes a configured runner command template from pickleflow.json. A runner that "
                                 + "writes results ({results}, or the PICKLEFLOW_RESULTS environment variable) has them "
                                 + "returned: each scenario that did not pass with its failure, failing step and "
-                                + "attempts; passing ones in brief, with retried ones marked flaky; and the counts. "
+                                + "attempts, with what each published (logs as text, attachments by media type and "
+                                + "size); passing ones in brief, with retried ones marked flaky; and the counts. "
                                 + "Its raw output is then cut to its end.",
                         schema(Map.of(
                                 "runner", prop("string", "Optional runner name (defaults to 'default' or sole runner)."),
@@ -1305,7 +1310,8 @@ final class McpTools {
         }
         List<Map<String, Object>> problems = new ArrayList<>();
         List<Map<String, Object>> passed = new ArrayList<>();
-        for (RunResults.Scenario scenario : results.scenarios()) {
+        for (RunResults.Scenario read : results.scenarios()) {
+            RunResults.Scenario scenario = withoutBytes(read);
             if (scenario.status() != RunResults.Status.PASSED) {
                 Map<String, Object> item = RunResults.scenario(scenario);
                 item.remove("event");
@@ -1338,6 +1344,32 @@ final class McpTools {
             payload.put("unreadable", results.problems());
         }
         return payload;
+    }
+
+    /**
+     * {@code scenario} with the bytes its attempts published left out, as content over a size is: an agent reads text,
+     * and is told of bytes by their media type and size.
+     */
+    private static RunResults.Scenario withoutBytes(RunResults.Scenario scenario) {
+        List<RunResults.Attempt> attempts = scenario.attempts().stream().map(attempt -> new RunResults.Attempt(
+                attempt.status(), attempt.durationMs(), attempt.failure(),
+                attempt.published().stream().map(McpTools::withoutBytes).toList())).toList();
+        return new RunResults.Scenario(scenario.id(), scenario.name(), scenario.feature(), scenario.uri(),
+                scenario.line(), scenario.tags(), scenario.status(), scenario.durationMs(), scenario.failure(),
+                attempts, scenario.steps());
+    }
+
+    private static Published withoutBytes(Published published) {
+        Content content = published.content();
+        if (content == null || !(content.body() instanceof Content.Base64(String base64))) {
+            return published;
+        }
+        int padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+        long bytes = (long) base64.length() / 4 * 3 - padding;
+        Map<String, Value> data = new LinkedHashMap<>(published.data());
+        data.put(Published.OMITTED, new Value.Fields(Map.of("mediaType", new Value.Text(content.mediaType()),
+                "bytes", new Value.Decimal(BigDecimal.valueOf(bytes)))));
+        return new Published(published.node(), published.type(), data, null, published.at());
     }
 
     private static List<Map<String, Object>> serializeEdits(SyntaxTree tree, List<TextEdit> edits) {

@@ -28,6 +28,46 @@
         "trace": { "description": "Where it went wrong, as the producer's language prints it.", "type": "string" }
       }
     },
+    "value": {
+      "description": "Data as JSON carries it, with no null: what has no value is left out.",
+      "oneOf": [
+        { "type": "string" },
+        { "type": "number" },
+        { "type": "boolean" },
+        { "type": "array", "items": { "$ref": "#/$defs/value" } },
+        { "$ref": "#/$defs/fields" }
+      ]
+    },
+    "fields": {
+      "description": "Named values. A name starting with pickleflow. is one PickleFlow defines.",
+      "type": "object",
+      "propertyNames": { "minLength": 1, "pattern": "\\S" },
+      "additionalProperties": { "$ref": "#/$defs/value" }
+    },
+    "content": {
+      "type": "object",
+      "required": ["mediaType"],
+      "additionalProperties": false,
+      "properties": {
+        "mediaType": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "text": { "type": "string" },
+        "base64": { "type": "string", "contentEncoding": "base64" }
+      },
+      "oneOf": [{ "required": ["text"] }, { "required": ["base64"] }]
+    },
+    "published": {
+      "description": "Something told of while a node ran, as a published event of the run's events is, without its event. A type starting with pickleflow. is one PickleFlow defines: pickleflow.attachment (content, with an optional name text) and pickleflow.log (text content). Content a producer left out for its size is told of in data, under pickleflow.omitted, as its mediaType and bytes.",
+      "type": "object",
+      "required": ["node", "type", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "node": { "description": "The run's id of the node it was published in: the scenario's, or a step's within it.", "type": "string", "minLength": 1 },
+        "type": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "data": { "$ref": "#/$defs/fields" },
+        "content": { "$ref": "#/$defs/content" },
+        "at": { "type": "string", "format": "date-time" }
+      }
+    },
     "started": {
       "type": "object",
       "required": ["event", "format", "producer", "at"],
@@ -63,7 +103,12 @@
             "properties": {
               "status": { "$ref": "#/$defs/status" },
               "durationMs": { "$ref": "#/$defs/durationMs" },
-              "failure": { "$ref": "#/$defs/failure" }
+              "failure": { "$ref": "#/$defs/failure" },
+              "published": {
+                "description": "What was published in the scenario or a node within it since the attempt before it ended, and after it for the last attempt, in order.",
+                "type": "array",
+                "items": { "$ref": "#/$defs/published" }
+              }
             }
           }
         },
