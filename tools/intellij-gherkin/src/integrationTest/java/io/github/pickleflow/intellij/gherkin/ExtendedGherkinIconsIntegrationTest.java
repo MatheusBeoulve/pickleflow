@@ -8,10 +8,9 @@ import com.intellij.openapi.extensions.PluginId;
 import com.intellij.openapi.util.IconLoader;
 import com.intellij.openapi.wm.ToolWindowEP;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
-import com.intellij.util.IconUtil;
-import com.intellij.util.ui.ImageUtil;
 import io.github.pickleflow.intellij.gherkin.api.GherkinIcons;
 
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.HashSet;
 import java.util.Set;
@@ -70,7 +69,17 @@ public class ExtendedGherkinIconsIntegrationTest extends BasePlatformTestCase {
     }
 
     private static Set<Integer> sampleOpaqueRgb(Icon icon) {
-        BufferedImage img = ImageUtil.toBufferedImage(IconUtil.toImage(icon));
+        int scale = 2;
+        int width = Math.max(1, icon.getIconWidth()) * scale;
+        int height = Math.max(1, icon.getIconHeight()) * scale;
+        BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.scale(scale, scale);
+            icon.paintIcon(null, g, 0, 0);
+        } finally {
+            g.dispose();
+        }
         Set<Integer> colors = new HashSet<>();
         for (int y = 0; y < img.getHeight(); y++) {
             for (int x = 0; x < img.getWidth(); x++) {

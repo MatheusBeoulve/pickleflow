@@ -2,10 +2,9 @@ package io.github.pickleflow.intellij.java;
 
 import com.intellij.openapi.util.IconLoader;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
-import com.intellij.util.IconUtil;
-import com.intellij.util.ui.ImageUtil;
 import io.github.pickleflow.intellij.gherkin.api.GherkinIcons;
 
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.util.HashSet;
 import java.util.Set;
@@ -20,8 +19,8 @@ public class PickleFlowJavaIconsIntegrationTest extends BasePlatformTestCase {
     public void testPluginLogoAndSharedFeatureIconRenderDistinctLightAndDarkVariants() {
         Icon pluginIcon = IconLoader.findIcon("/META-INF/pluginIcon.svg", PickleFlowJavaBundle.class);
         assertNotNull("Expected pluginIcon.svg", pluginIcon);
-        BufferedImage lightImg = ImageUtil.toBufferedImage(IconUtil.toImage(IconLoader.getDarkIcon(pluginIcon, false)));
-        BufferedImage darkImg = ImageUtil.toBufferedImage(IconUtil.toImage(IconLoader.getDarkIcon(pluginIcon, true)));
+        BufferedImage lightImg = renderAt2x(IconLoader.getDarkIcon(pluginIcon, false));
+        BufferedImage darkImg = renderAt2x(IconLoader.getDarkIcon(pluginIcon, true));
         Set<Integer> light = sampleOpaqueRgb(lightImg);
         Set<Integer> dark = sampleOpaqueRgb(darkImg);
         int lx = (int) Math.round(14.7 * lightImg.getWidth() / 40.0);
@@ -40,12 +39,25 @@ public class PickleFlowJavaIconsIntegrationTest extends BasePlatformTestCase {
         assertEquals("Pill should be #F3EDFC in dark logo", 0xF3EDFC, darkImg.getRGB(px, py) & 0xFFFFFF);
 
         // Also check shared GherkinIcons.FEATURE across the plugin boundary
-        Set<Integer> featureLight = sampleOpaqueRgb(
-                ImageUtil.toBufferedImage(IconUtil.toImage(IconLoader.getDarkIcon(GherkinIcons.FEATURE, false))));
-        Set<Integer> featureDark = sampleOpaqueRgb(
-                ImageUtil.toBufferedImage(IconUtil.toImage(IconLoader.getDarkIcon(GherkinIcons.FEATURE, true))));
+        Set<Integer> featureLight = sampleOpaqueRgb(renderAt2x(IconLoader.getDarkIcon(GherkinIcons.FEATURE, false)));
+        Set<Integer> featureDark = sampleOpaqueRgb(renderAt2x(IconLoader.getDarkIcon(GherkinIcons.FEATURE, true)));
         assertTrue("Shared feature icon light should include #6600CC", featureLight.contains(0x6600CC));
         assertTrue("Shared feature icon dark should include #8F4DFF", featureDark.contains(0x8F4DFF));
+    }
+
+    private static BufferedImage renderAt2x(Icon icon) {
+        int scale = 2;
+        int width = Math.max(1, icon.getIconWidth()) * scale;
+        int height = Math.max(1, icon.getIconHeight()) * scale;
+        BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.scale(scale, scale);
+            icon.paintIcon(null, g, 0, 0);
+        } finally {
+            g.dispose();
+        }
+        return img;
     }
 
     private static Set<Integer> sampleOpaqueRgb(BufferedImage img) {
