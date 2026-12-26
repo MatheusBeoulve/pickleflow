@@ -1,28 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 220" width="760" height="220" role="img" aria-label="PickleFlow for Java">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 196" width="720" height="196" role="img" aria-label="PickleFlow">
   <defs>
     <style>
       .pf-cloud-back { fill: #6600CC; }
       .pf-cloud-front { fill: #4B0096; }
       .pf-word-primary { fill: #1E1033; }
       .pf-word-accent { fill: #6600CC; }
-      .pf-word-sub { fill: #5B4B73; }
       @media (prefers-color-scheme: dark) {
         .pf-cloud-back { fill: #8F4DFF; }
         .pf-cloud-front { fill: #B98AFF; }
         .pf-word-primary { fill: #F4EEFF; }
         .pf-word-accent { fill: #B98AFF; }
-        .pf-word-sub { fill: #CDBDEB; }
       }
     </style>
   </defs>
-  <svg x="10" y="2" width="216" height="216" viewBox="0 0 256 256">
+  <svg x="10" y="-10" width="216" height="216" viewBox="0 0 256 256">
     <path class="pf-cloud-back" d="M65 86a56 56 0 0 0 0 112h70V142H121a56 56 0 0 0-56-56z"/>
     <path class="pf-cloud-front" d="M135 198A70 70 0 1 1 191 86a56 56 0 0 1 0 112z"/>
   </svg>
-  <text x="242" y="128" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="88" letter-spacing="-2.5">
+  <text x="242" y="130" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="88" letter-spacing="-2.5">
     <tspan class="pf-word-primary" font-weight="800">Pickle</tspan><tspan class="pf-word-accent" font-weight="500">Flow</tspan>
-  </text>
-  <text x="246" y="170" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="26" font-weight="600" class="pf-word-sub" letter-spacing="4.5">
-    FOR JAVA
   </text>
 </svg>

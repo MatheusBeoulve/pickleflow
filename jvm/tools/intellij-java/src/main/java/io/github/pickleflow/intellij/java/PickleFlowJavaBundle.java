@@ -5,7 +5,7 @@ import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.PropertyKey;
 
 /**
- * The texts the PickleFlow: Java plugin shows people, from {@code messages/PickleFlowJavaBundle.properties}.
+ * The texts the PickleFlow: JVM plugin shows people, from {@code messages/PickleFlowJavaBundle.properties}.
  */
 public final class PickleFlowJavaBundle {
 

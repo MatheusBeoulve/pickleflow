@@ -194,7 +194,7 @@ intellijPlatform {
     instrumentCode = false
     pluginConfiguration {
         id = "io.github.pickleflow.java"
-        name = "PickleFlow: Java"
+        name = "PickleFlow: JVM"
         version = project.version.toString()
         description = """
             <p>

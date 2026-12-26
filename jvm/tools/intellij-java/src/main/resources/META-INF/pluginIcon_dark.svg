@@ -1,16 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
   <defs>
-    <mask id="pf-java-cutout-dark">
+    <mask id="pf-jvm-cutout-dark">
       <rect width="40" height="40" fill="#FFFFFF"/>
-      <rect x="13" y="21.3" width="27" height="14.4" rx="4.4" fill="#000000"/>
+      <rect x="14" y="21.3" width="25" height="14.4" rx="4.4" fill="#000000"/>
     </mask>
   </defs>
-  <g mask="url(#pf-java-cutout-dark)">
+  <g mask="url(#pf-jvm-cutout-dark)">
     <g transform="translate(19.2 17.2) scale(0.145) translate(-128 -128)">
       <path fill="#8F4DFF" d="M65 86a56 56 0 0 0 0 112h70V142H121a56 56 0 0 0-56-56z"/>
       <path fill="#B98AFF" d="M135 198A70 70 0 1 1 191 86a56 56 0 0 1 0 112z"/>
     </g>
   </g>
-  <rect x="14.5" y="22.8" width="24" height="11.4" rx="3" fill="#F3EDFC"/>
-  <path d="M20.42 26.04 L20.42 29.54 C20.42 30.63 19.79 31.04 19.04 31.04 C18.42 31.04 18.04 30.71 17.92 30.21 M22.00 30.96 L23.79 26.08 L25.59 30.96 M22.59 29.46 L25.00 29.46 M26.75 26.04 L28.54 30.92 L30.34 26.04 M31.50 30.96 L33.29 26.08 L35.09 30.96 M32.09 29.46 L34.50 29.46" fill="none" stroke="#1E1033" stroke-width="1.32" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="15.5" y="22.8" width="22" height="11.4" rx="3" fill="#F3EDFC"/>
+  <path d="M21.79 26.04 L21.79 29.44 C21.79 30.52 21.21 30.98 20.44 30.98 C19.81 30.98 19.43 30.65 19.31 30.16 M23.89 26.04 L25.64 30.92 L27.39 26.04 M29.49 30.92 L29.49 26.04 L31.59 29.55 L33.69 26.04 L33.69 30.92" fill="none" stroke="#1E1033" stroke-width="1.32" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

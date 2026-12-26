@@ -105,7 +105,7 @@ intellijPlatform {
             <p><b>Tag Queries &amp; Extensibility</b></p>
             <ul>
               <li>Dedicated <b>Tag Query</b> tool window for running boolean tag expressions such as <code>@smoke and not @wip</code></li>
-              <li>Open extension points (<code>glueContributor</code>, <code>stepCreator</code>, <code>stepKindFixer</code>) used by companion plugins such as <i>PickleFlow: Java</i></li>
+              <li>Open extension points (<code>glueContributor</code>, <code>stepCreator</code>, <code>stepKindFixer</code>) used by companion plugins such as <i>PickleFlow: JVM</i></li>
             </ul>
             <p><b>Compatibility</b></p>
             <p>

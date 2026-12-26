@@ -210,17 +210,18 @@
                 contextId="EXTENDED_GHERKIN"
                 implementation="io.github.pickleflow.intellij.gherkin.ExtendedGherkinLiveTemplateContext"/>
         <defaultLiveTemplates file="liveTemplates/ExtendedGherkin.xml"/>
+        <iconMapper mappingFile="ExtendedGherkinIconMappings.json"/>
         <toolWindow
                 id="ExtendedGherkinTagQuery"
                 anchor="bottom"
-                icon="/icons/tagQuery.svg"
+                icon="io.github.pickleflow.intellij.gherkin.ExtendedGherkinIcons.TAG_QUERY"
                 factoryClass="io.github.pickleflow.intellij.gherkin.query.TagQueryToolWindowFactory"/>
     </extensions>
 
     <actions>
         <action id="io.github.pickleflow.gherkin.NewFeatureFile"
                 class="io.github.pickleflow.intellij.gherkin.NewExtendedGherkinFileAction"
-                icon="/icons/feature.svg">
+                icon="io.github.pickleflow.intellij.gherkin.ExtendedGherkinIcons.FEATURE">
             <add-to-group group-id="NewGroup" anchor="before" relative-to-action="NewFile"/>
         </action>
     </actions>
