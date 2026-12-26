@@ -123,6 +123,8 @@ public final class GlueReader<C, M, A> {
     public static final String MIDDLEWARE = "io.github.pickleflow.platform.api.Middleware";
     /** What a configurer is. */
     public static final String CONFIGURER = "io.github.pickleflow.platform.api.Configurer";
+    /** {@code ContextConfigurer}: a configurer giving a scenario its context, one per scenario. */
+    public static final String CONTEXT_CONFIGURER = "io.github.pickleflow.platform.api.ContextConfigurer";
     /** What an observer observes. */
     public static final String EVENT = "io.github.pickleflow.platform.api.Event";
     /** A step's table. */
@@ -310,6 +312,7 @@ public final class GlueReader<C, M, A> {
         List<Hook<C, M>> hooks = readHooks(glueTypes);
         List<Observer<C, M>> observers = readObservers(glueTypes);
         List<Configurer<C>> configurers = readConfigured(glueTypes);
+        checkContexts(configurers);
 
         Map<String, C> localGlue = new LinkedHashMap<>();
         steps.forEach(s -> addLocal(localGlue, s.owner()));
@@ -386,7 +389,7 @@ public final class GlueReader<C, M, A> {
             GlueFilter tagFilter = filter != null ? filter.data() : GlueFilter.NONE;
             Policy<C> policy = policyBy != null && filterRead ? policy(type, policyBy, tagFilter) : null;
             List<Configurer<C>> configurers = filterRead
-                    ? configurers(type, null, type, configuredBy, tagFilter) : List.of();
+                    ? configurers(type, null, type, null, configuredBy, tagFilter) : List.of();
             A shared = backend.directAnnotation(type, SHARED_RESOURCE);
             A group = backend.directAnnotation(type, GROUP);
             if ((shared != null && unresolved(backend.annotationValues(shared)))
@@ -408,6 +411,37 @@ public final class GlueReader<C, M, A> {
             }
         }
         return tags;
+    }
+
+    /**
+     * Reports the context configurers applying to every scenario when there is more than one: a scenario has one
+     * context, and a narrowed one only wins over those that apply everywhere. Two narrowed ones are found where a
+     * scenario both match, when the run builds its tree.
+     */
+    private void checkContexts(List<Configurer<C>> configurers) {
+        List<Configurer<C>> everywhere = configurers.stream()
+                .filter(configurer -> configurer.filter().equals(GlueFilter.NONE))
+                .filter(configurer -> isAssignableTo(backend.binaryName(configurer.implementation()),
+                        CONTEXT_CONFIGURER))
+                .toList();
+        if (everywhere.size() < 2) {
+            return;
+        }
+        List<String> names = everywhere.stream().map(this::contextName).sorted().toList();
+        for (Configurer<C> configurer : everywhere) {
+            C subject = configurer.subject();
+            report(JvmProblem.CONTEXT_CONFIGURER_AMBIGUOUS, subject != null ? subject : configurer.implementation(),
+                    null, "every scenario gets its context from one configurer, and " + names.size()
+                            + " apply to every scenario: " + String.join(", ", names)
+                            + "; narrow all but one with @Where");
+        }
+    }
+
+    /** A context configurer as a problem names it: the class it is made with, else its own. */
+    private String contextName(Configurer<C> configurer) {
+        C subject = configurer.subject();
+        return subject != null ? backend.simpleName(subject) + " (" + backend.simpleName(configurer.implementation())
+                + ")" : backend.simpleName(configurer.implementation());
     }
 
     private List<Configurer<C>> readConfigured(List<C> glueTypes) {
@@ -454,7 +488,7 @@ public final class GlueReader<C, M, A> {
         }
         Filter filter = filter(owner, method);
         if (!filter.failed()) {
-            configured.addAll(configurers(owner, method, null, found, filter.data()));
+            configured.addAll(configurers(owner, method, null, method == null ? owner : null, found, filter.data()));
         }
     }
 
@@ -1337,8 +1371,13 @@ public final class GlueReader<C, M, A> {
         return new Policy<>(Objects.requireNonNull(middleware), order, filter);
     }
 
+    /**
+     * The configurers {@code found} names: made from {@code tag} when it is given and they take it, else with
+     * {@code onClass}, the class carrying them, when it is given and they take a {@link Class}, else by their public
+     * no-argument constructor.
+     */
     private List<Configurer<C>> configurers(C whereOwner, @Nullable M whereMethod, @Nullable C tag,
-                                            List<A> found, GlueFilter filter) {
+                                            @Nullable C onClass, List<A> found, GlueFilter filter) {
         List<Configurer<C>> result = new ArrayList<>();
         for (A annotation : found) {
             Map<String, Object> values = backend.annotationValues(annotation);
@@ -1351,8 +1390,10 @@ public final class GlueReader<C, M, A> {
             }
             C impl = backend.resolve(implType.name());
             boolean takesTag = tag != null && impl != null && hasPublicConstructor(impl, backend.binaryName(tag));
+            boolean takesClass = tag == null && onClass != null && impl != null
+                    && hasPublicConstructor(impl, "java.lang.Class");
             boolean noArgs = impl != null && hasPublicNoArgConstructor(impl);
-            boolean constructible = tag != null ? takesTag || noArgs : noArgs;
+            boolean constructible = takesTag || takesClass || noArgs;
             if (impl == null || !instantiableFromAnywhere(impl)
                     || !isAssignableTo(implType.name(), CONFIGURER) || !constructible) {
                 report(JvmProblem.CONFIGURED_BY_CLASS_INVALID, whereOwner, whereMethod,
@@ -1361,7 +1402,7 @@ public final class GlueReader<C, M, A> {
                 continue;
             }
             int order = values.get("order") instanceof Integer value ? value : 0;
-            result.add(new Configurer<C>(impl, order, filter, takesTag, null));
+            result.add(new Configurer<C>(impl, order, filter, takesTag, takesClass ? onClass : null));
         }
         return result;
     }

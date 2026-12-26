@@ -6,6 +6,7 @@ import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.micronaut.MicronautObjectContainer;
 import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.platform.api.Configurer;
+import io.github.pickleflow.platform.api.ContextConfigurer;
 import io.github.pickleflow.runner.ScopedLifetimeSupport;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.ApplicationContextBuilder;
@@ -50,7 +51,7 @@ import java.util.concurrent.ExecutionException;
  * <p>{@link Configuration} resolves from the scoped Micronaut {@code Environment} first, falling back to the
  * runner's {@link Configuration} for keys not defined in Micronaut.</p>
  */
-public final class MicronautContextConfigurer implements Configurer {
+public final class MicronautContextConfigurer implements ContextConfigurer {
 
     /** Hands the cache's release to a run: the contexts it keeps for later scopes close when the run ends. */
     private static final AutoCloseable RELEASE_AT_RUN_END = MicronautContextConfigurer::clearCache;

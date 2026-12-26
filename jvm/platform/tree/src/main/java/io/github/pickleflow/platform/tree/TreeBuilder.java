@@ -33,6 +33,7 @@ import io.github.pickleflow.platform.api.AroundDefinition;
 import io.github.pickleflow.platform.api.Attributed;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.api.ConfigurerDefinition;
+import io.github.pickleflow.platform.api.ContextConfigurer;
 import io.github.pickleflow.platform.api.Constraint;
 import io.github.pickleflow.platform.api.Container;
 import io.github.pickleflow.platform.api.Descriptor;
@@ -640,9 +641,34 @@ public final class TreeBuilder {
                 }
                 found.add(new OrderedAround(definition.order(),
                         new Around(configurerName(configurer), Around.Kind.CONFIGURER,
-                                Configuring.middleware(() -> configurer))));
+                                Configuring.middleware(() -> configurer)),
+                        configurer instanceof ContextConfigurer, !definition.filter().equals(GlueFilter.NONE)));
             }
-            return ordered(found);
+            return ordered(oneContext(found, line));
+        }
+
+        /**
+         * {@code found} with the one context configurer the scenario runs with: one narrowed to it, by a tag or a
+         * filter, over those that apply everywhere. Two narrowed ones, or two that apply everywhere, are an error of
+         * the build, as two step definitions matching one step are.
+         */
+        private List<OrderedAround> oneContext(List<OrderedAround> found, int line) {
+            List<OrderedAround> contexts = found.stream().filter(OrderedAround::context).toList();
+            if (contexts.size() < 2) {
+                return found;
+            }
+            List<OrderedAround> narrowed = contexts.stream().filter(OrderedAround::narrowed).toList();
+            List<OrderedAround> chosen = narrowed.isEmpty() ? contexts : narrowed;
+            if (chosen.size() > 1) {
+                errors.add(BuildProblem.of(BuildProblem.Kind.ERROR, JvmProblem.CONTEXT_CONFIGURER_AMBIGUOUS, path,
+                        line, "the scenario gets its context from one configurer, and " + chosen.size()
+                                + (narrowed.isEmpty() ? " apply to every scenario: " : " are narrowed to it: ")
+                                + String.join(", ", chosen.stream().map(context -> context.around().name()).toList())));
+                return found;
+            }
+            List<OrderedAround> kept = new ArrayList<>(found);
+            kept.removeIf(around -> around.context() && !around.equals(chosen.get(0)));
+            return kept;
         }
 
         /**
@@ -672,7 +698,8 @@ public final class TreeBuilder {
                     }
                     found.add(new OrderedAround(binding.order(),
                             new Around("@" + definition.type().name(), Around.Kind.CONFIGURER,
-                                    Configuring.middleware(() -> configurer))));
+                                    Configuring.middleware(() -> configurer)),
+                            configurer instanceof ContextConfigurer, true));
                 }
             }
             return found;
@@ -689,8 +716,11 @@ public final class TreeBuilder {
             return found.stream().map(OrderedAround::around).toList();
         }
 
-        /** An around with the order it runs in among its kind, lower outermost. */
-        private record OrderedAround(int order, Around around) {}
+        /**
+         * An around with the order it runs in among its kind, lower outermost; whether it gives the scenario its
+         * context, and whether it is narrowed to it, by a tag or a filter.
+         */
+        private record OrderedAround(int order, Around around, boolean context, boolean narrowed) {}
 
         /** Adds the leaves of {@code stepNodes}, run in {@code scenario}, their keywords continuing as Gherkin says. */
         private void steps(List<StepNode> stepNodes, Scenario scenario, QueryTarget target, List<Tag> tags,

@@ -54,6 +54,8 @@ public enum JvmProblem {
     CONFIGURED_BY_CLASS_MISSING("@ConfiguredBy names no class"),
     /** A {@code @ConfiguredBy} class that cannot configure. */
     CONFIGURED_BY_CLASS_INVALID("@ConfiguredBy names a class that cannot configure"),
+    /** More than one configurer giving a scenario its context, where a scenario has one. */
+    CONTEXT_CONFIGURER_AMBIGUOUS("More than one configurer gives a scenario its context"),
     /** A {@code @PolicyBy} naming no class. */
     POLICY_BY_CLASS_MISSING("@PolicyBy names no class"),
     /** A {@code @PolicyBy} class that is no usable middleware. */

@@ -4,6 +4,7 @@ import io.github.pickleflow.config.api.Configuration;
 import io.github.pickleflow.config.micronaut.MicronautConfiguration;
 import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.platform.api.Configurer;
+import io.github.pickleflow.platform.api.ContextConfigurer;
 import io.github.pickleflow.runner.ScopedLifetimeSupport;
 import io.github.pickleflow.starter.micronaut.MicronautContextConfigurer;
 import io.micronaut.aop.InterceptedProxy;
@@ -59,7 +60,7 @@ import java.util.Objects;
  * <p>Glue and {@link Configuration} work as with {@link MicronautContextConfigurer}: beans come from the context,
  * glue that is no bean is made for the scope, and configuration reads the context's environment first.</p>
  */
-public final class MicronautTestConfigurer implements Configurer {
+public final class MicronautTestConfigurer implements ContextConfigurer {
 
     /** Hands the cache's release to a run: the contexts it keeps for later scopes close when the run ends. */
     private static final AutoCloseable RELEASE_AT_RUN_END = MicronautTestConfigurer::clearCache;

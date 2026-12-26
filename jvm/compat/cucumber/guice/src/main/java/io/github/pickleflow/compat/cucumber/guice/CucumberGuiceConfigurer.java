@@ -7,7 +7,7 @@ import io.cucumber.guice.InjectorSource;
 import io.cucumber.guice.ScenarioScope;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.platform.api.ConfigurationScope;
-import io.github.pickleflow.platform.api.Configurer;
+import io.github.pickleflow.platform.api.ContextConfigurer;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
@@ -32,7 +32,7 @@ import java.util.concurrent.ConcurrentLinkedDeque;
  * singletons are so shared by the scenarios it serves, as they are by those of a cucumber-guice thread. A run's
  * injectors are dropped when it ends: the next run gets new ones, as each cucumber run does.</p>
  */
-public final class CucumberGuiceConfigurer implements Configurer {
+public final class CucumberGuiceConfigurer implements ContextConfigurer {
 
     /** The injectors of each source not serving a scope, the one used last first. */
     private static final Map<Class<?>, Deque<Injector>> IDLE = new ConcurrentHashMap<>();

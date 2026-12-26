@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "diagnostics": [
+    {
+      "code": "jvm/CONTEXT_CONFIGURER_AMBIGUOUS",
+      "severity": "ERROR",
+      "message": "tck.contexts.OtherApp: every scenario gets its context from one configurer, and 2 apply to every scenario: OtherApp (ShopContext), ShopApp (ShopContext); narrow all but one with @Where"
+    },
+    {
+      "code": "jvm/CONTEXT_CONFIGURER_AMBIGUOUS",
+      "severity": "ERROR",
+      "message": "tck.contexts.ShopApp: every scenario gets its context from one configurer, and 2 apply to every scenario: OtherApp (ShopContext), ShopApp (ShopContext); narrow all but one with @Where"
+    }
+  ]
+}

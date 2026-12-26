@@ -9,6 +9,8 @@ package io.github.pickleflow.platform.api;
  * opens to {@link io.github.pickleflow.injection.api.Lifetime#onClose(AutoCloseable) onClose} so that it is closed when the
  * scope ends. Its context is read-only: the engine proceeds after the configurer returns.</p>
  *
+ * <p>One that gives a scenario a framework's context is a {@link ContextConfigurer}: a scenario has one.</p>
+ *
  * @since 0.1.0
  */
 @FunctionalInterface

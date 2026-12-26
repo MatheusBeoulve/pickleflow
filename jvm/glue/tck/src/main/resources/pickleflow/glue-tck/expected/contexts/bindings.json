@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "producer": "pickleflow-glue-tck",
+  "bindings": [
+    {
+      "kind": "configurer",
+      "id": "tck.contexts.AuditConfigurer"
+    },
+    {
+      "kind": "configurer",
+      "id": "tck.contexts.OrderSteps:tck.contexts.ShopContext",
+      "where": "(@orders)"
+    },
+    {
+      "kind": "configurer",
+      "id": "tck.contexts.OtherApp:tck.contexts.ShopContext"
+    },
+    {
+      "kind": "configurer",
+      "id": "tck.contexts.ShopApp:tck.contexts.ShopContext"
+    }
+  ]
+}

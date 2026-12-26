@@ -1,0 +1,15 @@
+package tck.contexts;
+
+import io.github.pickleflow.platform.api.ConfiguredBy;
+
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+/** Composed: the class carrying it gives the scenarios it applies to their context. */
+@ConfiguredBy(ShopContext.class)
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.TYPE)
+public @interface ShopScenarios {
+}

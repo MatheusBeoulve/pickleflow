@@ -416,6 +416,86 @@ class PickleFlowIndexerTest {
     }
 
     @Test
+    void aClassCarryingAComposedConfiguredByMakesItsConfigurerAndANarrowedContextWins() {
+        IndexerTestHarness harness = new IndexerTestHarness(dir)
+                .source("contexts.ShopContext", """
+                        package contexts;
+
+                        import io.github.pickleflow.indexer.IndexerCalls;
+                        import io.github.pickleflow.platform.api.ConfigurationScope;
+                        import io.github.pickleflow.platform.api.ContextConfigurer;
+
+                        public final class ShopContext implements ContextConfigurer {
+                            private final Class<?> described;
+                            public ShopContext(Class<?> described) { this.described = described; }
+
+                            @Override
+                            public void configure(ConfigurationScope scope) {
+                                IndexerCalls.add("context:" + described.getSimpleName());
+                            }
+                        }
+                        """)
+                .source("contexts.ShopScenarios", """
+                        package contexts;
+
+                        import io.github.pickleflow.platform.api.ConfiguredBy;
+                        import java.lang.annotation.*;
+
+                        @ConfiguredBy(ShopContext.class)
+                        @Retention(RetentionPolicy.RUNTIME)
+                        @Target(ElementType.TYPE)
+                        public @interface ShopScenarios {}
+                        """)
+                .source("contexts.ShopApp", """
+                        package contexts;
+
+                        import io.github.pickleflow.glue.annotation.api.*;
+                        import io.github.pickleflow.indexer.IndexerCalls;
+
+                        @ShopScenarios
+                        public class ShopApp {
+                            @Given("anything")
+                            public void anything() {
+                                IndexerCalls.add("step:anything");
+                            }
+                        }
+                        """)
+                .source("contexts.OrderSteps", """
+                        package contexts;
+
+                        import io.github.pickleflow.glue.annotation.api.*;
+                        import io.github.pickleflow.indexer.IndexerCalls;
+
+                        @ShopScenarios
+                        @Where("@orders")
+                        public class OrderSteps {
+                            @Given("an order")
+                            public void order() {
+                                IndexerCalls.add("step:order");
+                            }
+                        }
+                        """)
+                .feature("contexts/contexts.feature", """
+                        Feature: Contexts
+                          @orders
+                          Scenario: An order
+                            Given an order
+
+                          Scenario: Anything else
+                            Given anything
+                        """);
+
+        PickleFlowIndexer.Result indexed = harness.build();
+        assertThat(indexed.errors()).isEmpty();
+        assertThat(indexed.success()).isTrue();
+
+        Result run = harness.run(new ArrayList<>());
+        assertThat(run.status()).as("run=%s", run).isEqualTo(Status.PASSED);
+        assertThat(IndexerCalls.take()).containsExactly(
+                "context:OrderSteps", "step:order", "context:ShopApp", "step:anything");
+    }
+
+    @Test
     void appliesCharByteAndShortMetaTagDefaults() {
         IndexerTestHarness harness = new IndexerTestHarness(dir)
                 .source("tags.Sized", """

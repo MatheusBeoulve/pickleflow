@@ -13,10 +13,14 @@ import io.github.pickleflow.gherkin.parser.GherkinParser;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.testing.TestLifetime;
 import io.github.pickleflow.platform.api.AroundDefinition;
+import io.github.pickleflow.platform.api.Around;
 import io.github.pickleflow.platform.api.Attributed;
+import io.github.pickleflow.platform.api.ConfigurationScope;
+import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.api.ConfigurerDefinition;
 import io.github.pickleflow.platform.api.Container;
 import io.github.pickleflow.platform.api.Content;
+import io.github.pickleflow.platform.api.ContextConfigurer;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Execution;
 import io.github.pickleflow.platform.api.GlueFilter;
@@ -320,6 +324,80 @@ class TreeBuilderTest {
                         """, SPEC_URI), true);
         assertThat(brokenBuilt.failing()).singleElement().asString()
                 .startsWith("broken-selected.feature:2: ").contains("bad configurer");
+    }
+
+    @Test
+    void aScenarioRunsWithOneContextANarrowedOneOverOneForEveryScenario() {
+        ConfigurerDefinition everywhere = new ConfigurerDefinition(0, GlueFilter.NONE, EverywhereContext::new);
+        ConfigurerDefinition orders = new ConfigurerDefinition(0, ordersOnly(), OrdersContext::new);
+        ConfigurerDefinition audit = new ConfigurerDefinition(1, GlueFilter.NONE, Audit::new);
+        TreeBuilder builder = new TreeBuilder(List.of(), List.of(), List.of(), List.of(),
+                List.of(everywhere, orders, audit));
+
+        TreeBuilder.Built built = builder.build("contexts.feature", SPEC_URI, PARSER.read("""
+                Feature: Contexts
+                  @orders
+                  Scenario: An order
+                  Scenario: Anything else
+                """, SPEC_URI), true);
+
+        assertThat(built.errors()).isEmpty();
+        assertThat(built.failing()).isEmpty();
+        List<Node> scenarios = built.features().get(0).children();
+        assertThat(((Container) scenarios.get(0)).arounds()).extracting(Around::name)
+                .as("the narrowed context, and what adds to it")
+                .containsExactly("OrdersContext", "Audit");
+        assertThat(((Container) scenarios.get(1)).arounds()).extracting(Around::name)
+                .as("the context of every scenario where none is narrowed to it")
+                .containsExactly("EverywhereContext", "Audit");
+    }
+
+    @Test
+    void twoContextsNarrowedToAScenarioOrTwoForEveryScenarioAreAnErrorOfTheBuild() {
+        ConfigurerDefinition orders = new ConfigurerDefinition(0, ordersOnly(), OrdersContext::new);
+        ConfigurerDefinition alsoOrders = new ConfigurerDefinition(0, ordersOnly(), EverywhereContext::new);
+        TreeBuilder.Built narrowed = new TreeBuilder(List.of(), List.of(), List.of(), List.of(),
+                List.of(orders, alsoOrders)).build("narrowed.feature", SPEC_URI, PARSER.read("""
+                        Feature: Narrowed
+                          @orders
+                          Scenario: An order
+                          Scenario: Anything else
+                        """, SPEC_URI), true);
+        assertThat(narrowed.failing()).singleElement().asString()
+                .startsWith("narrowed.feature:3: ")
+                .contains("one configurer, and 2 are narrowed to it: OrdersContext, EverywhereContext");
+
+        ConfigurerDefinition everywhere = new ConfigurerDefinition(0, GlueFilter.NONE, EverywhereContext::new);
+        ConfigurerDefinition alsoEverywhere = new ConfigurerDefinition(0, GlueFilter.NONE, OrdersContext::new);
+        TreeBuilder.Built both = new TreeBuilder(List.of(), List.of(), List.of(), List.of(),
+                List.of(everywhere, alsoEverywhere)).build("everywhere.feature", SPEC_URI, PARSER.read("""
+                        Feature: Everywhere
+                          Scenario: Anything
+                        """, SPEC_URI), true);
+        assertThat(both.failing()).singleElement().asString()
+                .startsWith("everywhere.feature:2: ").contains("2 apply to every scenario");
+    }
+
+    private static GlueFilter ordersOnly() {
+        return new GlueFilter(List.of("@orders"), List.of());
+    }
+
+    /** A context for every scenario. */
+    private static final class EverywhereContext implements ContextConfigurer {
+        @Override
+        public void configure(ConfigurationScope scope) {}
+    }
+
+    /** A context for the scenarios tagged @orders. */
+    private static final class OrdersContext implements ContextConfigurer {
+        @Override
+        public void configure(ConfigurationScope scope) {}
+    }
+
+    /** Adds to whatever context a scenario has. */
+    private static final class Audit implements Configurer {
+        @Override
+        public void configure(ConfigurationScope scope) {}
     }
 
     @Test

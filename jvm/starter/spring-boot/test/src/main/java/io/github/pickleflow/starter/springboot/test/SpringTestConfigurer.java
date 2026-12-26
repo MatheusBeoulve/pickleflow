@@ -6,6 +6,7 @@ import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.spring.SpringObjectContainer;
 import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.platform.api.Configurer;
+import io.github.pickleflow.platform.api.ContextConfigurer;
 import io.github.pickleflow.runner.ScopedLifetimeSupport;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
@@ -65,7 +66,7 @@ import java.util.Set;
  * invalidation is coordinated via reference-counted leases so concurrent in-flight scopes never observe a closed
  * context, and actual context teardown runs outside the global lease lock so unrelated contexts are not stalled.</p>
  */
-public final class SpringTestConfigurer implements Configurer {
+public final class SpringTestConfigurer implements ContextConfigurer {
 
     /** Hands the cache's release to a run: the contexts it keeps for later scopes close when the run ends. */
     private static final AutoCloseable RELEASE_AT_RUN_END = SpringTestConfigurer::clearCache;

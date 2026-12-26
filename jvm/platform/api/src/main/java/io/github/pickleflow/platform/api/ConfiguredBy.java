@@ -19,10 +19,27 @@ import java.lang.annotation.Target;
  * its tree, and that one runs again for each attempt of a retried scope; one that cannot be made fails the build of
  * the run, before anything runs.</p>
  *
- * <p>Without a tag, it binds by query: on a class or method, with the {@code @Where} filters that apply there, a
- * configurer with a public no-argument constructor runs for each matching scenario. On an annotation that is not a
- * tag, it is composed: it binds wherever that annotation is used, and declaring the annotation alone binds
+ * <p>Without a tag, it binds by query: on a class or method, with the {@code @Where} filters that apply there, the
+ * configurer runs for each matching scenario. On a class, one with a public constructor taking a {@link Class} is
+ * made with that class, which it reads its configuration from, such as a framework's test annotations; otherwise,
+ * and on a method, it needs a public no-argument constructor. On an annotation that is not a tag, it is composed: it
+ * binds wherever that annotation is used, as if declared there, and declaring the annotation alone binds
  * nothing.</p>
+ *
+ * <pre>{@code
+ * @ConfiguredBy(ShopContextConfigurer.class)
+ * @Retention(RetentionPolicy.RUNTIME)
+ * @Target(ElementType.TYPE)
+ * public @interface ShopScenarios {
+ * }
+ *
+ * @ShopScenarios                 // ShopContextConfigurer is made with OrderSteps.class
+ * @Where("@orders")              // for the scenarios tagged @orders
+ * public class OrderSteps { ... }
+ * }</pre>
+ *
+ * <p>A {@link ContextConfigurer} gives a scenario its context, and a scenario has one: see there how one is chosen
+ * when several apply.</p>
  *
  * @since 0.1.0
  */
