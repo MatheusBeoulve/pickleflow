@@ -37,6 +37,11 @@ class MicronautTestConfigurerContractTest extends ConfigurerContract {
         return Clerk.class;
     }
 
+    @Override
+    protected Class<? extends ContextGlue> testGlue() {
+        return ShelfTest.class;
+    }
+
     /** Glue taking what only the context gives, which the context does not hold. */
     public static final class Clerk extends ContextGlue {
         /** @param shelf the context's */

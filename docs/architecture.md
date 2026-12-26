@@ -39,9 +39,9 @@ Drop-in dependencies and bill of materials for quick adoption: each stack's star
 | `pickleflow-starter-spring-boot-test` | [`jvm/starter/spring-boot/test/`](../jvm/starter/spring-boot/test) | @SpringScenarios: scenarios run as Spring tests (@SpringBootTest, @WebMvcTest, @MockitoBean, @DirtiesContext) through TestContextManager |
 | `pickleflow-starter-cdi` | [`jvm/starter/cdi/core/`](../jvm/starter/cdi/core) | Shared runner-agnostic CDI starter: a Jakarta CDI SE container for each scenario, SmallRye Config, and reporters |
 | `pickleflow-starter-cdi-junit5` | [`jvm/starter/cdi/junit5/`](../jvm/starter/cdi/junit5) | CDI starter bundled with the JUnit 5 runner |
-| `pickleflow-starter-micronaut` | [`jvm/starter/micronaut/core/`](../jvm/starter/micronaut/core) | Shared Micronaut starter wiring ApplicationContext and PropertyResolver |
-| `pickleflow-starter-micronaut-junit5` | [`jvm/starter/micronaut/junit5/`](../jvm/starter/micronaut/junit5) | Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform |
-| `pickleflow-starter-micronaut-test` | [`jvm/starter/micronaut/test/`](../jvm/starter/micronaut/test) | Micronaut Test starter running scopes as tests of a @MicronautTest class (@MockBean, @Property, test transactions rolled back) |
+| `pickleflow-starter-micronaut` | [`jvm/starter/micronaut/core/`](../jvm/starter/micronaut/core) | Shared Micronaut starter: the run's glue from a plain Micronaut context, and MicronautContextConfigurer |
+| `pickleflow-starter-micronaut-junit5` | [`jvm/starter/micronaut/junit5/`](../jvm/starter/micronaut/junit5) | Micronaut starter with the JUnit Platform runner |
+| `pickleflow-starter-micronaut-test` | [`jvm/starter/micronaut/test/`](../jvm/starter/micronaut/test) | @MicronautScenarios: scenarios run as tests of a @MicronautTest class (@MockBean, @Property, test transactions rolled back) |
 
 ## Gherkin Toolkit, Interchange, Reporting & WebAssembly
 

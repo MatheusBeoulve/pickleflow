@@ -17,17 +17,20 @@ import io.github.pickleflow.platform.runtime.DefaultEngine;
 import io.github.pickleflow.platform.tree.Configuring;
 import io.github.pickleflow.runner.RunnerConfigurations;
 import io.github.pickleflow.starter.micronaut.test.MicronautTestConfigurer;
+import io.github.pickleflow.starter.micronauttest.specs.CataloguePrices;
 import io.github.pickleflow.starter.micronauttest.specs.Database;
 import io.github.pickleflow.starter.micronauttest.specs.KeptLedgerTest;
 import io.github.pickleflow.starter.micronauttest.specs.Ledger;
 import io.github.pickleflow.starter.micronauttest.specs.LedgerTest;
 import io.github.pickleflow.starter.micronauttest.specs.ListenedTest;
+import io.github.pickleflow.starter.micronauttest.specs.PriceList;
 import io.github.pickleflow.starter.micronauttest.specs.ProvidedTest;
 import io.github.pickleflow.starter.micronauttest.specs.RebuiltTest;
 import io.github.pickleflow.starter.micronauttest.specs.RecordingListener;
 import io.github.pickleflow.starter.micronauttest.specs.ShopTest;
 import io.github.pickleflow.starter.micronauttest.specs.Till;
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.test.annotation.MockBean;
 import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -48,6 +51,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -77,6 +81,44 @@ class MicronautTestConfigurerTest {
         }));
 
         assertThat(result.status()).as("failure=%s", result.failure()).isEqualTo(Status.PASSED);
+    }
+
+    /** Glue declaring a mock, which Micronaut Test reads from the test class alone. */
+    public static final class MockingGlue {
+        public MockingGlue() {}
+
+        @MockBean(CataloguePrices.class)
+        PriceList prices() {
+            return item -> 3;
+        }
+    }
+
+    @Test
+    void theTestInstanceIsTheScopesGlueOfTheTestClassWithItsMockAligned() {
+        List<ShopTest> instances = new CopyOnWriteArrayList<>();
+        Action action = lt -> {
+            ShopTest glue = lt.getInstance(ShopTest.class);
+            assertThat(lt.getInstance(ShopTest.class)).isSameAs(glue);
+            assertThat(glue.injectedPrices().price("apple")).isEqualTo(7);
+            instances.add(glue);
+        };
+        Configurer configurer = MicronautTestConfigurer.of(ShopTest.class);
+
+        Result result = run(1, scenario("first", configurer, action), scenario("second", configurer, action));
+
+        assertThat(result.status()).as("failure=%s", result.failure()).isEqualTo(Status.PASSED);
+        assertThat(instances).as("a test instance of each scope").hasSize(2).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void glueDeclaringAMockOutsideTheTestClassFailsTheScopeSayingWhere() {
+        Result result = run(1, scenario("mocking", MicronautTestConfigurer.of(ShopTest.class),
+                lt -> lt.getInstance(MockingGlue.class)));
+
+        assertThat(result.status()).isEqualTo(Status.FAILED);
+        assertThat(result.failure()).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("@MockBean on " + MockingGlue.class.getName() + ".prices()")
+                .hasMessageContaining(ShopTest.class.getName());
     }
 
     @Test

@@ -1,38 +1,43 @@
 package io.github.pickleflow.starter.micronaut;
 
 import io.github.pickleflow.config.api.Configuration;
-import io.github.pickleflow.injection.api.Lifetime;
+import io.github.pickleflow.gherkin.model.Location;
 import io.github.pickleflow.injection.api.ObjectContainer;
 import io.github.pickleflow.injection.micronaut.MicronautObjectContainer;
 import io.github.pickleflow.injection.micronaut.ScenarioScoped;
+import io.github.pickleflow.platform.api.Around;
+import io.github.pickleflow.platform.api.Completed;
+import io.github.pickleflow.platform.api.Container;
+import io.github.pickleflow.platform.api.Descriptor;
+import io.github.pickleflow.platform.api.Leaf;
+import io.github.pickleflow.platform.api.Node;
+import io.github.pickleflow.platform.api.OnChildFailure;
+import io.github.pickleflow.platform.api.Result;
+import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.platform.tree.Configuring;
 import io.github.pickleflow.runner.ConfigurationProvider;
 import io.github.pickleflow.runner.ObjectContainerProvider;
-import io.micronaut.context.ApplicationContextBuilder;
+import io.github.pickleflow.runner.PickleFlowRuntime;
+import io.github.pickleflow.runner.RunnerConfigurations;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.net.URL;
-import java.net.URLClassLoader;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.ServiceLoader;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class MicronautStarterTest {
 
-    /** Customizer verifying ApplicationContextBuilderCustomizer discovery. */
-    public static final class PropertyCustomizer implements ApplicationContextBuilderCustomizer {
-        @Override
-        public void customize(ApplicationContextBuilder builder, ClassLoader loader, Map<String, String> overrides) {
-            builder.properties(Map.of("customizer.added", "from-spi"));
-        }
+    @AfterEach
+    void clearContexts() {
+        MicronautContextConfigurer.clearCache();
     }
 
     @ScenarioScoped
@@ -54,90 +59,67 @@ class MicronautStarterTest {
     }
 
     @Test
-    @SuppressWarnings("try")
-    void registersPriorityProvidersStartsMicronautAndScopesBeans() {
+    void theRunsGlueComesFromAPlainMicronautContextAndNoConfigurationProviderIsAdded() {
         ClassLoader loader = MicronautStarterTest.class.getClassLoader();
 
-        ConfigurationProvider configProvider = ServiceLoader.load(ConfigurationProvider.class, loader)
-                .findFirst().orElseThrow();
         ObjectContainerProvider containerProvider = ServiceLoader.load(ObjectContainerProvider.class, loader)
                 .findFirst().orElseThrow();
-
-        assertThat(configProvider.priority()).isEqualTo(100);
-        assertThat(containerProvider.priority()).isEqualTo(100);
-
-        Configuration config = configProvider.create(loader, Map.of(
-                MicronautApplicationConfiguration.ENVIRONMENTS_KEY, "dev, ,test",
-                "app.env", "micronaut-test"
-        ));
-        assertThat(config).isInstanceOf(MicronautApplicationConfiguration.class);
-        assertThat(config.get("app.env", String.class)).contains("micronaut-test");
-        assertThat(config.get("app.utf8", String.class)).contains("Olá PickleFlow");
-        assertThat(((MicronautApplicationConfiguration) config).context().getEnvironment().getActiveNames())
-                .contains("dev", "test");
-
-        ObjectContainer objects = containerProvider.create(config, loader);
+        assertThat(containerProvider).isInstanceOf(MicronautObjectContainerProvider.class);
+        assertThat(containerProvider.priority()).isEqualTo(MicronautObjectContainerProvider.PRIORITY);
+        ObjectContainer objects = containerProvider.create(RunnerConfigurations.defaults(loader, Map.of()), loader);
         assertThat(objects).isInstanceOf(MicronautObjectContainer.class);
 
-        try (Lifetime run = objects.open("run");
-             Lifetime feature = run.open("feature")) {
-            GreeterService greeter = run.getInstance(GreeterService.class);
-            assertThat(greeter.greet("di")).isEqualTo("hello-di");
-            assertThat(run.findInstance(GreeterService.class)).containsSame(greeter);
-
-            int firstId;
-            try (Lifetime scenario1 = feature.open("scenario");
-                 Lifetime.Scope ignored = scenario1.enter()) {
-                firstId = scenario1.getInstance(ScenarioState.class).id();
-            }
-            try (Lifetime scenario2 = feature.open("scenario");
-                 Lifetime.Scope ignored = scenario2.enter()) {
-                assertThat(scenario2.getInstance(ScenarioState.class).id()).isNotEqualTo(firstId);
-            }
-        }
-        assertThat(((MicronautApplicationConfiguration) config).context().isRunning()).isFalse();
+        assertThat(ServiceLoader.load(ConfigurationProvider.class, loader)).isEmpty();
     }
 
     @Test
-    void customizesApplicationContextAndClosesIdempotently(@TempDir Path tempDir) throws Exception {
-        Path services = tempDir.resolve("META-INF/services");
-        Files.createDirectories(services);
-        Files.writeString(services.resolve(ApplicationContextBuilderCustomizer.class.getName()),
-                PropertyCustomizer.class.getName() + "\n");
-
-        try (URLClassLoader loader = new URLClassLoader(
-                new URL[]{tempDir.toUri().toURL()}, MicronautStarterTest.class.getClassLoader())) {
-            ConfigurationProvider configProvider = ServiceLoader.load(ConfigurationProvider.class, loader)
-                    .findFirst().orElseThrow();
-
-            MicronautApplicationConfiguration config = (MicronautApplicationConfiguration) configProvider.create(
-                    loader, Map.of());
-            try (config) {
-                assertThat(config.get("customizer.added", String.class)).contains("from-spi");
-                assertThat(config.context().isRunning()).isTrue();
-                assertThat(config.getList("missing.list", String.class)).isEmpty();
-            }
-            config.close(); // idempotent
-            assertThat(config.context().isRunning()).isFalse();
-        }
-    }
-
-    @Test
-    void handlesNonMicronautConfigurationFallback() {
+    void scenariosRunInTheContextTheirConfigurerStartsWithScenarioScopesAndLayeredConfiguration() {
         ClassLoader loader = MicronautStarterTest.class.getClassLoader();
-        Configuration plainConfig = new Configuration() {
-            @Override
-            public <T> Optional<T> get(String key, Class<T> clazz) {
-                return Optional.empty();
-            }
-
-            @Override
-            public <T> List<T> getList(String key, Class<T> elementType) {
-                return List.of();
-            }
-        };
-        try (Lifetime run = new MicronautObjectContainerProvider().create(plainConfig, loader).open("run")) {
-            assertThat(run).isNotNull();
+        List<String> observed = new CopyOnWriteArrayList<>();
+        List<Integer> states = new CopyOnWriteArrayList<>();
+        List<String> failures = new CopyOnWriteArrayList<>();
+        MicronautContextConfigurer configurer = MicronautContextConfigurer.builder()
+                .property("app.env", "micronaut-test")
+                .build();
+        List<Node> scenarios = new ArrayList<>();
+        for (String name : List.of("first", "second")) {
+            Leaf step = new Leaf(
+                    new Descriptor(name + ":2", Descriptor.Kind.STEP, "step", null, null, new Location(2, 5),
+                            List.of()),
+                    List.of(), List.of(), List.of(), lifetime -> {
+                        Configuration configuration = lifetime.getInstance(Configuration.class);
+                        states.add(lifetime.getInstance(ScenarioState.class).id());
+                        observed.add(lifetime.getInstance(GreeterService.class).greet(name)
+                                + ":" + configuration.get("app.env", String.class).orElse("")
+                                + ":" + configuration.get("app.utf8", String.class).orElse(""));
+                    });
+            scenarios.add(new Container(
+                    new Descriptor(name, Descriptor.Kind.SCENARIO, name, "scenario", null, new Location(1, 3),
+                            List.of()),
+                    1, OnChildFailure.STOP, List.of(),
+                    List.of(new Around("configurer", Around.Kind.CONFIGURER, Configuring.middleware(configurer))),
+                    List.of(), List.of(step)));
         }
+        Container feature = new Container(
+                new Descriptor("micronaut", Descriptor.Kind.FEATURE, "Micronaut", "feature", null,
+                        new Location(1, 1), List.of()),
+                1, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), scenarios);
+
+        Result result = PickleFlowRuntime.builder(loader)
+                .discover(false)
+                .overrides(Map.of())
+                .features(List.of(feature))
+                .listener(event -> {
+                    if (event instanceof Completed completed && completed.result().failure() != null) {
+                        failures.add(completed.node().descriptor().name() + ": " + completed.result().failure());
+                    }
+                })
+                .build()
+                .run();
+
+        assertThat(result.status()).as("failures=%s", failures).isEqualTo(Status.PASSED);
+        assertThat(observed).containsExactly(
+                "hello-first:micronaut-test:Olá PickleFlow", "hello-second:micronaut-test:Olá PickleFlow");
+        assertThat(states).as("a scenario state of each scenario").hasSize(2).doesNotHaveDuplicates();
     }
 }

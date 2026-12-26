@@ -548,10 +548,18 @@ class MicronautContextConfigurerTest {
         try (ApplicationContext context = ApplicationContext.run()) {
             Lifetime root = newRootLifetime();
             AtomicReference<@Nullable Lifetime> held = new AtomicReference<>();
-            MicronautContextConfigurer.bindContext(scenarioScope(root, held::set), context,
+            Lifetime returned = MicronautContextConfigurer.bindContext(scenarioScope(root, held::set), context,
+                    type -> {
+                        if (type == String.class) {
+                            throw new IllegalStateException("no strings here");
+                        }
+                    },
                     () -> order.add("released:" + ScopedState.CLOSED.get()));
             Lifetime bound = Objects.requireNonNull(held.get());
+            assertThat(returned).isSameAs(bound);
             assertThat(bound.getInstance(ApplicationContext.class)).isSameAs(context);
+            assertThatThrownBy(() -> bound.getInstance(String.class)).hasMessage("no strings here");
+            assertThatThrownBy(() -> bound.findInstance(String.class)).hasMessage("no strings here");
             int closedBefore = ScopedState.CLOSED.get();
             try (Lifetime.Scope ignored = bound.enter()) {
                 bound.getInstance(ScopedState.class);
@@ -567,7 +575,8 @@ class MicronautContextConfigurerTest {
             assertThatThrownBy(() -> MicronautContextConfigurer.bindContext(
                     scenarioScope(failingRoot, replacement -> {
                         throw new IllegalStateException("giving the lifetime failed");
-                    }), context, () -> order.add("released after failing"))).hasMessage("giving the lifetime failed");
+                    }), context, type -> { }, () -> order.add("released after failing")))
+                    .hasMessage("giving the lifetime failed");
             failingRoot.close();
             assertThat(order).containsExactly("released:" + (closedBefore + 1), "released after failing");
         }
@@ -579,7 +588,7 @@ class MicronautContextConfigurerTest {
         CountDownLatch slowMayFinish = new CountDownLatch(1);
         MicronautContextConfigurer slow = MicronautContextConfigurer.builder()
                 .property("scope.greeting", "slow-start")
-                .customizer((builder, loader, overrides) -> {
+                .customizer(builder -> {
                     slowStarting.countDown();
                     await(slowMayFinish);
                 })
@@ -611,7 +620,7 @@ class MicronautContextConfigurerTest {
         CountDownLatch mayFinish = new CountDownLatch(1);
         MicronautContextConfigurer shared = MicronautContextConfigurer.builder()
                 .property("scope.greeting", "shared-start")
-                .customizer((builder, loader, overrides) -> {
+                .customizer(builder -> {
                     starts.incrementAndGet();
                     starting.countDown();
                     await(mayFinish);
@@ -646,7 +655,7 @@ class MicronautContextConfigurerTest {
         CountDownLatch mayFinish = new CountDownLatch(1);
         MicronautContextConfigurer configurer = MicronautContextConfigurer.builder()
                 .property("scope.greeting", "cleared-while-starting")
-                .customizer((builder, loader, overrides) -> {
+                .customizer(builder -> {
                     starting.countDown();
                     await(mayFinish);
                 })

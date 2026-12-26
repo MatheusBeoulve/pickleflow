@@ -5,7 +5,7 @@ plugins {
     id("pickleflow.index")
 }
 
-description = "Micronaut starter wiring Micronaut Environment, ApplicationContext scopes, JUnit 5 runner, and reporters."
+description = "Micronaut starter: the run's glue from a plain Micronaut context, the JUnit 5 runner, and reporters."
 
 pickleflow {
     javacLint.set("all,-processing,-requires-automatic,-requires-transitive-automatic,-exports")
@@ -16,7 +16,6 @@ dependencies {
     api(project(":pickleflow-runner-junit5"))
 
     testAnnotationProcessor(libs.micronaut.inject.java)
-    testImplementation(project(":pickleflow-config-tck"))
     testImplementation(project(":pickleflow-platform-tck"))
     testImplementation(project(":pickleflow-platform-tree"))
 }

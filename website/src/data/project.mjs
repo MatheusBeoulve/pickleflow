@@ -403,9 +403,9 @@ public final class RetryPolicy implements Middleware {
           { artifact: "pickleflow-starter-spring-boot-test", path: "jvm/starter/spring-boot/test", role: "@SpringScenarios: scenarios run as Spring tests (@SpringBootTest, @WebMvcTest, @MockitoBean, @DirtiesContext) through TestContextManager" },
           { artifact: "pickleflow-starter-cdi", path: "jvm/starter/cdi/core", role: "Shared runner-agnostic CDI starter: a Jakarta CDI SE container for each scenario, SmallRye Config, and reporters" },
           { artifact: "pickleflow-starter-cdi-junit5", path: "jvm/starter/cdi/junit5", role: "CDI starter bundled with the JUnit 5 runner" },
-          { artifact: "pickleflow-starter-micronaut", path: "jvm/starter/micronaut/core", role: "Shared Micronaut starter wiring ApplicationContext and PropertyResolver" },
-          { artifact: "pickleflow-starter-micronaut-junit5", path: "jvm/starter/micronaut/junit5", role: "Micronaut starter wiring ApplicationContext, PropertyResolver, and JUnit Platform" },
-          { artifact: "pickleflow-starter-micronaut-test", path: "jvm/starter/micronaut/test", role: "Micronaut Test starter running scopes as tests of a @MicronautTest class (@MockBean, @Property, test transactions rolled back)" }
+          { artifact: "pickleflow-starter-micronaut", path: "jvm/starter/micronaut/core", role: "Shared Micronaut starter: the run's glue from a plain Micronaut context, and MicronautContextConfigurer" },
+          { artifact: "pickleflow-starter-micronaut-junit5", path: "jvm/starter/micronaut/junit5", role: "Micronaut starter with the JUnit Platform runner" },
+          { artifact: "pickleflow-starter-micronaut-test", path: "jvm/starter/micronaut/test", role: "@MicronautScenarios: scenarios run as tests of a @MicronautTest class (@MockBean, @Property, test transactions rolled back)" }
         ]
       },
       {
@@ -574,20 +574,6 @@ tasks.test {
 dependencies {
     testImplementation(platform("${group}:pickleflow-bom:${version}"))
     testImplementation("${group}:pickleflow-starter-micronaut-junit5")
-    testAnnotationProcessor("io.micronaut:micronaut-inject-java")
-}
-
-tasks.test {
-    useJUnitPlatform()
-}`,
-      gradleMicronautTest: `plugins {
-    java
-    id("io.github.pickleflow") version "${version}"
-}
-
-dependencies {
-    testImplementation(platform("${group}:pickleflow-bom:${version}"))
-    testImplementation("${group}:pickleflow-starter-micronaut-junit5")
     testImplementation("${group}:pickleflow-starter-micronaut-test")
     testAnnotationProcessor("io.micronaut:micronaut-inject-java")
 }
@@ -630,26 +616,31 @@ public class ReceiptSteps {
 @ConfiguredBy(BookstoreMicronautConfigurer.class)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface WithBookstoreMicronaut {}`,
-      micronautTestConfiguredByExample: `@MicronautTest
+      micronautScenariosExample: `@MicronautScenarios
+@Where("@checkout")
+@MicronautTest
 @Property(name = "bookstore.currency", value = "EUR")
-public class BookstoreMicronautTest {
+public class CheckoutSteps {
+    @Inject Checkout checkout;
+
     @MockBean(CatalogPrices.class)
     PriceList prices() {
         return title -> new BigDecimal("12.90");
     }
-}
 
-public static final class BookstoreMicronautTestConfigurer implements Configurer {
-    @Override
-    public void configure(ConfigurationScope scope) {
-        MicronautTestConfigurer.of(BookstoreMicronautTest.class).configure(scope);
+    @When("I check out {string}")
+    public void checkOut(String title) {
+        checkout.add(title);
     }
 }
 
-@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
-@ConfiguredBy(BookstoreMicronautTestConfigurer.class)
-@Retention(RetentionPolicy.RUNTIME)
-public @interface WithBookstoreMicronautTest {}`,
+public class ReceiptSteps {
+    private final PriceList prices;  // the mock, from the scenario's context
+
+    public ReceiptSteps(PriceList prices) {
+        this.prices = prices;
+    }
+}`,
       featureExample: example.feature,
       stepsExample: example.steps.java,
       ownerExample: example.owner,

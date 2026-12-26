@@ -2,7 +2,7 @@
 
 # Framework Integrations & Scoped Contexts
 
-PickleFlow's standalone starter wires Guice, SmallRye Config, and JUnit 5. This guide covers the starters for Spring Boot, Spring Boot Test, Micronaut, Micronaut Test, TestNG, and CDI, plus scoped framework contexts with `@ConfiguredBy`.
+PickleFlow's standalone starter wires Guice, SmallRye Config, and JUnit 5. This guide covers the starters for Spring Boot, Micronaut, TestNG, and CDI, plus scoped framework contexts with `@ConfiguredBy`.
 
 > [!NOTE]
 > Until the first alpha is published to Maven Central and the Gradle Plugin Portal, publish `0.1.0-SNAPSHOT` locally (`./gradlew publishToMavenLocal`) and configure `mavenLocal()` in `settings.gradle.kts` as shown in the [README Quick Start](../README.md#quick-start).
@@ -36,28 +36,7 @@ Put `@SpringScenarios` on a glue class next to Spring's test annotations: [scena
 
 ### Micronaut
 
-Use `pickleflow-starter-micronaut-junit5` with Micronaut's compile-time annotation processor:
-
-```kotlin
-plugins {
-    java
-    id("io.github.pickleflow") version "0.1.0-SNAPSHOT"
-}
-
-dependencies {
-    testImplementation(platform("io.github.pickleflow:pickleflow-bom:0.1.0-SNAPSHOT"))
-    testImplementation("io.github.pickleflow:pickleflow-starter-micronaut-junit5")
-    testAnnotationProcessor("io.micronaut:micronaut-inject-java")
-}
-
-tasks.test {
-    useJUnitPlatform()
-}
-```
-
-### Micronaut Test
-
-Using Micronaut Test (`@MicronautTest`, `@MockBean`, `@Property`, test transactions)? Add `pickleflow-starter-micronaut-test`:
+Use `pickleflow-starter-micronaut-junit5` with Micronaut's compile-time annotation processor, and add `pickleflow-starter-micronaut-test` to run scenarios as Micronaut tests (`@MicronautTest`, `@MockBean`, `@Property`, test transactions):
 
 ```kotlin
 plugins {
@@ -77,6 +56,8 @@ tasks.test {
 }
 ```
 
+Put `@MicronautScenarios` on a glue class next to `@MicronautTest`: [scenarios run as Micronaut tests of it](#micronaut-scenarios-micronautscenarios).
+
 ### TestNG & CDI
 
 - Prefer TestNG? Use `pickleflow-starter-standalone-testng` or `pickleflow-starter-spring-boot-testng`.
@@ -88,7 +69,7 @@ See [Architecture & Modules](architecture.md#bom--starters) for the full list of
 
 ## Scoped Framework Contexts (`@ConfiguredBy`)
 
-`ConfigurationScope.runIn(Lifetime)` and `Execution.proceed(Lifetime)` let a `@ConfiguredBy` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. `@SpringScenarios` is such a binding, made with the class carrying it. Both `SpringTestConfigurer` and `MicronautContextConfigurer` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's `Configuration`.
+`ConfigurationScope.runIn(Lifetime)` and `Execution.proceed(Lifetime)` let a `@ConfiguredBy` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. `@SpringScenarios` and `@MicronautScenarios` are such bindings, made with the class carrying them. Both `SpringTestConfigurer` and `MicronautContextConfigurer` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's `Configuration`.
 
 ### Spring Boot scenarios (`@SpringScenarios`)
 
@@ -137,31 +118,36 @@ public static final class BookstoreMicronautConfigurer implements Configurer {
 public @interface WithBookstoreMicronaut {}
 ```
 
-### Micronaut Test (`pickleflow-starter-micronaut-test`)
+### Micronaut scenarios (`@MicronautScenarios`)
 
-`MicronautTestConfigurer` runs each scope as a test of a `@MicronautTest` class: the scope gets the context Micronaut Test builds for it, mocks and properties included, and Micronaut Test's listeners see the scope as a test method, so Micronaut Data rolls back what it writes. A context serves one scope at a time, as one serves one test: scopes running together each get their own, kept for the scopes after them.
+`@MicronautScenarios` runs scenarios as tests of the class carrying it: its `@MicronautTest` and `@Property` annotations and its `@MockBean` methods describe the context, as they describe a JUnit test's. In each scenario the class's glue object is the test instance, injected with its mocks in place, and Micronaut Test's listeners see the scenario as a test method, so Micronaut Data rolls back what it writes; the other glue of the scenario takes its beans, mocks included, through its constructor. `@Where` narrows the scenarios it serves; a scenario runs in one context, and a narrowed class wins over one serving every scenario. A context serves one scenario at a time, as one serves one test: scenarios running together each get their own, kept for the scenarios after them.
 
 ```java
+@MicronautScenarios
+@Where("@checkout")
 @MicronautTest
 @Property(name = "bookstore.currency", value = "EUR")
-public class BookstoreMicronautTest {
+public class CheckoutSteps {
+    @Inject Checkout checkout;
+
     @MockBean(CatalogPrices.class)
     PriceList prices() {
         return title -> new BigDecimal("12.90");
     }
-}
 
-public static final class BookstoreMicronautTestConfigurer implements Configurer {
-    @Override
-    public void configure(ConfigurationScope scope) {
-        MicronautTestConfigurer.of(BookstoreMicronautTest.class).configure(scope);
+    @When("I check out {string}")
+    public void checkOut(String title) {
+        checkout.add(title);
     }
 }
 
-@Meta(targets = {MetaTarget.FEATURE, MetaTarget.SCENARIO})
-@ConfiguredBy(BookstoreMicronautTestConfigurer.class)
-@Retention(RetentionPolicy.RUNTIME)
-public @interface WithBookstoreMicronautTest {}
+public class ReceiptSteps {
+    private final PriceList prices;  // the mock, from the scenario's context
+
+    public ReceiptSteps(PriceList prices) {
+        this.prices = prices;
+    }
+}
 ```
 
 ---

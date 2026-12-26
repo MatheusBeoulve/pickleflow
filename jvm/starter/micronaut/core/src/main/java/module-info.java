@@ -1,12 +1,9 @@
-import io.github.pickleflow.runner.ConfigurationProvider;
 import io.github.pickleflow.runner.ObjectContainerProvider;
-import io.github.pickleflow.starter.micronaut.ApplicationContextBuilderCustomizer;
-import io.github.pickleflow.starter.micronaut.MicronautConfigurationProvider;
 import io.github.pickleflow.starter.micronaut.MicronautObjectContainerProvider;
 
 /**
- * Shared runner-agnostic Micronaut PickleFlow starter wiring Micronaut Environment, ApplicationContext lifetimes, and
- * reporters.
+ * Shared runner-agnostic Micronaut PickleFlow starter: the run's glue from a plain Micronaut context, and reporters;
+ * scenarios get their application contexts from {@code @MicronautScenarios} classes or configurers.
  */
 module io.github.pickleflow.starter.micronaut {
     requires transitive io.github.pickleflow.glue.annotation.api;
@@ -21,8 +18,5 @@ module io.github.pickleflow.starter.micronaut {
 
     exports io.github.pickleflow.starter.micronaut;
 
-    uses ApplicationContextBuilderCustomizer;
-
-    provides ConfigurationProvider with MicronautConfigurationProvider;
     provides ObjectContainerProvider with MicronautObjectContainerProvider;
 }

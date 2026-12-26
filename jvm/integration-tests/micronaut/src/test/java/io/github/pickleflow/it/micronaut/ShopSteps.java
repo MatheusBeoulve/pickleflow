@@ -4,8 +4,13 @@ import io.github.pickleflow.config.api.Configuration;
 import io.github.pickleflow.glue.annotation.api.Given;
 import io.github.pickleflow.glue.annotation.api.Then;
 import io.github.pickleflow.glue.annotation.api.When;
+import io.github.pickleflow.starter.micronaut.test.MicronautScenarios;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 import org.assertj.core.api.Assertions;
 
+/** The shop's scenarios, run as Micronaut tests of the shop application. */
+@MicronautScenarios
+@MicronautTest(transactional = false)
 public class ShopSteps {
 
     private final PricingService pricingService;

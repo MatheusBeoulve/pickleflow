@@ -9,7 +9,10 @@ import io.github.pickleflow.runner.ObjectContainerProvider;
 import java.util.Objects;
 
 /**
- * Micronaut {@link ObjectContainerProvider} overriding standalone defaults at priority {@value #PRIORITY}.
+ * Micronaut {@link ObjectContainerProvider} overriding standalone defaults at priority {@value #PRIORITY}: the run's
+ * glue comes from a plain Micronaut context of its own. Scenarios get the application context their
+ * {@code @MicronautTest} annotation describes from the class carrying {@code @MicronautScenarios}, of
+ * {@code pickleflow-starter-micronaut-test}.
  */
 @ServiceProvider(ObjectContainerProvider.class)
 public final class MicronautObjectContainerProvider implements ObjectContainerProvider {
@@ -29,9 +32,6 @@ public final class MicronautObjectContainerProvider implements ObjectContainerPr
     public ObjectContainer create(Configuration configuration, ClassLoader loader) {
         Objects.requireNonNull(configuration, "configuration");
         Objects.requireNonNull(loader, "loader");
-        if (configuration instanceof MicronautApplicationConfiguration micronautConfig) {
-            return new MicronautObjectContainer(micronautConfig.context(), true);
-        }
         return MicronautObjectContainer.standalone();
     }
 }

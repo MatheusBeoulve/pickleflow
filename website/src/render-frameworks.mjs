@@ -3,7 +3,7 @@ export function renderFrameworks(project) {
 
 # Framework Integrations & Scoped Contexts
 
-PickleFlow's standalone starter wires Guice, SmallRye Config, and JUnit 5. This guide covers the starters for Spring Boot, Spring Boot Test, Micronaut, Micronaut Test, TestNG, and CDI, plus scoped framework contexts with \`@ConfiguredBy\`.
+PickleFlow's standalone starter wires Guice, SmallRye Config, and JUnit 5. This guide covers the starters for Spring Boot, Micronaut, TestNG, and CDI, plus scoped framework contexts with \`@ConfiguredBy\`.
 
 > [!NOTE]
 > Until the first alpha is published to Maven Central and the Gradle Plugin Portal, publish \`${project.version}\` locally (\`./gradlew publishToMavenLocal\`) and configure \`mavenLocal()\` in \`settings.gradle.kts\` as shown in the [README Quick Start](../README.md#quick-start).
@@ -24,19 +24,13 @@ Put \`@SpringScenarios\` on a glue class next to Spring's test annotations: [sce
 
 ### Micronaut
 
-Use \`pickleflow-starter-micronaut-junit5\` with Micronaut's compile-time annotation processor:
+Use \`pickleflow-starter-micronaut-junit5\` with Micronaut's compile-time annotation processor, and add \`pickleflow-starter-micronaut-test\` to run scenarios as Micronaut tests (\`@MicronautTest\`, \`@MockBean\`, \`@Property\`, test transactions):
 
 \`\`\`kotlin
 ${project.quickStart.gradleMicronaut}
 \`\`\`
 
-### Micronaut Test
-
-Using Micronaut Test (\`@MicronautTest\`, \`@MockBean\`, \`@Property\`, test transactions)? Add \`pickleflow-starter-micronaut-test\`:
-
-\`\`\`kotlin
-${project.quickStart.gradleMicronautTest}
-\`\`\`
+Put \`@MicronautScenarios\` on a glue class next to \`@MicronautTest\`: [scenarios run as Micronaut tests of it](#micronaut-scenarios-micronautscenarios).
 
 ### TestNG & CDI
 
@@ -49,7 +43,7 @@ See [Architecture & Modules](architecture.md#bom--starters) for the full list of
 
 ## Scoped Framework Contexts (\`@ConfiguredBy\`)
 
-\`ConfigurationScope.runIn(Lifetime)\` and \`Execution.proceed(Lifetime)\` let a \`@ConfiguredBy\` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. \`@SpringScenarios\` is such a binding, made with the class carrying it. Both \`SpringTestConfigurer\` and \`MicronautContextConfigurer\` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's \`Configuration\`.
+\`ConfigurationScope.runIn(Lifetime)\` and \`Execution.proceed(Lifetime)\` let a \`@ConfiguredBy\` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. \`@SpringScenarios\` and \`@MicronautScenarios\` are such bindings, made with the class carrying them. Both \`SpringTestConfigurer\` and \`MicronautContextConfigurer\` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's \`Configuration\`.
 
 ### Spring Boot scenarios (\`@SpringScenarios\`)
 
@@ -65,12 +59,12 @@ ${project.quickStart.springScenariosExample}
 ${project.quickStart.micronautConfiguredByExample}
 \`\`\`
 
-### Micronaut Test (\`pickleflow-starter-micronaut-test\`)
+### Micronaut scenarios (\`@MicronautScenarios\`)
 
-\`MicronautTestConfigurer\` runs each scope as a test of a \`@MicronautTest\` class: the scope gets the context Micronaut Test builds for it, mocks and properties included, and Micronaut Test's listeners see the scope as a test method, so Micronaut Data rolls back what it writes. A context serves one scope at a time, as one serves one test: scopes running together each get their own, kept for the scopes after them.
+\`@MicronautScenarios\` runs scenarios as tests of the class carrying it: its \`@MicronautTest\` and \`@Property\` annotations and its \`@MockBean\` methods describe the context, as they describe a JUnit test's. In each scenario the class's glue object is the test instance, injected with its mocks in place, and Micronaut Test's listeners see the scenario as a test method, so Micronaut Data rolls back what it writes; the other glue of the scenario takes its beans, mocks included, through its constructor. \`@Where\` narrows the scenarios it serves; a scenario runs in one context, and a narrowed class wins over one serving every scenario. A context serves one scenario at a time, as one serves one test: scenarios running together each get their own, kept for the scenarios after them.
 
 \`\`\`java
-${project.quickStart.micronautTestConfiguredByExample}
+${project.quickStart.micronautScenariosExample}
 \`\`\`
 
 ---

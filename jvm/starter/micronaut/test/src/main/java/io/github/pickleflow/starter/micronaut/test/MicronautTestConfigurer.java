@@ -2,6 +2,7 @@ package io.github.pickleflow.starter.micronaut.test;
 
 import io.github.pickleflow.config.api.Configuration;
 import io.github.pickleflow.config.micronaut.MicronautConfiguration;
+import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.api.ContextConfigurer;
@@ -23,6 +24,7 @@ import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -43,8 +45,9 @@ import java.util.Objects;
  * methods of the class replacing the beans they mock. With {@code startApplication}, the embedded application, such
  * as an HTTP server, starts with the context.</p>
  *
- * <p>For each scope, an instance of the test class is made and injected as for a test, and Micronaut Test's
- * listeners see a test method begin and execute; when the scope ends, the same in reverse, told how the scope ended.
+ * <p>For each scope, an instance of the test class is made and injected as for a test, its mocks in place, and is
+ * the scope's object of the test class: the glue of the test class, and what other glue of the scope takes. Micronaut
+ * Test's listeners see a test method begin and execute; when the scope ends, the same in reverse, told how the scope ended.
  * Micronaut Data's test transactions thus wrap the scope and are rolled back after it unless the annotation sets
  * {@code rollback = false}, and {@code @Sql} scripts run around it. The test method is a stand-in without
  * annotations, and the listeners run on the thread that opens and closes the scope, holding a transaction there for
@@ -58,7 +61,11 @@ import java.util.Objects;
  * {@code rebuildContext}, each scope gets a fresh context, closed when the scope ends.</p>
  *
  * <p>Glue and {@link Configuration} work as with {@link MicronautContextConfigurer}: beans come from the context,
- * glue that is no bean is made for the scope, and configuration reads the context's environment first.</p>
+ * glue that is no bean is made for the scope, and configuration reads the context's environment first. Mocks belong
+ * on the test class alone, as Micronaut Test reads them there: the scope fails when it asks for other glue declaring
+ * {@code @MockBean}.</p>
+ *
+ * @see MicronautScenarios
  */
 public final class MicronautTestConfigurer implements ContextConfigurer {
 
@@ -137,15 +144,50 @@ public final class MicronautTestConfigurer implements ContextConfigurer {
             }
             throw e;
         }
-        MicronautContextConfigurer.bindContext(scope, application.context(), () -> {
-            Throwable seen = test.finish(null);
+        Lifetime lifetime = MicronautContextConfigurer.bindContext(scope, application.context(), this::refuseMocks,
+                () -> {
+                    Throwable seen = test.finish(null);
+                    try {
+                        giveBack(application);
+                    } catch (RuntimeException | Error e) {
+                        seen = ScopedLifetimeSupport.recordFailure(seen, e);
+                    }
+                    ScopedLifetimeSupport.rethrowIfFailed(seen, "Failed ending Micronaut test " + testClass.getName());
+                });
+        Object instance = test.instance();
+        if (instance != null) {
             try {
-                giveBack(application);
+                addAs(lifetime, testClass, instance);
             } catch (RuntimeException | Error e) {
-                seen = ScopedLifetimeSupport.recordFailure(seen, e);
+                try {
+                    lifetime.close();
+                } catch (RuntimeException | Error closing) {
+                    e.addSuppressed(closing);
+                }
+                throw e;
             }
-            ScopedLifetimeSupport.rethrowIfFailed(seen, "Failed ending Micronaut test " + testClass.getName());
-        });
+        }
+    }
+
+    /** Makes the test instance the scope's object of the test class: its glue, and what other glue takes. */
+    private static <T> void addAs(Lifetime lifetime, Class<T> type, Object instance) {
+        lifetime.addInstance(type, type.cast(instance));
+    }
+
+    /**
+     * Refuses glue declaring {@code @MockBean}, as Micronaut Test reads mocks from the test class alone: the scope's
+     * context is the one built for the test class, so a mock declared elsewhere would replace nothing.
+     */
+    private void refuseMocks(Class<?> type) {
+        if (type.isAssignableFrom(testClass)) {
+            return;
+        }
+        String mock = MOCK_DECLARED.get(type);
+        if (!mock.isEmpty()) {
+            throw new IllegalStateException("@MockBean on " + mock + " has no effect: Micronaut Test reads mocks "
+                    + "from the class describing the scenario's context alone, " + testClass.getName()
+                    + "; declare it there and take the bean through " + type.getSimpleName() + "'s constructor");
+        }
     }
 
     /** Takes an idle context of the test class, or starts one when none is idle, for this scope alone. */
@@ -211,6 +253,27 @@ public final class MicronautTestConfigurer implements ContextConfigurer {
         }
         return null;
     }
+
+    /** The first method or field of a class declaring {@code @MockBean}, as {@code Class.member}, or empty. */
+    private static final ClassValue<String> MOCK_DECLARED = new ClassValue<>() {
+        @Override
+        protected String computeValue(Class<?> type) {
+            for (Class<?> current = type; current != null && current != Object.class;
+                 current = current.getSuperclass()) {
+                for (Method method : current.getDeclaredMethods()) {
+                    if (method.isAnnotationPresent(MockBean.class)) {
+                        return current.getName() + "." + method.getName() + "()";
+                    }
+                }
+                for (Field field : current.getDeclaredFields()) {
+                    if (field.isAnnotationPresent(MockBean.class)) {
+                        return current.getName() + "." + field.getName();
+                    }
+                }
+            }
+            return "";
+        }
+    };
 
     private static boolean instantiable(Class<?> testClass) {
         return !testClass.isInterface() && !Modifier.isAbstract(testClass.getModifiers())
@@ -375,6 +438,10 @@ public final class MicronautTestConfigurer implements ContextConfigurer {
 
         private String name() {
             return scope.node().descriptor().name();
+        }
+
+        @Nullable Object instance() {
+            return instance;
         }
 
         void start() {

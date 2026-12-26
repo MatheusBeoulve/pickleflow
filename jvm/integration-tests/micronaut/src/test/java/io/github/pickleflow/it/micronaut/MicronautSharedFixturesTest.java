@@ -5,7 +5,6 @@ import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Status;
 import io.github.pickleflow.runner.PickleFlowRuntime;
 import io.github.pickleflow.runner.ReportingKeys;
-import io.github.pickleflow.starter.micronaut.MicronautApplicationConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -76,7 +75,6 @@ class MicronautSharedFixturesTest {
         try (URLClassLoader loader = isolatedLoader(classesDir)) {
             Result result = PickleFlowRuntime.builder(loader)
                     .overrides(Map.of(
-                            MicronautApplicationConfiguration.ENVIRONMENTS_KEY, "test",
                             PickleFlowRuntime.PARALLELISM_KEY, "4",
                             ReportingKeys.JUNIT_XML_OUTPUT_DIR_KEY, xmlDir.toString()
                     ))
@@ -115,7 +113,6 @@ class MicronautSharedFixturesTest {
         int destroyedBefore = CartState.DESTROYED.get();
         try (URLClassLoader loader = new URLClassLoader(new URL[0], MicronautSharedFixturesTest.class.getClassLoader())) {
             Result result = PickleFlowRuntime.builder(loader)
-                    .overrides(Map.of(MicronautApplicationConfiguration.ENVIRONMENTS_KEY, "test"))
                     .build()
                     .run();
             assertThat(result.status()).isEqualTo(Status.PASSED);

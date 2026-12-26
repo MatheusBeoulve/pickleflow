@@ -35,6 +35,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
 
 /**
  * {@link Configurer} that binds a scoped Micronaut {@link ApplicationContext} to a PickleFlow scope via
@@ -70,7 +71,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
     private final boolean deduceEnvironment;
     private final boolean rebuildContext;
     private final boolean dirtyAfter;
-    private final List<ApplicationContextBuilderCustomizer> customizers;
+    private final List<Consumer<ApplicationContextBuilder>> customizers;
     private final ContextKey key;
 
     private MicronautContextConfigurer(Builder builder) {
@@ -143,20 +144,26 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
      * lifetime takes beans from {@code context}, makes glue that is no bean, and reads {@link Configuration} from the
      * context's environment first. When the lifetime closes, {@code release} runs last, after the scope's beans are
      * destroyed and what the lifetime was handed to close is closed: the context is the caller's to keep or close.
+     * Each type the lifetime, or a lifetime it opens, is asked for is first given to {@code checkType}, which fails the
+     * request by throwing.
      *
-     * @param scope   the scope to bind
-     * @param context a started context, used by this scope until it closes
-     * @param release what gives the context back when the scope's lifetime closes
+     * @param scope     the scope to bind
+     * @param context   a started context, used by this scope until it closes
+     * @param checkType what refuses a type the scope may not ask for, throwing
+     * @param release   what gives the context back when the scope's lifetime closes
+     * @return the lifetime the scope runs in, closed with the scope
      * @throws RuntimeException when binding fails, after running {@code release}
      */
-    public static void bindContext(ConfigurationScope scope, ApplicationContext context, AutoCloseable release) {
+    public static Lifetime bindContext(ConfigurationScope scope, ApplicationContext context,
+                                       Consumer<Class<?>> checkType, AutoCloseable release) {
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(context, "context");
+        Objects.requireNonNull(checkType, "checkType");
         Objects.requireNonNull(release, "release");
-        bind(scope, null, new Binding(context, release));
+        return bind(scope, null, new Binding(context, checkType, release));
     }
 
-    private static void bind(ConfigurationScope scope, @Nullable ContextLease lease, @Nullable Binding binding) {
+    private static Lifetime bind(ConfigurationScope scope, @Nullable ContextLease lease, @Nullable Binding binding) {
         ApplicationContext context = lease != null ? lease.context : Objects.requireNonNull(binding).context();
         Lifetime original = scope.lifetime();
         String scopeName = ScopedLifetimeSupport.resolveScopeName(scope.node().descriptor().scope());
@@ -169,8 +176,9 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
             micronautDelegate = container.open(scopeName);
             scoped = new MicronautScopedLifetime(
                     scopedConfig, micronautDelegate, rootFallback, original, null, scopeName, lease,
-                    binding != null ? binding.release() : null);
+                    binding != null ? binding.release() : null, binding != null ? binding.checkType() : null);
             scope.runIn(scoped);
+            return scoped;
         } catch (RuntimeException | Error e) {
             try {
                 if (scoped != null) {
@@ -195,7 +203,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
     }
 
     /** A context bound by {@link #bindContext}, and what gives it back. */
-    private record Binding(ApplicationContext context, AutoCloseable release) {}
+    private record Binding(ApplicationContext context, Consumer<Class<?>> checkType, AutoCloseable release) {}
 
     private static Configuration buildScopedConfiguration(ApplicationContext context, Lifetime rootFallback) {
         Configuration micronautConfig = MicronautConfiguration.of(context.getEnvironment());
@@ -321,13 +329,8 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
         if (!properties.isEmpty()) {
             builder.propertySources(PropertySource.of("pickleflow-scope", properties, Integer.MAX_VALUE));
         }
-        Map<String, String> immutableStringProps = new LinkedHashMap<>();
-        for (Map.Entry<String, Object> entry : properties.entrySet()) {
-            immutableStringProps.put(entry.getKey(), String.valueOf(entry.getValue()));
-        }
-        Map<String, String> readOnlyOverrides = Map.copyOf(immutableStringProps);
-        for (ApplicationContextBuilderCustomizer customizer : customizers) {
-            customizer.customize(builder, loader, readOnlyOverrides);
+        for (Consumer<ApplicationContextBuilder> customizer : customizers) {
+            customizer.accept(builder);
         }
         ApplicationContext context = builder.start();
         Configuration config = MicronautConfiguration.of(context.getEnvironment());
@@ -419,7 +422,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
         private boolean deduceEnvironment;
         private boolean rebuildContext;
         private boolean dirtyAfter;
-        private final List<ApplicationContextBuilderCustomizer> customizers = new ArrayList<>();
+        private final List<Consumer<ApplicationContextBuilder>> customizers = new ArrayList<>();
 
         private Builder() {}
 
@@ -504,12 +507,13 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
         }
 
         /**
-         * Adds a customizer invoked before {@link ApplicationContextBuilder#start()}.
+         * Adds a customizer given the context's builder, after the environments and properties of this builder are set
+         * on it and before {@link ApplicationContextBuilder#start()}.
          *
          * @param customizer context builder customizer
          * @return this builder
          */
-        public Builder customizer(ApplicationContextBuilderCustomizer customizer) {
+        public Builder customizer(Consumer<ApplicationContextBuilder> customizer) {
             customizers.add(Objects.requireNonNull(customizer, "customizer"));
             return this;
         }
@@ -535,6 +539,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
         private final String scope;
         private final @Nullable ContextLease lease;
         private final @Nullable AutoCloseable release;
+        private final @Nullable Consumer<Class<?>> checkType;
         private final Map<Class<?>, Object> addedInstances = new LinkedHashMap<>();
         private final Map<Class<?>, Object> dynamicInstances = new LinkedHashMap<>();
         private final List<AutoCloseable> dynamicCloseables = new ArrayList<>();
@@ -550,7 +555,8 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
                                         @Nullable MicronautScopedLifetime enclosing,
                                         String scope,
                                         @Nullable ContextLease lease,
-                                        @Nullable AutoCloseable release) {
+                                        @Nullable AutoCloseable release,
+                                        @Nullable Consumer<Class<?>> checkType) {
             this.configuration = configuration;
             this.micronautDelegate = micronautDelegate;
             this.rootFallback = rootFallback;
@@ -559,6 +565,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
             this.scope = scope;
             this.lease = lease;
             this.release = release;
+            this.checkType = checkType;
         }
 
         @Override
@@ -566,6 +573,9 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
         public <T> T getInstance(Class<T> type) {
             Objects.requireNonNull(type, "type");
             requireOpen();
+            if (checkType != null) {
+                checkType.accept(type);
+            }
             Object added = findAdded(type);
             if (added != null) {
                 return type.cast(added);
@@ -602,6 +612,9 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
         public <T> Optional<T> findInstance(Class<T> type) {
             Objects.requireNonNull(type, "type");
             requireOpen();
+            if (checkType != null) {
+                checkType.accept(type);
+            }
             Object added = findAdded(type);
             if (added != null) {
                 return Optional.of(type.cast(added));
@@ -673,7 +686,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
                 Lifetime childMicronaut = micronautDelegate.open(childScope);
                 MicronautScopedLifetime child = new MicronautScopedLifetime(
                         configuration, childMicronaut, rootFallback, enclosingAddedSource, this, childScope, null,
-                        null);
+                        null, checkType);
                 children.add(child);
                 return child;
             }
