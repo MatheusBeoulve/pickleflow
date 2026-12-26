@@ -26,9 +26,10 @@ for (const [kind, options, file] of [
   ["results", { file: "file:///work/build/results.ndjson" }, "results.ndjson"],
   ["events", { file: new URL("file:///work/build/events.ndjson") }, "events.ndjson"],
   ["teamcity", {}, "teamcity.txt"],
-  ["teamcity", { tree: true }, "teamcity-tree.txt"]
+  ["teamcity", { detail: "steps" }, "teamcity-steps.txt"],
+  ["teamcity", { detail: "arounds" }, "teamcity-tree.txt"]
 ]) {
-  test(`writes the ${kind} report the JVM writes${options.tree ? ", as a tree" : ""}`, async () => {
+  test(`writes the ${kind} report the JVM writes${options.detail ? ` to its ${options.detail}` : ""}`, async () => {
     assert.equal(reporting.render(kind, run, options), await expected(file));
   });
 }
@@ -60,7 +61,7 @@ test("answers each event with what it wrote of it, and a summary when closed", (
 test("refuses what is no report, no option or no event", () => {
   assert.throws(() => reporting.open("html"), TypeError);
   assert.throws(() => reporting.open(undefined), TypeError);
-  assert.throws(() => reporting.open("teamcity", { tree: "yes" }), TypeError);
+  assert.throws(() => reporting.open("teamcity", { detail: "yes" }), TypeError);
   assert.throws(() => reporting.open("results", { file: 42 }), TypeError);
   assert.throws(() => reporting.open("console", null), TypeError);
   assert.throws(() => reporting.render("console", 42), TypeError);

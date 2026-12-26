@@ -11,7 +11,8 @@ import java.util.Objects;
  * <p>A run around reaching several compilations is listed by each as the same {@link #middleware()} instance, which a
  * run uses once.</p>
  *
- * @param name           what reports call it: the glue method, such as {@code ShopHooks.openBrowser}
+ * @param name           its glue method, such as {@code ShopHooks.openBrowser}: what reports call it when no query
+ *                       in {@code filter} selects it, and else by that query
  * @param scope          the scope whose lifetimes it wraps: {@code run}, {@code feature}, {@code rule} or
  *                       {@code scenario}
  * @param order          lower wraps outermost

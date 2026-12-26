@@ -59,8 +59,10 @@ public final class PickleFlowRunProfileState extends JavaCommandLineState {
 
         params.setMainClass(PickleFlowRunSupport.MAIN_CLASS);
         params.getVMParametersList().add("-Dpickleflow.reporting.teamcity.enabled=true");
-        // steps and arounds as nodes of the test tree: TeamCity CI keeps scenarios as its tests
-        params.getVMParametersList().add("-Dpickleflow.reporting.teamcity.steps=true");
+        // steps, and arounds unless the user hid them, as nodes of the test tree: TeamCity CI keeps scenarios as its
+        // tests
+        params.getVMParametersList().add("-Dpickleflow.reporting.teamcity.detail="
+                + PickleFlowTestTreeSettings.getInstance().teamCityDetail());
         params.getVMParametersList().add("-Dpickleflow.reporting.console.enabled=false");
 
         if (explicitTargets != null && !explicitTargets.isEmpty()) {

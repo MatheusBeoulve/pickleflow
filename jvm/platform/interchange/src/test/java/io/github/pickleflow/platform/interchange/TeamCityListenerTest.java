@@ -15,6 +15,7 @@ import io.github.pickleflow.platform.api.PendingException;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Started;
 import io.github.pickleflow.platform.api.Status;
+import io.github.pickleflow.reporting.TeamCityListener;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
@@ -229,7 +230,7 @@ class TeamCityListenerTest {
 
     @Test
     void writesScenariosAsTestsUnlessAskedForTheTree() throws Exception {
-        Around hook = new Around("Hooks.open", Execution::proceed);
+        Around hook = new Around("Hooks.open", Around.Kind.AROUND, Execution::proceed);
         Leaf step = new Leaf(new Descriptor("tree.feature:4", Descriptor.Kind.STEP, "Given a cart", null, null,
                 new Location(4, 5), List.of()), List.of(), List.of(), List.of(), lifetime -> { });
         Container scenario = new Container(new Descriptor("tree.feature:3", Descriptor.Kind.SCENARIO, "Cart",
@@ -245,7 +246,7 @@ class TeamCityListenerTest {
                 new Completed(step, passed, now), new AroundFinished(scenario, hook, passed, now),
                 new Completed(scenario, passed, now), new Completed(run, passed, now));
 
-        assertThat(report(false, events))
+        assertThat(report(TeamCityListener.Detail.SCENARIOS, events))
                     .as("scenarios are TeamCity's tests, steps and arounds not reported")
                     .contains("##teamcity[testStarted nodeId='tree.feature:3' parentNodeId='0' name='Cart' "
                             + "captureStandardOutput='false' locationHint='pickleflow://tree.feature:3']")
@@ -254,20 +255,29 @@ class TeamCityListenerTest {
                     .doesNotContain("Given a cart")
                     .doesNotContain("Hooks.open");
 
-        assertThat(report(true, events))
-                .as("for an IDE's tree, the scenario is a suite, the around and the step its nodes")
+        assertThat(report(TeamCityListener.Detail.STEPS, events))
+                .as("for an IDE's Gherkin tree, the scenario is a suite, the step its node, the around hidden")
                 .contains("##teamcity[testSuiteStarted nodeId='tree.feature:3' parentNodeId='0' name='Cart' "
                         + "locationHint='pickleflow://tree.feature:3' metainfo='scenario']")
-                .contains("##teamcity[testSuiteStarted nodeId='tree.feature:3/Hooks.open' "
-                        + "parentNodeId='tree.feature:3' name='Hooks.open' metainfo='around']")
-                .contains("##teamcity[testStarted nodeId='tree.feature:4' parentNodeId='tree.feature:3/Hooks.open' "
+                .contains("##teamcity[testStarted nodeId='tree.feature:4' parentNodeId='tree.feature:3' "
                         + "name='Given a cart' captureStandardOutput='false' "
-                        + "locationHint='pickleflow://tree.feature:4' metainfo='step']");
+                        + "locationHint='pickleflow://tree.feature:4' metainfo='step']")
+                .doesNotContain("Hooks.open");
+
+        assertThat(report(TeamCityListener.Detail.AROUNDS, events))
+                .as("for an IDE's whole tree, the around wraps the step, named with its kind")
+                .contains("##teamcity[testSuiteStarted nodeId='tree.feature:3' parentNodeId='0' name='Cart' "
+                        + "locationHint='pickleflow://tree.feature:3' metainfo='scenario']")
+                .contains("##teamcity[testSuiteStarted nodeId='tree.feature:3/Hooks.open (around)' "
+                        + "parentNodeId='tree.feature:3' name='Hooks.open (around)' metainfo='around']")
+                .contains("##teamcity[testStarted nodeId='tree.feature:4' "
+                        + "parentNodeId='tree.feature:3/Hooks.open (around)' name='Given a cart' "
+                        + "captureStandardOutput='false' locationHint='pickleflow://tree.feature:4' metainfo='step']");
     }
 
     @Test
     void writesEachMessageInTheFlowOfItsFeatureSoThatFeaturesRunningAtOnceStayApart() throws Exception {
-        Around hook = new Around("Hooks.open", Execution::proceed);
+        Around hook = new Around("Hooks.open", Around.Kind.AROUND, Execution::proceed);
         Leaf cartStep = new Leaf(new Descriptor("cart.feature:4", Descriptor.Kind.STEP, "Given a cart", null, null,
                 new Location(4, 5), List.of()), List.of(), List.of(), List.of(), lifetime -> { });
         Container cartScenario = new Container(new Descriptor("cart.feature:3", Descriptor.Kind.SCENARIO, "Cart",
@@ -284,7 +294,7 @@ class TeamCityListenerTest {
         Container pay = new Container(new Descriptor("pay.feature:1", Descriptor.Kind.FEATURE, "Pay", "feature",
                 null, new Location(1, 1), List.of()), 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(),
                 List.of(payScenario));
-        Around runHook = new Around("Hooks.server", Execution::proceed);
+        Around runHook = new Around("Hooks.server", Around.Kind.AROUND, Execution::proceed);
         Container run = new Container(
                 new Descriptor("run", Descriptor.Kind.RUN, "PickleFlow", null, null, Location.UNKNOWN, List.of()),
                 2, OnChildFailure.CONTINUE, List.of(), List.of(runHook), List.of(), List.of(cart, pay));
@@ -303,10 +313,10 @@ class TeamCityListenerTest {
                 new AroundFinished(run, runHook, passed, now),
                 new Completed(run, new Result(Status.FAILED, new AssertionError("run"), Duration.ZERO), now));
 
-        for (boolean tree : List.of(false, true)) {
-            List<String> messages = report(tree, events).lines().filter(line -> line.startsWith("##teamcity["))
+        for (TeamCityListener.Detail detail : TeamCityListener.Detail.values()) {
+            List<String> messages = report(detail, events).lines().filter(line -> line.startsWith("##teamcity["))
                     .toList();
-            assertThat(messages).as("tree: %s", tree).isNotEmpty().allSatisfy(message -> {
+            assertThat(messages).as("detail: %s", detail).isNotEmpty().allSatisfy(message -> {
                 if (message.contains("nodeId='cart.feature")) {
                     assertThat(message).endsWith(" flowId='cart.feature:1']");
                 } else if (message.contains("nodeId='pay.feature")) {
@@ -315,12 +325,12 @@ class TeamCityListenerTest {
                     assertThat(message).as("the run's own, in the main flow").doesNotContain("flowId=");
                 }
             });
-            assertThat(messages).as("tree: %s", tree)
+            assertThat(messages).as("detail: %s", detail)
                     .anyMatch(message -> message.startsWith("##teamcity[testFailed nodeId='pay.feature:"));
         }
-        assertThat(report(true, events)).as("the run's around, in the main flow")
-                .contains("##teamcity[testSuiteStarted nodeId='0/Hooks.server' parentNodeId='0' name='Hooks.server' "
-                        + "metainfo='around']");
+        assertThat(report(TeamCityListener.Detail.AROUNDS, events)).as("the run's around, in the main flow")
+                .contains("##teamcity[testSuiteStarted nodeId='0/Hooks.server (around)' parentNodeId='0' "
+                        + "name='Hooks.server (around)' metainfo='around']");
     }
 
     /** What was written, without the flows of its messages, which only the flows' test pins. */
@@ -329,9 +339,9 @@ class TeamCityListenerTest {
     }
 
     /** What the listener writes of {@code events}, as a tree or not. */
-    private static String report(boolean tree, List<Event> events) throws Exception {
+    private static String report(TeamCityListener.Detail detail, List<Event> events) throws Exception {
         StringBuilder out = new StringBuilder();
-        try (Sessions.Report session = tree ? Sessions.teamCityTree(out) : Sessions.teamCity(out)) {
+        try (Sessions.Report session = Sessions.teamCity(out, detail)) {
             events.forEach(session::on);
         }
         return out.toString();

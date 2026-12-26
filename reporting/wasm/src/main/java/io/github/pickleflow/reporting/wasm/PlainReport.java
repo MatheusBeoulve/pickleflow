@@ -35,14 +35,16 @@ final class PlainReport {
 
     /**
      * @param kind one of {@link #KINDS}
-     * @param tree whether TeamCity messages show the whole tree, for an IDE
+     * @param detail how much of the tree TeamCity messages show: {@code scenarios}, as TeamCity's tests, {@code steps}
+     *               or {@code arounds}, for an IDE
      * @param file the file the results or events are written to, as an absolute {@code file:} URI, for feature files
      *             to be written relative to it; {@code null} or empty to write them as the run gives them
      * @return the report, told of nothing yet
-     * @throws IllegalArgumentException if there is no such report, or {@code file} is not a URI
+     * @throws IllegalArgumentException if there is no such report or detail, or {@code file} is not a URI
      */
-    static PlainReport open(String kind, boolean tree, @Nullable String file) {
+    static PlainReport open(String kind, String detail, @Nullable String file) {
         Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(detail, "detail");
         StringBuilder text = new StringBuilder();
         URI place = file == null || file.isBlank() ? null : URI.create(file);
         return new PlainReport(text, switch (kind) {
@@ -50,9 +52,19 @@ final class PlainReport {
             case "junit-xml" -> new JUnitXmlListener(text);
             case "results" -> new ResultsListener(text, place);
             case "events" -> new EventsListener(text, place);
-            case "teamcity" -> new TeamCityListener(text, tree);
+            case "teamcity" -> new TeamCityListener(text, detail(detail));
             default -> throw new IllegalArgumentException("no report '" + kind + "': there are " + KINDS);
         });
+    }
+
+    private static TeamCityListener.Detail detail(String detail) {
+        return switch (detail) {
+            case "scenarios" -> TeamCityListener.Detail.SCENARIOS;
+            case "steps" -> TeamCityListener.Detail.STEPS;
+            case "arounds" -> TeamCityListener.Detail.AROUNDS;
+            default -> throw new IllegalArgumentException(
+                    "no detail '" + detail + "': there are [scenarios, steps, arounds]");
+        };
     }
 
     /**

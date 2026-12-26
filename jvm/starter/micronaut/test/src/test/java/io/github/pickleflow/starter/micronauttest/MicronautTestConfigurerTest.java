@@ -217,7 +217,8 @@ class MicronautTestConfigurerTest {
         return new Container(
                 new Descriptor(name + ":1", Descriptor.Kind.SCENARIO, name, "scenario", null,
                         new Location(1, 1), List.of()),
-                1, OnChildFailure.STOP, List.of(), List.of(new Around("around", Configuring.middleware(configurer))),
+                1, OnChildFailure.STOP, List.of(),
+                List.of(new Around("around", Around.Kind.CONFIGURER, Configuring.middleware(configurer))),
                 List.of(), List.of(step));
     }
 

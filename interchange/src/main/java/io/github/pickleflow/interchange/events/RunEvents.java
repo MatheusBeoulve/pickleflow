@@ -64,11 +64,13 @@ public final class RunEvents {
                 line.put("event", "aroundStarted");
                 line.put("node", started.node());
                 line.put("around", started.around());
+                line.put("kind", started.kind().name());
             }
             case AroundFinished finished -> {
                 line.put("event", "aroundFinished");
                 line.put("node", finished.node());
                 line.put("around", finished.around());
+                line.put("kind", finished.kind().name());
                 line.put("outcome", outcome(finished.outcome()));
             }
             case Published published -> {
@@ -238,9 +240,10 @@ public final class RunEvents {
             case "nodeCompleted" -> new NodeCompleted(text(line.get("node"), "node"),
                     outcome(line.get("outcome")), at);
             case "aroundStarted" -> new AroundStarted(text(line.get("node"), "node"),
-                    text(line.get("around"), "around"), at);
+                    text(line.get("around"), "around"), aroundKind(line.get("kind")), at);
             case "aroundFinished" -> new AroundFinished(text(line.get("node"), "node"),
-                    text(line.get("around"), "around"), outcome(line.get("outcome")), at);
+                    text(line.get("around"), "around"), aroundKind(line.get("kind")), outcome(line.get("outcome")),
+                    at);
             case "published" -> new Published(text(line.get("node"), "node"), text(line.get("type"), "type"),
                     fields(line.get("data"), "data", 0), content(line.get("content")), at);
             default -> null; // an event of a later version
@@ -376,6 +379,18 @@ public final class RunEvents {
             return Kind.valueOf(text(data, "kind"));
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("unknown kind " + data, e);
+        }
+    }
+
+    /** An around's kind, {@link AroundKind#AROUND} when left out: the field came after the format's first events. */
+    private static AroundKind aroundKind(@Nullable Object data) {
+        if (data == null) {
+            return AroundKind.AROUND;
+        }
+        try {
+            return AroundKind.valueOf(text(data, "kind"));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("unknown around kind " + data, e);
         }
     }
 

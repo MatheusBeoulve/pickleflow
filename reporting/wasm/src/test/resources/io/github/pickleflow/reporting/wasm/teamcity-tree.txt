@@ -1,7 +1,7 @@
 
-##teamcity[testSuiteStarted nodeId='0/Hooks.server' parentNodeId='0' name='Hooks.server' metainfo='around']
+##teamcity[testSuiteStarted nodeId='0/Hooks.server (around)' parentNodeId='0' name='Hooks.server (around)' metainfo='around']
 
-##teamcity[testSuiteStarted nodeId='features/cart.feature:1' parentNodeId='0/Hooks.server' name='Cart' locationHint='pickleflow://features/cart.feature:1' metainfo='feature' flowId='features/cart.feature:1']
+##teamcity[testSuiteStarted nodeId='features/cart.feature:1' parentNodeId='0/Hooks.server (around)' name='Cart' locationHint='pickleflow://features/cart.feature:1' metainfo='feature' flowId='features/cart.feature:1']
 
 ##teamcity[testSuiteStarted nodeId='features/cart.feature:4' parentNodeId='features/cart.feature:1' name='Paying' locationHint='pickleflow://features/cart.feature:4' metainfo='scenario' flowId='features/cart.feature:1']
 
@@ -69,12 +69,12 @@
 
 ##teamcity[testSuiteFinished nodeId='features/cart.feature:22' parentNodeId='features/cart.feature:1' name='Pay with <method>' duration='5' flowId='features/cart.feature:1']
 
-##teamcity[testSuiteFinished nodeId='features/cart.feature:1' parentNodeId='0/Hooks.server' name='Cart' duration='1234' flowId='features/cart.feature:1']
+##teamcity[testSuiteFinished nodeId='features/cart.feature:1' parentNodeId='0/Hooks.server (around)' name='Cart' duration='1234' flowId='features/cart.feature:1']
 
-##teamcity[testStarted nodeId='features/broken.feature' parentNodeId='0/Hooks.server' name='broken.feature' captureStandardOutput='false' locationHint='pickleflow://features/broken.feature' metainfo='feature' flowId='features/broken.feature']
+##teamcity[testStarted nodeId='features/broken.feature' parentNodeId='0/Hooks.server (around)' name='broken.feature' captureStandardOutput='false' locationHint='pickleflow://features/broken.feature' metainfo='feature' flowId='features/broken.feature']
 
-##teamcity[testFailed nodeId='features/broken.feature' parentNodeId='0/Hooks.server' name='broken.feature' message='broken.feature cannot be read' details='java.lang.IllegalStateException: broken.feature cannot be read' duration='0' flowId='features/broken.feature']
+##teamcity[testFailed nodeId='features/broken.feature' parentNodeId='0/Hooks.server (around)' name='broken.feature' message='broken.feature cannot be read' details='java.lang.IllegalStateException: broken.feature cannot be read' duration='0' flowId='features/broken.feature']
 
-##teamcity[testFinished nodeId='features/broken.feature' parentNodeId='0/Hooks.server' name='broken.feature' duration='0' flowId='features/broken.feature']
+##teamcity[testFinished nodeId='features/broken.feature' parentNodeId='0/Hooks.server (around)' name='broken.feature' duration='0' flowId='features/broken.feature']
 
-##teamcity[testSuiteFinished nodeId='0/Hooks.server' parentNodeId='0' name='Hooks.server' duration='1500']
+##teamcity[testSuiteFinished nodeId='0/Hooks.server (around)' parentNodeId='0' name='Hooks.server (around)' duration='1500']

@@ -29,15 +29,16 @@ public final class PickleFlowReporting {
 
     /**
      * @param kind {@code console}, {@code junit-xml}, {@code results}, {@code events} or {@code teamcity}
-     * @param tree whether TeamCity messages show the whole tree, steps and arounds included, for an IDE
+     * @param detail how much of the tree TeamCity messages show: {@code scenarios}, as TeamCity's tests, {@code steps}
+     *               or {@code arounds}, for an IDE
      * @param file the file the results or events are written to, as an absolute {@code file:} URI, for feature files
      *             to be written relative to it; {@code null} or empty to write them as the run gives them
      * @return the report, told of nothing yet
-     * @throws IllegalArgumentException if there is no such report, or {@code file} is not a URI
+     * @throws IllegalArgumentException if there is no such report or detail, or {@code file} is not a URI
      */
     @JSExport
-    public static WasmReport open(String kind, boolean tree, @Nullable String file) {
-        return new WasmReport(PlainReport.open(kind, tree, file));
+    public static WasmReport open(String kind, String detail, @Nullable String file) {
+        return new WasmReport(PlainReport.open(kind, detail, file));
     }
 
     /**

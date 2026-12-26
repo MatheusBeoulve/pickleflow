@@ -149,7 +149,8 @@ export async function mount(root) {
         uri: PROJECT + "src/test/resources/" + FEATURE_PATH
       });
       const file = kind === "results" || kind === "events" ? `${PROJECT}build/pickleflow/${kind}.ndjson` : null;
-      ui.report.textContent = reporting.render(kind, events, { tree: choice === "teamcity-tree", file }).trim();
+      const detail = choice === "teamcity-tree" ? "steps" : undefined;
+      ui.report.textContent = reporting.render(kind, events, { detail, file }).trim();
     } catch (err) {
       ui.report.textContent = "The report could not be written: " + err.message;
     }

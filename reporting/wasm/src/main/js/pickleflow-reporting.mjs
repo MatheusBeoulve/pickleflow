@@ -47,6 +47,9 @@ function eventsOf(events) {
  *
  * @param {string | URL | ArrayBuffer | ArrayBufferView} [wasmSource] Optional path, URL, or binary buffer for pickleflow-reporting.wasm.
  */
+/** How much of the tree TeamCity messages show. */
+const DETAILS = Object.freeze(["scenarios", "steps", "arounds"]);
+
 export async function loadReporting(wasmSource) {
   const target = await resolveWasmTarget(wasmSource);
   const teavm = await load(target);
@@ -60,10 +63,10 @@ export async function loadReporting(wasmSource) {
     if (options === null || typeof options !== "object") {
       throw new TypeError("Expected an object of options");
     }
-    if (options.tree !== undefined && typeof options.tree !== "boolean") {
-      throw new TypeError(`Expected a boolean for 'options.tree', not ${typeof options.tree}`);
+    if (options.detail !== undefined && !DETAILS.includes(options.detail)) {
+      throw new TypeError(`Expected one of ${DETAILS.join(", ")} for 'options.detail', not ${String(options.detail)}`);
     }
-    const report = exports.open(kind, options.tree ?? false, fileOption(options.file));
+    const report = exports.open(kind, options.detail ?? "scenarios", fileOption(options.file));
     return Object.freeze({
       on(event) {
         return report.on(typeof event === "string" ? JSON.parse(event) : event);

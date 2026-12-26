@@ -55,7 +55,7 @@ class PickleFlowMainReportersIntegrationTest {
             // the flaky step counts its attempts in a static: a fresh loader retries it again
             try (URLClassLoader ideLoader = StandaloneSharedFixturesTest.isolatedLoaderForIntegration(classesDir)) {
                 assertStepsAndAroundsAreNodesOfTheTree(
-                        runWithTeamCity(ideLoader, "--set", ReportingKeys.TEAMCITY_STEPS_KEY + "=true"));
+                        runWithTeamCity(ideLoader, "--set", ReportingKeys.TEAMCITY_DETAIL_KEY + "=arounds"));
             }
 
             List<String> eventLines = Files.readAllLines(eventsFile, StandardCharsets.UTF_8);
@@ -144,10 +144,10 @@ class PickleFlowMainReportersIntegrationTest {
     }
 
     /**
-     * With {@link ReportingKeys#TEAMCITY_STEPS_KEY}, as an IDE runs it, steps and arounds are nodes of the tree: each node's
-     * parent was started before it and everything started finishes; the scenarios' arounds hold their steps, the
-     * rule's and feature's arounds what they wrap, and the retried scenario shows its failed first attempt as ignored
-     * and its second under {@code Attempt 2}.
+     * With {@link ReportingKeys#TEAMCITY_DETAIL_KEY} {@code arounds}, as an IDE runs it, steps and arounds are nodes of
+     * the tree: each node's parent was started before it and everything started finishes; the scenarios' arounds, named
+     * after the query selecting them, hold their steps, the rule's and feature's arounds what they wrap, and the
+     * retried scenario shows its failed first attempt as ignored and its second under {@code Attempt 2}.
      */
     private static void assertStepsAndAroundsAreNodesOfTheTree(String tcOutput) {
         List<Message> messages = tcOutput.lines()
@@ -172,17 +172,18 @@ class PickleFlowMainReportersIntegrationTest {
         }
         assertThat(finished).containsExactlyInAnyOrderElementsOf(started.keySet());
 
-        Message run = node(started, "ShopHooks.wrapRun", "0");
+        Message run = node(started, "ShopHooks.wrapRun (around)", "0");
         Message feature = node(started, "Hooks Policies And Constraints", run.get("nodeId"));
-        Message wrapFeature = node(started, "ShopHooks.wrapFeature", feature.get("nodeId"));
+        Message wrapFeature = node(started, "ShopHooks.wrapFeature (around)", feature.get("nodeId"));
         Message rule = node(started, "Protected Catalog Rules", wrapFeature.get("nodeId"));
-        Message wrapRule = node(started, "ShopHooks.wrapRule", rule.get("nodeId"));
+        Message wrapRule = node(started, "ShopHooks.wrapRule (around)", rule.get("nodeId"));
         Message retried = node(started, "Retried With Lock", wrapRule.get("nodeId"));
         assertThat(retried.get("metainfo")).isEqualTo("scenario");
         assertThat(retried.get("locationHint"))
                 .startsWith("pickleflow://features/hooks-policies-and-constraints.feature:");
 
-        Message firstHook = node(started, "ShopHooks.wrapSmokeScenario", retried.get("nodeId"));
+        Message firstHook = node(started, "@Smoke (around)", retried.get("nodeId"));
+        assertThat(firstHook.get("metainfo")).isEqualTo("around");
         Message firstGiven = node(started, "Given a stocked item SKU-1", firstHook.get("nodeId"));
         assertThat(firstGiven.get("metainfo")).isEqualTo("step");
         Message flaked = node(started, "When a flaky inventory check passes after 2 attempts", firstHook.get("nodeId"));
@@ -192,13 +193,13 @@ class PickleFlowMainReportersIntegrationTest {
             assertThat(message.get("message")).startsWith("Retried after: ");
         });
         Message attempt = node(started, "Attempt 2", retried.get("nodeId"));
-        Message secondHook = node(started, "ShopHooks.wrapSmokeScenario", attempt.get("nodeId"));
+        Message secondHook = node(started, "@Smoke (around)", attempt.get("nodeId"));
         node(started, "Given a stocked item SKU-1", secondHook.get("nodeId"));
         node(started, "When a flaky inventory check passes after 2 attempts", secondHook.get("nodeId"));
         node(started, "Then the order is confirmed", secondHook.get("nodeId"));
 
         Message reader = node(started, "Concurrent Reader", wrapRule.get("nodeId"));
-        Message readerHook = node(started, "ShopHooks.wrapSmokeScenario", reader.get("nodeId"));
+        Message readerHook = node(started, "@Smoke (around)", reader.get("nodeId"));
         node(started, "Given a stocked item SKU-2", readerHook.get("nodeId"));
         node(started, "Then the order is confirmed", readerHook.get("nodeId"));
     }

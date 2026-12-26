@@ -18,6 +18,12 @@
     </extensions>
 
     <extensions defaultExtensionNs="com.intellij">
+        <applicationConfigurable
+                parentId="io.github.pickleflow.gherkin.settings"
+                instance="io.github.pickleflow.intellij.java.execution.PickleFlowTestTreeConfigurable"
+                id="io.github.pickleflow.java.settings.testTree"
+                bundle="messages.PickleFlowJavaBundle"
+                key="settings.test.tree.name"/>
         <implicitUsageProvider
                 implementation="io.github.pickleflow.intellij.java.JavaGlueImplicitUsageProvider"/>
         <codeInsight.lineMarkerProvider

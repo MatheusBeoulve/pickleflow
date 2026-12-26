@@ -116,8 +116,8 @@ public final class ReportingObserverProvider implements ObserverProvider {
         }
         if (settings.writes(ReportingKeys.TEAMCITY, false)) {
             ReportOutput out = ReportOutput.stdout(stdout.get());
-            boolean tree = settings.flag(ReportingKeys.TEAMCITY_STEPS_KEY).orElse(false);
-            reports.add(new RunReports.Report(ReportingKeys.TEAMCITY, new TeamCityListener(out, tree), out));
+            TeamCityListener.Detail detail = settings.detail(ReportingKeys.TEAMCITY_DETAIL_KEY);
+            reports.add(new RunReports.Report(ReportingKeys.TEAMCITY, new TeamCityListener(out, detail), out));
         }
         ServiceLoader.load(RunListener.class, loader).stream()
                 .filter(provider -> settings.writes(provider.type().getName(), true))
@@ -162,6 +162,21 @@ public final class ReportingObserverProvider implements ObserverProvider {
                 case "false", "no", "off", "n", "0" -> Boolean.FALSE;
                 default -> throw new IllegalArgumentException(key + " is true or false, not '" + value + "'");
             });
+        }
+
+        /**
+         * How much of the tree {@code key} says TeamCity messages show, {@code scenarios} when it is not set.
+         *
+         * @throws IllegalArgumentException if it is set to something else than scenarios, steps or arounds
+         */
+        TeamCityListener.Detail detail(String key) {
+            return text(key).map(value -> switch (value.toLowerCase(Locale.ROOT)) {
+                case "scenarios" -> TeamCityListener.Detail.SCENARIOS;
+                case "steps" -> TeamCityListener.Detail.STEPS;
+                case "arounds" -> TeamCityListener.Detail.AROUNDS;
+                default -> throw new IllegalArgumentException(
+                        key + " is scenarios, steps or arounds, not '" + value + "'");
+            }).orElse(TeamCityListener.Detail.SCENARIOS);
         }
 
         /** The comma-separated ids {@code key} holds, once or in several values. */

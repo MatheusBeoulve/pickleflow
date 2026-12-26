@@ -116,8 +116,8 @@ public final class Launcher {
             glue.addAll(assembled.glue());
             for (AroundDefinition around : specification.arounds()) {
                 if (around.scope().equals(RUN_ID) && reachesAny(around.featurePackage(), assembled.packages())
-                        && runArounds.putIfAbsent(new Around(around.name(), around.middleware()), around.order())
-                        == null) {
+                        && runArounds.putIfAbsent(new Around(around.name(), Around.Kind.AROUND, around.middleware()),
+                        around.order()) == null) {
                     glue.addAll(around.glue());
                 }
             }

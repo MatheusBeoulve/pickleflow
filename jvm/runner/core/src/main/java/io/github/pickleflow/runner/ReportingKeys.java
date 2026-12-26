@@ -56,8 +56,12 @@ public final class ReportingKeys {
 
     /** TeamCity service messages, to standard output, as they happen. */
     public static final String TEAMCITY = "teamcity";
-    /** Whether the TeamCity messages show the whole tree, steps and arounds included, for an IDE. */
-    public static final String TEAMCITY_STEPS_KEY = "pickleflow.reporting.teamcity.steps";
+    /**
+     * How much of the tree the TeamCity messages show: {@code scenarios}, the default, as TeamCity's tests;
+     * {@code steps}, the Gherkin tree, for an IDE; or {@code arounds}, that tree and the arounds and configurers
+     * wrapping its nodes.
+     */
+    public static final String TEAMCITY_DETAIL_KEY = "pickleflow.reporting.teamcity.detail";
 
     private ReportingKeys() {
     }

@@ -4,9 +4,15 @@ export type ReportKind = "console" | "junit-xml" | "results" | "events" | "teamc
 /** An event of a run, in the interchange events format (urn:pickleflow:schema:events:1), parsed or as one JSON line. */
 export type RunEvent = Record<string, unknown> | string;
 
+/** How much of the tree TeamCity messages show. */
+export type TeamCityDetail = "scenarios" | "steps" | "arounds";
+
 export interface ReportOptions {
-  /** Whether TeamCity messages show the whole tree, steps and arounds included, for an IDE; scenarios are tests otherwise. */
-  tree?: boolean;
+  /**
+   * How much of the tree TeamCity messages show: "scenarios", the default, as TeamCity's tests; "steps", the Gherkin
+   * tree, for an IDE; or "arounds", that tree and the arounds and configurers wrapping its nodes.
+   */
+  detail?: TeamCityDetail;
   /** The file the results or events are written to, as an absolute file: URI, for feature files to be written relative to it. */
   file?: string | URL | null;
 }

@@ -224,10 +224,10 @@ gets every report.
 ```json lines
 {"event":"plan","format":1,"producer":"pickleflow-jvm","root":{"id":"run","kind":"RUN","children":[{"id":"features/pay.feature:3","kind":"SCENARIO","name":"Paying","path":"features/pay.feature","uri":"features/pay.feature","line":3,"tags":["@web","@Retry"],"policies":[{"name":"@Retry","attributes":{"pickleflow.reruns":true,"maxAttempts":2}}],"children":[{"id":"features/pay.feature:5","kind":"STEP","name":"Then it is paid","leaf":true,"path":"features/pay.feature","line":5}]}]},"at":"2026-12-23T10:00:00Z"}
 {"event":"nodeStarted","node":"features/pay.feature:3","at":"2026-12-23T10:00:00Z"}
-{"event":"aroundStarted","node":"features/pay.feature:3","around":"transaction","at":"2026-12-23T10:00:00Z"}
+{"event":"aroundStarted","node":"features/pay.feature:3","around":"transaction","kind":"AROUND","at":"2026-12-23T10:00:00Z"}
 {"event":"nodeFinished","node":"features/pay.feature:5","outcome":{"status":"FAILED","durationMs":7,"failure":{"id":"f1","message":"expected paid but was declined","type":"AssertionError"}},"at":"2026-12-23T10:00:00Z"}
 {"event":"published","node":"features/pay.feature:3","type":"pickleflow.attachment","data":{"name":"declined page"},"content":{"mediaType":"image/png","base64":"iVBORw0KGgo="},"at":"2026-12-23T10:00:00Z"}
-{"event":"aroundFinished","node":"features/pay.feature:3","around":"transaction","outcome":{"status":"PASSED","durationMs":8},"at":"2026-12-23T10:00:00Z"}
+{"event":"aroundFinished","node":"features/pay.feature:3","around":"transaction","kind":"AROUND","outcome":{"status":"PASSED","durationMs":8},"at":"2026-12-23T10:00:00Z"}
 {"event":"nodeCompleted","node":"features/pay.feature:3","outcome":{"status":"FAILED","durationMs":9,"failure":{"id":"f1","message":"expected paid but was declined","type":"AssertionError"}},"at":"2026-12-23T10:00:00Z"}
 ```
 
@@ -240,7 +240,9 @@ gets every report.
   attempts, once it will not run again. A node runs again only when one of its policies proceeds again, as a retry
   does. Its attempts run one after another, so the events carry no attempt number: what comes between one
   `nodeStarted` of a node and its next belongs to that attempt, and a reader counts them if it needs to.
-* **`aroundStarted`** and **`aroundFinished`** are an around (a hook or middleware) wrapping an attempt of a node.
+* **`aroundStarted`** and **`aroundFinished`** are an around wrapping an attempt of a node. Its `kind` says what declared
+  it: `AROUND`, a hook or middleware, or `CONFIGURER`, setting up the node's scope before it runs, such as one a tag
+  brings; `AROUND` when left out.
 * **`published`** is something a middleware or glue told of while a node ran, belonging to the node's attempt running then:
   data of a `type`, named JSON values with no `null`, and `content`, a `mediaType` with one of `text` or `base64`.
   Reports render the types they know and skip the rest. PickleFlow defines `pickleflow.attachment` (content, with an

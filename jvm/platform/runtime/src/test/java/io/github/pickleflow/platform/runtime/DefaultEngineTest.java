@@ -1075,7 +1075,7 @@ class DefaultEngineTest {
     private static List<Around> named(Middleware... arounds) {
         List<Around> named = new ArrayList<>();
         for (int i = 0; i < arounds.length; i++) {
-            named.add(new Around("around " + (i + 1), arounds[i]));
+            named.add(new Around("around " + (i + 1), Around.Kind.AROUND, arounds[i]));
         }
         return named;
     }

@@ -43,8 +43,8 @@ class TeamCityTreeTest {
 
     @Test
     void mirrorsTheTreeWithScenariosAsSuitesStepsAsTestsAndAroundsWrappingWhatTheyRun() {
-        Around seed = new Around("Hooks.seed", Execution::proceed);
-        Around open = new Around("Hooks.open", Execution::proceed);
+        Around seed = new Around("@Seeded", Around.Kind.CONFIGURER, Execution::proceed);
+        Around open = new Around("Hooks.open", Around.Kind.AROUND, Execution::proceed);
         Leaf ok = step("features/cart.feature:4", "Given ok", 4);
         Leaf breaks = step("features/cart.feature:7", "When it breaks", 7);
         Leaf never = step("features/cart.feature:8", "Then never", 8);
@@ -73,23 +73,23 @@ class TeamCityTreeTest {
                 new Completed(run, failed(boom, 10), NOW));
 
         String cart = "features/cart.feature:";
-        String seedId = cart + "1/Hooks.seed";
-        String openId = cart + "3/Hooks.open";
+        String seedId = cart + "1/@Seeded (configurer)";
+        String openId = cart + "3/Hooks.open (around)";
         assertThat(messages()).containsExactly(
                 "##teamcity[testSuiteStarted nodeId='" + cart + "1' parentNodeId='0' name='Cart' "
                         + "locationHint='pickleflow://" + cart + "1' metainfo='feature']",
-                "##teamcity[testSuiteStarted nodeId='" + seedId + "' parentNodeId='" + cart + "1' name='Hooks.seed' "
-                        + "metainfo='around']",
+                "##teamcity[testSuiteStarted nodeId='" + seedId + "' parentNodeId='" + cart + "1' "
+                        + "name='@Seeded (configurer)' metainfo='configurer']",
                 "##teamcity[testSuiteStarted nodeId='" + cart + "3' parentNodeId='" + seedId + "' name='Pass |[1|]' "
                         + "locationHint='pickleflow://" + cart + "3' metainfo='scenario']",
-                "##teamcity[testSuiteStarted nodeId='" + openId + "' parentNodeId='" + cart + "3' name='Hooks.open' "
-                        + "metainfo='around']",
+                "##teamcity[testSuiteStarted nodeId='" + openId + "' parentNodeId='" + cart + "3' "
+                        + "name='Hooks.open (around)' metainfo='around']",
                 "##teamcity[testStarted nodeId='" + cart + "4' parentNodeId='" + openId + "' name='Given ok' "
                         + "captureStandardOutput='false' locationHint='pickleflow://" + cart + "4' metainfo='step']",
                 "##teamcity[testFinished nodeId='" + cart + "4' parentNodeId='" + openId + "' name='Given ok' "
                         + "duration='2']",
-                "##teamcity[testSuiteFinished nodeId='" + openId + "' parentNodeId='" + cart + "3' name='Hooks.open' "
-                        + "duration='3']",
+                "##teamcity[testSuiteFinished nodeId='" + openId + "' parentNodeId='" + cart + "3' "
+                        + "name='Hooks.open (around)' duration='3']",
                 "##teamcity[testSuiteFinished nodeId='" + cart + "3' parentNodeId='" + seedId + "' name='Pass |[1|]' "
                         + "duration='3']",
                 "##teamcity[testSuiteStarted nodeId='" + cart + "6' parentNodeId='" + seedId + "' name='Fail |'x|'' "
@@ -118,8 +118,8 @@ class TeamCityTreeTest {
                         + "duration='1']",
                 "##teamcity[testSuiteFinished nodeId='" + cart + "10' parentNodeId='" + seedId + "' name='Pending' "
                         + "duration='1']",
-                "##teamcity[testSuiteFinished nodeId='" + seedId + "' parentNodeId='" + cart + "1' name='Hooks.seed' "
-                        + "duration='9']",
+                "##teamcity[testSuiteFinished nodeId='" + seedId + "' parentNodeId='" + cart + "1' "
+                        + "name='@Seeded (configurer)' duration='9']",
                 "##teamcity[testSuiteFinished nodeId='" + cart + "1' parentNodeId='0' name='Cart' duration='9']");
     }
 
@@ -217,7 +217,7 @@ class TeamCityTreeTest {
 
     @Test
     void failsAnAroundOnItsOwnSuiteWithoutADurationIntelliJRefuses() {
-        Around close = new Around("Hooks.close", Execution::proceed);
+        Around close = new Around("Hooks.close", Around.Kind.AROUND, Execution::proceed);
         Leaf given = step("hook.feature:4", "Given a cart", 4);
         Container scenario = scenario("hook.feature:3", "Hook", 3, List.of(close), given);
         IllegalStateException broke = new IllegalStateException("hook broke");
@@ -228,14 +228,14 @@ class TeamCityTreeTest {
                 new AroundFinished(scenario, close, failed(broke, 2), NOW),
                 new Completed(scenario, failed(broke, 2), NOW));
 
-        String around = "hook.feature:3/Hooks.close";
+        String around = "hook.feature:3/Hooks.close (around)";
         assertThat(messages()).containsSubsequence(
                 "##teamcity[testFinished nodeId='hook.feature:4' parentNodeId='" + around + "' name='Given a cart' "
                         + "duration='1']",
-                "##teamcity[testFailed nodeId='" + around + "' parentNodeId='hook.feature:3' name='Hooks.close' "
-                        + "message='hook broke']",
+                "##teamcity[testFailed nodeId='" + around + "' parentNodeId='hook.feature:3' "
+                        + "name='Hooks.close (around)' message='hook broke']",
                 "##teamcity[testSuiteFinished nodeId='" + around + "' parentNodeId='hook.feature:3' "
-                        + "name='Hooks.close' duration='2']",
+                        + "name='Hooks.close (around)' duration='2']",
                 "##teamcity[testSuiteFinished nodeId='hook.feature:3' parentNodeId='0' name='Hook' duration='2']")
                 .filteredOn(line -> line.startsWith("##teamcity[testFailed"))
                 .as("the scenario's failure is the around's, already reported")
@@ -243,30 +243,63 @@ class TeamCityTreeTest {
     }
 
     @Test
+    void failsTheNodeAHiddenAroundWrapsWithWhatFailedInIt() throws Exception {
+        Around mock = new Around("@Mock", Around.Kind.CONFIGURER, Execution::proceed);
+        Leaf given = step("hook.feature:4", "Given a cart", 4);
+        Container scenario = scenario("hook.feature:3", "Hook", 3, List.of(mock), given);
+        IllegalStateException broke = new IllegalStateException("mock broke");
+        StringBuilder out = new StringBuilder();
+
+        try (Sessions.Report steps = Sessions.teamCity(out, TeamCityListener.Detail.STEPS)) {
+            List.of(new Started(run(List.of(), scenario), NOW), new Started(scenario, NOW),
+                    new AroundStarted(scenario, mock, NOW),
+                    new Started(given, NOW), new Completed(given, passed(1), NOW),
+                    new AroundFinished(scenario, mock, failed(broke, 2), NOW),
+                    new Completed(scenario, failed(broke, 2), NOW)).forEach(steps::on);
+        }
+
+        assertThat(out.toString().lines().filter(line -> line.startsWith("##teamcity[")))
+                .map(line -> line.replaceAll(" (?:details|flowId)='(?:\\|.|[^'|])*+'", ""))
+                .containsExactly(
+                        "##teamcity[testSuiteStarted nodeId='hook.feature:3' parentNodeId='0' name='Hook' "
+                                + "locationHint='pickleflow://hook.feature:3' metainfo='scenario']",
+                        "##teamcity[testStarted nodeId='hook.feature:4' parentNodeId='hook.feature:3' "
+                                + "name='Given a cart' captureStandardOutput='false' "
+                                + "locationHint='pickleflow://hook.feature:4' metainfo='step']",
+                        "##teamcity[testFinished nodeId='hook.feature:4' parentNodeId='hook.feature:3' "
+                                + "name='Given a cart' duration='1']",
+                        "##teamcity[testFailed nodeId='hook.feature:3' parentNodeId='0' name='Hook' "
+                                + "message='mock broke']",
+                        "##teamcity[testSuiteFinished nodeId='hook.feature:3' parentNodeId='0' name='Hook' "
+                                + "duration='2']");
+    }
+
+    @Test
     void putsWhatARunAroundWrapsUnderIt() {
-        Around server = new Around("ServerHooks.start", Execution::proceed);
+        Around start = new Around("ServerHooks.start", Around.Kind.AROUND, Execution::proceed);
         Leaf given = step("run.feature:4", "Given a server", 4);
         Container scenario = scenario("run.feature:3", "Served", 3, List.of(), given);
-        Container run = run(List.of(server), scenario);
+        Container run = run(List.of(start), scenario);
 
-        on(new Started(run, NOW), new AroundStarted(run, server, NOW),
+        on(new Started(run, NOW), new AroundStarted(run, start, NOW),
                 new Started(scenario, NOW), new Started(given, NOW), new Completed(given, passed(1), NOW),
                 new Completed(scenario, passed(1), NOW),
-                new AroundFinished(run, server, passed(5), NOW), new Completed(run, passed(5), NOW));
+                new AroundFinished(run, start, passed(5), NOW), new Completed(run, passed(5), NOW));
 
+        String server = "0/ServerHooks.start (around)";
         assertThat(messages()).containsExactly(
-                "##teamcity[testSuiteStarted nodeId='0/ServerHooks.start' parentNodeId='0' name='ServerHooks.start' "
-                        + "metainfo='around']",
-                "##teamcity[testSuiteStarted nodeId='run.feature:3' parentNodeId='0/ServerHooks.start' name='Served' "
+                "##teamcity[testSuiteStarted nodeId='" + server + "' parentNodeId='0' "
+                        + "name='ServerHooks.start (around)' metainfo='around']",
+                "##teamcity[testSuiteStarted nodeId='run.feature:3' parentNodeId='" + server + "' name='Served' "
                         + "locationHint='pickleflow://run.feature:3' metainfo='scenario']",
                 "##teamcity[testStarted nodeId='run.feature:4' parentNodeId='run.feature:3' name='Given a server' "
                         + "captureStandardOutput='false' locationHint='pickleflow://run.feature:4' metainfo='step']",
                 "##teamcity[testFinished nodeId='run.feature:4' parentNodeId='run.feature:3' name='Given a server' "
                         + "duration='1']",
-                "##teamcity[testSuiteFinished nodeId='run.feature:3' parentNodeId='0/ServerHooks.start' "
+                "##teamcity[testSuiteFinished nodeId='run.feature:3' parentNodeId='" + server + "' "
                         + "name='Served' duration='1']",
-                "##teamcity[testSuiteFinished nodeId='0/ServerHooks.start' parentNodeId='0' "
-                        + "name='ServerHooks.start' duration='5']");
+                "##teamcity[testSuiteFinished nodeId='" + server + "' parentNodeId='0' "
+                        + "name='ServerHooks.start (around)' duration='5']");
     }
 
     @Test
@@ -303,7 +336,7 @@ class TeamCityTreeTest {
     void writesAttachmentsLeftOutForTheirSizeByNameMediaTypeAndSize() {
         Container scenario = scenario("pay.feature:3", "Pay", 3, List.of(), step("pay.feature:4", "When it pays", 4));
         try (PrintStream out = new PrintStream(buffer, true, StandardCharsets.UTF_8);
-             TeamCityListener listener = new TeamCityListener(out, true)) {
+             TeamCityListener listener = new TeamCityListener(out, TeamCityListener.Detail.AROUNDS)) {
             InterchangeEvents capped = new InterchangeEvents(listener::on, 2);
 
             capped.on(new Started(run(List.of(), scenario), NOW));

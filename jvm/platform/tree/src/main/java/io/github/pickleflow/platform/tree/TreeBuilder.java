@@ -26,6 +26,7 @@ import io.github.pickleflow.gherkin.syntax.Problem;
 import io.github.pickleflow.gherkin.syntax.StepProblems;
 import io.github.pickleflow.glue.model.api.JvmProblem;
 import io.github.pickleflow.glue.rules.FeaturePaths;
+import io.github.pickleflow.glue.rules.GlueExports;
 import io.github.pickleflow.platform.api.Action;
 import io.github.pickleflow.platform.api.Around;
 import io.github.pickleflow.platform.api.AroundDefinition;
@@ -386,7 +387,7 @@ public final class TreeBuilder {
                 throw new AssertionError(message);
             };
             return new Container(built.descriptor(), 1, OnChildFailure.STOP, List.of(),
-                    List.of(new Around("build problems", fails)), List.of(), List.of());
+                    List.of(new Around("build problems", Around.Kind.AROUND, fails)), List.of(), List.of());
         }
 
         /** The tag problems reported on the lines of {@code scenario}: its keyword, its tags and its Examples'. */
@@ -592,11 +593,25 @@ public final class TreeBuilder {
                 matching.sort(Comparator.comparingInt(AroundDefinition::order));
                 for (AroundDefinition around : matching) {
                     glue.addAll(around.glue());
-                    wrapping.add(new Around(around.name(), around.middleware()));
+                    wrapping.add(new Around(aroundName(around), Around.Kind.AROUND, around.middleware()));
                 }
             }
             return new Container(descriptor(uniqueId(path + ":" + line), kind, name, scope, line, column, tags), 1,
                     onChildFailure, policies, wrapping, constraints, children);
+        }
+
+        /**
+         * What reports call a glue around: the query that selects it, as one tag query, such as {@code @fraud-check},
+         * or its glue method when no query does.
+         */
+        private static String aroundName(AroundDefinition around) {
+            GlueFilter filter = around.filter();
+            List<String> queries = filter.queries().stream().map(String::strip).filter(q -> !q.isEmpty()).toList();
+            if (queries.size() == 1 && filter.conditions().isEmpty()) {
+                return queries.get(0); // as written: one query needs no parentheses
+            }
+            String where = GlueExports.where(filter);
+            return where.isEmpty() ? around.name() : where;
         }
 
         /** The configurers of {@code tags} whose filter matches {@code target}, ordered outermost first. */
@@ -624,7 +639,8 @@ public final class TreeBuilder {
                     continue;
                 }
                 found.add(new OrderedAround(definition.order(),
-                        new Around(configurerName(configurer), Configuring.middleware(() -> configurer))));
+                        new Around(configurerName(configurer), Around.Kind.CONFIGURER,
+                                Configuring.middleware(() -> configurer))));
             }
             return ordered(found);
         }
@@ -655,7 +671,8 @@ public final class TreeBuilder {
                         continue;
                     }
                     found.add(new OrderedAround(binding.order(),
-                            new Around("@" + definition.type().name(), Configuring.middleware(() -> configurer))));
+                            new Around("@" + definition.type().name(), Around.Kind.CONFIGURER,
+                                    Configuring.middleware(() -> configurer))));
                 }
             }
             return found;

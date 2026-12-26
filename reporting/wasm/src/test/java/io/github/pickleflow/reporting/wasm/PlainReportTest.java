@@ -34,15 +34,16 @@ class PlainReportTest {
 
     @ParameterizedTest(name = "{0} {1}")
     @CsvSource(nullValues = "-", value = {
-        "console,   false, -,                                    console.txt",
-        "junit-xml, false, -,                                    junit.xml",
-        "results,   false, file:///work/build/results.ndjson, results.ndjson",
-        "events,    false, file:///work/build/events.ndjson,  events.ndjson",
-        "teamcity,  false, -,                                    teamcity.txt",
-        "teamcity,  true,  -,                                    teamcity-tree.txt"})
-    void writesTheExpectedReportOfTheRun(String kind, boolean tree, @Nullable String file, String expected)
+        "console,   scenarios, -,                                 console.txt",
+        "junit-xml, scenarios, -,                                 junit.xml",
+        "results,   scenarios, file:///work/build/results.ndjson, results.ndjson",
+        "events,    scenarios, file:///work/build/events.ndjson,  events.ndjson",
+        "teamcity,  scenarios, -,                                 teamcity.txt",
+        "teamcity,  steps,     -,                                 teamcity-steps.txt",
+        "teamcity,  arounds,   -,                                 teamcity-tree.txt"})
+    void writesTheExpectedReportOfTheRun(String kind, String detail, @Nullable String file, String expected)
             throws IOException {
-        PlainReport report = PlainReport.open(kind, tree, file);
+        PlainReport report = PlainReport.open(kind, detail, file);
         StringBuilder written = new StringBuilder();
         for (Object event : events()) {
             written.append(report.on(event));
@@ -65,12 +66,12 @@ class PlainReportTest {
     @Test
     void answersEachEventWithWhatItWroteOfIt() throws IOException {
         List<Object> events = events();
-        PlainReport streaming = PlainReport.open("events", false, null);
+        PlainReport streaming = PlainReport.open("events", "scenarios", null);
         assertThat(streaming.on(events.getFirst())).startsWith("{\"event\":\"plan\"").endsWith("}\n");
         assertThat(streaming.on(events.get(1))).isEqualTo(
                 "{\"event\":\"nodeStarted\",\"node\":\"run\",\"at\":\"2026-12-24T10:00:00Z\"}\n");
 
-        PlainReport summary = PlainReport.open("console", false, "");
+        PlainReport summary = PlainReport.open("console", "scenarios", "");
         for (Object event : events) {
             assertThat(summary.on(event)).as("written when closed").isEmpty();
         }
@@ -82,11 +83,15 @@ class PlainReportTest {
 
     @Test
     void refusesWhatIsNoReportOrNoEvent() {
-        assertThatThrownBy(() -> PlainReport.open("html", false, null)).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> PlainReport.open("html", "scenarios", null))
+                .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("no report 'html': there are [console, junit-xml, results, events, teamcity]");
-        assertThatThrownBy(() -> PlainReport.open("results", false, "not a uri"))
+        assertThatThrownBy(() -> PlainReport.open("teamcity", "tree", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("no detail 'tree': there are [scenarios, steps, arounds]");
+        assertThatThrownBy(() -> PlainReport.open("results", "scenarios", "not a uri"))
                 .isInstanceOf(IllegalArgumentException.class);
-        PlainReport report = PlainReport.open("console", false, null);
+        PlainReport report = PlainReport.open("console", "scenarios", null);
         assertThatThrownBy(() -> report.on(Map.of("event", "nodeStarted", "at", "2026-12-24T10:00:00Z")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("not an event: node is a non-blank text");
         assertThatThrownBy(() -> report.on("text")).isInstanceOf(IllegalArgumentException.class)

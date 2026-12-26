@@ -18,6 +18,10 @@
     "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
     "at": { "type": "string", "format": "date-time" },
     "kind": { "enum": ["RUN", "FEATURE", "RULE", "OUTLINE", "EXAMPLES", "SCENARIO", "STEP"] },
+    "aroundKind": {
+      "description": "What declared an around: AROUND, code wrapping a node such as a hook or middleware, or CONFIGURER, setting up the node's scope before it runs, such as one a tag brings. AROUND when left out.",
+      "enum": ["AROUND", "CONFIGURER"]
+    },
     "node": {
       "type": "object",
       "required": ["id", "kind"],
@@ -147,6 +151,7 @@
         "event": { "const": "aroundStarted" },
         "node": { "$ref": "#/$defs/id" },
         "around": { "$ref": "#/$defs/id" },
+        "kind": { "$ref": "#/$defs/aroundKind" },
         "at": { "$ref": "#/$defs/at" }
       }
     },
@@ -158,6 +163,7 @@
         "event": { "const": "aroundFinished" },
         "node": { "$ref": "#/$defs/id" },
         "around": { "$ref": "#/$defs/id" },
+        "kind": { "$ref": "#/$defs/aroundKind" },
         "outcome": { "$ref": "#/$defs/outcome" },
         "at": { "$ref": "#/$defs/at" }
       }

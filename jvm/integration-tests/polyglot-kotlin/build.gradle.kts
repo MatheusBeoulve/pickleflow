@@ -18,6 +18,7 @@ dependencies {
     testImplementation(project(":pickleflow-starter-standalone-junit5"))
     testImplementation(project(":pickleflow-gherkin-dialect-es"))
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))
+    testImplementation(kotlin("test"))
 }
 
 kotlin {

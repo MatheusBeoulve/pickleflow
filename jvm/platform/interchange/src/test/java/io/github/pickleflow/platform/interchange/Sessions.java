@@ -30,11 +30,15 @@ final class Sessions {
     }
 
     static Report teamCity(Appendable out) {
-        return new Report(new TeamCityListener(out, false), null);
+        return new Report(new TeamCityListener(out, TeamCityListener.Detail.SCENARIOS), null);
     }
 
     static Report teamCityTree(Appendable out) {
-        return new Report(new TeamCityListener(out, true), null);
+        return new Report(new TeamCityListener(out, TeamCityListener.Detail.AROUNDS), null);
+    }
+
+    static Report teamCity(Appendable out, TeamCityListener.Detail detail) {
+        return new Report(new TeamCityListener(out, detail), null);
     }
 
     static Report events(Appendable out) {

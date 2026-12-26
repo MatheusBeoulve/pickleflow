@@ -233,7 +233,7 @@ class PickleFlowTestEngineTest {
 
         PickleFlowTestEngine.DelegatingListener delegatingAround = new PickleFlowTestEngine.DelegatingListener();
         Launcher failingAroundLauncher = Launcher.builder(new DefaultEngine(), new TestContainer())
-                .around(new Around("boom", execution -> {
+                .around(new Around("boom", Around.Kind.AROUND, execution -> {
                     throw new IllegalStateException("run-around-boom");
                 }))
                 .features(List.of(feature))

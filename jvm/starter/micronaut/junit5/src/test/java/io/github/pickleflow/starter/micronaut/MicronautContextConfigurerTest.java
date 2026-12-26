@@ -741,6 +741,6 @@ class MicronautContextConfigurerTest {
     }
 
     private static List<Around> arounds(Middleware... middleware) {
-        return Arrays.stream(middleware).map(m -> new Around("around", m)).toList();
+        return Arrays.stream(middleware).map(m -> new Around("around", Around.Kind.AROUND, m)).toList();
     }
 }

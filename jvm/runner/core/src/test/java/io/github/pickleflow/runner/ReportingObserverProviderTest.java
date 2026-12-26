@@ -139,8 +139,17 @@ class ReportingObserverProviderTest {
                 .doesNotContain("metainfo=").doesNotContain("PickleFlow Run:");
 
         stdout.reset();
-        run(Map.of(ReportingKeys.ENABLED_KEY, "teamcity", ReportingKeys.TEAMCITY_STEPS_KEY, "true"));
+        run(Map.of(ReportingKeys.ENABLED_KEY, "teamcity", ReportingKeys.TEAMCITY_DETAIL_KEY, "Steps"));
         assertThat(stdout.toString(StandardCharsets.UTF_8)).contains("metainfo='scenario'");
+
+        stdout.reset();
+        run(Map.of(ReportingKeys.ENABLED_KEY, "teamcity", ReportingKeys.TEAMCITY_DETAIL_KEY, "arounds"));
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).contains("metainfo='scenario'");
+
+        assertThatThrownBy(() -> run(Map.of(ReportingKeys.ENABLED_KEY, "teamcity",
+                ReportingKeys.TEAMCITY_DETAIL_KEY, "true")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("pickleflow.reporting.teamcity.detail is scenarios, steps or arounds, not 'true'");
     }
 
     @Test

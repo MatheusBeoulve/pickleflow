@@ -39,6 +39,7 @@ import io.github.pickleflow.intellij.java.execution.PickleFlowRunConfigurationPr
 import io.github.pickleflow.intellij.java.execution.PickleFlowRunLineMarkerContributor;
 import io.github.pickleflow.intellij.java.execution.PickleFlowRunProfileState;
 import io.github.pickleflow.intellij.java.execution.PickleFlowRunSupport;
+import io.github.pickleflow.intellij.java.execution.PickleFlowTestTreeSettings;
 import io.github.pickleflow.intellij.java.execution.RerunTargets;
 import org.jetbrains.jps.model.java.JavaResourceRootType;
 import org.jetbrains.jps.model.java.JavaSourceRootType;
@@ -295,8 +296,9 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
             assertTrue("Expected passing scenario to be passed.\n" + diagnostics, passed.isPassed());
             assertEquals("pickleflow://features/sample.feature:4", passed.getLocationUrl());
             assertEquals("scenario", passed.getMetainfo());
-            SMTestProxy passedHook = child(passed, "CartHooks.openCart", diagnostics);
+            SMTestProxy passedHook = child(passed, "CartHooks.openCart (around)", diagnostics);
             assertTrue("Expected the around to be a suite.\n" + diagnostics, passedHook.isSuite());
+            assertEquals("around", passedHook.getMetainfo());
             SMTestProxy passedStep = child(passedHook, "Given a cart with 1 item", diagnostics);
             assertTrue("Expected the step to pass.\n" + diagnostics, passedStep.isPassed());
             assertEquals("pickleflow://features/sample.feature:5", passedStep.getLocationUrl());
@@ -305,7 +307,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
             SMTestProxy failed = findByName(featureSuite, "Fails assertion");
             assertNotNull("Expected failing scenario.\n" + diagnostics, failed);
             assertTrue("Expected failing scenario to be defect.\n" + diagnostics, failed.isDefect());
-            SMTestProxy failedStep = child(child(failed, "CartHooks.openCart", diagnostics),
+            SMTestProxy failedStep = child(child(failed, "CartHooks.openCart (around)", diagnostics),
                     "Given a cart that fails", diagnostics);
             assertTrue("Expected the failing step to be defect.\n" + diagnostics, failedStep.isDefect());
             assertEquals("intentional boom", failedStep.getErrorMessage());
@@ -314,7 +316,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
             SMTestProxy pending = findByName(featureSuite, "Marked pending");
             assertNotNull("Expected pending scenario.\n" + diagnostics, pending);
             assertTrue("Expected pending scenario to be ignored.\n" + diagnostics, pending.isIgnored());
-            SMTestProxy pendingStep = child(child(pending, "CartHooks.openCart", diagnostics),
+            SMTestProxy pendingStep = child(child(pending, "CartHooks.openCart (around)", diagnostics),
                     "Given a cart that is pending", diagnostics);
             assertTrue("Expected the pending step to be ignored.\n" + diagnostics, pendingStep.isIgnored());
 
@@ -329,7 +331,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
             SMTestProxy hookBroke = findByName(featureSuite, "Hook breaks after");
             assertNotNull("Expected scenario whose around fails.\n" + diagnostics, hookBroke);
             assertTrue("Expected the scenario to be defect.\n" + diagnostics, hookBroke.isDefect());
-            SMTestProxy brokenHook = child(hookBroke, "CartHooks.openCart", diagnostics);
+            SMTestProxy brokenHook = child(hookBroke, "CartHooks.openCart (around)", diagnostics);
             assertTrue("Expected the around to carry its own failure.\n" + diagnostics, brokenHook.isDefect());
             assertEquals("hook broke after", brokenHook.getErrorMessage());
             assertTrue("Expected the step inside the failing around to pass.\n" + diagnostics,
@@ -346,6 +348,47 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
             assertNotNull("Expected 'Quantities' rule suite node.\n" + diagnostics, ruleSuite);
             assertFalse("Expected nested outline/examples children under Rule.\n" + diagnostics,
                     ruleSuite.getChildren().isEmpty());
+        } finally {
+            outcome.dispose();
+        }
+    }
+
+    public void testLeavesAroundsOutOfTheTreeWhenTheUserHidesThem() throws Exception {
+        myFixture.addFileToProject("test-java/sample/SkipMe.java", SKIP_ME_SOURCE);
+        myFixture.addFileToProject("test-java/sample/SkipPolicy.java", SKIP_POLICY_SOURCE);
+        myFixture.addFileToProject("test-java/sample/CartSteps.java", GLUE_SOURCE);
+        myFixture.addFileToProject("test-java/sample/CartHooks.java", HOOKS_SOURCE);
+        PsiFile feature = myFixture.addFileToProject("test-resources/features/sample.feature", FEATURE_SOURCE);
+        PsiElement featureKeyword = feature.findElementAt(feature.getText().indexOf("Feature:"));
+        assertNotNull(featureKeyword);
+        PickleFlowRunConfiguration config = produceConfig(featureKeyword);
+
+        PickleFlowTestTreeSettings settings = PickleFlowTestTreeSettings.getInstance();
+        settings.showArounds(false);
+        RunOutcome outcome;
+        try {
+            outcome = executeConfiguration(config);
+        } finally {
+            settings.showArounds(true);
+        }
+        try {
+            String diagnostics = outcome.diagnostics();
+            SMTestProxy featureSuite = findByName(outcome.root(), "Sample Cart");
+            assertNotNull("Expected 'Sample Cart' suite.\n" + diagnostics, featureSuite);
+            assertTrue("Expected no around in the tree.\n" + diagnostics, outcome.root().getAllTests().stream()
+                    .noneMatch(node -> "around".equals(node.getMetainfo())));
+
+            SMTestProxy passed = findByName(featureSuite, "Passes cleanly");
+            assertNotNull("Expected passing scenario.\n" + diagnostics, passed);
+            assertTrue("Expected the step directly under its scenario.\n" + diagnostics,
+                    child(passed, "Given a cart with 1 item", diagnostics).isPassed());
+
+            SMTestProxy hookBroke = findByName(featureSuite, "Hook breaks after");
+            assertNotNull("Expected scenario whose around fails.\n" + diagnostics, hookBroke);
+            assertTrue("Expected the scenario to carry its around's failure.\n" + diagnostics, hookBroke.isDefect());
+            assertEquals("hook broke after", hookBroke.getErrorMessage());
+            assertTrue("Expected the step inside the failing around to pass.\n" + diagnostics,
+                    child(hookBroke, "Given a cart with 1 item", diagnostics).isPassed());
         } finally {
             outcome.dispose();
         }

@@ -82,7 +82,7 @@ class LauncherTest {
 
     @Test
     void thePlanPutsTheFeaturesUnderTheRunNode() {
-        Around around = new Around("around", execution -> execution.proceed());
+        Around around = new Around("around", Around.Kind.AROUND, execution -> execution.proceed());
 
         Launcher launcher = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay"), feature("refunds", "refund")))
@@ -125,7 +125,7 @@ class LauncherTest {
     @Test
     void releasingClosesTheRunLifetimeWithoutRegisteringGlueOrRunningAnything() {
         List<Event> events = new ArrayList<>();
-        Around around = new Around("around", execution -> {
+        Around around = new Around("around", Around.Kind.AROUND, execution -> {
             objects.note("around");
             execution.proceed();
         });
@@ -186,7 +186,7 @@ class LauncherTest {
         Launcher launcher = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
                 .glue(CheckoutSteps.class)
-                .around(new Around("outer", outer))
+                .around(new Around("outer", Around.Kind.AROUND, outer))
                 .specifications(List.of(hooks, hooks(List.of(runAround(hookAround, 0, Report.class)),
                         List.of(new ObserverDefinition(0, null, hookObserver, List.of(Report.class))))))
                 .build();
@@ -260,7 +260,7 @@ class LauncherTest {
 
         Result result = Launcher.builder(engine, objects)
                 .features(List.of(feature("checkout", "pay")))
-                .around(new Around("failing", failing))
+                .around(new Around("failing", Around.Kind.AROUND, failing))
                 .build()
                 .run();
 
@@ -578,7 +578,7 @@ class LauncherTest {
 
         Result result = Launcher.builder(engine, failingObjects)
                 .features(List.of(feature("checkout", "pay")))
-                .around(new Around("run hook", execution -> {
+                .around(new Around("run hook", Around.Kind.AROUND, execution -> {
                     throw new IllegalStateException("run hook");
                 }))
                 .build()

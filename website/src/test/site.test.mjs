@@ -214,7 +214,8 @@ test("the playground's reports write every report of a simulated run of its feat
     const events = simulateRun(session, source, { ...options, outcome });
     for (const choice of kinds.filter((k) => !(k in OUTCOMES))) {
       const kind = choice === "teamcity-tree" ? "teamcity" : choice;
-      assert.notEqual(reporting.render(kind, events, { tree: choice === "teamcity-tree" }), "", `${choice} of ${outcome}`);
+      const detail = choice === "teamcity-tree" ? "steps" : undefined;
+      assert.notEqual(reporting.render(kind, events, { detail }), "", `${choice} of ${outcome}`);
     }
   }
   const retried = "Paying while the payment provider wakes up";

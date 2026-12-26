@@ -8,10 +8,11 @@ import java.util.Objects;
  *
  * @param node    the id of the node it wraps
  * @param around  its name
+ * @param kind    what declared it
  * @param at      when
  * @since 0.1.0
  */
-public record AroundStarted(String node, String around, Instant at) implements RunEvent {
+public record AroundStarted(String node, String around, AroundKind kind, Instant at) implements RunEvent {
 
     /**
      * @throws NullPointerException     if a component is {@code null}
@@ -26,6 +27,7 @@ public record AroundStarted(String node, String around, Instant at) implements R
         if (around.isBlank()) {
             throw new IllegalArgumentException("around cannot be blank");
         }
+        Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(at, "at");
     }
 }

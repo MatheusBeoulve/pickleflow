@@ -1,6 +1,7 @@
 package io.github.pickleflow.platform.interchange;
 
 import io.github.pickleflow.interchange.events.AroundFinished;
+import io.github.pickleflow.interchange.events.AroundKind;
 import io.github.pickleflow.interchange.events.AroundStarted;
 import io.github.pickleflow.interchange.events.Content;
 import io.github.pickleflow.interchange.events.Failure;
@@ -16,6 +17,7 @@ import io.github.pickleflow.interchange.events.Published;
 import io.github.pickleflow.interchange.events.RunEvent;
 import io.github.pickleflow.interchange.events.Status;
 import io.github.pickleflow.interchange.events.Value;
+import io.github.pickleflow.platform.api.Around;
 import io.github.pickleflow.platform.api.Completed;
 import io.github.pickleflow.platform.api.Content.Binary;
 import io.github.pickleflow.platform.api.Container;
@@ -129,10 +131,11 @@ public final class InterchangeEvents implements EventListener {
             switch (event) {
                 case Started started -> translated.add(new NodeStarted(id, started.timestamp()));
                 case io.github.pickleflow.platform.api.AroundStarted started -> translated.add(
-                        new AroundStarted(id, started.around().name(), started.timestamp()));
+                        new AroundStarted(id, started.around().name(), kind(started.around()),
+                                started.timestamp()));
                 case io.github.pickleflow.platform.api.AroundFinished finished -> translated.add(
-                        new AroundFinished(id, finished.around().name(), outcome(finished.result()),
-                                finished.timestamp()));
+                        new AroundFinished(id, finished.around().name(), kind(finished.around()),
+                                outcome(finished.result()), finished.timestamp()));
                 case Finished finished -> translated.add(
                         new NodeFinished(id, outcome(finished.result()), finished.timestamp()));
                 case Completed completed -> translated.add(
@@ -214,6 +217,13 @@ public final class InterchangeEvents implements EventListener {
             case Binary binary ->
                     new Content.Base64(Base64.getEncoder().encodeToString(binary.bytes()));
         });
+    }
+
+    private static AroundKind kind(Around around) {
+        return switch (around.kind()) {
+            case AROUND -> AroundKind.AROUND;
+            case CONFIGURER -> AroundKind.CONFIGURER;
+        };
     }
 
     private Outcome outcome(Result result) {

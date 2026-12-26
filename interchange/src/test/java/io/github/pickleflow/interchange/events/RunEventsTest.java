@@ -52,9 +52,9 @@ class RunEventsTest {
         List<RunEvent> events = List.of(
                 new Plan("pickleflow-jvm", RUN, AT),
                 new NodeStarted("cart.feature:7", AT),
-                new AroundStarted("cart.feature:7", "transaction", AT),
+                new AroundStarted("cart.feature:7", "transaction", AroundKind.AROUND, AT),
                 new NodeFinished("cart.feature:8", failed, AT),
-                new AroundFinished("cart.feature:7", "transaction", failed, AT),
+                new AroundFinished("cart.feature:7", "@Mock", AroundKind.CONFIGURER, failed, AT),
                 new NodeFinished("cart.feature:7", failed, AT),
                 new Published("cart.feature:7", "com.acme.retry", Map.of("after", new Value.Text("expected 2"),
                         "tries", new Value.Items(List.of(new Value.Decimal(new BigDecimal("1.5")),

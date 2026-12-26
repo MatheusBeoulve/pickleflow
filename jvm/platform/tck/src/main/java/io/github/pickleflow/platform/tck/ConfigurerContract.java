@@ -268,7 +268,8 @@ public abstract class ConfigurerContract {
         return new Container(
                 new Descriptor(name, Descriptor.Kind.SCENARIO, name, "scenario", null, new Location(2, 3), List.of()),
                 1, OnChildFailure.STOP, policies,
-                List.of(new Around("configurer", Configuring.middleware(newConfigurer()))), List.of(),
+                List.of(new Around("configurer", Around.Kind.CONFIGURER, Configuring.middleware(newConfigurer()))),
+                List.of(),
                 List.of(step));
     }
 

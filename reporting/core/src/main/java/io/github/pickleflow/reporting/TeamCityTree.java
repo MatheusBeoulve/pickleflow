@@ -1,6 +1,7 @@
 package io.github.pickleflow.reporting;
 
 import io.github.pickleflow.interchange.events.AroundFinished;
+import io.github.pickleflow.interchange.events.AroundKind;
 import io.github.pickleflow.interchange.events.AroundStarted;
 import io.github.pickleflow.interchange.events.Failure;
 import io.github.pickleflow.interchange.events.Kind;
@@ -34,14 +35,16 @@ import static io.github.pickleflow.reporting.ServiceMessages.messageOf;
 import static io.github.pickleflow.reporting.ServiceMessages.stackTraceOf;
 
 /**
- * Writes TeamCity service messages for one run mirroring the whole execution tree, steps and arounds included, for an
- * IDE's test tree.
+ * Writes TeamCity service messages for one run mirroring the execution tree, steps included and arounds when shown, for
+ * an IDE's test tree.
  *
  * <p>Features, Rules, Outlines, Examples and Scenarios map to {@code testSuiteStarted}/{@code testSuiteFinished}, steps
- * (and broken Feature leaves) to {@code testStarted}/{@code testFinished}. Each around is a suite too, holding what it
- * wraps: a scenario's around its steps, a feature's its rules and scenarios. A scenario's attempts after the first are
- * suites named {@code Attempt n} under it; an attempt that failed and was retried shows its failure as ignored, so a
- * scenario that passed on retry is not red: a scenario a policy declares it may run again
+ * (and broken Feature leaves) to {@code testStarted}/{@code testFinished}. Each around shown is a suite too, holding
+ * what it wraps: a scenario's around its steps, a feature's its rules and scenarios. It is named with its kind, such as
+ * {@code @fraud-check (around)} or {@code @Mock (configurer)}, which is its {@code metainfo} too; with arounds hidden,
+ * what they wrap sits in the node they wrap, and what fails in one fails that node. A scenario's attempts after the
+ * first are suites named {@code Attempt n} under it; an attempt that failed and was retried shows its failure as
+ * ignored, so a scenario that passed on retry is not red: a scenario a policy declares it may run again
  * ({@link PlanPolicy#RERUNS}) holds what fails in it until it is known whether it does. What was logged or attached in a
  * node is its {@code testStdOut}. Every node carries its kind as {@code metainfo}, such as
  * {@value #SCENARIO_METAINFO}.</p>
@@ -52,10 +55,10 @@ final class TeamCityTree implements RunListener {
     static final String SCENARIO_METAINFO = "scenario";
 
     private static final String ROOT_NODE_ID = "0";
-    private static final String AROUND_METAINFO = "around";
     private static final String ATTEMPT_METAINFO = "attempt";
 
     private final Appendable out;
+    private final boolean arounds;
     /** The flow of what is written now: the feature of the node the event is of, none for the run's. */
     private @Nullable String flow;
     /** The tree, by descriptor id. */
@@ -84,8 +87,13 @@ final class TeamCityTree implements RunListener {
     private @Nullable PlanNode runRoot;
     private boolean anyTestFailed;
 
-    TeamCityTree(Appendable out) {
+    /**
+     * @param out     where to write the messages
+     * @param arounds whether to show the arounds and configurers wrapping the nodes
+     */
+    TeamCityTree(Appendable out, boolean arounds) {
         this.out = Objects.requireNonNull(out, "out");
+        this.arounds = arounds;
     }
 
     @Override
@@ -105,9 +113,17 @@ final class TeamCityTree implements RunListener {
                 runRoot = plan.root();
             }
             case NodeStarted started -> node(started.node()).ifPresent(this::started);
-            case AroundStarted started -> node(started.node()).ifPresent(node -> aroundStarted(node, started.around()));
-            case AroundFinished finished -> node(finished.node())
-                    .ifPresent(node -> aroundFinished(node, finished.around(), finished.outcome()));
+            case AroundStarted started -> {
+                if (arounds) {
+                    node(started.node()).ifPresent(node -> aroundStarted(node, started.around(), started.kind()));
+                }
+            }
+            case AroundFinished finished -> {
+                if (arounds) {
+                    node(finished.node()).ifPresent(node -> aroundFinished(node, finished.around(), finished.kind(),
+                            finished.outcome()));
+                }
+            }
             case NodeCompleted completed -> node(completed.node())
                     .ifPresent(node -> completed(node, completed.outcome()));
             case Published published -> node(published.node()).ifPresent(node -> published(node, published));
@@ -157,18 +173,20 @@ final class TeamCityTree implements RunListener {
         });
     }
 
-    private void aroundStarted(PlanNode node, String name) {
+    private void aroundStarted(PlanNode node, String around, AroundKind kind) {
+        String name = shownName(around, kind);
         String owner = ownerOf(node);
         String key = ROOT_NODE_ID.equals(owner) ? ROOT_NODE_ID : ensureStarted(owner, node);
         String parent = container(owner);
         String id = unique(parent + "/" + name);
         startedParents.put(id, parent);
         emitIn(scenarioOf(owner), retried -> emit("testSuiteStarted", "nodeId", id, "parentNodeId", parent,
-                "name", name, "metainfo", AROUND_METAINFO));
+                "name", name, "metainfo", metainfo(kind)));
         openArounds.computeIfAbsent(key, ignored -> new ArrayDeque<>()).push(id);
     }
 
-    private void aroundFinished(PlanNode node, String name, Outcome result) {
+    private void aroundFinished(PlanNode node, String around, AroundKind kind, Outcome result) {
+        String name = shownName(around, kind);
         String owner = ownerOf(node);
         Deque<String> open = openArounds.get(display(owner));
         if (open == null || open.isEmpty()) {
@@ -184,6 +202,16 @@ final class TeamCityTree implements RunListener {
         }
         emitIn(scenario, retried -> emit("testSuiteFinished", "nodeId", id, "parentNodeId", parent, "name", name,
                 "duration", duration));
+    }
+
+    /** An around's name as the tree shows it, with its kind, such as {@code @fraud-check (around)}. */
+    private static String shownName(String around, AroundKind kind) {
+        return around + " (" + metainfo(kind) + ")";
+    }
+
+    /** An around's {@code metainfo}: its kind, {@code around} or {@code configurer}. */
+    private static String metainfo(AroundKind kind) {
+        return kind.name().toLowerCase(Locale.ROOT);
     }
 
     private void completed(PlanNode node, Outcome result) {
