@@ -11,7 +11,7 @@
 
 ##teamcity[testStarted nodeId='features/cart.feature:6' parentNodeId='features/cart.feature:4' name='Then it is paid' captureStandardOutput='false' locationHint='pickleflow://features/cart.feature:6' metainfo='step' flowId='features/cart.feature:1']
 
-##teamcity[testIgnored nodeId='features/cart.feature:6' parentNodeId='features/cart.feature:4' name='Then it is paid' message='Retried after: expected paid but was declined' flowId='features/cart.feature:1']
+##teamcity[testStdErr nodeId='features/cart.feature:6' out='Retried after: expected paid but was declined|njava.lang.AssertionError: expected paid but was declined|n	at Steps.paid(Steps.java:12)|n' flowId='features/cart.feature:1']
 
 ##teamcity[testFinished nodeId='features/cart.feature:6' parentNodeId='features/cart.feature:4' name='Then it is paid' duration='4' flowId='features/cart.feature:1']
 

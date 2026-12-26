@@ -2,7 +2,6 @@ package io.github.pickleflow.intellij.java.execution;
 
 import com.intellij.execution.testframework.sm.runner.SMTRunnerEventsAdapter;
 import com.intellij.execution.testframework.sm.runner.SMTestProxy;
-import com.intellij.execution.testframework.sm.runner.states.TestStateInfo;
 import com.intellij.openapi.project.Project;
 import org.jspecify.annotations.Nullable;
 
@@ -48,11 +47,11 @@ public final class PickleFlowTestStatusListener extends SMTRunnerEventsAdapter {
             if (url == null) {
                 continue;
             }
-            TestStateInfo.Magnitude magnitude = node.getMagnitudeInfo();
-            if (magnitude == TestStateInfo.Magnitude.RUNNING_INDEX) {
+            RunState state = RunState.of(node);
+            if (state == RunState.RUNNING) {
                 states().stopped(url);
-            } else if (states().state(url) == TestStateInfo.Magnitude.RUNNING_INDEX) {
-                states().finished(runOf(node), url, node.getName(), magnitude, node.getErrorMessage());
+            } else if (states().state(url) == RunState.RUNNING) {
+                states().finished(runOf(node), url, node.getName(), state, node.getErrorMessage());
             }
         }
     }
@@ -67,7 +66,8 @@ public final class PickleFlowTestStatusListener extends SMTRunnerEventsAdapter {
     private void finished(SMTestProxy node) {
         String url = url(node);
         if (url != null) {
-            states().finished(runOf(node), url, node.getName(), node.getMagnitudeInfo(), node.getErrorMessage());
+            states().finished(runOf(node), url, node.getName(), RunState.ofMagnitude(node.getMagnitude()),
+                    node.getErrorMessage());
         }
     }
 

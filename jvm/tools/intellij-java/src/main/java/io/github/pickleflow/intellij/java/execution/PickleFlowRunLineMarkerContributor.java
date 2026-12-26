@@ -3,8 +3,6 @@ package io.github.pickleflow.intellij.java.execution;
 import com.intellij.execution.TestStateStorage;
 import com.intellij.execution.lineMarker.ExecutorAction;
 import com.intellij.execution.lineMarker.RunLineMarkerContributor;
-import com.intellij.execution.testframework.TestIconMapper;
-import com.intellij.execution.testframework.sm.runner.states.TestStateInfo;
 import com.intellij.icons.AllIcons;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.module.ModuleUtilCore;
@@ -45,10 +43,10 @@ public final class PickleFlowRunLineMarkerContributor extends RunLineMarkerContr
             return null;
         }
         String url = PickleFlowRunSupport.testStateUrl(target.resourcePath(), target.line());
-        TestStateInfo.Magnitude state = PickleFlowLiveTestStates.getInstance(file.getProject()).state(url);
+        RunState state = PickleFlowLiveTestStates.getInstance(file.getProject()).state(url);
         if (state == null) {
             TestStateStorage.Record record = TestStateStorage.getInstance(file.getProject()).getState(url);
-            state = record == null ? null : TestIconMapper.getMagnitude(record.magnitude);
+            state = record == null ? null : RunState.ofMagnitude(record.magnitude);
         }
         boolean scenario = element.getNode().getElementType()
                 .equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.SCENARIO_KEYWORD));
@@ -62,22 +60,22 @@ public final class PickleFlowRunLineMarkerContributor extends RunLineMarkerContr
      * The gutter icon of a node in {@code state}: running, a failed assertion yellow, an error red, passed green, and
      * otherwise the run icon, doubled on a node holding scenarios ({@code container}).
      */
-    static Icon icon(TestStateInfo.@Nullable Magnitude state, boolean container) {
+    static Icon icon(@Nullable RunState state, boolean container) {
         if (state != null) {
             switch (state) {
-                case RUNNING_INDEX -> {
+                case RUNNING -> {
                     return AnimatedIcon.Default.INSTANCE;
                 }
-                case ERROR_INDEX -> {
+                case ERROR -> {
                     return AllIcons.RunConfigurations.TestState.Red2;
                 }
-                case FAILED_INDEX -> {
+                case FAILED -> {
                     return AllIcons.RunConfigurations.TestState.Yellow2;
                 }
-                case PASSED_INDEX, COMPLETE_INDEX -> {
+                case PASSED -> {
                     return AllIcons.RunConfigurations.TestState.Green2;
                 }
-                default -> {
+                case NONE -> {
                     // skipped, ignored, not run or stopped: no result to show
                 }
             }

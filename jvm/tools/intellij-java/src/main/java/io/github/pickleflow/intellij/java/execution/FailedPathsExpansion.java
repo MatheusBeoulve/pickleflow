@@ -3,7 +3,6 @@ package io.github.pickleflow.intellij.java.execution;
 import com.intellij.execution.testframework.AbstractTestProxy;
 import com.intellij.execution.testframework.TestTreeView;
 import com.intellij.execution.testframework.sm.runner.SMTestProxy;
-import com.intellij.execution.testframework.sm.runner.states.TestStateInfo;
 import com.intellij.execution.testframework.sm.runner.ui.SMTestRunnerResultsForm;
 import com.intellij.execution.testframework.sm.runner.ui.TestResultsViewer;
 import com.intellij.openapi.Disposable;
@@ -70,10 +69,6 @@ final class FailedPathsExpansion implements TestResultsViewer.EventsListener, Di
 
     /** Whether {@code test} failed or holds what failed: skipped, pending and retried are not failures here. */
     private static boolean failed(AbstractTestProxy test) {
-        if (!(test instanceof SMTestProxy proxy)) {
-            return false;
-        }
-        TestStateInfo.Magnitude magnitude = proxy.getMagnitudeInfo();
-        return magnitude == TestStateInfo.Magnitude.FAILED_INDEX || magnitude == TestStateInfo.Magnitude.ERROR_INDEX;
+        return RunState.ofMagnitude(test.getMagnitude()).failed();
     }
 }

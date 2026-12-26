@@ -17,7 +17,6 @@ import com.intellij.execution.testframework.TestConsoleProperties;
 import com.intellij.execution.testframework.TestTreeView;
 import com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties;
 import com.intellij.execution.testframework.sm.runner.SMTestProxy;
-import com.intellij.execution.testframework.sm.runner.states.TestStateInfo;
 import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView;
 import com.intellij.icons.AllIcons;
 import com.intellij.openapi.fileEditor.OpenFileDescriptor;
@@ -50,6 +49,7 @@ import io.github.pickleflow.intellij.java.execution.PickleFlowRunProfileState;
 import io.github.pickleflow.intellij.java.execution.PickleFlowRunSupport;
 import io.github.pickleflow.intellij.java.execution.PickleFlowTestTreeSettings;
 import io.github.pickleflow.intellij.java.execution.RerunTargets;
+import io.github.pickleflow.intellij.java.execution.RunState;
 import org.jetbrains.jps.model.java.JavaResourceRootType;
 import org.jetbrains.jps.model.java.JavaSourceRootType;
 import org.jspecify.annotations.Nullable;
@@ -362,10 +362,10 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
                     ruleSuite.getChildren().isEmpty());
 
             // a failed assertion is a failure, yellow, and anything else thrown an error, red
-            assertEquals(diagnostics, TestStateInfo.Magnitude.FAILED_INDEX, failedStep.getMagnitudeInfo());
-            assertEquals(diagnostics, TestStateInfo.Magnitude.FAILED_INDEX, failed.getMagnitudeInfo());
-            assertEquals(diagnostics, TestStateInfo.Magnitude.ERROR_INDEX, brokenHook.getMagnitudeInfo());
-            assertEquals(diagnostics, TestStateInfo.Magnitude.ERROR_INDEX, hookBroke.getMagnitudeInfo());
+            assertEquals(diagnostics, RunState.FAILED, RunState.of(failedStep));
+            assertEquals(diagnostics, RunState.FAILED, RunState.of(failed));
+            assertEquals(diagnostics, RunState.ERROR, RunState.of(brokenHook));
+            assertEquals(diagnostics, RunState.ERROR, RunState.of(hookBroke));
             PickleFlowRunLineMarkerContributor gutter = new PickleFlowRunLineMarkerContributor();
             assertSame("Expected the failed assertion's scenario yellow in the gutter.\n" + diagnostics,
                     AllIcons.RunConfigurations.TestState.Yellow2, gutterIcon(gutter, feature, "Scenario: Fails assertion"));
@@ -396,7 +396,7 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
                     lineOf(GLUE_SOURCE, "throw new AssertionError(\"intentional boom\")"), source.getLine());
 
             // when the run ends, only what failed stays open in the tree
-            JTree tree = outcome.console().getResultsViewer().getTreeView();
+            JTree tree = Objects.requireNonNull(outcome.console().getResultsViewer().getTreeView());
             PlatformTestUtil.waitWhileBusy(tree);
             PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue();
             assertTrue("Expected the failing feature open.\n" + diagnostics, isExpanded(tree, featureSuite));

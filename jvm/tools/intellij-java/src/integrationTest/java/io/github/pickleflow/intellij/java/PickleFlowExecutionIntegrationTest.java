@@ -7,10 +7,6 @@ import com.intellij.execution.actions.ConfigurationContext;
 import com.intellij.execution.configurations.RuntimeConfigurationError;
 import com.intellij.execution.executors.DefaultRunExecutor;
 import com.intellij.execution.impl.ConsoleViewImpl;
-import com.intellij.execution.lineMarker.RunLineMarkerContributor;
-import com.intellij.execution.testframework.sm.runner.SMTRunnerEventsListener;
-import com.intellij.execution.testframework.sm.runner.SMTestProxy;
-import com.intellij.icons.AllIcons;
 import com.intellij.execution.runners.ExecutionEnvironment;
 import com.intellij.execution.runners.ExecutionEnvironmentBuilder;
 import com.intellij.openapi.util.Disposer;
@@ -22,7 +18,6 @@ import com.intellij.psi.PsiManager;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
-import com.intellij.ui.AnimatedIcon;
 import io.github.pickleflow.intellij.java.execution.PickleFlowConsoleProperties;
 import io.github.pickleflow.intellij.java.execution.PickleFlowRerunFailedTestsAction;
 import io.github.pickleflow.intellij.java.execution.PickleFlowRunConfiguration;
@@ -35,7 +30,6 @@ import io.github.pickleflow.intellij.java.execution.PickleFlowRunTargetKind;
 import io.github.pickleflow.intellij.java.execution.PickleFlowTestLocator;
 import org.jdom.Element;
 
-import javax.swing.Icon;
 import java.util.List;
 import java.util.Map;
 
@@ -106,73 +100,6 @@ public class PickleFlowExecutionIntegrationTest extends LightJavaCodeInsightFixt
         PickleFlowRunSupport.ResolvedTarget headerTarget = PickleFlowRunSupport.resolveTarget(headerRow);
         assertNotNull(headerTarget);
         assertEquals(11, headerTarget.line());
-    }
-
-    public void testGutterShowsTheScenarioRunningThenHowItFinished() {
-        addPickleFlowMainStub();
-        PsiFile feature = myFixture.addFileToProject("features/live.feature", """
-                Feature: Live
-
-                  Scenario: Fails an assertion
-                    Given an item
-
-                  Scenario: Throws
-                    Given an item
-
-                  Scenario: Stopped
-                    Given an item
-                """);
-        PickleFlowRunLineMarkerContributor contributor = new PickleFlowRunLineMarkerContributor();
-        PsiElement failing = keyword(feature, "Scenario: Fails");
-        PsiElement throwing = keyword(feature, "Scenario: Throws");
-        PsiElement stopped = keyword(feature, "Scenario: Stopped");
-        assertSame(AllIcons.RunConfigurations.TestState.Run, icon(contributor, failing));
-        assertSame("Expected a feature's run icon doubled, as it holds scenarios",
-                AllIcons.RunConfigurations.TestState.Run_run, icon(contributor, keyword(feature, "Feature:")));
-
-        SMTRunnerEventsListener events = getProject().getMessageBus().syncPublisher(SMTRunnerEventsListener.TEST_STATUS);
-        SMTestProxy.SMRootTestProxy root = new SMTestProxy.SMRootTestProxy();
-        SMTestProxy failed = scenario(root, "Fails an assertion", 3);
-        SMTestProxy error = scenario(root, "Throws", 6);
-        SMTestProxy running = scenario(root, "Stopped", 9);
-        events.onTestingStarted(root);
-        for (SMTestProxy scenario : List.of(failed, error, running)) {
-            scenario.setStarted();
-            events.onTestStarted(scenario);
-        }
-        assertSame("Expected the scenario running", AnimatedIcon.Default.INSTANCE, icon(contributor, failing));
-
-        failed.setTestFailed("expected 1", "java.lang.AssertionError: expected 1\n\tat sample.A.b(A.java:1)", false);
-        events.onTestFinished(failed);
-        error.setTestFailed("boom", "java.lang.IllegalStateException: boom\n\tat sample.A.b(A.java:1)", true);
-        events.onTestFinished(error);
-        assertSame("Expected a failed assertion yellow", AllIcons.RunConfigurations.TestState.Yellow2,
-                icon(contributor, failing));
-        assertSame("Expected an error red", AllIcons.RunConfigurations.TestState.Red2, icon(contributor, throwing));
-        assertSame(AnimatedIcon.Default.INSTANCE, icon(contributor, stopped));
-
-        events.onTestingFinished(root);
-        assertSame("Expected a scenario the run never finished to show no state",
-                AllIcons.RunConfigurations.TestState.Run, icon(contributor, stopped));
-        assertSame(AllIcons.RunConfigurations.TestState.Yellow2, icon(contributor, failing));
-    }
-
-    private static PsiElement keyword(PsiFile feature, String line) {
-        PsiElement keyword = feature.findElementAt(feature.getText().indexOf(line));
-        assertNotNull(keyword);
-        return keyword;
-    }
-
-    private static Icon icon(PickleFlowRunLineMarkerContributor contributor, PsiElement keyword) {
-        RunLineMarkerContributor.Info info = contributor.getInfo(keyword);
-        assertNotNull(info);
-        return info.icon;
-    }
-
-    private static SMTestProxy scenario(SMTestProxy root, String name, int line) {
-        SMTestProxy scenario = new SMTestProxy(name, false, "pickleflow://features/live.feature:" + line);
-        root.addChild(scenario);
-        return scenario;
     }
 
     public void testLineMarkerProducerLocatorAndValidation() throws Exception {

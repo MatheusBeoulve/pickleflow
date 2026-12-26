@@ -1,7 +1,6 @@
 package io.github.pickleflow.intellij.java.execution;
 
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer;
-import com.intellij.execution.testframework.sm.runner.states.TestStateInfo;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.components.Service;
 import com.intellij.openapi.fileEditor.FileEditorManager;
@@ -42,26 +41,22 @@ public final class PickleFlowLiveTestStates {
      * How a node of a run is, by its {@code pickleflow://} location.
      *
      * @param run       the run it is of, told apart from the project's other runs
-     * @param magnitude its state, {@link TestStateInfo.Magnitude#RUNNING_INDEX} while it runs
+     * @param state     its state, {@link RunState#RUNNING} while it runs
      * @param name      its name in the test tree, a step's its keyword and text, such as {@code Given a cart}
      * @param message   why it failed, when it did
      */
-    public record Live(int run, TestStateInfo.Magnitude magnitude, String name, @Nullable String message) {
+    public record Live(int run, RunState state, String name, @Nullable String message) {
 
         /** Whether it failed: a failed assertion, or an error. */
         public boolean failed() {
-            return failed(magnitude);
-        }
-
-        static boolean failed(TestStateInfo.Magnitude magnitude) {
-            return magnitude == TestStateInfo.Magnitude.FAILED_INDEX || magnitude == TestStateInfo.Magnitude.ERROR_INDEX;
+            return state.failed();
         }
     }
 
-    /** The state of the node at {@code url}, {@link TestStateInfo.Magnitude#RUNNING_INDEX} while it runs. */
-    public TestStateInfo.@Nullable Magnitude state(String url) {
+    /** The state of the node at {@code url}, {@link RunState#RUNNING} while it runs. */
+    public @Nullable RunState state(String url) {
         Live live = states.get(url);
-        return live == null ? null : live.magnitude();
+        return live == null ? null : live.state();
     }
 
     /** How the node at {@code url} is, or {@code null} when no run of this session ran it. */
@@ -71,18 +66,18 @@ public final class PickleFlowLiveTestStates {
 
     /** The node at {@code url}, named {@code name}, started in {@code run}. */
     void started(int run, String url, String name) {
-        update(new Live(run, TestStateInfo.Magnitude.RUNNING_INDEX, name, null), url);
+        update(new Live(run, RunState.RUNNING, name, null), url);
     }
 
-    /** The node at {@code url}, named {@code name}, finished in {@code run} as {@code magnitude}. */
-    void finished(int run, String url, String name, TestStateInfo.Magnitude magnitude, @Nullable String message) {
-        update(new Live(run, magnitude, name, Live.failed(magnitude) ? message : null), url);
+    /** The node at {@code url}, named {@code name}, finished in {@code run} as {@code state}. */
+    void finished(int run, String url, String name, RunState state, @Nullable String message) {
+        update(new Live(run, state, name, state.failed() ? message : null), url);
     }
 
     /** The run ended with the node at {@code url} still running, as when it was stopped: it shows no state. */
     void stopped(String url) {
         Live live = states.get(url);
-        if (live != null && live.magnitude() == TestStateInfo.Magnitude.RUNNING_INDEX && states.remove(url, live)) {
+        if (live != null && live.state() == RunState.RUNNING && states.remove(url, live)) {
             queueRepaint();
         }
     }
@@ -107,8 +102,7 @@ public final class PickleFlowLiveTestStates {
 
     /** Whether {@code next} failed worse than {@code current}: an error after a failed assertion. */
     private static boolean worse(Live next, Live current) {
-        return next.magnitude() == TestStateInfo.Magnitude.ERROR_INDEX
-                && current.magnitude() == TestStateInfo.Magnitude.FAILED_INDEX;
+        return next.state() == RunState.ERROR && current.state() == RunState.FAILED;
     }
 
     private void queueRepaint() {
