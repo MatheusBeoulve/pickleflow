@@ -40,7 +40,8 @@ class PlainReportTest {
         "events,    scenarios, file:///work/build/events.ndjson,  events.ndjson",
         "teamcity,  scenarios, -,                                 teamcity.txt",
         "teamcity,  steps,     -,                                 teamcity-steps.txt",
-        "teamcity,  arounds,   -,                                 teamcity-tree.txt"})
+        "teamcity,  arounds,   -,                                 teamcity-tree.txt",
+        "cucumber-json, scenarios, -,                             cucumber.json"})
     void writesTheExpectedReportOfTheRun(String kind, String detail, @Nullable String file, String expected)
             throws IOException {
         PlainReport report = PlainReport.open(kind, detail, file);
@@ -85,7 +86,7 @@ class PlainReportTest {
     void refusesWhatIsNoReportOrNoEvent() {
         assertThatThrownBy(() -> PlainReport.open("html", "scenarios", null))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("no report 'html': there are [console, junit-xml, results, events, teamcity]");
+                .hasMessage("no report 'html': there are [console, junit-xml, results, events, teamcity, cucumber-json]");
         assertThatThrownBy(() -> PlainReport.open("teamcity", "tree", null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("no detail 'tree': there are [scenarios, steps, arounds]");

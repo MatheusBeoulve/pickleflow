@@ -1,0 +1,3 @@
+# Where the cucumber.json PickleFlow writes for the parity suite differs from Cucumber's, each line as
+# CucumberParityTest tells a difference. A difference not listed here fails the build, and so does a listed one
+# that is gone: close a gap, then remove its line.

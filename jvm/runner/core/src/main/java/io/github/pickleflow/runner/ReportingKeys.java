@@ -54,6 +54,21 @@ public final class ReportingKeys {
     /** The environment variable naming the file of the run's events. */
     public static final String EVENTS_ENVIRONMENT = "PICKLEFLOW_EVENTS_FILE";
 
+    /**
+     * Cucumber's JSON report, the {@code cucumber.json} tools reading Cucumber's results take, written when the run
+     * completes; written by default when a file is named for it.
+     */
+    public static final String CUCUMBER_JSON = "cucumber-json";
+    /** The file of Cucumber's JSON report. */
+    public static final String CUCUMBER_JSON_FILE_KEY = "pickleflow.reporting.cucumber-json.file";
+    /**
+     * The name of Cucumber's JSON report's file when no setting names one, in {@value #OUTPUT_DIR_KEY}, or else in
+     * {@value #CUCUMBER_JSON_DEFAULT_OUTPUT_DIR}.
+     */
+    public static final String CUCUMBER_JSON_DEFAULT_FILE_NAME = "cucumber.json";
+    /** The directory of Cucumber's JSON report when no setting names one. */
+    public static final String CUCUMBER_JSON_DEFAULT_OUTPUT_DIR = "build/reports/pickleflow";
+
     /** TeamCity service messages, to standard output, as they happen. */
     public static final String TEAMCITY = "teamcity";
     /**

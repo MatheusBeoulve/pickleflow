@@ -15,7 +15,7 @@ const run = await readFile(path.join(expectedDir, "run.ndjson"), "utf8");
 const expected = (name) => readFile(path.join(expectedDir, name), "utf8");
 
 test("offers every report", () => {
-  assert.deepEqual([...reporting.kinds], ["console", "junit-xml", "results", "events", "teamcity"]);
+  assert.deepEqual([...reporting.kinds], ["console", "junit-xml", "results", "events", "teamcity", "cucumber-json"]);
   assert.ok(Object.isFrozen(reporting.kinds));
 });
 
@@ -27,7 +27,8 @@ for (const [kind, options, file] of [
   ["events", { file: new URL("file:///work/build/events.ndjson") }, "events.ndjson"],
   ["teamcity", {}, "teamcity.txt"],
   ["teamcity", { detail: "steps" }, "teamcity-steps.txt"],
-  ["teamcity", { detail: "arounds" }, "teamcity-tree.txt"]
+  ["teamcity", { detail: "arounds" }, "teamcity-tree.txt"],
+  ["cucumber-json", {}, "cucumber.json"]
 ]) {
   test(`writes the ${kind} report the JVM writes${options.detail ? ` to its ${options.detail}` : ""}`, async () => {
     assert.equal(reporting.render(kind, run, options), await expected(file));

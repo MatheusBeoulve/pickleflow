@@ -6,6 +6,7 @@ import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.platform.api.EventListener;
 import io.github.pickleflow.platform.interchange.InterchangeEvents;
 import io.github.pickleflow.reporting.ConsoleListener;
+import io.github.pickleflow.reporting.CucumberJsonListener;
 import io.github.pickleflow.reporting.EventsListener;
 import io.github.pickleflow.reporting.JUnitXmlListener;
 import io.github.pickleflow.reporting.ResultsListener;
@@ -113,6 +114,15 @@ public final class ReportingObserverProvider implements ObserverProvider {
             ReportOutput out = file == null ? ReportOutput.stdout(stdout.get()) : ReportOutput.stream(file);
             reports.add(new RunReports.Report(ReportingKeys.EVENTS,
                     new EventsListener(out, file == null ? null : file.toUri()), out));
+        }
+        Optional<String> cucumberJson = settings.text(ReportingKeys.CUCUMBER_JSON_FILE_KEY);
+        if (settings.writes(ReportingKeys.CUCUMBER_JSON, cucumberJson.isPresent())) {
+            Path file = cucumberJson.map(Path::of).orElseGet(() -> Path.of(settings.text(ReportingKeys.OUTPUT_DIR_KEY)
+                    .orElse(ReportingKeys.CUCUMBER_JSON_DEFAULT_OUTPUT_DIR))
+                    .resolve(ReportingKeys.CUCUMBER_JSON_DEFAULT_FILE_NAME));
+            ReportOutput out = ReportOutput.document(file);
+            reports.add(new RunReports.Report(ReportingKeys.CUCUMBER_JSON,
+                    new CucumberJsonListener(out, Path.of("").toAbsolutePath().toUri()), out));
         }
         if (settings.writes(ReportingKeys.TEAMCITY, false)) {
             ReportOutput out = ReportOutput.stdout(stdout.get());

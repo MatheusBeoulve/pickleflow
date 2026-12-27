@@ -199,7 +199,7 @@ its schema's `$id` is `urn:pickleflow:schema:bindings:1`.
   is named by each tag's `value`.
 * **`where`** is a query in the [query language](extended-gherkin.md) narrowing what it applies to; none applies it
   everywhere. An around's is evaluated against the node its scope names: the feature, the rule, or the scenario; a
-  `run` around wraps the whole run.
+  `step` around wraps each step of the scenarios it selects, and a `run` around wraps the whole run.
 * **`featureDirectories`**, when given, are the only directories, relative to a features root, whose features it
   applies to; `""` is the root itself.
 * **`order`**: lower runs first, outermost.
@@ -218,7 +218,7 @@ the binding out.
 
 A run as it happens, written by the runner as it goes: newline-delimited JSON, one event a line, each line an object
 its schema (`$id` `urn:pickleflow:schema:events:1`) describes. Every PickleFlow report (the console summary, JUnit XML,
-TeamCity service messages, run results) is written from these events, so a runner in any language that writes them
+Cucumber JSON, TeamCity service messages, run results) is written from these events, so a runner in any language that writes them
 gets every report.
 
 ```json lines
@@ -235,16 +235,25 @@ gets every report.
   run reads features; `leaf` marks what runs as one piece (a step, or a feature that cannot run); `policies` are what
   wraps a node from outside, outermost first, each by its `name` and the `attributes` it declares of itself.
   `pickleflow.reruns`, `true`, says the policy may run the node again, so a report holds what fails in the node until
-  it knows whether it does; the other attributes are the policy's own.
+  it knows whether it does; the other attributes are the policy's own. `arounds` are what wraps it from inside its
+  lifetime, outermost first, each by its `name`, `kind`, optional `phase` (`AROUND` when left out, or `BEFORE` / `AFTER`
+  for a hook) and optional `location` (the glue method it runs). `source` is how the feature file writes the node: its
+  `keyword` as written, `description`, own `tags` with their places, a step's `docString`, table `rows`, and
+  `backgroundStep` flag, and a feature's or rule's `background` header. A step's `match` is the definition it runs, its
+  `location` and the `arguments` its captures took, each a `value` at an `offset` in the step's text; a step with no
+  `match` is one no definition matches.
 * **`nodeStarted`** and **`nodeFinished`** are one attempt of a node; **`nodeCompleted`** is its outcome over all its
   attempts, once it will not run again. A node runs again only when one of its policies proceeds again, as a retry
   does. Its attempts run one after another, so the events carry no attempt number: what comes between one
   `nodeStarted` of a node and its next belongs to that attempt, and a reader counts them if it needs to.
-* **`aroundStarted`** and **`aroundFinished`** are an around wrapping an attempt of a node. Its `kind` says what declared
-  it: `AROUND`, a hook or middleware, or `CONFIGURER`, setting up the node's scope before it runs, such as one a tag
-  brings; `AROUND` when left out.
-* **`published`** is something a middleware or glue told of while a node ran, belonging to the node's attempt running then:
-  data of a `type`, named JSON values with no `null`, and `content`, a `mediaType` with one of `text` or `base64`.
+* **`aroundStarted`** and **`aroundFinished`** are an around wrapping an attempt of a node, carrying its optional
+  0-based `index` in the node's `arounds`. Its `kind` says what declared it: `AROUND`, a hook or middleware, or
+  `CONFIGURER`, setting up the node's scope before it runs, such as one a tag brings; `AROUND` when left out.
+  `aroundFinished` tells, as `wrapped`, the outcome of what the around wrapped when it proceeded, so a report tells the
+  around's own time and failure from those of what it wrapped.
+* **`published`** is something a middleware or glue told of while a node ran, belonging to the node's attempt running
+  then, with an optional 0-based `around` index when published by one of the node's arounds: data of a `type`, named
+  JSON values with no `null`, and `content`, a `mediaType` with one of `text` or `base64`.
   Reports render the types they know and skip the rest. PickleFlow defines `pickleflow.attachment` (content, with an
   optional `name` text) and `pickleflow.log` (`text/plain` content), which the JUnit XML report writes as a case's
   `system-out` and the TeamCity report as a node's output, bytes by their name, media type and size. A producer may

@@ -60,7 +60,7 @@ Language-neutral: zero-reflection portable parser, AST, formatter, query engine,
 | `pickleflow-gherkin-dialect-pt` | [`gherkin/dialect/pt/`](../gherkin/dialect/pt) | Portuguese localized Gherkin dialect pack |
 | `pickleflow-interchange` | [`interchange/`](../interchange) | Language-neutral interchange formats (JSON schemas and codecs) between producers, runners, and tools |
 | `pickleflow-reporting-api` | [`reporting/api/`](../reporting/api) | What a report is: a listener of a run's interchange events |
-| `pickleflow-reporting` | [`reporting/core/`](../reporting/core) | The reports, each a listener of a run's interchange events writing where its host says: console, JUnit XML, results and events (interchange JSON), TeamCity service messages |
+| `pickleflow-reporting` | [`reporting/core/`](../reporting/core) | The reports, each a listener of a run's interchange events writing where its host says: console, JUnit XML, Cucumber JSON, results and events (interchange JSON), TeamCity service messages |
 | `pickleflow-reporting-wasm` | [`reporting/wasm/`](../reporting/wasm) | The reports as a TeaVM WebAssembly GC module, ES facade, and TypeScript types, for a host of any language to write them from a run's events (the distribution is the `wasm` classifier ZIP) |
 
 ## JVM Glue, Platform & Indexer

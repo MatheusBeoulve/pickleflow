@@ -12,7 +12,9 @@ The `pickleflow-compat-cucumber-runtime` module bridges `io.cucumber.java` annot
 
 * **Step definitions**: `@Given`, `@When`, `@Then`, `@And`, `@But`, and localized annotations marked with `@StepDefinitionAnnotation` / `@StepDefinitionAnnotations`.
   Glue compiled in a dependency module is picked up without a PickleFlow `@Glue` annotation.
-* **Lifecycle hooks**: `@Before`, `@After`, `@BeforeAll`, and `@AfterAll` (including tag filter expressions and order).
+* **Lifecycle hooks**: `@Before`, `@After`, `@BeforeStep`, `@AfterStep`, `@BeforeAll`, and `@AfterAll` (including tag
+  filter expressions and order). As in Cucumber, `@After` hooks run whatever `@Before` hooks do, and a scenario
+  without steps runs no hooks.
 * **Converters & transformers**: `@ParameterType`, `@DataTableType`, `@DocStringType`, `@DefaultParameterTransformer`, `@DefaultDataTableEntryTransformer`, `@DefaultDataTableCellTransformer`, and `@Transpose`.
 * **Cucumber types**: `io.cucumber.java.Scenario`, `io.cucumber.datatable.DataTable`, and `io.cucumber.docstring.DocString` step/hook parameters.
 * **Standard Gherkin**: all existing `.feature` files run unchanged without adding `# extended: true`.
@@ -230,6 +232,24 @@ pickleflow.reporting.junit-xml.enabled=true
 pickleflow.reporting.junit-xml.output-dir=build/test-results/pickleflow
 ```
 
+### Cucumber's JSON report
+
+Tools that read Cucumber's `cucumber.json` (HTML report generators, CI plugins, test management tools) keep working:
+name the file and PickleFlow writes it when the run completes, in place of Cucumber's `json:` plugin.
+
+```properties
+pickleflow.reporting.cucumber-json.file=build/reports/cucumber.json
+```
+
+It is written from the run's events, with the ids, outline rows and timestamps Cucumber 7 writes: keywords in the
+feature file's language, descriptions, doc strings and data tables, tag places, the definition each step matched
+(`match`), a step no definition matches as `undefined`, and each `@Before`, `@After`, `@BeforeStep` and `@AfterStep`
+hook with its own result, time and what it attached or logged. Cucumber runs a scenario's `@After` hooks whatever its
+`@Before` hooks do, and so does PickleFlow: an after hook wraps the scenario's before hooks. Hooks of one `order` run in
+an order Cucumber leaves to reflection, and PickleFlow in the order it found them; give them orders of their own to
+fix it. CI runs one suite on Cucumber and on PickleFlow and compares the two reports, holding the differences to
+[the list of known ones](https://github.com/MatheusBeoulve/pickleflow/blob/main/jvm/integration-tests/cucumber-parity/src/test/resources/known-differences.txt).
+
 ---
 
 ## 4. Adopt Extended Gherkin incrementally
@@ -282,5 +302,9 @@ Once your suite passes on PickleFlow, you can adopt Extended Gherkin features on
 * **cucumber-picocontainer**: PicoContainer's lifecycle (`Startable`, `Disposable`) and `@CucumberPicoProvider` are
   not called: implement `AutoCloseable` for what a scenario must release.
 * `io.cucumber.java.Scenario` hooks expose the scenario status (`getStatus()`, `isFailed()`): `@Before` sees
-  `UNDEFINED`, and `@After` sees the real outcome. Scenario attachments and `log(...)` are currently not forwarded to
-  PickleFlow's reports.
+  `UNDEFINED`, and `@After` sees the real outcome. What `attach(...)` and `log(...)` give reaches PickleFlow's reports
+  as the scenario's attachments and logs.
+* **Cucumber's `PendingException`**, or any exception Cucumber holds pending, leaves a step or hook pending, as in
+  Cucumber, and is reported as thrown. An assumption that does not hold skips the scenario, as in Cucumber: JUnit's
+  (`TestAbortedException`, JUnit 4's `AssumptionViolatedException`) with the JUnit runner, TestNG's `SkipException`
+  with the TestNG runner.

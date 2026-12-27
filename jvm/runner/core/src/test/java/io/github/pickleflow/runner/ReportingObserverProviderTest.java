@@ -91,6 +91,19 @@ class ReportingObserverProviderTest {
     }
 
     @Test
+    void writesCucumberJsonWhenItsFileIsNamedOrItIsTurnedOn(@TempDir Path dir) throws Exception {
+        assertThat(ids(Map.of(ReportingKeys.CUCUMBER_JSON_FILE_KEY, dir.resolve("c.json").toString())))
+                .containsExactly(ReportingKeys.CONSOLE, ReportingKeys.CUCUMBER_JSON);
+
+        run(Map.of(ReportingKeys.CUCUMBER_JSON_FILE_KEY, dir.resolve("named/c.json").toString()));
+        assertThat(dir.resolve("named/c.json")).content().contains("\"name\":\"Cart\"");
+
+        run(Map.of(ReportingKeys.enabledKey(ReportingKeys.CUCUMBER_JSON), "true", ReportingKeys.OUTPUT_DIR_KEY,
+                dir.resolve("shared").toString()));
+        assertThat(dir.resolve("shared/" + ReportingKeys.CUCUMBER_JSON_DEFAULT_FILE_NAME)).exists();
+    }
+
+    @Test
     void writesTheResultsToTheFileASettingOrTheEnvironmentNames(@TempDir Path dir) throws Exception {
         assertThat(ids(Map.of(ReportingKeys.RESULTS_FILE_KEY, "r.ndjson"))).contains(ReportingKeys.RESULTS);
         assertThat(ids(Map.of(ReportingKeys.RESULTS_ENVIRONMENT, "r.ndjson"))).contains(ReportingKeys.RESULTS);

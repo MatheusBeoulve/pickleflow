@@ -1,5 +1,5 @@
-/** The reports there are. */
-export type ReportKind = "console" | "junit-xml" | "results" | "events" | "teamcity";
+/** The reports there are; cucumber-json writes feature files as the run gives them. */
+export type ReportKind = "console" | "junit-xml" | "results" | "events" | "teamcity" | "cucumber-json";
 
 /** An event of a run, in the interchange events format (urn:pickleflow:schema:events:1), parsed or as one JSON line. */
 export type RunEvent = Record<string, unknown> | string;

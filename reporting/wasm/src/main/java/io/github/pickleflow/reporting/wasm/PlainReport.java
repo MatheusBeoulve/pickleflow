@@ -3,6 +3,7 @@ package io.github.pickleflow.reporting.wasm;
 import io.github.pickleflow.interchange.events.RunEvent;
 import io.github.pickleflow.interchange.events.RunEvents;
 import io.github.pickleflow.reporting.ConsoleListener;
+import io.github.pickleflow.reporting.CucumberJsonListener;
 import io.github.pickleflow.reporting.EventsListener;
 import io.github.pickleflow.reporting.JUnitXmlListener;
 import io.github.pickleflow.reporting.ResultsListener;
@@ -22,7 +23,8 @@ import java.util.Objects;
 final class PlainReport {
 
     /** The reports there are, by the names {@link #open} takes. */
-    static final List<String> KINDS = List.of("console", "junit-xml", "results", "events", "teamcity");
+    static final List<String> KINDS = List.of("console", "junit-xml", "results", "events", "teamcity",
+            "cucumber-json");
 
     private final StringBuilder text;
     private final RunListener listener;
@@ -53,6 +55,7 @@ final class PlainReport {
             case "results" -> new ResultsListener(text, place);
             case "events" -> new EventsListener(text, place);
             case "teamcity" -> new TeamCityListener(text, detail(detail));
+            case "cucumber-json" -> new CucumberJsonListener(text, null);
             default -> throw new IllegalArgumentException("no report '" + kind + "': there are " + KINDS);
         });
     }

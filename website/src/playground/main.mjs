@@ -150,7 +150,9 @@ export async function mount(root) {
       });
       const file = kind === "results" || kind === "events" ? `${PROJECT}build/pickleflow/${kind}.ndjson` : null;
       const detail = choice === "teamcity-tree" ? "steps" : undefined;
-      ui.report.textContent = reporting.render(kind, events, { detail, file }).trim();
+      const written = reporting.render(kind, events, { detail, file }).trim();
+      // one line of JSON, indented to be read
+      ui.report.textContent = kind === "cucumber-json" ? JSON.stringify(JSON.parse(written), null, 2) : written;
     } catch (err) {
       ui.report.textContent = "The report could not be written: " + err.message;
     }

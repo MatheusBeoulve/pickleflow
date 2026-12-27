@@ -28,7 +28,8 @@ public final class PickleFlowReporting {
     }
 
     /**
-     * @param kind {@code console}, {@code junit-xml}, {@code results}, {@code events} or {@code teamcity}
+     * @param kind {@code console}, {@code junit-xml}, {@code results}, {@code events}, {@code teamcity} or
+     *             {@code cucumber-json}, which writes feature files as the run gives them
      * @param detail how much of the tree TeamCity messages show: {@code scenarios}, as TeamCity's tests, {@code steps}
      *               or {@code arounds}, for an IDE
      * @param file the file the results or events are written to, as an absolute {@code file:} URI, for feature files

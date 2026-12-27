@@ -3,6 +3,7 @@ package io.github.pickleflow.platform.interchange;
 import io.github.pickleflow.platform.api.Event;
 import io.github.pickleflow.platform.api.EventListener;
 import io.github.pickleflow.reporting.ConsoleListener;
+import io.github.pickleflow.reporting.CucumberJsonListener;
 import io.github.pickleflow.reporting.EventsListener;
 import io.github.pickleflow.reporting.JUnitXmlListener;
 import io.github.pickleflow.reporting.ResultsListener;
@@ -51,6 +52,10 @@ final class Sessions {
 
     static Report results(Path file) {
         return toFile(file, ResultsListener::new);
+    }
+
+    static Report cucumberJson(Appendable out, @Nullable URI workingDirectory) {
+        return new Report(new CucumberJsonListener(out, workingDirectory), null);
     }
 
     static Report junitXml(Path file) {

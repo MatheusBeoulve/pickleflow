@@ -476,6 +476,7 @@ export function renderHomePage(project) {
                       <option value="events">Events (JSON)</option>
                       <option value="teamcity">TeamCity</option>
                       <option value="teamcity-tree">TeamCity, IDE tree</option>
+                      <option value="cucumber-json">Cucumber JSON</option>
                     </select>
                   </label>
                   <label><span>Run</span>
