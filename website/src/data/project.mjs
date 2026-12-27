@@ -716,13 +716,16 @@ public class ReceiptSteps {
           name: "Cucumber Compat Matrix",
           environment: "Ubuntu · Java 21 (Temurin) · Maven Local",
           summary:
-            "Publishes PickleFlow artifacts to Maven Local and executes upstream cucumber/cucumber-jvm v7.20.1 calculator examples (JUnit 5, JUnit 4, CLI) via .github/compat/run-compat.sh."
+            "Publishes PickleFlow artifacts to Maven Local and executes upstream cucumber/cucumber-jvm v7.20.1 examples and integration suites (JUnit 5, JUnit 4, CLI, Spring, Guice, and Jakarta CDI) via .github/compat/run-compat.sh."
         }
       ],
       compatMatrix: [
         "cucumber-jvm-calculator-junit5 (cucumber-jvm v7.20.1)",
         "cucumber-jvm-calculator-junit4 (cucumber-jvm v7.20.1)",
-        "cucumber-jvm-calculator-cli (cucumber-jvm v7.20.1)"
+        "cucumber-jvm-calculator-cli (cucumber-jvm v7.20.1)",
+        "cucumber-jvm-spring-junit5 (cucumber-jvm v7.20.1)",
+        "cucumber-guice-integration (cucumber-jvm v7.20.1)",
+        "cucumber-jakarta-cdi-example (cucumber-jvm v7.20.1)"
       ],
       qualityStandards: [
         "Java 21 target with JPMS (module-info.java) and strict module boundary checks (verifyModuleBoundaries)",

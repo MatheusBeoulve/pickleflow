@@ -295,7 +295,9 @@ far, each whole, and no `finished` line.
 * A reader ignores fields and events it does not know.
 
 A runner learns where to write from the `PICKLEFLOW_RESULTS` environment variable, which the CLI sets for a runner
-command, also given to the command as the `{results}` placeholder. The CLI reads the file after the run, places what it
+command, also given to the command as the `{results}` placeholder. The CLI shell-quotes `{query}`, `{path}`, and
+`{results}` before running the command, so leave those placeholders unquoted in `pickleflow.json` runner templates
+(for example, `-Dpickleflow.query={query}` rather than `"-Dpickleflow.query={query}"`). The CLI reads the file after the run, places what it
 names relative to the workspace root (a `classpath:` place as the workspace's feature file it names), and the MCP tool
 `pickleflow_run_scenarios` answers with it. On the JVM, the results report of `pickleflow-reporting` writes it, to the file
 `pickleflow.reporting.results.file` names, else to the one `PICKLEFLOW_RESULTS` does.

@@ -495,10 +495,10 @@ public final class WorkspaceIndex {
             resolvedQuery = query.trim();
         }
         String resolvedPath = "";
-            if (path != null && !path.isBlank()) {
-                Path target = resolveWorkspacePath(path.trim());
-                resolvedPath = relativize(target);
-            }
+        if (path != null && !path.isBlank()) {
+            Path target = resolveWorkspacePath(path.trim());
+            resolvedPath = relativize(target);
+        }
         boolean windows = isWindows();
         Path resultsFile;
         try {

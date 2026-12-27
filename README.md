@@ -388,7 +388,7 @@ Every push to `main`, pull request targeting `main`, and manual `workflow_dispat
 | **Build & Check** | Ubuntu · Java 21 (Temurin) · Node.js 24 · Google Chrome | Runs ./gradlew check (excluding IntelliJ checks) across all library, indexer, Gherkin, WasmGC browser/Node IT, starter, integration-test, and website modules; uploads JaCoCo aggregated coverage, test reports on failure, and the static website bundle artifact. |
 | **IntelliJ Plugins (Check, IT & Verifier)** | Ubuntu · Java 21 (Temurin) | Runs check, integrationTest, and verifyPlugin for both :pickleflow-intellij-gherkin and :pickleflow-intellij-java against IntelliJ Platform 2024.3 and 2025.2, uploading verifier reports. |
 | **Qodana** | Ubuntu · Java 21 · jetbrains/qodana-jvm-community:2025.2 | Runs JetBrains Qodana static analysis with the qodana.recommended profile (qodana.yaml). |
-| **Cucumber Compat Matrix** | Ubuntu · Java 21 (Temurin) · Maven Local | Publishes PickleFlow artifacts to Maven Local and executes upstream cucumber/cucumber-jvm v7.20.1 calculator examples (JUnit 5, JUnit 4, CLI) via .github/compat/run-compat.sh. |
+| **Cucumber Compat Matrix** | Ubuntu · Java 21 (Temurin) · Maven Local | Publishes PickleFlow artifacts to Maven Local and executes upstream cucumber/cucumber-jvm v7.20.1 examples and integration suites (JUnit 5, JUnit 4, CLI, Spring, Guice, and Jakarta CDI) via .github/compat/run-compat.sh. |
 
 ### Cucumber Compatibility Matrix
 
@@ -397,6 +397,9 @@ The `cucumber-compatibility` job publishes PickleFlow to Maven Local and runs up
 - `cucumber-jvm-calculator-junit5 (cucumber-jvm v7.20.1)`
 - `cucumber-jvm-calculator-junit4 (cucumber-jvm v7.20.1)`
 - `cucumber-jvm-calculator-cli (cucumber-jvm v7.20.1)`
+- `cucumber-jvm-spring-junit5 (cucumber-jvm v7.20.1)`
+- `cucumber-guice-integration (cucumber-jvm v7.20.1)`
+- `cucumber-jakarta-cdi-example (cucumber-jvm v7.20.1)`
 
 ### Engineering & Build Standards
 

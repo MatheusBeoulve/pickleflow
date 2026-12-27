@@ -21,7 +21,8 @@ import java.util.Objects;
  * @param features      feature paths or glob patterns (empty means scan workspace)
  * @param vocabularies  vocabulary JSON paths or glob patterns (empty means auto-discover)
  * @param producers     configured vocabulary producer commands
- * @param runners       configured named runner command templates ({@code {query}} and {@code {path}} placeholders)
+ * @param runners       configured named runner command templates ({@code {query}}, {@code {path}}, and {@code {results}}
+ *                      placeholders, shell-quoted by the CLI so leave them unquoted in templates)
  * @param strictTags    whether unknown tags are reported as strict-tag errors
  * @param watch         whether background file watching is enabled
  * @param commandTimeoutSeconds maximum time a runner or producer command may run before it is stopped
