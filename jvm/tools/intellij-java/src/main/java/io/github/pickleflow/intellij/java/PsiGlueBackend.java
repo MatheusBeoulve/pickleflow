@@ -283,21 +283,22 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
     }
 
     /**
-     * The annotations of a class's package: of the {@code package-info.java} beside it, or of its package's in the
-     * class's module; for a library's class, of its package's {@code package-info}.
+     * The annotations of a class's package: of the {@code package-info.java} beside it when it is of that package, or
+     * of its package's in the class's module; for a library's class, of its package's {@code package-info}. A Kotlin
+     * file's package need not be its directory's, and the build reads the package-info of the package.
      */
     private @Nullable PsiModifierList packageAnnotationList(PsiClass type) {
         VirtualFile file = sourceFile(type);
         PsiElement navigation = type.getNavigationElement();
         PsiFile psiFile = (navigation != null ? navigation : type).getContainingFile();
         PsiDirectory dir = psiFile != null ? psiFile.getContainingDirectory() : null;
+        String packageName = packageName(type);
         if (dir != null) {
-            PsiModifierList beside = packageInfoAnnotations(dir);
+            PsiModifierList beside = packageInfoAnnotations(dir, packageName);
             if (beside != null) {
                 return beside;
             }
         }
-        String packageName = packageName(type);
         if (packageName.isEmpty()) {
             return null;
         }
@@ -310,7 +311,7 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
                 : null;
         if (module != null) {
             for (PsiDirectory pkgDir : pkg.getDirectories(GlobalSearchScope.moduleScope(module))) {
-                PsiModifierList annotations = packageInfoAnnotations(pkgDir);
+                PsiModifierList annotations = packageInfoAnnotations(pkgDir, packageName);
                 if (annotations != null) {
                     return annotations;
                 }
@@ -320,12 +321,15 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
         return pkg.getAnnotationList();
     }
 
-    private static @Nullable PsiModifierList packageInfoAnnotations(PsiDirectory dir) {
+    /** The annotations of the {@code package-info.java} in {@code dir}, when it declares {@code packageName}. */
+    private static @Nullable PsiModifierList packageInfoAnnotations(PsiDirectory dir, String packageName) {
         if (!(dir.findFile("package-info.java") instanceof PsiJavaFile packageInfo)) {
             return null;
         }
         PsiPackageStatement statement = packageInfo.getPackageStatement();
-        return statement != null ? statement.getAnnotationList() : null;
+        return statement != null && statement.getPackageName().equals(packageName)
+                ? statement.getAnnotationList()
+                : null;
     }
 
     @Override

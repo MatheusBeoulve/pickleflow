@@ -1,6 +1,7 @@
 package io.github.pickleflow.intellij.java;
 
 import com.intellij.codeInsight.daemon.LineMarkerInfo;
+import com.intellij.codeInsight.intention.IntentionAction;
 import com.intellij.codeInsight.daemon.impl.HighlightInfo;
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.lang.annotation.HighlightSeverity;
@@ -27,6 +28,7 @@ import io.github.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.github.pickleflow.gherkin.model.step.StepType;
 import io.github.pickleflow.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.github.pickleflow.intellij.gherkin.api.GherkinGlueSnapshot;
+import io.github.pickleflow.intellij.gherkin.api.GherkinGlueUnavailability;
 import io.github.pickleflow.intellij.gherkin.api.GherkinHook;
 import io.github.pickleflow.intellij.gherkin.api.GherkinUnavailableStep;
 import org.jspecify.annotations.Nullable;
@@ -164,6 +166,49 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
                         .toList());
     }
 
+    public void testKotlinGlueTakesItsOwnPackagesGlueNotItsDirectorys() {
+        // Kotlin lets a file's package differ from its directory: the build reads the package-info of the package
+        myFixture.addFileToProject("steps/package-info.java", """
+                @Glue(visibility = Glue.Visibility.PACKAGE)
+                package steps;
+
+                import io.github.pickleflow.glue.annotation.api.Glue;
+                """);
+        myFixture.addFileToProject("steps/ShopSteps.kt", """
+                package shop
+
+                import io.github.pickleflow.glue.annotation.api.Given
+
+                class ShopSteps {
+                    @Given("a shop")
+                    fun shop() {}
+                }
+                """);
+        PsiFile elsewhere = myFixture.addFileToProject("other/other.feature", """
+                Feature: Other
+                  Scenario: Open
+                    Given a shop
+                """);
+
+        assertEquals("glue of package shop, which has no @Glue, is PROJECT glue", List.of("a shop"),
+                patterns(glueOf(elsewhere)));
+
+        // and once package shop has a package-info, in its own directory, the glue takes that one
+        myFixture.addFileToProject("shop/package-info.java", """
+                @Glue(visibility = Glue.Visibility.PACKAGE)
+                package shop;
+
+                import io.github.pickleflow.glue.annotation.api.Glue;
+                """);
+        PsiFile inShop = myFixture.addFileToProject("shop/shop.feature", """
+                Feature: Shop
+                  Scenario: Open
+                    Given a shop
+                """);
+        assertEquals("package shop's PACKAGE glue reaches its features", List.of("a shop"), patterns(glueOf(inShop)));
+        assertEquals("and no other package's", List.of(), patterns(glueOf(elsewhere)));
+    }
+
     public void testJavaGlueVisibilityLimitsItsReach() {
         // the Kotlin test's control: the same glue in Java
         myFixture.addClass("""
@@ -188,6 +233,338 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
 
         assertEquals(List.of("a shop"), patterns(glueOf(inShop)));
         assertEquals(List.of(), patterns(glueOf(elsewhere)));
+    }
+
+    // ---- @Glue visibility, read alike in every JVM language ----
+
+    public void testGroovyGlueVisibilityLimitsItsReach() {
+        myFixture.addFileToProject("shop/ShopSteps.groovy", """
+                package shop
+
+                import io.github.pickleflow.glue.annotation.api.Glue
+                import io.github.pickleflow.glue.annotation.api.Given
+
+                @Glue(visibility = Glue.Visibility.PACKAGE)
+                class ShopSteps {
+                    @Given('a shop')
+                    void shop() {}
+                }
+                """);
+        PsiFile inShop = shopFeature();
+        PsiFile elsewhere = otherFeature();
+
+        assertEquals("PACKAGE glue reaches its package's features", List.of("a shop"), patterns(glueOf(inShop)));
+        assertEquals("PACKAGE glue reaches no other package's features", List.of(), patterns(glueOf(elsewhere)));
+        assertEquals("and the editor says why", GherkinGlueUnavailability.Kind.OUT_OF_REACH,
+                unavailability(elsewhere, "a shop").kind());
+    }
+
+    public void testKotlinAndGroovyGlueTakeTheJavaPackageInfoOfTheirPackage() {
+        addPackageInfo("shop", "PACKAGE");
+        addKotlinShopSteps("shop/KotlinShopSteps.kt", "shop", "", "a Kotlin shop");
+        addGroovyShopSteps("shop/GroovyShopSteps.groovy", "shop", "", "a Groovy shop");
+        PsiFile inShop = shopFeature();
+        PsiFile elsewhere = otherFeature();
+
+        assertEquals(List.of("a Groovy shop", "a Kotlin shop"), patterns(glueOf(inShop)));
+        assertEquals(List.of(), patterns(glueOf(elsewhere)));
+        assertEquals(List.of("a Groovy shop", "a Kotlin shop"), unavailablePatterns(elsewhere));
+    }
+
+    public void testKotlinAndGroovyGluesOwnGlueOverridesItsPackageInfo() {
+        addPackageInfo("shop", "PACKAGE");
+        addKotlinShopSteps("shop/KotlinShopSteps.kt", "shop", "@Glue(visibility = Glue.Visibility.LIBRARY)",
+                "a Kotlin shop");
+        // with no visibility written, @Glue still says PROJECT, its default, over the package's PACKAGE
+        addGroovyShopSteps("shop/GroovyShopSteps.groovy", "shop", "@Glue", "a Groovy shop");
+        PsiFile elsewhere = otherFeature();
+
+        assertEquals(List.of("a Groovy shop", "a Kotlin shop"), patterns(glueOf(elsewhere)));
+        assertEquals(List.of(), unavailablePatterns(elsewhere));
+    }
+
+    public void testKotlinNestedClassGlueOverridesItsEnclosingClass() {
+        myFixture.addFileToProject("shop/Counters.kt", """
+                package shop
+
+                import io.github.pickleflow.glue.annotation.api.Given
+                import io.github.pickleflow.glue.annotation.api.Glue
+
+                @Glue(visibility = Glue.Visibility.PACKAGE)
+                class Counters {
+                    @Given("an outer counter")
+                    fun outer() {}
+
+                    class Inherited {
+                        @Given("an inherited counter")
+                        fun inherited() {}
+                    }
+
+                    @Glue(visibility = Glue.Visibility.PROJECT)
+                    class Widened {
+                        @Given("a widened counter")
+                        fun widened() {}
+                    }
+                }
+                """);
+        PsiFile inShop = shopFeature();
+        PsiFile elsewhere = otherFeature();
+
+        assertEquals(List.of("a widened counter", "an inherited counter", "an outer counter"),
+                patterns(glueOf(inShop)));
+        assertEquals("a nested class without @Glue takes its enclosing class's", List.of("a widened counter"),
+                patterns(glueOf(elsewhere)));
+        assertEquals(List.of("an inherited counter", "an outer counter"), unavailablePatterns(elsewhere));
+    }
+
+    public void testKotlinObjectGlueVisibilityLimitsItsReach() {
+        myFixture.addFileToProject("shop/Doors.kt", """
+                package shop
+
+                import io.github.pickleflow.glue.annotation.api.Given
+                import io.github.pickleflow.glue.annotation.api.Glue
+
+                @Glue(visibility = Glue.Visibility.PACKAGE)
+                object Doors {
+                    @Given("the doors are open")
+                    fun open() {}
+                }
+                """);
+
+        assertEquals(List.of("the doors are open"), patterns(glueOf(shopFeature())));
+        assertEquals(List.of("the doors are open"), unavailablePatterns(otherFeature()));
+    }
+
+    public void testVisibilityIsReadThroughAnImportedConstantInKotlinAndGroovy() {
+        myFixture.addFileToProject("shop/KotlinShopSteps.kt", """
+                package shop
+
+                import io.github.pickleflow.glue.annotation.api.Given
+                import io.github.pickleflow.glue.annotation.api.Glue
+                import io.github.pickleflow.glue.annotation.api.Glue.Visibility.PACKAGE
+
+                @Glue(visibility = PACKAGE)
+                class KotlinShopSteps {
+                    @Given("a Kotlin shop")
+                    fun shop() {}
+                }
+                """);
+        myFixture.addFileToProject("shop/GroovyShopSteps.groovy", """
+                package shop
+
+                import io.github.pickleflow.glue.annotation.api.Given
+                import io.github.pickleflow.glue.annotation.api.Glue
+                import static io.github.pickleflow.glue.annotation.api.Glue.Visibility.PACKAGE
+
+                @Glue(visibility = PACKAGE)
+                class GroovyShopSteps {
+                    @Given('a Groovy shop')
+                    void shop() {}
+                }
+                """);
+
+        assertEquals(List.of("a Groovy shop", "a Kotlin shop"), patterns(glueOf(shopFeature())));
+        assertEquals(List.of("a Groovy shop", "a Kotlin shop"), unavailablePatterns(otherFeature()));
+    }
+
+    public void testGroovyGlueTakesItsOwnPackagesGlueNotItsDirectorys() {
+        // Groovy, as Kotlin, lets a file's package differ from its directory
+        addPackageInfo("steps", "PACKAGE");
+        addGroovyShopSteps("steps/GroovyShopSteps.groovy", "shop", "", "a Groovy shop");
+        PsiFile elsewhere = otherFeature();
+
+        assertEquals("glue of package shop, which has no @Glue, is PROJECT glue", List.of("a Groovy shop"),
+                patterns(glueOf(elsewhere)));
+
+        addPackageInfo("shop", "PACKAGE");
+        assertEquals("package shop's package-info, in another directory, is its", List.of("a Groovy shop"),
+                patterns(glueOf(shopFeature())));
+        assertEquals(List.of(), patterns(glueOf(elsewhere)));
+    }
+
+    public void testPackageGlueReachesTheFeaturesOfItsPackageNotOfItsFilesDirectory() {
+        addKotlinShopSteps("steps/KotlinShopSteps.kt", "shop", "@Glue(visibility = Glue.Visibility.PACKAGE)",
+                "a Kotlin shop");
+        addGroovyShopSteps("steps/GroovyShopSteps.groovy", "shop", "@Glue(visibility = Glue.Visibility.PACKAGE)",
+                "a Groovy shop");
+        PsiFile besideTheGlue = myFixture.addFileToProject("steps/steps.feature", """
+                Feature: Steps
+                  Scenario: Open
+                    Given a Kotlin shop
+                    Given a Groovy shop
+                """);
+
+        assertEquals(List.of("a Groovy shop", "a Kotlin shop"), patterns(glueOf(shopFeature())));
+        assertEquals(List.of(), patterns(glueOf(besideTheGlue)));
+        assertTrue(unavailability(besideTheGlue, "a Kotlin shop").reason()
+                .contains("is PACKAGE glue in package shop, which reaches only the features of that package, "
+                        + "not those of package steps"));
+    }
+
+    public void testOutOfReachGlueIsExplainedAlikeInEveryLanguage() {
+        addKotlinShopSteps("shop/KotlinShopSteps.kt", "shop", "@Glue(visibility = Glue.Visibility.PACKAGE)",
+                "a Kotlin shop");
+        addGroovyShopSteps("shop/GroovyShopSteps.groovy", "shop", "@Glue(visibility = Glue.Visibility.PACKAGE)",
+                "a Groovy shop");
+        myFixture.addClass("""
+                package shop;
+                import io.github.pickleflow.glue.annotation.api.*;
+                @Glue(visibility = Glue.Visibility.PACKAGE)
+                public class JavaShopSteps {
+                    @Given("a Java shop")
+                    public void shop() {}
+                }
+                """);
+        PsiFile elsewhere = otherFeature();
+
+        String why = " is PACKAGE glue in package shop, which reaches only the features of that package, "
+                + "not those of package other";
+        assertEquals("KotlinShopSteps.shop" + why, unavailability(elsewhere, "a Kotlin shop").reason());
+        assertEquals("GroovyShopSteps.shop" + why, unavailability(elsewhere, "a Groovy shop").reason());
+        assertEquals("JavaShopSteps.shop" + why, unavailability(elsewhere, "a Java shop").reason());
+
+        // the edit is written in Java: it is offered on Java glue only, never as Java text in a Kotlin or Groovy file
+        assertEquals(List.of(), availableFixes(elsewhere, "a Kotlin shop"));
+        assertEquals(List.of(), availableFixes(elsewhere, "a Groovy shop"));
+        assertEquals(List.of("Set @Glue(visibility = PROJECT) on JavaShopSteps"),
+                availableFixes(elsewhere, "a Java shop"));
+    }
+
+    public void testJavaPackageConverterCannotServeAGroovyStepOfAnotherPackage() {
+        addPackageInfo("types", "PACKAGE");
+        myFixture.addFileToProject("types/LedgerTypes.java", """
+                package types;
+                import io.github.pickleflow.glue.annotation.api.ParameterType;
+                public class LedgerTypes {
+                    @ParameterType(value = "{amount}", regexps = "\\\\d+")
+                    public Integer amount(String raw) { return Integer.valueOf(raw); }
+                }
+                """);
+        myFixture.addFileToProject("ledger/LedgerSteps.groovy", """
+                package ledger
+
+                import io.github.pickleflow.glue.annotation.api.Given
+
+                class LedgerSteps {
+                    @Given('I book {amount}')
+                    void book(Integer amount) {}
+                }
+                """);
+        PsiFile ledger = myFixture.addFileToProject("ledger/ledger.feature", """
+                Feature: Ledger
+                  Scenario: Book
+                    Given I book 5
+                """);
+
+        assertEquals("the step reaches the feature, but cannot be built", GherkinGlueUnavailability.Kind.BROKEN,
+                unavailability(ledger, "I book {amount}").kind());
+        assertTrue(unavailability(ledger, "I book {amount}").reason(),
+                unavailability(ledger, "I book {amount}").reason().contains("LedgerTypes.amount"));
+    }
+
+    public void testGroovyPackageGlueWithoutFeaturesIsWarned() {
+        shopFeature();
+        PsiFile steps = myFixture.addFileToProject("ledger/LedgerSteps.groovy", """
+                package ledger
+
+                import io.github.pickleflow.glue.annotation.api.Given
+                import io.github.pickleflow.glue.annotation.api.Glue
+
+                @Glue(visibility = Glue.Visibility.PACKAGE)
+                class LedgerSteps {
+                    @Given('the ledger is open')
+                    void open() {}
+                }
+                """);
+        myFixture.configureFromExistingVirtualFile(steps.getVirtualFile());
+
+        assertTrue(myFixture.doHighlighting(HighlightSeverity.WARNING).stream()
+                .anyMatch(info -> PickleFlowJavaBundle.message("glue.package.without.features", "ledger")
+                        .equals(info.getDescription())));
+    }
+
+    private void addPackageInfo(String packageName, String visibility) {
+        myFixture.addFileToProject(packageName + "/package-info.java", """
+                @Glue(visibility = Glue.Visibility.%s)
+                package %s;
+
+                import io.github.pickleflow.glue.annotation.api.Glue;
+                """.formatted(visibility, packageName));
+    }
+
+    /** A Kotlin glue class, its name the file's, declaring one step, with {@code glue} written on the class. */
+    private void addKotlinShopSteps(String path, String packageName, String glue, String step) {
+        String name = path.substring(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
+        myFixture.addFileToProject(path, """
+                package %s
+
+                import io.github.pickleflow.glue.annotation.api.Given
+                import io.github.pickleflow.glue.annotation.api.Glue
+
+                %s
+                class %s {
+                    @Given("%s")
+                    fun shop() {}
+                }
+                """.formatted(packageName, glue, name, step));
+    }
+
+    /** A Groovy glue class, its name the file's, declaring one step, with {@code glue} written on the class. */
+    private void addGroovyShopSteps(String path, String packageName, String glue, String step) {
+        String name = path.substring(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
+        myFixture.addFileToProject(path, """
+                package %s
+
+                import io.github.pickleflow.glue.annotation.api.Given
+                import io.github.pickleflow.glue.annotation.api.Glue
+
+                %s
+                class %s {
+                    @Given('%s')
+                    void shop() {}
+                }
+                """.formatted(packageName, glue, name, step));
+    }
+
+    /** A feature of package shop using every step the visibility tests declare. */
+    private PsiFile shopFeature() {
+        return myFixture.addFileToProject("shop/shop.feature", VISIBILITY_FEATURE.formatted("Shop"));
+    }
+
+    /** The same feature, in package other. */
+    private PsiFile otherFeature() {
+        return myFixture.addFileToProject("other/other.feature", VISIBILITY_FEATURE.formatted("Other"));
+    }
+
+    private static final String VISIBILITY_FEATURE = """
+            Feature: %s
+              Scenario: Open
+                Given a Kotlin shop
+                Given a Groovy shop
+                Given a Java shop
+                Given a shop
+            """;
+
+    private List<String> unavailablePatterns(PsiFile feature) {
+        return glueOf(feature).unavailableSteps().stream()
+                .map(GherkinUnavailableStep::stepType).map(StepType::pattern).sorted().toList();
+    }
+
+    private GherkinGlueUnavailability unavailability(PsiFile feature, String pattern) {
+        return glueOf(feature).unavailableSteps().stream()
+                .filter(step -> step.stepType().pattern().equals(pattern))
+                .findFirst()
+                .map(GherkinUnavailableStep::unavailability)
+                .orElseThrow(() -> new AssertionError("'" + pattern + "' is available, or unknown, in "
+                        + feature.getName()));
+    }
+
+    /** The texts of the fixes offered for an unavailable step, those that are available where the feature is. */
+    private List<String> availableFixes(PsiFile feature, String pattern) {
+        return unavailability(feature, pattern).fixes().stream()
+                .filter(fix -> fix.isAvailable(getProject(), null, feature))
+                .map(IntentionAction::getText)
+                .toList();
     }
 
     // ---- Groovy ----
