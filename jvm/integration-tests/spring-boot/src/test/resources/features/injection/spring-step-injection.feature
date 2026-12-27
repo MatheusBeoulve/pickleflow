@@ -77,6 +77,3 @@ Feature: Step classes other than the @SpringScenarios class use Spring
 
   Scenario: The context gives no step class
     Then the context has no step class to give
-
-  Scenario: @Lookup methods
-    Then a step class's @Lookup method runs its own body

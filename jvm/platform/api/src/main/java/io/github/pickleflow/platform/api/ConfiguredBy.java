@@ -28,7 +28,8 @@ import java.lang.annotation.Target;
  *
  * <p>{@link #exclusive()} names what belongs on the class it is made with alone, as mocks belong on a test class;
  * {@link #exclusiveOnClass()}, what belongs there alone where it annotates a class, as the properties of a test's
- * context do.</p>
+ * context do; {@link #unsupported()}, what works only on objects the framework makes, which glue is not unless
+ * {@link #managed()} marks its class.</p>
  *
  * <pre>{@code
  * @ConfiguredBy(ShopContextConfigurer.class)
@@ -81,6 +82,25 @@ public @interface ConfiguredBy {
      * @return binary names of annotations
      */
     String[] exclusiveOnClass() default {};
+
+    /**
+     * The annotations, by binary name, that work only on objects the framework makes itself, such as one the
+     * framework overrides a method for: glue carrying one on itself, its fields or its methods is an error of the
+     * build, the class the configurer is made with included, unless {@link #managed()} marks its class. It applies
+     * where the configurer is made with a {@link Class}.
+     *
+     * @return binary names of annotations
+     */
+    String[] unsupported() default {};
+
+    /**
+     * The annotations, by binary name, marking a class the framework makes itself, such as a bean stereotype,
+     * directly or as a meta-annotation of one the class carries: such glue may carry what {@link #unsupported()}
+     * names.
+     *
+     * @return binary names of annotations
+     */
+    String[] managed() default {};
 
     /** Container annotation for repeated {@code @ConfiguredBy} bindings. */
     @Documented

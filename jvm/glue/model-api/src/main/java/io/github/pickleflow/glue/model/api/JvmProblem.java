@@ -58,6 +58,8 @@ public enum JvmProblem {
     CONTEXT_CONFIGURER_AMBIGUOUS("More than one configurer gives a scenario its context"),
     /** Glue carrying an annotation that {@code @ConfiguredBy(exclusive = ...)} keeps to the class it is made with. */
     EXCLUSIVE_ANNOTATION_MISPLACED("An annotation belongs on the class its configurer is made with"),
+    /** Glue carrying an annotation {@code @ConfiguredBy(unsupported = ...)} names, which its framework never applies. */
+    UNSUPPORTED_ANNOTATION_ON_GLUE("An annotation works only on objects the framework makes"),
     /** A {@code @PolicyBy} naming no class. */
     POLICY_BY_CLASS_MISSING("@PolicyBy names no class"),
     /** A {@code @PolicyBy} class that is no usable middleware. */

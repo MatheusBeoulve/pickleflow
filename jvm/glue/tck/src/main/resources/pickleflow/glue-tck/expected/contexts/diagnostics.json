@@ -31,6 +31,11 @@
       "code": "jvm/EXCLUSIVE_ANNOTATION_MISPLACED",
       "severity": "ERROR",
       "message": "tck.contexts.AuditSteps#clock: @Mock belongs on the class its configurer is made with, which reads it: OrderSteps (ShopContext), ShopApp (ShopContext)"
+    },
+    {
+      "code": "jvm/UNSUPPORTED_ANNOTATION_ON_GLUE",
+      "severity": "ERROR",
+      "message": "tck.contexts.AuditSteps#auditor: @Lookup works only on objects the framework makes, which this glue is not; mark the class @Managed to have the framework make it"
     }
   ]
 }

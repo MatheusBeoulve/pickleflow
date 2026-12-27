@@ -49,6 +49,7 @@ public abstract class GlueProblemInspection extends AbstractBaseUastLocalInspect
                         FILTERS;
                 case META_UNREADABLE, TAG_POOL_INVALID, CONFIGURED_BY_CLASS_MISSING, CONFIGURED_BY_CLASS_INVALID,
                      CONTEXT_CONFIGURER_AMBIGUOUS, EXCLUSIVE_ANNOTATION_MISPLACED,
+                     UNSUPPORTED_ANNOTATION_ON_GLUE,
                      POLICY_BY_CLASS_MISSING, POLICY_BY_CLASS_INVALID -> TAGS;
                 default -> DECLARATIONS;
             };

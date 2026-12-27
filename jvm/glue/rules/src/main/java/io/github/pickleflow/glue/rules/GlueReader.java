@@ -63,8 +63,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * Reads PickleFlow glue (steps, converters, hooks, observers, {@code @Meta} tags and their behavior) and the glue of
@@ -249,6 +251,13 @@ public final class GlueReader<C, M, A> {
     private final Map<String, Map<String, String>> exclusive = new TreeMap<>();
     /** The annotations {@code @ConfiguredBy(exclusiveOnClass = ...)} keeps so, where they annotate a class. */
     private final Map<String, Map<String, String>> exclusiveOnClass = new TreeMap<>();
+    /**
+     * The annotations {@code @ConfiguredBy(unsupported = ...)} names, by binary name, with the annotations marking a
+     * class its framework makes, which may carry them, by simple name.
+     */
+    private final Map<String, Set<String>> unsupported = new TreeMap<>();
+    /** The annotations {@code @ConfiguredBy(managed = ...)} names, by binary name, with their simple names. */
+    private final Map<String, String> managed = new TreeMap<>();
     /** What the dialects declare of each method, read once: a dialect reports a problem as it reads. */
     private final Map<M, Contribution> contributions = new HashMap<>();
     private final Set<String> stepIds = new HashSet<>();
@@ -329,6 +338,7 @@ public final class GlueReader<C, M, A> {
         hooks.forEach(h -> addLocal(localGlue, h.owner()));
         observers.forEach(o -> addLocal(localGlue, o.owner()));
         checkExclusive(localGlue.values());
+        checkUnsupported(localGlue.values());
         List<C> localTags = tags.stream()
                 .map(TagDeclaration::declaration)
                 .filter(type -> backend.origin(type) == GlueBackend.Origin.LOCAL)
@@ -460,6 +470,27 @@ public final class GlueReader<C, M, A> {
         }
     }
 
+    /** Keeps what {@code unsupported} names, which a class {@code managed} names marks may carry. */
+    private void keepUnsupported(@Nullable Object names, @Nullable Object managedNames) {
+        Set<String> marking = new TreeSet<>();
+        if (managedNames instanceof List<?> listed) {
+            for (Object name : listed) {
+                if (name instanceof String annotation && !annotation.isBlank()) {
+                    String simple = simpleName(annotation);
+                    managed.put(annotation, simple);
+                    marking.add(simple);
+                }
+            }
+        }
+        if (names instanceof List<?> listed) {
+            for (Object name : listed) {
+                if (name instanceof String annotation && !annotation.isBlank()) {
+                    unsupported.computeIfAbsent(annotation, k -> new TreeSet<>()).addAll(marking);
+                }
+            }
+        }
+    }
+
     /**
      * Reports the glue of what is being read carrying, on itself, a field or a method, an annotation a configurer keeps
      * to the classes it is made with, or on itself one it keeps so where it annotates a class: such as a mock or a
@@ -481,6 +512,64 @@ public final class GlueReader<C, M, A> {
                 reportExclusive(type, method, backend.annotations(method), false);
             }
         }
+    }
+
+    /**
+     * Reports the glue of what is being read carrying, on itself, a field or a method, an annotation that works only on
+     * objects its framework makes, unless an annotation of its class marks it as one the framework makes.
+     */
+    private void checkUnsupported(Collection<C> localGlue) {
+        if (unsupported.isEmpty()) {
+            return;
+        }
+        for (C type : localGlue) {
+            if (markedManaged(backend.directAnnotations(type), new HashSet<>())) {
+                continue;
+            }
+            List<A> onClass = new ArrayList<>(backend.directAnnotations(type));
+            onClass.addAll(backend.fieldAnnotations(type));
+            reportUnsupported(type, null, onClass);
+            for (M method : declaredMethods(type)) {
+                reportUnsupported(type, method, backend.annotations(method));
+            }
+        }
+    }
+
+    private boolean markedManaged(List<A> annotations, Set<String> seen) {
+        for (A annotation : annotations) {
+            String name = backend.annotationName(annotation);
+            if (managed.containsKey(name)) {
+                return true;
+            }
+            if (!seen.add(name) || name.startsWith("java.lang.annotation.")) {
+                continue;
+            }
+            C annotationType = backend.annotationType(annotation);
+            if (annotationType != null && markedManaged(backend.directAnnotations(annotationType), seen)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void reportUnsupported(C owner, @Nullable M method, List<A> annotations) {
+        Set<String> reported = new HashSet<>();
+        for (A annotation : annotations) {
+            String name = backend.annotationName(annotation);
+            Set<String> marking = unsupported.get(name);
+            if (marking == null || !reported.add(name)) {
+                continue;
+            }
+            String fix = marking.isEmpty() ? "" : "; mark the class " + marking.stream()
+                    .map(simple -> "@" + simple).collect(Collectors.joining(" or "))
+                    + " to have the framework make it";
+            report(JvmProblem.UNSUPPORTED_ANNOTATION_ON_GLUE, owner, method, "@" + simpleName(name)
+                    + " works only on objects the framework makes, which this glue is not" + fix);
+        }
+    }
+
+    private static String simpleName(String binaryName) {
+        return binaryName.substring(Math.max(binaryName.lastIndexOf('.'), binaryName.lastIndexOf('$')) + 1);
     }
 
     private void reportExclusive(C owner, @Nullable M method, List<A> annotations, boolean classOnly) {
@@ -1489,6 +1578,7 @@ public final class GlueReader<C, M, A> {
             if (takesClass && onClass != null) {
                 keepExclusive(exclusive, values.get("exclusive"), onClass, impl);
                 keepExclusive(exclusiveOnClass, values.get("exclusiveOnClass"), onClass, impl);
+                keepUnsupported(values.get("unsupported"), values.get("managed"));
             }
             result.add(new Configurer<C>(impl, order, filter, takesTag, takesClass ? onClass : null));
         }

@@ -61,6 +61,8 @@ import java.lang.annotation.Target;
         "org.springframework.test.context.TestPropertySource",
         "org.springframework.test.context.TestPropertySources",
         "org.springframework.test.context.ActiveProfiles",
-        "org.springframework.context.annotation.Import"})
+        "org.springframework.context.annotation.Import"},
+        unsupported = "org.springframework.beans.factory.annotation.Lookup",
+        managed = {"org.springframework.stereotype.Component", "jakarta.inject.Named"})
 public @interface SpringScenarios {
 }
