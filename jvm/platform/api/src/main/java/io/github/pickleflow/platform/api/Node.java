@@ -18,10 +18,11 @@ import java.util.List;
  *   <li>Run its {@link #policies()}, outermost first, in the parent's lifetime, or for the root the one given to
  *       {@link Engine#run}. A policy decides when, whether and how many times the node runs: each
  *       {@link Execution#proceed()} it calls starts a new attempt, and returning without proceeding ends the node
- *       {@link Status#SKIPPED} with no attempt. A node whose policies throw ends {@link Status#PENDING} for a
- *       {@link PendingException}, else {@link Status#FAILED}; one whose policies return after an attempt ends as its
- *       last attempt did, or {@link Status#PASSED} when that attempt failed or was pending: a policy returning
- *       normally has dealt with it.</li>
+ *       {@link Status#SKIPPED} with no attempt. A node whose policies throw ends as the engine classifies what they
+ *       threw: {@link Status#PENDING} for a {@link PendingException}, else as the first {@link FailureClassifier}
+ *       tells, else {@link Status#FAILED}; an attempt or around that throws ends so too. One whose policies return
+ *       after an attempt ends as its last attempt did, or {@link Status#PASSED} when that attempt failed or was
+ *       pending: a policy returning normally has dealt with it.</li>
  *   <li>For each attempt: publish {@link Started}; open a lifetime of the {@link Descriptor#scope() scope}, when the
  *       node has one, from the enclosing lifetime; run its {@link #arounds()}, outermost first, in that lifetime (or
  *       the nearest enclosing one when the node opens none), around its children or {@link Leaf#action() action},

@@ -53,6 +53,11 @@ A step no glue defines runs as pending.
 | `@seeded`                   | Sets the sum to 10, then runs the scenario.                     |
 | `@around-fails`             | Fails with `the around failed`, without running the scenario.   |
 
+| Step around, on each step of scenarios tagged | What it does                                  |
+|-----------------------------------------------|-----------------------------------------------|
+| `@counted-steps`                              | Adds 1 to the sum, then runs the step.        |
+| `@step-around-fails`                          | Fails with `the step around failed`, without running the step. |
+
 | Tag                         | What it does                                                    |
 |-----------------------------|-----------------------------------------------------------------|
 | `@ResourceLock("r")`, `@ResourceLock(value = "r", mode = READ)` | Holds a lock on the resource `r` while what carries it runs: with `READ`, shared with others reading it; with `WRITE`, the default, alone. A feature's lock is held while its whole feature runs. |

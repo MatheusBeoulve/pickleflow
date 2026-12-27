@@ -55,6 +55,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * {@link DefaultEngine} against the contract of {@link Node} and {@link io.github.pickleflow.platform.api.Engine#run}: one or
@@ -317,6 +318,60 @@ class DefaultEngineTest {
         }
 
         @Test
+        void anAroundFinishingTellsWhatItWrappedSoItsOwnFailureIsToldFromWhatPassedThrough() {
+            IllegalStateException boom = new IllegalStateException("boom");
+            Middleware stopping = execution -> {
+                throw new IllegalStateException("before hook");
+            };
+            Middleware passingThrough = Execution::proceed;
+
+            engine.run(withArounds(leaf("stopped", PASS), stopping), run, events);
+            engine.run(withArounds(leaf("failing", lifetime -> {
+                throw boom;
+            }), passingThrough), run, events);
+
+            List<AroundFinished> finished = events.events().stream()
+                    .filter(AroundFinished.class::isInstance).map(AroundFinished.class::cast).toList();
+            assertThat(finished).hasSize(2);
+            assertThat(finished.get(0).wrapped()).as("an around that did not proceed wrapped nothing").isNull();
+            Result wrapped = Objects.requireNonNull(finished.get(1).wrapped());
+            assertThat(wrapped.status()).isEqualTo(Status.FAILED);
+            assertThat(wrapped.failure()).isSameAs(boom).isSameAs(finished.get(1).result().failure());
+            assertThat(wrapped.duration()).isLessThanOrEqualTo(finished.get(1).result().duration());
+        }
+
+        @Test
+        void lifetimePublisherAttributesPublicationsToTheActiveAroundIndexAndStepBody() {
+            Middleware afterStep = execution -> {
+                execution.proceed();
+                execution.lifetime().findInstance(Publisher.class).orElseThrow()
+                        .publish(Published.LOG, Map.of(), new Content("text/plain", new Content.Text("after")));
+            };
+            Middleware beforeStep = execution -> {
+                execution.lifetime().findInstance(Publisher.class).orElseThrow()
+                        .publish(Published.LOG, Map.of(), new Content("text/plain", new Content.Text("before")));
+                execution.proceed();
+            };
+            Leaf step = new Leaf(descriptor("step", null), List.of(),
+                    List.of(new Around("after", Around.Kind.AROUND, Around.Phase.AFTER, "after()", afterStep),
+                            new Around("before", Around.Kind.AROUND, Around.Phase.BEFORE, "before()", beforeStep)),
+                    List.of(), lifetime -> lifetime.findInstance(Publisher.class).orElseThrow()
+                            .publish(Published.LOG, Map.of(), new Content("text/plain", new Content.Text("body"))));
+            Container scenario = container("scenario", "scenario", 1, OnChildFailure.STOP, step);
+
+            engine.run(scenario, run, events);
+
+            List<Published> published = events.events().stream()
+                    .filter(Published.class::isInstance).map(Published.class::cast).toList();
+            assertThat(published).extracting(p -> p.node().descriptor().id(), Published::around,
+                            p -> ((Content.Text) Objects.requireNonNull(p.content()).body()).value())
+                    .containsExactly(
+                            tuple("step", 1, "before"),
+                            tuple("step", -1, "body"),
+                            tuple("step", 0, "after"));
+        }
+
+        @Test
         void anAroundNotProceedingPassesWhileItsNodeIsSkipped() {
             Middleware stopping = execution -> { };
 
@@ -422,6 +477,23 @@ class DefaultEngineTest {
         }
 
         @Test
+        void aLifetimeHoldsTheDescriptorOfItsNodeWhichAStepAroundGetsItsScenarioFrom() {
+            List<String> seen = new ArrayList<>();
+            Middleware stepAround = execution -> {
+                seen.add(execution.node().descriptor().id() + " in "
+                        + execution.lifetime().getInstance(Descriptor.class).id());
+                execution.proceed();
+            };
+            Leaf step = leaf("step", lifetime -> { });
+            Leaf wrapped = new Leaf(step.descriptor(), step.policies(),
+                    List.of(new Around("each step", Around.Kind.AROUND, stepAround)), step.constraints(), step.action());
+
+            engine.run(container("scenario", "scenario", 1, OnChildFailure.STOP, wrapped), run, events);
+
+            assertThat(seen).containsExactly("step in scenario");
+        }
+
+        @Test
         void aLifetimeAConfigurerReplacesItWithGetsAPublisherToo() {
             TestLifetime replacement = TestLifetime.root();
             Middleware replacing = execution -> execution.proceed(replacement);
@@ -432,6 +504,7 @@ class DefaultEngineTest {
 
             assertThat(events.lines()).contains("published step#1 com.acme.step");
             assertThat(replacement.findInstance(Publisher.class)).isPresent();
+            assertThat(replacement.findInstance(Descriptor.class)).map(Descriptor::id).contains("scenario");
         }
 
         @Test
@@ -582,6 +655,80 @@ class DefaultEngineTest {
 
             assertThat(result.status()).isEqualTo(Status.PENDING);
             assertThat(events.completed("second").result().status()).isEqualTo(Status.SKIPPED);
+        }
+
+        @Test
+        void whatAClassifierTellsSkippedStopsTheContainerSkippedWithWhatWasThrown() {
+            IllegalStateException assumption = new IllegalStateException("not on sundays");
+            DefaultEngine classifying = new DefaultEngine(4, CLOCK,
+                    List.of(failure -> "not on sundays".equals(failure.getMessage()) ? Status.SKIPPED : null));
+
+            Result result = classifying.run(container("scenario", null, 1, OnChildFailure.STOP,
+                    leaf("first", lifetime -> {
+                        throw assumption;
+                    }), leaf("second", PASS)), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.SKIPPED);
+            assertThat(result.failure()).isSameAs(assumption);
+            assertThat(events.completed("first").result().status()).isEqualTo(Status.SKIPPED);
+            assertThat(events.completed("first").result().failure()).isSameAs(assumption);
+            assertThat(events.completed("second").result().status()).isEqualTo(Status.SKIPPED);
+            assertThat(events.completed("second").result().failure()).isNull();
+        }
+
+        @Test
+        void whatAClassifierTellsPendingEndsPendingAsThrownAndAFailureStillWinsOverIt() {
+            IllegalStateException later = new IllegalStateException("later");
+            DefaultEngine classifying = new DefaultEngine(4, CLOCK,
+                    List.of(failure -> "later".equals(failure.getMessage()) ? Status.PENDING : null));
+
+            Result pending = classifying.run(withArounds(leaf("step", lifetime -> {
+                throw later;
+            }), Execution::proceed), run, events);
+            Result failed = classifying.run(container("scenario", null, 1, OnChildFailure.CONTINUE,
+                    leaf("pending", lifetime -> {
+                        throw later;
+                    }), leaf("failing", fail("broken"))), run, events);
+
+            assertThat(pending.status()).isEqualTo(Status.PENDING);
+            assertThat(pending.failure()).isSameAs(later);
+            assertThat(events.events()).filteredOn(AroundFinished.class::isInstance).map(AroundFinished.class::cast)
+                    .extracting(finished -> finished.result().status()).containsExactly(Status.PENDING);
+            assertThat(failed.status()).isEqualTo(Status.PASSED);
+            assertThat(events.completed("failing").result().status()).isEqualTo(Status.FAILED);
+        }
+
+        @Test
+        void theFirstClassifierToAnswerIsTakenAndOneThatThrowsLeavesTheFailureFailed() {
+            IllegalStateException thrown = new IllegalStateException("thrown");
+            IllegalStateException classifierBroke = new IllegalStateException("classifier");
+            DefaultEngine answering = new DefaultEngine(4, CLOCK,
+                    List.of(failure -> null, failure -> Status.PASSED, failure -> Status.SKIPPED));
+            DefaultEngine broken = new DefaultEngine(4, CLOCK, List.of(failure -> {
+                throw classifierBroke;
+            }, failure -> Status.SKIPPED));
+
+            Result asFailed = answering.run(leaf("passed-is-failed", lifetime -> {
+                throw new IllegalStateException("passed is no answer for a failure");
+            }), run, events);
+            Result unclassified = broken.run(leaf("broken", lifetime -> {
+                throw thrown;
+            }), run, events);
+
+            assertThat(asFailed.status()).isEqualTo(Status.FAILED);
+            assertThat(unclassified.status()).isEqualTo(Status.FAILED);
+            assertThat(thrown.getSuppressed()).containsExactly(classifierBroke);
+        }
+
+        @Test
+        void aPendingExceptionIsPendingWhatEverTheClassifiersSay() {
+            DefaultEngine failing = new DefaultEngine(4, CLOCK, List.of(failure -> Status.FAILED));
+
+            Result result = failing.run(leaf("step", lifetime -> {
+                throw new PendingException();
+            }), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.PENDING);
         }
 
         @Test

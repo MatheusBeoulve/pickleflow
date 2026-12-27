@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "description": "A step around runs around each step of the scenarios its tags select, sharing the scenario's state; one that fails fails its step, and the steps after it do not run.",
+  "features": [
+    "step-arounds.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Step arounds",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A step around runs before each step, with the scenario's state",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 1 is added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the sum is 3",
+                "status": "PASSED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "A failing step around fails its step, and the steps after it do not run",
+            "status": "FAILED",
+            "failure": "the step around failed",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given a step that passes",
+                "status": "FAILED",
+                "failure": "the step around failed"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then a step that passes",
+                "status": "SKIPPED"
+              }
+            ]
+          },
+          {
+            "kind": "SCENARIO",
+            "name": "Step arounds run only in the scenarios their tags select",
+            "status": "PASSED",
+            "children": [
+              {
+                "kind": "STEP",
+                "name": "Given 1 is added",
+                "status": "PASSED"
+              },
+              {
+                "kind": "STEP",
+                "name": "Then the sum is 1",
+                "status": "PASSED"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

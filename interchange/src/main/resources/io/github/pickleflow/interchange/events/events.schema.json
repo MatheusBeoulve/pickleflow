@@ -37,7 +37,95 @@
         "column": { "type": "integer", "minimum": 1 },
         "tags": { "description": "Tag names, each with its leading @.", "type": "array", "items": { "type": "string", "minLength": 1 } },
         "policies": { "description": "What wraps it from outside, outermost first, as each declares itself.", "type": "array", "items": { "$ref": "#/$defs/policy" } },
-        "children": { "type": "array", "items": { "$ref": "#/$defs/node" } }
+        "arounds": { "description": "What wraps it from inside its lifetime, outermost first, as each declares itself.", "type": "array", "items": { "$ref": "#/$defs/around" } },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+        "source": { "$ref": "#/$defs/source" },
+        "match": { "$ref": "#/$defs/match" }
+      }
+    },
+    "around": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "description": "What it is called, such as the tag query selecting it or its glue method.", "$ref": "#/$defs/id" },
+        "kind": { "$ref": "#/$defs/aroundKind" },
+        "phase": {
+          "description": "When it runs relative to what it wraps: AROUND when left out, or BEFORE or AFTER for a hook.",
+          "enum": ["AROUND", "BEFORE", "AFTER"]
+        },
+        "location": { "description": "The glue method it runs, as a step match names one.", "type": "string" }
+      }
+    },
+    "source": {
+      "description": "How the feature file writes the node, beyond its name, place and tags.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "keyword": { "description": "Its keyword as written, such as Cenário or Given, without the colon.", "type": "string" },
+        "description": { "description": "The description lines under its header, as written.", "type": "string" },
+        "tags": {
+          "description": "Its own tags as written, inherited ones left out.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "$ref": "#/$defs/id" },
+              "line": { "type": "integer", "minimum": 1 },
+              "column": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "docString": {
+          "description": "A step's DocString.",
+          "type": "object",
+          "required": ["content", "delimiter"],
+          "additionalProperties": false,
+          "properties": {
+            "content": { "type": "string" },
+            "mediaType": { "description": "The content type written after its opening delimiter.", "type": "string" },
+            "delimiter": { "type": "string", "minLength": 1 },
+            "line": { "description": "The line of its opening delimiter.", "type": "integer", "minimum": 1 }
+          }
+        },
+        "rows": { "description": "A step's table, row by row.", "type": "array", "items": { "type": "array", "items": { "type": "string" } } },
+        "backgroundStep": { "description": "The step is a background's, run in the scenario before its own.", "type": "boolean" },
+        "background": {
+          "description": "The background header declared on a FEATURE or RULE.",
+          "type": "object",
+          "required": ["keyword"],
+          "additionalProperties": false,
+          "properties": {
+            "keyword": { "type": "string", "minLength": 1 },
+            "name": { "type": "string" },
+            "description": { "type": "string" },
+            "line": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "match": {
+      "description": "The definition a step runs, and what its captures took; a step with none is one no definition matches.",
+      "type": "object",
+      "required": ["location"],
+      "additionalProperties": false,
+      "properties": {
+        "location": { "description": "The definition as its host names it, such as com.acme.CartSteps.add(int).", "$ref": "#/$defs/id" },
+        "arguments": {
+          "description": "Its captures in its pattern's order; one that took nothing is empty.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "dependentRequired": { "value": ["offset"] },
+            "properties": {
+              "value": { "description": "The text it took.", "type": "string" },
+              "offset": { "description": "Where that text starts in the step's text, from 0.", "type": "integer", "minimum": 0 }
+            }
+          }
+        }
       }
     },
     "value": {
@@ -152,6 +240,7 @@
         "node": { "$ref": "#/$defs/id" },
         "around": { "$ref": "#/$defs/id" },
         "kind": { "$ref": "#/$defs/aroundKind" },
+        "index": { "description": "Its 0-based position in the node's arounds.", "type": "integer", "minimum": 0 },
         "at": { "$ref": "#/$defs/at" }
       }
     },
@@ -164,8 +253,13 @@
         "node": { "$ref": "#/$defs/id" },
         "around": { "$ref": "#/$defs/id" },
         "kind": { "$ref": "#/$defs/aroundKind" },
+        "index": { "description": "Its 0-based position in the node's arounds.", "type": "integer", "minimum": 0 },
         "outcome": { "$ref": "#/$defs/outcome" },
-        "at": { "$ref": "#/$defs/at" }
+        "at": { "$ref": "#/$defs/at" },
+        "wrapped": {
+          "description": "How what it wrapped ended, when it proceeded.",
+          "$ref": "#/$defs/outcome"
+        }
       }
     },
     "published": {
@@ -176,6 +270,7 @@
       "properties": {
         "event": { "const": "published" },
         "node": { "$ref": "#/$defs/id" },
+        "around": { "description": "The 0-based position in the node's arounds of the around that published it.", "type": "integer", "minimum": 0 },
         "type": { "$ref": "#/$defs/id" },
         "data": { "$ref": "#/$defs/fields" },
         "content": { "$ref": "#/$defs/content" },

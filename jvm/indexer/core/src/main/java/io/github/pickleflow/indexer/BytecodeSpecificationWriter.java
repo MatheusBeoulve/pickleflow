@@ -332,9 +332,10 @@ final class BytecodeSpecificationWriter {
             }
         }
         emitGlueList(mv, glue);
+        mv.visitLdcInsn(AsmTypes.methodName(step.method()));
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "io/github/pickleflow/platform/api/StepDefinition", "<init>",
                 "(Lio/github/pickleflow/gherkin/model/step/StepType;" + GLUE_FILTER_DESC + "Ljava/lang/String;"
-                        + "Ljava/util/List;" + STEP_ACTION_DESC + "Ljava/util/List;)V", false);
+                        + "Ljava/util/List;" + STEP_ACTION_DESC + "Ljava/util/List;Ljava/lang/String;)V", false);
     }
 
     private static void emitAroundDefinition(MethodVisitor mv, Hook<ClassInfo, MethodInfo> around) {
@@ -357,9 +358,18 @@ final class BytecodeSpecificationWriter {
                     org.objectweb.asm.Type.getType("(" + EXECUTION_DESC + ")V"));
         }
         emitGlueList(mv, around.staticMethod() ? Set.of() : Set.of(around.owner()));
+        String phase = switch (around.phase()) {
+            case AROUND -> "AROUND";
+            case BEFORE -> "BEFORE";
+            case AFTER -> "AFTER";
+        };
+        mv.visitFieldInsn(Opcodes.GETSTATIC, "io/github/pickleflow/platform/api/Around$Phase", phase,
+                "Lio/github/pickleflow/platform/api/Around$Phase;");
+        mv.visitLdcInsn(AsmTypes.methodName(around.method()));
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "io/github/pickleflow/platform/api/AroundDefinition", "<init>",
                 "(Ljava/lang/String;Ljava/lang/String;I" + GLUE_FILTER_DESC + "Ljava/lang/String;"
-                        + MIDDLEWARE_DESC + "Ljava/util/List;)V", false);
+                        + MIDDLEWARE_DESC + "Ljava/util/List;Lio/github/pickleflow/platform/api/Around$Phase;"
+                        + "Ljava/lang/String;)V", false);
     }
 
     private static void emitObserverDefinition(MethodVisitor mv, Observer<ClassInfo, MethodInfo> observer) {

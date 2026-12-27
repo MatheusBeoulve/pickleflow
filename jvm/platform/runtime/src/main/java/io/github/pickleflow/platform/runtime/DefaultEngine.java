@@ -5,6 +5,7 @@ import io.github.pickleflow.platform.api.Constraint;
 import io.github.pickleflow.platform.api.Container;
 import io.github.pickleflow.platform.api.Engine;
 import io.github.pickleflow.platform.api.EventListener;
+import io.github.pickleflow.platform.api.FailureClassifier;
 import io.github.pickleflow.platform.api.Leaf;
 import io.github.pickleflow.platform.api.Node;
 import io.github.pickleflow.platform.api.Permit;
@@ -13,6 +14,7 @@ import io.github.pickleflow.platform.api.Result;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -32,6 +34,7 @@ public final class DefaultEngine implements Engine {
 
     private final int defaultParallelism;
     private final Clock clock;
+    private final List<FailureClassifier> classifiers;
 
     /**
      * An engine running as many children at once, where a container leaves it to the runtime, as there are processors.
@@ -47,11 +50,23 @@ public final class DefaultEngine implements Engine {
      * @throws IllegalArgumentException if {@code defaultParallelism} is not positive
      */
     public DefaultEngine(int defaultParallelism, Clock clock) {
+        this(defaultParallelism, clock, List.of());
+    }
+
+    /**
+     * @param defaultParallelism how many children run at once where a container leaves it to the runtime
+     *                           ({@link Container#parallelism()} {@code 0}); positive
+     * @param clock              stamps the events
+     * @param classifiers        what failures mean, asked in order (see {@link FailureClassifier})
+     * @throws IllegalArgumentException if {@code defaultParallelism} is not positive
+     */
+    public DefaultEngine(int defaultParallelism, Clock clock, List<FailureClassifier> classifiers) {
         if (defaultParallelism < 1) {
             throw new IllegalArgumentException("defaultParallelism must be positive: " + defaultParallelism);
         }
         this.defaultParallelism = defaultParallelism;
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.classifiers = List.copyOf(classifiers);
     }
 
     @Override
@@ -61,7 +76,7 @@ public final class DefaultEngine implements Engine {
         Objects.requireNonNull(listener, "listener");
         Map<String, Integer> pools = new HashMap<>();
         check(root, new HashSet<>(), pools);
-        return new EngineRun(defaultParallelism, clock, listener, new ConstraintPool(pools)).run(root, lifetime);
+        return new EngineRun(defaultParallelism, clock, classifiers, listener, new ConstraintPool(pools)).run(root, lifetime);
     }
 
     /**

@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "description": "A scenario without steps runs none of its background's either, as Gherkin compiles it, and passes.",
+  "features": [
+    "background-empty-scenario.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Background of an empty scenario",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A scenario without steps",
+            "status": "PASSED"
+          }
+        ]
+      }
+    ]
+  }
+}

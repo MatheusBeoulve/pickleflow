@@ -456,8 +456,9 @@ public final class CucumberAdapters {
     }
 
     /**
-     * The scenario as Cucumber's hooks see it; what they attach or log is published through the PickleFlow execution
-     * running them, as {@link Published#ATTACHMENT} and {@link Published#LOG} events of the scenario.
+     * The scenario as Cucumber's hooks see it, step hooks included; what they attach or log is published through the
+     * PickleFlow execution running them, as {@link Published#ATTACHMENT} and {@link Published#LOG} events of the
+     * scenario.
      */
     private static final class AdaptedTestCaseState implements TestCaseState {
 
@@ -468,7 +469,9 @@ public final class CucumberAdapters {
 
         private AdaptedTestCaseState(Execution execution, @Nullable Throwable failure) {
             this.execution = execution;
-            this.descriptor = execution.node().descriptor();
+            // the scenario the hook runs in: around a step, which opens no lifetime, its lifetime's node
+            this.descriptor = execution.lifetime().findInstance(Descriptor.class)
+                    .orElseGet(() -> execution.node().descriptor());
             this.status = execution.status();
             this.failure = failure;
         }

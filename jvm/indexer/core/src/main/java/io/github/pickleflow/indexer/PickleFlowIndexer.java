@@ -39,6 +39,7 @@ import io.github.pickleflow.interchange.catalog.CodeCatalog;
 import io.github.pickleflow.interchange.catalog.CodeCatalogs;
 import io.github.pickleflow.interchange.diagnostic.DiagnosticReport;
 import io.github.pickleflow.interchange.diagnostic.DiagnosticReports;
+import io.github.pickleflow.platform.api.Around;
 import io.github.pickleflow.platform.api.AroundDefinition;
 import io.github.pickleflow.platform.api.ExecutableSpecification;
 import io.github.pickleflow.platform.api.Execution;
@@ -929,7 +930,8 @@ public final class PickleFlowIndexer {
     private static List<AroundDefinition> validationArounds(Glue<ClassInfo, MethodInfo> glue) {
         return glue.hooks().stream()
                 .map(a -> new AroundDefinition(a.owner().simpleName() + "." + a.method().name(), a.scope(), a.order(),
-                        a.filter(), Reaches.featurePackage(a.reach()), NO_MIDDLEWARE, List.of()))
+                        a.filter(), Reaches.featurePackage(a.reach()), NO_MIDDLEWARE, List.of(),
+                        Around.Phase.valueOf(a.phase().name()), AsmTypes.methodName(a.method())))
                 .toList();
     }
 

@@ -12,7 +12,8 @@ import java.util.Objects;
  * @param owner        the class declaring it
  * @param method       its method
  * @param staticMethod whether its method is static
- * @param scope        the nodes it wraps: {@code run}, {@code feature}, {@code rule} or {@code scenario}
+ * @param scope        the nodes it wraps: {@code run}, {@code feature}, {@code rule}, {@code scenario}, or
+ *                     {@code step}, each step of a scenario its filter selects
  * @param order        lower runs first, outermost
  * @param bridgeMethod the name generated code calls it by, unique in its class
  * @param filter       the nodes it applies to; {@link GlueFilter#NONE} for a run hook

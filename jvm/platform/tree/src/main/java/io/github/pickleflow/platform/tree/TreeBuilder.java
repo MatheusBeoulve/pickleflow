@@ -73,15 +73,20 @@ import java.util.function.Predicate;
  *
  * <p>A feature, rule and scenario open the lifetimes of the scopes {@code feature}, {@code rule} and {@code scenario};
  * an outline holds one container per Examples table, which holds one scenario per row; a background's steps run first
- * in each scenario of its feature or rule. A step runs the step definition it matches with its captured values, table
- * and DocString as written; a step no definition matches is pending. A node's
+ * in each scenario of its feature or rule that has steps, and a scenario without steps, running nothing, has no
+ * arounds or configurers either. A step runs the step definition it matches with its captured
+ * values, table and DocString as written; a step no definition matches is pending. A node's
  * own tags give its constraints; the tags in effect in a scenario its policies; the arounds of a scope wrap the
- * lifetimes of that scope their filter matches.</p>
+ * lifetimes of that scope their filter matches, and those of {@code step} each step of a scenario their filter
+ * matches, in the scenario's lifetime.</p>
  *
  * <p>A builder remembers the size each pool was first given, across the files it builds, so that every tag naming a
  * pool gives it one size.</p>
  */
 public final class TreeBuilder {
+
+    /** The scope of the arounds wrapping each step: a scope no node opens a lifetime of. */
+    private static final String STEP_SCOPE = "step";
 
     /**
      * What a feature file builds.
@@ -328,6 +333,8 @@ public final class TreeBuilder {
                 children.add(rule(rule, tags, feature.background()));
             }
             return container(Descriptor.Kind.FEATURE, feature.name(), "feature", feature.line(), feature.column(),
+                    source(feature.rawKeyword(), "Feature", feature.description(), feature.tags(),
+                            feature.background()),
                     tags, feature.tags(), ModelQueryTarget.of(feature), feature.tags(), List.of(),
                     OnChildFailure.CONTINUE, children);
         }
@@ -340,9 +347,10 @@ public final class TreeBuilder {
                 children.add(scenarioOrOutline(scenario, tags, featureBackground, rule.background()));
             }
             this.rule = null;
-            return container(Descriptor.Kind.RULE, rule.name(), "rule", rule.line(), rule.column(), tags, rule.tags(),
-                    new RuleTarget(currentFeature(), rule, tags), rule.tags(), List.of(), OnChildFailure.CONTINUE,
-                    children);
+            return container(Descriptor.Kind.RULE, rule.name(), "rule", rule.line(), rule.column(),
+                    source(rule.rawKeyword(), "Rule", rule.description(), rule.tags(), rule.background()),
+                    tags, rule.tags(), new RuleTarget(currentFeature(), rule, tags), rule.tags(), List.of(),
+                    OnChildFailure.CONTINUE, children);
         }
 
         private Container scenarioOrOutline(Scenario scenario, List<Tag> enclosingTags,
@@ -361,10 +369,12 @@ public final class TreeBuilder {
                     scenarios.add(scenario(rows.get(row), enclosingTags, featureBackground, ruleBackground));
                 }
                 tables.add(container(Descriptor.Kind.EXAMPLES, examples.name(), null, examples.line(),
-                        examples.column(), concat(outlineTags, examples.tags()), examples.tags(), null, List.of(),
+                        examples.column(), source(examples.rawKeyword(), "Examples", examples.description(),
+                        examples.tags()), concat(outlineTags, examples.tags()), examples.tags(), null, List.of(),
                         List.of(), OnChildFailure.CONTINUE, scenarios));
             }
             return container(Descriptor.Kind.OUTLINE, scenario.name(), null, scenario.line(), scenario.column(),
+                    source(scenario.rawKeyword(), scenario.keyword(), scenario.description(), scenario.tags()),
                     outlineTags, scenario.tags(), null, List.of(), List.of(), OnChildFailure.CONTINUE, tables);
         }
 
@@ -415,20 +425,35 @@ public final class TreeBuilder {
                                        @Nullable Background featureBackground, @Nullable Background ruleBackground) {
             List<Tag> tags = concat(enclosingTags, scenario.tags());
             QueryTarget target = ModelQueryTarget.of(currentFeature(), rule, scenario);
+            boolean hasSteps = !scenario.steps().isEmpty();
             List<Node> children = new ArrayList<>();
-            if (featureBackground != null) {
-                steps(featureBackground.steps(), scenario, target, tags, children);
+            if (hasSteps) {
+                List<Around> stepArounds = glueArounds(STEP_SCOPE, target);
+                if (featureBackground != null) {
+                    steps(featureBackground.steps(), true, scenario, target, tags, stepArounds, children);
+                }
+                if (ruleBackground != null) {
+                    steps(ruleBackground.steps(), true, scenario, target, tags, stepArounds, children);
+                }
+                steps(scenario.steps(), false, scenario, target, tags, stepArounds, children);
             }
-            if (ruleBackground != null) {
-                steps(ruleBackground.steps(), scenario, target, tags, children);
-            }
-            steps(scenario.steps(), scenario, target, tags, children);
+            Descriptor.Source source = new Descriptor.Source(keyword(scenario.rawKeyword(), scenario.keyword()),
+                    scenario.description(), scenario.origin() != null ? List.of() : scenario.tags(), null, null, false,
+                    null);
             // an outline's row carries no tags of its own: the outline's and the Examples' constrain their nodes
-            Container built = container(Descriptor.Kind.SCENARIO, scenario.name(), "scenario", scenario.line(),
-                    scenario.column(), tags, scenario.origin() != null ? List.of() : scenario.tags(), target,
-                    List.of(), policies(tags, scenario, target), OnChildFailure.STOP, children);
+            // a scenario without steps runs nothing: no around or configurer wraps it, as Cucumber runs no hook for
+            // it; configurers are still made, so what is wrong with them is told whatever the scenario holds
+            List<Tag> ownTags = scenario.origin() != null ? List.of() : scenario.tags();
+            Container built = container(Descriptor.Kind.SCENARIO, scenario.name(), hasSteps ? "scenario" : null,
+                    scenario.line(), scenario.column(), source, tags, ownTags, target, List.of(),
+                    policies(tags, scenario, target), OnChildFailure.STOP, children);
             List<Around> scenarioConfigurers = scenarioConfigurers(scenario.tags(), enclosingTags, target,
                     scenario.line());
+            if (!hasSteps) {
+                return new Container(descriptor(built.descriptor().id(), Descriptor.Kind.SCENARIO, scenario.name(),
+                        "scenario", scenario.line(), scenario.column(), tags, source, null), built.parallelism(),
+                        built.onChildFailure(), built.policies(), List.of(), built.constraints(), built.children());
+            }
             if (scenarioConfigurers.isEmpty()) {
                 return built;
             }
@@ -575,7 +600,7 @@ public final class TreeBuilder {
          * @param configurerTags the tags whose configurers run at this scope
          */
         private Container container(Descriptor.Kind kind, String name, @Nullable String scope, int line, int column,
-                                    List<Tag> tags, List<Tag> ownTags, @Nullable QueryTarget target,
+                                    Descriptor.Source source, List<Tag> tags, List<Tag> ownTags, @Nullable QueryTarget target,
                                     List<Tag> configurerTags, List<Policy> policies,
                                     OnChildFailure onChildFailure,
                                     List<Node> children) {
@@ -585,21 +610,36 @@ public final class TreeBuilder {
                 wrapping.addAll(configurers(configurerTags, target, line));
             }
             if (scope != null && target != null) {
-                List<AroundDefinition> matching = new ArrayList<>();
-                for (AroundDefinition around : arounds) {
-                    if (around.scope().equals(scope) && reaches(around.featurePackage(), featurePackage)
-                            && bindings.matches(around.filter(), target)) {
-                        matching.add(around);
-                    }
-                }
-                matching.sort(Comparator.comparingInt(AroundDefinition::order));
-                for (AroundDefinition around : matching) {
-                    glue.addAll(around.glue());
-                    wrapping.add(new Around(aroundName(around), Around.Kind.AROUND, around.middleware()));
+                wrapping.addAll(glueArounds(scope, target));
+            }
+            return new Container(descriptor(uniqueId(path + ":" + line), kind, name, scope, line, column, tags, source,
+                    null), 1,
+                    onChildFailure, policies, wrapping, constraints, children);
+        }
+
+        /**
+         * The glue arounds of {@code scope} whose filter selects {@code target}, outermost first, their glue added to
+         * what the run makes.
+         */
+        private List<Around> glueArounds(String scope, QueryTarget target) {
+            List<AroundDefinition> matching = new ArrayList<>();
+            for (AroundDefinition around : arounds) {
+                if (around.scope().equals(scope) && reaches(around.featurePackage(), featurePackage)
+                        && bindings.matches(around.filter(), target)) {
+                    matching.add(around);
                 }
             }
-            return new Container(descriptor(uniqueId(path + ":" + line), kind, name, scope, line, column, tags), 1,
-                    onChildFailure, policies, wrapping, constraints, children);
+            // a hook running after what it wraps wraps the others of its scope, so it runs whatever they do, as
+            // Cucumber runs its after hooks
+            matching.sort(Comparator.comparing((AroundDefinition around) -> around.phase() != Around.Phase.AFTER)
+                    .thenComparingInt(AroundDefinition::order));
+            List<Around> wrapping = new ArrayList<>();
+            for (AroundDefinition around : matching) {
+                glue.addAll(around.glue());
+                wrapping.add(new Around(aroundName(around), Around.Kind.AROUND, around.phase(), around.location(),
+                        around.middleware()));
+            }
+            return wrapping;
         }
 
         /**
@@ -739,8 +779,8 @@ public final class TreeBuilder {
         private record OrderedAround(int order, Around around, boolean context, boolean narrowed) {}
 
         /** Adds the leaves of {@code stepNodes}, run in {@code scenario}, their keywords continuing as Gherkin says. */
-        private void steps(List<StepNode> stepNodes, Scenario scenario, QueryTarget target, List<Tag> tags,
-                           List<Node> leaves) {
+        private void steps(List<StepNode> stepNodes, boolean background, Scenario scenario, QueryTarget target,
+                           List<Tag> tags, List<Around> stepArounds, List<Node> leaves) {
             StepKeyword effective = null;
             for (StepNode step : stepNodes) {
                 StepKeyword keyword = step.keyword();
@@ -749,16 +789,17 @@ public final class TreeBuilder {
                 }
                 StepKeyword passed = keyword == StepKeyword.AND || keyword == StepKeyword.BUT ? effective
                         : keyword == StepKeyword.STAR ? null : keyword;
-                leaves.add(leaf(step, passed, scenario, target, tags));
+                leaves.add(leaf(step, passed, background, scenario, target, tags, stepArounds));
             }
         }
 
-        private Leaf leaf(StepNode step, @Nullable StepKeyword keyword, Scenario scenario, QueryTarget target,
-                          List<Tag> tags) {
+        private Leaf leaf(StepNode step, @Nullable StepKeyword keyword, boolean background, Scenario scenario,
+                          QueryTarget target, List<Tag> tags, List<Around> stepArounds) {
             String keywordText = step.rawKeyword() != null ? step.rawKeyword().strip() : step.keyword().getValue();
             String name = keywordText + " " + step.text();
             StepMatcher.Match match = match(step, keyword, target);
             Action action;
+            Descriptor.Match matched = null;
             if (match == null) {
                 String message = unmatched(step, target, "").message();
                 action = lifetime -> {
@@ -769,17 +810,25 @@ public final class TreeBuilder {
                         match.stepType().id());
                 glue.addAll(definition.glue());
                 List<@Nullable String> values = new ArrayList<>();
+                List<Descriptor.Argument> took = new ArrayList<>();
                 for (StepMatcher.Argument argument : match.arguments()) {
                     values.add(argument.valueIn(step.text()));
+                    StepMatcher.Span text = argument.text();
+                    took.add(text == null ? new Descriptor.Argument(null, -1)
+                            : new Descriptor.Argument(step.text().substring(text.offset(), text.end()), text.offset()));
                 }
+                matched = new Descriptor.Match(definition.location(), took);
                 List<@Nullable String> captured = Collections.unmodifiableList(values);
                 Object block = definition.type().argument() == StepType.Argument.NONE ? null
                         : block(step, definition);
                 action = lifetime -> definition.action().run(lifetime, captured, block);
             }
             String id = uniqueId(path + ":" + step.line() + "@" + scenario.line());
-            return new Leaf(descriptor(id, Descriptor.Kind.STEP, name, null, step.line(), step.column(), tags),
-                    List.of(), List.of(), List.of(), action);
+            // a step opens no scope: its arounds, selected by its scenario, run in the scenario's lifetime
+            Descriptor.Source source = new Descriptor.Source(keywordText, "", List.of(), step.docString(), step.dataTable(),
+                    background, null);
+            return new Leaf(descriptor(id, Descriptor.Kind.STEP, name, null, step.line(), step.column(), tags, source,
+                    matched), List.of(), stepArounds, List.of(), action);
         }
 
         /**
@@ -912,9 +961,28 @@ public final class TreeBuilder {
         }
 
         private Descriptor descriptor(String id, Descriptor.Kind kind, String name, @Nullable String scope, int line,
-                                      int column, List<Tag> tags) {
+                                      int column, List<Tag> tags, Descriptor.Source source,
+                                      Descriptor.@Nullable Match match) {
             Location location = line > 0 ? new Location(line, Math.max(column, 0)) : Location.UNKNOWN;
-            return new Descriptor(id, kind, name, scope, uri, location, tags);
+            return new Descriptor(id, kind, name, scope, uri, location, tags, source, match);
+        }
+
+        /** How an element is written: its keyword as written, else its canonical one, and its description. */
+        private static Descriptor.Source source(@Nullable String rawKeyword, String keyword, String description,
+                                                List<Tag> tags) {
+            return source(rawKeyword, keyword, description, tags, null);
+        }
+
+        private static Descriptor.Source source(@Nullable String rawKeyword, String keyword, String description,
+                                                List<Tag> tags, @Nullable Background background) {
+            Descriptor.Heading heading = background == null ? null
+                    : new Descriptor.Heading(keyword(background.rawKeyword(), "Background"), background.name(),
+                            background.description(), background.line());
+            return new Descriptor.Source(keyword(rawKeyword, keyword), description, tags, null, null, false, heading);
+        }
+
+        private static String keyword(@Nullable String rawKeyword, String keyword) {
+            return rawKeyword != null && !rawKeyword.isBlank() ? rawKeyword.strip() : keyword;
         }
 
         private Feature currentFeature() {

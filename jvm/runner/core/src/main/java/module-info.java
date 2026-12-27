@@ -1,4 +1,5 @@
 import io.github.pickleflow.platform.api.ExecutableSpecification;
+import io.github.pickleflow.platform.api.FailureClassifier;
 import io.github.pickleflow.reporting.api.RunListener;
 import io.github.pickleflow.runner.ConfigurationProvider;
 import io.github.pickleflow.runner.ObjectContainerProvider;
@@ -24,6 +25,7 @@ module io.github.pickleflow.runner {
     uses ObjectContainerProvider;
     uses ObserverProvider;
     uses ExecutableSpecification;
+    uses FailureClassifier;
     uses RunListener;
 
     provides ObserverProvider with ReportingObserverProvider;

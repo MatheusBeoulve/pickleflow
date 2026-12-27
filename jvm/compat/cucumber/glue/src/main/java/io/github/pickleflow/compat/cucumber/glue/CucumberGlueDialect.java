@@ -32,10 +32,11 @@ import java.util.regex.PatternSyntaxException;
 
 /**
  * The Cucumber {@link GlueDialect}: {@code io.cucumber.java} step definitions (localized annotations among them, as
- * {@code @StepDefinitionAnnotation} marks them), lifecycle hooks ({@code @Before}, {@code @After}, {@code @BeforeAll},
- * {@code @AfterAll}), parameter, table and DocString converters, default transformers, {@code @Transpose}, and
- * Cucumber's {@code DataTable} and {@code DocString} types. It is in use where {@code cucumber-java} is on the class
- * path, and its glue reaches every build module, as Cucumber's does.
+ * {@code @StepDefinitionAnnotation} marks them), lifecycle hooks ({@code @Before}, {@code @After},
+ * {@code @BeforeStep}, {@code @AfterStep}, {@code @BeforeAll}, {@code @AfterAll}), parameter, table and DocString
+ * converters, default transformers, {@code @Transpose}, and Cucumber's {@code DataTable} and {@code DocString} types.
+ * It is in use where {@code cucumber-java} is on the class path, and its glue reaches every build module, as
+ * Cucumber's does.
  *
  * @since 0.1.0
  */
@@ -67,6 +68,8 @@ public final class CucumberGlueDialect implements GlueDialect {
     private static final String STEP_DEFINITION_ANNOTATIONS = "io.cucumber.java.StepDefinitionAnnotations";
     private static final String BEFORE = "io.cucumber.java.Before";
     private static final String AFTER = "io.cucumber.java.After";
+    private static final String BEFORE_STEP = "io.cucumber.java.BeforeStep";
+    private static final String AFTER_STEP = "io.cucumber.java.AfterStep";
     private static final String BEFORE_ALL = "io.cucumber.java.BeforeAll";
     private static final String AFTER_ALL = "io.cucumber.java.AfterAll";
     private static final String PARAMETER_TYPE = "io.cucumber.java.ParameterType";
@@ -85,12 +88,12 @@ public final class CucumberGlueDialect implements GlueDialect {
     private static final String PICKLEFLOW_DATA_TABLE = "io.github.pickleflow.gherkin.model.DataTable";
 
     private static final Set<String> ANNOTATIONS = Set.of(STEP_DEFINITION_ANNOTATION, STEP_DEFINITION_ANNOTATIONS,
-            BEFORE, AFTER, BEFORE_ALL, AFTER_ALL, PARAMETER_TYPE, DATA_TABLE_TYPE, DOC_STRING_TYPE,
-            DEFAULT_PARAMETER_TRANSFORMER, DEFAULT_DATA_TABLE_ENTRY_TRANSFORMER, DEFAULT_DATA_TABLE_CELL_TRANSFORMER,
-            TRANSPOSE);
-    private static final Set<String> GLUE_ANNOTATIONS = Set.of(BEFORE, AFTER, BEFORE_ALL, AFTER_ALL, PARAMETER_TYPE,
-            DATA_TABLE_TYPE, DOC_STRING_TYPE, DEFAULT_PARAMETER_TRANSFORMER, DEFAULT_DATA_TABLE_ENTRY_TRANSFORMER,
-            DEFAULT_DATA_TABLE_CELL_TRANSFORMER);
+            BEFORE, AFTER, BEFORE_STEP, AFTER_STEP, BEFORE_ALL, AFTER_ALL, PARAMETER_TYPE, DATA_TABLE_TYPE,
+            DOC_STRING_TYPE, DEFAULT_PARAMETER_TRANSFORMER, DEFAULT_DATA_TABLE_ENTRY_TRANSFORMER,
+            DEFAULT_DATA_TABLE_CELL_TRANSFORMER, TRANSPOSE);
+    private static final Set<String> GLUE_ANNOTATIONS = Set.of(BEFORE, AFTER, BEFORE_STEP, AFTER_STEP, BEFORE_ALL,
+            AFTER_ALL, PARAMETER_TYPE, DATA_TABLE_TYPE, DOC_STRING_TYPE, DEFAULT_PARAMETER_TRANSFORMER,
+            DEFAULT_DATA_TABLE_ENTRY_TRANSFORMER, DEFAULT_DATA_TABLE_CELL_TRANSFORMER);
 
     /** The runtime adapters of {@code pickleflow-compat-cucumber-runtime}, which the generated code calls. */
     private static final String ADAPTERS_CLASS = "io.github.pickleflow.compat.cucumber.runtime.CucumberAdapters";
@@ -170,6 +173,10 @@ public final class CucumberGlueDialect implements GlueDialect {
             switch (name) {
                 case BEFORE -> addIfPresent(hooks, scenarioHook(context, owner, method, annotation, HookPhase.BEFORE));
                 case AFTER -> addIfPresent(hooks, scenarioHook(context, owner, method, annotation, HookPhase.AFTER));
+                case BEFORE_STEP -> addIfPresent(hooks,
+                        hook(context, owner, method, annotation, HookPhase.BEFORE, "step", "@BeforeStep"));
+                case AFTER_STEP -> addIfPresent(hooks,
+                        hook(context, owner, method, annotation, HookPhase.AFTER, "step", "@AfterStep"));
                 case BEFORE_ALL -> addIfPresent(hooks,
                         runHook(context, owner, method, annotation, HookPhase.BEFORE, "@BeforeAll"));
                 case AFTER_ALL -> addIfPresent(hooks,
@@ -364,6 +371,16 @@ public final class CucumberGlueDialect implements GlueDialect {
 
     private static <C, M, A> @Nullable HookDeclaration scenarioHook(DialectContext<C, M, A> context, C owner,
                                                                     M method, A annotation, HookPhase phase) {
+        return hook(context, owner, method, annotation, phase, "scenario",
+                phase == HookPhase.BEFORE ? "@Before" : "@After");
+    }
+
+    /**
+     * A hook of each lifetime of {@code scope}, or of each step for {@code step}, taking nothing or the scenario.
+     */
+    private static <C, M, A> @Nullable HookDeclaration hook(DialectContext<C, M, A> context, C owner, M method,
+                                                            A annotation, HookPhase phase, String scope,
+                                                            String name) {
         GlueBackend<C, M, A> backend = context.backend();
         List<JvmType> params = backend.parameterTypes(method);
         HookParameter parameter;
@@ -374,7 +391,6 @@ public final class CucumberGlueDialect implements GlueDialect {
                     ? new HookParameter.Adapted(ADAPTERS_CLASS, "beforeScenario", false)
                     : new HookParameter.Adapted(ADAPTERS_CLASS, "afterScenario", true);
         } else {
-            String name = phase == HookPhase.BEFORE ? "@Before" : "@After";
             context.report(owner, method, HOOK_SIGNATURE_INVALID,
                     name + " takes no parameters or a single " + SCENARIO, Map.of("annotation", name), Map.of());
             return null;
@@ -382,7 +398,7 @@ public final class CucumberGlueDialect implements GlueDialect {
         Map<String, Object> values = backend.explicitValues(annotation);
         String tagExpression = values.get("value") instanceof String text ? text.strip() : "";
         int order = values.get("order") instanceof Integer value ? value : 10_000;
-        return new HookDeclaration("scenario", phase, order, tagExpression, parameter);
+        return new HookDeclaration(scope, phase, order, tagExpression, parameter);
     }
 
     private static <C, M, A> @Nullable HookDeclaration runHook(DialectContext<C, M, A> context, C owner, M method,

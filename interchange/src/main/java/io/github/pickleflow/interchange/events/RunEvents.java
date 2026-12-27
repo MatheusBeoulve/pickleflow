@@ -65,17 +65,30 @@ public final class RunEvents {
                 line.put("node", started.node());
                 line.put("around", started.around());
                 line.put("kind", started.kind().name());
+                if (started.index() >= 0) {
+                    line.put("index", started.index());
+                }
             }
             case AroundFinished finished -> {
                 line.put("event", "aroundFinished");
                 line.put("node", finished.node());
                 line.put("around", finished.around());
                 line.put("kind", finished.kind().name());
+                if (finished.index() >= 0) {
+                    line.put("index", finished.index());
+                }
                 line.put("outcome", outcome(finished.outcome()));
+                Outcome wrapped = finished.wrapped();
+                if (wrapped != null) {
+                    line.put("wrapped", outcome(wrapped));
+                }
             }
             case Published published -> {
                 line.put("event", "published");
                 line.put("node", published.node());
+                if (published.around() >= 0) {
+                    line.put("around", published.around());
+                }
                 line.put("type", published.type());
                 if (!published.data().isEmpty()) {
                     line.put("data", fields(published.data()));
@@ -124,8 +137,114 @@ public final class RunEvents {
         if (!node.policies().isEmpty()) {
             data.put("policies", node.policies().stream().map(RunEvents::policy).toList());
         }
+        if (!node.arounds().isEmpty()) {
+            data.put("arounds", node.arounds().stream().map(RunEvents::around).toList());
+        }
         if (!node.children().isEmpty()) {
             data.put("children", node.children().stream().map(RunEvents::node).toList());
+        }
+        Map<String, Object> source = source(node.source());
+        if (!source.isEmpty()) {
+            data.put("source", source);
+        }
+        PlanMatch match = node.match();
+        if (match != null) {
+            data.put("match", match(match));
+        }
+        return data;
+    }
+
+    private static Map<String, Object> source(PlanSource source) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        if (!source.keyword().isEmpty()) {
+            data.put("keyword", source.keyword());
+        }
+        if (!source.description().isEmpty()) {
+            data.put("description", source.description());
+        }
+        if (!source.tags().isEmpty()) {
+            data.put("tags", source.tags().stream().map(RunEvents::tag).toList());
+        }
+        PlanDocString docString = source.docString();
+        if (docString != null) {
+            Map<String, Object> doc = new LinkedHashMap<>();
+            doc.put("content", docString.content());
+            if (docString.mediaType() != null) {
+                doc.put("mediaType", docString.mediaType());
+            }
+            doc.put("delimiter", docString.delimiter());
+            if (docString.line() > 0) {
+                doc.put("line", docString.line());
+            }
+            data.put("docString", doc);
+        }
+        if (!source.rows().isEmpty()) {
+            data.put("rows", source.rows());
+        }
+        if (source.backgroundStep()) {
+            data.put("backgroundStep", true);
+        }
+        PlanBackground background = source.background();
+        if (background != null) {
+            data.put("background", background(background));
+        }
+        return data;
+    }
+
+    private static Map<String, Object> tag(PlanTag tag) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("name", tag.name());
+        if (tag.line() > 0) {
+            data.put("line", tag.line());
+        }
+        if (tag.column() > 0) {
+            data.put("column", tag.column());
+        }
+        return data;
+    }
+
+    private static Map<String, Object> background(PlanBackground background) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("keyword", background.keyword());
+        if (!background.name().isEmpty()) {
+            data.put("name", background.name());
+        }
+        if (!background.description().isEmpty()) {
+            data.put("description", background.description());
+        }
+        if (background.line() > 0) {
+            data.put("line", background.line());
+        }
+        return data;
+    }
+
+    private static Map<String, Object> match(PlanMatch match) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("location", match.location());
+        List<Map<String, Object>> arguments = new ArrayList<>();
+        for (PlanMatch.Argument argument : match.arguments()) {
+            Map<String, Object> took = new LinkedHashMap<>();
+            if (argument.value() != null) {
+                took.put("value", argument.value());
+                took.put("offset", argument.offset());
+            }
+            arguments.add(took);
+        }
+        if (!arguments.isEmpty()) {
+            data.put("arguments", arguments);
+        }
+        return data;
+    }
+
+    private static Map<String, Object> around(PlanAround around) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("name", around.name());
+        data.put("kind", around.kind().name());
+        if (around.phase() != AroundPhase.AROUND) {
+            data.put("phase", around.phase().name());
+        }
+        if (!around.location().isEmpty()) {
+            data.put("location", around.location());
         }
         return data;
     }
@@ -240,11 +359,14 @@ public final class RunEvents {
             case "nodeCompleted" -> new NodeCompleted(text(line.get("node"), "node"),
                     outcome(line.get("outcome")), at);
             case "aroundStarted" -> new AroundStarted(text(line.get("node"), "node"),
-                    text(line.get("around"), "around"), aroundKind(line.get("kind")), at);
+                    text(line.get("around"), "around"), aroundKind(line.get("kind")),
+                    optionalIndex(line.get("index"), "index"), at);
             case "aroundFinished" -> new AroundFinished(text(line.get("node"), "node"),
-                    text(line.get("around"), "around"), aroundKind(line.get("kind")), outcome(line.get("outcome")),
-                    at);
-            case "published" -> new Published(text(line.get("node"), "node"), text(line.get("type"), "type"),
+                    text(line.get("around"), "around"), aroundKind(line.get("kind")),
+                    optionalIndex(line.get("index"), "index"), outcome(line.get("outcome")),
+                    at, line.get("wrapped") == null ? null : outcome(line.get("wrapped")));
+            case "published" -> new Published(text(line.get("node"), "node"),
+                    optionalIndex(line.get("around"), "around"), text(line.get("type"), "type"),
                     fields(line.get("data"), "data", 0), content(line.get("content")), at);
             default -> null; // an event of a later version
         };
@@ -268,10 +390,69 @@ public final class RunEvents {
             Map<?, ?> read = object(policy, "a policy");
             policies.add(new PlanPolicy(text(read.get("name"), "name"), fields(read.get("attributes"), "attributes", 0)));
         }
+        List<PlanAround> arounds = new ArrayList<>();
+        for (Object around : list(node.get("arounds"), "arounds")) {
+            Map<?, ?> read = object(around, "an around");
+            arounds.add(new PlanAround(text(read.get("name"), "name"), aroundKind(read.get("kind")),
+                    aroundPhase(read.get("phase")), optionalText(read.get("location"), "location")));
+        }
         return new PlanNode(text(node.get("id"), "id"), kind(node.get("kind")), optionalText(node.get("name"), "name"),
                 flag(node.get("leaf"), "leaf"), optionalText(node.get("path"), "path"),
                 node.get("uri") == null ? null : text(node.get("uri"), "uri"), position(node.get("line"), "line"),
-                position(node.get("column"), "column"), tags, policies, children);
+                position(node.get("column"), "column"), tags, policies, arounds, children,
+                planSource(node.get("source")),
+                node.get("match") == null ? null : planMatch(node.get("match")));
+    }
+
+    private static PlanSource planSource(@Nullable Object data) {
+        if (data == null) {
+            return PlanSource.NONE;
+        }
+        Map<?, ?> source = object(data, "a node's source");
+        List<PlanTag> tags = new ArrayList<>();
+        for (Object item : list(source.get("tags"), "a source's tags")) {
+            Map<?, ?> tag = object(item, "a tag");
+            tags.add(new PlanTag(text(tag.get("name"), "a tag's name"), position(tag.get("line"), "line"),
+                    position(tag.get("column"), "column")));
+        }
+        PlanDocString docString = null;
+        if (source.get("docString") != null) {
+            Map<?, ?> doc = object(source.get("docString"), "a DocString");
+            docString = new PlanDocString(optionalText(doc.get("content"), "content"),
+                    doc.get("mediaType") == null ? null : text(doc.get("mediaType"), "mediaType"),
+                    text(doc.get("delimiter"), "delimiter"), position(doc.get("line"), "line"));
+        }
+        List<List<String>> rows = new ArrayList<>();
+        for (Object row : list(source.get("rows"), "rows")) {
+            List<String> cells = new ArrayList<>();
+            for (Object cell : list(row, "a row")) {
+                cells.add(optionalText(cell, "a cell"));
+            }
+            rows.add(cells);
+        }
+        PlanBackground background = null;
+        if (source.get("background") != null) {
+            Map<?, ?> header = object(source.get("background"), "a background");
+            background = new PlanBackground(text(header.get("keyword"), "keyword"),
+                    optionalText(header.get("name"), "name"),
+                    optionalText(header.get("description"), "description"),
+                    position(header.get("line"), "line"));
+        }
+        return new PlanSource(optionalText(source.get("keyword"), "keyword"),
+                optionalText(source.get("description"), "description"), tags, docString, rows,
+                flag(source.get("backgroundStep"), "backgroundStep"), background);
+    }
+
+    private static PlanMatch planMatch(Object data) {
+        Map<?, ?> match = object(data, "a match");
+        List<PlanMatch.Argument> arguments = new ArrayList<>();
+        for (Object item : list(match.get("arguments"), "arguments")) {
+            Map<?, ?> argument = object(item, "an argument");
+            arguments.add(argument.get("value") == null ? new PlanMatch.Argument(null, -1)
+                    : new PlanMatch.Argument(optionalText(argument.get("value"), "value"),
+                            count(argument.get("offset"), "offset")));
+        }
+        return new PlanMatch(text(match.get("location"), "location"), arguments);
     }
 
     /** Named values, absent being none, nesting at most 64 deep. */
@@ -392,6 +573,21 @@ public final class RunEvents {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("unknown around kind " + data, e);
         }
+    }
+
+    private static AroundPhase aroundPhase(@Nullable Object data) {
+        if (data == null) {
+            return AroundPhase.AROUND;
+        }
+        try {
+            return AroundPhase.valueOf(text(data, "phase"));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("unknown around phase " + data, e);
+        }
+    }
+
+    private static int optionalIndex(@Nullable Object data, String what) {
+        return data == null ? -1 : count(data, what);
     }
 
     private static Instant instant(@Nullable Object data) {

@@ -1,4 +1,6 @@
 import io.github.pickleflow.platform.api.ExecutableSpecification;
+import io.github.pickleflow.platform.api.FailureClassifier;
+import io.github.pickleflow.runner.junit5.AbortedFailures;
 import io.github.pickleflow.runner.junit5.PickleFlowTestEngine;
 import org.junit.platform.engine.TestEngine;
 
@@ -16,4 +18,5 @@ module io.github.pickleflow.runner.junit5 {
 
     uses ExecutableSpecification;
     provides TestEngine with PickleFlowTestEngine;
+    provides FailureClassifier with AbortedFailures;
 }

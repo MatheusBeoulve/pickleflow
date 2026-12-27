@@ -1,3 +1,6 @@
+import io.github.pickleflow.compat.cucumber.runtime.CucumberFailures;
+import io.github.pickleflow.platform.api.FailureClassifier;
+
 /**
  * Cucumber compatibility: the runtime adapters that {@code io.cucumber.java} glue runs through (its
  * {@code Scenario}, {@code DataTable} and {@code DocString} types, and its default transformers), with the Cucumber
@@ -19,4 +22,6 @@ module io.github.pickleflow.compat.cucumber.runtime {
     requires static spring.test;
 
     exports io.github.pickleflow.compat.cucumber.runtime;
+
+    provides FailureClassifier with CucumberFailures;
 }

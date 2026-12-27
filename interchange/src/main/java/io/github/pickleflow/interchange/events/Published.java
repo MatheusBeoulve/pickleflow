@@ -14,14 +14,16 @@ import java.util.Objects;
  * {@code name} text, and {@value #LOG}, a text content.</p>
  *
  * @param node    the node's id
+ * @param around  the 0-based position in the node's {@link PlanNode#arounds()} of the around that published it, or
+ *                {@code -1} when not published by an around
  * @param type    what it is
  * @param data    its data, by name, in the order given
  * @param content what it carries as a whole, or {@code null}
  * @param at      when
  * @since 0.1.0
  */
-public record Published(String node, String type, Map<String, Value> data, @Nullable Content content, Instant at)
-        implements RunEvent {
+public record Published(String node, int around, String type, Map<String, Value> data, @Nullable Content content,
+                        Instant at) implements RunEvent {
 
     /** Content attached to the node, such as a screenshot, with an optional {@code name} text. */
     public static final String ATTACHMENT = "pickleflow.attachment";
@@ -37,12 +39,15 @@ public record Published(String node, String type, Map<String, Value> data, @Null
 
     /**
      * @throws NullPointerException     if a component but {@code content}, a name or a value is {@code null}
-     * @throws IllegalArgumentException if a text is blank
+     * @throws IllegalArgumentException if a text is blank or {@code around} is less than {@code -1}
      */
     public Published {
         Objects.requireNonNull(node, "node");
         if (node.isBlank()) {
             throw new IllegalArgumentException("node cannot be blank");
+        }
+        if (around < -1) {
+            throw new IllegalArgumentException("around index cannot be less than -1: " + around);
         }
         Objects.requireNonNull(type, "type");
         if (type.isBlank()) {
@@ -50,5 +55,18 @@ public record Published(String node, String type, Map<String, Value> data, @Null
         }
         data = new Value.Fields(data).values();
         Objects.requireNonNull(at, "at");
+    }
+
+    /**
+     * A published event not attributed to a specific around.
+     *
+     * @param node    see the component
+     * @param type    see the component
+     * @param data    see the component
+     * @param content see the component
+     * @param at      see the component
+     */
+    public Published(String node, String type, Map<String, Value> data, @Nullable Content content, Instant at) {
+        this(node, -1, type, data, content, at);
     }
 }

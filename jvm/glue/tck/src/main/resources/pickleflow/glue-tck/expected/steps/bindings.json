@@ -11,6 +11,13 @@
       "order": 2
     },
     {
+      "kind": "around",
+      "id": "tck.steps.ShopSteps#aroundStep",
+      "where": "(@shop)",
+      "scope": "step",
+      "phase": "around"
+    },
+    {
       "kind": "observer",
       "id": "tck.steps.ShopSteps#seen",
       "order": 1,

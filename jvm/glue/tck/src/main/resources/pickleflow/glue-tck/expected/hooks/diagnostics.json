@@ -15,7 +15,7 @@
     {
       "code": "jvm/HOOK_SCOPE_UNKNOWN",
       "severity": "ERROR",
-      "message": "tck.hooks.HookSteps#unknownScope: no node opens the scope 'suite'; the scopes are run, feature, rule and scenario"
+      "message": "tck.hooks.HookSteps#unknownScope: no node opens the scope 'suite'; the scopes are run, feature, rule, scenario and step"
     },
     {
       "code": "jvm/FILTER_NOT_APPLICABLE",

@@ -17,10 +17,13 @@ import java.util.Objects;
  *                       DocString written without one; {@code null} when it takes any
  * @param action         runs its method
  * @param glue           the glue classes its method and converters run on, for the run to register
+ * @param location       its method, as the host names it: on the JVM as {@link java.lang.reflect.Method#toString()}
+ *                       does, without modifiers and return type, such as {@code com.acme.CartSteps.add(int)}
  * @since 0.1.0
  */
 public record StepDefinition(StepType type, GlueFilter filter, @Nullable String featurePackage,
-                             @Nullable List<String> docStringTypes, StepAction action, List<Class<?>> glue) {
+                             @Nullable List<String> docStringTypes, StepAction action, List<Class<?>> glue,
+                             String location) {
 
     /**
      * @throws NullPointerException if a required component or an element is {@code null}
@@ -31,5 +34,21 @@ public record StepDefinition(StepType type, GlueFilter filter, @Nullable String 
         docStringTypes = docStringTypes == null ? null : List.copyOf(docStringTypes);
         Objects.requireNonNull(action, "action");
         glue = List.copyOf(glue);
+        Objects.requireNonNull(location, "location");
+    }
+
+    /**
+     * A definition named by its type's id.
+     *
+     * @param type           see the component
+     * @param filter         see the component
+     * @param featurePackage see the component
+     * @param docStringTypes see the component
+     * @param action         see the component
+     * @param glue           see the component
+     */
+    public StepDefinition(StepType type, GlueFilter filter, @Nullable String featurePackage,
+                          @Nullable List<String> docStringTypes, StepAction action, List<Class<?>> glue) {
+        this(type, filter, featurePackage, docStringTypes, action, glue, type.id());
     }
 }

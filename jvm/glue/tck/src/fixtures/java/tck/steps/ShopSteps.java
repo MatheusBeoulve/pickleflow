@@ -72,6 +72,10 @@ public class ShopSteps {
     @Where("@shop")
     public void aroundScenario(Execution execution) {}
 
+    @Around(scope = "step")
+    @Where("@shop")
+    public void aroundStep(Execution execution) {}
+
     @Observer(order = 1)
     public void seen(Event event) {}
 }

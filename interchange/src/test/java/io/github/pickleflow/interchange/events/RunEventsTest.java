@@ -28,18 +28,29 @@ class RunEventsTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Instant AT = Instant.parse("2026-12-23T10:00:00Z");
 
-    private static final PlanNode STEP = new PlanNode("cart.feature:8", Kind.STEP, "When the shopper pays", true,
-            "cart.feature", "file:///work/cart.feature", 8, 5, List.of(), List.of(), List.of());
+    private static final PlanNode STEP = new PlanNode("cart.feature:8", Kind.STEP, "When the shopper pays 2", true,
+            "cart.feature", "file:///work/cart.feature", 8, 5, List.of(), List.of(),
+            List.of(new PlanAround("@stepped", AroundKind.AROUND, AroundPhase.BEFORE, "")),
+            List.of(), new PlanSource("When", "", List.of(), new PlanDocString("# Receipt", "text/markdown", "\"\"\"", 9),
+                    List.of(List.of("item", "price"), List.of("tea", "3")), true, null),
+            new PlanMatch("com.acme.CartSteps.pay(int,java.lang.String)",
+                    List.of(new PlanMatch.Argument("2", 16), new PlanMatch.Argument(null, -1))));
     private static final PlanNode SCENARIO = new PlanNode("cart.feature:7", Kind.SCENARIO, "Paying \"twice\"", false,
             "cart.feature", "file:///work/cart.feature", 7, 3, List.of("@Retry"),
             List.of(new PlanPolicy("@Retry", Map.of(PlanPolicy.RERUNS, new Value.Flag(true),
                     "limits", new Value.Fields(Map.of("attempts", new Value.Decimal(new BigDecimal(3)))))),
                     new PlanPolicy("@Timed", Map.of())),
-            List.of(STEP));
+            List.of(new PlanAround("@Mock", AroundKind.CONFIGURER, AroundPhase.AROUND, ""),
+                    new PlanAround("transaction", AroundKind.AROUND, AroundPhase.AFTER,
+                            "com.acme.CartHooks.close()")),
+            List.of(STEP), new PlanSource("Cenário", "Two lines\nof it", List.of(new PlanTag("@Retry", 6, 3)), null,
+                    List.of(), false, null), null);
     private static final PlanNode FEATURE = new PlanNode("cart.feature", Kind.FEATURE, "Cart", false, "cart.feature",
-            "file:///work/cart.feature", 1, 1, List.of(), List.of(), List.of(SCENARIO));
+            "file:///work/cart.feature", 1, 1, List.of(), List.of(), List.of(), List.of(SCENARIO),
+            new PlanSource("Feature", "", List.of(), null, List.of(), false,
+                    new PlanBackground("Contexto", "", "", 3)), null);
     private static final PlanNode RUN = new PlanNode("run", Kind.RUN, "", false, "", null, 0, 0, List.of(),
-            List.of(), List.of(FEATURE));
+            List.of(), List.of(), List.of(FEATURE), PlanSource.NONE, null);
 
     private static final Failure CLOSING = new Failure("f2", null, "IOException", "", null, List.of());
     private static final Failure BOOM = new Failure("f1", "expected 2 but was 3\nat the total", "AssertionError",
@@ -52,11 +63,12 @@ class RunEventsTest {
         List<RunEvent> events = List.of(
                 new Plan("pickleflow-jvm", RUN, AT),
                 new NodeStarted("cart.feature:7", AT),
-                new AroundStarted("cart.feature:7", "transaction", AroundKind.AROUND, AT),
+                new AroundStarted("cart.feature:7", "transaction", AroundKind.AROUND, 1, AT),
                 new NodeFinished("cart.feature:8", failed, AT),
                 new AroundFinished("cart.feature:7", "@Mock", AroundKind.CONFIGURER, failed, AT),
+                new AroundFinished("cart.feature:7", "transaction", AroundKind.AROUND, 1, failed, AT, passed),
                 new NodeFinished("cart.feature:7", failed, AT),
-                new Published("cart.feature:7", "com.acme.retry", Map.of("after", new Value.Text("expected 2"),
+                new Published("cart.feature:7", 1, "com.acme.retry", Map.of("after", new Value.Text("expected 2"),
                         "tries", new Value.Items(List.of(new Value.Decimal(new BigDecimal("1.5")),
                                 new Value.Flag(false)))), null, AT),
                 new NodeStarted("cart.feature:7", AT),
@@ -162,7 +174,8 @@ class RunEventsTest {
     void aPlanIsTheRunAndALeafHoldsNothing() {
         assertThatThrownBy(() -> new Plan("py", FEATURE, AT)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new PlanNode("s", Kind.STEP, "", true, "", null, 0, 0, List.of(),
-                List.of(), List.of(STEP))).isInstanceOf(IllegalArgumentException.class);
+                List.of(), List.of(), List.of(STEP), PlanSource.NONE, null))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThat(RUN.displayName()).isEqualTo("run");
         assertThat(FEATURE.displayName()).isEqualTo("Cart");
     }
@@ -170,11 +183,11 @@ class RunEventsTest {
     @Test
     void anUntitledExamplesTableIsNamedExamplesAndAnyOtherUnnamedNodeByItsId() {
         PlanNode untitled = new PlanNode("cart.feature:14", Kind.EXAMPLES, " ", false, "cart.feature", null, 14, 5,
-                List.of(), List.of(), List.of());
+                List.of(), List.of(), List.of(), List.of(), PlanSource.NONE, null);
         PlanNode titled = new PlanNode("cart.feature:20", Kind.EXAMPLES, "Cards", false, "cart.feature", null, 20, 5,
-                List.of(), List.of(), List.of());
+                List.of(), List.of(), List.of(), List.of(), PlanSource.NONE, null);
         PlanNode rule = new PlanNode("cart.feature:9", Kind.RULE, "", false, "cart.feature", null, 9, 3, List.of(),
-                List.of(), List.of());
+                List.of(), List.of(), List.of(), PlanSource.NONE, null);
         assertThat(untitled.displayName()).isEqualTo("Examples");
         assertThat(titled.displayName()).isEqualTo("Cards");
         assertThat(rule.displayName()).isEqualTo("cart.feature:9");

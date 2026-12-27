@@ -35,6 +35,7 @@ dependencies {
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))
     testImplementation(project(":pickleflow-glue-annotation-api"))
     testImplementation(project(":pickleflow-injection-api"))
+    testImplementation(testFixtures(project(":pickleflow-injection-api")))
 }
 
 tasks.test {

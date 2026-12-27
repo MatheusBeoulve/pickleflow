@@ -267,6 +267,7 @@ class TreeBuilderTest {
                 Feature: Setup
                   @Setup(env = "prod")
                   Scenario: Configured
+                    Given a step
                 """, SPEC_URI), true);
         assertThat(built.errors()).isEmpty();
         assertThat(built.failing()).isEmpty();
@@ -285,9 +286,38 @@ class TreeBuilderTest {
                 Feature: Broken
                   @BrokenSetup
                   Scenario: Broken
+                    Given a step
                 """, SPEC_URI), true);
         assertThat(brokenBuilt.failing()).singleElement().asString()
                 .startsWith("broken-setup.feature:3: ").contains("bad configurer");
+    }
+
+    @Test
+    void aScenarioWithoutStepsRunsNoConfigurerYetOneThatCannotBeMadeIsStillTold() {
+        TagType setupType = tagType("Setup", List.of(), List.of(MetaTarget.SCENARIO), false, List.of());
+        TagType brokenType = tagType("BrokenSetup", List.of(), List.of(MetaTarget.SCENARIO), false, List.of());
+        TagDefinition setup = new TagDefinition(setupType, null, null, null, List.of(
+                new TagDefinition.ConfigurerBinding(0, GlueFilter.NONE, tag -> scope -> { })));
+        TagDefinition broken = new TagDefinition(brokenType, null, null, null, List.of(
+                new TagDefinition.ConfigurerBinding(0, GlueFilter.NONE, tag -> {
+                    throw new IllegalStateException("bad configurer");
+                })));
+        TreeBuilder builder = new TreeBuilder(List.of(), List.of(), List.of(), List.of(setup, broken));
+
+        TreeBuilder.Built built = builder.build("empty.feature", SPEC_URI, PARSER.read("""
+                # extended: true
+                Feature: Empty
+                  @Setup
+                  Scenario: Nothing to run
+                  @BrokenSetup
+                  Scenario: Nothing to run either
+                """, SPEC_URI), true);
+
+        List<Node> scenarios = built.features().get(0).children();
+        assertThat(((Container) scenarios.get(0)).arounds()).as("nothing wraps what runs nothing").isEmpty();
+        assertThat(built.failing()).singleElement().asString().contains("bad configurer");
+        assertThat(((Container) scenarios.get(1)).arounds()).as("what is wrong fails the scenario all the same")
+                .extracting(Around::name).containsExactly("build problems");
     }
 
     @Test
@@ -302,6 +332,7 @@ class TreeBuilderTest {
         TreeBuilder.Built built = builder.build("selected.feature", SPEC_URI, PARSER.read("""
                 Feature: Selected
                   Scenario: Configured
+                    Given a step
                 """, SPEC_URI), true);
         assertThat(built.errors()).isEmpty();
         assertThat(built.failing()).isEmpty();
@@ -321,6 +352,7 @@ class TreeBuilderTest {
                 .build("broken-selected.feature", SPEC_URI, PARSER.read("""
                         Feature: Broken
                           Scenario: Broken
+                            Given a step
                         """, SPEC_URI), true);
         assertThat(brokenBuilt.failing()).singleElement().asString()
                 .startsWith("broken-selected.feature:2: ").contains("bad configurer");
@@ -338,7 +370,9 @@ class TreeBuilderTest {
                 Feature: Contexts
                   @orders
                   Scenario: An order
+                    Given a step
                   Scenario: Anything else
+                    Given a step
                 """, SPEC_URI), true);
 
         assertThat(built.errors()).isEmpty();
@@ -361,7 +395,9 @@ class TreeBuilderTest {
                         Feature: Narrowed
                           @orders
                           Scenario: An order
+                            Given a step
                           Scenario: Anything else
+                            Given a step
                         """, SPEC_URI), true);
         assertThat(narrowed.failing()).singleElement().asString()
                 .startsWith("narrowed.feature:3: ")
@@ -373,6 +409,7 @@ class TreeBuilderTest {
                 List.of(everywhere, alsoEverywhere)).build("everywhere.feature", SPEC_URI, PARSER.read("""
                         Feature: Everywhere
                           Scenario: Anything
+                            Given a step
                         """, SPEC_URI), true);
         assertThat(both.failing()).singleElement().asString()
                 .startsWith("everywhere.feature:2: ").contains("2 apply to every scenario");
@@ -398,8 +435,10 @@ class TreeBuilderTest {
                 @Shop @Audited
                 Feature: Shop
                   Scenario: Browsing
+                    Given a step
                   Rule: Ordering
                     Scenario: An order
+                      Given a step
                 """, SPEC_URI), true);
 
         assertThat(built.errors()).isEmpty();
@@ -422,6 +461,7 @@ class TreeBuilderTest {
                   Rule: Ordering
                     @Orders
                     Scenario: An order
+                      Given a step
                 """, SPEC_URI), true);
         assertThat(twice.failing()).singleElement().asString()
                 .startsWith("twice.feature:6: ")

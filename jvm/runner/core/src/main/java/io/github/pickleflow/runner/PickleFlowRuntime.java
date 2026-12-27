@@ -7,6 +7,7 @@ import io.github.pickleflow.injection.api.ObjectContainer;
 import io.github.pickleflow.platform.api.Container;
 import io.github.pickleflow.platform.api.Engine;
 import io.github.pickleflow.platform.api.EventListener;
+import io.github.pickleflow.platform.api.FailureClassifier;
 import io.github.pickleflow.platform.api.ExecutableSpecification;
 import io.github.pickleflow.platform.api.Node;
 import io.github.pickleflow.platform.api.Result;
@@ -424,7 +425,12 @@ public final class PickleFlowRuntime {
                 int engineParallelism = configuredParallelism > 0
                         ? configuredParallelism
                         : Runtime.getRuntime().availableProcessors();
-                DefaultEngine engine = new DefaultEngine(engineParallelism, Clock.systemUTC());
+                List<FailureClassifier> classifiers = ServiceLoader.load(FailureClassifier.class, loader).stream()
+                        .map(ServiceLoader.Provider::get)
+                        .map(FailureClassifier.class::cast)
+                        .sorted(Comparator.comparingInt(FailureClassifier::order))
+                        .toList();
+                DefaultEngine engine = new DefaultEngine(engineParallelism, Clock.systemUTC(), classifiers);
 
                 List<Function<Lifetime, ? extends @Nullable EventListener>> allObservers = new ArrayList<>();
                 ServiceLoader.load(ObserverProvider.class, loader).stream()

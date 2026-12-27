@@ -1,11 +1,14 @@
 package io.github.pickleflow.indexer;
 
 import org.jboss.jandex.DotName;
+import org.jboss.jandex.MethodInfo;
 import org.jboss.jandex.Type;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+
+import java.util.Locale;
 
 /**
  * Shared ASM helpers for internal names, descriptors, constant loads, primitive boxing, and safe frame computation.
@@ -77,6 +80,32 @@ final class AsmTypes {
                     ? descriptor(type.asWildcardType().extendsBound()) : "Ljava/lang/Object;";
             default -> "Ljava/lang/Object;";
         };
+    }
+
+    /** {@code type} erased and named as {@link Class#getTypeName()} names it, such as {@code java.lang.String[]}. */
+    static String typeName(Type type) {
+        return switch (type.kind()) {
+            case VOID -> "void";
+            case PRIMITIVE -> type.asPrimitiveType().primitive().name().toLowerCase(Locale.ROOT);
+            case ARRAY -> typeName(type.asArrayType().constituent()) + "[]".repeat(type.asArrayType().dimensions());
+            case CLASS, PARAMETERIZED_TYPE -> type.name().toString();
+            case TYPE_VARIABLE -> type.asTypeVariable().bounds().isEmpty()
+                    ? "java.lang.Object" : typeName(type.asTypeVariable().bounds().get(0));
+            default -> "java.lang.Object";
+        };
+    }
+
+    /**
+     * {@code method} as {@link java.lang.reflect.Method#toString()} names it, without its modifiers and return type:
+     * its class, its name and its erased parameter types, such as {@code com.acme.CartSteps.add(int,java.lang.String)}.
+     */
+    static String methodName(MethodInfo method) {
+        StringBuilder name = new StringBuilder(method.declaringClass().name().toString()).append('.')
+                .append(method.name()).append('(');
+        for (int i = 0; i < method.parametersCount(); i++) {
+            name.append(i > 0 ? "," : "").append(typeName(method.parameterType(i)));
+        }
+        return name.append(')').toString();
     }
 
     static String erasedInternal(Type type) {

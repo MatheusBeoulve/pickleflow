@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "description": "A scenario without steps runs nothing, so no around wraps it, as Cucumber runs no hook for one: one that would fail it does not run, and it passes.",
+  "features": [
+    "empty-scenario-arounds.feature"
+  ],
+  "run": {
+    "kind": "RUN",
+    "status": "PASSED",
+    "children": [
+      {
+        "kind": "FEATURE",
+        "name": "Arounds of an empty scenario",
+        "status": "PASSED",
+        "children": [
+          {
+            "kind": "SCENARIO",
+            "name": "A scenario without steps runs no around",
+            "status": "PASSED"
+          }
+        ]
+      }
+    ]
+  }
+}

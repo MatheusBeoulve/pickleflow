@@ -170,14 +170,16 @@ class PlatformApiTest {
 
         assertThat(new Result(Status.FAILED, failure, Duration.ZERO).failure()).isSameAs(failure);
         assertThat(new Result(Status.PENDING, pending, Duration.ZERO).failure()).isSameAs(pending);
+        // what a classifier tells: another library's pending failure, or an assumption skipping
+        assertThat(new Result(Status.PENDING, failure, Duration.ZERO).failure()).isSameAs(failure);
+        assertThat(new Result(Status.SKIPPED, failure, Duration.ZERO).failure()).isSameAs(failure);
+        assertThat(new Result(Status.SKIPPED, null, Duration.ZERO).failure()).isNull();
 
         assertThatThrownBy(() -> new Result(Status.PASSED, failure, Duration.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new Result(Status.SKIPPED, failure, Duration.ZERO))
-                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new Result(Status.FAILED, null, Duration.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new Result(Status.PENDING, failure, Duration.ZERO))
+        assertThatThrownBy(() -> new Result(Status.PENDING, null, Duration.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new Result(Status.PASSED, null, Duration.ofNanos(-1)))
                 .isInstanceOf(IllegalArgumentException.class);

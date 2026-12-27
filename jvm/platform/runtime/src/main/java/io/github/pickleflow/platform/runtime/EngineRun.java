@@ -8,8 +8,10 @@ import io.github.pickleflow.platform.api.Completed;
 import io.github.pickleflow.platform.api.Constraint;
 import io.github.pickleflow.platform.api.Container;
 import io.github.pickleflow.platform.api.Content;
+import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Event;
 import io.github.pickleflow.platform.api.EventListener;
+import io.github.pickleflow.platform.api.FailureClassifier;
 import io.github.pickleflow.platform.api.Execution;
 import io.github.pickleflow.platform.api.Finished;
 import io.github.pickleflow.platform.api.Leaf;
@@ -55,6 +57,10 @@ final class EngineRun {
 
     private final int defaultParallelism;
     private final Clock clock;
+    private final List<FailureClassifier> classifiers;
+    /** What a failure was classified as when a classifier threw on it, so it is suppressed once; guarded by itself. */
+    private final IdentityHashMap<Throwable, Status> classified = new IdentityHashMap<>();
+    private volatile boolean anyClassifierFailed;
     private final EventListener listener;
     private final ConstraintPool constraints;
     private final Thread caller = Thread.currentThread();
@@ -66,9 +72,11 @@ final class EngineRun {
     /** The lifetime given to {@link #run}, closed by the caller when the run ends. */
     private @Nullable Lifetime runLifetime;
 
-    EngineRun(int defaultParallelism, Clock clock, EventListener listener, ConstraintPool constraints) {
+    EngineRun(int defaultParallelism, Clock clock, List<FailureClassifier> classifiers, EventListener listener,
+              ConstraintPool constraints) {
         this.defaultParallelism = defaultParallelism;
         this.clock = clock;
+        this.classifiers = classifiers;
         this.listener = listener;
         this.constraints = constraints;
     }
@@ -153,11 +161,10 @@ final class EngineRun {
     }
 
     /** How a node ends after its policies (see {@link Node}). */
-    private static Result outcome(@Nullable Throwable failure, @Nullable Result last, boolean attemptCancelled,
-                                  long start) {
+    private Result outcome(@Nullable Throwable failure, @Nullable Result last, boolean attemptCancelled, long start) {
         Duration took = since(start);
         if (failure != null) {
-            return new Result(failure instanceof PendingException ? Status.PENDING : Status.FAILED, failure, took);
+            return new Result(classify(failure), failure, took);
         }
         if (last == null) {
             return new Result(Status.SKIPPED, null, took);
@@ -231,7 +238,7 @@ final class EngineRun {
 
         @Override
         public void publish(String type, Map<String, Value> data, @Nullable Content content) {
-            publishOf(node, open, type, data, content);
+            publishOf(node, open, -1, type, data, content);
         }
 
         @Override
@@ -268,6 +275,7 @@ final class EngineRun {
             if (scope != null) {
                 opened = parent.open(scope);
                 opened.addInstance(Publisher.class, new LifetimePublisher(node, open, opened));
+                opened.addInstance(Descriptor.class, node.descriptor());
             }
             Lifetime active = opened != null ? opened : parent;
             try (Lifetime.Scope ignored = active.enter()) {
@@ -294,8 +302,7 @@ final class EngineRun {
         if (!bodyRan.get()) {
             skipChildren(node);
         }
-        Status status = failure == null ? (bodyRan.get() ? Status.PASSED : Status.SKIPPED)
-                : failure instanceof PendingException ? Status.PENDING : Status.FAILED;
+        Status status = failure == null ? (bodyRan.get() ? Status.PASSED : Status.SKIPPED) : classify(failure);
         Result result = new Result(status, failure, since(start));
         open.set(false);
         publish(new Finished(node, result, clock.instant()));
@@ -307,18 +314,22 @@ final class EngineRun {
         List<Around> arounds = node.arounds();
         if (index < arounds.size()) {
             Around around = arounds.get(index);
-            publish(new AroundStarted(node, around, clock.instant()));
+            publish(new AroundStarted(node, around, index, clock.instant()));
             long start = System.nanoTime();
             Throwable failure = null;
+            AroundExecution execution = new AroundExecution(node, lifetime, childrenHold, index, bodyRan, open);
+            Acting outer = ACTING.get();
+            ACTING.set(new Acting(node, open, lifetime, index));
             try {
-                around.middleware().execute(new AroundExecution(node, lifetime, childrenHold, index, bodyRan, open));
+                around.middleware().execute(execution);
             } catch (Throwable e) {
                 failure = e;
                 throw e;
             } finally {
-                Status status = failure == null ? Status.PASSED
-                        : failure instanceof PendingException ? Status.PENDING : Status.FAILED;
-                publish(new AroundFinished(node, around, new Result(status, failure, since(start)), clock.instant()));
+                restoreActing(outer);
+                Status status = failure == null ? Status.PASSED : classify(failure);
+                publish(new AroundFinished(node, around, index, new Result(status, failure, since(start)),
+                        clock.instant(), execution.wrapped()));
             }
             return;
         }
@@ -341,6 +352,8 @@ final class EngineRun {
         private final AtomicBoolean proceeded = new AtomicBoolean();
         private volatile @Nullable Status status;
         private volatile @Nullable Throwable failure;
+        private volatile @Nullable Result wrapped;
+        private volatile @Nullable Lifetime proceededInto;
 
         AroundExecution(Node node, Lifetime lifetime, Hold childrenHold, int index, AtomicBoolean bodyRan,
                         AtomicBoolean open) {
@@ -369,7 +382,17 @@ final class EngineRun {
 
         @Override
         public void publish(String type, Map<String, Value> data, @Nullable Content content) {
-            publishOf(node, open, type, data, content);
+            Lifetime into = proceededInto;
+            if (into != null) {
+                Acting acting = ACTING.get();
+                if (acting != null && acting.isIn(into)) {
+                    publishOf(acting.node(), acting.open(), acting.around(), type, data, content);
+                    return;
+                }
+                publishOf(node, open, -1, type, data, content);
+                return;
+            }
+            publishOf(node, open, index, type, data, content);
         }
 
         @Override
@@ -395,26 +418,38 @@ final class EngineRun {
                 throw new IllegalStateException("an around of '" + node.descriptor().id() + "' proceeded twice");
             }
             Lifetime.Scope entered = null;
+            Acting outer = ACTING.get();
+            long start = System.nanoTime();
             try {
                 if (override != lifetime) {
                     override.addInstance(Publisher.class, new LifetimePublisher(node, open, override));
+                    override.addInstance(Descriptor.class, node.descriptor());
                 }
                 entered = override == lifetime ? null : override.enter();
+                ACTING.set(new Acting(node, open, override, -1));
+                proceededInto = override;
                 runAround(node, override, childrenHold, index + 1, bodyRan, open);
                 status = Status.PASSED;
-            } catch (PendingException e) {
-                failure = e;
-                status = Status.PENDING;
-                throw e;
             } catch (Throwable e) {
                 failure = e;
-                status = Status.FAILED;
+                status = classify(e);
                 throw e;
             } finally {
+                proceededInto = null;
+                restoreActing(outer);
                 if (entered != null) {
                     entered.close();
                 }
+                Status ended = status;
+                if (ended != null) {
+                    wrapped = new Result(ended, failure, since(start));
+                }
             }
+        }
+
+        /** What it wrapped, once it proceeded. */
+        @Nullable Result wrapped() {
+            return wrapped;
         }
     }
 
@@ -470,10 +505,14 @@ final class EngineRun {
         }
     }
 
-    /** The children of a container that failed or are pending, in the order they ended. */
+    /**
+     * The children of a container that failed, are pending, or were skipped by what they threw, in the order they
+     * ended.
+     */
     private static final class ChildFailures {
         private @Nullable Throwable firstFailed;
         private @Nullable Throwable firstPending;
+        private @Nullable Throwable firstSkipped;
         private final List<Throwable> others = new ArrayList<>();
 
         synchronized void record(Result result) {
@@ -485,19 +524,30 @@ final class EngineRun {
                 firstFailed = failure;
             } else if (result.status() == Status.PENDING && firstPending == null) {
                 firstPending = failure;
+            } else if (result.status() == Status.SKIPPED) {
+                // a skip tells of no failure, to be suppressed in another: only the first one is kept
+                if (firstSkipped == null) {
+                    firstSkipped = failure;
+                }
             } else {
                 others.add(failure);
             }
         }
 
         synchronized boolean any() {
-            return firstFailed != null || firstPending != null;
+            return firstFailed != null || firstPending != null || firstSkipped != null;
         }
 
-        /** Throws the first failure, else the first pending, with the others suppressed in it. */
+        /**
+         * Throws the first failure, else the first pending, with the others suppressed in it, else what skipped the
+         * first child skipped by what it threw.
+         */
         synchronized void rethrow() throws Throwable {
             Throwable thrown = firstFailed != null ? firstFailed : firstPending;
             if (thrown == null) {
+                if (firstSkipped != null) {
+                    throw firstSkipped;
+                }
                 return;
             }
             if (firstFailed != null && firstPending != null) {
@@ -532,7 +582,50 @@ final class EngineRun {
         return failed;
     }
 
-    /** Completes a node that never started, and the nodes in it, {@link Status#SKIPPED} with no attempt. */
+    /**
+     * What {@code failure} ends a node, or an around, as: {@link Status#PENDING} for a {@link PendingException}, else
+     * the first classifier's answer, else {@link Status#FAILED}. A classifier that throws leaves the failure failed,
+     * with what it threw suppressed in it; only such a failure is remembered so it is suppressed once.
+     */
+    private Status classify(Throwable failure) {
+        if (failure instanceof PendingException) {
+            return Status.PENDING;
+        }
+        if (classifiers.isEmpty()) {
+            return Status.FAILED;
+        }
+        if (anyClassifierFailed) {
+            synchronized (classified) {
+                Status cached = classified.get(failure);
+                if (cached != null) {
+                    return cached;
+                }
+            }
+        }
+        for (FailureClassifier classifier : classifiers) {
+            Status status;
+            try {
+                status = classifier.classify(failure);
+            } catch (VirtualMachineError e) {
+                throw e;
+            } catch (Throwable e) {
+                suppress(failure, e);
+                synchronized (classified) {
+                    classified.put(failure, Status.FAILED);
+                    anyClassifierFailed = true;
+                }
+                return Status.FAILED;
+            }
+            if (status != null) {
+                return status == Status.PENDING || status == Status.SKIPPED ? status : Status.FAILED;
+            }
+        }
+        return Status.FAILED;
+    }
+
+    /**
+     * Completes a node that never started, and the nodes in it, {@link Status#SKIPPED} with no attempt.
+     */
     private Result skip(Node node) {
         skipChildren(node);
         Result skipped = new Result(Status.SKIPPED, null, Duration.ZERO);
@@ -637,30 +730,34 @@ final class EngineRun {
     /** Runs what {@code leaf} does, telling what glue publishes in {@code lifetime} on this thread of it. */
     private static void act(Leaf leaf, Lifetime lifetime, AtomicBoolean open) throws Throwable {
         Acting outer = ACTING.get();
-        ACTING.set(new Acting(leaf, open, lifetime));
+        ACTING.set(new Acting(leaf, open, lifetime, -1));
         try {
             leaf.action().run(lifetime);
         } finally {
-            if (outer == null) {
-                ACTING.remove();
-            } else {
-                ACTING.set(outer);
-            }
+            restoreActing(outer);
         }
     }
 
-    /** A step running on a thread: what it is, whether its attempt is open, and the lifetime it runs in. */
-    private record Acting(Node node, AtomicBoolean open, Lifetime lifetime) {
+    private static void restoreActing(@Nullable Acting outer) {
+        if (outer == null) {
+            ACTING.remove();
+        } else {
+            ACTING.set(outer);
+        }
+    }
 
-        @SuppressWarnings("ReferenceEquality") // the step runs in this very lifetime
+    /** What is running on a thread: the node, whether its attempt is open, its lifetime, and its around index or -1. */
+    private record Acting(Node node, AtomicBoolean open, Lifetime lifetime, int around) {
+
+        @SuppressWarnings("ReferenceEquality") // the node or around runs in this very lifetime
         boolean isIn(Lifetime candidate) {
             return lifetime == candidate;
         }
     }
 
     /**
-     * The publisher the engine adds to a lifetime: of the step running in the lifetime on the calling thread, else of
-     * the node that opened it, while their attempt is open.
+     * The publisher the engine adds to a lifetime: of the step or around running in the lifetime on the calling
+     * thread, else of the node that opened it, while their attempt is open.
      */
     private final class LifetimePublisher implements Publisher {
         private final Node node;
@@ -677,17 +774,17 @@ final class EngineRun {
         public void publish(String type, Map<String, Value> data, @Nullable Content content) {
             Acting acting = ACTING.get();
             if (acting != null && acting.isIn(lifetime)) {
-                publishOf(acting.node(), acting.open(), type, data, content);
+                publishOf(acting.node(), acting.open(), acting.around(), type, data, content);
             } else {
-                publishOf(node, open, type, data, content);
+                publishOf(node, open, -1, type, data, content);
             }
         }
     }
 
     /** Publishes what a middleware of {@code node} tells of while it is {@code open}. */
-    private void publishOf(Node node, AtomicBoolean open, String type, Map<String, Value> data,
+    private void publishOf(Node node, AtomicBoolean open, int around, String type, Map<String, Value> data,
                            @Nullable Content content) {
-        Published event = new Published(node, type, data, content, clock.instant());
+        Published event = new Published(node, around, type, data, content, clock.instant());
         if (!open.get()) {
             throw new IllegalStateException("cannot publish " + type + ": what '" + node.descriptor().id()
                     + "' ran is over");

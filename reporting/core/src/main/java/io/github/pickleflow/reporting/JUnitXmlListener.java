@@ -3,13 +3,17 @@ package io.github.pickleflow.reporting;
 import io.github.pickleflow.interchange.events.Failure;
 import io.github.pickleflow.interchange.events.NodeCompleted;
 import io.github.pickleflow.interchange.events.PlanNode;
+import io.github.pickleflow.interchange.events.Published;
 import io.github.pickleflow.interchange.events.RunEvent;
 import io.github.pickleflow.interchange.events.Status;
 import io.github.pickleflow.reporting.api.RunListener;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -27,6 +31,7 @@ public final class JUnitXmlListener implements RunListener {
 
     private final Appendable out;
     private final RunRecord run = new RunRecord();
+    private final Map<String, List<String>> publishedLines = new HashMap<>();
     private boolean closed;
 
     /**
@@ -39,6 +44,11 @@ public final class JUnitXmlListener implements RunListener {
     @Override
     public void on(RunEvent event) {
         run.on(event);
+        if (event instanceof Published told) {
+            PublishedLines.line(told).ifPresent(line -> run.scenario(told.node())
+                    .ifPresent(scenario -> publishedLines.computeIfAbsent(scenario.id(), id -> new ArrayList<>())
+                            .add(line)));
+        }
     }
 
     @Override
@@ -95,7 +105,7 @@ public final class JUnitXmlListener implements RunListener {
         open(xml, name, scenarios.size() + (ownCase ? 1 : 0), failures, skipped, duration);
         for (PlanNode scenario : scenarios) {
             testCase(xml, name, scenario.displayName(), own(scenario), duration(scenario), failure(scenario).orElse(null),
-                    run.published(scenario).stream().flatMap(told -> PublishedLines.line(told).stream()).toList());
+                    publishedLines.getOrDefault(scenario.id(), List.of()));
         }
         if (ownCase) {
             testCase(xml, name, name, Status.FAILED, duration, own, List.of());

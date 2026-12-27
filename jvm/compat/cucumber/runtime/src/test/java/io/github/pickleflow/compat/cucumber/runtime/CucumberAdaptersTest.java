@@ -3,6 +3,7 @@ package io.github.pickleflow.compat.cucumber.runtime;
 import io.cucumber.java.Scenario;
 import io.github.pickleflow.gherkin.model.Location;
 import io.github.pickleflow.injection.api.Lifetime;
+import io.github.pickleflow.injection.testing.TestLifetime;
 import io.github.pickleflow.platform.api.Content;
 import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Execution;
@@ -48,6 +49,8 @@ class CucumberAdaptersTest {
         private final Node node = new Leaf(new Descriptor("pay.feature:3", Descriptor.Kind.SCENARIO, "Paying",
                 "scenario", null, new Location(3, 3), List.of()), List.of(), List.of(), List.of(), lifetime -> { });
 
+        private final Lifetime lifetime = TestLifetime.root();
+
         RecordingExecution(List<Told> told) {
             this.told = told;
         }
@@ -59,7 +62,7 @@ class CucumberAdaptersTest {
 
         @Override
         public Lifetime lifetime() {
-            throw new UnsupportedOperationException("not needed");
+            return lifetime;
         }
 
         @Override

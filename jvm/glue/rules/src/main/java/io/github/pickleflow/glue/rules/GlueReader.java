@@ -137,7 +137,7 @@ public final class GlueReader<C, M, A> {
     public static final String DOC_STRING = "io.github.pickleflow.gherkin.model.DocString";
 
     /** The scopes a hook may wrap. */
-    public static final Set<String> SCOPES = Set.of("run", "feature", "rule", "scenario");
+    public static final Set<String> SCOPES = Set.of("run", "feature", "rule", "scenario", "step");
     /** The scope of the whole run. */
     public static final String RUN = "run";
 
@@ -1412,7 +1412,7 @@ public final class GlueReader<C, M, A> {
         String scope = binding.get("scope") instanceof String text ? text.strip() : "";
         if (!SCOPES.contains(scope)) {
             report(JvmProblem.HOOK_SCOPE_UNKNOWN, owner, method,
-                    "no node opens the scope '" + scope + "'; the scopes are run, feature, rule and scenario");
+                    "no node opens the scope '" + scope + "'; the scopes are run, feature, rule, scenario and step");
             return null;
         }
         List<JvmType> params = backend.parameterTypes(method);
@@ -1429,7 +1429,7 @@ public final class GlueReader<C, M, A> {
         String scope = declaration.scope().strip();
         if (!SCOPES.contains(scope)) {
             report(JvmProblem.HOOK_SCOPE_UNKNOWN, owner, method,
-                    "no node opens the scope '" + scope + "'; the scopes are run, feature, rule and scenario");
+                    "no node opens the scope '" + scope + "'; the scopes are run, feature, rule, scenario and step");
             return null;
         }
         return buildHook(owner, method, scope, declaration.phase(), declaration.order(), declaration.tagExpression(),

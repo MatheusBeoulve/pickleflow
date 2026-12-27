@@ -121,6 +121,19 @@ public class ConformanceSteps {
         throw new AssertionError("the around failed");
     }
 
+    @Around(scope = "step")
+    @Where("@counted-steps")
+    public void countedSteps(Execution step) throws Throwable {
+        sum += 1;
+        step.proceed();
+    }
+
+    @Around(scope = "step")
+    @Where("@step-around-fails")
+    public void stepAroundFails(Execution step) {
+        throw new AssertionError("the step around failed");
+    }
+
     @Step("the word {word} is kept")
     public void keepWord(String word) {
         text = word;

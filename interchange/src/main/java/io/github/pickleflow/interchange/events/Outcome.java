@@ -10,7 +10,8 @@ import java.util.Objects;
  *
  * @param status   how it ended
  * @param duration how long it took
- * @param failure  why it failed or is pending, or {@code null} when not known
+ * @param failure  why it failed, is pending, or was skipped by what it threw, or {@code null} when not known or when
+ *                 nothing was thrown
  * @since 0.1.0
  */
 public record Outcome(Status status, Duration duration, @Nullable Failure failure) {

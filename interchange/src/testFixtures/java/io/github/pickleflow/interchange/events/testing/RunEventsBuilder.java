@@ -4,6 +4,7 @@ import io.github.pickleflow.interchange.events.Failure;
 import io.github.pickleflow.interchange.events.Kind;
 import io.github.pickleflow.interchange.events.Outcome;
 import io.github.pickleflow.interchange.events.PlanNode;
+import io.github.pickleflow.interchange.events.PlanSource;
 import io.github.pickleflow.interchange.events.Status;
 import org.jspecify.annotations.Nullable;
 
@@ -28,7 +29,8 @@ public final class RunEventsBuilder {
      * @return a run, of id {@code run}
      */
     public static PlanNode run(List<PlanNode> children) {
-        return new PlanNode("run", Kind.RUN, "", false, "", null, 0, 0, List.of(), List.of(), children);
+        return new PlanNode("run", Kind.RUN, "", false, "", null, 0, 0, List.of(), List.of(), List.of(), children,
+                PlanSource.NONE, null);
     }
 
     /**
@@ -40,7 +42,8 @@ public final class RunEventsBuilder {
      * @return a node that holds others
      */
     public static PlanNode container(Kind kind, String id, String name, int line, List<PlanNode> children) {
-        return new PlanNode(id, kind, name, false, path(id), null, line, 0, List.of(), List.of(), children);
+        return new PlanNode(id, kind, name, false, path(id), null, line, 0, List.of(), List.of(), List.of(), children,
+                PlanSource.NONE, null);
     }
 
     /**
@@ -50,7 +53,8 @@ public final class RunEventsBuilder {
      * @return a step
      */
     public static PlanNode step(String id, String name, int line) {
-        return new PlanNode(id, Kind.STEP, name, true, path(id), null, line, 0, List.of(), List.of(), List.of());
+        return new PlanNode(id, Kind.STEP, name, true, path(id), null, line, 0, List.of(), List.of(), List.of(),
+                List.of(), PlanSource.NONE, null);
     }
 
     /**
@@ -59,7 +63,8 @@ public final class RunEventsBuilder {
      * @return a feature that cannot run
      */
     public static PlanNode brokenFeature(String id, String name) {
-        return new PlanNode(id, Kind.FEATURE, name, true, path(id), null, 0, 0, List.of(), List.of(), List.of());
+        return new PlanNode(id, Kind.FEATURE, name, true, path(id), null, 0, 0, List.of(), List.of(), List.of(),
+                List.of(), PlanSource.NONE, null);
     }
 
     private static String path(String id) {

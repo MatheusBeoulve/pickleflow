@@ -8,11 +8,12 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Runs the annotated glue method around each lifetime of a scope, such as each scenario: the method receives the
- * wrapped execution as a parameter, of the type the runtime passes, and decides when or whether it proceeds, so setup
- * and teardown share one method (and one {@code try}/{@code finally}). The glue object it runs on is the one of that
- * same lifetime. Narrowed to some nodes with {@link Where} or
- * {@link io.github.pickleflow.gherkin.annotation.api.Meta @Meta} tag annotations declared alongside it.
+ * Runs the annotated glue method around each lifetime of a scope, such as each scenario, or around each step: the
+ * method receives the wrapped execution as a parameter, of the type the runtime passes, and decides when or whether
+ * it proceeds, so setup and teardown share one method (and one {@code try}/{@code finally}). The glue object it runs
+ * on is the one of that same lifetime; around a step, which opens none, the scenario's. Narrowed to some nodes with
+ * {@link Where} or {@link io.github.pickleflow.gherkin.annotation.api.Meta @Meta} tag annotations declared alongside
+ * it.
  *
  * <p>Can be meta-annotated, to compose a shorter annotation for a scope used often; leaving a composed
  * {@link io.github.pickleflow.annotation.api.AliasFor @AliasFor} attribute at its default preserves the underlying
@@ -45,8 +46,9 @@ import java.lang.annotation.Target;
 public @interface Around {
 
     /**
-     * @return the name of the scope whose every lifetime the method wraps, such as {@code scenario}; which scopes
-     *         exist is the runtime's to say, and a name no scope has is an error, not a method that never runs
+     * @return the name of the scope whose every lifetime the method wraps, such as {@code scenario}, or {@code step}
+     *         to wrap each step of the scenarios it applies to; which scopes exist is the runtime's to say, and a name
+     *         no scope has is an error, not a method that never runs
      */
     String scope();
 

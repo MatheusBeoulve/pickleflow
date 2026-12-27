@@ -1,7 +1,10 @@
 package io.github.pickleflow.platform.interchange;
 
+import io.github.pickleflow.gherkin.model.DataTable;
+import io.github.pickleflow.gherkin.model.DocString;
 import io.github.pickleflow.interchange.events.AroundFinished;
 import io.github.pickleflow.interchange.events.AroundKind;
+import io.github.pickleflow.interchange.events.AroundPhase;
 import io.github.pickleflow.interchange.events.AroundStarted;
 import io.github.pickleflow.interchange.events.Content;
 import io.github.pickleflow.interchange.events.Failure;
@@ -11,8 +14,14 @@ import io.github.pickleflow.interchange.events.NodeFinished;
 import io.github.pickleflow.interchange.events.NodeStarted;
 import io.github.pickleflow.interchange.events.Outcome;
 import io.github.pickleflow.interchange.events.Plan;
+import io.github.pickleflow.interchange.events.PlanAround;
+import io.github.pickleflow.interchange.events.PlanBackground;
+import io.github.pickleflow.interchange.events.PlanDocString;
+import io.github.pickleflow.interchange.events.PlanMatch;
 import io.github.pickleflow.interchange.events.PlanNode;
 import io.github.pickleflow.interchange.events.PlanPolicy;
+import io.github.pickleflow.interchange.events.PlanSource;
+import io.github.pickleflow.interchange.events.PlanTag;
 import io.github.pickleflow.interchange.events.Published;
 import io.github.pickleflow.interchange.events.RunEvent;
 import io.github.pickleflow.interchange.events.Status;
@@ -131,11 +140,12 @@ public final class InterchangeEvents implements EventListener {
             switch (event) {
                 case Started started -> translated.add(new NodeStarted(id, started.timestamp()));
                 case io.github.pickleflow.platform.api.AroundStarted started -> translated.add(
-                        new AroundStarted(id, started.around().name(), kind(started.around()),
+                        new AroundStarted(id, started.around().name(), kind(started.around()), started.index(),
                                 started.timestamp()));
                 case io.github.pickleflow.platform.api.AroundFinished finished -> translated.add(
-                        new AroundFinished(id, finished.around().name(), kind(finished.around()),
-                                outcome(finished.result()), finished.timestamp()));
+                        new AroundFinished(id, finished.around().name(), kind(finished.around()), finished.index(),
+                                outcome(finished.result()), finished.timestamp(),
+                                finished.wrapped() == null ? null : outcome(finished.wrapped())));
                 case Finished finished -> translated.add(
                         new NodeFinished(id, outcome(finished.result()), finished.timestamp()));
                 case Completed completed -> translated.add(
@@ -164,7 +174,37 @@ public final class InterchangeEvents implements EventListener {
                 descriptor.location().column(), descriptor.tags().stream().map(tag -> tag.name()).toList(),
                 node.policies().stream().map(policy -> new PlanPolicy(policy.name(), fields(policy.attributes())))
                         .toList(),
-                children);
+                node.arounds().stream().map(around -> new PlanAround(around.name(), kind(around),
+                        phase(around.phase()), around.location())).toList(),
+                children, source(descriptor.source()), match(descriptor.match()));
+    }
+
+    private static AroundPhase phase(Around.Phase phase) {
+        return switch (phase) {
+            case AROUND -> AroundPhase.AROUND;
+            case BEFORE -> AroundPhase.BEFORE;
+            case AFTER -> AroundPhase.AFTER;
+        };
+    }
+
+    private static PlanSource source(Descriptor.Source source) {
+        DocString docString = source.docString();
+        DataTable table = source.dataTable();
+        Descriptor.Heading background = source.background();
+        return new PlanSource(source.keyword(), source.description(),
+                source.tags().stream().map(tag -> new PlanTag(tag.name(), tag.line(), tag.column())).toList(),
+                docString == null ? null : new PlanDocString(docString.content(), docString.contentType(),
+                        docString.delimiter(), docString.line()),
+                table == null ? List.of() : table.rows(), source.backgroundStep(),
+                background == null ? null : new PlanBackground(background.keyword(), background.name(),
+                        background.description(), background.line()));
+    }
+
+    private static @Nullable PlanMatch match(Descriptor.@Nullable Match match) {
+        return match == null ? null : new PlanMatch(match.location(), match.arguments().stream()
+                .map(argument -> new PlanMatch.Argument(argument.value(), argument.value() == null ? -1
+                        : argument.offset()))
+                .toList());
     }
 
     private static Map<String, Value> fields(Map<String, io.github.pickleflow.platform.api.Value> values) {
@@ -202,10 +242,12 @@ public final class InterchangeEvents implements EventListener {
                 withOmitted.put(Published.OMITTED, new Value.Fields(Map.of(
                         "mediaType", new Value.Text(content.mediaType()),
                         "bytes", new Value.Decimal(BigDecimal.valueOf(size)))));
-                return new Published(id, published.type(), withOmitted, null, published.timestamp());
+                return new Published(id, published.around(), published.type(), withOmitted, null,
+                        published.timestamp());
             }
         }
-        return new Published(id, published.type(), data, content(content), published.timestamp());
+        return new Published(id, published.around(), published.type(), data, content(content),
+                published.timestamp());
     }
 
     private static @Nullable Content content(io.github.pickleflow.platform.api.@Nullable Content content) {

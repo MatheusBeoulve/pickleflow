@@ -91,6 +91,12 @@
       "package": "tck.steps"
     },
     {
+      "kind": "hook",
+      "id": "tck.steps.ShopSteps#aroundStep",
+      "visibility": "PROJECT",
+      "package": "tck.steps"
+    },
+    {
       "kind": "observer",
       "id": "tck.steps.ShopSteps#seen",
       "visibility": "PROJECT",
