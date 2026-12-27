@@ -3,8 +3,6 @@ package io.github.pickleflow.platform.api;
 import io.github.pickleflow.injection.api.Lifetime;
 import org.jspecify.annotations.Nullable;
 
-import java.util.Objects;
-
 /**
  * The run of a node, as a {@link Middleware} sees it. What it {@linkplain #publish publishes} is of the node: for an
  * around, until its attempt finishes; for a policy, until the node completes.
@@ -64,22 +62,16 @@ public interface Execution extends Publisher {
 
     /**
      * Runs what the middleware wraps using {@code lifetime} in place of {@link #lifetime()}, entering {@code lifetime}
-     * on the executing thread while it runs when it differs from {@link #lifetime()}.
+     * on the executing thread while it runs when it differs from {@link #lifetime()}. An around may so run its node in
+     * a lifetime of its own, as a configurer runs a scope in a framework's context; a policy runs its node in the
+     * parent's lifetime alone.
      *
      * @param lifetime the lifetime to proceed with
-     * @throws UnsupportedOperationException if this execution does not support replacing its lifetime
+     * @throws UnsupportedOperationException for a policy, if {@code lifetime} is not {@link #lifetime()}
      * @throws IllegalStateException         if an around calls it a second time
      * @throws NullPointerException          if {@code lifetime} is {@code null}
      * @throws Throwable                     the failure or {@link PendingException} that ended what it wraps
      * @since 0.1.0
      */
-    @SuppressWarnings({"ReferenceEquality", "resource"}) // identity check; borrowed lifetime owned by caller
-    default void proceed(Lifetime lifetime) throws Throwable {
-        Objects.requireNonNull(lifetime, "lifetime");
-        if (lifetime == lifetime()) {
-            proceed();
-            return;
-        }
-        throw new UnsupportedOperationException("This execution does not support replacing its lifetime");
-    }
+    void proceed(Lifetime lifetime) throws Throwable;
 }

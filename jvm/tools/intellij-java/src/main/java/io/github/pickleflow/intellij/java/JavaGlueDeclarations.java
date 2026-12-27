@@ -148,7 +148,7 @@ final class JavaGlueDeclarations {
      * @return whether it is glue: annotated with {@code @Glue}, a {@code @Meta} tag type, or declaring glue methods
      */
     static boolean isGlueClass(PsiClass psiClass) {
-        if (isMetaAnnotation(psiClass) || psiClass.getAnnotation(GLUE) != null) {
+        if (isMetaAnnotation(psiClass) || psiClass.getAnnotation(GLUE) != null || givesContext(psiClass)) {
             return true;
         }
         for (PsiMethod method : psiClass.getMethods()) {
@@ -182,6 +182,30 @@ final class JavaGlueDeclarations {
     static boolean isMetaAttribute(PsiMethod method) {
         PsiClass owner = method.getContainingClass();
         return owner != null && isMetaAnnotation(owner);
+    }
+
+    /**
+     * Whether {@code psiClass} gives scenarios their context: a class, not an annotation type, configured by
+     * {@code @ConfiguredBy}, written directly, repeated, or through an annotation carrying it, such as
+     * {@code @SpringScenarios}. Its scenarios use it, steps or none.
+     */
+    private static boolean givesContext(PsiClass psiClass) {
+        if (psiClass.isAnnotationType()) {
+            return false;
+        }
+        for (PsiAnnotation annotation : psiClass.getAnnotations()) {
+            String name = annotation.getQualifiedName();
+            if (JavaPsiConfigurerReader.CONFIGURED_BY.equals(name)
+                    || (JavaPsiConfigurerReader.CONFIGURED_BY + ".List").equals(name)) {
+                return true;
+            }
+            PsiClass annotationType = annotation.resolveAnnotationType();
+            if (annotationType != null
+                    && isOrComposes(annotationType, JavaPsiConfigurerReader.CONFIGURED_BY, new HashSet<>())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether {@code annotationClass} is {@code target}, or is annotated, directly or through others, with it. */

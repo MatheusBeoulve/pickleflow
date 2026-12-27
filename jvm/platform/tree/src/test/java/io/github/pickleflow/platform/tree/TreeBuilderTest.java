@@ -378,6 +378,56 @@ class TreeBuilderTest {
                 .startsWith("everywhere.feature:2: ").contains("2 apply to every scenario");
     }
 
+    @Test
+    void aFeaturesOrARulesTagGivesEachScenarioItsContextUnderTheOneContextRule() {
+        TagType shopType = tagType("Shop", List.of(), List.of(MetaTarget.FEATURE, MetaTarget.RULE,
+                MetaTarget.SCENARIO), false, List.of());
+        TagType ordersType = tagType("Orders", List.of(), List.of(MetaTarget.FEATURE, MetaTarget.RULE,
+                MetaTarget.SCENARIO), false, List.of());
+        TagType auditType = tagType("Audited", List.of(), List.of(MetaTarget.FEATURE), false, List.of());
+        TagDefinition shop = new TagDefinition(shopType, null, null, null, List.of(
+                new TagDefinition.ConfigurerBinding(0, GlueFilter.NONE, tag -> new EverywhereContext())));
+        TagDefinition orders = new TagDefinition(ordersType, null, null, null, List.of(
+                new TagDefinition.ConfigurerBinding(0, GlueFilter.NONE, tag -> new OrdersContext())));
+        TagDefinition audited = new TagDefinition(auditType, null, null, null, List.of(
+                new TagDefinition.ConfigurerBinding(0, GlueFilter.NONE, tag -> new Audit())));
+        TreeBuilder builder = new TreeBuilder(List.of(), List.of(), List.of(), List.of(shop, orders, audited));
+
+        TreeBuilder.Built built = builder.build("shop.feature", SPEC_URI, PARSER.read("""
+                # extended: true
+                @Shop @Audited
+                Feature: Shop
+                  Scenario: Browsing
+                  Rule: Ordering
+                    Scenario: An order
+                """, SPEC_URI), true);
+
+        assertThat(built.errors()).isEmpty();
+        assertThat(built.failing()).isEmpty();
+        Container feature = built.features().get(0);
+        assertThat(feature.arounds()).extracting(Around::name)
+                .as("the feature keeps what adds to a context, not the context")
+                .containsExactly("@Audited");
+        assertThat(((Container) feature.children().get(0)).arounds()).extracting(Around::name)
+                .containsExactly("@Shop");
+        Container rule = (Container) feature.children().get(1);
+        assertThat(rule.arounds()).isEmpty();
+        assertThat(((Container) rule.children().get(0)).arounds()).extracting(Around::name)
+                .containsExactly("@Shop");
+
+        TreeBuilder.Built twice = builder.build("twice.feature", SPEC_URI, PARSER.read("""
+                # extended: true
+                @Shop
+                Feature: Twice
+                  Rule: Ordering
+                    @Orders
+                    Scenario: An order
+                """, SPEC_URI), true);
+        assertThat(twice.failing()).singleElement().asString()
+                .startsWith("twice.feature:6: ")
+                .contains("one configurer, and 2 are narrowed to it");
+    }
+
     private static GlueFilter ordersOnly() {
         return new GlueFilter(List.of("@orders"), List.of());
     }
@@ -497,6 +547,10 @@ class TreeBuilderTest {
 
         @Override
         public void proceed() {
+        }
+
+        @Override
+        public void proceed(Lifetime lifetime) {
         }
     }
 }

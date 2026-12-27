@@ -69,6 +69,46 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
         }
     }
 
+    public void testImplicitUsageCoversAClassGivingScenariosTheirContextWithoutSteps() {
+        PickleFlowApiStubs.addConfigurers(myFixture);
+        myFixture.addClass("""
+                package demo;
+                import io.github.pickleflow.platform.api.Configurer;
+                public final class ShopContext implements Configurer {
+                    public ShopContext(Class<?> scenarios) {}
+                }
+                """);
+        myFixture.addClass("""
+                package demo;
+                import io.github.pickleflow.platform.api.ConfiguredBy;
+                import java.lang.annotation.Retention;
+                import java.lang.annotation.RetentionPolicy;
+                @Retention(RetentionPolicy.RUNTIME)
+                @ConfiguredBy(ShopContext.class)
+                public @interface ShopScenarios {}
+                """);
+        PsiClass composed = myFixture.addClass("""
+                package demo;
+                @ShopScenarios
+                public class CheckoutScenarios {}
+                """);
+        PsiClass direct = myFixture.addClass("""
+                package demo;
+                import io.github.pickleflow.platform.api.ConfiguredBy;
+                @ConfiguredBy(ShopContext.class)
+                public class PaymentScenarios {}
+                """);
+        PsiClass plain = myFixture.addClass("""
+                package demo;
+                public class Unrelated {}
+                """);
+
+        JavaGlueImplicitUsageProvider provider = new JavaGlueImplicitUsageProvider();
+        assertTrue(provider.isImplicitUsage(composed));
+        assertTrue(provider.isImplicitUsage(direct));
+        assertFalse(provider.isImplicitUsage(plain));
+    }
+
     public void testCreateStepDefinitionGeneratesMethodInExistingGlueClass() {
         PsiClass glue = myFixture.addClass("""
                 package demo;

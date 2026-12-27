@@ -6,9 +6,7 @@ import io.github.pickleflow.platform.api.Around;
 import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.api.Container;
-import io.github.pickleflow.platform.api.Content;
 import io.github.pickleflow.platform.api.Descriptor;
-import io.github.pickleflow.platform.api.Execution;
 import io.github.pickleflow.platform.api.Leaf;
 import io.github.pickleflow.platform.api.Middleware;
 import io.github.pickleflow.platform.api.Node;
@@ -328,37 +326,32 @@ class RunInTest {
     }
 
     @Test
-    void aDefaultExecutionRefusesToProceedInAnotherLifetime() {
+    void aPolicyProceedsInTheParentsLifetimeAloneAndFailsItsNodeAskingForAnother() {
         MapLifetime root = new MapLifetime("root", null);
         MapLifetime other = new MapLifetime("other", root);
-        Execution minimalExec = new Execution() {
-            @Override
-            public Node node() {
-                throw new UnsupportedOperationException();
-            }
+        AtomicInteger ran = new AtomicInteger();
+        Leaf step = new Leaf(
+                new Descriptor("s:2", Descriptor.Kind.STEP, "step", null, null, new Location(2, 1), List.of()),
+                List.of(), List.of(), List.of(), lifetime -> ran.incrementAndGet());
+        Middleware inItsOwn = execution -> execution.proceed(execution.lifetime());
+        Middleware inAnother = execution -> execution.proceed(other);
 
-            @Override
-            public Lifetime lifetime() {
-                return root;
-            }
+        Result own = new DefaultEngine(1, Clock.systemUTC()).run(new Container(
+                new Descriptor("s:1", Descriptor.Kind.SCENARIO, "own", "scenario", null, new Location(1, 1),
+                        List.of()),
+                1, OnChildFailure.STOP, List.of(new Policy("own", Map.of(), inItsOwn)), List.of(), List.of(),
+                List.of(step)), root, e -> {});
+        Result another = new DefaultEngine(1, Clock.systemUTC()).run(new Container(
+                new Descriptor("s:1", Descriptor.Kind.SCENARIO, "another", "scenario", null, new Location(1, 1),
+                        List.of()),
+                1, OnChildFailure.STOP, List.of(new Policy("another", Map.of(), inAnother)), List.of(), List.of(),
+                List.of(step)), root, e -> {});
 
-            @Override
-            public void onRunEnd(AutoCloseable resource) {
-                // run directly, with no run to end
-            }
-
-            @Override
-            public void publish(String type, Map<String, Value> data, @Nullable Content content) {
-                // run directly, with no one to tell
-            }
-
-            @Override
-            public void proceed() {}
-        };
-        assertThatThrownBy(() -> minimalExec.proceed(other))
-                .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> minimalExec.proceed(null))
-                .isInstanceOf(NullPointerException.class);
+        assertThat(own.status()).isEqualTo(Status.PASSED);
+        assertThat(another.status()).isEqualTo(Status.FAILED);
+        assertThat(another.failure()).isInstanceOf(UnsupportedOperationException.class)
+                .hasMessageContaining("parent's lifetime alone");
+        assertThat(ran).hasValue(1);
     }
 
     private static List<Around> arounds(Middleware... middleware) {

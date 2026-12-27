@@ -238,6 +238,17 @@ final class EngineRun {
         public void proceed() throws Throwable {
             runPolicy(node, parent, childrenHold, index + 1, attempted, last, attemptCancelled, open);
         }
+
+        @Override
+        @SuppressWarnings("ReferenceEquality") // the parent's lifetime itself, not one equal to it
+        public void proceed(Lifetime lifetime) throws Throwable {
+            Objects.requireNonNull(lifetime, "lifetime");
+            if (lifetime != parent) {
+                throw new UnsupportedOperationException("a policy of '" + node.descriptor().id()
+                        + "' runs its node in the parent's lifetime alone");
+            }
+            proceed();
+        }
     }
 
     // ------------------------------------------------------------------------------------------------

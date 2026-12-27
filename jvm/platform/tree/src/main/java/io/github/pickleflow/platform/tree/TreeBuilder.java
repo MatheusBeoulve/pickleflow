@@ -427,7 +427,8 @@ public final class TreeBuilder {
             Container built = container(Descriptor.Kind.SCENARIO, scenario.name(), "scenario", scenario.line(),
                     scenario.column(), tags, scenario.origin() != null ? List.of() : scenario.tags(), target,
                     List.of(), policies(tags, scenario, target), OnChildFailure.STOP, children);
-            List<Around> scenarioConfigurers = scenarioConfigurers(scenario.tags(), target, scenario.line());
+            List<Around> scenarioConfigurers = scenarioConfigurers(scenario.tags(), enclosingTags, target,
+                    scenario.line());
             if (scenarioConfigurers.isEmpty()) {
                 return built;
             }
@@ -615,18 +616,31 @@ public final class TreeBuilder {
             return where.isEmpty() ? around.name() : where;
         }
 
-        /** The configurers of {@code tags} whose filter matches {@code target}, ordered outermost first. */
+        /**
+         * The configurers of {@code tags} whose filter matches {@code target}, ordered outermost first, but for those
+         * giving a context: a feature's or a rule's tag gives each of its scenarios their own, under the scenario's
+         * one-context rule.
+         */
         private List<Around> configurers(List<Tag> tags, QueryTarget target, int line) {
-            return ordered(tagConfigurers(tags, target, line));
+            List<OrderedAround> found = tagConfigurers(tags, target, line, true);
+            found.removeIf(OrderedAround::context);
+            return ordered(found);
         }
 
         /**
-         * The tag and query-selected configurers of a scenario, ordered together, outermost first. A query-selected
-         * one is made now too, as a tag's is: one serves every attempt of the scenario, and one that cannot be made is
-         * an error of the build.
+         * The tag and query-selected configurers of a scenario, ordered together, outermost first, with the contexts
+         * the tags of its feature and rule give. A query-selected one is made now too, as a tag's is: one serves every
+         * attempt of the scenario, and one that cannot be made is an error of the build.
+         *
+         * @param tags          the tags written on the scenario, its outline's and Examples' included
+         * @param enclosingTags the tags of its feature and rule, whose contexts it runs in as in its own
          */
-        private List<Around> scenarioConfigurers(List<Tag> tags, QueryTarget target, int line) {
-            List<OrderedAround> found = tagConfigurers(tags, target, line);
+        private List<Around> scenarioConfigurers(List<Tag> tags, List<Tag> enclosingTags, QueryTarget target,
+                                                 int line) {
+            List<OrderedAround> found = tagConfigurers(tags, target, line, true);
+            // the feature or rule reported one that cannot be made
+            tagConfigurers(enclosingTags, target, line, false).stream().filter(OrderedAround::context)
+                    .forEach(found::add);
             for (ConfigurerDefinition definition : configurers) {
                 if (!bindings.matches(definition.filter(), target)) {
                     continue;
@@ -674,9 +688,9 @@ public final class TreeBuilder {
         /**
          * The configurers {@code tags} bind, whose filter matches {@code target}, each made now from its tag: a tag's
          * values are as written, so one configurer serves every attempt of its scope. One that cannot be made is
-         * an error of the build, as a policy's is.
+         * an error of the build, as a policy's is, when {@code report}.
          */
-        private List<OrderedAround> tagConfigurers(List<Tag> tags, QueryTarget target, int line) {
+        private List<OrderedAround> tagConfigurers(List<Tag> tags, QueryTarget target, int line, boolean report) {
             List<OrderedAround> found = new ArrayList<>();
             for (Tag tag : tags) {
                 TagDefinition definition = definition(tag);
@@ -692,8 +706,10 @@ public final class TreeBuilder {
                         configurer = Objects.requireNonNull(binding.factory().apply(tag),
                                 "the configurer of @" + definition.type().name());
                     } catch (RuntimeException e) {
-                        errors.add(BuildProblem.of(BuildProblem.Kind.ERROR, JvmProblem.TAG_CONFIGURER_FAILED, path,
-                                tag.line() > 0 ? tag.line() : line, String.valueOf(e.getMessage())));
+                        if (report) {
+                            errors.add(BuildProblem.of(BuildProblem.Kind.ERROR, JvmProblem.TAG_CONFIGURER_FAILED,
+                                    path, tag.line() > 0 ? tag.line() : line, String.valueOf(e.getMessage())));
+                        }
                         continue;
                     }
                     found.add(new OrderedAround(binding.order(),

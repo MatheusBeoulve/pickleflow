@@ -76,5 +76,10 @@ class CucumberAdaptersTest {
         public void proceed() {
             // nothing runs here
         }
+
+        @Override
+        public void proceed(Lifetime lifetime) {
+            // nothing runs here
+        }
     }
 }
