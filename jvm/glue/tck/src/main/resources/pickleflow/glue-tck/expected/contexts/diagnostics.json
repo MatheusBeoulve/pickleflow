@@ -11,6 +11,16 @@
       "code": "jvm/CONTEXT_CONFIGURER_AMBIGUOUS",
       "severity": "ERROR",
       "message": "tck.contexts.ShopApp: every scenario gets its context from one configurer, and 2 apply to every scenario: OtherApp (ShopContext), ShopApp (ShopContext); narrow all but one with @Where"
+    },
+    {
+      "code": "jvm/EXCLUSIVE_ANNOTATION_MISPLACED",
+      "severity": "ERROR",
+      "message": "tck.contexts.AuditSteps: @Mock belongs on the class its configurer is made with, which reads it: OrderSteps (ShopContext), ShopApp (ShopContext)"
+    },
+    {
+      "code": "jvm/EXCLUSIVE_ANNOTATION_MISPLACED",
+      "severity": "ERROR",
+      "message": "tck.contexts.AuditSteps#clock: @Mock belongs on the class its configurer is made with, which reads it: OrderSteps (ShopContext), ShopApp (ShopContext)"
     }
   ]
 }

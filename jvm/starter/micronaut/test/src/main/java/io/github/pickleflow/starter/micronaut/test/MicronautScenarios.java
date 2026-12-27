@@ -36,7 +36,7 @@ import java.lang.annotation.Target;
  * its mocks in place, and its listeners see the scenario as one test method, so test transactions wrap the scenario.
  * The other glue of the scenario is made from the same context: it takes its beans, the mocks included, through its
  * constructor. Mocks belong on this class alone, as on a JUnit test class: glue declaring {@code @MockBean} elsewhere
- * fails the scenario.</p>
+ * is an error of the build, and fails the scenario.</p>
  *
  * <p>A scenario runs in one context. Where a class narrowed by {@code @Where} and one for every scenario both apply,
  * the narrowed one's is used; two narrowed ones, or two for every scenario, are an error of the build.</p>
@@ -46,6 +46,6 @@ import java.lang.annotation.Target;
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
-@ConfiguredBy(MicronautTestConfigurer.class)
+@ConfiguredBy(value = MicronautTestConfigurer.class, exclusive = "io.micronaut.test.annotation.MockBean")
 public @interface MicronautScenarios {
 }

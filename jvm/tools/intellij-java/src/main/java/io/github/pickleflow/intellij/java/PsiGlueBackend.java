@@ -14,6 +14,7 @@ import com.intellij.psi.PsiClassOwner;
 import com.intellij.psi.PsiConstantEvaluationHelper;
 import com.intellij.psi.PsiDirectory;
 import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiField;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiMethod;
@@ -475,6 +476,15 @@ final class PsiGlueBackend implements GlueBackend<PsiClass, PsiMethod, PsiAnnota
     public List<PsiAnnotation> parameterAnnotations(PsiMethod method, int index) {
         PsiParameter[] parameters = method.getParameterList().getParameters();
         return index < parameters.length ? List.of(parameters[index].getAnnotations()) : List.of();
+    }
+
+    @Override
+    public List<PsiAnnotation> fieldAnnotations(PsiClass type) {
+        List<PsiAnnotation> found = new ArrayList<>();
+        for (PsiField field : type.getFields()) {
+            found.addAll(List.of(field.getAnnotations()));
+        }
+        return found;
     }
 
     // ---- annotations ----

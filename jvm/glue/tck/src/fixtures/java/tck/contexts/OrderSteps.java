@@ -8,6 +8,9 @@ import io.github.pickleflow.glue.annotation.api.Where;
 @Where("@orders")
 public class OrderSteps {
 
+    @Mock
+    Object stock;
+
     @Given("an order")
     public void order() {}
 }

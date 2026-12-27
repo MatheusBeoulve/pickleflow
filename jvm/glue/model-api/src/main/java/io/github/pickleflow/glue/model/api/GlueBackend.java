@@ -19,8 +19,8 @@ import java.util.Set;
  * cannot evaluate. Classes are named by binary names, nested ones with {@code $}.</p>
  *
  * <p>Annotations ({@link #annotations}, {@link #directAnnotations}, {@link #packageAnnotations},
- * {@link #parameterAnnotations}) may come in any order: as written, or sorted, as the host keeps them. The rules read
- * them in one order of their own.</p>
+ * {@link #parameterAnnotations}, {@link #fieldAnnotations}) may come in any order: as written, or sorted, as the host
+ * keeps them. The rules read them in one order of their own.</p>
  * <p>Two {@code C}s, or two {@code M}s, are {@linkplain Object#equals equal} when they stand for the same class or
  * method, however often the host hands them out.</p>
  *
@@ -106,6 +106,12 @@ public interface GlueBackend<C, M, A> extends AnnotationModel<C, A> {
      * @return the constructors it declares, an implicit default constructor among them
      */
     List<M> constructors(C type);
+
+    /**
+     * @param type a class
+     * @return the annotations written on the fields it declares, every field's together
+     */
+    List<A> fieldAnnotations(C type);
 
     /**
      * @param type a class

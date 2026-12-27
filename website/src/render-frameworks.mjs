@@ -63,7 +63,7 @@ ${project.quickStart.cdiScenariosExample}
 
 ### Spring Boot scenarios (\`@SpringScenarios\`)
 
-\`@SpringScenarios\` runs scenarios as tests of the class carrying it: its Spring test annotations describe the application context, as they describe a JUnit test's. In each scenario the class's glue object is the test instance, its \`@Autowired\` fields filled and its \`@MockitoBean\` fields given the beans they override; the other glue of the scenario takes its beans, mocks included, through its constructor. \`@Where\` narrows the scenarios it serves; a scenario runs in one context, and a narrowed class wins over one serving every scenario.
+\`@SpringScenarios\` runs scenarios as tests of the class carrying it: its Spring test annotations describe the application context, as they describe a JUnit test's. In each scenario the class's glue object is the test instance, its \`@Autowired\` fields filled and its \`@MockitoBean\` fields given the beans they override; the other glue of the scenario takes its beans, mocks included, through its constructor. A bean override such as \`@MockitoBean\` belongs on this class alone, as on a JUnit test class: on other glue it is an error of the build. \`@Where\` narrows the scenarios it serves; a scenario runs in one context, and a narrowed class wins over one serving every scenario.
 
 \`\`\`java
 ${project.quickStart.springScenariosExample}
@@ -77,7 +77,7 @@ ${project.quickStart.micronautConfiguredByExample}
 
 ### Micronaut scenarios (\`@MicronautScenarios\`)
 
-\`@MicronautScenarios\` runs scenarios as tests of the class carrying it: its \`@MicronautTest\` and \`@Property\` annotations and its \`@MockBean\` methods describe the context, as they describe a JUnit test's. In each scenario the class's glue object is the test instance, injected with its mocks in place, and Micronaut Test's listeners see the scenario as a test method, so Micronaut Data rolls back what it writes; the other glue of the scenario takes its beans, mocks included, through its constructor. \`@Where\` narrows the scenarios it serves; a scenario runs in one context, and a narrowed class wins over one serving every scenario. A context serves one scenario at a time, as one serves one test: scenarios running together each get their own, kept for the scenarios after them.
+\`@MicronautScenarios\` runs scenarios as tests of the class carrying it: its \`@MicronautTest\` and \`@Property\` annotations and its \`@MockBean\` methods describe the context, as they describe a JUnit test's. In each scenario the class's glue object is the test instance, injected with its mocks in place, and Micronaut Test's listeners see the scenario as a test method, so Micronaut Data rolls back what it writes; the other glue of the scenario takes its beans, mocks included, through its constructor. A \`@MockBean\` belongs on this class alone, as on a JUnit test class: on other glue it is an error of the build. \`@Where\` narrows the scenarios it serves; a scenario runs in one context, and a narrowed class wins over one serving every scenario. A context serves one scenario at a time, as one serves one test: scenarios running together each get their own, kept for the scenarios after them.
 
 \`\`\`java
 ${project.quickStart.micronautScenariosExample}

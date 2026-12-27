@@ -8,7 +8,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /** Composed: the class carrying it gives the scenarios it applies to their context. */
-@ConfiguredBy(ShopContext.class)
+@ConfiguredBy(value = ShopContext.class, exclusive = "tck.contexts.Mock")
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
 public @interface ShopScenarios {

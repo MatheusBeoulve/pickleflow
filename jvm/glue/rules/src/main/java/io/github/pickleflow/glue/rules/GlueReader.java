@@ -49,6 +49,7 @@ import io.github.pickleflow.platform.api.TagDefinition;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -61,6 +62,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -240,6 +242,11 @@ public final class GlueReader<C, M, A> {
     private @Nullable ReachConverters<C, M> everyConverter;
     /** While above zero, problems are not reported: a step is being tried. */
     private int quiet;
+    /**
+     * The annotations {@code @ConfiguredBy(exclusive = ...)} keeps to the classes its configurers are made with, by
+     * binary name, with those classes as problems name them, by binary name.
+     */
+    private final Map<String, Map<String, String>> exclusive = new TreeMap<>();
     /** What the dialects declare of each method, read once: a dialect reports a problem as it reads. */
     private final Map<M, Contribution> contributions = new HashMap<>();
     private final Set<String> stepIds = new HashSet<>();
@@ -319,6 +326,7 @@ public final class GlueReader<C, M, A> {
         converters.forEach(c -> addLocal(localGlue, c.owner()));
         hooks.forEach(h -> addLocal(localGlue, h.owner()));
         observers.forEach(o -> addLocal(localGlue, o.owner()));
+        checkExclusive(localGlue.values());
         List<C> localTags = tags.stream()
                 .map(TagDeclaration::declaration)
                 .filter(type -> backend.origin(type) == GlueBackend.Origin.LOCAL)
@@ -434,6 +442,42 @@ public final class GlueReader<C, M, A> {
                     null, "every scenario gets its context from one configurer, and " + names.size()
                             + " apply to every scenario: " + String.join(", ", names)
                             + "; narrow all but one with @Where");
+        }
+    }
+
+    /**
+     * Reports the glue of what is being read carrying, on itself, a field or a method, an annotation a configurer keeps
+     * to the classes it is made with, such as a mock a framework reads from the test class alone, which elsewhere
+     * would be left out of the scenario's context.
+     *
+     * @param localGlue the classes of what is being read declaring steps, converters, hooks or observers
+     */
+    private void checkExclusive(Collection<C> localGlue) {
+        if (exclusive.isEmpty()) {
+            return;
+        }
+        for (C type : localGlue) {
+            List<A> onClass = new ArrayList<>(backend.directAnnotations(type));
+            onClass.addAll(backend.fieldAnnotations(type));
+            reportExclusive(type, null, onClass);
+            for (M method : declaredMethods(type)) {
+                reportExclusive(type, method, backend.annotations(method));
+            }
+        }
+    }
+
+    private void reportExclusive(C owner, @Nullable M method, List<A> annotations) {
+        Set<String> reported = new HashSet<>();
+        for (A annotation : annotations) {
+            String name = backend.annotationName(annotation);
+            Map<String, String> allowed = exclusive.get(name);
+            if (allowed == null || allowed.containsKey(backend.binaryName(owner)) || !reported.add(name)) {
+                continue;
+            }
+            String simple = name.substring(Math.max(name.lastIndexOf('.'), name.lastIndexOf('$')) + 1);
+            report(JvmProblem.EXCLUSIVE_ANNOTATION_MISPLACED, owner, method, "@" + simple
+                    + " belongs on the class its configurer is made with, which reads it: "
+                    + String.join(", ", allowed.values()));
         }
     }
 
@@ -1402,6 +1446,14 @@ public final class GlueReader<C, M, A> {
                 continue;
             }
             int order = values.get("order") instanceof Integer value ? value : 0;
+            if (takesClass && onClass != null && values.get("exclusive") instanceof List<?> names) {
+                for (Object name : names) {
+                    if (name instanceof String kept && !kept.isBlank()) {
+                        exclusive.computeIfAbsent(kept, k -> new TreeMap<>()).put(backend.binaryName(onClass),
+                                backend.simpleName(onClass) + " (" + backend.simpleName(impl) + ")");
+                    }
+                }
+            }
             result.add(new Configurer<C>(impl, order, filter, takesTag, takesClass ? onClass : null));
         }
         return result;

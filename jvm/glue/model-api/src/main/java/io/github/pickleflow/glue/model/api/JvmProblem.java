@@ -56,6 +56,8 @@ public enum JvmProblem {
     CONFIGURED_BY_CLASS_INVALID("@ConfiguredBy names a class that cannot configure"),
     /** More than one configurer giving a scenario its context, where a scenario has one. */
     CONTEXT_CONFIGURER_AMBIGUOUS("More than one configurer gives a scenario its context"),
+    /** Glue carrying an annotation that {@code @ConfiguredBy(exclusive = ...)} keeps to the class it is made with. */
+    EXCLUSIVE_ANNOTATION_MISPLACED("An annotation belongs on the class its configurer is made with"),
     /** A {@code @PolicyBy} naming no class. */
     POLICY_BY_CLASS_MISSING("@PolicyBy names no class"),
     /** A {@code @PolicyBy} class that is no usable middleware. */

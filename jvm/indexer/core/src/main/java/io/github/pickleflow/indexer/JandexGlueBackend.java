@@ -10,6 +10,7 @@ import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.AnnotationTarget;
 import org.jboss.jandex.AnnotationValue;
 import org.jboss.jandex.ClassInfo;
+import org.jboss.jandex.FieldInfo;
 import org.jboss.jandex.DotName;
 import org.jboss.jandex.IndexView;
 import org.jboss.jandex.MethodInfo;
@@ -225,6 +226,15 @@ final class JandexGlueBackend implements GlueBackend<ClassInfo, MethodInfo, Anno
                     && instance.target().asMethodParameter().position() == index) {
                 found.add(instance);
             }
+        }
+        return found;
+    }
+
+    @Override
+    public List<AnnotationInstance> fieldAnnotations(ClassInfo type) {
+        List<AnnotationInstance> found = new ArrayList<>();
+        for (FieldInfo field : type.fields()) {
+            found.addAll(field.declaredAnnotations());
         }
         return found;
     }

@@ -31,7 +31,8 @@ import java.lang.annotation.Target;
  * {@code @Autowired} fields filled and its {@code @MockitoBean} and {@code @MockitoSpyBean} fields given the beans they
  * override, and Spring's test listeners see the scenario as one test method. The other glue of the scenario is made
  * from the same context: it takes its beans, the mocks included, through its constructor. A bean override belongs on
- * this class alone, as on a JUnit test class: glue declaring one elsewhere fails the scenario.</p>
+ * this class alone, as on a JUnit test class: glue declaring one elsewhere is an error of the build, and
+ * fails the scenario.</p>
  *
  * <p>A scenario runs in one context. Where a class narrowed by {@code @Where} and one for every scenario both apply,
  * the narrowed one's is used; two narrowed ones, or two for every scenario, are an error of the build.</p>
@@ -41,6 +42,11 @@ import java.lang.annotation.Target;
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
-@ConfiguredBy(SpringTestConfigurer.class)
+@ConfiguredBy(value = SpringTestConfigurer.class, exclusive = {
+        "org.springframework.test.context.bean.override.mockito.MockitoBean",
+        "org.springframework.test.context.bean.override.mockito.MockitoSpyBean",
+        "org.springframework.test.context.bean.override.convention.TestBean",
+        "org.springframework.boot.test.mock.mockito.MockBean",
+        "org.springframework.boot.test.mock.mockito.SpyBean"})
 public @interface SpringScenarios {
 }

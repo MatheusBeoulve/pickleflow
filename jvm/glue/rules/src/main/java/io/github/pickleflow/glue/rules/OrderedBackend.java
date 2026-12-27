@@ -148,6 +148,11 @@ final class OrderedBackend<C, M, A> implements GlueBackend<C, M, A> {
     }
 
     @Override
+    public List<A> fieldAnnotations(C type) {
+        return ordered(host.fieldAnnotations(type));
+    }
+
+    @Override
     public Map<String, Object> explicitValues(A usage) {
         return host.explicitValues(usage);
     }
