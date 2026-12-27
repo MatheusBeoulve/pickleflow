@@ -222,7 +222,7 @@ test("the playground's reports write every report of a simulated run of its feat
   assert.match(summary("pass"), new RegExp(`PickleFlow Run: PickleFlow \\[PASSED\\][\\s\\S]*Scenario: ${retried} \\[PASSED\\]`));
   assert.match(summary("flaky"), new RegExp(`Scenario: ${retried} \\[PASSED\\]`), "@Retry runs it again after its failed attempt");
   assert.match(summary("flaky"), /Scenario: The cart adds up the copies \[FAILED\]/, "a scenario without @Retry has one attempt");
-  assert.match(summary("fail"), new RegExp(`${retried} \\[FAILED\\]: expected my order of 21\\.00 is confirmed \\(simulated failure, attempt 3\\)`));
+  assert.match(summary("fail"), new RegExp(`${retried} \\(file:///project/src/test/resources/features/checking-out\\.feature:22\\) \\[FAILED\\]: expected my order of 21\\.00 is confirmed \\(simulated failure, attempt 3\\)`));
   assert.match(reporting.render("console", simulateRun(session, "Feature: x\n  Scenario a\n    Given b\n", options)),
-    /features\/checking-out\.feature \[FAILED\]: features\/checking-out\.feature cannot be read: line 3/);
+    /features\/checking-out\.feature \(file:\/\/\/project\/src\/test\/resources\/features\/checking-out\.feature\) \[FAILED\]: features\/checking-out\.feature cannot be read: line 3/);
 });
