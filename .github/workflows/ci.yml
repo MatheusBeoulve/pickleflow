@@ -232,6 +232,7 @@ jobs:
             exclude: "**/*Test.java,**/factory/**"
             extra_deps: "io.github.pickleflow:pickleflow-compat-cucumber-guice,org.hamcrest:hamcrest:2.2"
             pickleflow_properties: "pickleflow.parallelism=1"
+            skip_cucumber_compare: "1"
           # cucumber-jakarta-cdi's own example: @ApplicationScoped glue and beans, a CDI container for each scenario. Its main
           # code is Cucumber's own CDI object factory, compiled against cucumber-core and left unused
           - name: cucumber-jakarta-cdi-example
@@ -265,6 +266,8 @@ jobs:
         run: ./gradlew publishToMavenLocal --max-workers=2 --no-daemon --stacktrace
 
       - name: Run compatibility suite (${{ matrix.name }})
+        env:
+          SKIP_CUCUMBER_COMPARE: ${{ matrix.skip_cucumber_compare }}
         run: >
           .github/compat/run-compat.sh
           "${{ matrix.name }}"

@@ -205,6 +205,7 @@ public final class CdiScenariosConfigurer implements ContextConfigurer {
         }
 
         @Override
+        @SuppressWarnings("resource") // root() returns an enclosing lifetime owned by the caller
         public <T> T getInstance(Class<T> type) {
             Objects.requireNonNull(type, "type");
             Object own = findOwn(type);

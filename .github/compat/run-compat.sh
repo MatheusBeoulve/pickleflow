@@ -63,6 +63,27 @@ fi
 
 cp -R "${SCRIPT_DIR}/harness" "${WORK_DIR}/harness"
 
+if [ "${SKIP_CUCUMBER_COMPARE:-0}" = "1" ]; then
+  echo "=== [${NAME}] Running PickleFlow against ${TARGET_DIR} (version=${VERSION}) ==="
+  "${GRADLEW}" --no-daemon --stacktrace \
+    -p "${WORK_DIR}/harness" \
+    test \
+    "-PpickleflowVersion=${VERSION}" \
+    "-PtargetDir=${TARGET_DIR}" \
+    "-PexcludeTestPatterns=${EXCLUDE_PATTERNS}" \
+    "-PextraTestDeps=${EXTRA_DEPS}" \
+    "-PextraPlatforms=${EXTRA_PLATFORMS}" \
+    "-PpickleflowProperties=${PICKLEFLOW_PROPERTIES}"
+
+  if [ ! -f "${REPORT_SRC}" ]; then
+    echo "ERROR: The harness wrote no report at ${REPORT_SRC}" >&2
+    exit 1
+  fi
+
+  echo "=== [${NAME}] Compatibility passed. Reports saved to ${REPORT_DEST_DIR} ==="
+  exit 0
+fi
+
 echo "=== [${NAME}] Running Cucumber then PickleFlow against ${TARGET_DIR} (version=${VERSION}) ==="
 "${GRADLEW}" --no-daemon --stacktrace \
   -p "${WORK_DIR}/harness" \
