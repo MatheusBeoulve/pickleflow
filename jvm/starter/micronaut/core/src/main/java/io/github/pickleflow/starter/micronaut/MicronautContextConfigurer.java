@@ -545,6 +545,8 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
         private final List<AutoCloseable> ownedResources = new ArrayList<>();
         private final Set<MicronautScopedLifetime> children = new LinkedHashSet<>();
         private final Object stateLock = new Object();
+        private volatile boolean hasAdded;
+        private volatile boolean hasDynamic;
         private volatile boolean closed;
 
         private MicronautScopedLifetime(ApplicationContext context,
@@ -667,6 +669,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
             synchronized (stateLock) {
                 requireOpen();
                 addedInstances.put(type, instance);
+                hasAdded = true;
             }
         }
 
@@ -855,6 +858,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
                     return race;
                 }
                 dynamicInstances.put(glueType, created);
+                hasDynamic = true;
                 if (created instanceof AutoCloseable closeable) {
                     dynamicCloseables.add(closeable);
                 }
@@ -865,6 +869,9 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
 
         private @Nullable Object findAdded(Class<?> type) {
             for (MicronautScopedLifetime current = this; current != null; current = current.enclosing) {
+                if (!current.hasAdded) {
+                    continue;
+                }
                 Object match = ScopedLifetimeSupport.findUniqueAssignableByKey(
                         current.addedInstances, type, current.stateLock);
                 if (match != null) {
@@ -879,6 +886,9 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
 
         private @Nullable Object findDynamic(Class<?> type) {
             for (MicronautScopedLifetime current = this; current != null; current = current.enclosing) {
+                if (!current.hasDynamic) {
+                    continue;
+                }
                 Object match = ScopedLifetimeSupport.findUniqueAssignableByKey(
                         current.dynamicInstances, type, current.stateLock);
                 if (match != null) {

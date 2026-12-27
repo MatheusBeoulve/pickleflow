@@ -555,17 +555,40 @@ public final class GlueReader<C, M, A> {
     private void reportUnsupported(C owner, @Nullable M method, List<A> annotations) {
         Set<String> reported = new HashSet<>();
         for (A annotation : annotations) {
-            String name = backend.annotationName(annotation);
-            Set<String> marking = unsupported.get(name);
-            if (marking == null || !reported.add(name)) {
+            String directName = backend.annotationName(annotation);
+            String foundName = findUnsupported(annotation, new HashSet<>());
+            if (foundName == null || !reported.add(foundName)) {
                 continue;
             }
-            String fix = marking.isEmpty() ? "" : "; mark the class " + marking.stream()
+            Set<String> marking = unsupported.get(foundName);
+            String fix = marking == null || marking.isEmpty() ? "" : "; mark the class " + marking.stream()
                     .map(simple -> "@" + simple).collect(Collectors.joining(" or "))
                     + " to have the framework make it";
-            report(JvmProblem.UNSUPPORTED_ANNOTATION_ON_GLUE, owner, method, "@" + simpleName(name)
+            String via = foundName.equals(directName) ? "" : " (via @" + simpleName(directName) + ")";
+            report(JvmProblem.UNSUPPORTED_ANNOTATION_ON_GLUE, owner, method, "@" + simpleName(foundName) + via
                     + " works only on objects the framework makes, which this glue is not" + fix);
         }
+    }
+
+    private @Nullable String findUnsupported(A annotation, Set<String> seen) {
+        String name = backend.annotationName(annotation);
+        if (unsupported.containsKey(name)) {
+            return name;
+        }
+        if (!seen.add(name) || name.startsWith("java.lang.annotation.")) {
+            return null;
+        }
+        C annotationType = backend.annotationType(annotation);
+        if (annotationType == null) {
+            return null;
+        }
+        for (A meta : backend.directAnnotations(annotationType)) {
+            String metaFound = findUnsupported(meta, seen);
+            if (metaFound != null) {
+                return metaFound;
+            }
+        }
+        return null;
     }
 
     private static String simpleName(String binaryName) {
@@ -574,37 +597,39 @@ public final class GlueReader<C, M, A> {
 
     private void reportExclusive(C owner, @Nullable M method, List<A> annotations, boolean classOnly) {
         Set<String> reported = new HashSet<>();
+        Map<String, Map<String, String>> table = classOnly ? exclusiveOnClass : exclusive;
         for (A annotation : annotations) {
             String name = backend.annotationName(annotation);
-            Map<String, String> allowed = classOnly ? keptOnClass(annotation, new HashSet<>()) : exclusive.get(name);
+            Map<String, String> allowed = findKept(table, annotation, new HashSet<>());
             if (allowed == null || allowed.containsKey(backend.binaryName(owner)) || !reported.add(name)) {
                 continue;
             }
-            String simple = name.substring(Math.max(name.lastIndexOf('.'), name.lastIndexOf('$')) + 1);
+            String simple = simpleName(name);
             report(JvmProblem.EXCLUSIVE_ANNOTATION_MISPLACED, owner, method, "@" + simple
-                    + " belongs on the class its configurer is made with, which reads it: "
-                    + String.join(", ", allowed.values()));
+                    + " belongs only on " + String.join(", ", allowed.values())
+                    + "; move it there so the scenario context reads it");
         }
     }
 
     /**
-     * The classes {@code annotation}, on a class, is kept to by {@code exclusiveOnClass}: as it is named there, or as
-     * an annotation it is meta-annotated with is, such as a framework's test annotations sharing one meta-annotation.
+     * The classes {@code annotation} is kept to by {@code kept}: as it is named there, or as an annotation it is
+     * meta-annotated with is, such as a framework's test annotations sharing one meta-annotation.
      */
-    private @Nullable Map<String, String> keptOnClass(A annotation, Set<String> seen) {
+    private @Nullable Map<String, String> findKept(Map<String, Map<String, String>> kept, A annotation,
+                                                   Set<String> seen) {
         String name = backend.annotationName(annotation);
-        Map<String, String> kept = exclusiveOnClass.get(name);
-        if (kept != null || !seen.add(name) || name.startsWith("java.lang.annotation.")) {
-            return kept;
+        Map<String, String> found = kept.get(name);
+        if (found != null || !seen.add(name) || name.startsWith("java.lang.annotation.")) {
+            return found;
         }
         C annotationType = backend.annotationType(annotation);
         if (annotationType == null) {
             return null;
         }
         for (A meta : backend.directAnnotations(annotationType)) {
-            Map<String, String> metaKept = keptOnClass(meta, seen);
-            if (metaKept != null) {
-                return metaKept;
+            Map<String, String> metaFound = findKept(kept, meta, seen);
+            if (metaFound != null) {
+                return metaFound;
             }
         }
         return null;

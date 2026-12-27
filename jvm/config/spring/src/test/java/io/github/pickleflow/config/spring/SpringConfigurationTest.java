@@ -2,11 +2,13 @@ package io.github.pickleflow.config.spring;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.StandardEnvironment;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -65,5 +67,30 @@ class SpringConfigurationTest {
         SpringConfiguration config = SpringConfiguration.of(env);
 
         assertThat(config.getList("app.tags", String.class)).containsExactly("smoke", "fast");
+    }
+
+    @Test
+    void performsSinglePropertyLookupAndDirectCastForTypedValues() {
+        AtomicInteger lookups = new AtomicInteger();
+        Map<String, Object> backing = Map.of("app.count", 42, "app.name", "pickleflow");
+        StandardEnvironment env = new StandardEnvironment();
+        env.getPropertySources().addFirst(new PropertySource<>("counting") {
+            @Override
+            public Object getProperty(String name) {
+                if (backing.containsKey(name)) {
+                    lookups.incrementAndGet();
+                    return backing.get(name);
+                }
+                return null;
+            }
+        });
+
+        SpringConfiguration config = SpringConfiguration.of(env);
+        assertThat(config.get("app.count", Integer.class)).contains(42);
+        assertThat(lookups.get()).isEqualTo(1);
+
+        lookups.set(0);
+        assertThat(config.get("app.name", String.class)).contains("pickleflow");
+        assertThat(lookups.get()).isEqualTo(1);
     }
 }

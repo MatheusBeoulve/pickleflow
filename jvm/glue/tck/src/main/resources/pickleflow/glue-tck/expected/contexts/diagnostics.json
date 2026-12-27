@@ -15,22 +15,22 @@
     {
       "code": "jvm/EXCLUSIVE_ANNOTATION_MISPLACED",
       "severity": "ERROR",
-      "message": "tck.contexts.AuditSteps: @Mock belongs on the class its configurer is made with, which reads it: OrderSteps (ShopContext), ShopApp (ShopContext)"
+      "message": "tck.contexts.AuditSteps: @Mock belongs only on OrderSteps (ShopContext), ShopApp (ShopContext); move it there so the scenario context reads it"
     },
     {
       "code": "jvm/EXCLUSIVE_ANNOTATION_MISPLACED",
       "severity": "ERROR",
-      "message": "tck.contexts.AuditSteps: @Setting belongs on the class its configurer is made with, which reads it: OrderSteps (ShopContext), ShopApp (ShopContext)"
+      "message": "tck.contexts.AuditSteps: @Setting belongs only on OrderSteps (ShopContext), ShopApp (ShopContext); move it there so the scenario context reads it"
     },
     {
       "code": "jvm/EXCLUSIVE_ANNOTATION_MISPLACED",
       "severity": "ERROR",
-      "message": "tck.contexts.AuditSteps: @ShopTest belongs on the class its configurer is made with, which reads it: OrderSteps (ShopContext), ShopApp (ShopContext)"
+      "message": "tck.contexts.AuditSteps: @ShopTest belongs only on OrderSteps (ShopContext), ShopApp (ShopContext); move it there so the scenario context reads it"
     },
     {
       "code": "jvm/EXCLUSIVE_ANNOTATION_MISPLACED",
       "severity": "ERROR",
-      "message": "tck.contexts.AuditSteps#clock: @Mock belongs on the class its configurer is made with, which reads it: OrderSteps (ShopContext), ShopApp (ShopContext)"
+      "message": "tck.contexts.AuditSteps#clock: @Mock belongs only on OrderSteps (ShopContext), ShopApp (ShopContext); move it there so the scenario context reads it"
     },
     {
       "code": "jvm/UNSUPPORTED_ANNOTATION_ON_GLUE",

@@ -61,20 +61,23 @@ public final class SpringConfiguration implements Configuration {
     public <T> Optional<T> get(String key, Class<T> clazz) throws ClassCastException {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(clazz, "clazz");
-        if (!environment.containsProperty(key)) {
-            return Optional.empty();
-        }
         Object raw;
         try {
             raw = environment.getProperty(key, Object.class);
         } catch (ConversionException | IllegalArgumentException e) {
             throw conversionFailure(key, clazz, e);
         }
+        if (raw == null) {
+            return Optional.empty();
+        }
         if (raw instanceof String text) {
             return text.isEmpty() ? Optional.empty() : Optional.of(convertText(key, text, clazz));
         }
+        if (clazz.isInstance(raw)) {
+            return Optional.of(clazz.cast(raw));
+        }
         try {
-            return Optional.ofNullable(environment.getProperty(key, clazz));
+            return Optional.ofNullable(conversionService.convert(raw, clazz));
         } catch (ConversionException | IllegalArgumentException e) {
             throw conversionFailure(key, clazz, e);
         }
@@ -84,9 +87,6 @@ public final class SpringConfiguration implements Configuration {
     public <T> List<T> getList(String key, Class<T> elementType) throws ClassCastException {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(elementType, "elementType");
-        if (!environment.containsProperty(key)) {
-            return List.of();
-        }
         Object raw;
         try {
             raw = environment.getProperty(key, Object.class);

@@ -127,7 +127,8 @@ public final class CucumberGuiceConfigurer implements ContextConfigurer {
         private final @Nullable Runnable onEnd;
         private final Map<Class<?>, Object> added = new LinkedHashMap<>();
         private final List<AutoCloseable> closeables = new ArrayList<>();
-        private boolean closed;
+        private volatile boolean hasAdded;
+        private volatile boolean closed;
 
         private InjectorLifetime(Lifetime original, Injector injector, @Nullable Runnable onEnd) {
             this.original = original;
@@ -163,14 +164,33 @@ public final class CucumberGuiceConfigurer implements ContextConfigurer {
         }
 
         private <T> Optional<T> given(Class<T> type) {
-            synchronized (this) {
-                requireOpen();
-                Object own = added.get(type);
+            requireOpen();
+            if (hasAdded) {
+                Object own = findAssignable(type);
                 if (own != null) {
                     return Optional.of(type.cast(own));
                 }
             }
             return original.findInstance(type);
+        }
+
+        private @Nullable Object findAssignable(Class<?> type) {
+            synchronized (this) {
+                Object exact = added.get(type);
+                if (exact != null) {
+                    return exact;
+                }
+                Object found = null;
+                for (Map.Entry<Class<?>, Object> entry : added.entrySet()) {
+                    if (type.isAssignableFrom(entry.getKey())) {
+                        if (found != null) {
+                            throw new IllegalStateException("Multiple instances match " + type.getName());
+                        }
+                        found = entry.getValue();
+                    }
+                }
+                return found;
+            }
         }
 
         @Override
@@ -180,6 +200,7 @@ public final class CucumberGuiceConfigurer implements ContextConfigurer {
             synchronized (this) {
                 requireOpen();
                 added.put(type, instance);
+                hasAdded = true;
             }
         }
 
@@ -214,6 +235,8 @@ public final class CucumberGuiceConfigurer implements ContextConfigurer {
                 }
                 closed = true;
                 closing = new ArrayList<>(closeables);
+                closeables.clear();
+                added.clear();
             }
             Throwable first = null;
             for (int i = closing.size() - 1; i >= 0; i--) {

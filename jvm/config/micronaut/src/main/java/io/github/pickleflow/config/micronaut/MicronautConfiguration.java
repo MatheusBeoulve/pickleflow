@@ -73,15 +73,19 @@ public final class MicronautConfiguration implements Configuration {
     public <T> Optional<T> get(String key, Class<T> clazz) throws ClassCastException {
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(clazz, "clazz");
-        if (!resolver.containsProperty(key)) {
+        Optional<Object> raw = resolver.getProperty(key, Object.class);
+        if (raw.isEmpty()) {
             return Optional.empty();
         }
-        Optional<Object> raw = resolver.getProperty(key, Object.class);
-        if (raw.isPresent() && raw.get() instanceof String text) {
+        Object value = raw.get();
+        if (value instanceof String text) {
             return text.isEmpty() ? Optional.empty() : Optional.of(convertText(key, text, clazz));
         }
+        if (clazz.isInstance(value)) {
+            return Optional.of(clazz.cast(value));
+        }
         ArgumentConversionContext<T> context = ConversionContext.of(Argument.of(clazz));
-        Optional<T> converted = resolver.getProperty(key, context);
+        Optional<T> converted = conversionService.convert(value, context);
         if (converted.isPresent()) {
             return converted;
         }

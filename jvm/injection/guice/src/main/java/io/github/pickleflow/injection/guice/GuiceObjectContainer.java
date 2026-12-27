@@ -60,6 +60,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
     private final Set<Class<?>> glueClasses = new LinkedHashSet<>();
     private final Map<Class<?>, Object> rootInstances = new LinkedHashMap<>();
     private final Object lock = new Object();
+    private volatile boolean hasRootInstances;
     private volatile @Nullable ResolvedInjector resolved;
 
     /**
@@ -101,6 +102,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
         synchronized (lock) {
             requireNotOpened();
             rootInstances.put(type, instance);
+            hasRootInstances = true;
         }
     }
 
@@ -480,6 +482,8 @@ public final class GuiceObjectContainer implements ObjectContainer {
         private final List<AutoCloseable> ownedResources = new ArrayList<>();
         private final Set<GuiceLifetime> children = new LinkedHashSet<>();
         private final Object stateLock = new Object();
+        private volatile boolean hasAdded;
+        private volatile boolean hasScoped;
         private volatile boolean closed;
 
         private GuiceLifetime(ResolvedInjector resolved, GuiceObjectContainer container,
@@ -582,6 +586,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
             synchronized (stateLock) {
                 requireOpen();
                 addedInstances.put(type, instance);
+                hasAdded = true;
             }
         }
 
@@ -715,6 +720,7 @@ public final class GuiceObjectContainer implements ObjectContainer {
                         throw closedEx;
                     }
                     scopedInstances.put(key, created);
+                    hasScoped = true;
                     if (created instanceof AutoCloseable closeable) {
                         closeables.add(closeable);
                     }
@@ -725,6 +731,9 @@ public final class GuiceObjectContainer implements ObjectContainer {
 
         private @Nullable Object findAdded(Class<?> type) {
             for (GuiceLifetime current = this; current != null; current = current.parent) {
+                if (!current.hasAdded) {
+                    continue;
+                }
                 Object match = findUniqueAssignable(current.addedInstances, type, current.stateLock);
                 if (match != null) {
                     return match;
@@ -734,20 +743,32 @@ public final class GuiceObjectContainer implements ObjectContainer {
         }
 
         private @Nullable Object findScoped(Class<?> type) {
+            Key<?> exactKey = null;
             for (GuiceLifetime current = this; current != null; current = current.parent) {
-                Object exact = current.scopedInstances.get(Key.get(type));
-                if (exact != null) {
-                    return exact;
+                if (!current.hasScoped) {
+                    continue;
                 }
-                Object assignable = findUniqueAssignableKey(current.scopedInstances, type);
-                if (assignable != null) {
-                    return assignable;
+                if (exactKey == null) {
+                    exactKey = Key.get(type);
+                }
+                Object found;
+                synchronized (current.stateLock) {
+                    found = current.scopedInstances.get(exactKey);
+                    if (found == null) {
+                        found = findUniqueAssignableKey(current.scopedInstances, type);
+                    }
+                }
+                if (found != null) {
+                    return found;
                 }
             }
             return null;
         }
 
         private @Nullable Object findRootInstance(Class<?> type) {
+            if (!container.hasRootInstances) {
+                return null;
+            }
             return findUniqueAssignable(container.rootInstances, type, container.lock);
         }
 

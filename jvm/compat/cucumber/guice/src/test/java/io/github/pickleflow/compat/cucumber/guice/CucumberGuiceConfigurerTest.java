@@ -82,6 +82,33 @@ class CucumberGuiceConfigurerTest {
         }
     }
 
+    interface Greeting {}
+
+    static final class English implements Greeting {}
+
+    static final class French implements Greeting {}
+
+    @Test
+    void addedInstanceSupportsAssignableLookupAndRejectsAmbiguity() {
+        try (Lifetime run = new GuiceObjectContainer().open("run");
+             Lifetime scenario = run.open("scenario")) {
+            Lifetime configured = configure(new CucumberGuiceConfigurer(ShopSource.class), scenario);
+            English english = new English();
+            configured.addInstance(English.class, english);
+
+            assertThat(configured.getInstance(Greeting.class)).isSameAs(english);
+            assertThat(configured.findInstance(Greeting.class)).containsSame(english);
+
+            configured.addInstance(French.class, new French());
+            assertThatThrownBy(() -> configured.getInstance(Greeting.class))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Multiple instances match");
+            assertThatThrownBy(() -> configured.findInstance(Greeting.class))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Multiple instances match");
+        }
+    }
+
     @Test
     void anInjectorWithoutCucumbersScenarioScopeIsRefused() {
         try (Lifetime run = new GuiceObjectContainer().open("run");

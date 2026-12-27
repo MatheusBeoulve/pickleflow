@@ -25,6 +25,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -52,12 +53,14 @@ public final class MicronautObjectContainer implements ObjectContainer {
 
     private static final Set<String> KNOWN_SCOPES = Set.of("run", "feature", "rule", "scenario");
     private static final ThreadLocal<@Nullable MicronautLifetime> ACTIVE_LIFETIME = new ThreadLocal<>();
+    private static final ThreadLocal<Set<Class<?>>> CREATING_DYNAMIC = ThreadLocal.withInitial(HashSet::new);
 
     private final ApplicationContext context;
     private final boolean closeContextOnRunClose;
     private final Map<Class<?>, Object> rootInstances = new LinkedHashMap<>();
     private final Set<Class<?>> dynamicGlueClasses = new LinkedHashSet<>();
     private final Object lock = new Object();
+    private volatile boolean hasRootInstances;
     private volatile boolean opened;
 
     /**
@@ -121,6 +124,7 @@ public final class MicronautObjectContainer implements ObjectContainer {
         synchronized (lock) {
             requireNotOpened();
             rootInstances.put(type, instance);
+            hasRootInstances = true;
         }
     }
 
@@ -165,21 +169,35 @@ public final class MicronautObjectContainer implements ObjectContainer {
     }
 
     private <T> Optional<T> findSingleton(Class<T> type) {
-        List<? extends BeanDefinition<T>> definitions = new ArrayList<>(context.getBeanDefinitions(type));
-        definitions.removeIf(def -> !def.isSingleton());
-        if (definitions.size() > 1) {
-            List<? extends BeanDefinition<T>> primary = definitions.stream()
-                    .filter(BeanDefinition::isPrimary)
-                    .toList();
-            if (primary.size() != 1) {
-                throw new IllegalStateException("Multiple Micronaut singleton beans match " + type.getName());
+        BeanDefinition<T> selected = null;
+        boolean ambiguous = false;
+        BeanDefinition<T> primary = null;
+        for (BeanDefinition<T> def : context.getBeanDefinitions(type)) {
+            if (!def.isSingleton()) {
+                continue;
             }
-            definitions = primary;
+            if (selected == null) {
+                selected = def;
+            } else {
+                ambiguous = true;
+            }
+            if (def.isPrimary()) {
+                if (primary != null) {
+                    throw new IllegalStateException("Multiple Micronaut singleton beans match " + type.getName());
+                }
+                primary = def;
+            }
         }
-        if (definitions.isEmpty()) {
+        if (selected == null) {
             return Optional.empty();
         }
-        return Optional.of(context.getBean(definitions.get(0)));
+        if (ambiguous) {
+            if (primary == null) {
+                throw new IllegalStateException("Multiple Micronaut singleton beans match " + type.getName());
+            }
+            selected = primary;
+        }
+        return Optional.of(context.getBean(selected));
     }
 
     private @Nullable Class<?> findDynamicGlueClass(Class<?> wanted) {
@@ -234,6 +252,7 @@ public final class MicronautObjectContainer implements ObjectContainer {
         synchronized (micronaut.stateLock) {
             micronaut.requireOpen();
             micronaut.listening.add(glue);
+            micronaut.hasListeners = true;
         }
     }
 
@@ -250,8 +269,14 @@ public final class MicronautObjectContainer implements ObjectContainer {
         @Override
         public void onApplicationEvent(Object event) {
             for (MicronautLifetime lifetime = ACTIVE_LIFETIME.get(); lifetime != null; lifetime = lifetime.parent) {
+                if (!lifetime.hasListeners) {
+                    continue;
+                }
                 List<Object> listeners;
                 synchronized (lifetime.stateLock) {
+                    if (lifetime.listening.isEmpty()) {
+                        continue;
+                    }
                     listeners = List.copyOf(lifetime.listening);
                 }
                 for (Object glue : listeners) {
@@ -409,6 +434,10 @@ public final class MicronautObjectContainer implements ObjectContainer {
         /** The glue objects of this lifetime with {@code @EventListener} methods. */
         private final List<Object> listening = new ArrayList<>();
         private final Object stateLock = new Object();
+        private volatile boolean hasAdded;
+        private volatile boolean hasDynamic;
+        private volatile boolean hasScoped;
+        private volatile boolean hasListeners;
         private volatile boolean closed;
 
         private MicronautLifetime(MicronautObjectContainer container, @Nullable MicronautLifetime parent,
@@ -457,6 +486,7 @@ public final class MicronautObjectContainer implements ObjectContainer {
                     }
                     Map<BeanIdentifier, CreatedBean<?>> map = scopeMap(targetScope);
                     map.put(id, created);
+                    hasScoped = true;
                     return created.bean();
                 }
             }
@@ -495,7 +525,7 @@ public final class MicronautObjectContainer implements ObjectContainer {
             if (scoped != null) {
                 return type.cast(scoped);
             }
-            Object root = findUniqueAssignableByKey(container.rootInstances, type, container.lock);
+            Object root = findRootInstance(type);
             if (root != null) {
                 return type.cast(root);
             }
@@ -532,7 +562,7 @@ public final class MicronautObjectContainer implements ObjectContainer {
             if (scoped != null) {
                 return Optional.of(type.cast(scoped));
             }
-            Object root = findUniqueAssignableByKey(container.rootInstances, type, container.lock);
+            Object root = findRootInstance(type);
             if (root != null) {
                 return Optional.of(type.cast(root));
             }
@@ -569,6 +599,7 @@ public final class MicronautObjectContainer implements ObjectContainer {
             synchronized (stateLock) {
                 requireOpen();
                 addedInstances.put(type, instance);
+                hasAdded = true;
             }
         }
 
@@ -751,37 +782,51 @@ public final class MicronautObjectContainer implements ObjectContainer {
                     return race;
                 }
                 dynamicInstances.put(key, created);
+                hasDynamic = true;
                 if (disposal != null) {
                     dynamicCloseables.add(disposal);
                 }
                 if (GlueEvents.listens(created.getClass())) {
                     listening.add(created);
+                    hasListeners = true;
                 }
                 return created;
             }
         }
 
         private Object instantiateDynamic(Class<?> glueType) {
-            Constructor<?> constructor = selectConstructor(glueType);
-            Class<?>[] paramTypes = constructor.getParameterTypes();
-            Object[] args = new Object[paramTypes.length];
-            for (int i = 0; i < paramTypes.length; i++) {
-                args[i] = getInstance(paramTypes[i]);
+            Set<Class<?>> creating = CREATING_DYNAMIC.get();
+            if (!creating.add(glueType)) {
+                throw new IllegalStateException(
+                        "Circular dependency detected while creating glue class " + glueType.getName());
             }
             try {
-                constructor.setAccessible(true);
-                return constructor.newInstance(args);
-            } catch (InvocationTargetException e) {
-                Throwable cause = e.getCause();
-                if (cause instanceof RuntimeException runtime) {
-                    throw runtime;
+                Constructor<?> constructor = selectConstructor(glueType);
+                Class<?>[] paramTypes = constructor.getParameterTypes();
+                Object[] args = new Object[paramTypes.length];
+                for (int i = 0; i < paramTypes.length; i++) {
+                    args[i] = getInstance(paramTypes[i]);
                 }
-                if (cause instanceof Error error) {
-                    throw error;
+                try {
+                    constructor.setAccessible(true);
+                    return constructor.newInstance(args);
+                } catch (InvocationTargetException e) {
+                    Throwable cause = e.getCause();
+                    if (cause instanceof RuntimeException runtime) {
+                        throw runtime;
+                    }
+                    if (cause instanceof Error error) {
+                        throw error;
+                    }
+                    throw new IllegalStateException("Failed creating glue instance " + glueType.getName(), cause);
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalArgumentException("Cannot instantiate glue class " + glueType.getName(), e);
                 }
-                throw new IllegalStateException("Failed creating glue instance " + glueType.getName(), cause);
-            } catch (ReflectiveOperationException e) {
-                throw new IllegalArgumentException("Cannot instantiate glue class " + glueType.getName(), e);
+            } finally {
+                creating.remove(glueType);
+                if (creating.isEmpty()) {
+                    CREATING_DYNAMIC.remove();
+                }
             }
         }
 
@@ -814,6 +859,9 @@ public final class MicronautObjectContainer implements ObjectContainer {
 
         private @Nullable Object findAdded(Class<?> type) {
             for (MicronautLifetime current = this; current != null; current = current.parent) {
+                if (!current.hasAdded) {
+                    continue;
+                }
                 Object match = findUniqueAssignableByKey(current.addedInstances, type, current.stateLock);
                 if (match != null) {
                     return match;
@@ -824,6 +872,9 @@ public final class MicronautObjectContainer implements ObjectContainer {
 
         private @Nullable Object findDynamic(Class<?> type) {
             for (MicronautLifetime current = this; current != null; current = current.parent) {
+                if (!current.hasDynamic) {
+                    continue;
+                }
                 Object match = findUniqueAssignableByKey(current.dynamicInstances, type, current.stateLock);
                 if (match != null) {
                     return match;
@@ -834,12 +885,22 @@ public final class MicronautObjectContainer implements ObjectContainer {
 
         private @Nullable Object findScoped(Class<?> type) {
             for (MicronautLifetime current = this; current != null; current = current.parent) {
+                if (!current.hasScoped) {
+                    continue;
+                }
                 Object match = findUniqueInScopeMaps(current.scopedBeanMaps, type, current.stateLock);
                 if (match != null) {
                     return match;
                 }
             }
             return null;
+        }
+
+        private @Nullable Object findRootInstance(Class<?> type) {
+            if (!container.hasRootInstances) {
+                return null;
+            }
+            return findUniqueAssignableByKey(container.rootInstances, type, container.lock);
         }
 
         @SuppressWarnings({"ReferenceEquality", "SynchronizationOnLocalVariableOrMethodParameter"})

@@ -188,6 +188,29 @@ class MicronautObjectContainerTest {
         }
     }
 
+    /** Glue classes with a circular constructor dependency. */
+    static class CycleA {
+        CycleA(CycleB b) {}
+    }
+
+    static class CycleB {
+        CycleB(CycleA a) {}
+    }
+
+    @Test
+    void detectsCircularDependenciesBetweenPlainDynamicGlueClasses() {
+        MicronautObjectContainer container = MicronautObjectContainer.standalone("test");
+        container.addClass(CycleA.class);
+        container.addClass(CycleB.class);
+
+        try (Lifetime run = container.open("run");
+             Lifetime scenario = run.open("scenario")) {
+            assertThatThrownBy(() -> scenario.getInstance(CycleA.class))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Circular dependency");
+        }
+    }
+
     @Test
     void validatesUnknownScopesAndClosedLifetimes() {
         MicronautObjectContainer container = MicronautObjectContainer.standalone();

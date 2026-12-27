@@ -40,6 +40,31 @@ final class GlueEventListeners {
 
     private static final SpelExpressionParser PARSER = new SpelExpressionParser();
     private static final ParameterNameDiscoverer PARAMETER_NAMES = new DefaultParameterNameDiscoverer();
+    private static final ClassValue<List<ListenerSpec>> LISTENER_SPECS = new ClassValue<>() {
+        @Override
+        protected List<ListenerSpec> computeValue(Class<?> type) {
+            List<ListenerSpec> found = new ArrayList<>();
+            ReflectionUtils.doWithMethods(type, method -> {
+                if (method.isBridge() || !AnnotatedElementUtils.hasAnnotation(method, EventListener.class)) {
+                    return;
+                }
+                if (MergedAnnotations.from(method).isPresent(TRANSACTIONAL_EVENT_LISTENER)) {
+                    found.add(new ListenerSpec(method, null,
+                            "@TransactionalEventListener is not supported on glue: "
+                                    + method.getDeclaringClass().getName() + "#" + method.getName()));
+                    return;
+                }
+                EventListener annotation = AnnotatedElementUtils.findMergedAnnotation(method, EventListener.class);
+                String rawCondition = annotation != null ? annotation.condition() : null;
+                Expression condition = rawCondition == null || rawCondition.isBlank()
+                        ? null : PARSER.parseExpression(rawCondition);
+                found.add(new ListenerSpec(method, condition, null));
+            }, method -> method.getDeclaringClass() != Object.class);
+            return List.copyOf(found);
+        }
+    };
+
+    private record ListenerSpec(Method method, @Nullable Expression condition, @Nullable String unsupported) {}
 
     private GlueEventListeners() {}
 
@@ -54,20 +79,20 @@ final class GlueEventListeners {
      */
     static List<ApplicationListener<?>> add(ConfigurableApplicationContext context, Object glue,
                                             BooleanSupplier running) {
-        List<ApplicationListener<?>> added = new ArrayList<>();
         Class<?> type = ClassUtils.getUserClass(glue);
-        ReflectionUtils.doWithMethods(type, method -> {
-            if (method.isBridge() || !AnnotatedElementUtils.hasAnnotation(method, EventListener.class)) {
-                return;
+        List<ListenerSpec> specs = LISTENER_SPECS.get(type);
+        if (specs.isEmpty()) {
+            return List.of();
+        }
+        List<ApplicationListener<?>> added = new ArrayList<>(specs.size());
+        for (ListenerSpec spec : specs) {
+            if (spec.unsupported() != null) {
+                throw new IllegalStateException(spec.unsupported());
             }
-            if (MergedAnnotations.from(method).isPresent(TRANSACTIONAL_EVENT_LISTENER)) {
-                throw new IllegalStateException("@TransactionalEventListener is not supported on glue: "
-                        + method.getDeclaringClass().getName() + "#" + method.getName());
-            }
-            GlueListener listener = new GlueListener(context, glue, type, method, running);
+            GlueListener listener = new GlueListener(context, glue, type, spec.method(), spec.condition(), running);
             context.addApplicationListener(listener);
             added.add(listener);
-        }, method -> method.getDeclaringClass() != Object.class);
+        }
         return List.copyOf(added);
     }
 
@@ -95,14 +120,13 @@ final class GlueEventListeners {
         private final @Nullable Expression condition;
 
         GlueListener(ConfigurableApplicationContext context, Object glue, Class<?> type, Method method,
-                     BooleanSupplier running) {
+                     @Nullable Expression condition, BooleanSupplier running) {
             super("pickleflow.glue." + type.getName(), type, method);
             this.context = context;
             this.glue = glue;
             this.method = getTargetMethod();
             this.running = running;
-            String expression = super.getCondition();
-            this.condition = expression == null || expression.isBlank() ? null : PARSER.parseExpression(expression);
+            this.condition = condition;
         }
 
         @Override

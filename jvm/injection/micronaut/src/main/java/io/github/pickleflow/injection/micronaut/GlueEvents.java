@@ -37,17 +37,19 @@ final class GlueEvents {
         }
     };
 
-    private static final ClassValue<List<Method>> LISTENERS = new ClassValue<>() {
+    private record ListenerMethod(Method method, Class<?> eventType) {}
+
+    private static final ClassValue<List<ListenerMethod>> LISTENERS = new ClassValue<>() {
         @Override
-        protected List<Method> computeValue(Class<?> type) {
-            List<Method> found = new ArrayList<>();
+        protected List<ListenerMethod> computeValue(Class<?> type) {
+            List<ListenerMethod> found = new ArrayList<>();
             for (Class<?> current = type; current != null && current != Object.class;
                  current = current.getSuperclass()) {
                 for (Method method : current.getDeclaredMethods()) {
                     if (!method.isBridge() && !Modifier.isStatic(method.getModifiers())
                             && method.getParameterCount() == 1 && annotated(method, EVENT_LISTENER)) {
                         method.setAccessible(true);
-                        found.add(method);
+                        found.add(new ListenerMethod(method, method.getParameterTypes()[0]));
                     }
                 }
             }
@@ -86,10 +88,10 @@ final class GlueEvents {
 
     /** Calls each {@code @EventListener} method of {@code glue} taking {@code event}. */
     static void deliver(Object glue, Object event) {
-        for (Method method : LISTENERS.get(glue.getClass())) {
-            if (method.getParameterTypes()[0].isInstance(event)) {
+        for (ListenerMethod listener : LISTENERS.get(glue.getClass())) {
+            if (listener.eventType().isInstance(event)) {
                 try {
-                    method.invoke(glue, event);
+                    listener.method().invoke(glue, event);
                 } catch (InvocationTargetException e) {
                     Throwable cause = e.getCause();
                     if (cause instanceof RuntimeException runtime) {
@@ -98,9 +100,9 @@ final class GlueEvents {
                     if (cause instanceof Error error) {
                         throw error;
                     }
-                    throw new IllegalStateException("Event listener " + method + " failed", cause);
+                    throw new IllegalStateException("Event listener " + listener.method() + " failed", cause);
                 } catch (IllegalAccessException e) {
-                    throw new IllegalStateException("Cannot call event listener " + method, e);
+                    throw new IllegalStateException("Cannot call event listener " + listener.method(), e);
                 }
             }
         }

@@ -85,6 +85,24 @@ public final class SpringTestConfigurer implements ContextConfigurer {
             "org.springframework.test.context.bean.override.convention.TestBean",
             "org.springframework.boot.test.mock.mockito.MockBean",
             "org.springframework.boot.test.mock.mockito.SpyBean");
+    /** Cached bean-override lookup per glue class: {@code @Annotation:fieldName}, or empty when none is declared. */
+    private static final ClassValue<String> BEAN_OVERRIDE_DECLARED = new ClassValue<>() {
+        @Override
+        protected String computeValue(Class<?> glueType) {
+            for (Class<?> current = glueType; current != null && current != Object.class;
+                 current = current.getSuperclass()) {
+                for (Field field : current.getDeclaredFields()) {
+                    for (Annotation annotation : field.getAnnotations()) {
+                        if (BEAN_OVERRIDES.contains(annotation.annotationType().getName())) {
+                            return "@" + annotation.annotationType().getSimpleName() + " on "
+                                    + glueType.getName() + "." + field.getName();
+                        }
+                    }
+                }
+            }
+            return "";
+        }
+    };
     // Spring Boot's bootstrapper records the configuration it finds in AOT test attributes the JVM shares, which
     // refuse a second write: two managers of one class built at once would both write
     private static final Object BOOTSTRAP_LOCK = new Object();
@@ -439,6 +457,8 @@ public final class SpringTestConfigurer implements ContextConfigurer {
         private final List<AutoCloseable> ownedResources = new ArrayList<>();
         private final Set<SpringTestLifetime> children = new LinkedHashSet<>();
         private final Object stateLock = new Object();
+        private volatile boolean hasAdded;
+        private volatile boolean hasDynamic;
         private volatile boolean closed;
         /** Gives this lifetime's glue the life of a Spring bean, made on first use. */
         private @Nullable GlueBeanFactory glueBeans;
@@ -582,6 +602,7 @@ public final class SpringTestConfigurer implements ContextConfigurer {
             synchronized (stateLock) {
                 requireOpen();
                 addedInstances.put(type, instance);
+                hasAdded = true;
             }
         }
 
@@ -781,6 +802,7 @@ public final class SpringTestConfigurer implements ContextConfigurer {
                 requireOpen();
                 dynamicInstances.put(testClass, created);
                 dynamicCloseables.add(created);
+                hasDynamic = true;
             }
             listen(created);
             return created;
@@ -828,6 +850,7 @@ public final class SpringTestConfigurer implements ContextConfigurer {
                 }
                 dynamicInstances.put(glueType, created);
                 dynamicCloseables.add(created);
+                hasDynamic = true;
             }
             listen(created);
             return created;
@@ -838,19 +861,12 @@ public final class SpringTestConfigurer implements ContextConfigurer {
          * the test class: Spring reads overrides from the test class alone, and would leave the field empty.
          */
         private void requireNoBeanOverride(Class<?> glueType) {
-            for (Class<?> current = glueType; current != null && current != Object.class;
-                 current = current.getSuperclass()) {
-                for (Field field : current.getDeclaredFields()) {
-                    for (Annotation annotation : field.getAnnotations()) {
-                        if (BEAN_OVERRIDES.contains(annotation.annotationType().getName())) {
-                            throw new IllegalStateException("@" + annotation.annotationType().getSimpleName()
-                                    + " on " + glueType.getName() + "." + field.getName() + " has no effect: Spring "
-                                    + "reads bean overrides from the class describing the scenario's context alone, "
-                                    + testClass.getName() + "; declare it there and take the bean through "
-                                    + glueType.getSimpleName() + "'s constructor");
-                        }
-                    }
-                }
+            String override = BEAN_OVERRIDE_DECLARED.get(glueType);
+            if (!override.isEmpty()) {
+                throw new IllegalStateException(override + " has no effect: Spring reads bean overrides from the "
+                        + "class describing the scenario's context alone, " + testClass.getName()
+                        + "; declare it there and take the bean through " + glueType.getSimpleName()
+                        + "'s constructor");
             }
         }
 
@@ -869,6 +885,9 @@ public final class SpringTestConfigurer implements ContextConfigurer {
 
         private @Nullable Object findAdded(Class<?> type) {
             for (SpringTestLifetime current = this; current != null; current = current.enclosing) {
+                if (!current.hasAdded) {
+                    continue;
+                }
                 Object match = ScopedLifetimeSupport.findUniqueAssignableByKey(
                         current.addedInstances, type, current.stateLock);
                 if (match != null) {
@@ -883,6 +902,9 @@ public final class SpringTestConfigurer implements ContextConfigurer {
 
         private @Nullable Object findDynamic(Class<?> type) {
             for (SpringTestLifetime current = this; current != null; current = current.enclosing) {
+                if (!current.hasDynamic) {
+                    continue;
+                }
                 Object match = ScopedLifetimeSupport.findUniqueAssignableByKey(
                         current.dynamicInstances, type, current.stateLock);
                 if (match != null) {

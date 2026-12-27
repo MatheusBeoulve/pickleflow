@@ -66,6 +66,7 @@ public final class SpringObjectContainer implements ObjectContainer {
     private final Map<Class<?>, Object> rootInstances = new LinkedHashMap<>();
     private final SharedFactory shared;
     private final Object lock = new Object();
+    private volatile boolean hasRootInstances;
     private volatile boolean opened;
     /** How many of this container's root lifetimes are open: while any is, it is running on its bean factory. */
     private int openRoots;
@@ -143,6 +144,7 @@ public final class SpringObjectContainer implements ObjectContainer {
         synchronized (lock) {
             requireNotOpened();
             rootInstances.put(type, instance);
+            hasRootInstances = true;
             ensureResolvableDependency(type);
         }
     }
@@ -258,20 +260,30 @@ public final class SpringObjectContainer implements ObjectContainer {
      * The singleton bean of {@code type}, the primary one when several match; never a bean of a narrower scope, which
      * looking it up would create.
      */
-    private <T> Optional<T> findSingleton(Class<T> type) {
-        ConfigurableListableBeanFactory beanFactory = context.getBeanFactory();
-        List<String> names = List.of(beanFactory.getBeanNamesForType(type, false, false));
-        if (names.size() > 1) {
-            List<String> primary = names.stream()
-                    .filter(name -> beanFactory.containsBeanDefinition(name)
-                            && beanFactory.getBeanDefinition(name).isPrimary())
-                    .toList();
-            if (primary.size() != 1) {
-                throw new IllegalStateException("Multiple Spring beans match " + type.getName() + ": " + names);
-            }
-            names = primary;
+    private static <T> Optional<T> findSingleton(ConfigurableListableBeanFactory beanFactory, Class<T> type) {
+        String[] allNames = beanFactory.getBeanNamesForType(type, false, false);
+        if (allNames.length == 0) {
+            return Optional.empty();
         }
-        return names.isEmpty() ? Optional.empty() : Optional.of(type.cast(beanFactory.getBean(names.get(0))));
+        String selected = allNames[0];
+        if (allNames.length > 1) {
+            String primary = null;
+            for (String name : allNames) {
+                if (beanFactory.containsBeanDefinition(name) && beanFactory.getBeanDefinition(name).isPrimary()) {
+                    if (primary != null) {
+                        throw new IllegalStateException(
+                                "Multiple Spring beans match " + type.getName() + ": " + List.of(allNames));
+                    }
+                    primary = name;
+                }
+            }
+            if (primary == null) {
+                throw new IllegalStateException(
+                        "Multiple Spring beans match " + type.getName() + ": " + List.of(allNames));
+            }
+            selected = primary;
+        }
+        return Optional.of(type.cast(beanFactory.getBean(selected)));
     }
 
     private static String resolveScopeName(Class<?> glueClass) {
@@ -361,6 +373,8 @@ public final class SpringObjectContainer implements ObjectContainer {
         private final List<AutoCloseable> ownedResources = new ArrayList<>();
         private final Set<SpringLifetime> children = new LinkedHashSet<>();
         private final Object stateLock = new Object();
+        private volatile boolean hasAdded;
+        private volatile boolean hasScoped;
         private volatile boolean closed;
 
         private SpringLifetime(SpringObjectContainer container, @Nullable SpringLifetime parent, String scope) {
@@ -382,7 +396,7 @@ public final class SpringObjectContainer implements ObjectContainer {
             if (scoped != null) {
                 return type.cast(scoped);
             }
-            Object root = findUniqueAssignableByKey(container.rootInstances, type, container.lock);
+            Object root = findRootInstance(type);
             if (root != null) {
                 return type.cast(root);
             }
@@ -416,11 +430,11 @@ public final class SpringObjectContainer implements ObjectContainer {
             if (scoped != null) {
                 return Optional.of(type.cast(scoped));
             }
-            Object root = findUniqueAssignableByKey(container.rootInstances, type, container.lock);
+            Object root = findRootInstance(type);
             if (root != null) {
                 return Optional.of(type.cast(root));
             }
-            return container.findSingleton(type);
+            return findSingleton(container.context.getBeanFactory(), type);
         }
 
         @Override
@@ -453,6 +467,7 @@ public final class SpringObjectContainer implements ObjectContainer {
             synchronized (stateLock) {
                 requireOpen();
                 addedInstances.put(type, instance);
+                hasAdded = true;
             }
             container.ensureResolvableDependency(type);
         }
@@ -609,6 +624,7 @@ public final class SpringObjectContainer implements ObjectContainer {
                     }
                     scopedBeans.put(name, created);
                     creationOrder.add(name);
+                    hasScoped = true;
                     return created;
                 }
             }
@@ -630,6 +646,9 @@ public final class SpringObjectContainer implements ObjectContainer {
 
         private @Nullable Object findAdded(Class<?> type) {
             for (SpringLifetime current = this; current != null; current = current.parent) {
+                if (!current.hasAdded) {
+                    continue;
+                }
                 Object match = findUniqueAssignableByKey(current.addedInstances, type, current.stateLock);
                 if (match != null) {
                     return match;
@@ -640,12 +659,22 @@ public final class SpringObjectContainer implements ObjectContainer {
 
         private @Nullable Object findScoped(Class<?> type) {
             for (SpringLifetime current = this; current != null; current = current.parent) {
+                if (!current.hasScoped) {
+                    continue;
+                }
                 Object match = findUniqueAssignableValue(current.scopedBeans, type, current.stateLock);
                 if (match != null) {
                     return match;
                 }
             }
             return null;
+        }
+
+        private @Nullable Object findRootInstance(Class<?> type) {
+            if (!container.hasRootInstances) {
+                return null;
+            }
+            return findUniqueAssignableByKey(container.rootInstances, type, container.lock);
         }
 
         @SuppressWarnings("SynchronizationOnLocalVariableOrMethodParameter") // guard is caller's shared state lock

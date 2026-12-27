@@ -49,6 +49,16 @@ import java.util.function.Supplier;
 public final class CdiObjectContainer implements ObjectContainer {
 
     private static final AtomicLong CONTAINER_IDS = new AtomicLong();
+    private static final ClassValue<Optional<Method>> CONTAINER_ID_METHOD = new ClassValue<>() {
+        @Override
+        protected Optional<Method> computeValue(Class<?> type) {
+            try {
+                return Optional.of(type.getMethod("containerId", String.class));
+            } catch (NoSuchMethodException e) {
+                return Optional.empty();
+            }
+        }
+    };
 
     private final Supplier<SeContainerInitializer> initializers;
     private final Set<Class<?>> glueClasses = new LinkedHashSet<>();
@@ -120,7 +130,8 @@ public final class CdiObjectContainer implements ObjectContainer {
         private final Set<CdiLifetime> children = new LinkedHashSet<>();
         private final Object lock = new Object();
         private @Nullable SeContainer container;
-        private boolean closed;
+        private volatile boolean hasAdded;
+        private volatile boolean closed;
 
         private CdiLifetime(Setup setup, @Nullable CdiLifetime parent, String scope) {
             this.setup = setup;
@@ -173,6 +184,7 @@ public final class CdiObjectContainer implements ObjectContainer {
             synchronized (lock) {
                 requireOpen();
                 added.put(type, instance);
+                hasAdded = true;
             }
         }
 
@@ -221,6 +233,7 @@ public final class CdiObjectContainer implements ObjectContainer {
                 disposing = new ArrayList<>(unmanaged.values());
                 stopping = container;
                 children.clear();
+                added.clear();
                 closeables.clear();
                 unmanaged.clear();
                 container = null;
@@ -277,9 +290,7 @@ public final class CdiObjectContainer implements ObjectContainer {
 
         /** What this lifetime, an enclosing one or the container was given, nearest first. */
         private @Nullable Object findGiven(Class<?> type) {
-            synchronized (lock) {
-                requireOpen();
-            }
+            requireOpen();
             return findGivenOpenOrNot(type);
         }
 
@@ -291,15 +302,20 @@ public final class CdiObjectContainer implements ObjectContainer {
          * @throws IllegalStateException if, where the first is found, several are given as types assignable to it
          */
         private @Nullable Object findGivenOpenOrNot(Class<?> type) {
-            Object own;
-            synchronized (lock) {
-                own = findAssignable(added, type);
-            }
-            if (own != null) {
-                return own;
+            if (hasAdded) {
+                Object own;
+                synchronized (lock) {
+                    own = findAssignable(added, type);
+                }
+                if (own != null) {
+                    return own;
+                }
             }
             if (parent != null) {
                 return parent.findGivenOpenOrNot(type);
+            }
+            if (setup.rootInstances().isEmpty()) {
+                return null;
             }
             return findAssignable(setup.rootInstances(), type);
         }
@@ -396,14 +412,12 @@ public final class CdiObjectContainer implements ObjectContainer {
 
     /** Names a container, for an implementation that names them, as Weld does with {@code containerId}. */
     private static void nameContainer(SeContainerInitializer initializer, String name) {
-        Method containerId;
-        try {
-            containerId = initializer.getClass().getMethod("containerId", String.class);
-        } catch (NoSuchMethodException e) {
+        Optional<Method> containerId = CONTAINER_ID_METHOD.get(initializer.getClass());
+        if (containerId.isEmpty()) {
             return;
         }
         try {
-            containerId.invoke(initializer, name);
+            containerId.get().invoke(initializer, name);
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("Cannot name the CDI container " + name, e);
         } catch (InvocationTargetException e) {

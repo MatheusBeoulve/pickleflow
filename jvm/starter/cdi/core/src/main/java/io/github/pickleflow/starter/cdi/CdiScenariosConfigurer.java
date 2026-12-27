@@ -35,7 +35,6 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -154,18 +153,32 @@ public final class CdiScenariosConfigurer implements ContextConfigurer {
     /** A scope's lifetime on a lifetime of its own CDI container, the run's objects after the container's beans. */
     private static final class ScenarioLifetime implements Lifetime {
 
+        private record ObserverMethod(Method method, int observedIndex, Class<?> eventType,
+                                      Set<Annotation> observedAnnotations, List<Class<?>> parameterTypes) {}
+
         /** The {@link Observes} methods of each glue class, its own and inherited. */
-        private static final ClassValue<List<Method>> OBSERVERS = new ClassValue<>() {
+        private static final ClassValue<List<ObserverMethod>> OBSERVERS = new ClassValue<>() {
             @Override
-            protected List<Method> computeValue(Class<?> type) {
-                List<Method> found = new ArrayList<>();
+            protected List<ObserverMethod> computeValue(Class<?> type) {
+                List<ObserverMethod> found = new ArrayList<>();
                 for (Class<?> current = type; current != null && current != Object.class;
                      current = current.getSuperclass()) {
                     for (Method method : current.getDeclaredMethods()) {
-                        if (!Modifier.isStatic(method.getModifiers()) && Arrays.stream(method.getParameters())
-                                .anyMatch(parameter -> parameter.isAnnotationPresent(Observes.class))) {
-                            method.setAccessible(true);
-                            found.add(method);
+                        if (Modifier.isStatic(method.getModifiers())) {
+                            continue;
+                        }
+                        Parameter[] parameters = method.getParameters();
+                        for (int i = 0; i < parameters.length; i++) {
+                            if (parameters[i].isAnnotationPresent(Observes.class)) {
+                                method.setAccessible(true);
+                                found.add(new ObserverMethod(
+                                        method,
+                                        i,
+                                        parameters[i].getType(),
+                                        Set.of(parameters[i].getAnnotations()),
+                                        List.of(method.getParameterTypes())));
+                                break;
+                            }
                         }
                     }
                 }
@@ -181,7 +194,9 @@ public final class CdiScenariosConfigurer implements ContextConfigurer {
         private final List<AutoCloseable> disposals = new ArrayList<>();
         private final List<ScenarioLifetime> children = new ArrayList<>();
         private final Object stateLock = new Object();
-        private boolean closed;
+        private volatile boolean hasAdded;
+        private volatile boolean hasGlue;
+        private volatile boolean closed;
 
         private ScenarioLifetime(Lifetime cdi, Lifetime original, @Nullable ScenarioLifetime enclosing) {
             this.cdi = cdi;
@@ -213,28 +228,29 @@ public final class CdiScenariosConfigurer implements ContextConfigurer {
 
         /** Calls the {@link Observes} methods of the scope's glue objects that observe {@code event}. */
         private void deliver(BeanManager beans, Object event, Set<Annotation> qualifiers) {
+            if (!hasGlue || closed) {
+                return;
+            }
             List<Object> made;
             synchronized (stateLock) {
-                if (closed) {
+                if (closed || glue.isEmpty()) {
                     return;
                 }
                 made = List.copyOf(glue.values());
             }
             for (Object object : made) {
-                for (Method method : OBSERVERS.get(object.getClass())) {
-                    Parameter[] parameters = method.getParameters();
-                    int observed = observedParameter(method);
-                    if (!parameters[observed].getType().isInstance(event)
-                            || !qualifiers.containsAll(Set.of(qualifiers(beans, Set.of(
-                            parameters[observed].getAnnotations()))))) {
+                for (ObserverMethod observer : OBSERVERS.get(object.getClass())) {
+                    if (!observer.eventType().isInstance(event)
+                            || !qualifiersMatch(beans, qualifiers, observer.observedAnnotations())) {
                         continue;
                     }
-                    Object[] arguments = new Object[parameters.length];
-                    for (int i = 0; i < parameters.length; i++) {
-                        arguments[i] = i == observed ? event : getInstance(parameters[i].getType());
+                    List<Class<?>> parameterTypes = observer.parameterTypes();
+                    Object[] arguments = new Object[parameterTypes.size()];
+                    for (int i = 0; i < parameterTypes.size(); i++) {
+                        arguments[i] = i == observer.observedIndex() ? event : getInstance(parameterTypes.get(i));
                     }
                     try {
-                        method.invoke(object, arguments);
+                        observer.method().invoke(object, arguments);
                     } catch (InvocationTargetException e) {
                         Throwable cause = e.getCause();
                         if (cause instanceof RuntimeException runtime) {
@@ -245,20 +261,20 @@ public final class CdiScenariosConfigurer implements ContextConfigurer {
                         }
                         throw new ObserverException(cause);
                     } catch (IllegalAccessException e) {
-                        throw new IllegalStateException("Cannot call observer " + method, e);
+                        throw new IllegalStateException("Cannot call observer " + observer.method(), e);
                     }
                 }
             }
         }
 
-        private static int observedParameter(Method method) {
-            Parameter[] parameters = method.getParameters();
-            for (int i = 0; i < parameters.length; i++) {
-                if (parameters[i].isAnnotationPresent(Observes.class)) {
-                    return i;
+        private static boolean qualifiersMatch(BeanManager beans, Set<Annotation> eventQualifiers,
+                                               Set<Annotation> observedAnnotations) {
+            for (Annotation annotation : observedAnnotations) {
+                if (beans.isQualifier(annotation.annotationType()) && !eventQualifiers.contains(annotation)) {
+                    return false;
                 }
             }
-            throw new IllegalStateException("No @Observes parameter: " + method);
+            return true;
         }
 
         /** The scope's glue object of {@code type}, made now if the scope has none. */
@@ -278,7 +294,11 @@ public final class CdiScenariosConfigurer implements ContextConfigurer {
             Object made = makeGlue(type);
             synchronized (stateLock) {
                 Object raced = glue.putIfAbsent(type, made);
-                return raced != null ? raced : made;
+                if (raced != null) {
+                    return raced;
+                }
+                hasGlue = true;
+                return made;
             }
         }
 
@@ -410,12 +430,14 @@ public final class CdiScenariosConfigurer implements ContextConfigurer {
 
         private @Nullable Object findOwn(Class<?> type) {
             for (ScenarioLifetime current = this; current != null; current = current.enclosing) {
-                synchronized (current.stateLock) {
-                    current.requireOpen();
-                    Object own = current.added.get(type);
-                    if (own != null) {
-                        return own;
-                    }
+                current.requireOpen();
+                if (!current.hasAdded) {
+                    continue;
+                }
+                Object own = ScopedLifetimeSupport.findUniqueAssignableByKey(
+                        current.added, type, current.stateLock);
+                if (own != null) {
+                    return own;
                 }
             }
             return null;
@@ -428,6 +450,7 @@ public final class CdiScenariosConfigurer implements ContextConfigurer {
             synchronized (stateLock) {
                 requireOpen();
                 added.put(type, instance);
+                hasAdded = true;
             }
         }
 

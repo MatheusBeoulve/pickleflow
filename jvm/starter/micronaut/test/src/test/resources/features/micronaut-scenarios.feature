@@ -13,3 +13,7 @@ Feature: Scenarios run as Micronaut tests of a @MicronautScenarios class
     When the customer orders "tea"
     Then the order is "rejected"
     And the stock holds 0 of "tea"
+
+  @default-micronaut-scenarios
+  Scenario: A default MicronautScenarios class runs without an explicit MicronautTest annotation
+    Then the default Micronaut context is injected

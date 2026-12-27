@@ -1,6 +1,7 @@
 package io.github.pickleflow.starter.micronaut.test;
 
 import io.github.pickleflow.platform.api.ConfiguredBy;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
@@ -9,14 +10,13 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Runs scenarios as tests of the class carrying it: its {@code @MicronautTest} annotation, its {@code @Property}
- * annotations and its {@code @MockBean} factory methods describe the application context the scenarios run in, as
- * they describe a JUnit test's.
+ * Runs scenarios as tests of the class carrying it: its {@code @MicronautTest} annotation (or the default
+ * {@code @MicronautTest} implied by this annotation), its {@code @Property} annotations and its {@code @MockBean}
+ * factory methods describe the application context the scenarios run in, as they describe a JUnit test's.
  *
  * <pre>{@code
  * @MicronautScenarios
  * @Where("@orders")                    // the scenarios tagged @orders; without it, every scenario
- * @MicronautTest
  * public class OrderSteps {
  *
  *     @Inject Orders orders;
@@ -46,10 +46,13 @@ import java.lang.annotation.Target;
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
+@MicronautTest
 @ConfiguredBy(value = MicronautTestConfigurer.class, exclusive = "io.micronaut.test.annotation.MockBean",
         exclusiveOnClass = {
                 "io.micronaut.test.extensions.junit5.annotation.MicronautTest",
                 "io.micronaut.context.annotation.Property",
-                "io.micronaut.context.annotation.PropertySource"})
+                "io.micronaut.context.annotation.Properties",
+                "io.micronaut.context.annotation.PropertySource",
+                "io.micronaut.context.annotation.Requires"})
 public @interface MicronautScenarios {
 }
