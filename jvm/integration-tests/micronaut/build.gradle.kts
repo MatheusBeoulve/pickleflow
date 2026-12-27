@@ -7,7 +7,8 @@ plugins {
 
 val mockitoAgent = configurations.create("mockitoAgent")
 
-description = "End-to-end verification of pickleflow-starter-micronaut-junit5 running .feature files directly via JUnit Platform."
+description = "End-to-end verification of pickleflow-starter-micronaut-junit5 running .feature files directly via JUnit " +
+        "Platform, and of what step classes other than the @MicronautScenarios class can use of the framework (never published)."
 
 dependencies {
     testImplementation(project(":pickleflow-starter-micronaut-junit5"))
