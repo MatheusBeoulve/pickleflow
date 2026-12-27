@@ -23,17 +23,32 @@ import com.intellij.psi.PsiManager;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.util.PsiTreeUtil;
-import io.github.pickleflow.gherkin.model.query.NamePattern;
+import io.github.pickleflow.gherkin.model.Feature;
+import io.github.pickleflow.gherkin.model.Rule;
+import io.github.pickleflow.gherkin.model.Scenario;
+import io.github.pickleflow.gherkin.model.query.ModelQueryTarget;
+import io.github.pickleflow.gherkin.model.query.Queries;
+import io.github.pickleflow.gherkin.model.query.QueryExpression;
+import io.github.pickleflow.gherkin.model.query.QuerySyntaxException;
 import io.github.pickleflow.gherkin.model.query.QueryText;
 import io.github.pickleflow.gherkin.syntax.NodeKind;
+import io.github.pickleflow.gherkin.syntax.OutlineParameter;
+import io.github.pickleflow.gherkin.syntax.SyntaxNode;
+import io.github.pickleflow.gherkin.syntax.SyntaxToken;
+import io.github.pickleflow.gherkin.syntax.SyntaxTree;
+import io.github.pickleflow.gherkin.syntax.TableCells;
 import io.github.pickleflow.gherkin.syntax.TokenKind;
+import io.github.pickleflow.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.github.pickleflow.intellij.gherkin.ExtendedGherkinTokenTypes;
 import io.github.pickleflow.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.github.pickleflow.intellij.gherkin.psi.ExtendedGherkinPsi;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Shared helpers for resolving PickleFlow run targets, classpath availability, helper jars, and editable source
@@ -155,16 +170,14 @@ public final class PickleFlowRunSupport {
                             PickleFlowRunTargetKind.FEATURE_FILE, path, 0, "", stateLine, displayName);
                 }
                 if (kind == NodeKind.RULE) {
-                    String query = uniqueRuleQuery(file, current, nodeName);
+                    String query = uniqueRuleQuery(file, offset, nodeName);
                     if (query != null) {
                         return new ResolvedTarget(
                                 PickleFlowRunTargetKind.FEATURE_FILE, path, 0, query, stateLine, displayName);
                     }
                 }
                 if (kind == NodeKind.SCENARIO) {
-                    boolean isOutline = keyword != null && keyword.getNode().getElementType()
-                            .equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.SCENARIO_OUTLINE_KEYWORD));
-                    String query = uniqueScenarioQuery(file, current, nodeName, isOutline);
+                    String query = uniqueScenarioQuery(file, current, offset, nodeName);
                     if (query != null) {
                         return new ResolvedTarget(
                                 PickleFlowRunTargetKind.FEATURE_FILE, path, 0, query, stateLine, displayName);
@@ -388,44 +401,34 @@ public final class PickleFlowRunSupport {
         return !name.isEmpty() && name.indexOf('*') < 0 && name.indexOf('?') < 0;
     }
 
-    private static @Nullable String uniqueRuleQuery(PsiFile file, PsiElement ruleElement, String ruleName) {
+    /**
+     * The query naming the rule whose keyword is at {@code keywordOffset}, when it selects that rule's scenarios and
+     * no other scenario of the file, as a run evaluates it.
+     */
+    private static @Nullable String uniqueRuleQuery(PsiFile file, int keywordOffset, String ruleName) {
         if (!isSafeQueryName(ruleName)) {
             return null;
         }
-        NamePattern pattern = NamePattern.of(ruleName);
-        List<PsiElement> rules = new ArrayList<>();
-        collectNodes(file, NodeKind.RULE, rules);
-        for (PsiElement other : rules) {
-            if (!other.equals(ruleElement) && pattern.matches(nodeName(other))) {
-                return null;
-            }
-        }
-        return "rule:" + QueryText.literal(ruleName);
+        String query = "rule:" + QueryText.literal(ruleName);
+        return selectsOnly(runScenarios(file), query, run -> run.ruleOffset() == keywordOffset) ? query : null;
     }
 
+    /**
+     * The query naming the scenario whose keyword is at {@code keywordOffset}, qualified by its rule when its name alone
+     * is not enough, when it selects that scenario (each row, for an outline) and no other scenario of the file, as a
+     * run evaluates it; {@code null} when no such query exists, such as for an outline whose name its rows fill in.
+     */
     private static @Nullable String uniqueScenarioQuery(PsiFile file,
                                                         PsiElement scenarioElement,
-                                                        String scenarioName,
-                                                        boolean isOutline) {
+                                                        int keywordOffset,
+                                                        String scenarioName) {
         if (!isSafeQueryName(scenarioName)) {
             return null;
         }
-        // Scenario Outline titles with <placeholders> expand to substituted row text at runtime.
-        if (isOutline && scenarioName.indexOf('<') >= 0 && scenarioName.indexOf('>') > scenarioName.indexOf('<')) {
-            return null;
-        }
-        NamePattern scenarioPattern = NamePattern.of(scenarioName);
-        List<PsiElement> scenarios = new ArrayList<>();
-        collectNodes(file, NodeKind.SCENARIO, scenarios);
-        boolean uniqueInFile = true;
-        for (PsiElement other : scenarios) {
-            if (!other.equals(scenarioElement) && scenarioPattern.matches(nodeName(other))) {
-                uniqueInFile = false;
-                break;
-            }
-        }
+        List<RunScenario> runs = runScenarios(file);
+        Predicate<RunScenario> own = run -> run.scenarioOffset() == keywordOffset;
         String scenarioExpr = "scenario:" + QueryText.literal(scenarioName);
-        if (uniqueInFile) {
+        if (selectsOnly(runs, scenarioExpr, own)) {
             return scenarioExpr;
         }
         PsiElement enclosingRule = findEnclosingNode(scenarioElement, NodeKind.RULE);
@@ -436,27 +439,119 @@ public final class PickleFlowRunSupport {
         if (!isSafeQueryName(ruleName)) {
             return null;
         }
-        NamePattern rulePattern = NamePattern.of(ruleName);
-        for (PsiElement other : scenarios) {
-            if (other.equals(scenarioElement)) {
-                continue;
-            }
-            PsiElement otherRule = findEnclosingNode(other, NodeKind.RULE);
-            if (otherRule != null && rulePattern.matches(nodeName(otherRule))
-                    && scenarioPattern.matches(nodeName(other))) {
-                return null;
-            }
-        }
-        return "rule:" + QueryText.literal(ruleName) + " and " + scenarioExpr;
+        String qualified = "rule:" + QueryText.literal(ruleName) + " and " + scenarioExpr;
+        return selectsOnly(runs, qualified, own) ? qualified : null;
     }
 
-    private static void collectNodes(PsiElement root, NodeKind targetKind, List<PsiElement> out) {
-        if (ExtendedGherkinPsi.kind(root) == targetKind) {
-            out.add(root);
+    /**
+     * A scenario of a file as a run sees it: an outline is one per data row, its name filled in from the row, and the
+     * query matches each by name and by slug id.
+     *
+     * @param scenarioOffset offset of the keyword of the scenario or outline it comes from
+     * @param ruleOffset     offset of the keyword of its rule, or {@code -1} outside rules
+     */
+    private record RunScenario(int scenarioOffset, int ruleOffset, Feature feature, @Nullable Rule rule,
+                               Scenario scenario) {}
+
+    /** Whether {@code query} selects at least one of {@code runs} and only ones that are {@code own}. */
+    private static boolean selectsOnly(List<RunScenario> runs, String query, Predicate<RunScenario> own) {
+        QueryExpression expression;
+        try {
+            expression = Queries.parse(query);
+        } catch (QuerySyntaxException e) {
+            return false;
         }
-        for (PsiElement child = root.getFirstChild(); child != null; child = child.getNextSibling()) {
-            collectNodes(child, targetKind, out);
+        boolean selected = false;
+        for (RunScenario run : runs) {
+            if (expression.matches(ModelQueryTarget.of(run.feature(), run.rule(), run.scenario()))) {
+                if (!own.test(run)) {
+                    return false;
+                }
+                selected = true;
+            }
         }
+        return selected;
+    }
+
+    private static List<RunScenario> runScenarios(PsiFile file) {
+        SyntaxTree tree = ExtendedGherkinLanguageService.parseSyntaxOnly(file);
+        List<RunScenario> runs = new ArrayList<>();
+        collectRunScenarios(tree, tree.root(), null, null, -1, runs);
+        return runs;
+    }
+
+    private static void collectRunScenarios(SyntaxTree tree, SyntaxNode node, @Nullable Feature feature,
+                                            @Nullable Rule rule, int ruleOffset, List<RunScenario> out) {
+        for (SyntaxNode child : node.nodes()) {
+            switch (child.kind()) {
+                case FILE -> collectRunScenarios(tree, child, feature, rule, ruleOffset, out);
+                case FEATURE -> collectRunScenarios(tree, child, new Feature(
+                        "en", syntaxName(child), "", List.of(), null, List.of(), List.of(), List.of(), null),
+                        null, -1, out);
+                case RULE -> collectRunScenarios(tree, child, feature,
+                        new Rule(syntaxName(child), "", List.of(), null, List.of()), keywordOffset(child), out);
+                case SCENARIO -> {
+                    if (feature != null) {
+                        for (String name : runNames(tree, child)) {
+                            out.add(new RunScenario(keywordOffset(child), ruleOffset, feature, rule,
+                                    new Scenario(name, "", List.of(), List.of(), List.of())));
+                        }
+                    }
+                }
+                default -> { }
+            }
+        }
+    }
+
+    /** The names a run gives the scenario: its own, or for an outline one per data row, filled in from the row. */
+    private static List<String> runNames(SyntaxTree tree, SyntaxNode scenario) {
+        String name = syntaxName(scenario);
+        List<SyntaxNode> examples = scenario.nodes(NodeKind.EXAMPLES);
+        if (examples.isEmpty()) {
+            return List.of(name);
+        }
+        List<String> names = new ArrayList<>();
+        for (SyntaxNode table : examples) {
+            SyntaxNode data = table.node(NodeKind.DATA_TABLE);
+            List<SyntaxNode> rows = data != null ? data.nodes(NodeKind.ROW) : List.of();
+            if (rows.isEmpty()) {
+                continue;
+            }
+            List<String> header = TableCells.of(tree, rows.getFirst());
+            for (SyntaxNode row : rows.subList(1, rows.size())) {
+                List<String> cells = TableCells.of(tree, row);
+                Map<String, String> values = new HashMap<>();
+                for (int i = 0; i < header.size() && i < cells.size(); i++) {
+                    values.putIfAbsent(header.get(i), cells.get(i));
+                }
+                names.add(fillIn(name, values));
+            }
+        }
+        return names;
+    }
+
+    /** {@code text} with each {@code <column>} replaced by its value in {@code values}, as an outline's rows do. */
+    private static String fillIn(String text, Map<String, String> values) {
+        StringBuilder out = new StringBuilder();
+        int at = 0;
+        for (OutlineParameter parameter : OutlineParameter.find(text)) {
+            String value = values.get(parameter.name());
+            out.append(text, at, parameter.offset())
+                    .append(value != null ? value : text.substring(parameter.offset(), parameter.end()));
+            at = parameter.end();
+        }
+        return out.append(text, at, text.length()).toString();
+    }
+
+    private static String syntaxName(SyntaxNode node) {
+        SyntaxToken name = node.token(TokenKind.NAME);
+        return name != null ? name.text().strip() : "";
+    }
+
+    /** The offset of the node's keyword, or of the node when it has none, as {@link #resolveTarget} reads it. */
+    private static int keywordOffset(SyntaxNode node) {
+        SyntaxToken keyword = node.keyword();
+        return keyword != null ? keyword.offset() : node.offset();
     }
 
     private static @Nullable PsiElement findEnclosingNode(PsiElement element, NodeKind targetKind) {

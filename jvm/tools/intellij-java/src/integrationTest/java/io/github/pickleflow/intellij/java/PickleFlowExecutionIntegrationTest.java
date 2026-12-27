@@ -206,6 +206,96 @@ public class PickleFlowExecutionIntegrationTest extends LightJavaCodeInsightFixt
         assertEquals("Shared", sharedTarget.displayName());
     }
 
+    public void testQueryTargetsMatchTheScenarioNamesOfARun() {
+        addPickleFlowMainStub();
+        PsiFile feature = myFixture.addFileToProject("features/names.feature", """
+                Feature: Run names
+
+                  Scenario: Buy <n> books
+                    Given <n> books
+                    Examples:
+                      | n |
+                      | 2 |
+
+                  Scenario: Gift wrap
+                    Given wrapping for <n>
+                    Examples:
+                      | n |
+                      | 1 |
+
+                  Scenario: Pay by card
+                    Given a card
+
+                  Scenario Outline: Pay by <method> today
+                    Given paying by <method>
+                    Examples:
+                      | method |
+                      | card   |
+                      | cash   |
+
+                  Scenario: Pay by voucher
+                    Given a voucher
+
+                  Scenario: sign-in
+                    Given a login
+
+                  Scenario: Sign in flow
+                    Given a login flow
+
+                  Rule: gift-cards
+                    Scenario: Redeem
+                      Given a gift card
+
+                  Rule: Gift cards legacy
+                    Scenario: Expire
+                      Given an old gift card
+                """);
+
+        // A Scenario with Examples is an outline too: its rows fill in the name, so the name selects nothing
+        ResolvedTargetAssert.at(feature, "Scenario: Buy <n> books").isLine("Buy <n> books");
+
+        // Its name without placeholders names each of its rows
+        ResolvedTargetAssert.at(feature, "Scenario: Gift wrap").isQuery("scenario:\"Gift wrap\"");
+
+        // An outline row filled in as "Pay by card today" is selected by "Pay by card" too
+        ResolvedTargetAssert.at(feature, "Scenario: Pay by card").isLine("Pay by card");
+
+        // Filled-in rows that do not contain the name leave it unique
+        ResolvedTargetAssert.at(feature, "Scenario: Pay by voucher").isQuery("scenario:\"Pay by voucher\"");
+
+        // "sign-in" is the slug id of "Sign in flow" too ("sign-in-flow"), which queries also match
+        ResolvedTargetAssert.at(feature, "Scenario: sign-in").isLine("sign-in");
+        ResolvedTargetAssert.at(feature, "Rule: gift-cards").isLine("gift-cards");
+        ResolvedTargetAssert.at(feature, "Rule: Gift cards legacy").isQuery("rule:\"Gift cards legacy\"");
+    }
+
+    /** Resolves the run target at the start of a text in a feature file and checks it. */
+    private record ResolvedTargetAssert(PickleFlowRunSupport.ResolvedTarget target) {
+
+        static ResolvedTargetAssert at(PsiFile feature, String text) {
+            int offset = feature.getText().indexOf(text);
+            assertTrue("missing: " + text, offset >= 0);
+            PsiElement element = feature.findElementAt(offset);
+            assertNotNull(element);
+            PickleFlowRunSupport.ResolvedTarget target = PickleFlowRunSupport.resolveTarget(element);
+            assertNotNull(text, target);
+            return new ResolvedTargetAssert(target);
+        }
+
+        void isLine(String displayName) {
+            assertEquals(displayName, PickleFlowRunTargetKind.LINE, target.kind());
+            assertEquals(displayName, "", target.query());
+            assertEquals(target.stateLine(), target.line());
+            assertEquals(displayName, target.displayName());
+        }
+
+        void isQuery(String query) {
+            assertEquals(query, PickleFlowRunTargetKind.FEATURE_FILE, target.kind());
+            assertEquals(0, target.line());
+            assertEquals(query, target.query());
+        }
+    }
+
     public void testLineMarkerProducerLocatorAndValidation() throws Exception {
         addPickleFlowMainStub();
         PsiFile feature = myFixture.addFileToProject("features/cart.feature", """
