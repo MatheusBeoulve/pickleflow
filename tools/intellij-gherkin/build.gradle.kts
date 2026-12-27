@@ -90,21 +90,21 @@ intellijPlatform {
             <p><b>Editing &amp; Navigation</b></p>
             <ul>
               <li>Syntax highlighting and customizable color scheme (keywords, tags, attributes, tables, DocStrings, directives, outline parameters, and matched step arguments)</li>
-              <li>Smart code completion, live templates, spellchecking, brace matching, commenting, folding, breadcrumbs, and Structure View</li>
+              <li>Smart code completion, live templates, parameter info, spellchecking, brace matching, commenting, folding, breadcrumbs, Structure View, and a <b>New Extended Gherkin Feature</b> template</li>
               <li>Go to Symbol, Find Usages (including <code>Examples</code> columns), and inline Rename for Scenario Outline columns</li>
               <li>Built-in formatter, line indentation provider, and configurable code style settings</li>
-              <li>Rich hover documentation and parameter-name inlay hints for matched steps</li>
-              <li>Native language injection in DocStrings (JSON, XML, HTML, YAML, SQL, JavaScript, TypeScript, Java, Markdown, and CSS)</li>
+              <li>Rich hover documentation, matched step argument highlighting, and parameter-name inlay hints (configurable under <b>Settings | Languages &amp; Frameworks | PickleFlow | Editor</b>)</li>
+              <li>Native language injection in DocStrings (JSON, XML, HTML, YAML, SQL, JavaScript, TypeScript, Java, Markdown, and CSS, plus MIME/ID lookup for other installed languages)</li>
             </ul>
             <p><b>Inspections, Quick Fixes &amp; Refactorings</b></p>
             <ul>
-              <li>9 inspections covering undefined/unreachable/broken steps, definition and keyword mismatches, deprecated steps and tags, undeclared or invalid <code>@Meta</code> tags, invalid DocStrings, unknown outline parameters, and probable mistakes</li>
-              <li>Configurable tag policy (<i>Off</i>, <i>Warning</i>, or <i>Error</i>), flag-tag allowance, and live sync from a properties file</li>
+              <li>Live syntax error highlighting plus 9 inspections covering undefined/unreachable/broken steps, definition and keyword mismatches, deprecated steps and tags, undeclared or invalid <code>@Meta</code> tags, invalid DocStrings, unknown outline parameters, and probable mistakes</li>
+              <li>Configurable tag policy (<i>Off</i>, <i>Warning</i>, or <i>Error</i>), flag-tag allowance, and live sync from a <code>.properties</code> or <code>.json</code> configuration file</li>
               <li>7 intentions: format tables, insert table rows, convert Scenario to Outline, merge similar scenarios into an Outline, move steps to Background, inline Background, and rename outline columns</li>
             </ul>
             <p><b>Tag Queries &amp; Extensibility</b></p>
             <ul>
-              <li>Dedicated <b>Tag Query</b> tool window for running boolean tag expressions such as <code>@smoke and not @wip</code></li>
+              <li>Dedicated <b>Tag Query</b> tool window for filtering scenarios with the PickleFlow query language (e.g., <code>@smoke and not @wip</code>, typed attribute comparisons, <code>is:outline</code>, <code>file:...</code>)</li>
               <li>Open extension points (<code>glueContributor</code>, <code>stepCreator</code>, <code>stepKindFixer</code>) used by companion plugins such as <i>PickleFlow: JVM</i></li>
             </ul>
             <p><b>Compatibility</b></p>
