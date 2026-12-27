@@ -127,7 +127,7 @@ public final class PickleFlowTestTreeConfigurable implements Configurable {
     private PickleFlowTestTreeSettings.TestTreeDetail selectedDetail() {
         PickleFlowTestTreeSettings.TestTreeDetail selected =
                 (PickleFlowTestTreeSettings.TestTreeDetail) testTreeDetail.getSelectedItem();
-        return Objects.requireNonNullElse(selected, PickleFlowTestTreeSettings.TestTreeDetail.AROUNDS);
+        return Objects.requireNonNullElse(selected, PickleFlowTestTreeSettings.TestTreeDetail.STEPS);
     }
 
     private static JBLabel hintLabel(@NlsContexts.Label String text) {

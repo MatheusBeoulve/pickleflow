@@ -295,7 +295,15 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
         PickleFlowRunConfiguration config = (PickleFlowRunConfiguration) fromContext.getConfiguration();
         config.checkConfiguration();
 
-        RunOutcome outcome = executeConfiguration(config);
+        PickleFlowTestTreeSettings settings = PickleFlowTestTreeSettings.getInstance();
+        PickleFlowTestTreeSettings.TestTreeDetail previous = settings.testTreeDetail();
+        settings.showArounds(true);
+        RunOutcome outcome;
+        try {
+            outcome = executeConfiguration(config);
+        } finally {
+            settings.testTreeDetail(previous);
+        }
         try {
             SMTestProxy.SMRootTestProxy root = outcome.root();
             String diagnostics = outcome.diagnostics();
@@ -437,12 +445,13 @@ public class PickleFlowEndToEndExecutionIntegrationTest extends LightJavaCodeIns
         PickleFlowRunConfiguration config = produceConfig(featureKeyword);
 
         PickleFlowTestTreeSettings settings = PickleFlowTestTreeSettings.getInstance();
+        PickleFlowTestTreeSettings.TestTreeDetail previous = settings.testTreeDetail();
         settings.showArounds(false);
         RunOutcome outcome;
         try {
             outcome = executeConfiguration(config);
         } finally {
-            settings.showArounds(true);
+            settings.testTreeDetail(previous);
         }
         try {
             String diagnostics = outcome.diagnostics();

@@ -44,7 +44,7 @@ public final class PickleFlowTestTreeSettings implements PersistentStateComponen
         /**
          * How much detail runs emit into the IDE test tree ({@code scenarios}, {@code steps}, or {@code arounds}).
          */
-        public TestTreeDetail testTreeDetail = TestTreeDetail.AROUNDS;
+        public TestTreeDetail testTreeDetail = TestTreeDetail.STEPS;
 
         /**
          * Legacy flag kept in sync for existing XML state compatibility.
@@ -52,7 +52,7 @@ public final class PickleFlowTestTreeSettings implements PersistentStateComponen
          * @deprecated use {@link #testTreeDetail}
          */
         @Deprecated
-        public boolean showArounds = true;
+        public boolean showArounds;
 
         /** Default parallelism for runs whose run configuration leaves parallelism at {@code 0} (auto). */
         public int defaultParallelism;
@@ -87,7 +87,7 @@ public final class PickleFlowTestTreeSettings implements PersistentStateComponen
      * @return the configured test tree detail level
      */
     public TestTreeDetail testTreeDetail() {
-        return settings.testTreeDetail != null ? settings.testTreeDetail : TestTreeDetail.AROUNDS;
+        return settings.testTreeDetail != null ? settings.testTreeDetail : TestTreeDetail.STEPS;
     }
 
     /**
@@ -186,7 +186,7 @@ public final class PickleFlowTestTreeSettings implements PersistentStateComponen
     private Settings copy() {
         Settings current = settings;
         Settings copy = new Settings();
-        copy.testTreeDetail = current.testTreeDetail != null ? current.testTreeDetail : TestTreeDetail.AROUNDS;
+        copy.testTreeDetail = current.testTreeDetail != null ? current.testTreeDetail : TestTreeDetail.STEPS;
         copy.showArounds = copy.testTreeDetail == TestTreeDetail.AROUNDS;
         copy.defaultParallelism = Math.max(0, current.defaultParallelism);
         copy.examplesRunIcon = current.examplesRunIcon;

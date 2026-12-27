@@ -14,7 +14,7 @@ public class PickleFlowTestTreeSettingsIntegrationTest extends BasePlatformTestC
     @Override
     protected void tearDown() throws Exception {
         try {
-            PickleFlowTestTreeSettings.getInstance().testTreeDetail(PickleFlowTestTreeSettings.TestTreeDetail.AROUNDS);
+            PickleFlowTestTreeSettings.getInstance().testTreeDetail(PickleFlowTestTreeSettings.TestTreeDetail.STEPS);
             PickleFlowTestTreeSettings.getInstance().defaultParallelism(0);
             PickleFlowTestTreeSettings.getInstance().examplesRunIcon(false);
             PickleFlowTestTreeSettings.getInstance().examplesRowRunIcons(false);
@@ -25,10 +25,10 @@ public class PickleFlowTestTreeSettingsIntegrationTest extends BasePlatformTestC
         }
     }
 
-    public void testShowsAroundsByDefault() {
-        assertEquals(PickleFlowTestTreeSettings.TestTreeDetail.AROUNDS,
+    public void testShowsStepsByDefault() {
+        assertEquals(PickleFlowTestTreeSettings.TestTreeDetail.STEPS,
                 PickleFlowTestTreeSettings.getInstance().testTreeDetail());
-        assertTrue(PickleFlowTestTreeSettings.getInstance().showArounds());
+        assertFalse(PickleFlowTestTreeSettings.getInstance().showArounds());
         assertEquals(0, PickleFlowTestTreeSettings.getInstance().defaultParallelism());
     }
 
@@ -54,7 +54,7 @@ public class PickleFlowTestTreeSettingsIntegrationTest extends BasePlatformTestC
             page.examplesRunIcon().setSelected(true);
             page.apply();
             assertTrue(PickleFlowTestTreeSettings.getInstance().examplesRunIcon());
-            assertTrue(PickleFlowTestTreeSettings.getInstance().showArounds());
+            assertFalse(PickleFlowTestTreeSettings.getInstance().showArounds());
 
             page.examplesRunIcon().setSelected(false);
             page.reset();
@@ -77,7 +77,7 @@ public class PickleFlowTestTreeSettingsIntegrationTest extends BasePlatformTestC
         try {
             page.createComponent();
             assertFalse(page.isModified());
-            assertEquals(PickleFlowTestTreeSettings.TestTreeDetail.AROUNDS, page.testTreeDetail().getSelectedItem());
+            assertEquals(PickleFlowTestTreeSettings.TestTreeDetail.STEPS, page.testTreeDetail().getSelectedItem());
             assertEquals(0, page.defaultParallelism().getNumber());
 
             page.testTreeDetail().setSelectedItem(PickleFlowTestTreeSettings.TestTreeDetail.SCENARIOS);
@@ -90,7 +90,7 @@ public class PickleFlowTestTreeSettingsIntegrationTest extends BasePlatformTestC
             assertFalse(PickleFlowTestTreeSettings.getInstance().showArounds());
             assertEquals(4, PickleFlowTestTreeSettings.getInstance().defaultParallelism());
 
-            page.testTreeDetail().setSelectedItem(PickleFlowTestTreeSettings.TestTreeDetail.STEPS);
+            page.testTreeDetail().setSelectedItem(PickleFlowTestTreeSettings.TestTreeDetail.AROUNDS);
             page.defaultParallelism().setNumber(2);
             page.reset();
             assertEquals(PickleFlowTestTreeSettings.TestTreeDetail.SCENARIOS, page.testTreeDetail().getSelectedItem());
