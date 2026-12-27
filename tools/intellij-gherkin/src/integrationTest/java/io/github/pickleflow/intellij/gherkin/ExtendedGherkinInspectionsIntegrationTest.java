@@ -68,7 +68,7 @@ public class ExtendedGherkinInspectionsIntegrationTest extends BasePlatformTestC
             LocalInspectionToolWrapper wrapper = new LocalInspectionToolWrapper(inspection);
             assertTrue(wrapper.getShortName(), wrapper.getShortName().startsWith("ExtendedGherkin"));
             assertFalse(wrapper.getShortName(), wrapper.getDisplayName().isBlank());
-            assertEquals("Extended Gherkin", wrapper.getGroupDisplayName());
+            assertEquals("PickleFlow", wrapper.getGroupDisplayName());
             assertNotNull(wrapper.getShortName() + " has a description", wrapper.loadDescription());
         }
     }

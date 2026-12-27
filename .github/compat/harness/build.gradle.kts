@@ -79,12 +79,12 @@ val testJava = targetRoot.resolve("src/test/java")
 val testResources = targetRoot.resolve("src/test/resources")
 
 val generatedResourcesDir = layout.buildDirectory.dir("generated-pickleflow-resources")
-val writeJunitPlatformProps = tasks.register("writePickleflowJunitPlatformProps") {
+val writePickleflowProps = tasks.register("writePickleflowProps") {
     outputs.dir(generatedResourcesDir)
     doLast {
         val dir = generatedResourcesDir.get().asFile
         dir.mkdirs()
-        dir.resolve("junit-platform.properties").writeText(
+        dir.resolve("pickleflow.properties").writeText(
             """
             pickleflow.reporting.junit-xml.enabled=true
             pickleflow.reporting.junit-xml.output-dir=build/test-results/pickleflow
@@ -109,7 +109,7 @@ sourceSets {
 
 tasks.named<ProcessResources>("processTestResources") {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from(writeJunitPlatformProps)
+    from(writePickleflowProps)
 }
 
 dependencies {

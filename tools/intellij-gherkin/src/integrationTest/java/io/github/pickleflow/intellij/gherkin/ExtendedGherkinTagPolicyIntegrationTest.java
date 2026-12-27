@@ -32,7 +32,8 @@ public class ExtendedGherkinTagPolicyIntegrationTest extends BasePlatformTestCas
               Scenario: Tagged
                 Given a step
             """;
-    private static final String PROPERTIES = "conf/junit-platform.properties";
+    private static final String PROPERTIES = "pickleflow.properties";
+    private static final String JSON = "pickleflow.json";
 
     @Override
     protected void tearDown() throws Exception {
@@ -99,9 +100,11 @@ public class ExtendedGherkinTagPolicyIntegrationTest extends BasePlatformTestCas
         ExtendedGherkinConfigurable page = new ExtendedGherkinConfigurable(getProject());
         try {
             assertNotNull(page.createComponent());
-            assertEquals("Extended Gherkin", page.getDisplayName());
+            assertEquals("PickleFlow", page.getDisplayName());
             assertFalse(page.isModified());
             assertFalse("the file field follows its check box", page.propertiesFile().isEnabled());
+            assertFalse(page.strictOverrideHint().isVisible());
+            assertFalse(page.allowFlagsOverrideHint().isVisible());
 
             page.strictTags().setSelectedItem(TagPolicy.Strictness.ERROR);
             page.allowFlags().setSelected(true);
@@ -123,6 +126,24 @@ public class ExtendedGherkinTagPolicyIntegrationTest extends BasePlatformTestCas
             assertEquals(TagPolicy.Strictness.WARNING, page.strictTags().getSelectedItem());
             assertEquals("other.properties", page.propertiesFile().getText());
             assertFalse(page.propertiesFile().isEnabled());
+        } finally {
+            page.disposeUIResources();
+        }
+    }
+
+    public void testTheJsonFileOverridesSettingsAndShowsOverrideHints() {
+        myFixture.addFileToProject(JSON, "{\"strictTags\": true}");
+        myFixture.configureByText("tags.feature", FEATURE);
+        settings().update(new TagPolicy(TagPolicy.Strictness.OFF, false), true, JSON);
+
+        assertEquals(List.of("ERROR @Unknown", "ERROR @smoke"), unknownTags());
+
+        ExtendedGherkinConfigurable page = new ExtendedGherkinConfigurable(getProject());
+        try {
+            page.createComponent();
+            assertTrue(page.strictOverrideHint().isVisible());
+            assertTrue(page.strictOverrideHint().getText().contains(JSON));
+            assertFalse(page.allowFlagsOverrideHint().isVisible());
         } finally {
             page.disposeUIResources();
         }

@@ -14,6 +14,8 @@ import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
 import io.github.pickleflow.gherkin.syntax.StepSnippets;
 import io.github.pickleflow.intellij.gherkin.ExtendedGherkinLanguageService;
+import io.github.pickleflow.intellij.gherkin.settings.ExtendedGherkinSettings;
+import io.github.pickleflow.intellij.gherkin.settings.TagPolicy;
 
 import java.util.Collection;
 import java.util.List;
@@ -415,15 +417,23 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
                 }
                 """);
 
-        List<HighlightInfo> highlights = myFixture.doHighlighting();
-        assertTrue(highlights.stream().anyMatch(h -> HighlightSeverity.ERROR.equals(h.getSeverity())
-                && h.getDescription() != null && h.getDescription().contains("Unknown parameter type")));
-        assertTrue(highlights.stream().anyMatch(h -> HighlightSeverity.ERROR.equals(h.getSeverity())
-                && h.getDescription() != null && h.getDescription().contains(
-                        "BadSteps.wrongCount: it takes 0 parameters, but \"I have {int} items\" captures 1: it should "
-                        + "take 1, or 2 with a table or DocString")));
-        assertTrue(highlights.stream().anyMatch(h -> HighlightSeverity.WARNING.equals(h.getSeverity())
-                && h.getDescription() != null && h.getDescription().contains("No @Meta annotation declares @MissingTag")));
+        ExtendedGherkinSettings settings = ExtendedGherkinSettings.getInstance(getProject());
+        try {
+            settings.update(new TagPolicy(TagPolicy.Strictness.WARNING, false), false,
+                    ExtendedGherkinSettings.DEFAULT_PROPERTIES_FILE);
+            List<HighlightInfo> highlights = myFixture.doHighlighting();
+            assertTrue(highlights.stream().anyMatch(h -> HighlightSeverity.ERROR.equals(h.getSeverity())
+                    && h.getDescription() != null && h.getDescription().contains("Unknown parameter type")));
+            assertTrue(highlights.stream().anyMatch(h -> HighlightSeverity.ERROR.equals(h.getSeverity())
+                    && h.getDescription() != null && h.getDescription().contains(
+                            "BadSteps.wrongCount: it takes 0 parameters, but \"I have {int} items\" captures 1: it should "
+                            + "take 1, or 2 with a table or DocString")));
+            assertTrue(highlights.stream().anyMatch(h -> HighlightSeverity.WARNING.equals(h.getSeverity())
+                    && h.getDescription() != null && h.getDescription().contains("No @Meta annotation declares @MissingTag")));
+        } finally {
+            settings.update(new TagPolicy(TagPolicy.Strictness.OFF, false), false,
+                    ExtendedGherkinSettings.DEFAULT_PROPERTIES_FILE);
+        }
     }
 
     public void testJavaAnnotatorAcceptsTrailingConvertedTableOrDocStringParameter() {
@@ -738,5 +748,48 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
         assertEquals("2 feature steps", steps.getHint(ready, glue.getContainingFile()));
         assertEquals("1 feature tag", tags.getHint(tag, tag.getContainingFile()));
         assertNull(steps.getHint(emptied, glue.getContainingFile()));
+    }
+
+    public void testWhereQueryRespectsTagPolicy() {
+        myFixture.addClass("""
+                package demo;
+                import io.github.pickleflow.gherkin.annotation.api.Meta;
+                @Meta
+                public @interface Known {}
+                """);
+        myFixture.configureByText("WhereHooks.java", """
+                package demo;
+                import io.github.pickleflow.glue.annotation.api.*;
+                public class WhereHooks {
+                    @Around(scope = "scenario")
+                    @Where("@unknown")
+                    public void wrap() {}
+                }
+                """);
+        ExtendedGherkinSettings settings = ExtendedGherkinSettings.getInstance(getProject());
+        try {
+            settings.update(new TagPolicy(TagPolicy.Strictness.OFF, false), false,
+                    ExtendedGherkinSettings.DEFAULT_PROPERTIES_FILE);
+            assertTrue("strict tags off ignores unknown tags in @Where", unknownWhereTagWarnings().isEmpty());
+
+            settings.update(new TagPolicy(TagPolicy.Strictness.ERROR, true), false,
+                    ExtendedGherkinSettings.DEFAULT_PROPERTIES_FILE);
+            assertTrue("allowFlags keeps plain flag tags allowed in @Where", unknownWhereTagWarnings().isEmpty());
+
+            settings.update(new TagPolicy(TagPolicy.Strictness.ERROR, false), false,
+                    ExtendedGherkinSettings.DEFAULT_PROPERTIES_FILE);
+            assertFalse("strict tags without allowFlags reports unknown tags in @Where",
+                    unknownWhereTagWarnings().isEmpty());
+        } finally {
+            settings.update(new TagPolicy(TagPolicy.Strictness.OFF, false), false,
+                    ExtendedGherkinSettings.DEFAULT_PROPERTIES_FILE);
+        }
+    }
+
+    private List<HighlightInfo> unknownWhereTagWarnings() {
+        return myFixture.doHighlighting().stream()
+                .filter(info -> info.getDescription() != null
+                        && info.getDescription().contains("unknown"))
+                .toList();
     }
 }

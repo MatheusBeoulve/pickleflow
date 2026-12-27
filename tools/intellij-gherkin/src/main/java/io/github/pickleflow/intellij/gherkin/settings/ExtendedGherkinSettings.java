@@ -10,15 +10,15 @@ import io.github.pickleflow.intellij.gherkin.ExtendedGherkinLanguageService;
 import java.util.Objects;
 
 /**
- * The project's Extended Gherkin settings, stored in {@code .idea/pickleflow.xml}: the {@link TagPolicy}, and
- * whether a properties file overrides it.
+ * The project's PickleFlow settings, stored in {@code .idea/pickleflow.xml}: the {@link TagPolicy}, and
+ * whether a configuration file ({@code .properties} or {@code .json}) overrides it.
  */
 @Service(Service.Level.PROJECT)
 @State(name = "ExtendedGherkinSettings", storages = @Storage("pickleflow.xml"))
 public final class ExtendedGherkinSettings implements PersistentStateComponent<ExtendedGherkinSettings.Settings> {
 
-    /** Where the properties file is looked for unless the settings name another. */
-    public static final String DEFAULT_PROPERTIES_FILE = "src/test/resources/junit-platform.properties";
+    /** Where the configuration file is looked for unless the settings name another. */
+    public static final String DEFAULT_PROPERTIES_FILE = "pickleflow.properties";
 
     /** The stored settings. */
     public static final class Settings {

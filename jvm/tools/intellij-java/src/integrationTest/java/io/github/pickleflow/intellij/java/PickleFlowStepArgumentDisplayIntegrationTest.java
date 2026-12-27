@@ -13,7 +13,7 @@ import io.github.pickleflow.gherkin.model.step.StepMatcher;
 import io.github.pickleflow.intellij.gherkin.ExtendedGherkinInlayHintsProvider;
 import io.github.pickleflow.intellij.gherkin.ExtendedGherkinParameterInfoHandler;
 import io.github.pickleflow.intellij.gherkin.ExtendedGherkinSyntaxHighlighter;
-import io.github.pickleflow.intellij.gherkin.settings.ExtendedGherkinConfigurable;
+import io.github.pickleflow.intellij.gherkin.settings.ExtendedGherkinEditorConfigurable;
 import io.github.pickleflow.intellij.gherkin.settings.ExtendedGherkinEditorSettings;
 
 import java.util.List;
@@ -101,7 +101,7 @@ public class PickleFlowStepArgumentDisplayIntegrationTest extends LightJavaCodeI
 
     public void testTheSettingsPageTurnsBothOffAndOn() {
         myFixture.configureByText("cart.feature", FEATURE);
-        ExtendedGherkinConfigurable page = new ExtendedGherkinConfigurable(getProject());
+        ExtendedGherkinEditorConfigurable page = new ExtendedGherkinEditorConfigurable();
         try {
             page.createComponent();
             assertTrue(page.showParameterNames().isSelected());

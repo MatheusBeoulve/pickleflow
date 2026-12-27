@@ -18,13 +18,44 @@ import com.intellij.openapi.project.ProjectManager;
 @State(name = "PickleFlowTestTreeSettings", storages = @Storage("pickleflow-test-tree.xml"))
 public final class PickleFlowTestTreeSettings implements PersistentStateComponent<PickleFlowTestTreeSettings.Settings> {
 
+    /** How much detail PickleFlow runs emit into the IDE test tree. */
+    public enum TestTreeDetail {
+        /** Show features, rules, and scenarios only. */
+        SCENARIOS("scenarios"),
+        /** Show steps under scenarios, hiding arounds and configurers. */
+        STEPS("steps"),
+        /** Show arounds and configurers wrapping the Gherkin nodes. */
+        AROUNDS("arounds");
+
+        private final String propertyValue;
+
+        TestTreeDetail(String propertyValue) {
+            this.propertyValue = propertyValue;
+        }
+
+        /** @return the {@code pickleflow.reporting.teamcity.detail} property value */
+        public String propertyValue() {
+            return propertyValue;
+        }
+    }
+
     /** The stored settings. */
     public static final class Settings {
         /**
-         * Whether the arounds and configurers wrapping the Gherkin nodes are nodes of the tree too; hidden, what
-         * fails in one fails the node it wraps.
+         * How much detail runs emit into the IDE test tree ({@code scenarios}, {@code steps}, or {@code arounds}).
          */
+        public TestTreeDetail testTreeDetail = TestTreeDetail.AROUNDS;
+
+        /**
+         * Legacy flag kept in sync for existing XML state compatibility.
+         *
+         * @deprecated use {@link #testTreeDetail}
+         */
+        @Deprecated
         public boolean showArounds = true;
+
+        /** Default parallelism for runs whose run configuration leaves parallelism at {@code 0} (auto). */
+        public int defaultParallelism;
 
         /** Whether an {@code Examples} keyword line carries a run icon, running all its rows; off by default. */
         public boolean examplesRunIcon;
@@ -46,14 +77,36 @@ public final class PickleFlowTestTreeSettings implements PersistentStateComponen
 
     @Override
     public void loadState(Settings state) {
+        if (state.testTreeDetail == null) {
+            state.testTreeDetail = state.showArounds ? TestTreeDetail.AROUNDS : TestTreeDetail.STEPS;
+        }
         settings = state;
+    }
+
+    /**
+     * @return the configured test tree detail level
+     */
+    public TestTreeDetail testTreeDetail() {
+        return settings.testTreeDetail != null ? settings.testTreeDetail : TestTreeDetail.AROUNDS;
+    }
+
+    /**
+     * Sets the test tree detail level for runs that start from now on.
+     *
+     * @param detail the detail level
+     */
+    public void testTreeDetail(TestTreeDetail detail) {
+        Settings updated = copy();
+        updated.testTreeDetail = detail;
+        updated.showArounds = detail == TestTreeDetail.AROUNDS;
+        settings = updated;
     }
 
     /**
      * @return whether the arounds and configurers wrapping the Gherkin nodes are nodes of the tree too
      */
     public boolean showArounds() {
-        return settings.showArounds;
+        return testTreeDetail() == TestTreeDetail.AROUNDS;
     }
 
     /**
@@ -62,8 +115,24 @@ public final class PickleFlowTestTreeSettings implements PersistentStateComponen
      * @param show whether to show them
      */
     public void showArounds(boolean show) {
+        testTreeDetail(show ? TestTreeDetail.AROUNDS : TestTreeDetail.STEPS);
+    }
+
+    /**
+     * @return default parallelism for runs whose run configuration leaves parallelism at {@code 0} (auto)
+     */
+    public int defaultParallelism() {
+        return Math.max(0, settings.defaultParallelism);
+    }
+
+    /**
+     * Sets the default parallelism for runs that start from now on.
+     *
+     * @param parallelism non-negative integer ({@code 0} = auto)
+     */
+    public void defaultParallelism(int parallelism) {
         Settings updated = copy();
-        updated.showArounds = show;
+        updated.defaultParallelism = Math.max(0, parallelism);
         settings = updated;
     }
 
@@ -117,7 +186,9 @@ public final class PickleFlowTestTreeSettings implements PersistentStateComponen
     private Settings copy() {
         Settings current = settings;
         Settings copy = new Settings();
-        copy.showArounds = current.showArounds;
+        copy.testTreeDetail = current.testTreeDetail != null ? current.testTreeDetail : TestTreeDetail.AROUNDS;
+        copy.showArounds = copy.testTreeDetail == TestTreeDetail.AROUNDS;
+        copy.defaultParallelism = Math.max(0, current.defaultParallelism);
         copy.examplesRunIcon = current.examplesRunIcon;
         copy.examplesRowRunIcons = current.examplesRowRunIcons;
         return copy;
@@ -127,6 +198,6 @@ public final class PickleFlowTestTreeSettings implements PersistentStateComponen
      * @return the {@code pickleflow.reporting.teamcity.detail} a run starting now writes its tree with
      */
     String teamCityDetail() {
-        return showArounds() ? "arounds" : "steps";
+        return testTreeDetail().propertyValue();
     }
 }

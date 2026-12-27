@@ -413,7 +413,7 @@ export function renderHomePage(project) {
                 { id: "run-maven", label: "Maven", code: "mvn test", language: "text" }
               ]
             })}
-            <p>Each scenario is a JUnit test. To run only some of them, put a query in <code>src/test/resources/junit-platform.properties</code>:</p>
+            <p>Each scenario is a JUnit test. To run only some of them, put a query in <code>src/test/resources/pickleflow.properties</code>:</p>
             ${codeBlock(`pickleflow.query=${project.example.query}`, "text")}
           </li>
           <li>

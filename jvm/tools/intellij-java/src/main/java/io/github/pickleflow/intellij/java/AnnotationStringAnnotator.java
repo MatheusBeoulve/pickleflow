@@ -10,6 +10,7 @@ import com.intellij.psi.PsiElement;
 import io.github.pickleflow.gherkin.syntax.Diagnostic;
 import io.github.pickleflow.gherkin.syntax.QueryAnalysis;
 import io.github.pickleflow.gherkin.syntax.StepExpressionAnalysis;
+import io.github.pickleflow.intellij.gherkin.ExtendedGherkinLanguageService;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -53,7 +54,12 @@ public final class AnnotationStringAnnotator implements Annotator {
                             .create();
                 }
             }
-            for (QueryAnalysis.Issue issue : QueryAnalysis.validate(queryTarget.query(), queryTarget.tagTypes())) {
+            QueryAnalysis.UnknownTags unknownTags = ExtendedGherkinLanguageService
+                    .getInstance(element.getProject())
+                    .tagPolicy()
+                    .unknownQueryTags();
+            for (QueryAnalysis.Issue issue : QueryAnalysis.validate(
+                    queryTarget.query(), queryTarget.tagTypes(), unknownTags)) {
                 TextRange mapped = mapRange(literal, literalStart, issue.offset(), issue.end());
                 TextRange range = mapped != null ? mapped : element.getTextRange();
                 HighlightSeverity severity = issue.severity() == Diagnostic.Severity.WARNING

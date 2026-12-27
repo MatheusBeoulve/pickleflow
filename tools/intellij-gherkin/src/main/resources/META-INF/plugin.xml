@@ -95,6 +95,11 @@
                 instance="io.github.pickleflow.intellij.gherkin.settings.ExtendedGherkinConfigurable"
                 id="io.github.pickleflow.gherkin.settings"
                 key="configurable.name"/>
+        <applicationConfigurable
+                parentId="io.github.pickleflow.gherkin.settings"
+                instance="io.github.pickleflow.intellij.gherkin.settings.ExtendedGherkinEditorConfigurable"
+                id="io.github.pickleflow.gherkin.settings.editor"
+                key="configurable.editor.name"/>
         <projectService
                 serviceImplementation="io.github.pickleflow.intellij.gherkin.ExtendedGherkinLanguageService"/>
         <projectService

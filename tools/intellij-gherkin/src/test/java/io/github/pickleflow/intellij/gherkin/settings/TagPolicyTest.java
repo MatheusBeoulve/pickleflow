@@ -6,6 +6,8 @@ import io.github.pickleflow.gherkin.syntax.QueryAnalysis;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,18 +18,55 @@ class TagPolicyTest {
 
     @Test
     void theFileSaysEachSettingIgnoringCaseAndSpaces() {
-        TagPolicy policy = TagPolicy.fromProperties(
+        TagPolicy.Loaded loaded = TagPolicy.fromPropertiesDetailed(
                 properties(" ERROR ", " False "), SETTINGS);
 
-        assertThat(policy).isEqualTo(new TagPolicy(TagPolicy.Strictness.ERROR, false));
+        assertThat(loaded.policy()).isEqualTo(new TagPolicy(TagPolicy.Strictness.ERROR, false));
+        assertThat(loaded.strictFromFile()).isTrue();
+        assertThat(loaded.allowFlagsFromFile()).isTrue();
     }
 
     @Test
     void aKeyTheFileLacksOrMisspellsKeepsTheSetting() {
-        assertThat(TagPolicy.fromProperties(new Properties(), SETTINGS)).isEqualTo(SETTINGS);
+        TagPolicy.Loaded empty = TagPolicy.fromPropertiesDetailed(new Properties(), SETTINGS);
+        assertThat(empty.policy()).isEqualTo(SETTINGS);
+        assertThat(empty.strictFromFile()).isFalse();
+        assertThat(empty.allowFlagsFromFile()).isFalse();
+
         assertThat(TagPolicy.fromProperties(properties("strict", "yes"), SETTINGS)).isEqualTo(SETTINGS);
-        assertThat(TagPolicy.fromProperties(properties("off", null), SETTINGS))
-                .isEqualTo(new TagPolicy(TagPolicy.Strictness.OFF, true));
+
+        TagPolicy.Loaded partial = TagPolicy.fromPropertiesDetailed(properties("off", null), SETTINGS);
+        assertThat(partial.policy()).isEqualTo(new TagPolicy(TagPolicy.Strictness.OFF, true));
+        assertThat(partial.strictFromFile()).isTrue();
+        assertThat(partial.allowFlagsFromFile()).isFalse();
+    }
+
+    @Test
+    void readsJsonBooleanAndStringStrictTags() {
+        TagPolicy.Loaded boolTrue = TagPolicy.fromJsonDetailed(
+                json("{\"strictTags\": true}"), SETTINGS);
+        assertThat(boolTrue.policy()).isEqualTo(new TagPolicy(TagPolicy.Strictness.ERROR, true));
+        assertThat(boolTrue.strictFromFile()).isTrue();
+        assertThat(boolTrue.allowFlagsFromFile()).isFalse();
+
+        TagPolicy.Loaded boolFalse = TagPolicy.fromJsonDetailed(
+                json("{\"strictTags\": false, \"allowFlags\": false}"), SETTINGS);
+        assertThat(boolFalse.policy()).isEqualTo(new TagPolicy(TagPolicy.Strictness.OFF, false));
+        assertThat(boolFalse.strictFromFile()).isTrue();
+        assertThat(boolFalse.allowFlagsFromFile()).isTrue();
+
+        TagPolicy.Loaded stringWarning = TagPolicy.fromJsonDetailed(
+                json("{\"strictTags\": \"warning\"}"), new TagPolicy(TagPolicy.Strictness.OFF, false));
+        assertThat(stringWarning.policy()).isEqualTo(new TagPolicy(TagPolicy.Strictness.WARNING, false));
+        assertThat(stringWarning.strictFromFile()).isTrue();
+        assertThat(stringWarning.allowFlagsFromFile()).isFalse();
+    }
+
+    @Test
+    void recognizesJsonFiles() {
+        assertThat(TagPolicy.isJsonFile("pickleflow.json")).isTrue();
+        assertThat(TagPolicy.isJsonFile("config/PICKLEFLOW.JSON ")).isTrue();
+        assertThat(TagPolicy.isJsonFile("pickleflow.properties")).isFalse();
     }
 
     @Test
@@ -51,6 +90,10 @@ class TagPolicyTest {
         assertThat(warning.strictTagsSeverity()).isEqualTo(Diagnostic.Severity.WARNING);
         assertThat(error.strictTags()).isTrue();
         assertThat(error.strictTagsSeverity()).isEqualTo(Diagnostic.Severity.ERROR);
+    }
+
+    private static ByteArrayInputStream json(String text) {
+        return new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
     }
 
     private static Properties properties(@Nullable String strict, @Nullable String allowFlags) {

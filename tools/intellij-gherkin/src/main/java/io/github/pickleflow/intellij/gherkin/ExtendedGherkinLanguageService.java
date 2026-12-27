@@ -64,7 +64,7 @@ public final class ExtendedGherkinLanguageService implements Disposable {
     private volatile @Nullable StampedPolicy tagPolicy;
 
     /** A policy read while {@link #inputs} was at {@code stamp}; a later change makes it stale. */
-    private record StampedPolicy(long stamp, TagPolicy policy) {}
+    private record StampedPolicy(long stamp, TagPolicy.Loaded loaded) {}
 
     public ExtendedGherkinLanguageService(Project project) {
         this.project = project;
@@ -98,26 +98,35 @@ public final class ExtendedGherkinLanguageService implements Disposable {
     }
 
     /**
-     * The policy in effect: the {@linkplain ExtendedGherkinSettings settings}, overridden key by key by the properties
-     * file when the settings say to use one and it exists. The file is read as last saved.
+     * The policy in effect: the {@linkplain ExtendedGherkinSettings settings}, overridden key by key by the
+     * configuration file when the settings say to use one and it exists. The file is read as last saved.
      *
      * @return the policy in effect
      */
     public TagPolicy tagPolicy() {
+        return resolvedTagPolicy().policy();
+    }
+
+    /**
+     * The policy in effect together with which keys came from the configured file.
+     *
+     * @return the loaded policy in effect
+     */
+    public TagPolicy.Loaded resolvedTagPolicy() {
         // stamp first: a change while reading leaves a stale stamp behind, so the next call reads again
         long stamp = inputs.getModificationCount();
         StampedPolicy current = tagPolicy;
         if (current != null && current.stamp() == stamp) {
-            return current.policy();
+            return current.loaded();
         }
-        TagPolicy read = readTagPolicy();
+        TagPolicy.Loaded read = readTagPolicy();
         tagPolicy = new StampedPolicy(stamp, read);
         return read;
     }
 
     /**
-     * Forgets the policy in effect and reanalyzes the project's feature files, as after the settings or the properties
-     * file change.
+     * Forgets the policy in effect and reanalyzes the project's feature files, as after the settings or the
+     * configuration file change.
      */
     public void tagPolicyChanged() {
         inputs.incModificationCount();
@@ -126,19 +135,33 @@ public final class ExtendedGherkinLanguageService implements Disposable {
 
     /**
      * @param path a changed file's path
-     * @return whether it may be the properties file the policy is read from: its name is the configured one
+     * @return whether it matches the configured tag policy file
      */
     public boolean mayBeTagPolicyFile(String path) {
         ExtendedGherkinSettings settings = ExtendedGherkinSettings.getInstance(project);
         if (!settings.usePropertiesFile()) {
             return false;
         }
-        String name = fileName(settings.propertiesFile());
-        return !name.isEmpty() && fileName(path).equals(name);
+        String configured = FileUtil.toSystemIndependentName(settings.propertiesFile().strip());
+        if (configured.isEmpty()) {
+            return false;
+        }
+        String changed = FileUtil.toSystemIndependentName(path.strip());
+        if (FileUtil.isAbsolute(configured)) {
+            return changed.equals(configured);
+        }
+        VirtualFile projectDir = ProjectUtil.guessProjectDir(project);
+        if (projectDir != null) {
+            String expected = FileUtil.toSystemIndependentName(projectDir.getPath() + "/" + configured);
+            if (changed.equals(expected)) {
+                return true;
+            }
+        }
+        return changed.endsWith("/" + configured) || changed.equals(configured);
     }
 
     /**
-     * @return the configured properties file, or {@code null} if none is configured or found
+     * @return the configured configuration file, or {@code null} if none is configured or found
      */
     public @Nullable VirtualFile tagPolicyFile() {
         String configured = FileUtil.toSystemIndependentName(
@@ -153,29 +176,28 @@ public final class ExtendedGherkinLanguageService implements Disposable {
         return projectDir != null ? projectDir.findFileByRelativePath(configured) : null;
     }
 
-    private TagPolicy readTagPolicy() {
+    private TagPolicy.Loaded readTagPolicy() {
         ExtendedGherkinSettings settings = ExtendedGherkinSettings.getInstance(project);
         TagPolicy configured = settings.tagPolicy();
         if (!settings.usePropertiesFile()) {
-            return configured;
+            return TagPolicy.Loaded.ofFallback(configured);
         }
         VirtualFile file = tagPolicyFile();
         if (file == null || file.isDirectory()) {
-            return configured;
+            return TagPolicy.Loaded.ofFallback(configured);
         }
-        Properties properties = new Properties();
         try {
-            properties.load(new ByteArrayInputStream(file.contentsToByteArray()));
-        } catch (IOException | IllegalArgumentException e) {
+            byte[] content = file.contentsToByteArray();
+            if (TagPolicy.isJsonFile(file.getName())) {
+                return TagPolicy.fromJsonDetailed(new ByteArrayInputStream(content), configured);
+            }
+            Properties properties = new Properties();
+            properties.load(new ByteArrayInputStream(content));
+            return TagPolicy.fromPropertiesDetailed(properties, configured);
+        } catch (IOException | RuntimeException e) {
             LOG.info("Cannot read the tag policy from " + file.getPath() + "; using the settings", e);
-            return configured;
+            return TagPolicy.Loaded.ofFallback(configured);
         }
-        return TagPolicy.fromProperties(properties, configured);
-    }
-
-    private static String fileName(String path) {
-        String normalized = FileUtil.toSystemIndependentName(path.strip());
-        return normalized.substring(normalized.lastIndexOf('/') + 1);
     }
 
     /**

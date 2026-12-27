@@ -223,9 +223,9 @@ PickleFlow's Jandex+ASM indexer emits an `ExecutableSpecification` bytecode clas
 
 ---
 
-## 3. Configure `junit-platform.properties` (optional)
+## 3. Configure `pickleflow.properties` (optional)
 
-Add `src/test/resources/junit-platform.properties` to enable JUnit XML reporting or filter scenarios by tag query:
+Add `src/test/resources/pickleflow.properties` to enable JUnit XML reporting or filter scenarios by tag query:
 
 ```properties
 pickleflow.reporting.junit-xml.enabled=true

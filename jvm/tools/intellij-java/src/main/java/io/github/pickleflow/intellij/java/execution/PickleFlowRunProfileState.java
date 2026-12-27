@@ -79,9 +79,12 @@ public final class PickleFlowRunProfileState extends JavaCommandLineState {
             params.getProgramParametersList().add("--query");
             params.getProgramParametersList().add(configuration.getQuery());
         }
-        if (configuration.getParallelism() > 0) {
+        int parallelism = configuration.getParallelism() > 0
+                ? configuration.getParallelism()
+                : PickleFlowTestTreeSettings.getInstance().defaultParallelism();
+        if (parallelism > 0) {
             params.getProgramParametersList().add("--parallelism");
-            params.getProgramParametersList().add(Integer.toString(configuration.getParallelism()));
+            params.getProgramParametersList().add(Integer.toString(parallelism));
         }
         return params;
     }

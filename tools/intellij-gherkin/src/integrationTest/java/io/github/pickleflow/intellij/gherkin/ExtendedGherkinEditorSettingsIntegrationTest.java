@@ -7,8 +7,9 @@ import com.intellij.openapi.editor.DefaultLanguageHighlighterColors;
 import com.intellij.openapi.editor.colors.EditorColorsManager;
 import com.intellij.openapi.editor.colors.EditorColorsScheme;
 import com.intellij.openapi.editor.markup.TextAttributes;
+import com.intellij.openapi.options.Configurable;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
-import io.github.pickleflow.intellij.gherkin.settings.ExtendedGherkinConfigurable;
+import io.github.pickleflow.intellij.gherkin.settings.ExtendedGherkinEditorConfigurable;
 import io.github.pickleflow.intellij.gherkin.settings.ExtendedGherkinEditorSettings;
 
 import java.util.List;
@@ -60,9 +61,10 @@ public class ExtendedGherkinEditorSettingsIntegrationTest extends BasePlatformTe
     }
 
     public void testTheSettingsPageAppliesAndResets() {
-        ExtendedGherkinConfigurable page = new ExtendedGherkinConfigurable(getProject());
+        ExtendedGherkinEditorConfigurable page = new ExtendedGherkinEditorConfigurable();
         try {
             page.createComponent();
+            assertEquals("Editor", page.getDisplayName());
             assertFalse(page.isModified());
             assertTrue(page.showParameterNames().isSelected());
             assertTrue(page.highlightArguments().isSelected());
@@ -89,5 +91,11 @@ public class ExtendedGherkinEditorSettingsIntegrationTest extends BasePlatformTe
         } finally {
             page.disposeUIResources();
         }
+    }
+
+    public void testIsRegisteredUnderPickleFlow() {
+        assertTrue(Configurable.APPLICATION_CONFIGURABLE.getExtensionList().stream()
+                .anyMatch(ep -> "io.github.pickleflow.gherkin.settings.editor".equals(ep.id)
+                        && "io.github.pickleflow.gherkin.settings".equals(ep.parentId)));
     }
 }
