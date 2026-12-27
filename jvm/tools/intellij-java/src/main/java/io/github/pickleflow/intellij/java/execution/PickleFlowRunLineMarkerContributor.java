@@ -59,11 +59,11 @@ public final class PickleFlowRunLineMarkerContributor extends RunLineMarkerContr
         if (target == null) {
             return null;
         }
-        String url = PickleFlowRunSupport.testStateUrl(target.resourcePath(), target.line());
+        String url = PickleFlowRunSupport.testStateUrl(target.resourcePath(), target.stateLine());
         boolean scenario = row || element.getNode().getElementType()
                 .equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.SCENARIO_KEYWORD));
         return new Info(
-                icon(state(file, url, target.line()), !scenario),
+                icon(state(file, url, target.stateLine()), !scenario),
                 ExecutorAction.getActions(),
                 psi -> PickleFlowJavaBundle.message("run.config.tooltip.run", target.displayName()));
     }

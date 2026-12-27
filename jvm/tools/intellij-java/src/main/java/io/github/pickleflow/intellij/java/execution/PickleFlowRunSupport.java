@@ -2,6 +2,7 @@ package io.github.pickleflow.intellij.java.execution;
 
 import com.intellij.execution.Location;
 import com.intellij.execution.PsiLocation;
+import com.intellij.lang.ASTNode;
 import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
@@ -22,6 +23,8 @@ import com.intellij.psi.PsiManager;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.util.PsiTreeUtil;
+import io.github.pickleflow.gherkin.model.query.NamePattern;
+import io.github.pickleflow.gherkin.model.query.QueryText;
 import io.github.pickleflow.gherkin.syntax.NodeKind;
 import io.github.pickleflow.gherkin.syntax.TokenKind;
 import io.github.pickleflow.intellij.gherkin.ExtendedGherkinTokenTypes;
@@ -29,6 +32,7 @@ import io.github.pickleflow.intellij.gherkin.psi.ExtendedGherkinFile;
 import io.github.pickleflow.intellij.gherkin.psi.ExtendedGherkinPsi;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -50,13 +54,19 @@ public final class PickleFlowRunSupport {
      *
      * @param kind         target kind ({@link PickleFlowRunTargetKind#FEATURE_FILE} or {@link PickleFlowRunTargetKind#LINE})
      * @param resourcePath classpath-relative resource path using forward slashes
-     * @param line         1-based keyword or data-row line, or {@code 0} for whole file
-     * @param displayName  short human-readable label for configuration naming
+     * @param line         1-based run-configuration line for {@link PickleFlowRunTargetKind#LINE}, or {@code 0} when
+     *                     the run configuration targets the whole file (optionally narrowed by {@code query})
+     * @param query        PickleFlow Query Language filter narrowing a {@link PickleFlowRunTargetKind#FEATURE_FILE}
+     *                     target, or {@code ""} when none
+     * @param stateLine    1-based keyword or data-row line for gutter test-state lookup, or {@code 0} when unavailable
+     * @param displayName  short human-readable label for configuration naming and gutter tooltips
      */
     public record ResolvedTarget(
             PickleFlowRunTargetKind kind,
             String resourcePath,
             int line,
+            String query,
+            int stateLine,
             String displayName) {}
 
     /**
@@ -114,7 +124,8 @@ public final class PickleFlowRunSupport {
         String path = resourcePath(project, vf);
         Document document = PsiDocumentManager.getInstance(project).getDocument(file);
         if (document == null) {
-            return new ResolvedTarget(PickleFlowRunTargetKind.FEATURE_FILE, path, 0, vf.getNameWithoutExtension());
+            return new ResolvedTarget(
+                    PickleFlowRunTargetKind.FEATURE_FILE, path, 0, "", 0, vf.getNameWithoutExtension());
         }
 
         for (PsiElement current = element; current != null && !(current instanceof PsiFile); current = current.getParent()) {
@@ -124,7 +135,8 @@ public final class PickleFlowRunSupport {
             }
             if (kind == NodeKind.ROW && isExamplesDataRow(current)) {
                 int line = lineOfOffset(document, current.getTextRange().getStartOffset());
-                return new ResolvedTarget(PickleFlowRunTargetKind.LINE, path, line, vf.getName() + ":" + line);
+                return new ResolvedTarget(
+                        PickleFlowRunTargetKind.LINE, path, line, "", line, vf.getName() + ":" + line);
             }
             if (kind == NodeKind.SCENARIO || kind == NodeKind.EXAMPLES
                     || kind == NodeKind.RULE || kind == NodeKind.FEATURE) {
@@ -132,14 +144,38 @@ public final class PickleFlowRunSupport {
                 int offset = keyword != null
                         ? keyword.getTextRange().getStartOffset()
                         : current.getTextRange().getStartOffset();
-                int line = lineOfOffset(document, offset);
-                String name = kind == NodeKind.FEATURE
-                        ? vf.getNameWithoutExtension()
-                        : vf.getName() + ":" + line;
-                return new ResolvedTarget(PickleFlowRunTargetKind.LINE, path, line, name);
+                int stateLine = lineOfOffset(document, offset);
+                String nodeName = nodeName(current);
+                String displayName = !nodeName.isEmpty()
+                        ? nodeName
+                        : (kind == NodeKind.FEATURE ? vf.getNameWithoutExtension() : vf.getName() + ":" + stateLine);
+
+                if (kind == NodeKind.FEATURE) {
+                    return new ResolvedTarget(
+                            PickleFlowRunTargetKind.FEATURE_FILE, path, 0, "", stateLine, displayName);
+                }
+                if (kind == NodeKind.RULE) {
+                    String query = uniqueRuleQuery(file, current, nodeName);
+                    if (query != null) {
+                        return new ResolvedTarget(
+                                PickleFlowRunTargetKind.FEATURE_FILE, path, 0, query, stateLine, displayName);
+                    }
+                }
+                if (kind == NodeKind.SCENARIO) {
+                    boolean isOutline = keyword != null && keyword.getNode().getElementType()
+                            .equals(ExtendedGherkinTokenTypes.tokenType(TokenKind.SCENARIO_OUTLINE_KEYWORD));
+                    String query = uniqueScenarioQuery(file, current, nodeName, isOutline);
+                    if (query != null) {
+                        return new ResolvedTarget(
+                                PickleFlowRunTargetKind.FEATURE_FILE, path, 0, query, stateLine, displayName);
+                    }
+                }
+                return new ResolvedTarget(
+                        PickleFlowRunTargetKind.LINE, path, stateLine, "", stateLine, displayName);
             }
         }
-        return new ResolvedTarget(PickleFlowRunTargetKind.FEATURE_FILE, path, 0, vf.getNameWithoutExtension());
+        return new ResolvedTarget(
+                PickleFlowRunTargetKind.FEATURE_FILE, path, 0, "", 0, vf.getNameWithoutExtension());
     }
 
     /**
@@ -337,6 +373,97 @@ public final class PickleFlowRunSupport {
             };
             if (matches) {
                 return child;
+            }
+        }
+        return null;
+    }
+
+    private static String nodeName(PsiElement container) {
+        ASTNode name = container.getNode().findChildByType(ExtendedGherkinTokenTypes.tokenType(TokenKind.NAME));
+        return name != null ? name.getText().strip() : "";
+    }
+
+    private static boolean isSafeQueryName(String name) {
+        // NamePattern treats '*' and '?' as globs with no escape syntax.
+        return !name.isEmpty() && name.indexOf('*') < 0 && name.indexOf('?') < 0;
+    }
+
+    private static @Nullable String uniqueRuleQuery(PsiFile file, PsiElement ruleElement, String ruleName) {
+        if (!isSafeQueryName(ruleName)) {
+            return null;
+        }
+        NamePattern pattern = NamePattern.of(ruleName);
+        List<PsiElement> rules = new ArrayList<>();
+        collectNodes(file, NodeKind.RULE, rules);
+        for (PsiElement other : rules) {
+            if (!other.equals(ruleElement) && pattern.matches(nodeName(other))) {
+                return null;
+            }
+        }
+        return "rule:" + QueryText.literal(ruleName);
+    }
+
+    private static @Nullable String uniqueScenarioQuery(PsiFile file,
+                                                        PsiElement scenarioElement,
+                                                        String scenarioName,
+                                                        boolean isOutline) {
+        if (!isSafeQueryName(scenarioName)) {
+            return null;
+        }
+        // Scenario Outline titles with <placeholders> expand to substituted row text at runtime.
+        if (isOutline && scenarioName.indexOf('<') >= 0 && scenarioName.indexOf('>') > scenarioName.indexOf('<')) {
+            return null;
+        }
+        NamePattern scenarioPattern = NamePattern.of(scenarioName);
+        List<PsiElement> scenarios = new ArrayList<>();
+        collectNodes(file, NodeKind.SCENARIO, scenarios);
+        boolean uniqueInFile = true;
+        for (PsiElement other : scenarios) {
+            if (!other.equals(scenarioElement) && scenarioPattern.matches(nodeName(other))) {
+                uniqueInFile = false;
+                break;
+            }
+        }
+        String scenarioExpr = "scenario:" + QueryText.literal(scenarioName);
+        if (uniqueInFile) {
+            return scenarioExpr;
+        }
+        PsiElement enclosingRule = findEnclosingNode(scenarioElement, NodeKind.RULE);
+        if (enclosingRule == null) {
+            return null;
+        }
+        String ruleName = nodeName(enclosingRule);
+        if (!isSafeQueryName(ruleName)) {
+            return null;
+        }
+        NamePattern rulePattern = NamePattern.of(ruleName);
+        for (PsiElement other : scenarios) {
+            if (other.equals(scenarioElement)) {
+                continue;
+            }
+            PsiElement otherRule = findEnclosingNode(other, NodeKind.RULE);
+            if (otherRule != null && rulePattern.matches(nodeName(otherRule))
+                    && scenarioPattern.matches(nodeName(other))) {
+                return null;
+            }
+        }
+        return "rule:" + QueryText.literal(ruleName) + " and " + scenarioExpr;
+    }
+
+    private static void collectNodes(PsiElement root, NodeKind targetKind, List<PsiElement> out) {
+        if (ExtendedGherkinPsi.kind(root) == targetKind) {
+            out.add(root);
+        }
+        for (PsiElement child = root.getFirstChild(); child != null; child = child.getNextSibling()) {
+            collectNodes(child, targetKind, out);
+        }
+    }
+
+    private static @Nullable PsiElement findEnclosingNode(PsiElement element, NodeKind targetKind) {
+        for (PsiElement current = element.getParent(); current != null && !(current instanceof PsiFile);
+             current = current.getParent()) {
+            if (ExtendedGherkinPsi.kind(current) == targetKind) {
+                return current;
             }
         }
         return null;

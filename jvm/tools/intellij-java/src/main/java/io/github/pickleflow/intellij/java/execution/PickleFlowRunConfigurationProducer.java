@@ -39,6 +39,7 @@ public final class PickleFlowRunConfigurationProducer extends LazyRunConfigurati
             configuration.setTargetKind(PickleFlowRunTargetKind.DIRECTORY);
             configuration.setTargetPath(path);
             configuration.setLineNumber(0);
+            configuration.setQuery("");
             configuration.setName(path);
             return true;
         }
@@ -50,6 +51,7 @@ public final class PickleFlowRunConfigurationProducer extends LazyRunConfigurati
         configuration.setTargetKind(target.kind());
         configuration.setTargetPath(target.resourcePath());
         configuration.setLineNumber(target.line());
+        configuration.setQuery(target.query());
         configuration.setName(target.displayName());
         return true;
     }
@@ -68,7 +70,8 @@ public final class PickleFlowRunConfigurationProducer extends LazyRunConfigurati
         if (element instanceof PsiDirectory directory) {
             String path = PickleFlowRunSupport.resourcePath(element.getProject(), directory.getVirtualFile());
             return configuration.getTargetKind() == PickleFlowRunTargetKind.DIRECTORY
-                    && path.equals(configuration.getTargetPath());
+                    && path.equals(configuration.getTargetPath())
+                    && configuration.getQuery().isBlank();
         }
         PickleFlowRunSupport.ResolvedTarget target = PickleFlowRunSupport.resolveTarget(element);
         if (target == null) {
@@ -76,6 +79,7 @@ public final class PickleFlowRunConfigurationProducer extends LazyRunConfigurati
         }
         return configuration.getTargetKind() == target.kind()
                 && configuration.getTargetPath().equals(target.resourcePath())
-                && configuration.getLineNumber() == target.line();
+                && configuration.getLineNumber() == target.line()
+                && configuration.getQuery().equals(target.query());
     }
 }

@@ -72,35 +72,138 @@ public class PickleFlowExecutionIntegrationTest extends LightJavaCodeInsightFixt
                         | SAVE |
                 """);
 
-        // Tag line resolves to the Feature keyword line (line 2)
+        // Tag line resolves to the whole Feature file (stateLine keeps the keyword line 2)
         PsiElement featureTag = feature.findElementAt(feature.getText().indexOf("@smoke"));
         assertNotNull(featureTag);
         PickleFlowRunSupport.ResolvedTarget featureTarget = PickleFlowRunSupport.resolveTarget(featureTag);
         assertNotNull(featureTarget);
-        assertEquals(PickleFlowRunTargetKind.LINE, featureTarget.kind());
+        assertEquals(PickleFlowRunTargetKind.FEATURE_FILE, featureTarget.kind());
         assertEquals("features/checkout.feature", featureTarget.resourcePath());
-        assertEquals(2, featureTarget.line());
+        assertEquals(0, featureTarget.line());
+        assertEquals("", featureTarget.query());
+        assertEquals(2, featureTarget.stateLine());
+        assertEquals("Checkout", featureTarget.displayName());
 
-        // Step inside Scenario resolves to the Scenario keyword line (line 5)
+        // Step inside unique Scenario resolves to FEATURE_FILE + scenario query (stateLine keeps line 5)
         PsiElement step = feature.findElementAt(feature.getText().indexOf("Given a cart"));
         assertNotNull(step);
         PickleFlowRunSupport.ResolvedTarget scenarioTarget = PickleFlowRunSupport.resolveTarget(step);
         assertNotNull(scenarioTarget);
-        assertEquals(5, scenarioTarget.line());
+        assertEquals(PickleFlowRunTargetKind.FEATURE_FILE, scenarioTarget.kind());
+        assertEquals(0, scenarioTarget.line());
+        assertEquals("scenario:\"Buy item\"", scenarioTarget.query());
+        assertEquals(5, scenarioTarget.stateLine());
+        assertEquals("Buy item", scenarioTarget.displayName());
 
-        // Data row inside Examples resolves to the row line (line 13)
+        // Rule keyword resolves to FEATURE_FILE + rule query (stateLine keeps line 8)
+        PsiElement ruleKeyword = feature.findElementAt(feature.getText().indexOf("Rule:"));
+        assertNotNull(ruleKeyword);
+        PickleFlowRunSupport.ResolvedTarget ruleTarget = PickleFlowRunSupport.resolveTarget(ruleKeyword);
+        assertNotNull(ruleTarget);
+        assertEquals(PickleFlowRunTargetKind.FEATURE_FILE, ruleTarget.kind());
+        assertEquals(0, ruleTarget.line());
+        assertEquals("rule:Discounts", ruleTarget.query());
+        assertEquals(8, ruleTarget.stateLine());
+        assertEquals("Discounts", ruleTarget.displayName());
+
+        // Unique Scenario Outline without placeholders resolves to FEATURE_FILE + scenario query
+        PsiElement outlineKeyword = feature.findElementAt(feature.getText().indexOf("Scenario Outline:"));
+        assertNotNull(outlineKeyword);
+        PickleFlowRunSupport.ResolvedTarget outlineTarget = PickleFlowRunSupport.resolveTarget(outlineKeyword);
+        assertNotNull(outlineTarget);
+        assertEquals(PickleFlowRunTargetKind.FEATURE_FILE, outlineTarget.kind());
+        assertEquals(0, outlineTarget.line());
+        assertEquals("scenario:\"Apply coupon\"", outlineTarget.query());
+        assertEquals(9, outlineTarget.stateLine());
+        assertEquals("Apply coupon", outlineTarget.displayName());
+
+        // Data row inside Examples keeps LINE targeting (line 13)
         PsiElement dataRow = feature.findElementAt(feature.getText().indexOf("SAVE"));
         assertNotNull(dataRow);
         PickleFlowRunSupport.ResolvedTarget rowTarget = PickleFlowRunSupport.resolveTarget(dataRow);
         assertNotNull(rowTarget);
+        assertEquals(PickleFlowRunTargetKind.LINE, rowTarget.kind());
         assertEquals(13, rowTarget.line());
+        assertEquals(13, rowTarget.stateLine());
+        assertEquals("", rowTarget.query());
 
         // Header row is not an executable data row — resolves to Examples keyword line (line 11)
         PsiElement headerRow = feature.findElementAt(feature.getText().indexOf("code |"));
         assertNotNull(headerRow);
         PickleFlowRunSupport.ResolvedTarget headerTarget = PickleFlowRunSupport.resolveTarget(headerRow);
         assertNotNull(headerTarget);
+        assertEquals(PickleFlowRunTargetKind.LINE, headerTarget.kind());
         assertEquals(11, headerTarget.line());
+        assertEquals(11, headerTarget.stateLine());
+        assertEquals("", headerTarget.query());
+    }
+
+    public void testFallsBackToLineWhenQueryIsAmbiguousOrUnsafe() {
+        addPickleFlowMainStub();
+        PsiFile feature = myFixture.addFileToProject("features/edge.feature", """
+                Feature: Edge Cases
+
+                  Scenario: Add
+                    Given a thing
+
+                  Scenario: Add item
+                    Given another thing
+
+                  Scenario: Price check?
+                    Given a price
+
+                  Scenario Outline: Buy <count> items
+                    Given <count> items
+                    Examples:
+                      | count |
+                      | 1     |
+
+                  Rule: Alpha
+                    Scenario: Shared
+                      Given alpha
+
+                  Rule: Beta
+                    Scenario: Shared
+                      Given beta
+                """);
+
+        // Substring collision ("Add" matches "Add item") falls back to LINE
+        PsiElement addKeyword = feature.findElementAt(feature.getText().indexOf("Scenario: Add\n"));
+        assertNotNull(addKeyword);
+        PickleFlowRunSupport.ResolvedTarget addTarget = PickleFlowRunSupport.resolveTarget(addKeyword);
+        assertNotNull(addTarget);
+        assertEquals(PickleFlowRunTargetKind.LINE, addTarget.kind());
+        assertEquals(3, addTarget.line());
+        assertEquals("", addTarget.query());
+        assertEquals("Add", addTarget.displayName());
+
+        // Glob character '?' falls back to LINE
+        PsiElement globKeyword = feature.findElementAt(feature.getText().indexOf("Scenario: Price check?"));
+        assertNotNull(globKeyword);
+        PickleFlowRunSupport.ResolvedTarget globTarget = PickleFlowRunSupport.resolveTarget(globKeyword);
+        assertNotNull(globTarget);
+        assertEquals(PickleFlowRunTargetKind.LINE, globTarget.kind());
+        assertEquals("", globTarget.query());
+        assertEquals("Price check?", globTarget.displayName());
+
+        // Outline title with <placeholder> falls back to LINE
+        PsiElement outlineKeyword = feature.findElementAt(feature.getText().indexOf("Scenario Outline: Buy <count>"));
+        assertNotNull(outlineKeyword);
+        PickleFlowRunSupport.ResolvedTarget outlineTarget = PickleFlowRunSupport.resolveTarget(outlineKeyword);
+        assertNotNull(outlineTarget);
+        assertEquals(PickleFlowRunTargetKind.LINE, outlineTarget.kind());
+        assertEquals("", outlineTarget.query());
+        assertEquals("Buy <count> items", outlineTarget.displayName());
+
+        // Duplicate scenario name inside distinct Rules is disambiguated with rule + scenario query
+        PsiElement sharedAlpha = feature.findElementAt(feature.getText().indexOf("Scenario: Shared\n      Given alpha"));
+        assertNotNull(sharedAlpha);
+        PickleFlowRunSupport.ResolvedTarget sharedTarget = PickleFlowRunSupport.resolveTarget(sharedAlpha);
+        assertNotNull(sharedTarget);
+        assertEquals(PickleFlowRunTargetKind.FEATURE_FILE, sharedTarget.kind());
+        assertEquals(0, sharedTarget.line());
+        assertEquals("rule:Alpha and scenario:Shared", sharedTarget.query());
+        assertEquals("Shared", sharedTarget.displayName());
     }
 
     public void testLineMarkerProducerLocatorAndValidation() throws Exception {
