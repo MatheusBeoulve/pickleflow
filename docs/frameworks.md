@@ -61,7 +61,7 @@ Put `@MicronautScenarios` on a glue class next to `@MicronautTest`: [scenarios r
 ### TestNG & CDI
 
 - Prefer TestNG? Use `pickleflow-starter-standalone-testng` or `pickleflow-starter-spring-boot-testng`.
-- Prefer Jakarta CDI? Use `pickleflow-starter-cdi-junit5` with your CDI SE implementation (such as `org.jboss.weld.se:weld-se-core`).
+- Prefer Jakarta CDI? Use `pickleflow-starter-cdi-junit5` with your CDI SE implementation (such as `org.jboss.weld.se:weld-se-core`): each scenario gets a CDI SE container of its own, which `@CdiScenarios` can describe ([below](#cdi-scenarios-cdiscenarios)).
 
 See [Architecture & Modules](architecture.md#bom--starters) for the full list of starters.
 
@@ -69,7 +69,7 @@ See [Architecture & Modules](architecture.md#bom--starters) for the full list of
 
 ## Scoped Framework Contexts (`@ConfiguredBy`)
 
-`ConfigurationScope.runIn(Lifetime)` and `Execution.proceed(Lifetime)` let a `@ConfiguredBy` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. `@GuiceScenarios`, `@SpringScenarios` and `@MicronautScenarios` are such bindings, made with the class carrying them. Both `SpringTestConfigurer` and `MicronautContextConfigurer` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's `Configuration`.
+`ConfigurationScope.runIn(Lifetime)` and `Execution.proceed(Lifetime)` let a `@ConfiguredBy` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. `@GuiceScenarios`, `@CdiScenarios`, `@SpringScenarios` and `@MicronautScenarios` are such bindings, made with the class carrying them. Both `SpringTestConfigurer` and `MicronautContextConfigurer` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's `Configuration`.
 
 ### Guice scenarios (`@GuiceScenarios`, standalone starter)
 
@@ -89,6 +89,23 @@ public final class ShopModule extends AbstractModule {
 public class CheckoutSteps {
     private final Checkout checkout;  // made for the scenario, shared by its glue
 
+    public CheckoutSteps(Checkout checkout) {
+        this.checkout = checkout;
+    }
+}
+```
+
+### CDI scenarios (`@CdiScenarios`)
+
+CDI has no test annotations of its own either, so `@CdiScenarios` carries what a scenario's CDI SE container is made of, as `SeContainerInitializer` is given it: bean discovery on or off, bean classes, packages, extensions and selected alternatives. Each scenario gets a container of its own, started on its first lookup and stopped when it ends, so what is `@ApplicationScoped` lives for the scenario, as under `cucumber-jakarta-cdi`; the run's `Configuration` is a bean of it. Glue that is no bean is made unmanaged, injected, once for the scenario. `@Where` narrows the scenarios it serves, with the same one-context rule.
+
+```java
+@CdiScenarios(beanClasses = {Checkout.class, SandboxGateway.class}, alternatives = SandboxGateway.class)
+@Where("@checkout")
+public class CheckoutSteps {
+    private final Checkout checkout;
+
+    @Inject
     public CheckoutSteps(Checkout checkout) {
         this.checkout = checkout;
     }

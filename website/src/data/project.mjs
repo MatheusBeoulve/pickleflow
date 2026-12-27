@@ -401,7 +401,7 @@ public final class RetryPolicy implements Middleware {
           { artifact: "pickleflow-starter-spring-boot-junit5", path: "jvm/starter/spring-boot/junit5", role: "Spring Boot starter with the JUnit Platform runner" },
           { artifact: "pickleflow-starter-spring-boot-testng", path: "jvm/starter/spring-boot/testng", role: "Spring Boot starter with the TestNG runner" },
           { artifact: "pickleflow-starter-spring-boot-test", path: "jvm/starter/spring-boot/test", role: "@SpringScenarios: scenarios run as Spring tests (@SpringBootTest, @WebMvcTest, @MockitoBean, @DirtiesContext) through TestContextManager" },
-          { artifact: "pickleflow-starter-cdi", path: "jvm/starter/cdi/core", role: "Shared runner-agnostic CDI starter: a Jakarta CDI SE container for each scenario, SmallRye Config, and reporters" },
+          { artifact: "pickleflow-starter-cdi", path: "jvm/starter/cdi/core", role: "Shared runner-agnostic CDI starter: a Jakarta CDI SE container for each scenario, which @CdiScenarios can describe, SmallRye Config, and reporters" },
           { artifact: "pickleflow-starter-cdi-junit5", path: "jvm/starter/cdi/junit5", role: "CDI starter bundled with the JUnit 5 runner" },
           { artifact: "pickleflow-starter-micronaut", path: "jvm/starter/micronaut/core", role: "Shared Micronaut starter: the run's glue from a plain Micronaut context, and MicronautContextConfigurer" },
           { artifact: "pickleflow-starter-micronaut-junit5", path: "jvm/starter/micronaut/junit5", role: "Micronaut starter with the JUnit Platform runner" },
@@ -594,6 +594,16 @@ tasks.test {
 public class CheckoutSteps {
     private final Checkout checkout;  // made for the scenario, shared by its glue
 
+    public CheckoutSteps(Checkout checkout) {
+        this.checkout = checkout;
+    }
+}`,
+      cdiScenariosExample: `@CdiScenarios(beanClasses = {Checkout.class, SandboxGateway.class}, alternatives = SandboxGateway.class)
+@Where("@checkout")
+public class CheckoutSteps {
+    private final Checkout checkout;
+
+    @Inject
     public CheckoutSteps(Checkout checkout) {
         this.checkout = checkout;
     }

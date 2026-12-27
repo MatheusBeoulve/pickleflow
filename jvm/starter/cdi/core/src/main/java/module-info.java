@@ -4,8 +4,8 @@ import io.github.pickleflow.starter.cdi.CdiConfigurationProvider;
 import io.github.pickleflow.starter.cdi.CdiObjectContainerProvider;
 
 /**
- * Shared runner-agnostic CDI PickleFlow starter wiring a Jakarta CDI SE container for each scenario, SmallRye Config,
- * and reporters.
+ * Shared runner-agnostic CDI PickleFlow starter wiring a Jakarta CDI SE container for each scenario, which
+ * {@code @CdiScenarios} classes can describe, SmallRye Config, and reporters.
  */
 module io.github.pickleflow.starter.cdi {
     requires transitive io.github.pickleflow.glue.annotation.api;
