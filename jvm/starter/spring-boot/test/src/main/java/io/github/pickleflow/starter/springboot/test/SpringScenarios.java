@@ -48,7 +48,12 @@ import java.lang.annotation.Target;
         "org.springframework.test.context.bean.override.convention.TestBean",
         "org.springframework.boot.test.mock.mockito.MockBean",
         "org.springframework.boot.test.mock.mockito.SpyBean",
-        "org.springframework.test.context.DynamicPropertySource"}, exclusiveOnClass = {
+        "org.springframework.test.context.DynamicPropertySource",
+        "org.springframework.test.annotation.DirtiesContext",
+        "org.springframework.test.context.jdbc.Sql",
+        "org.springframework.test.context.jdbc.SqlGroup",
+        "org.springframework.test.context.jdbc.SqlConfig",
+        "org.springframework.test.context.jdbc.SqlMergeMode"}, exclusiveOnClass = {
         "org.springframework.test.context.BootstrapWith",
         "org.springframework.boot.test.context.SpringBootTest",
         "org.springframework.test.context.ContextConfiguration",

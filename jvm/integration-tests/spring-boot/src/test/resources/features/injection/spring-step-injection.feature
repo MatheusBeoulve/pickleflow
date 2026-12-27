@@ -67,3 +67,6 @@ Feature: Step classes other than the @SpringScenarios class use Spring
     Given no orders are stored
     When an order for "coffee" is placed
     Then 1 order is stored
+
+  Scenario: @Transactional step methods
+    Then a step method's own @Transactional applies
