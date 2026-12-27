@@ -62,6 +62,17 @@ val pickleflowProperties = providers.gradleProperty("pickleflowProperties")
         pair.substring(0, at) to pair.substring(at + 1)
     }
 
+val cucumberProperties = providers.gradleProperty("cucumberProperties")
+    .getOrElse("")
+    .split(",")
+    .map(String::trim)
+    .filter(String::isNotEmpty)
+    .associate { pair ->
+        val at = pair.indexOf('=')
+        if (at <= 0) throw GradleException("cucumberProperties takes key=value pairs: $pair")
+        pair.substring(0, at) to pair.substring(at + 1)
+    }
+
 val mainJava = targetRoot.resolve("src/main/java")
 val mainResources = targetRoot.resolve("src/main/resources")
 val testJava = targetRoot.resolve("src/test/java")
@@ -125,11 +136,8 @@ dependencies {
     }
 }
 
-pickleflow {
-    if (testResources.isDirectory) {
-        featureDir.set(testResources)
-    }
-}
+// Features live in testResources (already on the test classpath), so PickleFlow discovers them as
+// classpath:... URIs just like Cucumber does.
 
 // As the targets' Maven builds compile: parameter names kept, which Spring MVC binds request values by
 tasks.named<JavaCompile>("compileJava") {
@@ -170,6 +178,7 @@ val cucumberTest = tasks.register<Test>("cucumberTest") {
     if (featureClasspathDirs.isNotEmpty()) {
         systemProperty("cucumber.features", featureClasspathDirs.joinToString(","))
     }
+    cucumberProperties.forEach { (key, value) -> systemProperty(key, value) }
     systemProperty("cucumber.plugin", "json:" + cucumberJsonReport.get().asFile.absolutePath)
     systemProperty("cucumber.publish.quiet", "true")
 

@@ -13,6 +13,7 @@ import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -138,6 +139,11 @@ public class TillSteps {
     @Given("the prices:")
     public void prices(DataTable table) {
         prices = table.asMaps().size();
+    }
+
+    @Given("the entries:")
+    public void entries(List<String> entries) {
+        prices = entries.size();
     }
 
     @Then("the prices hold {int} items")

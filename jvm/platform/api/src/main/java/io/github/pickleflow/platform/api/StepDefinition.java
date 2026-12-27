@@ -17,8 +17,9 @@ import java.util.Objects;
  *                       DocString written without one; {@code null} when it takes any
  * @param action         runs its method
  * @param glue           the glue classes its method and converters run on, for the run to register
- * @param location       its method, as the host names it: on the JVM as {@link java.lang.reflect.Method#toString()}
- *                       does, without modifiers and return type, such as {@code com.acme.CartSteps.add(int)}
+ * @param location       its method, as the host names it: on the JVM its class, method name and generic parameter
+ *                       types as {@link java.lang.reflect.Type#getTypeName()} formats them, such as
+ *                       {@code com.acme.CartSteps.add(int,java.util.List<java.lang.String>)}
  * @since 0.1.0
  */
 public record StepDefinition(StepType type, GlueFilter filter, @Nullable String featurePackage,

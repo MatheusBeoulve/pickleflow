@@ -15,6 +15,12 @@ Feature: Step arguments and what scenarios publish
       | cake  | 4     |
     Then the prices hold 2 items
 
+  Scenario: A typed list argument
+    Given the entries:
+      | tea  |
+      | cake |
+    Then the prices hold 2 items
+
   Scenario: Attachments and logs
     When the scenario attaches a screenshot
     And the scenario logs "counted"

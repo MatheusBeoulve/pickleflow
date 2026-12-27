@@ -7,7 +7,11 @@ import jakarta.json.JsonObject;
 import jakarta.json.JsonReader;
 import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
+import net.masterthought.cucumber.Configuration;
+import net.masterthought.cucumber.ReportBuilder;
+import net.masterthought.cucumber.Reportable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -53,6 +57,33 @@ class CucumberParityTest {
         gone.removeAll(differences);
         assertThat(unknown).as("differences from Cucumber not in known-differences.txt").isEmpty();
         assertThat(gone).as("known differences that are gone: remove them from known-differences.txt").isEmpty();
+    }
+
+    @Test
+    void reportsParseAndAggregateIdenticallyInMasterthoughtCucumberReporting(@TempDir Path tempDir) {
+        Reportable cucumber = generateReport(DIR.resolve("cucumber.json"), tempDir.resolve("cucumber"), "cucumber");
+        Reportable pickleflow = generateReport(DIR.resolve("pickleflow.json"), tempDir.resolve("pickleflow"),
+                "pickleflow");
+
+        assertThat(pickleflow.getFeatures()).isEqualTo(cucumber.getFeatures());
+        assertThat(pickleflow.getPassedFeatures()).isEqualTo(cucumber.getPassedFeatures());
+        assertThat(pickleflow.getFailedFeatures()).isEqualTo(cucumber.getFailedFeatures());
+        assertThat(pickleflow.getScenarios()).isEqualTo(cucumber.getScenarios());
+        assertThat(pickleflow.getPassedScenarios()).isEqualTo(cucumber.getPassedScenarios());
+        assertThat(pickleflow.getFailedScenarios()).isEqualTo(cucumber.getFailedScenarios());
+        assertThat(pickleflow.getSteps()).isEqualTo(cucumber.getSteps());
+        assertThat(pickleflow.getPassedSteps()).isEqualTo(cucumber.getPassedSteps());
+        assertThat(pickleflow.getFailedSteps()).isEqualTo(cucumber.getFailedSteps());
+        assertThat(pickleflow.getSkippedSteps()).isEqualTo(cucumber.getSkippedSteps());
+        assertThat(pickleflow.getPendingSteps()).isEqualTo(cucumber.getPendingSteps());
+        assertThat(pickleflow.getUndefinedSteps()).isEqualTo(cucumber.getUndefinedSteps());
+    }
+
+    private static Reportable generateReport(Path jsonFile, Path outputDir, String name) {
+        Configuration config = new Configuration(outputDir.toFile(), "pickleflow-" + name);
+        Reportable result = new ReportBuilder(List.of(jsonFile.toString()), config).generateReports();
+        assertThat(result).as("ReportBuilder result for %s", jsonFile).isNotNull();
+        return result;
     }
 
     private static JsonValue read(Path file) throws IOException {

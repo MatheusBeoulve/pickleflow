@@ -16,6 +16,7 @@ dependencies {
     testRuntimeOnly(project(":pickleflow-compat-cucumber-runtime"))
     testImplementation(libs.jakarta.json.api)
     testRuntimeOnly(libs.parsson)
+    testImplementation(libs.cucumber.reporting)
 
     // the suite's Portuguese feature, as a project writing one gets its dialect
     testRuntimeOnly(project(":pickleflow-gherkin-dialect-pt"))

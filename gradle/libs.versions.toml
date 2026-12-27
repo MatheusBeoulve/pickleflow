@@ -30,6 +30,7 @@ smallryeConfig = "3.12.2"
 osgiAnnotationVersioning = "1.1.2"
 teavm = "0.17.1"
 cucumber = "7.20.1"
+cucumberReporting = "5.12.1"
 apiguardianApi = "1.1.2"
 errorpronePlugin = "5.2.0"
 intellijPlatform = "2.20.1"
@@ -91,6 +92,8 @@ cucumber-java = { module = "io.cucumber:cucumber-java" }
 cucumber-junit-platform-engine = { module = "io.cucumber:cucumber-junit-platform-engine" }
 cucumber-spring = { module = "io.cucumber:cucumber-spring" }
 cucumber-guice = { module = "io.cucumber:cucumber-guice", version.ref = "cucumber" }
+# consumes cucumber.json in parity tests only, never published
+cucumber-reporting = { module = "net.masterthought:cucumber-reporting", version.ref = "cucumberReporting" }
 apiguardian-api = { module = "org.apiguardian:apiguardian-api", version.ref = "apiguardianApi" }
 teavm-classlib = { module = "org.teavm:teavm-classlib", version.ref = "teavm" }
 teavm-jso = { module = "org.teavm:teavm-jso", version.ref = "teavm" }

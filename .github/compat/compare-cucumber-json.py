@@ -8,29 +8,8 @@ Mirrors CucumberParityTest's normalization rules:
 """
 
 import json
-import re
 import sys
 from pathlib import Path
-
-
-_GENERIC_ARGS = re.compile(r"<[^<>]*>")
-
-
-def normalize_uri(uri: str) -> str:
-    if uri.startswith("classpath:"):
-        return uri.removeprefix("classpath:")
-    marker = "/src/test/resources/"
-    if marker in uri:
-        return uri.split(marker, 1)[1]
-    return uri
-
-
-def normalize_location(location: str) -> str:
-    while True:
-        stripped = _GENERIC_ARGS.sub("", location)
-        if stripped == location:
-            return stripped
-        location = stripped
 
 
 def clean(value):
@@ -39,10 +18,6 @@ def clean(value):
         for key, item in value.items():
             if key in ("duration", "start_timestamp"):
                 result[key] = f"<{key}>"
-            elif key == "uri" and isinstance(item, str):
-                result[key] = normalize_uri(item)
-            elif key == "location" and isinstance(item, str):
-                result[key] = normalize_location(item)
             elif key == "error_message" and isinstance(item, str):
                 lines = item.splitlines()
                 result[key] = lines[0].strip() if lines else ""

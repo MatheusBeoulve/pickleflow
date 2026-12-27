@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "$#" -lt 4 ] || [ "$#" -gt 8 ]; then
-  echo "Usage: $0 <name> <repo-url> <ref> <subdir> [exclude-patterns] [extra-deps] [extra-platforms] [pickleflow-properties]" >&2
+if [ "$#" -lt 4 ] || [ "$#" -gt 9 ]; then
+  echo "Usage: $0 <name> <repo-url> <ref> <subdir> [exclude-patterns] [extra-deps] [extra-platforms] [pickleflow-properties] [cucumber-properties]" >&2
   exit 2
 fi
 
@@ -14,6 +14,7 @@ EXCLUDE_PATTERNS="${5:-**/Run*Test.java,**/Run*IT.java}"
 EXTRA_DEPS="${6:-}"
 EXTRA_PLATFORMS="${7:-}"
 PICKLEFLOW_PROPERTIES="${8:-}"
+CUCUMBER_PROPERTIES="${9:-}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -63,27 +64,6 @@ fi
 
 cp -R "${SCRIPT_DIR}/harness" "${WORK_DIR}/harness"
 
-if [ "${SKIP_CUCUMBER_COMPARE:-0}" = "1" ]; then
-  echo "=== [${NAME}] Running PickleFlow against ${TARGET_DIR} (version=${VERSION}) ==="
-  "${GRADLEW}" --no-daemon --stacktrace \
-    -p "${WORK_DIR}/harness" \
-    test \
-    "-PpickleflowVersion=${VERSION}" \
-    "-PtargetDir=${TARGET_DIR}" \
-    "-PexcludeTestPatterns=${EXCLUDE_PATTERNS}" \
-    "-PextraTestDeps=${EXTRA_DEPS}" \
-    "-PextraPlatforms=${EXTRA_PLATFORMS}" \
-    "-PpickleflowProperties=${PICKLEFLOW_PROPERTIES}"
-
-  if [ ! -f "${REPORT_SRC}" ]; then
-    echo "ERROR: The harness wrote no report at ${REPORT_SRC}" >&2
-    exit 1
-  fi
-
-  echo "=== [${NAME}] Compatibility passed. Reports saved to ${REPORT_DEST_DIR} ==="
-  exit 0
-fi
-
 echo "=== [${NAME}] Running Cucumber then PickleFlow against ${TARGET_DIR} (version=${VERSION}) ==="
 "${GRADLEW}" --no-daemon --stacktrace \
   -p "${WORK_DIR}/harness" \
@@ -93,7 +73,8 @@ echo "=== [${NAME}] Running Cucumber then PickleFlow against ${TARGET_DIR} (vers
   "-PexcludeTestPatterns=${EXCLUDE_PATTERNS}" \
   "-PextraTestDeps=${EXTRA_DEPS}" \
   "-PextraPlatforms=${EXTRA_PLATFORMS}" \
-  "-PpickleflowProperties=${PICKLEFLOW_PROPERTIES}"
+  "-PpickleflowProperties=${PICKLEFLOW_PROPERTIES}" \
+  "-PcucumberProperties=${CUCUMBER_PROPERTIES}"
 
 if [ ! -f "${REPORT_SRC}" ]; then
   echo "ERROR: The harness wrote no report at ${REPORT_SRC}" >&2
