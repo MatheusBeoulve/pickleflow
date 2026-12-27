@@ -28,13 +28,21 @@ fi
 
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pickleflow-compat-${NAME}-XXXXXX")"
 REPORT_SRC="${WORK_DIR}/harness/build/test-results/pickleflow/TEST-pickleflow.xml"
+CUCUMBER_JSON_SRC="${WORK_DIR}/harness/build/compat/cucumber.json"
+PICKLEFLOW_JSON_SRC="${WORK_DIR}/harness/build/compat/pickleflow.json"
 REPORT_DEST_DIR="${REPO_ROOT}/build/compat-reports/${NAME}"
 
-# Keeps the JUnit XML report of a failed run too, before the work directory goes
+# Keeps the JUnit XML and cucumber.json reports of a failed run too, before the work directory goes
 finish() {
+  mkdir -p "${REPORT_DEST_DIR}"
   if [ -f "${REPORT_SRC}" ]; then
-    mkdir -p "${REPORT_DEST_DIR}"
     cp "${REPORT_SRC}" "${REPORT_DEST_DIR}/TEST-pickleflow.xml"
+  fi
+  if [ -f "${CUCUMBER_JSON_SRC}" ]; then
+    cp "${CUCUMBER_JSON_SRC}" "${REPORT_DEST_DIR}/cucumber.json"
+  fi
+  if [ -f "${PICKLEFLOW_JSON_SRC}" ]; then
+    cp "${PICKLEFLOW_JSON_SRC}" "${REPORT_DEST_DIR}/pickleflow.json"
   fi
   rm -rf "${WORK_DIR}"
 }
@@ -55,10 +63,10 @@ fi
 
 cp -R "${SCRIPT_DIR}/harness" "${WORK_DIR}/harness"
 
-echo "=== [${NAME}] Running PickleFlow compatibility harness against ${TARGET_DIR} (version=${VERSION}) ==="
+echo "=== [${NAME}] Running Cucumber then PickleFlow against ${TARGET_DIR} (version=${VERSION}) ==="
 "${GRADLEW}" --no-daemon --stacktrace \
   -p "${WORK_DIR}/harness" \
-  test \
+  cucumberTest test \
   "-PpickleflowVersion=${VERSION}" \
   "-PtargetDir=${TARGET_DIR}" \
   "-PexcludeTestPatterns=${EXCLUDE_PATTERNS}" \
@@ -71,4 +79,7 @@ if [ ! -f "${REPORT_SRC}" ]; then
   exit 1
 fi
 
-echo "=== [${NAME}] Compatibility passed. Report saved to ${REPORT_DEST_DIR}/TEST-pickleflow.xml ==="
+echo "=== [${NAME}] Comparing cucumber.json from Cucumber and PickleFlow ==="
+python3 "${SCRIPT_DIR}/compare-cucumber-json.py" "${CUCUMBER_JSON_SRC}" "${PICKLEFLOW_JSON_SRC}"
+
+echo "=== [${NAME}] Compatibility passed. Reports saved to ${REPORT_DEST_DIR} ==="

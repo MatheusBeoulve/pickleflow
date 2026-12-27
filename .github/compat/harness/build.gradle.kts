@@ -113,6 +113,7 @@ dependencies {
     pickleflowIndexer("io.github.pickleflow:pickleflow-compat-cucumber-runtime:$pickleflowVersion")
 
     testImplementation("io.cucumber:cucumber-java:7.20.1")
+    testImplementation("io.cucumber:cucumber-junit-platform-engine:7.20.1")
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.2")
 
@@ -141,7 +142,51 @@ tasks.named<JavaCompile>("compileTestJava") {
     options.compilerArgs.addAll(listOf("-proc:none", "-parameters"))
 }
 
-tasks.withType<Test>().configureEach {
+val cucumberJsonReport = layout.buildDirectory.file("compat/cucumber.json")
+val pickleflowJsonReport = layout.buildDirectory.file("compat/pickleflow.json")
+
+val featureClasspathDirs = if (testResources.isDirectory) {
+    testResources.walkTopDown()
+        .filter { it.isFile && it.extension == "feature" }
+        .map { it.parentFile.relativeTo(testResources).invariantSeparatorsPath }
+        .distinct()
+        .sorted()
+        .map { rel -> if (rel.isEmpty()) "classpath:" else "classpath:$rel" }
+        .toList()
+} else {
+    emptyList()
+}
+
+val cucumberTest = tasks.register<Test>("cucumberTest") {
+    description = "Runs the target project's scenarios with Cucumber and writes cucumber.json."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform {
+        includeEngines("cucumber")
+    }
+    modularity.inferModulePath.set(false)
+    if (featureClasspathDirs.isNotEmpty()) {
+        systemProperty("cucumber.features", featureClasspathDirs.joinToString(","))
+    }
+    systemProperty("cucumber.plugin", "json:" + cucumberJsonReport.get().asFile.absolutePath)
+    systemProperty("cucumber.publish.quiet", "true")
+
+    doFirst {
+        val file = cucumberJsonReport.get().asFile
+        file.parentFile.mkdirs()
+        file.delete()
+    }
+    doLast {
+        val file = cucumberJsonReport.get().asFile
+        check(file.isFile && file.length() > 0L) {
+            "Expected Cucumber JSON report at ${file.absolutePath}"
+        }
+    }
+}
+
+tasks.named<Test>("test") {
+    mustRunAfter(cucumberTest)
     useJUnitPlatform {
         includeEngines("pickleflow")
     }
@@ -154,9 +199,13 @@ tasks.withType<Test>().configureEach {
         "pickleflow.reporting.junit-xml.output-dir",
         reportFile.get().asFile.parentFile.absolutePath
     )
+    systemProperty("pickleflow.reporting.cucumber-json.file", pickleflowJsonReport.get().asFile.absolutePath)
 
     doFirst {
         reportFile.get().asFile.delete()
+        val json = pickleflowJsonReport.get().asFile
+        json.parentFile.mkdirs()
+        json.delete()
     }
     doLast {
         val file = reportFile.get().asFile
@@ -169,6 +218,10 @@ tasks.withType<Test>().configureEach {
         }
         check(xml.contains("failures=\"0\"") && xml.contains("errors=\"0\"")) {
             "Expected zero failures and zero errors in JUnit XML report:\n$xml"
+        }
+        val json = pickleflowJsonReport.get().asFile
+        check(json.isFile && json.length() > 0L) {
+            "Expected PickleFlow Cucumber JSON report at ${json.absolutePath}"
         }
     }
 }
