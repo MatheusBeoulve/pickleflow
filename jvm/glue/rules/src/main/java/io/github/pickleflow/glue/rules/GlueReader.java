@@ -1601,8 +1601,9 @@ public final class GlueReader<C, M, A> {
             }
             int order = values.get("order") instanceof Integer value ? value : 0;
             if (takesClass) {
-                keepExclusive(exclusive, values.get("exclusive"), onClass, impl);
-                keepExclusive(exclusiveOnClass, values.get("exclusiveOnClass"), onClass, impl);
+                C targetClass = Objects.requireNonNull(onClass);
+                keepExclusive(exclusive, values.get("exclusive"), targetClass, impl);
+                keepExclusive(exclusiveOnClass, values.get("exclusiveOnClass"), targetClass, impl);
                 keepUnsupported(values.get("unsupported"), values.get("managed"));
             }
             result.add(new Configurer<C>(impl, order, filter, takesTag, takesClass ? onClass : null));
