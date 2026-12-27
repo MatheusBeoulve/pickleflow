@@ -2,6 +2,7 @@ package io.github.pickleflow.reporting;
 
 import io.github.pickleflow.interchange.events.Failure;
 import io.github.pickleflow.interchange.events.NodeCompleted;
+import io.github.pickleflow.interchange.events.Plan;
 import io.github.pickleflow.interchange.events.PlanNode;
 import io.github.pickleflow.interchange.events.Published;
 import io.github.pickleflow.interchange.events.RunEvent;
@@ -10,6 +11,7 @@ import io.github.pickleflow.reporting.api.RunListener;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -32,6 +34,9 @@ public final class JUnitXmlListener implements RunListener {
     private final Appendable out;
     private final RunRecord run = new RunRecord();
     private final Map<String, List<String>> publishedLines = new HashMap<>();
+    private final Map<String, List<String>> suitePublishedLines = new HashMap<>();
+    private final List<String> runPublishedLines = new ArrayList<>();
+    private @Nullable Instant planAt;
     private boolean closed;
 
     /**
@@ -44,10 +49,22 @@ public final class JUnitXmlListener implements RunListener {
     @Override
     public void on(RunEvent event) {
         run.on(event);
-        if (event instanceof Published told) {
-            PublishedLines.line(told).ifPresent(line -> run.scenario(told.node())
-                    .ifPresent(scenario -> publishedLines.computeIfAbsent(scenario.id(), id -> new ArrayList<>())
-                            .add(line)));
+        if (event instanceof Plan plan && planAt == null) {
+            planAt = plan.at();
+        } else if (event instanceof Published told) {
+            PublishedLines.line(told).ifPresent(line -> {
+                Optional<PlanNode> scenario = run.scenario(told.node());
+                if (scenario.isPresent()) {
+                    publishedLines.computeIfAbsent(scenario.get().id(), id -> new ArrayList<>()).add(line);
+                } else {
+                    Optional<PlanNode> feature = run.feature(told.node());
+                    if (feature.isPresent()) {
+                        suitePublishedLines.computeIfAbsent(feature.get().id(), id -> new ArrayList<>()).add(line);
+                    } else {
+                        runPublishedLines.add(line);
+                    }
+                }
+            });
         }
     }
 
@@ -69,9 +86,9 @@ public final class JUnitXmlListener implements RunListener {
         if (!failureShown && run.status(root) == Status.FAILED) {
             Duration duration = duration(root);
             String name = root.displayName();
-            open(xml, name, 1, 1, 0, duration);
-            testCase(xml, name, name, Status.FAILED, duration, failure(root).or(() -> firstFailure(root)).orElse(null),
-                    List.of());
+            open(xml, name, 1, 1, 0, duration, planAt);
+            testCase(xml, name, name, null, Status.FAILED, duration,
+                    failure(root).or(() -> firstFailure(root)).orElse(null), runPublishedLines);
             xml.append("</testsuite>\n");
         }
         return xml.append("</testsuites>\n").toString();
@@ -84,11 +101,12 @@ public final class JUnitXmlListener implements RunListener {
         String name = feature.displayName();
         Duration duration = duration(feature);
         Failure own = failure(feature).orElse(null);
+        List<String> featureOut = suitePublishedLines.getOrDefault(feature.id(), List.of());
         if (feature.leaf()) {
             Status status = own(feature);
             boolean skipped = status == Status.PENDING || status == Status.SKIPPED;
-            open(xml, name, 1, status == Status.FAILED ? 1 : 0, skipped ? 1 : 0, duration);
-            testCase(xml, name, name, status, duration, own, List.of());
+            open(xml, name, 1, status == Status.FAILED ? 1 : 0, skipped ? 1 : 0, duration, planAt);
+            testCase(xml, name, name, feature.uri(), status, duration, own, featureOut);
             xml.append("</testsuite>\n");
             return status == Status.FAILED;
         }
@@ -102,28 +120,39 @@ public final class JUnitXmlListener implements RunListener {
         }
         boolean ownCase = own != null && failed == 0;
         int failures = failed + (ownCase ? 1 : 0);
-        open(xml, name, scenarios.size() + (ownCase ? 1 : 0), failures, skipped, duration);
+        open(xml, name, scenarios.size() + (ownCase ? 1 : 0), failures, skipped, duration, planAt);
         for (PlanNode scenario : scenarios) {
-            testCase(xml, name, scenario.displayName(), own(scenario), duration(scenario), failure(scenario).orElse(null),
-                    publishedLines.getOrDefault(scenario.id(), List.of()));
+            testCase(xml, name, scenario.displayName(), scenario.uri(), own(scenario), duration(scenario),
+                    failure(scenario).orElse(null), publishedLines.getOrDefault(scenario.id(), List.of()));
         }
         if (ownCase) {
-            testCase(xml, name, name, Status.FAILED, duration, own, List.of());
+            testCase(xml, name, name, feature.uri(), Status.FAILED, duration, own, featureOut);
+        } else if (!featureOut.isEmpty()) {
+            xml.append("<system-out>").append(text(String.join("\n", featureOut) + "\n")).append("</system-out>\n");
         }
         xml.append("</testsuite>\n");
         return failures > 0;
     }
 
-    private static void open(StringBuilder xml, String name, int tests, int failures, int skipped, Duration time) {
+    private static void open(StringBuilder xml, String name, int tests, int failures, int skipped, Duration time,
+                             @Nullable Instant timestamp) {
         xml.append("<testsuite name=\"").append(attribute(name)).append("\" tests=\"").append(tests)
                 .append("\" failures=\"").append(failures).append("\" errors=\"0\" skipped=\"").append(skipped)
-                .append("\" time=\"").append(seconds(time)).append("\">\n");
+                .append("\" time=\"").append(seconds(time)).append('"');
+        if (timestamp != null) {
+            xml.append(" timestamp=\"").append(attribute(timestamp.toString())).append('"');
+        }
+        xml.append(">\n");
     }
 
-    private static void testCase(StringBuilder xml, String suite, String name, Status status, Duration time,
-                                 @Nullable Failure failure, List<String> out) {
+    private static void testCase(StringBuilder xml, String suite, String name, @Nullable String file, Status status,
+                                 Duration time, @Nullable Failure failure, List<String> out) {
         xml.append("<testcase classname=\"").append(attribute(suite)).append("\" name=\"").append(attribute(name))
-                .append("\" time=\"").append(seconds(time)).append("\">");
+                .append('"');
+        if (file != null) {
+            xml.append(" file=\"").append(attribute(file)).append('"');
+        }
+        xml.append(" time=\"").append(seconds(time)).append("\">");
         switch (status) {
             case PASSED -> { }
             case FAILED -> {

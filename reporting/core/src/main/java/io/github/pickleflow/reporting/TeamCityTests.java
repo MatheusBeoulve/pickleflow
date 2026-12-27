@@ -7,6 +7,7 @@ import io.github.pickleflow.interchange.events.NodeStarted;
 import io.github.pickleflow.interchange.events.Outcome;
 import io.github.pickleflow.interchange.events.Plan;
 import io.github.pickleflow.interchange.events.PlanNode;
+import io.github.pickleflow.interchange.events.Published;
 import io.github.pickleflow.interchange.events.RunEvent;
 import io.github.pickleflow.interchange.events.Status;
 import io.github.pickleflow.reporting.api.RunListener;
@@ -60,6 +61,11 @@ final class TeamCityTests implements RunListener {
             }
             case NodeStarted started -> nodeId = started.node();
             case NodeCompleted completed -> nodeId = completed.node();
+            case Published published -> {
+                flow = flowOf(published.node());
+                emitPublished(published);
+                return;
+            }
             default -> {
                 return;
             }
@@ -172,6 +178,38 @@ final class TeamCityTests implements RunListener {
                         "status", "ERROR");
             }
         }
+    }
+
+    private void emitPublished(Published published) {
+        PublishedLines.line(published).ifPresent(line -> {
+            String owner = ownerOf(published.node());
+            if (!ROOT_NODE_ID.equals(owner) && startedIds.add(owner)) {
+                PlanNode node = nodesById.get(owner);
+                if (node != null) {
+                    String parentId = parentIds.getOrDefault(owner, ROOT_NODE_ID);
+                    ensureSuiteStarted(parentId);
+                    emitStart(node.kind() == Kind.SCENARIO || node.leaf(), owner, parentId,
+                            node.displayName(), locationHint(node));
+                }
+            }
+            emit("testStdOut", "nodeId", owner, "out", line + "\n");
+        });
+    }
+
+    /** The scenario, broken feature leaf, or container owning {@code nodeId}; {@link #ROOT_NODE_ID} for the run. */
+    private String ownerOf(String nodeId) {
+        if (nodeId.equals(runId)) {
+            return ROOT_NODE_ID;
+        }
+        String current = nodeId;
+        while (current != null && !ROOT_NODE_ID.equals(current)) {
+            PlanNode node = nodesById.get(current);
+            if (node != null && (node.kind() == Kind.SCENARIO || node.leaf())) {
+                return node.id();
+            }
+            current = parentIds.get(current);
+        }
+        return nodesById.containsKey(nodeId) ? nodeId : ROOT_NODE_ID;
     }
 
     private void emitStart(boolean isTest, String nodeId, String parentId, String name, String locationHint) {

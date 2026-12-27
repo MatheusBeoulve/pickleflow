@@ -65,8 +65,8 @@ public final class ConsoleListener implements RunListener {
                     .append(" [").append(run.status(feature)).append(']').append(NL);
             if (feature.leaf()) {
                 counts.merge(own(feature), 1, Integer::sum);
-                failure(feature).ifPresent(failure -> failures.add(new Line(feature.displayName(), own(feature),
-                        failure.message(), failure)));
+                failure(feature).ifPresent(failure -> failures.add(new Line(feature.displayName(),
+                        place(feature), own(feature), failure.message(), failure)));
                 continue;
             }
             for (PlanNode scenario : run.scenarios(feature)) {
@@ -78,8 +78,8 @@ public final class ConsoleListener implements RunListener {
             int before = failures.size();
             failures(feature, failures);
             failure(feature).filter(failure -> !listed(failure, failures.subList(before, failures.size())))
-                    .ifPresent(failure -> failures.add(new Line(feature.displayName(), own(feature), failure.message(),
-                            failure)));
+                    .ifPresent(failure -> failures.add(new Line(feature.displayName(), place(feature), own(feature),
+                            failure.message(), failure)));
         }
         int passed = counts.getOrDefault(Status.PASSED, 0);
         int failed = counts.getOrDefault(Status.FAILED, 0);
@@ -91,7 +91,12 @@ public final class ConsoleListener implements RunListener {
         if (!failures.isEmpty()) {
             text.append(NL).append("Failures / Pending:").append(NL);
             for (Line failure : failures) {
-                text.append("  - ").append(failure.name()).append(" [").append(failure.status()).append(']');
+                text.append("  - ").append(failure.name());
+                String place = failure.place();
+                if (place != null) {
+                    text.append(" (").append(place).append(')');
+                }
+                text.append(" [").append(failure.status()).append(']');
                 String message = failure.message();
                 if (message != null && !message.isBlank()) {
                     text.append(": ").append(message);
@@ -110,8 +115,8 @@ public final class ConsoleListener implements RunListener {
      */
     private boolean failures(PlanNode node, List<Line> failures) {
         if (node.kind() == Kind.SCENARIO) {
-            failure(node).ifPresent(failure -> failures.add(new Line(node.displayName(), own(node), failure.message(),
-                    failure)));
+            failure(node).ifPresent(failure -> failures.add(new Line(node.displayName(), place(node), own(node),
+                    failure.message(), failure)));
             return own(node) == Status.FAILED;
         }
         boolean failed = false;
@@ -120,8 +125,8 @@ public final class ConsoleListener implements RunListener {
         }
         if (!failed && node.kind() != Kind.FEATURE && !node.leaf() && own(node) == Status.FAILED) {
             Failure failure = failure(node).orElse(null);
-            failures.add(new Line(node.displayName(), Status.FAILED, failure == null ? "Failed" : failure.message(),
-                    failure));
+            failures.add(new Line(node.displayName(), place(node), Status.FAILED,
+                    failure == null ? "Failed" : failure.message(), failure));
             failed = true;
         }
         return failed;
@@ -150,7 +155,16 @@ public final class ConsoleListener implements RunListener {
         return run.completed(node.id()).map(done -> done.outcome().duration().toMillis()).orElse(0L);
     }
 
+    private static @Nullable String place(PlanNode node) {
+        String uri = node.uri();
+        if (uri == null || uri.isEmpty()) {
+            return null;
+        }
+        return node.line() > 0 ? uri + ":" + node.line() : uri;
+    }
+
     /** A line of what failed or is pending. */
-    private record Line(String name, Status status, @Nullable String message, @Nullable Failure failure) {
+    private record Line(String name, @Nullable String place, Status status, @Nullable String message,
+                        @Nullable Failure failure) {
     }
 }

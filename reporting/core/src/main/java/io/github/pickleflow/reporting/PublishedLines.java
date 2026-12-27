@@ -49,9 +49,21 @@ final class PublishedLines {
         return kind + (published.data().get("name") instanceof Value.Text(String text) ? text + " " : "");
     }
 
-    /** How many bytes {@code base64} holds. */
+    /** How many bytes {@code base64} holds, ignoring ASCII whitespace. */
     private static long size(String base64) {
-        int padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
-        return (long) base64.length() / 4 * 3 - padding;
+        long chars = 0;
+        char last = 0;
+        char secondLast = 0;
+        for (int i = 0; i < base64.length(); i++) {
+            char c = base64.charAt(i);
+            if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+                continue;
+            }
+            secondLast = last;
+            last = c;
+            chars++;
+        }
+        int padding = (last == '=' ? 1 : 0) + (secondLast == '=' ? 1 : 0);
+        return Math.max(0, chars / 4 * 3 - padding);
     }
 }
