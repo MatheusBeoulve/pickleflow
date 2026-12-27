@@ -47,6 +47,15 @@ import java.lang.annotation.Target;
         "org.springframework.test.context.bean.override.mockito.MockitoSpyBean",
         "org.springframework.test.context.bean.override.convention.TestBean",
         "org.springframework.boot.test.mock.mockito.MockBean",
-        "org.springframework.boot.test.mock.mockito.SpyBean"})
+        "org.springframework.boot.test.mock.mockito.SpyBean",
+        "org.springframework.test.context.DynamicPropertySource"}, exclusiveOnClass = {
+        "org.springframework.test.context.BootstrapWith",
+        "org.springframework.boot.test.context.SpringBootTest",
+        "org.springframework.test.context.ContextConfiguration",
+        "org.springframework.test.context.ContextHierarchy",
+        "org.springframework.test.context.TestPropertySource",
+        "org.springframework.test.context.TestPropertySources",
+        "org.springframework.test.context.ActiveProfiles",
+        "org.springframework.context.annotation.Import"})
 public @interface SpringScenarios {
 }

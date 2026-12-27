@@ -46,6 +46,10 @@ import java.lang.annotation.Target;
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
-@ConfiguredBy(value = MicronautTestConfigurer.class, exclusive = "io.micronaut.test.annotation.MockBean")
+@ConfiguredBy(value = MicronautTestConfigurer.class, exclusive = "io.micronaut.test.annotation.MockBean",
+        exclusiveOnClass = {
+                "io.micronaut.test.extensions.junit5.annotation.MicronautTest",
+                "io.micronaut.context.annotation.Property",
+                "io.micronaut.context.annotation.PropertySource"})
 public @interface MicronautScenarios {
 }

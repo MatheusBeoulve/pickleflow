@@ -11,17 +11,21 @@ import io.github.pickleflow.runner.ScopedLifetimeSupport;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.ApplicationContextBuilder;
 import io.micronaut.context.annotation.Bean;
+import io.micronaut.context.annotation.Property;
 import io.micronaut.context.annotation.Value;
 import io.micronaut.context.env.PropertySource;
+import io.micronaut.inject.qualifiers.Qualifiers;
 import jakarta.inject.Inject;
+import jakarta.inject.Named;
 import jakarta.inject.Scope;
 import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.Annotation;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Parameter;
+import java.lang.reflect.ParameterizedType;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -175,7 +179,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
             MicronautObjectContainer container = new MicronautObjectContainer(context, false);
             micronautDelegate = container.open(scopeName);
             scoped = new MicronautScopedLifetime(
-                    scopedConfig, micronautDelegate, rootFallback, original, null, scopeName, lease,
+                    context, scopedConfig, micronautDelegate, rootFallback, original, null, scopeName, lease,
                     binding != null ? binding.release() : null, binding != null ? binding.checkType() : null);
             scope.runIn(scoped);
             return scoped;
@@ -383,13 +387,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
                 return true;
             }
         }
-        for (Constructor<?> ctor : type.getDeclaredConstructors()) {
-            for (Parameter param : ctor.getParameters()) {
-                if (param.isAnnotationPresent(Value.class)) {
-                    return true;
-                }
-            }
-        }
+        // a constructor's @Value is no sign: glue takes one, as a bean does
         for (Field field : type.getDeclaredFields()) {
             if (field.isAnnotationPresent(Value.class) || field.isAnnotationPresent(Inject.class)) {
                 return true;
@@ -540,6 +538,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
         private final @Nullable ContextLease lease;
         private final @Nullable AutoCloseable release;
         private final @Nullable Consumer<Class<?>> checkType;
+        private final ApplicationContext context;
         private final Map<Class<?>, Object> addedInstances = new LinkedHashMap<>();
         private final Map<Class<?>, Object> dynamicInstances = new LinkedHashMap<>();
         private final List<AutoCloseable> dynamicCloseables = new ArrayList<>();
@@ -548,7 +547,8 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
         private final Object stateLock = new Object();
         private volatile boolean closed;
 
-        private MicronautScopedLifetime(Configuration configuration,
+        private MicronautScopedLifetime(ApplicationContext context,
+                                        Configuration configuration,
                                         Lifetime micronautDelegate,
                                         Lifetime rootFallback,
                                         @Nullable Lifetime enclosingAddedSource,
@@ -557,6 +557,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
                                         @Nullable ContextLease lease,
                                         @Nullable AutoCloseable release,
                                         @Nullable Consumer<Class<?>> checkType) {
+            this.context = context;
             this.configuration = configuration;
             this.micronautDelegate = micronautDelegate;
             this.rootFallback = rootFallback;
@@ -685,7 +686,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
                 requireOpen();
                 Lifetime childMicronaut = micronautDelegate.open(childScope);
                 MicronautScopedLifetime child = new MicronautScopedLifetime(
-                        configuration, childMicronaut, rootFallback, enclosingAddedSource, this, childScope, null,
+                        context, configuration, childMicronaut, rootFallback, enclosingAddedSource, this, childScope, null,
                         null, checkType);
                 children.add(child);
                 return child;
@@ -766,6 +767,52 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
             }
         }
 
+        /**
+         * What a glue constructor's parameter takes, as Micronaut gives a bean constructor's: a {@code @Value}
+         * resolved and converted, a {@code @Property} read, the bean a {@code @Named} or another qualifier names, an
+         * {@code Optional} or a {@code List} of beans; any other parameter, by its type, as {@link #getInstance}
+         * gives it.
+         */
+        private Object constructorArgument(Parameter parameter) {
+            Class<?> type = parameter.getType();
+            Value value = parameter.getAnnotation(Value.class);
+            if (value != null) {
+                String resolved = context.getEnvironment().getPlaceholderResolver()
+                        .resolveRequiredPlaceholders(value.value());
+                return context.getConversionService().convert(resolved, type).orElseThrow(() ->
+                        new NoSuchElementException("Cannot convert " + resolved + " for " + parameter));
+            }
+            Property property = parameter.getAnnotation(Property.class);
+            if (property != null) {
+                return context.getProperty(property.name(), type).orElseThrow(() -> new NoSuchElementException(
+                        "No property " + property.name() + " for " + parameter));
+            }
+            Named named = parameter.getAnnotation(Named.class);
+            if (named != null) {
+                return beanOf(type, Qualifiers.byName(named.value()), parameter);
+            }
+            for (Annotation annotation : parameter.getAnnotations()) {
+                if (annotation.annotationType().isAnnotationPresent(jakarta.inject.Qualifier.class)) {
+                    return beanOf(type, Qualifiers.byStereotype(annotation.annotationType()), parameter);
+                }
+            }
+            if (parameter.getParameterizedType() instanceof ParameterizedType generic
+                    && generic.getActualTypeArguments()[0] instanceof Class<?> element) {
+                if (type == Optional.class) {
+                    return context.findBean(element);
+                }
+                if (type == List.class || type == Collection.class) {
+                    return List.copyOf(context.getBeansOfType(element));
+                }
+            }
+            return getInstance(type);
+        }
+
+        private <T> T beanOf(Class<T> type, io.micronaut.context.Qualifier<T> qualifier, Parameter parameter) {
+            return context.findBean(type, qualifier).orElseThrow(() -> new NoSuchElementException(
+                    "No Micronaut bean " + qualifier + " for " + parameter));
+        }
+
         @SuppressWarnings("try")
         private Object getOrCreateDynamic(Class<?> glueType) {
             synchronized (stateLock) {
@@ -777,7 +824,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
             }
             Object created;
             try (Lifetime.Scope ignored = enter()) {
-                created = ScopedLifetimeSupport.instantiateDynamic(glueType, Inject.class, this::getInstance);
+                created = ScopedLifetimeSupport.instantiateWith(glueType, Inject.class, this::constructorArgument);
             }
             synchronized (stateLock) {
                 if (closed) {
@@ -811,8 +858,9 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
                 if (created instanceof AutoCloseable closeable) {
                     dynamicCloseables.add(closeable);
                 }
-                return created;
             }
+            MicronautObjectContainer.listen(micronautDelegate, created);
+            return created;
         }
 
         private @Nullable Object findAdded(Class<?> type) {

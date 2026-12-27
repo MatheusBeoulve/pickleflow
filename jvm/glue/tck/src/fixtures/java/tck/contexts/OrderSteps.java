@@ -6,6 +6,8 @@ import io.github.pickleflow.glue.annotation.api.Where;
 /** Describes the context of the scenarios tagged @orders, which its steps bind in. */
 @ShopScenarios
 @Where("@orders")
+@Setting
+@ShopTest
 public class OrderSteps {
 
     @Mock

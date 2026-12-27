@@ -121,25 +121,61 @@ public final class GuiceObjectContainer implements ObjectContainer {
             if (current == null) {
                 List<Element> userElements = userModules.isEmpty() ? List.of() : Elements.getElements(userModules);
                 Set<Key<?>> userBoundKeys = collectBoundKeys(userElements);
-                List<Module> modules = new ArrayList<>();
-                modules.add(new PickleFlowScopeModule(
-                        Set.copyOf(glueClasses), Map.copyOf(rootInstances), userBoundKeys));
-                if (!userElements.isEmpty()) {
-                    modules.add(Elements.getModule(userElements));
-                }
                 try {
-                    Injector created = Guice.createInjector(modules);
-                    current = new ResolvedInjector(created);
-                    resolved = current;
+                    current = new ResolvedInjector(createInjector(glueClasses, userElements, userBoundKeys), Map.of());
                 } catch (CreationException e) {
-                    throw new IllegalArgumentException("Cannot configure Guice injector for glue classes", e);
+                    current = withoutBrokenGlue(userElements, userBoundKeys, e);
                 }
+                resolved = current;
             }
             return current;
         }
     }
 
-    private record ResolvedInjector(Injector injector) {}
+    private Injector createInjector(Set<Class<?>> glue, List<Element> userElements, Set<Key<?>> userBoundKeys) {
+        List<Module> modules = new ArrayList<>();
+        modules.add(new PickleFlowScopeModule(Set.copyOf(glue), Map.copyOf(rootInstances), userBoundKeys));
+        if (!userElements.isEmpty()) {
+            modules.add(Elements.getModule(userElements));
+        }
+        return Guice.createInjector(modules);
+    }
+
+    /**
+     * The injector of the glue classes Guice can bind alone, when it cannot bind them all: a glue class needing what
+     * these modules do not bind, such as one a scenario's own injector binds, is left out, and fails where it is looked
+     * up, with what Guice said of it. What fails with no glue class at all fails here.
+     */
+    private ResolvedInjector withoutBrokenGlue(List<Element> userElements, Set<Key<?>> userBoundKeys,
+                                               CreationException all) {
+        Set<Class<?>> bindable = new LinkedHashSet<>();
+        Map<Class<?>, CreationException> broken = new LinkedHashMap<>();
+        for (Class<?> glueClass : glueClasses) {
+            try {
+                createInjector(Set.of(glueClass), userElements, userBoundKeys);
+                bindable.add(glueClass);
+            } catch (CreationException alone) {
+                broken.put(glueClass, alone);
+            }
+        }
+        if (broken.isEmpty()) {
+            throw new IllegalArgumentException("Cannot configure Guice injector for glue classes", all);
+        }
+        try {
+            return new ResolvedInjector(createInjector(bindable, userElements, userBoundKeys), Map.copyOf(broken));
+        } catch (CreationException e) {
+            IllegalArgumentException failed = new IllegalArgumentException(
+                    "Cannot configure Guice injector for glue classes", all);
+            failed.addSuppressed(e);
+            throw failed;
+        }
+    }
+
+    /**
+     * @param injector the injector
+     * @param broken   the glue classes it leaves out, with what Guice said of each
+     */
+    private record ResolvedInjector(Injector injector, Map<Class<?>, CreationException> broken) {}
 
     private static Set<Key<?>> collectBoundKeys(List<Element> elements) {
         if (elements.isEmpty()) {
@@ -470,6 +506,11 @@ public final class GuiceObjectContainer implements ObjectContainer {
             Object root = findRootInstance(type);
             if (root != null) {
                 return type.cast(root);
+            }
+            CreationException broken = resolved.broken().get(type);
+            if (broken != null) {
+                throw new IllegalArgumentException("Cannot configure Guice injector for glue class " + type.getName(),
+                        broken);
             }
             try (Lifetime.Scope ignored = enter()) {
                 return resolved.injector().getInstance(type);

@@ -10,10 +10,11 @@ import io.github.pickleflow.platform.api.ContextConfigurer;
 import io.github.pickleflow.runner.ScopedLifetimeSupport;
 import jakarta.inject.Singleton;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Scope;
 import org.springframework.core.annotation.AnnotatedElementUtils;
@@ -23,9 +24,9 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestContextManager;
 
 import java.lang.annotation.Annotation;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Parameter;
+import java.lang.reflect.ParameterizedType;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -388,19 +389,10 @@ public final class SpringTestConfigurer implements ContextConfigurer {
     }
 
     private static boolean looksLikeSpringBean(Class<?> type) {
-        if (AnnotatedElementUtils.hasAnnotation(type, Component.class)
+        // a constructor's @Value is no sign: glue takes one, as a bean does
+        return AnnotatedElementUtils.hasAnnotation(type, Component.class)
                 || AnnotatedElementUtils.hasAnnotation(type, Scope.class)
-                || type.isAnnotationPresent(Singleton.class)) {
-            return true;
-        }
-        for (Constructor<?> ctor : type.getDeclaredConstructors()) {
-            for (Parameter param : ctor.getParameters()) {
-                if (param.isAnnotationPresent(Value.class)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+                || type.isAnnotationPresent(Singleton.class);
     }
 
     /** Reference-counted lease coordinating deferred context dirtying across parallel scopes. */
@@ -424,6 +416,12 @@ public final class SpringTestConfigurer implements ContextConfigurer {
      * non-Spring runner objects.
      */
     private static final class SpringTestLifetime implements Lifetime {
+
+        /** The lifetime the current thread entered last, which its glue's event listeners hear events for. */
+        private static final ThreadLocal<@Nullable SpringTestLifetime> ENTERED = new ThreadLocal<>();
+
+        /** The event listeners of each glue object, by identity. */
+        private final IdentityHashMap<Object, List<ApplicationListener<?>>> glueListeners = new IdentityHashMap<>();
 
         private final ConfigurableApplicationContext context;
         private final Configuration configuration;
@@ -551,6 +549,8 @@ public final class SpringTestConfigurer implements ContextConfigurer {
             // Spring one too, sharing what is active on the thread
             Lifetime.Scope fallbackScope = rootFallback.enter();
             Lifetime.Scope springScope = springDelegate.enter();
+            SpringTestLifetime previous = ENTERED.get();
+            ENTERED.set(this);
             return new Lifetime.Scope() {
                 private boolean exited;
 
@@ -560,6 +560,11 @@ public final class SpringTestConfigurer implements ContextConfigurer {
                         return;
                     }
                     exited = true;
+                    if (previous == null) {
+                        ENTERED.remove();
+                    } else {
+                        ENTERED.set(previous);
+                    }
                     // the reverse of entering: each restores what was active before it
                     try {
                         springScope.close();
@@ -677,7 +682,34 @@ public final class SpringTestConfigurer implements ContextConfigurer {
         }
 
         private void destroyDynamic(Object instance) throws Exception {
+            List<ApplicationListener<?>> listeners;
+            synchronized (stateLock) {
+                listeners = glueListeners.remove(instance);
+            }
+            if (listeners != null) {
+                GlueEventListeners.remove(context, listeners);
+            }
             glueBeans().destroy(instance);
+        }
+
+        /** Lets {@code glue} hear, through its {@code @EventListener} methods, the events of its scope. */
+        private void listen(Object glue) {
+            List<ApplicationListener<?>> listeners = GlueEventListeners.add(context, glue, this::runsOnThread);
+            if (!listeners.isEmpty()) {
+                synchronized (stateLock) {
+                    glueListeners.put(glue, listeners);
+                }
+            }
+        }
+
+        /** Whether the current thread runs this lifetime, or one it encloses. */
+        private boolean runsOnThread() {
+            for (SpringTestLifetime entered = ENTERED.get(); entered != null; entered = entered.enclosing) {
+                if (entered == this) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private GlueBeanFactory glueBeans() {
@@ -687,6 +719,27 @@ public final class SpringTestConfigurer implements ContextConfigurer {
                 }
                 return glueBeans;
             }
+        }
+
+        /**
+         * What a glue constructor's parameter takes: a parameter declaring something, a qualifier or a {@code @Value},
+         * or of a generic type, such as an {@code ObjectProvider} or a {@code List} of beans, as Spring resolves it
+         * for a bean's constructor; any other, by its type, as {@link #getInstance} gives it.
+         */
+        private Object constructorArgument(Parameter parameter) {
+            if (parameter.getAnnotations().length == 0 && !(parameter.getParameterizedType() instanceof ParameterizedType)) {
+                return getInstance(parameter.getType());
+            }
+            Object resolved;
+            try {
+                resolved = glueBeans().resolveParameter(parameter);
+            } catch (BeansException e) {
+                throw (NoSuchElementException) new NoSuchElementException(e.getMessage()).initCause(e);
+            }
+            if (resolved == null) {
+                throw new NoSuchElementException("No Spring bean available for " + parameter);
+            }
+            return resolved;
         }
 
         /** What this lifetime gives of {@code type} for a glue dependency the shared context lacks, or nothing. */
@@ -722,13 +775,14 @@ public final class SpringTestConfigurer implements ContextConfigurer {
         private Object createTestInstance() {
             Object created;
             try (Lifetime.Scope ignored = enter()) {
-                created = ScopedLifetimeSupport.instantiateDynamic(testClass, Autowired.class, this::getInstance);
+                created = ScopedLifetimeSupport.instantiateWith(testClass, Autowired.class, this::constructorArgument);
             }
             synchronized (stateLock) {
                 requireOpen();
                 dynamicInstances.put(testClass, created);
                 dynamicCloseables.add(created);
             }
+            listen(created);
             return created;
         }
 
@@ -745,7 +799,7 @@ public final class SpringTestConfigurer implements ContextConfigurer {
             Object created;
             try (Lifetime.Scope ignored = enter()) {
                 Object constructed =
-                        ScopedLifetimeSupport.instantiateDynamic(glueType, Autowired.class, this::getInstance);
+                        ScopedLifetimeSupport.instantiateWith(glueType, Autowired.class, this::constructorArgument);
                 created = glueBeans().initialize(constructed);
             }
             synchronized (stateLock) {
@@ -774,8 +828,9 @@ public final class SpringTestConfigurer implements ContextConfigurer {
                 }
                 dynamicInstances.put(glueType, created);
                 dynamicCloseables.add(created);
-                return created;
             }
+            listen(created);
+            return created;
         }
 
         /**

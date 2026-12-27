@@ -1,0 +1,55 @@
+package io.github.pickleflow.it.springinjection;
+
+import io.github.pickleflow.glue.annotation.api.Given;
+import io.github.pickleflow.glue.annotation.api.Then;
+import io.github.pickleflow.glue.annotation.api.When;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.event.EventListener;
+import org.springframework.test.context.event.ApplicationEvents;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** A step class placing orders and listening to the application's events. */
+public class EventSteps {
+
+    @Autowired
+    Orders orders;
+
+    @Autowired
+    ApplicationEvents events;
+
+    private final List<String> heard = new ArrayList<>();
+
+    @EventListener
+    void on(OrderPlaced placed) {
+        heard.add(placed.item());
+    }
+
+    @When("an order for {string} is placed")
+    public void place(String item) {
+        orders.place(item);
+    }
+
+    @Then("another step class sees {int} recorded OrderPlaced event")
+    public void recorded(int count) {
+        assertThat(events.stream(OrderPlaced.class)).hasSize(count);
+    }
+
+    @Then("a step class's @EventListener method heard {string}")
+    public void heard(String item) {
+        assertThat(heard).containsExactly(item);
+    }
+
+    @Given("no orders are stored")
+    public void noneStored() {
+        assertThat(orders.count()).isZero();
+    }
+
+    @Then("{int} order is stored")
+    public void stored(int count) {
+        assertThat(orders.count()).isEqualTo(count);
+    }
+}

@@ -9,10 +9,12 @@ import org.springframework.beans.factory.annotation.AutowiredAnnotationBeanPostP
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.beans.factory.config.DependencyDescriptor;
+import org.springframework.core.MethodParameter;
 import org.springframework.beans.factory.support.AbstractBeanFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 import java.io.Serial;
+import java.lang.reflect.Parameter;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -100,6 +102,17 @@ final class GlueBeanFactory extends DefaultListableBeanFactory {
             }
             return requiredType.cast(own);
         }
+    }
+
+    /**
+     * Resolves a glue constructor's parameter as this factory resolves a bean constructor's: its qualifiers, a
+     * {@code @Value} and its generic type honoured.
+     *
+     * @param parameter the parameter
+     * @return what it takes, or {@code null} when nothing can be given
+     */
+    @Nullable Object resolveParameter(Parameter parameter) {
+        return resolveDependency(new DependencyDescriptor(MethodParameter.forParameter(parameter), true), null);
     }
 
     @Override

@@ -26,7 +26,9 @@ import java.lang.annotation.Target;
  * binds wherever that annotation is used, as if declared there, and declaring the annotation alone binds
  * nothing.</p>
  *
- * <p>{@link #exclusive()} names what belongs on the class it is made with alone, as mocks belong on a test class.</p>
+ * <p>{@link #exclusive()} names what belongs on the class it is made with alone, as mocks belong on a test class;
+ * {@link #exclusiveOnClass()}, what belongs there alone where it annotates a class, as the properties of a test's
+ * context do.</p>
  *
  * <pre>{@code
  * @ConfiguredBy(ShopContextConfigurer.class)
@@ -69,6 +71,16 @@ public @interface ConfiguredBy {
      * @return binary names of annotations
      */
     String[] exclusive() default {};
+
+    /**
+     * The annotations, by binary name, only the class the configurer is made with may carry on itself, such as a
+     * framework's annotations describing a test's context. Other glue carrying one on its class, directly or as a
+     * meta-annotation of one it carries, is an error of the build; on fields and methods they may mean something
+     * else, as injecting a property does. It applies where the configurer is made with a {@link Class}.
+     *
+     * @return binary names of annotations
+     */
+    String[] exclusiveOnClass() default {};
 
     /** Container annotation for repeated {@code @ConfiguredBy} bindings. */
     @Documented

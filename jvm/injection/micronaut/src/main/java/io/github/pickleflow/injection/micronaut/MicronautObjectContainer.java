@@ -1,6 +1,10 @@
 package io.github.pickleflow.injection.micronaut;
 
 import io.micronaut.context.ApplicationContext;
+import io.micronaut.context.BeanContext;
+import io.micronaut.context.event.ApplicationEventListener;
+import io.micronaut.context.event.BeanCreatedEvent;
+import io.micronaut.context.event.BeanCreatedEventListener;
 import io.micronaut.context.exceptions.NoSuchBeanException;
 import io.micronaut.context.exceptions.NonUniqueBeanException;
 import io.micronaut.context.scope.BeanCreationContext;
@@ -8,6 +12,7 @@ import io.micronaut.context.scope.CreatedBean;
 import io.micronaut.context.scope.CustomScope;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.BeanIdentifier;
+import io.micronaut.inject.ExecutableMethod;
 import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.injection.api.ObjectContainer;
 import jakarta.inject.Inject;
@@ -209,6 +214,91 @@ public final class MicronautObjectContainer implements ObjectContainer {
         return scope;
     }
 
+    /**
+     * Lets {@code glue}, made for {@code lifetime} other than by it, hear through its {@code @EventListener} methods the
+     * events published while {@code lifetime}, or one it encloses, runs on the publishing thread, as glue the lifetime
+     * makes does; until the lifetime closes.
+     *
+     * @param lifetime a lifetime a {@link MicronautObjectContainer} opened
+     * @param glue     a glue object made for the lifetime
+     * @throws IllegalArgumentException when {@code lifetime} is not one a {@link MicronautObjectContainer} opened
+     */
+    public static void listen(Lifetime lifetime, Object glue) {
+        Objects.requireNonNull(glue, "glue");
+        if (!(lifetime instanceof MicronautLifetime micronaut)) {
+            throw new IllegalArgumentException("Not a lifetime of a MicronautObjectContainer: " + lifetime);
+        }
+        if (!GlueEvents.listens(glue.getClass())) {
+            return;
+        }
+        synchronized (micronaut.stateLock) {
+            micronaut.requireOpen();
+            micronaut.listening.add(glue);
+        }
+    }
+
+    /**
+     * Delivers an event to the glue objects listening in the lifetime running on the publishing thread and the
+     * lifetimes enclosing it: a step class's {@code @EventListener} methods hear the events of its own scenario.
+     */
+    @Singleton
+    public static final class GlueEventDispatcher implements ApplicationEventListener<Object> {
+
+        /** Creates the dispatcher bean. */
+        public GlueEventDispatcher() {}
+
+        @Override
+        public void onApplicationEvent(Object event) {
+            for (MicronautLifetime lifetime = ACTIVE_LIFETIME.get(); lifetime != null; lifetime = lifetime.parent) {
+                List<Object> listeners;
+                synchronized (lifetime.stateLock) {
+                    listeners = List.copyOf(lifetime.listening);
+                }
+                for (Object glue : listeners) {
+                    GlueEvents.deliver(glue, event);
+                }
+            }
+        }
+    }
+
+    /**
+     * Silences the listeners Micronaut generates for the {@code @EventListener} methods of glue classes without a
+     * scope: each calls an object of its own, made for it, not the scenario's, which {@link GlueEventDispatcher}
+     * delivers to.
+     */
+    @Singleton
+    @SuppressWarnings("rawtypes") // Micronaut matches the listener type raw
+    public static final class GlueListenerSilencer implements BeanCreatedEventListener<ApplicationEventListener> {
+
+        private final BeanContext context;
+
+        /**
+         * @param context the context whose listeners are silenced
+         */
+        public GlueListenerSilencer(BeanContext context) {
+            this.context = context;
+        }
+
+        @Override
+        public ApplicationEventListener onCreated(BeanCreatedEvent<ApplicationEventListener> event) {
+            for (ExecutableMethod<?, ?> method : event.getBeanDefinition().getExecutableMethods()) {
+                Optional<Class> adapted = method.classValue(GlueEvents.ADAPTER, "adaptedBean");
+                if (adapted.isPresent() && isUnscopedGlue(adapted.get())) {
+                    return GlueEvents.SILENT;
+                }
+            }
+            return event.getBean();
+        }
+
+        private boolean isUnscopedGlue(Class<?> type) {
+            if (!GlueEvents.isGlue(type)) {
+                return false;
+            }
+            Optional<? extends BeanDefinition<?>> definition = context.findBeanDefinition(type);
+            return definition.isPresent() && !definition.get().isSingleton() && definition.get().getScope().isEmpty();
+        }
+    }
+
     abstract static class LifetimeCustomScope<A extends Annotation> implements CustomScope<A> {
 
         private final Class<A> annotationType;
@@ -316,6 +406,8 @@ public final class MicronautObjectContainer implements ObjectContainer {
         private final List<AutoCloseable> dynamicCloseables = new ArrayList<>();
         private final List<AutoCloseable> ownedResources = new ArrayList<>();
         private final Set<MicronautLifetime> children = new LinkedHashSet<>();
+        /** The glue objects of this lifetime with {@code @EventListener} methods. */
+        private final List<Object> listening = new ArrayList<>();
         private final Object stateLock = new Object();
         private volatile boolean closed;
 
@@ -520,6 +612,7 @@ public final class MicronautObjectContainer implements ObjectContainer {
                 dynamicSnapshot = new ArrayList<>(dynamicCloseables);
                 owned = new ArrayList<>(ownedResources);
                 children.clear();
+                listening.clear();
                 addedInstances.clear();
                 dynamicInstances.clear();
                 dynamicCloseables.clear();
@@ -660,6 +753,9 @@ public final class MicronautObjectContainer implements ObjectContainer {
                 dynamicInstances.put(key, created);
                 if (disposal != null) {
                     dynamicCloseables.add(disposal);
+                }
+                if (GlueEvents.listens(created.getClass())) {
+                    listening.add(created);
                 }
                 return created;
             }

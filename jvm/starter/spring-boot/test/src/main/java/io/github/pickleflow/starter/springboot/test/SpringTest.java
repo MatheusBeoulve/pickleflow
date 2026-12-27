@@ -19,7 +19,8 @@ import java.util.function.Supplier;
  * {@code @Sql}, {@code @MockitoBean} and mock resets, {@code @RecordApplicationEvents} and the request scope of web
  * tests then work for a scope as for a test method.
  *
- * <p>The test method is a stand-in without annotations, so what applies is what the test class declares. A test class
+ * <p>The test method is a stand-in without annotations, declared by a subclass of the test class made for it, so what
+ * applies is what the test class declares. A test class
  * that cannot be instantiated, an interface or an abstract class carrying annotations only, gets the test class
  * callbacks alone. {@code @DirtiesContext} stays with {@link SpringTestConfigurer}, which closes a context only when
  * no scope uses it: Spring's own listeners for it are left out.</p>
@@ -29,20 +30,33 @@ import java.util.function.Supplier;
  */
 final class SpringTest {
 
-    /** The test method Spring's listeners see: none of its own annotations, so the test class's apply. */
-    private static final Method TEST_METHOD;
+    /** The test method Spring's listeners see when the test class has no stand-in of its own. */
+    private static final Method SHARED_STAND_IN;
 
     static {
         try {
-            TEST_METHOD = StandIn.class.getDeclaredMethod("scope");
+            SHARED_STAND_IN = StandIn.class.getDeclaredMethod("scope");
         } catch (NoSuchMethodException e) {
             throw new ExceptionInInitializerError(e);
         }
     }
 
+    /**
+     * Each test class's stand-in test method, declared by a subclass made for it alone: Spring's listeners that read
+     * what a test method's class declares, such as the transaction listener's {@code @Transactional}, then read what
+     * the test class declares, as for a test method the test class declares.
+     */
+    private static final ClassValue<Method> STAND_INS = new ClassValue<>() {
+        @Override
+        protected Method computeValue(Class<?> testClass) {
+            return StandIns.of(testClass, SHARED_STAND_IN);
+        }
+    };
+
     private final TestContextManager manager;
     private final ConfigurationScope scope;
     private @Nullable Object instance;
+    private Method testMethod = SHARED_STAND_IN;
     private boolean classStarted;
     private boolean methodStarted;
     private boolean executionStarted;
@@ -68,13 +82,14 @@ final class SpringTest {
             if (!instantiable(testClass)) {
                 return;
             }
+            testMethod = STAND_INS.get(testClass);
             Object created = testInstance.get();
             manager.prepareTestInstance(created);
             instance = created;
             methodStarted = true;
-            manager.beforeTestMethod(created, TEST_METHOD);
+            manager.beforeTestMethod(created, testMethod);
             executionStarted = true;
-            manager.beforeTestExecution(created, TEST_METHOD);
+            manager.beforeTestExecution(created, testMethod);
         } catch (RuntimeException | Error e) {
             throw e;
         } catch (Exception e) {
@@ -94,14 +109,14 @@ final class SpringTest {
         Object created = instance;
         if (executionStarted && created != null) {
             try {
-                manager.afterTestExecution(created, TEST_METHOD, failure);
+                manager.afterTestExecution(created, testMethod, failure);
             } catch (Throwable e) {
                 seen = ScopedLifetimeSupport.recordFailure(seen, e);
             }
         }
         if (methodStarted && created != null) {
             try {
-                manager.afterTestMethod(created, TEST_METHOD, failure);
+                manager.afterTestMethod(created, testMethod, failure);
             } catch (Throwable e) {
                 seen = ScopedLifetimeSupport.recordFailure(seen, e);
             }

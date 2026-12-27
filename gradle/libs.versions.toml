@@ -73,6 +73,7 @@ weld-se-core = { module = "org.jboss.weld.se:weld-se-core", version.ref = "weld"
 spring-core = { module = "org.springframework:spring-core", version.ref = "springFramework" }
 spring-context = { module = "org.springframework:spring-context", version.ref = "springFramework" }
 spring-test = { module = "org.springframework:spring-test", version.ref = "springFramework" }
+spring-jdbc = { module = "org.springframework:spring-jdbc", version.ref = "springFramework" }
 spring-boot = { module = "org.springframework.boot:spring-boot", version.ref = "springBoot" }
 spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure", version.ref = "springBoot" }
 spring-boot-test = { module = "org.springframework.boot:spring-boot-test", version.ref = "springBoot" }

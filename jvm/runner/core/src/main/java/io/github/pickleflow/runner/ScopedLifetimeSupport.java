@@ -6,6 +6,7 @@ import org.jspecify.annotations.Nullable;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Parameter;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -119,9 +120,29 @@ public final class ScopedLifetimeSupport {
     public static Object instantiateDynamic(Class<?> glueType,
                                             Class<? extends Annotation> injectAnnotation,
                                             Function<Class<?>, Object> dependencyResolver) {
+        Objects.requireNonNull(dependencyResolver, "dependencyResolver");
+        return instantiateWith(glueType, injectAnnotation, parameter -> dependencyResolver.apply(parameter.getType()));
+    }
+
+    /**
+     * Instantiates {@code glueType} as {@link #instantiateDynamic} does, resolving each constructor parameter from the
+     * parameter itself, so a framework can honour what it declares: its qualifiers, a property it names, its generic
+     * type.
+     *
+     * @param glueType          concrete glue class to construct
+     * @param injectAnnotation  framework injection annotation marking a preferred constructor
+     * @param parameterResolver resolves each constructor parameter
+     * @return newly constructed instance
+     * @throws IllegalStateException    on circular dependencies
+     * @throws NoSuchElementException   when a constructor parameter cannot be resolved
+     * @throws IllegalArgumentException when no unique constructor can be selected or reflection fails
+     */
+    public static Object instantiateWith(Class<?> glueType,
+                                         Class<? extends Annotation> injectAnnotation,
+                                         Function<Parameter, Object> parameterResolver) {
         Objects.requireNonNull(glueType, "glueType");
         Objects.requireNonNull(injectAnnotation, "injectAnnotation");
-        Objects.requireNonNull(dependencyResolver, "dependencyResolver");
+        Objects.requireNonNull(parameterResolver, "parameterResolver");
 
         Set<Class<?>> creating = CREATING.get();
         if (!creating.add(glueType)) {
@@ -130,14 +151,14 @@ public final class ScopedLifetimeSupport {
         }
         try {
             Constructor<?> constructor = selectConstructor(glueType, injectAnnotation);
-            Class<?>[] paramTypes = constructor.getParameterTypes();
-            Object[] args = new Object[paramTypes.length];
-            for (int i = 0; i < paramTypes.length; i++) {
+            Parameter[] parameters = constructor.getParameters();
+            Object[] args = new Object[parameters.length];
+            for (int i = 0; i < parameters.length; i++) {
                 try {
-                    args[i] = dependencyResolver.apply(paramTypes[i]);
+                    args[i] = parameterResolver.apply(parameters[i]);
                 } catch (NoSuchElementException e) {
                     throw new NoSuchElementException("Cannot satisfy constructor parameter " + i + " ("
-                            + paramTypes[i].getName() + ") of glue class " + glueType.getName()
+                            + parameters[i].getType().getName() + ") of glue class " + glueType.getName()
                             + ": " + e.getMessage());
                 }
             }

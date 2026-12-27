@@ -5,6 +5,8 @@ plugins {
     id("pickleflow.index")
 }
 
+val mockitoAgent = configurations.create("mockitoAgent")
+
 description = "End-to-end verification of pickleflow-starter-spring-boot-junit5 running .feature files directly via JUnit Platform."
 
 dependencies {
@@ -14,6 +16,11 @@ dependencies {
     testImplementation(project(":pickleflow-gherkin-dialect-es"))
     testImplementation(project(":pickleflow-gherkin-dialect-pt"))
     testImplementation(project(":pickleflow-indexer"))
+    testImplementation(libs.spring.jdbc)
+    testImplementation(libs.h2)
+    testImplementation(libs.mockito.core)
+    testImplementation(libs.jakarta.annotation.api)
+    mockitoAgent(libs.mockito.core) { isTransitive = false }
 }
 
 tasks.named<JavaCompile>("compileTestJava") {
@@ -22,6 +29,7 @@ tasks.named<JavaCompile>("compileTestJava") {
 
 tasks.test {
     modularity.inferModulePath.set(false)
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-javaagent:${mockitoAgent.singleFile}", "-Xshare:off") })
 }
 
 pickleflowIndex {

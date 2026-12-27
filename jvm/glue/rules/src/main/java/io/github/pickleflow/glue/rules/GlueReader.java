@@ -247,6 +247,8 @@ public final class GlueReader<C, M, A> {
      * binary name, with those classes as problems name them, by binary name.
      */
     private final Map<String, Map<String, String>> exclusive = new TreeMap<>();
+    /** The annotations {@code @ConfiguredBy(exclusiveOnClass = ...)} keeps so, where they annotate a class. */
+    private final Map<String, Map<String, String>> exclusiveOnClass = new TreeMap<>();
     /** What the dialects declare of each method, read once: a dialect reports a problem as it reads. */
     private final Map<M, Contribution> contributions = new HashMap<>();
     private final Set<String> stepIds = new HashSet<>();
@@ -445,32 +447,47 @@ public final class GlueReader<C, M, A> {
         }
     }
 
+    /** Keeps the annotations {@code names} lists to {@code onClass}, which {@code impl} is made with. */
+    private void keepExclusive(Map<String, Map<String, String>> kept, @Nullable Object names, C onClass, C impl) {
+        if (!(names instanceof List<?> listed)) {
+            return;
+        }
+        for (Object name : listed) {
+            if (name instanceof String annotation && !annotation.isBlank()) {
+                kept.computeIfAbsent(annotation, k -> new TreeMap<>()).put(backend.binaryName(onClass),
+                        backend.simpleName(onClass) + " (" + backend.simpleName(impl) + ")");
+            }
+        }
+    }
+
     /**
      * Reports the glue of what is being read carrying, on itself, a field or a method, an annotation a configurer keeps
-     * to the classes it is made with, such as a mock a framework reads from the test class alone, which elsewhere
-     * would be left out of the scenario's context.
+     * to the classes it is made with, or on itself one it keeps so where it annotates a class: such as a mock or a
+     * context's properties, which a framework reads from the test class alone, and elsewhere would leave out of the
+     * scenario's context.
      *
      * @param localGlue the classes of what is being read declaring steps, converters, hooks or observers
      */
     private void checkExclusive(Collection<C> localGlue) {
-        if (exclusive.isEmpty()) {
+        if (exclusive.isEmpty() && exclusiveOnClass.isEmpty()) {
             return;
         }
         for (C type : localGlue) {
             List<A> onClass = new ArrayList<>(backend.directAnnotations(type));
             onClass.addAll(backend.fieldAnnotations(type));
-            reportExclusive(type, null, onClass);
+            reportExclusive(type, null, onClass, false);
+            reportExclusive(type, null, backend.directAnnotations(type), true);
             for (M method : declaredMethods(type)) {
-                reportExclusive(type, method, backend.annotations(method));
+                reportExclusive(type, method, backend.annotations(method), false);
             }
         }
     }
 
-    private void reportExclusive(C owner, @Nullable M method, List<A> annotations) {
+    private void reportExclusive(C owner, @Nullable M method, List<A> annotations, boolean classOnly) {
         Set<String> reported = new HashSet<>();
         for (A annotation : annotations) {
             String name = backend.annotationName(annotation);
-            Map<String, String> allowed = exclusive.get(name);
+            Map<String, String> allowed = classOnly ? keptOnClass(annotation, new HashSet<>()) : exclusive.get(name);
             if (allowed == null || allowed.containsKey(backend.binaryName(owner)) || !reported.add(name)) {
                 continue;
             }
@@ -479,6 +496,29 @@ public final class GlueReader<C, M, A> {
                     + " belongs on the class its configurer is made with, which reads it: "
                     + String.join(", ", allowed.values()));
         }
+    }
+
+    /**
+     * The classes {@code annotation}, on a class, is kept to by {@code exclusiveOnClass}: as it is named there, or as
+     * an annotation it is meta-annotated with is, such as a framework's test annotations sharing one meta-annotation.
+     */
+    private @Nullable Map<String, String> keptOnClass(A annotation, Set<String> seen) {
+        String name = backend.annotationName(annotation);
+        Map<String, String> kept = exclusiveOnClass.get(name);
+        if (kept != null || !seen.add(name) || name.startsWith("java.lang.annotation.")) {
+            return kept;
+        }
+        C annotationType = backend.annotationType(annotation);
+        if (annotationType == null) {
+            return null;
+        }
+        for (A meta : backend.directAnnotations(annotationType)) {
+            Map<String, String> metaKept = keptOnClass(meta, seen);
+            if (metaKept != null) {
+                return metaKept;
+            }
+        }
+        return null;
     }
 
     /** A context configurer as a problem names it: the class it is made with, else its own. */
@@ -1446,13 +1486,9 @@ public final class GlueReader<C, M, A> {
                 continue;
             }
             int order = values.get("order") instanceof Integer value ? value : 0;
-            if (takesClass && onClass != null && values.get("exclusive") instanceof List<?> names) {
-                for (Object name : names) {
-                    if (name instanceof String kept && !kept.isBlank()) {
-                        exclusive.computeIfAbsent(kept, k -> new TreeMap<>()).put(backend.binaryName(onClass),
-                                backend.simpleName(onClass) + " (" + backend.simpleName(impl) + ")");
-                    }
-                }
+            if (takesClass && onClass != null) {
+                keepExclusive(exclusive, values.get("exclusive"), onClass, impl);
+                keepExclusive(exclusiveOnClass, values.get("exclusiveOnClass"), onClass, impl);
             }
             result.add(new Configurer<C>(impl, order, filter, takesTag, takesClass ? onClass : null));
         }
